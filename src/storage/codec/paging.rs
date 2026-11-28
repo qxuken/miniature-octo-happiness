@@ -16,11 +16,26 @@ impl Drop for Lease {
         }
     }
 }
+#[derive(Clone, Copy)]
+struct TransferWindows {
+    read: u32,
+    write: u32,
+}
 #[derive(Clone)]
-pub(crate) struct Source(Shared<Mutex<Lease>>, usize, usize, pub(super) FileFormat);
+pub(crate) struct Source(
+    Shared<Mutex<Lease>>,
+    TransferWindows,
+    usize,
+    pub(super) FileFormat,
+);
 impl Source {
     pub(crate) fn acquire<B: ByteStore + 'static>(backend: B, mem: &Memory) -> Result<Self> {
-        let window = backend.read_window();
+        let windows = TransferWindows {
+            read: backend.read_window().clamp(1, 64 * 1024) as u32,
+            write: backend
+                .write_window()
+                .clamp(1, crate::storage::MAX_WRITE_WINDOW) as u32,
+        };
         let mut lease = Lease {
             backend: mem.boxed(backend)?,
             locked: false,
@@ -35,7 +50,7 @@ impl Source {
             .map_err(|_| Error::Exhausted)?;
         Ok(Self(
             mem.shared(Mutex::new(lease))?,
-            window,
+            windows,
             id,
             FileFormat::V2,
         ))
@@ -57,7 +72,10 @@ impl ByteStore for Source {
         self.access(|io| io.verify_binding())
     }
     fn read_window(&self) -> usize {
-        self.1
+        self.1.read as usize
+    }
+    fn write_window(&self) -> usize {
+        self.1.write as usize
     }
 
     fn lock(&mut self) -> Result<()> {

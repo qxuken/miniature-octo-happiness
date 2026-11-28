@@ -79,6 +79,7 @@ use crate::{
 use codec::{DataCache, Slot, ValueCache};
 
 pub const REGION: usize = 4096;
+const MAX_WRITE_WINDOW: usize = 1 << 20;
 pub const APPEND_START: usize = 5 * REGION;
 pub const MAX_IMAGE_BYTES: usize = 64 * 1024 * 1024;
 
@@ -114,6 +115,13 @@ pub trait ByteStore: Send {
         REGION
     }
 
+    /// Preferred aligned window for a single contiguous write. The engine caps
+    /// this at 1 MiB. The default preserves region-sized fault schedules. An
+    /// adapter opting into larger calls must still isolate unrelated regions.
+    fn write_window(&self) -> usize {
+        REGION
+    }
+
     /// Revalidate a named backend against the held lease before destructive maintenance.
     fn verify_binding(&mut self) -> Result<()> {
         Ok(())
@@ -144,6 +152,9 @@ struct LockedStorage(Storage);
 impl ByteStore for LockedStorage {
     fn read_window(&self) -> usize {
         self.0.backend.read_window()
+    }
+    fn write_window(&self) -> usize {
+        self.0.backend.write_window()
     }
     fn verify_binding(&mut self) -> Result<()> {
         self.0.backend.verify_binding()
@@ -588,8 +599,9 @@ pub(crate) fn write_all(
     mut offset: u64,
     mut bytes: &[u8],
 ) -> Result<()> {
+    let window = backend.write_window().clamp(1, MAX_WRITE_WINDOW);
     while !bytes.is_empty() {
-        let size = bytes.len().min(REGION - (offset % REGION as u64) as usize);
+        let size = bytes.len().min(window - (offset % window as u64) as usize);
         let n = backend.write(offset, &bytes[..size])?;
         if n == 0 || n > size {
             return Err(Error::Io);
@@ -611,6 +623,7 @@ mod transfer_tests {
         fail_at: Option<usize>,
         sync_answer: Result<()>,
         syncs: usize,
+        write_window: usize,
     }
 
     impl Progress {
@@ -622,6 +635,7 @@ mod transfer_tests {
                 fail_at: None,
                 sync_answer: Ok(()),
                 syncs: 0,
+                write_window: REGION,
             }
         }
 
@@ -637,6 +651,9 @@ mod transfer_tests {
     }
 
     impl ByteStore for Progress {
+        fn write_window(&self) -> usize {
+            self.write_window
+        }
         fn lock(&mut self) -> Result<()> {
             Ok(())
         }
@@ -724,6 +741,50 @@ mod transfer_tests {
         assert_eq!(refused.calls, calls[..2]);
         assert_eq!(refused.written, input[..1]);
         assert_eq!(refused.syncs, 0);
+    }
+
+    #[test]
+    fn large_writes_batch_within_one_barrier_and_resume_short_progress() {
+        let mut store = Progress::new(Ok(MAX_WRITE_WINDOW));
+        store.write_window = usize::MAX;
+        let bytes = vec![0x5a; 2 * MAX_WRITE_WINDOW];
+        write_synced(&mut store, 0, &bytes).unwrap();
+        assert_eq!(
+            store.calls,
+            [
+                (0, MAX_WRITE_WINDOW),
+                (MAX_WRITE_WINDOW as u64, MAX_WRITE_WINDOW)
+            ]
+        );
+        assert_eq!(store.written, bytes);
+        assert_eq!(store.syncs, 1);
+
+        // Start inside the first window, then retry a short write in the second.
+        let mut short = Progress::new(Ok(REGION));
+        short.write_window = 4 * REGION;
+        let start = 3 * REGION as u64;
+        write_synced(&mut short, start, &bytes[..3 * REGION]).unwrap();
+        assert_eq!(
+            short.calls,
+            [
+                (start, REGION),
+                (start + REGION as u64, 2 * REGION),
+                (start + 2 * REGION as u64, REGION)
+            ]
+        );
+        assert_eq!(short.written, bytes[..3 * REGION]);
+        assert_eq!(short.syncs, 1);
+
+        for invalid in [0, REGION + 1] {
+            let mut broken = Progress::new(Ok(invalid));
+            broken.write_window = MAX_WRITE_WINDOW;
+            assert_eq!(
+                write_synced(&mut broken, start, &bytes[..REGION]),
+                Err(Error::Io)
+            );
+            assert_eq!(broken.calls, [(start, REGION)]);
+            assert_eq!(broken.syncs, 0);
+        }
     }
 
     #[test]

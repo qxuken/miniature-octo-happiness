@@ -233,6 +233,10 @@ impl FileStore {
 }
 
 impl ByteStore for FileStore {
+    fn write_window(&self) -> usize {
+        super::MAX_WRITE_WINDOW
+    }
+
     fn read_window(&self) -> usize {
         64 * 1024
     }

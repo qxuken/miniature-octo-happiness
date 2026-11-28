@@ -24,3 +24,5 @@ The migration process-interruption test terminates a child before and after 11 c
 [Native capacity tests](../tests/storage_capacity.rs) · [Packed directory format](packed-directory.md)
 
 [Packaged warm and cold reader measurements](capacity-package-bench.md) · [External blob budget and relocation regressions](../tests/packed_blobs.rs)
+
+The first Windows run at `7642aba` verified both million-key generations after reopen. A one-key edit appended 16,384 bytes. Reader peak was 4,416,144 bytes, reopen took 364 ms and full check took 326 ms. The job timed out while creating the dense 4 GiB fixture. The write path split contiguous appends at every 4 KiB boundary, issuing over a million write-through requests for the fixture payload alone. Windows now opts into larger positional writes between the same durability barriers. Byte stores that use the default schedule still receive region-bounded writes.

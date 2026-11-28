@@ -21,6 +21,7 @@ impl Images for Slots {
 struct Exchange {
     input: Cursor<Vec<u8>>,
     output: Vec<u8>,
+    largest_read: usize,
     lose_ack: bool,
     fail_flush: Option<usize>,
     flushes: usize,
@@ -32,6 +33,7 @@ impl Exchange {
         Self {
             input: Cursor::new(bytes),
             output: Vec::new(),
+            largest_read: 0,
             lose_ack: false,
             fail_flush: None,
             flushes: 0,
@@ -66,6 +68,7 @@ impl Exchange {
 }
 impl Read for Exchange {
     fn read(&mut self, bytes: &mut [u8]) -> std::io::Result<usize> {
+        self.largest_read = self.largest_read.max(bytes.len());
         self.input.read(bytes)
     }
 }
@@ -83,6 +86,54 @@ impl Write for Exchange {
         }
         Ok(())
     }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
+#[test]
+fn native_transfer_windows_preserve_the_durable_receipt() {
+    use crate::storage::FileStore;
+
+    let root = std::env::temp_dir().join(format!("wdb-transfer-windows-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let replica_dir = root.join("replica");
+    std::fs::create_dir(&replica_dir).unwrap();
+    let limits = Limits::default();
+    let mut db = Database::create_on(MemoryStore::new().unwrap(), [1; 16], limits).unwrap();
+    let collection = db.create_collection().unwrap();
+    let value = db.bytes(&vec![9; 150_000]).unwrap();
+    let mut tx = db.begin();
+    tx.put(collection, b"large", &value).unwrap();
+    tx.commit().unwrap();
+    drop(tx);
+    let mut primary = Primary::new(&db, [2; 16]).unwrap();
+    let file = FileStore::create(root.join("export")).unwrap();
+    let receive_window = file.write_window().clamp(1, 64 * 1024);
+    let mut export = primary.export_to(&mut db, file).unwrap();
+    let mut chunks = Vec::new();
+    visit_image(export.storage.image_bytes(), export.offer.length, |chunk| {
+        chunks.push(chunk.len());
+        Ok(())
+    })
+    .unwrap();
+    let expected: Vec<_> = (0..export.offer.length as usize)
+        .step_by(64 * 1024)
+        .map(|offset| (export.offer.length as usize - offset).min(64 * 1024))
+        .collect();
+    assert!(expected.len() >= 3);
+    assert_eq!(chunks, expected);
+
+    let mut follower = Follower::create(&replica_dir, export.enrollment, limits).unwrap();
+    let mut exchange = Exchange::offer(&mut export);
+    follower.serve_authenticated(&mut exchange).unwrap();
+    assert_eq!(exchange.largest_read, receive_window);
+    let ack = Some(export.offer.ack(export.enrollment));
+    assert_eq!(exchange.terminal_reply().unwrap(), ack);
+    drop(follower);
+    let reopened = Follower::open(&replica_dir, export.enrollment, limits).unwrap();
+    assert_eq!(reopened.progress().unwrap(), ack);
+    drop(reopened);
+    drop(export);
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 struct Fixture {

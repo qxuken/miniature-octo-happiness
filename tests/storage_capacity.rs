@@ -293,6 +293,13 @@ fn dense_over_four_gib_with_bounded_reader() {
                 .unwrap();
         }
         tx.commit().unwrap();
+        if (group + 1) % 256 == 0 {
+            println!(
+                "dense fill: {} GiB committed in {:?}",
+                (group + 1) / 256,
+                start.elapsed()
+            );
+        }
     }
     let retained = db.retain_snapshot(&db.snapshot()).unwrap();
     put(&db, 2048, b"new");

@@ -211,10 +211,14 @@ impl<I: Images> Receiver<I> {
             return Err(Error::Corrupt);
         }
         wire::reply(channel, Ok(wire::Reply::Ready))?;
-        let mut buffer = [0; REGION];
+        let window = image
+            .image_bytes()
+            .write_window()
+            .clamp(1, super::TRANSFER_BUFFER_BYTES);
+        let mut buffer = [0; super::TRANSFER_BUFFER_BYTES];
         let mut offset = 0;
         while offset < offer.length {
-            let chunk = &mut buffer[..(offer.length - offset).min(REGION as u64) as usize];
+            let chunk = &mut buffer[..(offer.length - offset).min(window as u64) as usize];
             channel.read_exact(chunk).map_err(|_| Error::Io)?;
             write_all(image.image_bytes(), offset, chunk)?;
             offset += chunk.len() as u64;

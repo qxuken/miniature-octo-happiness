@@ -430,6 +430,9 @@ struct Observed {
     target: bool,
 }
 impl ByteStore for Observed {
+    fn write_window(&self) -> usize {
+        self.file.write_window()
+    }
     fn lock(&mut self) -> Result<()> {
         self.file.lock()
     }

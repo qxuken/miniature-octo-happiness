@@ -102,8 +102,8 @@
     "src/ffi.rs": "a8680cce90105fc1a65906ecc2d36a45d469064b1beb1aa2f1285798817ede0f",
     "src/lib.rs": "a0fe73f74af38d68a90bddb23670e3fc0e41c48d4fe0cec9a6611fb02fd5fc0c",
     "src/memory.rs": "9cdbed77d31d5fa82baaac45ea46a5111a30d106901b0e48be1f2bf86d1f0d49",
-    "src/replication/follower.rs": "bd6e311f683697850ddcef6df9a867f0f4a1d91be6a6ffe1b29d2b38d6a17b40",
-    "src/replication/mod.rs": "1b6449768d611118ff1cf482e1a97bd784cee543a9726b75e3b5469c2272d132",
+    "src/replication/follower.rs": "eb90c82ca748d2aef53b35c0675a885da0c794965c9413e2b4eb99607cdc60fd",
+    "src/replication/mod.rs": "db0c652e9329b5cae2c7d6139d8961fdc78572e2da409b1f77351636952159a4",
     "src/replication/wire.rs": "5cf5678754772352d27f094f0920607bf07db9e39dbf56a7f44535b7acf3c693",
     "src/schema.rs": "66bb396906513bf771b53627bbfeccc9da8a719bb3667df996677398f17170b8",
     "src/storage/codec.rs": "09d328e4e6f64e934a02aa07161b103168bceda9fad97c4234c7317996bb64b1",
@@ -111,19 +111,19 @@
     "src/storage/codec/packed.rs": "571a06ccc27e1773645cbaa4292a2e5e5a60a0de23f0e7a85f34e2af3588ccae",
     "src/storage/codec/packed/blob.rs": "81efb9f8206fe61064543d191dc6ca89b10111f30214db55a59713687cd87c76",
     "src/storage/codec/packed/write.rs": "8eadc3156827689a7f3d7775fb345f2c4cd8e071cb55589054c4a48add03fde8",
-    "src/storage/codec/paging.rs": "1b99bca1e9b2d76ea0b744d83d796c522dce80d55b4f220366a37e8344299b19",
+    "src/storage/codec/paging.rs": "0fba3da75429699972c5a1461a689f60b5a38178b935c69f87ac4a082131dd83",
     "src/storage/diagnostics.rs": "1387cc634a599b19426b4fd2c83ac6b014f3fd25018cb72f37b4b74b637a89eb",
-    "src/storage/file.rs": "469f8da798a15c3aae372e490ce81a5c3f11116c9759a023091c70c8f8dc1d19",
+    "src/storage/file.rs": "b07f610cd20b752cf485c3e5d0950a69d58f958373e02a04e34c0d1240499dfc",
     "src/storage/format.rs": "01f06acfd02fb04c211e76572a8cc4e69574e704d167b499df9b9e2302dcc8df",
     "src/storage/inspection.rs": "26bb931059f0a6a548571ba91e3074c5042d0c41a69dd9a6ee29e232d2fcd2de",
     "src/storage/linux.rs": "512931ec540b580a4cf83706878f73aeae4358e74fefd1e0b15fd74a3fcf0220",
     "src/storage/logical.rs": "3b30da8197a145a7e372bf608847e281f725ab98d974d5407d40b1f5b8ee4780",
     "src/storage/macos.rs": "da5c860e2e339f78e53b9d63e993c96c89aeee62f40e22c4c06c15952c6700e2",
-    "src/storage/mod.rs": "ab51b96d7a9306fc22a47561dc61dd7201eff18d84fb201cdced51efb4627ea4",
+    "src/storage/mod.rs": "13161d2428afd0e806cfed7b6fe9264a43793be4f761038c7943614861455c6d",
     "src/storage/replacement.rs": "758de2d4ff064a05b11d046097206602d2f2504f9748d2d0e99ec3693b12ebdf",
     "src/storage/salvage.rs": "3492fa11bebcafd5d720be77fb9f10d17bc66c3666ad92686ece4121eabcaec7",
     "src/storage/simulator.rs": "f52d26ee5547b04e900282b05095eee6d9d01e3faf9fe5955f22bc466206ab50",
-    "src/storage/windows.rs": "80e0ec68e70ad3cb31806cf87da35bfa1933b287b104260536677190c0b2c52f",
+    "src/storage/windows.rs": "bed8089d95f6ccdbab7b32bf0ec6a527479de3a8abfe2a928fbfbda5605fc740",
     "src/storage/windows_admission.rs": "6313b98e035f9b32d5f3c2c7dd9ef7dd657e47cb49123d23a65d931ff34052a7",
     "src/storage/windows_io.rs": "93f7e139d6d8e9436e8b18edefe7cf887e23a8d83316a607d6631e54bd354fc3",
     "src/storage/windows_open.rs": "a0ce130f6509e1acff24be7a4e926c5a37068364ded03cfe4f5f0ce9f69c3a51",
@@ -451,9 +451,9 @@
     "src/memory/test_allocator.rs": "82ae341c680760f0d6980cf367e4c247f8cdd756635de7a399eb820d78924029",
     "src/replication/follower/tests.rs": "5b34035fa1b08320bdeadffad6f91af55ab9f2f7d8016a7e6c085cf104bd8cfe",
     "src/replication/tests.rs": "cf186681bf818dab246b21c0085c64ad609a161dd36445605df8b64f8d2a5a71",
-    "src/storage/file.rs": "469f8da798a15c3aae372e490ce81a5c3f11116c9759a023091c70c8f8dc1d19",
+    "src/storage/file.rs": "b07f610cd20b752cf485c3e5d0950a69d58f958373e02a04e34c0d1240499dfc",
     "src/storage/logical/decisions.rs": "b3bd8042e68a4f4e56455998d19d579d39d87529b63303d36768ff9f15959bf8",
-    "src/storage/mod.rs": "ab51b96d7a9306fc22a47561dc61dd7201eff18d84fb201cdced51efb4627ea4",
+    "src/storage/mod.rs": "13161d2428afd0e806cfed7b6fe9264a43793be4f761038c7943614861455c6d",
     "tests/admin_decisions.rs": "52d6edddba79b65e4861177c10c1c6743b50d73c9c6c07ab29d5a4b54dc1b6e1",
     "tests/allocation.rs": "b2546afd7e746c8fefc5d12f0df66d27f84d2a9eaca19fb50a8286fe255dbc31",
     "tests/allocator_routing.rs": "eb9f78809734a6684708ddc06a9cf47f2589a3fa06006465758a30c44bc47f06",
@@ -477,7 +477,7 @@
     "tests/salvage.rs": "0a73db147aa823fe8d7a20005b149896efdc318f830ca94ecddefc12403cc191",
     "tests/schema.rs": "1c560b21d176392a589dd217972438f2064556c02c0d367e40fccca9ab819e50",
     "tests/schema_decisions.rs": "ca5f9e7a26c635791848e70365c4f21be59bf38ab2d6117579ec69a954b8fb07",
-    "tests/storage_capacity.rs": "887e0870ac069da55a8cb1f8f7ccfab26fa5a94bbb6cce9eed5cb426f468d8e3",
+    "tests/storage_capacity.rs": "d8510f79d91bee29e8d1391e8dd1def8f4fff082e9701483a9aee38425fcfc89",
     "tests/storage_decisions.rs": "415cd1e0d799ad189d8c7797a80effcee04374d90fd077f59901779c5cec04b4",
     "tests/support/allocator.rs": "2d6f5f1cb4082252ee807d1303e35044b4dd9162df404bee73f01e49b18e0400",
     "tests/support/bytestore_contract.rs": "bf48ba939e043e05e30b6f8d0fb52eac5aa3c947126be1181512477fa7bd4d78",
@@ -21060,7 +21060,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "handle",
         "kind": "try_propagation",
-        "start_byte": 7702,
+        "start_byte": 7859,
         "conditions": [
           "image.image_bytes().sync()"
         ]
@@ -21083,7 +21083,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "handle",
         "kind": "try_propagation",
-        "start_byte": 7829,
+        "start_byte": 7986,
         "conditions": [
           "self.select(Some(selected))"
         ]
@@ -21106,7 +21106,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "poll",
         "kind": "match_guard",
-        "start_byte": 10663,
+        "start_byte": 10696,
         "conditions": [
           "self.progress.is_none()"
         ]
@@ -21143,7 +21143,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "observe",
         "kind": "if",
-        "start_byte": 12796,
+        "start_byte": 12829,
         "conditions": [
           "ack.stream_id != self.enrollment.stream_id",
           "ack.revision > self.verified_revision"
@@ -21191,7 +21191,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "observe",
         "kind": "short_circuit_or",
-        "start_byte": 12999,
+        "start_byte": 13032,
         "conditions": [
           "prior.revision > ack.revision",
           "prior.revision == ack.revision",
@@ -21252,7 +21252,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "observe",
         "kind": "short_circuit_and",
-        "start_byte": 13033,
+        "start_byte": 13066,
         "conditions": [
           "prior.revision == ack.revision",
           "prior != ack"
@@ -21300,7 +21300,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "ship",
         "kind": "match_guard",
-        "start_byte": 12073,
+        "start_byte": 12106,
         "conditions": [
           "ack.revision > expected.revision",
           "ack == expected"
@@ -21348,7 +21348,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "ship",
         "kind": "match_guard",
-        "start_byte": 12549,
+        "start_byte": 12582,
         "conditions": [
           "ack == expected"
         ]
@@ -21385,7 +21385,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "reopen_export",
         "kind": "if",
-        "start_byte": 7109,
+        "start_byte": 7142,
         "conditions": [
           "descriptor.enrollment != self.enrollment",
           "descriptor.revision > self.verified_revision"
@@ -21433,7 +21433,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "reopen_export",
         "kind": "try_propagation",
-        "start_byte": 7330,
+        "start_byte": 7363,
         "conditions": [
           "offer.validate()"
         ]
@@ -21456,7 +21456,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "reopen_export",
         "kind": "try_propagation",
-        "start_byte": 7370,
+        "start_byte": 7403,
         "conditions": [
           "Memory::new(limits)"
         ]
@@ -21479,7 +21479,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "reopen_export",
         "kind": "try_propagation",
-        "start_byte": 7427,
+        "start_byte": 7460,
         "conditions": [
           "Storage::locked(image, &mem)"
         ]
@@ -21502,7 +21502,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "reopen_export",
         "kind": "if",
-        "start_byte": 7483,
+        "start_byte": 7516,
         "conditions": [
           "image_digest(backend, offer.length)? != offer.digest"
         ]
@@ -21539,7 +21539,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "reopen_export",
         "kind": "try_propagation",
-        "start_byte": 7521,
+        "start_byte": 7554,
         "conditions": [
           "image_digest(backend, offer.length)"
         ]
@@ -21562,7 +21562,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "reopen_export",
         "kind": "try_propagation",
-        "start_byte": 7768,
+        "start_byte": 7801,
         "conditions": [
           "storage.verified_replica(\n            &mem,\n            self.enrollment.file_identity,\n            offer.revision,\n            offer.length,\n        )"
         ]
@@ -21585,7 +21585,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "check_revision",
         "kind": "if",
-        "start_byte": 8633,
+        "start_byte": 8666,
         "conditions": [
           "identity != self.enrollment.file_identity",
           "revision < self.verified_revision"
@@ -21633,7 +21633,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "capture_live",
         "kind": "try_propagation",
-        "start_byte": 9326,
+        "start_byte": 9359,
         "conditions": [
           "Memory::new(limits)"
         ]
@@ -21656,7 +21656,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "capture_live",
         "kind": "try_propagation",
-        "start_byte": 9382,
+        "start_byte": 9415,
         "conditions": [
           "source.replication_snapshot(&mem)"
         ]
@@ -21679,7 +21679,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "capture_live",
         "kind": "try_propagation",
-        "start_byte": 9464,
+        "start_byte": 9497,
         "conditions": [
           "self.check_revision(state.identity, state.head.revision)"
         ]
@@ -21702,7 +21702,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "capture_live",
         "kind": "try_propagation",
-        "start_byte": 9528,
+        "start_byte": 9561,
         "conditions": [
           "destination()"
         ]
@@ -21725,7 +21725,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "capture_live",
         "kind": "try_propagation",
-        "start_byte": 9536,
+        "start_byte": 9569,
         "conditions": [
           "state.encode(destination()?, &mem)"
         ]
@@ -21748,7 +21748,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "capture_live",
         "kind": "try_propagation",
-        "start_byte": 9567,
+        "start_byte": 9600,
         "conditions": [
           "storage.verify(&mem)"
         ]
@@ -21771,7 +21771,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "finish_capture",
         "kind": "try_propagation",
-        "start_byte": 9836,
+        "start_byte": 9869,
         "conditions": [
           "image_digest(storage.image_bytes(), length)"
         ]
@@ -21794,7 +21794,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "ship",
         "kind": "if",
-        "start_byte": 11723,
+        "start_byte": 11756,
         "conditions": [
           "export.enrollment != self.enrollment",
           "offer.revision > self.verified_revision"
@@ -21842,7 +21842,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "visit_image",
         "kind": "if",
-        "start_byte": 13341,
+        "start_byte": 13423,
         "conditions": [
           "backend.length()? != length"
         ]
@@ -21879,7 +21879,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "visit_image",
         "kind": "try_propagation",
-        "start_byte": 13624,
+        "start_byte": 13793,
         "conditions": [
           "read_all(backend, offset, chunk)"
         ]
@@ -21902,7 +21902,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "visit_image",
         "kind": "try_propagation",
-        "start_byte": 13647,
+        "start_byte": 13816,
         "conditions": [
           "visit(chunk)"
         ]
@@ -21925,7 +21925,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "poll",
         "kind": "try_propagation",
-        "start_byte": 10553,
+        "start_byte": 10586,
         "conditions": [
           "wire::read_reply(&mut channel)"
         ]
@@ -21948,7 +21948,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "ship",
         "kind": "try_propagation",
-        "start_byte": 12026,
+        "start_byte": 12059,
         "conditions": [
           "wire::read_reply(&mut channel)"
         ]
@@ -21971,7 +21971,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "ship",
         "kind": "try_propagation",
-        "start_byte": 12494,
+        "start_byte": 12527,
         "conditions": [
           "wire::read_reply(&mut channel)"
         ]
@@ -21994,7 +21994,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "poll_live",
         "kind": "try_propagation",
-        "start_byte": 11190,
+        "start_byte": 11223,
         "conditions": [
           "self.check_source(source)"
         ]
@@ -22017,7 +22017,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "poll_live",
         "kind": "try_propagation",
-        "start_byte": 11283,
+        "start_byte": 11316,
         "conditions": [
           "self.poll(channel)"
         ]
@@ -22040,7 +22040,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "ship",
         "kind": "try_propagation",
-        "start_byte": 12382,
+        "start_byte": 12415,
         "conditions": [
           "visit_image(export.storage.image_bytes(), offer.length, |chunk| {\n                    channel.write_all(chunk).map_err(|_| Error::Io)\n                })"
         ]
@@ -22063,7 +22063,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "validate",
         "kind": "if",
-        "start_byte": 1208,
+        "start_byte": 1241,
         "conditions": [
           "self.stream_id == [0; 16]",
           "self.file_identity == [0; 16]"
@@ -22111,7 +22111,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "validate",
         "kind": "if",
-        "start_byte": 3039,
+        "start_byte": 3072,
         "conditions": [
           "!(APPEND_START as u64..=MAX_TRANSFER_BYTES).contains(&self.length)"
         ]
@@ -22148,7 +22148,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "observe",
         "kind": "if",
-        "start_byte": 12948,
+        "start_byte": 12981,
         "conditions": [
           "self.progress.is_some_and(|prior| {\n            prior.revision > ack.revision || (prior.revision == ack.revision && prior != ack)\n        })"
         ]
@@ -22185,7 +22185,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "visit_image",
         "kind": "try_propagation",
-        "start_byte": 13360,
+        "start_byte": 13442,
         "conditions": [
           "backend.length()"
         ]
@@ -22208,7 +22208,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "visit_image",
         "kind": "while",
-        "start_byte": 13478,
+        "start_byte": 13647,
         "conditions": [
           "offset < length"
         ]
@@ -22245,7 +22245,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "image_digest",
         "kind": "try_propagation",
-        "start_byte": 13914,
+        "start_byte": 14083,
         "conditions": [
           "visit_image(backend, length, |chunk| {\n        hash.update(chunk);\n        Ok(())\n    })"
         ]
@@ -22268,7 +22268,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "revision_gap",
         "kind": "try_propagation",
-        "start_byte": 2135,
+        "start_byte": 2168,
         "conditions": [
           "self.follower"
         ]
@@ -22291,7 +22291,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "new",
         "kind": "try_propagation",
-        "start_byte": 4375,
+        "start_byte": 4408,
         "conditions": [
           "source.replication_head()"
         ]
@@ -22314,7 +22314,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "new",
         "kind": "try_propagation",
-        "start_byte": 4506,
+        "start_byte": 4539,
         "conditions": [
           "enrollment.validate()"
         ]
@@ -22337,7 +22337,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "export_to",
         "kind": "try_propagation",
-        "start_byte": 5044,
+        "start_byte": 5077,
         "conditions": [
           "self.check_source(source)"
         ]
@@ -22360,7 +22360,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "export_file",
         "kind": "try_propagation",
-        "start_byte": 5518,
+        "start_byte": 5551,
         "conditions": [
           "self.check_source(source)"
         ]
@@ -22383,7 +22383,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "export_file",
         "kind": "try_propagation",
-        "start_byte": 5589,
+        "start_byte": 5622,
         "conditions": [
           "crate::storage::FileStore::create(path)"
         ]
@@ -22406,7 +22406,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "reopen_export_file",
         "kind": "try_propagation",
-        "start_byte": 8301,
+        "start_byte": 8334,
         "conditions": [
           "crate::storage::FileStore::open_read_only(path)"
         ]
@@ -22429,7 +22429,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "check_source",
         "kind": "try_propagation",
-        "start_byte": 8487,
+        "start_byte": 8520,
         "conditions": [
           "source.replication_head()"
         ]
@@ -22452,7 +22452,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "capture",
         "kind": "try_propagation",
-        "start_byte": 9024,
+        "start_byte": 9057,
         "conditions": [
           "source.compact_copy(destination)"
         ]
@@ -22475,7 +22475,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "finish_capture",
         "kind": "try_propagation",
-        "start_byte": 9964,
+        "start_byte": 9997,
         "conditions": [
           "offer.validate()"
         ]
@@ -27768,7 +27768,7 @@
         "target": "weekend-db::weekend_db",
         "kind": "if",
         "owner": "verified_replica",
-        "start_byte": 13052,
+        "start_byte": 13472,
         "conditions": [
           "recovered.identity != identity",
           "recovered.slot.revision != revision",

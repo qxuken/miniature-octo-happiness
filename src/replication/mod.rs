@@ -2,10 +2,12 @@
 //! network. The application schedules exports and supplies a duplex channel
 //! authenticated to the configured peer (for example, mutual TLS with peer
 //! pinning). Stream IDs and SHA-256 digests are not peer credentials.
+#[cfg(test)]
+use crate::storage::REGION;
 use crate::{
     Database, Error, Limits, Result,
     memory::Memory,
-    storage::{APPEND_START, ByteStore, MAX_IMAGE_BYTES, REGION, Storage, read_all},
+    storage::{APPEND_START, ByteStore, MAX_IMAGE_BYTES, Storage, read_all},
 };
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
@@ -364,6 +366,8 @@ impl Primary {
     }
 }
 
+const TRANSFER_BUFFER_BYTES: usize = 64 * 1024;
+
 fn visit_image(
     backend: &mut dyn ByteStore,
     length: u64,
@@ -372,10 +376,11 @@ fn visit_image(
     if backend.length()? != length {
         return Err(Error::Corrupt);
     }
-    let mut buffer = [0; REGION];
+    let window = backend.read_window().clamp(1, TRANSFER_BUFFER_BYTES);
+    let mut buffer = [0; TRANSFER_BUFFER_BYTES];
     let mut offset = 0;
     while offset < length {
-        let chunk = &mut buffer[..(length - offset).min(REGION as u64) as usize];
+        let chunk = &mut buffer[..(length - offset).min(window as u64) as usize];
         read_all(backend, offset, chunk)?;
         visit(chunk)?;
         offset += chunk.len() as u64;
