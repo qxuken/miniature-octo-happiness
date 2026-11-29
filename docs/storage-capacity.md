@@ -29,7 +29,7 @@ The first Windows run at `7642aba` verified both million-key generations after r
 
 ## Streaming a file into one record
 
-Use a format-4 database and raise the logical byte, value and transaction limits for the largest file the application accepts. A value weighs its payload length plus 16 bytes. The transaction also charges for its key, write and observation. File capacity must accommodate both versions during replacement and any retained history. The engine draws its 64 KiB streaming window from the database allocator.
+Use a format-4 database and raise the logical byte, value and transaction limits for the largest file the application accepts. A value weighs its payload length plus 16 bytes. The transaction also charges for its key, write and observation. File capacity must accommodate both versions during replacement and any retained history. The database allocator charges the upload buffer to the live-byte budget. Windows uploads request up to 1 MiB and fall back to 64 KiB when the budget cannot admit the larger buffer. Linux and macOS uploads and all streaming reads use at most 64 KiB.
 
 ```rust
 let source = std::fs::File::open("recording.bin")?;
@@ -58,3 +58,20 @@ A child exited after supplying 192 KiB of the replacement. The next writable ope
 cargo test --release --locked -p weekend-db --all-features --test storage_capacity \
   streaming_blobs::native_streaming_lifecycle -- --exact --ignored --nocapture
 ```
+
+### Windows upload batching
+
+The Windows file adapter opens a write-through handle and advertises a 1 MiB transfer window. The original BLOB uploader supplied 64 KiB at a time. A request crossing a window boundary split again. In a 4 MiB upload the adapter received 68 payload writes. Filling the buffer to the next boundary reduced that count to five. The regression compares the entire durable image against a 128 KiB-budget run that takes the smaller-buffer path.
+
+The comparison below ran both encoders on one hosted Windows VM with fresh files, the same deterministic inputs, SHA-256 verification, and a 64 MiB database budget. The first timer includes retaining the first snapshot. Peak bytes are allocator high-water marks on the writing handle. [Paired benchmark and logs](https://github.com/qxuken/miniature-octo-happiness/actions/runs/46281324341)
+
+| Bytes | Original | Batched | Speedup | Batched peak |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,000,000,000 | 57.96 s | 7.08 s | 8.18× | 1,049,504 B |
+| 2,147,483,645 | 119.85 s | 24.85 s | 4.82× | 1,050,023 B |
+
+A separate Windows VM ran a single sweep with 1, 4 and 8 MiB windows. The first write took 13.24, 6.00 and 5.76 s respectively. The replacement took 13.05, 12.44 and 12.39 s. The selected 1 MiB window fits the existing adapter contract. For the larger payload, quadrupling scratch space saved 0.61 s on that runner. These are single-run measurements and hosted disk throughput varies. [Window-size experiment](https://github.com/qxuken/miniature-octo-happiness/actions/runs/46282276754)
+
+Write-through remains enabled. The engine still synchronizes appended data, the selected root slot, and its acknowledgment witness in order. The process-interruption test now supplies 1 MiB plus 192 KiB before exiting so it exercises an incomplete replacement with bytes already on disk.
+
+Native qualification at `dff77a1` passed on Windows, Linux and macOS. The first write and replacement took 7.81 and 16.21 s on Windows versus 3.62 and 7.29 s on Linux. Windows peaked at 1,049,927 engine bytes on the writing handle and 67,314 bytes on the reader. Reopen after the child exit recovered the previous revision. After retry, hashes matched for current and retained values in the reopened original, backup, restored image and compact copy. Linux and macOS also passed in-place compaction. [Native qualification](https://github.com/qxuken/miniature-octo-happiness/actions/runs/46281263206)
