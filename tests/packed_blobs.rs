@@ -280,3 +280,71 @@ fn partial_compact_batch_never_publishes_and_a_fresh_retry_is_exact() {
         }
     }
 }
+
+#[test]
+fn blob_upload_batches_into_the_advertised_write_window() {
+    use std::sync::{Arc, Mutex};
+    const MIB: usize = 1 << 20;
+    struct Trace(SimulatedDisk, Arc<Mutex<Vec<usize>>>);
+    impl ByteStore for Trace {
+        fn write_window(&self) -> usize {
+            MIB
+        }
+        fn lock(&mut self) -> weekend_db::Result<()> {
+            self.0.lock()
+        }
+        fn unlock(&mut self) {
+            self.0.unlock()
+        }
+        fn read(&mut self, pos: u64, data: &mut [u8]) -> weekend_db::Result<usize> {
+            self.0.read(pos, data)
+        }
+        fn write(&mut self, pos: u64, data: &[u8]) -> weekend_db::Result<usize> {
+            self.1.lock().unwrap().push(data.len());
+            self.0.write(pos, data)
+        }
+        fn sync(&mut self) -> weekend_db::Result<()> {
+            self.0.sync()
+        }
+        fn length(&mut self) -> weekend_db::Result<u64> {
+            self.0.length()
+        }
+    }
+    let measure = |budget| {
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let limits = Limits {
+            max_live_bytes: budget,
+            max_bytes: 4 * MIB,
+            ..Limits::default()
+        };
+        let disk = SimulatedDisk::new().unwrap();
+        let db = Database::create_on_with_options(
+            Trace(disk.clone(), calls.clone()),
+            [1; 16],
+            DatabaseOptions::from(limits).with_file_capacity(FileCapacity::MiB64),
+        )
+        .unwrap();
+        let id = db.create_collection().unwrap();
+        calls.lock().unwrap().clear();
+        db.put_blob(id, b"file", (4 * MIB) as u64, std::io::repeat(5))
+            .unwrap();
+        let calls = calls.lock().unwrap();
+        let mut payload = 0;
+        let mut count = 0;
+        for &len in calls.iter() {
+            payload += len;
+            count += 1;
+            if payload >= 4 * MIB {
+                break;
+            }
+        }
+        assert_eq!(payload, 4 * MIB);
+        assert!(db.memory_usage().peak_bytes <= budget);
+        (count, disk.durable_image().unwrap())
+    };
+    let (batched, image) = measure(64 * MIB);
+    let (small, small_image) = measure(128 * 1024);
+    assert_eq!(batched, 5, "4 MiB payload spans five aligned 1 MiB windows");
+    assert_eq!(small, 68, "tight budget uses the 64 KiB buffer");
+    assert!(image == small_image, "batching changed the published bytes");
+}
