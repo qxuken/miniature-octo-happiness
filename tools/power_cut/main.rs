@@ -30,9 +30,9 @@ fn edit(n: u64) -> bool {
 fn payload(seed: u64, n: u64) -> Vec<u8> {
     let mut state = seed ^ n.wrapping_mul(0x9e3779b97f4a7c15);
     let mut bytes = vec![0; 32 * 1024];
-    for chunk in bytes.chunks_exact_mut(8) {
+    for chunk in bytes.as_chunks_mut::<8>().0 {
         state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
-        chunk.copy_from_slice(&state.to_le_bytes());
+        *chunk = state.to_le_bytes();
     }
     bytes
 }
