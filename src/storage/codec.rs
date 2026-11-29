@@ -1,5 +1,8 @@
+mod extents;
+pub(crate) mod packed;
+pub(crate) mod paging;
 use super::diagnostics::{self, VerificationStage as Stage};
-use super::{APPEND_START, ByteStore, MAX_IMAGE_BYTES, REGION, read_all, write_all};
+use super::{APPEND_START, ByteStore, FileFormat, MAX_IMAGE_BYTES, REGION, read_all, write_all};
 use crate::memory::ChargedVec;
 use crate::{
     Error, Kind, Result, Value,
@@ -7,8 +10,11 @@ use crate::{
     memory::{Memory, Shared},
     tree::{List, Map},
 };
+use paging::{Directory, Graph, Shape, Source};
 
 const VERSION: u32 = crate::version::FORMAT_VERSION;
+pub(crate) const PACKED_VERSION: u32 = 3;
+const EXTENDED_VERSION: u32 = 4;
 const MAX_OBJECTS: usize = MAX_IMAGE_BYTES / REGION;
 const OBJECT_HEADER: usize = 64;
 const VALUE: u32 = 1;
@@ -89,25 +95,40 @@ fn u32_at(bytes: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap())
 }
 pub(crate) fn align(n: u64) -> Result<u64> {
+    align_to(n, MAX_IMAGE_BYTES as u64)
+}
+pub(super) fn align_to(n: u64, capacity: u64) -> Result<u64> {
     let value = n
         .checked_add(REGION as u64 - 1)
         .map(|n| n / REGION as u64 * REGION as u64)
         .ok_or(Error::Limit)?;
-    if value > MAX_IMAGE_BYTES as u64 {
+    if value > capacity {
         Err(Error::Limit)
     } else {
         Ok(value)
     }
 }
+#[cfg(test)]
 pub(crate) fn header(identity: [u8; 16]) -> [u8; REGION] {
+    file_header(identity, FileFormat::V2)
+}
+pub(super) fn file_header(identity: [u8; 16], packed: FileFormat) -> [u8; REGION] {
     let mut out = [0; REGION];
     out[..8].copy_from_slice(b"WEEKDB01");
-    put32(&mut out, 8, VERSION);
+    put32(&mut out, 8, packed.version());
     put64(&mut out, 16, REGION as u64);
     put64(&mut out, 24, APPEND_START as u64);
     out[32..48].copy_from_slice(&identity);
-    put64(&mut out, 48, MAX_IMAGE_BYTES as u64);
-    put64(&mut out, 56, MAX_OBJECTS as u64);
+    put64(&mut out, 48, packed.capacity());
+    put64(
+        &mut out,
+        56,
+        if packed.extended() {
+            0
+        } else {
+            MAX_OBJECTS as u64
+        },
+    );
     let crc = checksum(&out, 64);
     put64(&mut out, 64, crc);
     out
@@ -164,7 +185,6 @@ fn parse_metadata(
     if slot.index != (slot.revision & 1) as usize
         || u64_at(bytes, 56) != slot.revision.saturating_sub(1)
         || slot.end > length
-        || slot.end > MAX_IMAGE_BYTES as u64
         || !slot.end.is_multiple_of(REGION as u64)
         || slot.descriptor < APPEND_START as u64
         || !slot.descriptor.is_multiple_of(REGION as u64)
@@ -314,12 +334,14 @@ impl DataIndex {
 // Cache entries and their indexes share one immutable lifetime. Forks keep
 // entry order and index positions, so copying an index needs no rehash/sort.
 pub(crate) struct ValueCache {
+    pub(super) source_id: usize,
     entries: ChargedVec<CacheEntry>,
     index: ValueIndex,
 }
 impl ValueCache {
     fn new() -> Self {
         Self {
+            source_id: 0,
             entries: ChargedVec::new(),
             index: ValueIndex::new(),
         }
@@ -327,12 +349,17 @@ impl ValueCache {
     pub(super) fn from_entries(mem: &Memory, entries: ChargedVec<CacheEntry>) -> Result<Self> {
         let mut index = ValueIndex::new();
         index.reserve(mem, &entries, entries.len())?;
-        Ok(Self { entries, index })
+        Ok(Self {
+            source_id: 0,
+            entries,
+            index,
+        })
     }
     fn fork(&self, mem: &Memory) -> Result<Self> {
         let entries = fork_vec(mem, &self.entries, MAX_OBJECTS)?;
         let slots = fork_vec(mem, &self.index.slots, 2 * MAX_OBJECTS)?;
         Ok(Self {
+            source_id: self.source_id,
             entries,
             index: ValueIndex { slots },
         })
@@ -402,6 +429,7 @@ impl<T> CacheState<'_, T> {
 }
 
 pub(crate) struct Candidate {
+    pub(super) rebased: Option<Shared<Head>>,
     start: u64,
     bytes: AppendBytes,
     pub descriptor: u64,
@@ -412,6 +440,7 @@ pub(crate) struct Candidate {
 impl Candidate {
     pub(super) fn write_append(&self, backend: &mut dyn ByteStore) -> Result<()> {
         let segments = match &self.bytes {
+            AppendBytes::FreshFile { .. } => return Ok(()),
             AppendBytes::Contiguous(bytes) => std::slice::from_ref(bytes),
             AppendBytes::Segmented(segments) => segments.as_slice(),
         };
@@ -429,7 +458,12 @@ impl Candidate {
 // the ordered writes or their boundaries at the adapter.
 const APPEND_SEGMENT_BYTES: usize = 16 * REGION;
 
-enum AppendBytes {
+pub(super) enum AppendBytes {
+    /// Used only for a new, unpublished copy. Failure leaves the source intact.
+    FreshFile {
+        destination: Source,
+        offset: u64,
+    },
     Contiguous(ChargedVec<u8>),
     Segmented(ChargedVec<ChargedVec<u8>>),
 }
@@ -442,6 +476,17 @@ impl AppendBytes {
         maximum: usize,
     ) -> Result<()> {
         match self {
+            Self::FreshFile {
+                destination,
+                offset,
+            } => {
+                for part in parts {
+                    if !part.is_empty() {
+                        write_all(destination, *offset, part)?;
+                        *offset = offset.checked_add(part.len() as u64).ok_or(Error::Limit)?;
+                    }
+                }
+            }
             Self::Contiguous(bytes) => {
                 mem.reserve_geometric(bytes, size, maximum)?;
                 for part in parts {
@@ -519,6 +564,10 @@ impl<'a> Writer<'a> {
     }
 }
 struct Encoder<'a> {
+    relocation: packed::Relocation,
+    packed: Option<Source>,
+    rebased: Option<Shared<Head>>,
+    copied: ChargedVec<Option<Value>>,
     mem: &'a Memory,
     identity: [u8; 16],
     revision: u64,
@@ -533,14 +582,22 @@ impl Encoder<'_> {
         self.object_born(kind, payload, self.revision)
     }
     fn object_born(&mut self, kind: u32, payload: &[u8], born: u64) -> Result<(u64, u64)> {
+        self.object_with_crc(kind, payload, born)
+            .map(|(off, end, _)| (off, end))
+    }
+    fn object_with_crc(&mut self, kind: u32, payload: &[u8], born: u64) -> Result<(u64, u64, u64)> {
         let length = OBJECT_HEADER
             .checked_add(payload.len())
             .ok_or(Error::Limit)?;
         let size = align(length as u64)? as usize;
         let offset = self.end;
+        let capacity = self
+            .packed
+            .as_ref()
+            .map_or(MAX_IMAGE_BYTES as u64, |s| s.3.capacity());
         let end = offset
             .checked_add(size as u64)
-            .filter(|n| *n <= MAX_IMAGE_BYTES as u64)
+            .filter(|n| *n <= capacity)
             .ok_or(Error::Limit)?;
         let mut header = [0; OBJECT_HEADER];
         header[..8].copy_from_slice(b"WDBOBJ01");
@@ -556,12 +613,15 @@ impl Encoder<'_> {
             self.mem,
             [&header, payload, padding],
             size,
-            MAX_IMAGE_BYTES - self.start as usize,
+            usize::try_from(capacity - self.start).unwrap_or(usize::MAX),
         )?;
         self.end = end;
-        Ok((offset, end))
+        Ok((offset, end, crc))
     }
     fn value(&mut self, value: &Value) -> Result<u64> {
+        if let Some(offset) = value.offset_in(self.cache.source_id) {
+            return Ok(offset);
+        }
         let cached = self.cache.index.get(value, &self.cache.entries);
         #[cfg(test)]
         assert_eq!(
@@ -640,6 +700,9 @@ impl Encoder<'_> {
             }
             return Ok(old.offset);
         }
+        if let Some(source) = self.packed.clone() {
+            return self.packed_data(head, next_collection, source);
+        }
         let mut payload = Writer::new(self.mem);
         payload.int(head.data_revision)?;
         payload.int(next_collection)?;
@@ -655,7 +718,30 @@ impl Encoder<'_> {
         for (id, c) in collections {
             payload.int(id)?;
             payload.int(c.revision)?;
-            payload.int(c.records.len() as u64)?;
+            payload.int(c.len() as u64)?;
+            if c.base.is_some() {
+                c.visit_paged(self.mem, |key, row| {
+                    let revision = row.revision();
+                    let off = match row {
+                        crate::engine::Row::Memory(r) => self.value(&r.value)?,
+                        crate::engine::Row::Packed(r) => self.value(&r.value)?,
+                        crate::engine::Row::Disk { graph, offset, .. }
+                            if graph.source_id() == self.cache.source_id =>
+                        {
+                            offset
+                        }
+                        crate::engine::Row::Disk { graph, offset, .. } => {
+                            graph.prepare_cache(self.mem, &mut self.copied)?;
+                            let v = graph.load_cached(self.mem, offset, &mut self.copied)?;
+                            self.value(&v)?
+                        }
+                    };
+                    payload.key(key)?;
+                    payload.int(revision)?;
+                    payload.int(off)
+                })?;
+                continue;
+            }
             let mut records = ChargedVec::new();
             self.mem.reserve(&mut records, c.records.len())?;
             c.records.visit(&mut |key, record| {
@@ -673,15 +759,18 @@ impl Encoder<'_> {
         let offset = self
             .object_born(DATA, &payload.bytes, head.data_revision)?
             .0;
+        self.cache_data(head.data_revision, next_collection, offset)
+    }
+    fn cache_data(&mut self, revision: u64, next_collection: u64, offset: u64) -> Result<u64> {
         let cache = self.data_cache.make_mut(|old| old.fork(self.mem))?;
         cache.index.reserve(self.mem, cache.entries.len() + 1)?;
         self.mem
             .reserve_geometric(&mut cache.entries, 1, MAX_OBJECTS)?;
         cache
             .index
-            .insert(head.data_revision, &cache.entries, cache.entries.len());
+            .insert(revision, &cache.entries, cache.entries.len());
         cache.entries.push(DataEntry {
-            revision: head.data_revision,
+            revision,
             next_collection,
             offset,
         });
@@ -709,6 +798,7 @@ pub(crate) fn encode(
         old_data,
         retention,
         AppendBytes::Contiguous(ChargedVec::new()),
+        None,
     )
 }
 
@@ -729,11 +819,12 @@ pub(super) fn encode_fresh(
         None,
         retention,
         AppendBytes::Segmented(ChargedVec::new()),
+        None,
     )
 }
 
 #[allow(clippy::too_many_arguments)]
-fn encode_with_append(
+pub(super) fn encode_with_append(
     mem: &Memory,
     head: &Head,
     next_collection: u64,
@@ -743,6 +834,7 @@ fn encode_with_append(
     old_data: Option<&Shared<DataCache>>,
     retention: &Retention,
     bytes: AppendBytes,
+    packed: Option<Source>,
 ) -> Result<Candidate> {
     if start < APPEND_START as u64 || !start.is_multiple_of(REGION as u64) {
         return Err(Error::Invalid);
@@ -755,7 +847,31 @@ fn encode_with_append(
         Some(old) => CacheState::Borrowed(old),
         None => CacheState::Owned(DataCache::new()),
     };
+    // Packed pages carry their own references. Keep only reachable DATA offsets once
+    // stale revisions outnumber the bounded retained catalog.
+    let data_cache = if packed.as_ref().is_some_and(|s| s.3.extended())
+        && data_cache.entries.len() > 2 * (retention.entries.len() + 1) + 64
+    {
+        let mut entries = ChargedVec::new();
+        mem.reserve(&mut entries, retention.entries.len() + 1)?;
+        for revision in std::iter::once(head.data_revision)
+            .chain(retention.entries.iter().map(|r| r.head.data_revision))
+        {
+            if let Some(i) = data_cache.index.get(revision, &data_cache.entries)
+                && !entries.iter().any(|e: &DataEntry| e.revision == revision)
+            {
+                entries.push(data_cache.entries[i].clone());
+            }
+        }
+        CacheState::Owned(DataCache::from_entries(mem, entries)?)
+    } else {
+        data_cache
+    };
     let mut encoder = Encoder {
+        packed,
+        rebased: None,
+        relocation: packed::Relocation::new(),
+        copied: ChargedVec::new(),
         mem,
         identity,
         revision: head.revision,
@@ -781,6 +897,7 @@ fn encode_with_append(
     }
     let (descriptor, end) = encoder.object(COMMIT, &commit.bytes)?;
     Ok(Candidate {
+        rebased: encoder.rebased,
         start,
         bytes: encoder.bytes,
         descriptor,
@@ -832,11 +949,22 @@ impl<'a> Cursor<'a> {
     }
 }
 struct Object {
+    payload_len: usize,
+    deferred_blob: bool,
+    digest: u64,
     payload: ChargedVec<u8>,
     born: u64,
     end: u64,
 }
 struct Reader<'a> {
+    packed: FileFormat,
+    page_cache: packed::PageCache,
+    extents: extents::Offsets<u64>,
+    blobs: extents::Offsets<(packed::blob::Blob, u64, u64)>,
+    defer_blobs: bool,
+    graph: Option<Shared<Graph>>,
+    shapes: ChargedVec<Shape>,
+    scratch: ChargedVec<u8>,
     backend: &'a mut dyn ByteStore,
     mem: &'a Memory,
     identity: [u8; 16],
@@ -854,6 +982,61 @@ struct DecodedData {
     entry: DataEntry,
     collections: Map<Collection>,
     end: u64,
+}
+fn decode_value(
+    mem: &Memory,
+    payload: &[u8],
+    mut child: impl FnMut(u64) -> Result<Value>,
+) -> Result<Value> {
+    let mut cursor = Cursor::new(payload);
+    let tag = cursor.int()?;
+    let value = match tag {
+        0..=4 => {
+            let bits = cursor.int()?;
+            let kind = match tag {
+                0 => Kind::None,
+                1 => Kind::Boolean,
+                2 => Kind::Integer,
+                3 => Kind::Unsigned,
+                _ => Kind::Float,
+            };
+            Value::scalar(mem, kind, bits).map_err(|e| {
+                if e == Error::Invalid {
+                    Error::Corrupt
+                } else {
+                    e
+                }
+            })?
+        }
+        5 => Value::bytes_new(mem, cursor.key(mem.limits().max_bytes)?)?,
+        6 => {
+            let count = cursor.count(mem.limits().max_entries)?;
+            let mut map = Map::new();
+            let mut previous: Option<&[u8]> = None;
+            for _ in 0..count {
+                let key = cursor.key(mem.limits().max_bytes)?;
+                if previous.is_some_and(|old| old >= key) {
+                    return Err(Error::Corrupt);
+                }
+                previous = Some(key);
+                let child = child(cursor.int()?)?;
+                map = map.set(mem, key, child)?;
+            }
+            Value::from_map(mem, map)?
+        }
+        7 => {
+            let count = cursor.count(mem.limits().max_entries)?;
+            let mut list = List::new();
+            for _ in 0..count {
+                let child = child(cursor.int()?)?;
+                list = list.push(mem, child)?;
+            }
+            Value::from_list(mem, list)?
+        }
+        _ => return Err(Error::Corrupt),
+    };
+    cursor.done()?;
+    Ok(value)
 }
 impl Reader<'_> {
     fn object(&mut self, offset: u64, kind: u32, bound: u64) -> Result<Object> {
@@ -890,7 +1073,7 @@ impl Reader<'_> {
         }
         let first_region = (offset / REGION as u64) as usize;
         let end_region = (end / REGION as u64) as usize;
-        if self.objects >= MAX_OBJECTS
+        if self.objects >= MAX_OBJECTS && !self.packed.extended()
             || (!self.regions.is_empty()
                 && self
                     .regions
@@ -901,37 +1084,94 @@ impl Reader<'_> {
         {
             return Err(Error::Corrupt);
         }
+        let work_limit =
+            usize::try_from(self.packed.capacity().saturating_mul(2)).unwrap_or(usize::MAX);
         self.work = self
             .work
             .checked_add(size as usize + OBJECT_HEADER)
-            .filter(|n| *n <= 2 * MAX_IMAGE_BYTES)
+            .filter(|n| *n <= work_limit)
             .ok_or(Error::Limit)?;
-        let mut bytes = ChargedVec::new();
-        self.mem.reserve(&mut bytes, size as usize)?;
-        bytes.resize(size as usize, 0);
-        read_all(self.backend, offset, &mut bytes)?;
-        if bytes[..OBJECT_HEADER] != header
-            || checksum(&bytes, 48) != u64_at(&bytes, 48)
-            || bytes[OBJECT_HEADER + payload_len..].iter().any(|b| *b != 0)
-        {
-            return Err(Error::Corrupt);
+        if self.packed.extended() {
+            self.extents.check_free(offset, end)?;
+        }
+        let mut bytes = std::mem::replace(&mut self.scratch, ChargedVec::new());
+        bytes.clear();
+        // Only a witnessed, read-only view may defer a multi-region byte value.
+        // Validate its declared extent and type/length prefix now. All structural
+        // objects and single-region values take the complete verification path.
+        let mut deferred_blob = self.defer_blobs && kind == packed::blob::BLOB;
+        if self.defer_blobs && kind == VALUE && size > REGION as u64 && payload_len >= 16 {
+            let mut prefix = [0; 16];
+            read_all(self.backend, offset + OBJECT_HEADER as u64, &mut prefix)?;
+            if u64_at(&prefix, 0) == 5 {
+                if u64_at(&prefix, 8) != (payload_len - 16) as u64 {
+                    return Err(Error::Corrupt);
+                }
+                self.mem.reserve(&mut bytes, 16)?;
+                bytes.extend_from_slice(&prefix);
+                deferred_blob = true;
+            }
+        }
+        if !deferred_blob && kind == packed::blob::BLOB {
+            let mut digest = checksum(&header, 48);
+            let mut pos = OBJECT_HEADER;
+            let size = size as usize;
+            let window = self
+                .backend
+                .read_window()
+                .clamp(REGION, 64 * 1024)
+                .min(size - pos);
+            self.mem.reserve(&mut bytes, window)?;
+            bytes.resize(window, 0);
+            while pos < size {
+                let chunk = &mut bytes[..window.min(size - pos)];
+                read_all(self.backend, offset + pos as u64, chunk)?;
+                let payload = (OBJECT_HEADER + payload_len)
+                    .saturating_sub(pos)
+                    .min(chunk.len());
+                if chunk[payload..].iter().any(|&b| b != 0) {
+                    return Err(Error::Corrupt);
+                }
+                digest = update_crc(digest, chunk);
+                pos += chunk.len();
+            }
+            if digest != u64_at(&header, 48) {
+                return Err(Error::Corrupt);
+            }
+            bytes.clear();
+        } else if !deferred_blob {
+            self.mem.reserve(&mut bytes, size as usize)?;
+            bytes.resize(size as usize, 0);
+            read_all(self.backend, offset, &mut bytes)?;
+            if bytes[..OBJECT_HEADER] != header
+                || checksum(&bytes, 48) != u64_at(&bytes, 48)
+                || bytes[OBJECT_HEADER + payload_len..].iter().any(|b| *b != 0)
+            {
+                return Err(Error::Corrupt);
+            }
+            bytes.copy_within(OBJECT_HEADER..OBJECT_HEADER + payload_len, 0);
+            bytes.truncate(payload_len);
         }
         // Allocate lazily at the former range-registration boundary, after the
         // full object validates. Malformed first headers still fail before any
         // index allocation. Every accepted region is marked exactly once.
-        if self.regions.is_empty() {
-            self.mem.reserve(&mut self.regions, self.region_count)?;
-            self.regions.resize(self.region_count, 0);
+        if self.packed.extended() {
+            self.extents.insert(self.mem, offset, end)?;
+        } else {
+            if self.regions.is_empty() {
+                self.mem.reserve(&mut self.regions, self.region_count)?;
+                self.regions.resize(self.region_count, 0);
+            }
+            self.regions
+                .get_mut(first_region..end_region)
+                .ok_or(Error::Corrupt)?
+                .fill(1);
         }
-        self.regions
-            .get_mut(first_region..end_region)
-            .ok_or(Error::Corrupt)?
-            .fill(1);
         self.objects += 1;
-        // Move the payload down in the already allocated buffer; no second allocation.
-        bytes.copy_within(OBJECT_HEADER..OBJECT_HEADER + payload_len, 0);
-        bytes.truncate(payload_len);
         Ok(Object {
+            payload_len,
+            deferred_blob,
+            digest: u64_at(&header, 48),
             payload: bytes,
             born,
             end,
@@ -960,54 +1200,9 @@ impl Reader<'_> {
             return Ok(old.value.clone());
         }
         let object = self.object(offset, VALUE, parent)?;
-        let mut cursor = Cursor::new(&object.payload);
-        let tag = cursor.int()?;
-        let value = match tag {
-            0..=4 => {
-                let bits = cursor.int()?;
-                let kind = match tag {
-                    0 => Kind::None,
-                    1 => Kind::Boolean,
-                    2 => Kind::Integer,
-                    3 => Kind::Unsigned,
-                    _ => Kind::Float,
-                };
-                Value::scalar(self.mem, kind, bits).map_err(|e| {
-                    if e == Error::Invalid {
-                        Error::Corrupt
-                    } else {
-                        e
-                    }
-                })?
-            }
-            5 => Value::bytes_new(self.mem, cursor.key(self.mem.limits().max_bytes)?)?,
-            6 => {
-                let count = cursor.count(self.mem.limits().max_entries)?;
-                let mut map = Map::new();
-                let mut previous: Option<&[u8]> = None;
-                for _ in 0..count {
-                    let key = cursor.key(self.mem.limits().max_bytes)?;
-                    if previous.is_some_and(|old| old >= key) {
-                        return Err(Error::Corrupt);
-                    }
-                    previous = Some(key);
-                    let child = self.value(cursor.int()?, offset, depth + 1)?;
-                    map = map.set(self.mem, key, child)?;
-                }
-                Value::from_map(self.mem, map)?
-            }
-            7 => {
-                let count = cursor.count(self.mem.limits().max_entries)?;
-                let mut list = List::new();
-                for _ in 0..count {
-                    let child = self.value(cursor.int()?, offset, depth + 1)?;
-                    list = list.push(self.mem, child)?;
-                }
-                Value::from_list(self.mem, list)?
-            }
-            _ => return Err(Error::Corrupt),
-        };
-        cursor.done()?;
+        let value = decode_value(self.mem, &object.payload, |child| {
+            self.value(child, offset, depth + 1)
+        })?;
         self.mem
             .reserve_geometric(&mut self.cache, 1, MAX_OBJECTS)?;
         self.regions[(offset / REGION as u64) as usize] = self.cache.len() + 2;
@@ -1017,6 +1212,83 @@ impl Reader<'_> {
             end: object.end,
         });
         Ok(value)
+    }
+    // Validate a value graph without constructing the public immutable values.
+    fn verify_shape(&mut self, offset: u64, parent: u64, depth: usize) -> Result<Shape> {
+        diagnostics::verify(Stage::Value, Some(offset), || {
+            if depth > self.mem.limits().max_depth
+                || offset >= parent
+                || !offset.is_multiple_of(REGION as u64)
+            {
+                return Err(Error::Corrupt);
+            }
+            let region = (offset / REGION as u64) as usize;
+            if let Some(i) = self.regions.get(region).and_then(|s| s.checked_sub(2)) {
+                let shape = self.shapes[i];
+                return if shape.end <= parent {
+                    Ok(shape)
+                } else {
+                    Err(Error::Corrupt)
+                };
+            }
+            let obj = self.object(offset, VALUE, parent)?;
+            let limits = self.mem.limits();
+            let mut c = Cursor::new(&obj.payload);
+            let tag = c.int()?;
+            let mut weight = 16usize;
+            let mut height = 1;
+            match tag {
+                0..=4 => {
+                    let bits = c.int()?;
+                    if (tag == 0 && bits != 0) || (tag == 1 && bits > 1) {
+                        return Err(Error::Corrupt);
+                    }
+                }
+                5 => {
+                    let len = if obj.deferred_blob {
+                        c.count(limits.max_bytes)?
+                    } else {
+                        c.key(limits.max_bytes)?.len()
+                    };
+                    weight = weight.checked_add(len).ok_or(Error::Limit)?
+                }
+                6 | 7 => {
+                    let count = c.count(limits.max_entries)?;
+                    let mut previous = None;
+                    for _ in 0..count {
+                        if tag == 6 {
+                            let k = c.key(limits.max_bytes)?;
+                            if previous.is_some_and(|old: &[u8]| old >= k) {
+                                return Err(Error::Corrupt);
+                            }
+                            previous = Some(k);
+                            weight = weight.checked_add(k.len()).ok_or(Error::Limit)?;
+                        }
+                        let child = self.verify_shape(c.int()?, offset, depth + 1)?;
+                        weight = weight.checked_add(child.weight).ok_or(Error::Limit)?;
+                        height = height.max(child.depth + 1);
+                    }
+                }
+                _ => return Err(Error::Corrupt),
+            }
+            c.done()?;
+            if weight > limits.max_value_bytes || height > limits.max_depth {
+                return Err(Error::Limit);
+            }
+            let shape = Shape {
+                end: obj.end,
+                depth: height,
+                weight,
+                digest: obj.digest,
+                composite: tag == 6 || tag == 7,
+            };
+            self.mem
+                .reserve_geometric(&mut self.shapes, 1, MAX_OBJECTS)?;
+            self.regions[region] = self.shapes.len() + 2;
+            self.shapes.push(shape);
+            self.scratch = obj.payload;
+            Ok(shape)
+        })
     }
     fn data(
         &mut self,
@@ -1069,9 +1341,18 @@ impl Reader<'_> {
             }
             previous_id = id;
             let records_count = cursor.count(self.mem.limits().max_entries)?;
+            if self.packed != FileFormat::V2 {
+                let c =
+                    self.packed_collection(&mut cursor, offset, content_revision, records_count)?;
+                collections = collections.set(self.mem, &id.to_le_bytes(), c)?;
+                continue;
+            }
             let mut records = Map::new();
             let mut previous: Option<&[u8]> = None;
+            let mut directory = self.graph.clone().map(Directory::new);
+            let mut start = cursor.pos;
             for _ in 0..records_count {
+                let row_start = cursor.pos;
                 let key = cursor.key(self.mem.limits().max_bytes)?;
                 if previous.is_some_and(|old| old >= key) {
                     return Err(Error::Corrupt);
@@ -1081,7 +1362,20 @@ impl Reader<'_> {
                 if write_revision == 0 || write_revision > content_revision {
                     return Err(Error::Corrupt);
                 }
-                let value = self.value(cursor.int()?, offset, 1)?;
+                let value_offset = cursor.int()?;
+                if let Some(dir) = directory.as_mut() {
+                    self.verify_shape(value_offset, offset, 1)?;
+                    if row_start > start && cursor.pos - start > REGION {
+                        dir.add(
+                            self.mem,
+                            offset + OBJECT_HEADER as u64 + start as u64,
+                            &object.payload[start..row_start],
+                        )?;
+                        start = row_start;
+                    }
+                    continue;
+                }
+                let value = self.value(value_offset, offset, 1)?;
                 records = records.set(
                     self.mem,
                     key,
@@ -1091,10 +1385,26 @@ impl Reader<'_> {
                     },
                 )?;
             }
+            let base = if let Some(mut dir) = directory {
+                if cursor.pos > start {
+                    dir.add(
+                        self.mem,
+                        offset + OBJECT_HEADER as u64 + start as u64,
+                        &object.payload[start..cursor.pos],
+                    )?;
+                }
+                Some(crate::engine::Base::new(
+                    self.mem.shared(dir)?,
+                    records_count,
+                ))
+            } else {
+                None
+            };
             collections = collections.set(
                 self.mem,
                 &id.to_le_bytes(),
                 Collection {
+                    base,
                     revision: content_revision,
                     records,
                 },
@@ -1116,6 +1426,7 @@ impl Reader<'_> {
     }
 }
 pub(crate) struct Recovered {
+    pub packed: FileFormat,
     pub identity: [u8; 16],
     pub slot: Slot,
     pub witnessed: bool,
@@ -1126,26 +1437,73 @@ pub(crate) struct Recovered {
     pub retention: Retention,
 }
 pub(crate) fn recover(backend: &mut dyn ByteStore, mem: &Memory) -> Result<Recovered> {
+    recover_with_pages(backend, mem, None)
+}
+pub(super) fn recover_with_pages(
+    backend: &mut dyn ByteStore,
+    mem: &Memory,
+    source: Option<Source>,
+) -> Result<Recovered> {
+    recover_mode(backend, mem, source, false)
+}
+pub(crate) fn recover_read_only(
+    source: Source,
+    mem: &Memory,
+    defer_blobs: bool,
+) -> Result<Recovered> {
+    recover_mode(&mut source.clone(), mem, Some(source), defer_blobs)
+}
+fn recover_mode(
+    backend: &mut dyn ByteStore,
+    mem: &Memory,
+    source: Option<Source>,
+    defer_blobs: bool,
+) -> Result<Recovered> {
+    let header = read_header(backend)?;
+    recover_after_header(backend, mem, source, defer_blobs, header)
+}
+pub(super) struct ImageHeader {
+    length: u64,
+    identity: [u8; 16],
+    pub(super) packed: FileFormat,
+}
+pub(super) fn read_header(backend: &mut dyn ByteStore) -> Result<ImageHeader> {
     diagnostics::clear_verification();
     let length = diagnostics::verify(Stage::ImageLength, None, || {
         let length = backend.length()?;
-        if length < APPEND_START as u64 || length > MAX_IMAGE_BYTES as u64 {
+        if length < APPEND_START as u64
+            || length > FileFormat::Extended(super::FileCapacity::Unbounded).capacity()
+        {
             return Err(Error::Corrupt);
         }
         Ok(length)
     })?;
-    let identity = diagnostics::verify(Stage::Header, Some(0), || {
+    let (identity, packed) = diagnostics::verify(Stage::Header, Some(0), || {
         let mut header = [0; REGION];
         read_all(backend, 0, &mut header)?;
-        if &header[..8] != b"WEEKDB01" || u32_at(&header, 8) != VERSION {
+        if &header[..8] != b"WEEKDB01"
+            || !matches!(
+                u32_at(&header, 8),
+                VERSION | PACKED_VERSION | EXTENDED_VERSION
+            )
+        {
             return Err(Error::UnsupportedFormat);
+        }
+        let format = FileFormat::from_supported_header(u32_at(&header, 8), u64_at(&header, 48))?;
+        if length > format.capacity() {
+            return Err(Error::Corrupt);
         }
         if checksum(&header, 64) != u64_at(&header, 64)
             || u32_at(&header, 12) != 0
             || u64_at(&header, 16) != REGION as u64
             || u64_at(&header, 24) != APPEND_START as u64
-            || u64_at(&header, 48) != MAX_IMAGE_BYTES as u64
-            || u64_at(&header, 56) != MAX_OBJECTS as u64
+            || u64_at(&header, 48) != format.capacity()
+            || u64_at(&header, 56)
+                != if format.extended() {
+                    0
+                } else {
+                    MAX_OBJECTS as u64
+                }
             || header[72..].iter().any(|b| *b != 0)
         {
             return Err(Error::Corrupt);
@@ -1154,8 +1512,25 @@ pub(crate) fn recover(backend: &mut dyn ByteStore, mem: &Memory) -> Result<Recov
         if identity == [0; 16] {
             return Err(Error::Corrupt);
         }
-        Ok(identity)
+        Ok((identity, format))
     })?;
+    Ok(ImageHeader {
+        length,
+        identity,
+        packed,
+    })
+}
+pub(super) fn recover_after_header(
+    backend: &mut dyn ByteStore,
+    mem: &Memory,
+    source: Option<Source>,
+    defer_blobs: bool,
+    ImageHeader {
+        length,
+        identity,
+        packed,
+    }: ImageHeader,
+) -> Result<Recovered> {
     let mut slots = [None; 2];
     let mut witnesses = [None; 2];
     for i in 0..2 {
@@ -1191,7 +1566,18 @@ pub(crate) fn recover(backend: &mut dyn ByteStore, mem: &Memory) -> Result<Recov
         Ok(slot)
     })?;
     diagnostics::verify(Stage::CommitDescriptor, Some(slot.descriptor), || {
+        let graph = source
+            .map(|s| mem.shared(Graph::new(s.with_format(packed))))
+            .transpose()?;
         let mut reader = Reader {
+            packed,
+            page_cache: packed::PageCache::new(),
+            extents: extents::Offsets::new(),
+            blobs: extents::Offsets::new(),
+            defer_blobs: defer_blobs && witnesses[slot.index] == Some(slot),
+            graph: graph.clone(),
+            shapes: ChargedVec::new(),
+            scratch: ChargedVec::new(),
             backend,
             mem,
             identity,
@@ -1264,7 +1650,11 @@ pub(crate) fn recover(backend: &mut dyn ByteStore, mem: &Memory) -> Result<Recov
         let mut data_cache = ChargedVec::new();
         mem.reserve(&mut data_cache, reader.data_cache.len())?;
         data_cache.extend(reader.data_cache.into_iter().map(|r| r.entry));
+        if let Some(graph) = graph {
+            graph.finish(reader.regions, reader.shapes);
+        }
         Ok(Recovered {
+            packed,
             identity,
             slot,
             witnessed: witnesses[slot.index] == Some(slot),
@@ -1423,6 +1813,7 @@ mod tests {
                 &mem,
                 &1u64.to_le_bytes(),
                 Collection {
+                    base: None,
                     revision: 1,
                     records,
                 },
@@ -1488,6 +1879,7 @@ mod tests {
                 &mem,
                 &1u64.to_le_bytes(),
                 Collection {
+                    base: None,
                     revision: 4,
                     records,
                 },
@@ -1540,6 +1932,10 @@ mod tests {
         let cached = Value::bytes_new(&mem, b"shared").unwrap();
         let uncached = Value::bytes_new(&mem, b"new").unwrap();
         let make_encoder = |start, cache| Encoder {
+            packed: None,
+            rebased: None,
+            relocation: packed::Relocation::new(),
+            copied: ChargedVec::new(),
             mem: &mem,
             identity: ID,
             revision: 1,
@@ -1789,6 +2185,10 @@ mod tests {
         let allocator = Arc::new(TestAllocator::default());
         let mem = allocator.memory(Limits::default());
         let make_encoder = |start, data_cache| Encoder {
+            packed: None,
+            rebased: None,
+            relocation: packed::Relocation::new(),
+            copied: ChargedVec::new(),
             mem: &mem,
             identity: ID,
             revision: 6,
@@ -1860,6 +2260,7 @@ mod tests {
                     &mem,
                     &256u64.to_le_bytes(),
                     Collection {
+                        base: None,
                         revision: 2,
                         records: Map::new(),
                     },
@@ -1869,6 +2270,7 @@ mod tests {
                     &mem,
                     &8u64.to_le_bytes(),
                     Collection {
+                        base: None,
                         revision: 4,
                         records,
                     },
@@ -1883,6 +2285,7 @@ mod tests {
                     &mem,
                     b"short",
                     Collection {
+                        base: None,
                         revision: 1,
                         records: Map::new(),
                     },
@@ -2062,6 +2465,7 @@ mod tests {
                     &mem,
                     &1u64.to_le_bytes(),
                     Collection {
+                        base: None,
                         revision: data_revision,
                         records: Map::new()
                             .set(
@@ -2793,7 +3197,10 @@ mod tests {
                 unreachable!()
             }
         }
-        for length in [APPEND_START as u64 - 1, MAX_IMAGE_BYTES as u64 + 1] {
+        for length in [
+            APPEND_START as u64 - 1,
+            FileFormat::Extended(super::super::FileCapacity::Unbounded).capacity() + 1,
+        ] {
             assert!(
                 matches!(
                     Database::open_on(Length(length), Limits::default()),
@@ -2822,7 +3229,9 @@ mod tests {
             ("zero file identity", 32, true, Error::Corrupt),
         ] {
             let mut image = original.clone();
-            if offset == 32 {
+            if offset == 8 {
+                put32(&mut image, 8, EXTENDED_VERSION + 1);
+            } else if offset == 32 {
                 image[32..48].fill(0);
             } else {
                 image[offset] ^= 1;
@@ -3594,7 +4003,7 @@ mod tests {
         resign(&mut image, root, size, 48);
         assert_eq!(rejected(&image), Error::Corrupt);
         let mut image = original.clone();
-        put32(&mut image, 8, VERSION + 1);
+        put32(&mut image, 8, EXTENDED_VERSION + 1);
         resign(&mut image, 0, REGION, 64);
         assert_eq!(rejected(&image), Error::UnsupportedFormat);
         let mut image = original.clone();
@@ -4022,6 +4431,10 @@ mod tests {
         );
         assert!(writer.bytes.is_empty());
         let mut encoder = Encoder {
+            packed: None,
+            rebased: None,
+            relocation: packed::Relocation::new(),
+            copied: ChargedVec::new(),
             mem: &mem,
             identity: ID,
             revision: 0,
@@ -4087,6 +4500,10 @@ mod tests {
             );
         }
         let mut encoder = Encoder {
+            packed: None,
+            rebased: None,
+            relocation: packed::Relocation::new(),
+            copied: ChargedVec::new(),
             mem: &mem,
             identity: ID,
             revision: 0,
@@ -4129,6 +4546,7 @@ mod tests {
                     &mem,
                     &1u64.to_le_bytes(),
                     Collection {
+                        base: None,
                         revision: 1,
                         records,
                     },
@@ -4302,3 +4720,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(all(test, any(target_os = "macos", target_os = "linux", windows)))]
+mod paging_bench;

@@ -1,5 +1,7 @@
 # weekend-db target design
 
+For larger files and offline conversion, see [format 4 capacity and migration](docs/storage-capacity.md).
+
 This document describes a portable embedded database whose main abstraction is
 an immutable application-state snapshot. A snapshot contains stable keyed
 records; record values can contain nested persistent maps, lists, scalars, and
@@ -23,6 +25,12 @@ the Linux extension adds native storage and in-place compaction. Windows
 adds local NTFS storage and verified compact copies using the same v2 bytes.
 Implemented behavior and its limits are recorded below; this is not a
 production-safety claim.
+
+New files can opt into format 3 with `DatabaseOptions::with_packed_pages()`.
+Collections store sorted key, record revision and value together in immutable leaves.
+A one-key replacement reuses sibling pages across the published and retained roots.
+The format, publication protocol, and million-key measurements are documented in
+[Packed directory pages](docs/packed-directory.md).
 
 The record-scoped transaction contract, durable commits, explicit retention,
 and optional schemas are agreed decisions. The concrete tree shapes, internal
@@ -6046,3 +6054,7 @@ offers explicit xtask runtime admission. Engine zero-progress rejection and
 durability barriers are unchanged. macOS and Linux each pass 31 stable replays
 in debug/release, strict fuzz Clippy and 1,000 actual ASan runs per snapshot
 target. Full candidate and physical-device acceptance remain separate gates.
+
+## Paged collections and witnessed read-only access
+
+V2 supports opt-in on-demand materialization across all collections and value kinds. Writable open fully verifies both current and retained graphs and keeps the publication barriers. A read-only view with a matching witness can defer large byte payloads and explicitly verify the entire graph under the same lease. The in-process directory index, snapshot overlay and file-scoped value identities preserve transaction conflict detection, immutable history and sharing across compact copies. The [API, corruption behavior and release measurements](docs/paged-reads.md) cover the million-key directory and the existing physical capacity boundary.

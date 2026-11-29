@@ -1,5 +1,7 @@
 # Production qualification status
 
+The [v2 paged reader](paged-reads.md) supports existing files. The [v3 packed directory](packed-directory.md) adds on-disk copy-on-write and independently stored small values. With a 64 MiB engine budget, macOS/APFS and Linux/ext4 both reopened and verified two million-row snapshots after a one-key replacement appended 16 KiB. The subsequent [format 4 capacity and migration](storage-capacity.md) checkpoint covers migration, externally stored blobs, larger files and follower recovery.
+
 Release scope includes the local store, typed Rust, snapshot replication,
 CRDT peers and coordinator, as requested on 2026-11-09. The project uses
 `MIT OR Apache-2.0`. Cargo packages stay private with `publish = false`.
@@ -11,6 +13,18 @@ release gates. Recovery and distributed rehearsals retain their historical
 for e2d2268. Older entries below retain their historical source and scope.
 The project name is provisional. Baseline `1e883c8` checkpoints the prior
 decision tests and first four fuzz targets.
+
+## Native Windows storage-capacity qualification
+
+At `874acdb`, the storage-capacity suite passed on Linux, macOS and Windows. The Windows job completed in 26m50s with a 64 MiB reader budget. Peak bytes below count engine allocations. [Qualification run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/46188414134) · [Windows measurements](https://github.com/qxuken/miniature-octo-happiness/actions/runs/46188414134/job/141113440827)
+
+| Windows workload | Open | Full check | Peak reader bytes | Other measurements |
+| --- | ---: | ---: | ---: | --- |
+| 1,000,000 packed keys | 274.846 ms after edit | 276.789 ms | 4,416,144 | Fill 18.428 s. Point lookup p50/p95 8.2/17.5 µs. One edit appended 16,384 bytes in 16.772 ms. Scans of both current and retained snapshots took 501.021 ms combined. |
+| Dense 4,328,767,488-byte file | 18.132 ms | 3.633 s | 1,068,085 | Fill 403.869 s. |
+| 1,014,595,584-byte primary | 4.460 ms | 869.445 ms | 207,776 | The end-to-end workload took 261.994 s, including shipping, durable follower acknowledgment, backup and restore. |
+
+Across 50 fresh processes reading the warm 1,014,595,584-byte fixture, p50/p95 was 4.598/4.871 ms for open, 1.166/1.215 ms for a 1 MiB point lookup and 857.235/874.306 ms for full check. Peak reader allocation was 1,060,597 bytes.
 
 The [R3 fresh-open and cache fork checkpoint](serialization-cache-forks.md)
 checks 96 native publications on shared and independent near-cap graphs

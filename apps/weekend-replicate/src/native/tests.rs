@@ -150,7 +150,10 @@ fn authorized_install_reopen_poll_and_retry_release_primary_lease() {
     check(&f, ack, 2);
 }
 
+const UPLOAD_PREFIX: usize = 64 * 1024;
+
 struct StallUpload<S> {
+    remaining: usize,
     stream: S,
     received_ready: bool,
     follower_finished: mpsc::Receiver<()>,
@@ -169,10 +172,15 @@ impl<S: Write> Write for StallUpload<S> {
         if !self.received_ready {
             return self.stream.write(bytes);
         }
-        // Complete one region through real TLS, then keep the connection open
-        // while the follower waits for the next region.
-        assert_eq!(bytes.len(), weekend_db::storage::REGION);
-        self.stream.write_all(bytes)?;
+        // Deliver a complete receiver window before stalling, regardless of the
+        // sender's chunking or short writes on the TLS stream.
+        if self.remaining > 0 {
+            let count = self
+                .stream
+                .write(&bytes[..bytes.len().min(self.remaining)])?;
+            self.remaining -= count;
+            return Ok(count);
+        }
         self.stream.flush()?;
         self.follower_finished
             .recv_timeout(Duration::from_secs(10))
@@ -210,6 +218,12 @@ fn stalled_authenticated_upload_preserves_the_previous_receipt() {
     let mut tx = db.begin();
     tx.put(db.collection_id(1), b"key", &db.unsigned(3).unwrap())
         .unwrap();
+    tx.put(
+        db.collection_id(1),
+        b"padding",
+        &db.bytes(&vec![0x55; 2 * UPLOAD_PREFIX]).unwrap(),
+    )
+    .unwrap();
     assert_eq!(tx.commit(), Ok(5));
     drop(tx);
     drop(db);
@@ -232,6 +246,7 @@ fn stalled_authenticated_upload_preserves_the_previous_receipt() {
             assert!(elapsed >= Duration::from_secs(1) && elapsed < Duration::from_secs(8));
         });
         let stalled = StallUpload {
+            remaining: UPLOAD_PREFIX,
             stream: client.connect(address).unwrap(),
             received_ready: false,
             follower_finished: wait,
@@ -251,7 +266,7 @@ fn stalled_authenticated_upload_preserves_the_previous_receipt() {
     );
     assert_eq!(
         fs::metadata(folder.join("replica-1.wdb")).unwrap().len(),
-        weekend_db::storage::REGION as u64
+        UPLOAD_PREFIX as u64
     );
 
     let mut f = Follower::open(&folder, e, Limits::default()).unwrap();
@@ -1938,4 +1953,39 @@ fn manifest_status_failures_report_the_operation_phase() {
     assert!(fs::metadata(&manifest).unwrap().len() < MANIFEST_LIMIT_BYTES);
     assert_eq!(fs::read(&selected).unwrap(), selected_bytes);
     check(&open(), ack, 2);
+}
+
+#[test]
+fn transfer_ceiling_composes_with_exchange_count() {
+    for (args, expected) in [
+        (vec![], Some((usize::MAX, 64 << 20))),
+        (
+            vec!["--max-transfer-bytes", "1073741824", "--max-exchanges", "2"],
+            Some((2, 1 << 30)),
+        ),
+        (
+            vec!["--max-exchanges", "2", "--max-transfer-bytes", "20480"],
+            Some((2, 20480)),
+        ),
+        (vec!["--max-transfer-bytes", "20479"], None),
+        (vec!["--max-transfer-bytes", "1073741825"], None),
+        (
+            vec![
+                "--max-transfer-bytes",
+                "20480",
+                "--max-transfer-bytes",
+                "20480",
+            ],
+            None,
+        ),
+    ] {
+        let args = args
+            .into_iter()
+            .map(std::ffi::OsString::from)
+            .collect::<Vec<_>>();
+        let actual = transfer_option(&args).and_then(|(rest, n)| {
+            Ok((option(rest, "--max-exchanges", usize::MAX, usize::MAX)?, n))
+        });
+        assert_eq!(actual.ok(), expected);
+    }
 }

@@ -1,7 +1,7 @@
 //! Experimental byte storage, publication protocol, and power-loss simulator.
 //! Native file adapters preserve the modeled ordering; hardware assumptions
 //! remain conditional and are documented in DESIGN.md.
-mod codec;
+pub(crate) mod codec;
 pub(crate) mod diagnostics;
 pub use diagnostics::capture as with_native_diagnostics;
 pub use diagnostics::capture as with_storage_diagnostics;
@@ -9,11 +9,15 @@ pub use diagnostics::{
     NativeIoCategory, NativeIoDiagnostic, NativeIoOperation, StorageFailure,
     VerificationDiagnostic, VerificationStage,
 };
+mod format;
+pub use format::{FileCapacity, FileFormat};
 mod inspection;
 mod logical;
-pub use inspection::{ImageInfo, RetainedInfo, backup_on, inspect_on};
+pub use inspection::{ImageInfo, RetainedInfo, backup_on, inspect_on, inspect_on_with_options};
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
-pub use inspection::{backup_file, inspect_file, restore_file};
+pub use inspection::{
+    backup_file, inspect_file, inspect_file_with_options, migrate_file_to, restore_file,
+};
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 pub use logical::{export_logical_file, import_logical_file};
 pub use logical::{export_logical_on, import_logical_on};
@@ -42,8 +46,6 @@ mod windows_open;
 mod windows_path;
 #[cfg(any(windows, test))]
 mod windows_rng;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-pub use file::FileStore;
 #[cfg(target_os = "macos")]
 pub use file::FileStore as MacFileStore;
 #[cfg(target_os = "linux")]
@@ -54,7 +56,9 @@ pub(crate) use file::compact_file;
     any(target_os = "macos", target_os = "linux"),
     any(test, feature = "fault-injection")
 ))]
-pub use file::{CompactionEvent, CompactionStep, compact_file_with_hook};
+pub use file::{CompactionEvent, CompactionStep, compact_file_with_hook, migrate_file_with_hook};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub use file::{FileStore, migrate_file};
 #[cfg(target_os = "linux")]
 pub(crate) use linux::identity as file_identity;
 #[cfg(target_os = "macos")]
@@ -75,6 +79,7 @@ use crate::{
 use codec::{DataCache, Slot, ValueCache};
 
 pub const REGION: usize = 4096;
+const MAX_WRITE_WINDOW: usize = 1 << 20;
 pub const APPEND_START: usize = 5 * REGION;
 pub const MAX_IMAGE_BYTES: usize = 64 * 1024 * 1024;
 
@@ -104,6 +109,24 @@ pub struct StorageSpace {
 /// Methods are serialized and must not re-enter their Database. A panic poisons
 /// publication until the database is closed and recovered.
 pub trait ByteStore: Send {
+    /// Preferred maximum request for sequential reads. The engine caps this at 64 KiB.
+    /// Existing backends retain the 4 KiB transfer schedule by default.
+    fn read_window(&self) -> usize {
+        REGION
+    }
+
+    /// Preferred aligned window for a single contiguous write. The engine caps
+    /// this at 1 MiB. The default preserves region-sized fault schedules. An
+    /// adapter opting into larger calls must still isolate unrelated regions.
+    fn write_window(&self) -> usize {
+        REGION
+    }
+
+    /// Revalidate a named backend against the held lease before destructive maintenance.
+    fn verify_binding(&mut self) -> Result<()> {
+        Ok(())
+    }
+
     fn lock(&mut self) -> Result<()>;
     fn unlock(&mut self);
     fn length(&mut self) -> Result<u64>;
@@ -113,6 +136,9 @@ pub trait ByteStore: Send {
 }
 
 pub(crate) struct Storage {
+    pub(crate) format: FileFormat,
+    pub(crate) packed: Option<codec::paging::Source>,
+    pub(crate) rebased: Option<Shared<Head>>,
     backend: Box<dyn ByteStore, crate::AllocatorHandle>,
     identity: [u8; 16],
     revision: u64,
@@ -120,6 +146,35 @@ pub(crate) struct Storage {
     data_cache: Option<Shared<DataCache>>,
     cache: Option<Shared<ValueCache>>,
     poisoned: bool,
+}
+// Transfers an already acquired physical lease into a shared page source.
+struct LockedStorage(Storage);
+impl ByteStore for LockedStorage {
+    fn read_window(&self) -> usize {
+        self.0.backend.read_window()
+    }
+    fn write_window(&self) -> usize {
+        self.0.backend.write_window()
+    }
+    fn verify_binding(&mut self) -> Result<()> {
+        self.0.backend.verify_binding()
+    }
+    fn lock(&mut self) -> Result<()> {
+        Ok(())
+    }
+    fn unlock(&mut self) {}
+    fn length(&mut self) -> Result<u64> {
+        self.0.backend.length()
+    }
+    fn read(&mut self, o: u64, b: &mut [u8]) -> Result<usize> {
+        self.0.backend.read(o, b)
+    }
+    fn write(&mut self, o: u64, b: &[u8]) -> Result<usize> {
+        self.0.backend.write(o, b)
+    }
+    fn sync(&mut self) -> Result<()> {
+        self.0.backend.sync()
+    }
 }
 impl Drop for Storage {
     fn drop(&mut self) {
@@ -130,18 +185,18 @@ impl Storage {
     pub(crate) fn space(&mut self) -> Result<StorageSpace> {
         self.guard()?;
         let physical_bytes = self.backend.length()?;
-        if physical_bytes < self.end || physical_bytes > MAX_IMAGE_BYTES as u64 {
+        if physical_bytes < self.end || physical_bytes > self.format.capacity() {
             self.poisoned = true;
             return Err(Error::Corrupt);
         }
-        let next_append_offset = codec::align(physical_bytes)?;
+        let next_append_offset = codec::align_to(physical_bytes, self.format.capacity())?;
         Ok(StorageSpace {
             revision: self.revision,
             physical_bytes,
             committed_bytes: self.end,
             next_append_offset,
-            capacity_bytes: MAX_IMAGE_BYTES as u64,
-            remaining_append_bytes: MAX_IMAGE_BYTES as u64 - next_append_offset,
+            capacity_bytes: self.format.capacity(),
+            remaining_append_bytes: self.format.capacity() - next_append_offset,
         })
     }
     pub(crate) fn identity(&self) -> [u8; 16] {
@@ -159,9 +214,27 @@ impl Storage {
         next_collection: u64,
         retention: &Retention,
     ) -> Result<(Self, CompactionStats)> {
+        self.encode_copy_as(
+            destination,
+            mem,
+            head,
+            next_collection,
+            retention,
+            self.format,
+        )
+    }
+    pub(crate) fn encode_copy_as<B: ByteStore + 'static>(
+        &mut self,
+        destination: B,
+        mem: &Memory,
+        head: &Head,
+        next_collection: u64,
+        retention: &Retention,
+        format: FileFormat,
+    ) -> Result<(Self, CompactionStats)> {
         self.guard()?;
         let before_bytes = self.backend.length()?;
-        if before_bytes < self.end || before_bytes > MAX_IMAGE_BYTES as u64 {
+        if before_bytes < self.end || before_bytes > self.format.capacity() {
             return Err(Error::Corrupt);
         }
         let (copy, after_bytes) = Self::create_compact(
@@ -171,6 +244,7 @@ impl Storage {
             next_collection,
             self.identity,
             retention,
+            format,
         )?;
         let stats = CompactionStats {
             before_bytes,
@@ -185,20 +259,30 @@ impl Storage {
         next_collection: u64,
         identity: [u8; 16],
         retention: &Retention,
+        packed: FileFormat,
     ) -> Result<(Self, u64)> {
         // Encode only the supplied graphs. Release the encoder caches before
         // independent verification builds its own graph.
-        let mut copy = Self::create(destination, mem, head, next_collection, identity, retention)?;
+        let mut copy = Self::create_format(
+            destination,
+            mem,
+            head,
+            next_collection,
+            identity,
+            retention,
+            packed,
+        )?;
         copy.release_serialization_caches();
         let bytes = copy.end;
         Ok((copy, bytes))
     }
     fn release_serialization_caches(&mut self) {
+        self.rebased = None;
         self.data_cache = None;
         self.cache = None;
     }
     pub(crate) fn verify(&mut self, mem: &Memory) -> Result<()> {
-        let verified = codec::recover(&mut *self.backend, mem)?;
+        let verified = codec::recover_with_pages(&mut *self.backend, mem, self.packed.clone())?;
         if verified.identity != self.identity
             || verified.slot.revision != self.revision
             || verified.slot.end != self.end
@@ -212,6 +296,9 @@ impl Storage {
         let mut backend: Box<dyn ByteStore, crate::AllocatorHandle> = mem.boxed(backend)?;
         backend.lock()?;
         Ok(Self {
+            format: FileFormat::V2,
+            packed: None,
+            rebased: None,
             backend,
             identity: [0; 16],
             revision: 0,
@@ -229,6 +316,29 @@ impl Storage {
         identity: [u8; 16],
         retention: &Retention,
     ) -> Result<Self> {
+        Self::create_format(
+            backend,
+            mem,
+            head,
+            next_collection,
+            identity,
+            retention,
+            FileFormat::V2,
+        )
+    }
+    fn share(self, mem: &Memory) -> Result<(Self, codec::paging::Source)> {
+        let source = codec::paging::Source::acquire(LockedStorage(self), mem)?;
+        Ok((Self::locked(source.clone(), mem)?, source))
+    }
+    pub(crate) fn create_format<B: ByteStore + 'static>(
+        backend: B,
+        mem: &Memory,
+        head: &Head,
+        next_collection: u64,
+        identity: [u8; 16],
+        retention: &Retention,
+        packed: FileFormat,
+    ) -> Result<Self> {
         let mut storage = Self::locked(backend, mem)?;
         if identity == [0; 16] {
             return Err(Error::Invalid);
@@ -238,8 +348,39 @@ impl Storage {
         }
         storage.identity = identity;
         // Prepare everything before modifying the previously empty byte store.
-        let candidate = codec::encode_fresh(mem, head, next_collection, identity, retention)?;
-        let header = codec::header(identity);
+        let candidate = if packed != FileFormat::V2 {
+            let source;
+            (storage, source) = storage.share(mem)?;
+            storage.identity = identity;
+            let source = source.with_format(packed);
+            storage.packed = Some(source.clone());
+            // Public creation always starts at revision zero. A nonempty graph is an
+            // offline copy into a fresh, unpublished destination.
+            let append = if head.revision != 0 {
+                codec::AppendBytes::FreshFile {
+                    destination: source.clone(),
+                    offset: APPEND_START as u64,
+                }
+            } else {
+                codec::AppendBytes::Segmented(crate::memory::ChargedVec::new())
+            };
+            codec::encode_with_append(
+                mem,
+                head,
+                next_collection,
+                identity,
+                APPEND_START as u64,
+                None,
+                None,
+                retention,
+                append,
+                Some(source),
+            )?
+        } else {
+            codec::encode_fresh(mem, head, next_collection, identity, retention)?
+        };
+        storage.format = packed;
+        let header = codec::file_header(identity, packed);
         write_all(&mut *storage.backend, 0, &header)?;
         let zero = [0; REGION];
         for i in 1..5 {
@@ -248,15 +389,72 @@ impl Storage {
         storage.publish(candidate, head.revision)?;
         Ok(storage)
     }
+    #[cfg(feature = "replication")]
+    pub(crate) fn verified_replica(
+        self,
+        mem: &Memory,
+        identity: [u8; 16],
+        revision: u64,
+        length: u64,
+    ) -> Result<(Self, codec::Recovered)> {
+        let (storage, recovered, _) = self.read_locked(mem, None)?;
+        if recovered.identity != identity
+            || recovered.slot.revision != revision
+            || recovered.slot.end != length
+            || !recovered.witnessed
+        {
+            return Err(Error::Corrupt);
+        }
+        Ok((storage, recovered))
+    }
     pub(crate) fn open<B: ByteStore + 'static>(
         backend: B,
         mem: &Memory,
     ) -> Result<(Self, Shared<Head>, u64, Retention)> {
-        let mut storage = Self::locked(backend, mem)?;
-        let recovered = codec::recover(&mut *storage.backend, mem)?;
+        Self::open_impl(backend, mem, None)
+    }
+    pub(crate) fn open_paged<B: ByteStore + 'static>(
+        backend: B,
+        mem: &Memory,
+    ) -> Result<(Self, Shared<Head>, u64, Retention)> {
+        let source = codec::paging::Source::acquire(backend, mem)?;
+        Self::open_impl(source.clone(), mem, Some(source))
+    }
+    fn read_locked(
+        mut self,
+        mem: &Memory,
+        source: Option<codec::paging::Source>,
+    ) -> Result<(Self, codec::Recovered, usize)> {
+        let header = codec::read_header(&mut *self.backend)?;
+        let source = if header.packed != FileFormat::V2 && source.is_none() {
+            let (shared, s) = self.share(mem)?;
+            self = shared;
+            Some(s)
+        } else {
+            source
+        };
+        self.format = header.packed;
+        let source = source.map(|s| s.with_format(header.packed));
+        if header.packed != FileFormat::V2 {
+            self.packed = source.clone();
+        }
+        let id = source.as_ref().map_or(0, |s| s.id());
+        let recovered =
+            codec::recover_after_header(&mut *self.backend, mem, source, false, header)?;
+        Ok((self, recovered, id))
+    }
+    fn open_impl<B: ByteStore + 'static>(
+        backend: B,
+        mem: &Memory,
+        source: Option<codec::paging::Source>,
+    ) -> Result<(Self, Shared<Head>, u64, Retention)> {
+        let storage = Self::locked(backend, mem)?;
+        let (mut storage, recovered, id) = storage.read_locked(mem, source)?;
         // Build indexes once, before stabilization I/O; recovered entry order
         // remains authoritative. Subsequent candidates reuse or privately fork.
-        let cache = mem.shared(ValueCache::from_entries(mem, recovered.cache)?)?;
+        let mut cache = ValueCache::from_entries(mem, recovered.cache)?;
+        cache.source_id = id;
+        let cache = mem.shared(cache)?;
         let data_cache = mem.shared(DataCache::from_entries(mem, recovered.data_cache)?)?;
         // Reopening in the same process can see a complete but unsynced root
         // through volatile/page-cache bytes. Stabilize the verified generation,
@@ -309,21 +507,36 @@ impl Storage {
                 return Err(Error::Io);
             }
         };
-        if length < self.end || length > MAX_IMAGE_BYTES as u64 {
+        if length < self.end || length > self.format.capacity() {
             self.poisoned = true;
             return Err(Error::Corrupt);
         }
-        let start = codec::align(length)?;
-        let candidate = codec::encode(
-            mem,
-            head,
-            next_collection,
-            self.identity,
-            start,
-            self.cache.as_ref(),
-            self.data_cache.as_ref(),
-            retention,
-        )?;
+        let start = codec::align_to(length, self.format.capacity())?;
+        let candidate = if let Some(s) = &self.packed {
+            codec::encode_with_append(
+                mem,
+                head,
+                next_collection,
+                self.identity,
+                start,
+                self.cache.as_ref(),
+                self.data_cache.as_ref(),
+                retention,
+                codec::AppendBytes::Segmented(crate::memory::ChargedVec::new()),
+                Some(s.clone()),
+            )?
+        } else {
+            codec::encode(
+                mem,
+                head,
+                next_collection,
+                self.identity,
+                start,
+                self.cache.as_ref(),
+                self.data_cache.as_ref(),
+                retention,
+            )?
+        };
         self.publish(candidate, head.revision)
     }
     fn publish(&mut self, candidate: codec::Candidate, revision: u64) -> Result<()> {
@@ -352,6 +565,7 @@ impl Storage {
         .and_then(|_| write_synced(&mut *self.backend, ((3 + index) * REGION) as u64, &witness))
         .map_err(|_| Error::OutcomeUnknown)
         .inspect_err(|_| self.poisoned = true)?;
+        self.rebased = candidate.rebased;
         self.revision = revision;
         self.end = candidate.end;
         self.data_cache = Some(candidate.data_cache);
@@ -368,8 +582,9 @@ pub(crate) fn read_all(
     mut offset: u64,
     mut out: &mut [u8],
 ) -> Result<()> {
+    let window = backend.read_window().clamp(1, 64 * 1024);
     while !out.is_empty() {
-        let size = out.len().min(REGION);
+        let size = out.len().min(window);
         let n = backend.read(offset, &mut out[..size])?;
         if n == 0 || n > size {
             return Err(Error::Io);
@@ -384,8 +599,9 @@ pub(crate) fn write_all(
     mut offset: u64,
     mut bytes: &[u8],
 ) -> Result<()> {
+    let window = backend.write_window().clamp(1, MAX_WRITE_WINDOW);
     while !bytes.is_empty() {
-        let size = bytes.len().min(REGION - (offset % REGION as u64) as usize);
+        let size = bytes.len().min(window - (offset % window as u64) as usize);
         let n = backend.write(offset, &bytes[..size])?;
         if n == 0 || n > size {
             return Err(Error::Io);
@@ -394,27 +610,6 @@ pub(crate) fn write_all(
         bytes = &bytes[n..];
     }
     Ok(())
-}
-
-#[cfg(feature = "replication")]
-pub(crate) fn recover_replica(
-    backend: &mut dyn ByteStore,
-    mem: &Memory,
-    identity: [u8; 16],
-    revision: u64,
-    length: u64,
-) -> Result<codec::Recovered> {
-    let recovered = codec::recover(backend, mem)?;
-    // A shipped image has completed all barriers. Keep verification read-only
-    // so it cannot modify an immutable installed image on restart.
-    if recovered.identity != identity
-        || recovered.slot.revision != revision
-        || recovered.slot.end != length
-        || !recovered.witnessed
-    {
-        return Err(Error::Corrupt);
-    }
-    Ok(recovered)
 }
 
 #[cfg(test)]
@@ -428,6 +623,7 @@ mod transfer_tests {
         fail_at: Option<usize>,
         sync_answer: Result<()>,
         syncs: usize,
+        write_window: usize,
     }
 
     impl Progress {
@@ -439,6 +635,7 @@ mod transfer_tests {
                 fail_at: None,
                 sync_answer: Ok(()),
                 syncs: 0,
+                write_window: REGION,
             }
         }
 
@@ -454,6 +651,9 @@ mod transfer_tests {
     }
 
     impl ByteStore for Progress {
+        fn write_window(&self) -> usize {
+            self.write_window
+        }
         fn lock(&mut self) -> Result<()> {
             Ok(())
         }
@@ -541,6 +741,50 @@ mod transfer_tests {
         assert_eq!(refused.calls, calls[..2]);
         assert_eq!(refused.written, input[..1]);
         assert_eq!(refused.syncs, 0);
+    }
+
+    #[test]
+    fn large_writes_batch_within_one_barrier_and_resume_short_progress() {
+        let mut store = Progress::new(Ok(MAX_WRITE_WINDOW));
+        store.write_window = usize::MAX;
+        let bytes = vec![0x5a; 2 * MAX_WRITE_WINDOW];
+        write_synced(&mut store, 0, &bytes).unwrap();
+        assert_eq!(
+            store.calls,
+            [
+                (0, MAX_WRITE_WINDOW),
+                (MAX_WRITE_WINDOW as u64, MAX_WRITE_WINDOW)
+            ]
+        );
+        assert_eq!(store.written, bytes);
+        assert_eq!(store.syncs, 1);
+
+        // Start inside the first window, then retry a short write in the second.
+        let mut short = Progress::new(Ok(REGION));
+        short.write_window = 4 * REGION;
+        let start = 3 * REGION as u64;
+        write_synced(&mut short, start, &bytes[..3 * REGION]).unwrap();
+        assert_eq!(
+            short.calls,
+            [
+                (start, REGION),
+                (start + REGION as u64, 2 * REGION),
+                (start + 2 * REGION as u64, REGION)
+            ]
+        );
+        assert_eq!(short.written, bytes[..3 * REGION]);
+        assert_eq!(short.syncs, 1);
+
+        for invalid in [0, REGION + 1] {
+            let mut broken = Progress::new(Ok(invalid));
+            broken.write_window = MAX_WRITE_WINDOW;
+            assert_eq!(
+                write_synced(&mut broken, start, &bytes[..REGION]),
+                Err(Error::Io)
+            );
+            assert_eq!(broken.calls, [(start, REGION)]);
+            assert_eq!(broken.syncs, 0);
+        }
     }
 
     #[test]
@@ -854,9 +1098,16 @@ mod decision_tests {
         let (source, mem, head, retention, original) = fixture();
         assert!(source.cache.is_some() && source.data_cache.is_some());
         let disk = SimulatedDisk::new().unwrap();
-        let (mut copy, size) =
-            Storage::create_compact(disk.clone(), &mem, &head, 1, source.identity, &retention)
-                .unwrap();
+        let (mut copy, size) = Storage::create_compact(
+            disk.clone(),
+            &mem,
+            &head,
+            1,
+            source.identity,
+            &retention,
+            FileFormat::V2,
+        )
+        .unwrap();
         assert!(copy.cache.is_none() && copy.data_cache.is_none());
         assert_eq!(size as usize, disk.durable_image().unwrap().len());
         assert_eq!(
@@ -909,13 +1160,11 @@ mod decision_tests {
             assert_eq!(storage.verify(&mem), expected, "{changed}");
             #[cfg(feature = "replication")]
             assert_eq!(
-                recover_replica(
-                    &mut *storage.backend,
-                    &mem,
-                    storage.identity,
-                    storage.revision,
-                    storage.end
-                )
+                {
+                    let (identity, revision, length) =
+                        (storage.identity, storage.revision, storage.end);
+                    storage.verified_replica(&mem, identity, revision, length)
+                }
                 .map(|_| ()),
                 expected,
                 "replica {changed}"

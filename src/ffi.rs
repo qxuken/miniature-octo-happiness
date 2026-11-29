@@ -215,14 +215,14 @@ macro_rules! file_factory {
 file_factory!(wdb_file_create, create_file);
 file_factory!(wdb_file_open, open_file);
 macro_rules! file_factory_with_options {
-    ($name:ident,$method:ident) => { export!($name(
+    ($name:ident,$method:ident $(,$option:ident)?) => { export!($name(
         bytes:*const u8,len:usize,options:*const CDatabaseOptions,out:*mut *mut CDatabase
     ) {
         output(out)?;
         #[cfg(any(target_os="macos",target_os="linux",windows))]
         {
             let name = path(bytes,len)?;
-            let database = Database::$method(name, database_options(options)?)?;
+            let database = Database::$method(name, database_options(options)? $(.$option())?)?;
             *out = into_database_handle(database)?; Ok(())
         }
         #[cfg(not(any(target_os="macos",target_os="linux",windows)))]
@@ -230,7 +230,28 @@ macro_rules! file_factory_with_options {
     }); };
 }
 file_factory_with_options!(wdb_file_create_with_options, create_file_with_options);
+file_factory_with_options!(
+    wdb_file_create_packed,
+    create_file_with_options,
+    with_packed_pages
+);
+export!(wdb_file_create_with_capacity(bytes:*const u8,len:usize,capacity:u64, options:*const CDatabaseOptions,out:*mut *mut CDatabase) {
+    output(out)?;
+    #[cfg(any(target_os="macos",target_os="linux",windows))]
+    {
+        use crate::storage::FileCapacity;
+        let cap=match capacity {0=>FileCapacity::Unbounded,67_108_864=>FileCapacity::MiB64,268_435_456=>FileCapacity::MiB256,1_073_741_824=>FileCapacity::GiB1,_=>return Err(Error::Invalid)};
+        let db=Database::create_file_with_options(path(bytes,len)?,database_options(options)?.with_file_capacity(cap))?;
+        *out=into_database_handle(db)?;Ok(())
+    }
+    #[cfg(not(any(target_os="macos",target_os="linux",windows)))] {let _=(bytes,len,capacity,options);Err(Error::UnsupportedPlatform)}
+});
 file_factory_with_options!(wdb_file_open_with_options, open_file_with_options);
+file_factory_with_options!(
+    wdb_file_open_paged,
+    open_file_with_options,
+    with_paged_reads
+);
 export!(wdb_file_compact(bytes: *const u8, len: usize, before: *mut u64, after: *mut u64) {
     if before.is_null() || after.is_null() {return Err(Error::Invalid);}
     *before = 0; *after = 0;

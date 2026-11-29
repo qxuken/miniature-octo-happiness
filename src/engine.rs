@@ -51,6 +51,10 @@ impl CollectionId {
         self.id
     }
 }
+mod pages;
+mod read_only;
+pub(crate) use pages::{Backing, Base, Row};
+pub use read_only::ReadOnlyDatabase;
 #[derive(Clone)]
 pub(crate) struct Record {
     pub(crate) revision: u64,
@@ -58,6 +62,7 @@ pub(crate) struct Record {
 }
 #[derive(Clone)]
 pub(crate) struct Collection {
+    pub(crate) base: Option<Base>,
     pub(crate) revision: u64,
     pub(crate) records: Map<Record>,
 }
@@ -73,6 +78,7 @@ struct State {
 }
 #[cfg(feature = "replication")]
 pub(crate) struct ReplicationSnapshot {
+    packed: crate::storage::FileFormat,
     pub(crate) head: Shared<Head>,
     pub(crate) identity: [u8; 16],
     next_collection: u64,
@@ -92,6 +98,7 @@ impl ReplicationSnapshot {
             self.next_collection,
             self.identity,
             &self.retention,
+            self.packed,
         )
     }
 }
@@ -112,6 +119,7 @@ impl Publication<'_> {
             mut storage,
             state,
         } = self;
+        let mut head = head;
         if let Some(backend) = storage.as_mut() {
             backend.persist(
                 &db.mem,
@@ -119,6 +127,9 @@ impl Publication<'_> {
                 next_collection,
                 retention.as_ref().unwrap_or(&state.retention),
             )?;
+        }
+        if let Some(new) = storage.as_mut().and_then(|s| s.rebased.take()) {
+            head = new;
         }
         // Keep the writer mutex held through installation. Readers may have
         // acquired the prior state while persistence was in progress.
@@ -137,8 +148,10 @@ impl Publication<'_> {
 /// Resource policy and allocator for an in-memory or durable database.
 #[derive(Default)]
 pub struct DatabaseOptions {
+    pub(crate) paged_reads: bool,
+    packed_pages: crate::storage::FileFormat,
     pub limits: Limits,
-    allocator: AllocatorHandle,
+    pub(crate) allocator: AllocatorHandle,
 }
 
 impl From<Limits> for DatabaseOptions {
@@ -151,6 +164,26 @@ impl From<Limits> for DatabaseOptions {
 }
 
 impl DatabaseOptions {
+    /// Keep verified file-backed collection directories and materialize records on demand
+    /// after open. This process-local option works with the existing v2 file format.
+    pub fn with_paged_reads(mut self) -> Self {
+        self.paged_reads = true;
+        self
+    }
+
+    /// Create new images with packed, copy-on-write directory pages (format 3).
+    /// Existing images retain the format selected at creation.
+    pub fn with_packed_pages(mut self) -> Self {
+        self.packed_pages = crate::storage::FileFormat::Packed;
+        self.with_paged_reads()
+    }
+
+    /// Create a format-4 file with the given durable capacity. Open discovers it from disk.
+    pub fn with_file_capacity(mut self, capacity: crate::storage::FileCapacity) -> Self {
+        self.packed_pages = crate::storage::FileFormat::Extended(capacity);
+        self.with_paged_reads()
+    }
+
     pub fn with_limits(mut self, limits: Limits) -> Self {
         self.limits = limits;
         self
@@ -310,6 +343,7 @@ impl Database {
         let storage = writer.as_ref().ok_or(Error::Invalid)?;
         let state = self.read_state();
         Ok(ReplicationSnapshot {
+            packed: storage.format,
             head: state.head.clone(),
             identity: storage.identity(),
             next_collection: state.next_collection,
@@ -320,22 +354,22 @@ impl Database {
         feature = "replication",
         any(test, target_os = "macos", target_os = "linux", windows)
     ))]
-    pub(crate) fn decode_replica(
-        backend: &mut dyn ByteStore,
+    pub(crate) fn replica_from_storage(
+        storage: Storage,
         identity: [u8; 16],
         revision: u64,
         length: u64,
         limits: Limits,
-    ) -> Result<Self> {
+    ) -> Result<(Self, Option<crate::storage::codec::paging::Source>)> {
         let mut db = Self::with_limits(limits)?;
-        let recovered =
-            crate::storage::recover_replica(backend, &db.mem, identity, revision, length)?;
+        let (mut storage, recovered) =
+            storage.verified_replica(&db.mem, identity, revision, length)?;
         *db.state.get_mut().unwrap() = State {
             head: recovered.head,
             next_collection: recovered.next_collection,
             retention: recovered.retention,
         };
-        Ok(db)
+        Ok((db, storage.packed.take()))
     }
     /// Offline compaction: close every database handle for this file first.
     /// Both old and replacement inodes remain locked through durable exchange.
@@ -408,16 +442,18 @@ impl Database {
         identity: [u8; 16],
         options: DatabaseOptions,
     ) -> Result<Self> {
+        let packed = options.packed_pages;
         let mut db = Self::with_options(options)?;
         let storage = {
             let state = db.read_state();
-            Storage::create(
+            Storage::create_format(
                 backend,
                 &db.mem,
                 &state.head,
                 state.next_collection,
                 identity,
                 &state.retention,
+                packed,
             )?
         };
         *db.writer.get_mut().unwrap() = Some(storage);
@@ -432,8 +468,13 @@ impl Database {
         backend: B,
         options: DatabaseOptions,
     ) -> Result<Self> {
+        let paged = options.paged_reads;
         let mut db = Self::with_options(options)?;
-        let (storage, head, next_collection, retention) = Storage::open(backend, &db.mem)?;
+        let (storage, head, next_collection, retention) = if paged {
+            Storage::open_paged(backend, &db.mem)?
+        } else {
+            Storage::open(backend, &db.mem)?
+        };
         *db.state.get_mut().unwrap() = State {
             head,
             next_collection,
@@ -593,6 +634,7 @@ impl Database {
             &self.mem,
             &id.to_le_bytes(),
             Collection {
+                base: None,
                 revision: next,
                 records: Map::new(),
             },
@@ -691,9 +733,6 @@ fn key(db: &Database, key: &[u8]) -> Result<()> {
 }
 pub type Rows = Vec<(Vec<u8>, Value)>;
 pub(crate) type OwnedRows = ChargedVec<(ChargedVec<u8>, Value)>;
-fn rows(db: &Database, records: &Map<Record>) -> Result<Rows> {
-    records.materialize(&db.mem, |record| record.value.clone())
-}
 
 impl Snapshot<'_> {
     pub fn revision(&self) -> u64 {
@@ -705,24 +744,29 @@ impl Snapshot<'_> {
     pub fn get(&self, id: CollectionId, k: &[u8]) -> Result<Option<Value>> {
         self.db.check_collection(id)?;
         key(self.db, k)?;
-        Ok(collection(&self.head, id)?
-            .records
-            .get(k)
-            .map(|r| r.value.clone()))
+        collection(&self.head, id)?.lookup(&self.db.mem, k)
+    }
+    /// Visit rows in binary-key order. Paged directories stream through one page
+    /// at a time. A callback error stops the traversal and is returned unchanged.
+    pub fn visit(
+        &self,
+        id: CollectionId,
+        visit: impl FnMut(&[u8], &Value) -> Result<()>,
+    ) -> Result<()> {
+        self.db.check_collection(id)?;
+        collection(&self.head, id)?.visit_values(&self.db.mem, visit)
     }
     pub fn scan(&self, id: CollectionId) -> Result<Rows> {
         self.db.check_collection(id)?;
-        rows(self.db, &collection(&self.head, id)?.records)
+        collection(&self.head, id)?.rows(&self.db.mem)
     }
     pub(crate) fn scan_owned(&self, id: CollectionId) -> Result<OwnedRows> {
         self.db.check_collection(id)?;
-        collection(&self.head, id)?
-            .records
-            .materialize_owned(&self.db.mem, |record| record.value.clone())
+        collection(&self.head, id)?.rows_owned(&self.db.mem)
     }
     pub fn count(&self, id: CollectionId) -> Result<usize> {
         self.db.check_collection(id)?;
-        Ok(collection(&self.head, id)?.records.len())
+        Ok(collection(&self.head, id)?.len())
     }
 }
 impl Transaction<'_> {
@@ -765,7 +809,7 @@ impl Transaction<'_> {
         self.active()?;
         self.db.check_collection(id)?;
         key(self.db, k)?;
-        let Some(record) = collection(&self.base, id)?.records.get(k) else {
+        let Some(revision) = collection(&self.base, id)?.record_revision(&self.db.mem, k)? else {
             return self.observe_collection(id);
         };
         if self
@@ -783,7 +827,6 @@ impl Transaction<'_> {
                 .checked_add(std::mem::size_of::<Point>())
                 .ok_or(Error::Limit)?,
         )?;
-        let revision = record.revision;
         let k = self.db.mem.copy(k)?;
         self.db.mem.reserve(&mut self.points, 1)?;
         self.points.push(Point {
@@ -803,10 +846,7 @@ impl Transaction<'_> {
         {
             return Ok(w.value.clone());
         }
-        Ok(collection(&self.base, id)?
-            .records
-            .get(k)
-            .map(|r| r.value.clone()))
+        collection(&self.base, id)?.lookup(&self.db.mem, k)
     }
     pub fn contains(&mut self, id: CollectionId, k: &[u8]) -> Result<bool> {
         Ok(self.get(id, k)?.is_some())
@@ -857,7 +897,7 @@ impl Transaction<'_> {
         Ok(())
     }
     pub fn scan(&mut self, id: CollectionId) -> Result<Rows> {
-        rows(self.db, &self.scan_records(id)?)
+        self.scan_records(id)?.rows(&self.db.mem)
     }
     /// Materialize rows in binary-key order using this database's allocator
     /// and budget. The iterator owns its rows, so the transaction can be
@@ -869,13 +909,12 @@ impl Transaction<'_> {
         Ok(self.scan_owned(id)?.into_iter())
     }
     pub(crate) fn scan_owned(&mut self, id: CollectionId) -> Result<OwnedRows> {
-        self.scan_records(id)?
-            .materialize_owned(&self.db.mem, |record| record.value.clone())
+        self.scan_records(id)?.rows_owned(&self.db.mem)
     }
-    fn scan_records(&mut self, id: CollectionId) -> Result<Map<Record>> {
+    fn scan_records(&mut self, id: CollectionId) -> Result<Collection> {
         self.active()?;
         self.observe_collection(id)?;
-        let mut records = collection(&self.base, id)?.records.clone();
+        let mut records = collection(&self.base, id)?.clone();
         for w in self
             .writes
             .iter()
@@ -886,17 +925,7 @@ impl Transaction<'_> {
                     .filter(|w| w.collection == id && w.value.is_some()),
             )
         {
-            records = match &w.value {
-                Some(value) => records.set(
-                    &self.db.mem,
-                    &w.key,
-                    Record {
-                        revision: 0,
-                        value: value.clone(),
-                    },
-                )?,
-                None => records.remove(&self.db.mem, &w.key)?,
-            };
+            records.edit(&self.db.mem, &w.key, w.value.as_ref(), 0)?;
         }
         Ok(records)
     }
@@ -913,10 +942,10 @@ impl Transaction<'_> {
             }
         }
         for p in &self.points {
-            let actual = collection(current, p.collection)
-                .ok()
-                .and_then(|c| c.records.get(&p.key))
-                .map(|r| r.revision);
+            let actual = match collection(current, p.collection) {
+                Ok(c) => c.record_revision(&self.db.mem, &p.key)?,
+                Err(_) => None,
+            };
             if actual != Some(p.revision) {
                 return Err(Error::Conflict);
             }
@@ -941,17 +970,7 @@ impl Transaction<'_> {
                 .get(&w.collection.id.to_le_bytes())
                 .ok_or(Error::Conflict)?
                 .clone();
-            c.records = match &w.value {
-                Some(value) => c.records.set(
-                    &self.db.mem,
-                    &w.key,
-                    Record {
-                        revision: next,
-                        value: value.clone(),
-                    },
-                )?,
-                None => c.records.remove(&self.db.mem, &w.key)?,
-            };
+            c.edit(&self.db.mem, &w.key, w.value.as_ref(), next)?;
             c.revision = next; // Accepted deletes bump this even if already absent.
             collections = collections.set(&self.db.mem, &w.collection.id.to_le_bytes(), c)?;
         }

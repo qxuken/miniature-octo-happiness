@@ -1,6 +1,6 @@
 //! Quiescent inspection and verified copies with an exclusive source lease.
 use super::{ByteStore, CompactionStats, Storage, codec};
-use crate::{Limits, Result, memory::Memory};
+use crate::{DatabaseOptions, Limits, Result, memory::Memory};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RetainedInfo {
@@ -39,7 +39,7 @@ fn information(
         });
     }
     Ok(ImageInfo {
-        format_version: crate::version::FORMAT_VERSION,
+        format_version: recovered.packed.version(),
         identity: recovered.identity,
         revision: recovered.head.revision,
         data_revision: recovered.head.data_revision,
@@ -53,10 +53,24 @@ fn information(
 /// Verify a quiescent image under an exclusive lease. Never writes or syncs the
 /// source, including on failure. The lease is released before returning.
 pub fn inspect_on<B: ByteStore + 'static>(source: B, limits: Limits) -> Result<ImageInfo> {
-    let mem = Memory::new(limits)?;
-    let mut source = Storage::locked(source, &mem)?;
-    let recovered = codec::recover(&mut *source.backend, &mem)?;
-    information(&mut source, &recovered, &mem)
+    inspect_on_with_options(source, limits.into())
+}
+
+/// Verify the selected graph and retained roots using the requested allocator and read mode.
+pub fn inspect_on_with_options<B: ByteStore + 'static>(
+    backend: B,
+    options: DatabaseOptions,
+) -> Result<ImageInfo> {
+    let mem = Memory::with_allocator(options.limits, options.allocator)?;
+    if options.paged_reads {
+        let page_source = codec::paging::Source::acquire(backend, &mem)?;
+        let mut source = Storage::locked(page_source.clone(), &mem)?;
+        let recovered = codec::recover_with_pages(&mut *source.backend, &mem, Some(page_source))?;
+        information(&mut source, &recovered, &mem)
+    } else {
+        let (mut source, recovered, _) = Storage::locked(backend, &mem)?.read_locked(&mem, None)?;
+        information(&mut source, &recovered, &mem)
+    }
 }
 
 fn copy_verified<B: ByteStore + 'static>(
@@ -64,6 +78,17 @@ fn copy_verified<B: ByteStore + 'static>(
     recovered: codec::Recovered,
     destination: B,
     mem: &Memory,
+) -> Result<CompactionStats> {
+    let format = recovered.packed;
+    copy_verified_as(source, recovered, destination, mem, format)
+}
+
+fn copy_verified_as<B: ByteStore + 'static>(
+    source: &mut Storage,
+    recovered: codec::Recovered,
+    destination: B,
+    mem: &Memory,
+    format: super::FileFormat,
 ) -> Result<CompactionStats> {
     let before_bytes = source.backend.length()?;
     let mut destination = {
@@ -79,13 +104,14 @@ fn copy_verified<B: ByteStore + 'static>(
         // File-local offsets belong to the source. The copy encodes its own.
         drop(cache);
         drop(data_cache);
-        Storage::create(
+        Storage::create_format(
             destination,
             mem,
             &head,
             next_collection,
             identity,
             &retention,
+            format,
         )?
     };
     // The offline copy only returns sizes. Release cached references before
@@ -108,8 +134,7 @@ pub fn backup_on<S: ByteStore + 'static, D: ByteStore + 'static>(
     limits: Limits,
 ) -> Result<CompactionStats> {
     let mem = Memory::new(limits)?;
-    let mut source = Storage::locked(source, &mem)?;
-    let recovered = codec::recover(&mut *source.backend, &mem)?;
+    let (mut source, recovered, _) = Storage::locked(source, &mem)?.read_locked(&mem, None)?;
     copy_verified(&mut source, recovered, destination, &mem)
 }
 
@@ -118,6 +143,16 @@ pub fn inspect_file(path: impl AsRef<std::path::Path>, limits: Limits) -> Result
     inspect_on(super::FileStore::open_read_only(path)?, limits)
 }
 
+/// Read-only full verification with the same read-mode policy as database open.
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
+pub fn inspect_file_with_options(
+    path: impl AsRef<std::path::Path>,
+    options: DatabaseOptions,
+) -> Result<ImageInfo> {
+    options.limits.validate()?;
+    let file = super::FileStore::open_read_only_in(path, options.allocator.clone())?;
+    inspect_on_with_options(file, options)
+}
 /// Offline backup to a new file. Close source database handles first. Validates
 /// the source before creating the destination. An existing destination is never
 /// overwritten. A failed copy can leave a partial destination for inspection.
@@ -128,10 +163,29 @@ pub fn backup_file(
     limits: Limits,
 ) -> Result<CompactionStats> {
     let mem = Memory::new(limits)?;
-    let mut source = Storage::locked(super::FileStore::open_read_only(source)?, &mem)?;
-    let recovered = codec::recover(&mut *source.backend, &mem)?;
+    let (mut source, recovered, _) =
+        Storage::locked(super::FileStore::open_read_only(source)?, &mem)?
+            .read_locked(&mem, None)?;
     let destination = super::FileStore::create(destination)?;
     copy_verified(&mut source, recovered, destination, &mem)
+}
+
+/// Migrate into an exclusively created, verified file. The source remains leased
+/// through verification, and a failed destination may be discarded and retried.
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
+pub fn migrate_file_to(
+    source: impl AsRef<std::path::Path>,
+    destination: impl AsRef<std::path::Path>,
+    format: super::FileFormat,
+    limits: Limits,
+) -> Result<CompactionStats> {
+    let mem = Memory::new(limits)?;
+    let file = super::FileStore::open_read_only(source)?;
+    let pages = codec::paging::Source::acquire(file, &mem)?;
+    let (mut source, recovered, _) =
+        Storage::locked(pages.clone(), &mem)?.read_locked(&mem, Some(pages))?;
+    let dest = super::FileStore::create(destination)?;
+    copy_verified_as(&mut source, recovered, dest, &mem, format)
 }
 
 /// Restore a verified backup to a new file, preserving identity and all roots.
