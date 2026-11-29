@@ -232,3 +232,47 @@ fn interruption_before_publication() {
     );
     assert_eq!(fs::read(dst).unwrap(), b"preserve existing");
 }
+
+#[test]
+fn version_one_fixture_and_stream_admission() {
+    let dir = Trial::new("admission");
+    let wire = include_bytes!("fixtures/logical-v1.bin").as_slice();
+    let target = dir.0.join("target");
+    let mut trailing = wire.to_vec();
+    trailing.push(0);
+    for (input, length, limits) in [
+        (
+            wire,
+            wire.len(),
+            LogicalOptions {
+                max_stream_bytes: wire.len() - 1,
+                ..options()
+            },
+        ),
+        (
+            wire,
+            wire.len(),
+            LogicalOptions {
+                max_nodes: 0,
+                ..options()
+            },
+        ),
+        (&wire[..wire.len() - 1], wire.len(), options()),
+        (trailing.as_slice(), wire.len(), options()),
+    ] {
+        assert!(storage::import_logical_stream(input, length, &target, limits).is_err());
+        assert!(!target.exists());
+    }
+    // The same wire bytes round-trip through all supported restore formats.
+    for format in [FileFormat::V2, FileFormat::Packed, options().restore_format] {
+        let limits = LogicalOptions {
+            restore_format: format,
+            ..options()
+        };
+        storage::import_logical_stream(wire, wire.len(), &target, limits).unwrap();
+        let mut out = Vec::new();
+        storage::export_logical_stream(&target, &mut out, limits).unwrap();
+        assert_eq!(out, wire);
+        fs::remove_file(&target).unwrap();
+    }
+}

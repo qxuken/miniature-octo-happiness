@@ -44,7 +44,7 @@ jobs:
       - run: rustup toolchain install 1.100.0 --profile minimal
       - run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --test ${{ matrix.workload.suite }} ${{ matrix.workload.test }} -- --exact --ignored --nocapture
   native:
-    if: inputs.profile != 'history-and-transfer'
+    if: inputs.profile == 'full' || github.event_name == 'push'
     strategy:
       fail-fast: false
       matrix:
