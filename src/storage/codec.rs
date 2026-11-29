@@ -1,4 +1,8 @@
+mod catalog;
 mod extents;
+use crate::engine::catalog::Catalog;
+// Legacy inline COMMIT descriptors. Larger catalogs use a page reference.
+const INLINE_RETAINED: usize = 64;
 pub(crate) mod packed;
 pub(crate) mod paging;
 use super::diagnostics::{self, VerificationStage as Stage};
@@ -6,7 +10,7 @@ use super::{APPEND_START, ByteStore, FileFormat, MAX_IMAGE_BYTES, REGION, read_a
 use crate::memory::ChargedVec;
 use crate::{
     Error, Kind, Result, Value,
-    engine::{Collection, Head, MAX_RETAINED_SNAPSHOTS, Record, Retained, Retention},
+    engine::{Collection, Head, Record, Retained, Retention},
     memory::{Memory, Shared},
     tree::{List, Map},
 };
@@ -429,6 +433,7 @@ impl<T> CacheState<'_, T> {
 }
 
 pub(crate) struct Candidate {
+    pub(super) rebased_retention: Option<Retention>,
     pub(super) rebased: Option<Shared<Head>>,
     start: u64,
     bytes: AppendBytes,
@@ -876,7 +881,7 @@ pub(super) fn encode_with_append(
         None => CacheState::Owned(DataCache::new()),
     };
     // Packed pages carry their own references. Keep only reachable DATA offsets once
-    // stale revisions outnumber the bounded retained catalog.
+    // stale revisions outnumber the retained catalog.
     let data_cache = if packed.as_ref().is_some_and(|s| s.3.extended())
         && data_cache.entries.len() > 2 * (retention.entries.len() + 1) + 64
     {
@@ -885,12 +890,12 @@ pub(super) fn encode_with_append(
         for revision in std::iter::once(head.data_revision)
             .chain(retention.entries.iter().map(|r| r.head.data_revision))
         {
-            if let Some(i) = data_cache.index.get(revision, &data_cache.entries)
-                && !entries.iter().any(|e: &DataEntry| e.revision == revision)
-            {
+            if let Some(i) = data_cache.index.get(revision, &data_cache.entries) {
                 entries.push(data_cache.entries[i].clone());
             }
         }
+        entries.sort_unstable_by_key(|entry| entry.revision);
+        entries.dedup_by_key(|entry| entry.revision);
         CacheState::Owned(DataCache::from_entries(mem, entries)?)
     } else {
         data_cache
@@ -911,16 +916,35 @@ pub(super) fn encode_with_append(
     commit.int(data_ref)?;
     commit.int(head.data_revision)?;
     commit.int(retention.next_id)?;
-    commit.int(retention.entries.len() as u64)?;
-    for retained in &retention.entries {
-        let offset = encoder.data(&retained.head, retained.next_collection)?;
-        commit.int(retained.id)?;
-        commit.int(retained.head.revision)?;
-        commit.int(offset)?;
-        commit.int(retained.head.data_revision)?;
-    }
+    let rebased_retention = if let Some(link) = &retention.entries.root
+        && (encoder.packed.as_ref().is_some_and(|s| s.3.extended())
+            || retention.entries.len() > INLINE_RETAINED)
+    {
+        let root = encoder.catalog_page(link, old_data.is_some())?;
+        commit.int(u64::MAX)?;
+        commit.int(retention.entries.len() as u64)?;
+        commit.int(root.offset)?;
+        Some(Retention {
+            next_id: retention.next_id,
+            entries: Catalog {
+                root: Some(root),
+                count: retention.entries.len(),
+            },
+        })
+    } else {
+        commit.int(retention.entries.len() as u64)?;
+        for retained in &retention.entries {
+            let offset = encoder.data(&retained.head, retained.next_collection)?;
+            commit.int(retained.id)?;
+            commit.int(retained.head.revision)?;
+            commit.int(offset)?;
+            commit.int(retained.head.data_revision)?;
+        }
+        None
+    };
     let (descriptor, end) = encoder.object(COMMIT, &commit.bytes)?;
     Ok(Candidate {
+        rebased_retention,
         rebased: encoder.rebased,
         start,
         bytes: encoder.bytes,
@@ -1083,6 +1107,9 @@ impl Reader<'_> {
             return Err(Error::Corrupt);
         }
         let payload_len = usize::try_from(u64_at(&header, 16)).map_err(|_| Error::Corrupt)?;
+        if kind == catalog::CATALOG && payload_len > 16 + crate::engine::catalog::FANOUT * 32 {
+            return Err(Error::Corrupt);
+        }
         let length = (OBJECT_HEADER as u64)
             .checked_add(payload_len as u64)
             .ok_or(Error::Corrupt)?;
@@ -1632,7 +1659,13 @@ pub(super) fn recover_after_header(
         if next_id == 0 {
             return Err(Error::Corrupt);
         }
-        let count = cursor.count(MAX_RETAINED_SNAPSHOTS)?;
+        let paged = cursor.bytes.get(cursor.pos..cursor.pos + 8) == Some(&u64::MAX.to_le_bytes());
+        let count = if paged {
+            cursor.int()?;
+            usize::try_from(cursor.int()?).map_err(|_| Error::Limit)?
+        } else {
+            cursor.count(INLINE_RETAINED)?
+        };
         let (collections, next_collection) =
             reader.data(data_ref, slot.descriptor, data_revision)?;
         let head = mem.shared(Head {
@@ -1640,39 +1673,60 @@ pub(super) fn recover_after_header(
             data_revision,
             collections,
         })?;
-        let mut entries = ChargedVec::new();
+        let mut entries = Catalog::default();
         let head_next_collection = next_collection;
-        mem.reserve(&mut entries, count)?;
-        let mut previous_id = 0;
-        for _ in 0..count {
-            let id = cursor.int()?;
-            let snapshot_revision = cursor.int()?;
+        if paged {
             let offset = cursor.int()?;
-            let snapshot_data_revision = cursor.int()?;
-            if id <= previous_id
-                || id >= next_id
-                || snapshot_revision >= revision
-                || snapshot_data_revision > snapshot_revision
-                || snapshot_data_revision > data_revision
-            {
-                return Err(Error::Corrupt);
-            }
-            previous_id = id;
-            let (collections, next_collection) =
-                reader.data(offset, slot.descriptor, snapshot_data_revision)?;
-            if next_collection > head_next_collection {
-                return Err(Error::Corrupt);
-            }
-            let head = mem.shared(Head {
-                revision: snapshot_revision,
-                data_revision: snapshot_data_revision,
-                collections,
-            })?;
-            entries.push(Retained {
-                id,
-                head,
+            let mut bounds = catalog::Bounds {
+                next_id,
+                current_data: data_revision,
                 next_collection,
-            });
+                remaining: count,
+            };
+            let root =
+                reader.catalog_page(offset, slot.descriptor, revision, u64::BITS, &mut bounds)?;
+            if bounds.remaining != 0 {
+                return Err(Error::Corrupt);
+            }
+            entries = Catalog {
+                root: Some(root),
+                count,
+            };
+        } else {
+            let mut previous_id = 0;
+            for _ in 0..count {
+                let id = cursor.int()?;
+                let snapshot_revision = cursor.int()?;
+                let offset = cursor.int()?;
+                let snapshot_data_revision = cursor.int()?;
+                if id <= previous_id
+                    || id >= next_id
+                    || snapshot_revision >= revision
+                    || snapshot_data_revision > snapshot_revision
+                    || snapshot_data_revision > data_revision
+                {
+                    return Err(Error::Corrupt);
+                }
+                previous_id = id;
+                let (collections, next_collection) =
+                    reader.data(offset, slot.descriptor, snapshot_data_revision)?;
+                if next_collection > head_next_collection {
+                    return Err(Error::Corrupt);
+                }
+                let head = mem.shared(Head {
+                    revision: snapshot_revision,
+                    data_revision: snapshot_data_revision,
+                    collections,
+                })?;
+                entries.push(
+                    mem,
+                    Retained {
+                        id,
+                        head,
+                        next_collection,
+                    },
+                )?;
+            }
         }
         cursor.done()?;
         let mut data_cache = ChargedVec::new();
@@ -1854,7 +1908,7 @@ mod tests {
         };
         let retention = Retention {
             next_id: 1,
-            entries: ChargedVec::new(),
+            entries: Catalog::default(),
         };
         let first = encode(
             &mem,
@@ -2429,7 +2483,7 @@ mod tests {
         };
         let empty = Retention {
             next_id: 1,
-            entries: ChargedVec::new(),
+            entries: Catalog::default(),
         };
         let Candidate {
             end: start,
@@ -2511,24 +2565,33 @@ mod tests {
                 .unwrap(),
         };
         let current = with_row(9, 5);
-        let mut entries = ChargedVec::new();
-        mem.reserve(&mut entries, 2).unwrap();
-        entries.push(Retained {
-            id: 2,
-            head: mem.shared(with_row(4, 3)).unwrap(),
-            next_collection: 2,
-        });
-        entries.push(Retained {
-            id: 7,
-            head: mem
-                .shared(Head {
-                    revision: 7,
-                    data_revision: current.data_revision,
-                    collections: current.collections.clone(),
-                })
-                .unwrap(),
-            next_collection: 2,
-        });
+        let mut entries = Catalog::default();
+        entries
+            .push(
+                &mem,
+                Retained {
+                    id: 2,
+                    head: mem.shared(with_row(4, 3)).unwrap(),
+                    next_collection: 2,
+                },
+            )
+            .unwrap();
+        entries
+            .push(
+                &mem,
+                Retained {
+                    id: 7,
+                    head: mem
+                        .shared(Head {
+                            revision: 7,
+                            data_revision: current.data_revision,
+                            collections: current.collections.clone(),
+                        })
+                        .unwrap(),
+                    next_collection: 2,
+                },
+            )
+            .unwrap();
         let retention = Retention {
             next_id: 9,
             entries,
@@ -2606,7 +2669,7 @@ mod tests {
         .unwrap();
         let empty = Retention {
             next_id: 1,
-            entries: ChargedVec::new(),
+            entries: Catalog::default(),
         };
         let make_head = |revision| Head {
             revision,
@@ -2629,14 +2692,18 @@ mod tests {
             &empty,
         )
         .unwrap();
-        let mut entries = ChargedVec::new();
-        mem.reserve(&mut entries, 2).unwrap();
+        let mut entries = Catalog::default();
         for revision in 1..=2 {
-            entries.push(Retained {
-                id: revision,
-                head: mem.shared(make_head(revision)).unwrap(),
-                next_collection: 1,
-            });
+            entries
+                .push(
+                    &mem,
+                    Retained {
+                        id: revision,
+                        head: mem.shared(make_head(revision)).unwrap(),
+                        next_collection: 1,
+                    },
+                )
+                .unwrap();
         }
         let retention = Retention {
             next_id: 3,
@@ -4195,7 +4262,7 @@ mod tests {
         );
 
         let mut image = original.clone();
-        put64(&mut image, payload + 32, MAX_RETAINED_SNAPSHOTS as u64 + 1);
+        put64(&mut image, payload + 32, INLINE_RETAINED as u64 + 1);
         resign(&mut image, root, REGION, 48);
         check_newest_graph(&image, 7, Err(Error::Limit), "retained count limit");
         let mut image = original.clone();
@@ -4511,7 +4578,7 @@ mod tests {
         };
         let retention = Retention {
             next_id: 1,
-            entries: ChargedVec::new(),
+            entries: Catalog::default(),
         };
         for start in [
             APPEND_START as u64,
@@ -4583,7 +4650,7 @@ mod tests {
         };
         let retention = Retention {
             next_id: 1,
-            entries: ChargedVec::new(),
+            entries: Catalog::default(),
         };
         let contiguous = encode(
             &mem,
@@ -4720,7 +4787,7 @@ mod tests {
         offsets.push(recovered.slot.descriptor);
         offsets.sort_unstable();
         offsets.dedup();
-        assert!(!recovered.retention.entries.is_empty());
+        assert!(recovered.retention.entries.len() > 0);
         for offset in offsets {
             let offset = offset as usize;
             let len = u64_at(&original, offset + 16) as usize;

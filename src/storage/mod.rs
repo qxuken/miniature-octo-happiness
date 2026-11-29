@@ -139,6 +139,7 @@ pub(crate) struct Storage {
     pub(crate) format: FileFormat,
     pub(crate) packed: Option<codec::paging::Source>,
     pub(crate) rebased: Option<Shared<Head>>,
+    pub(crate) rebased_retention: Option<Retention>,
     backend: Box<dyn ByteStore, crate::AllocatorHandle>,
     identity: [u8; 16],
     revision: u64,
@@ -277,6 +278,7 @@ impl Storage {
         Ok((copy, bytes))
     }
     fn release_serialization_caches(&mut self) {
+        self.rebased_retention = None;
         self.rebased = None;
         self.data_cache = None;
         self.cache = None;
@@ -299,6 +301,7 @@ impl Storage {
             format: FileFormat::V2,
             packed: None,
             rebased: None,
+            rebased_retention: None,
             backend,
             identity: [0; 16],
             revision: 0,
@@ -565,6 +568,7 @@ impl Storage {
         .and_then(|_| write_synced(&mut *self.backend, ((3 + index) * REGION) as u64, &witness))
         .map_err(|_| Error::OutcomeUnknown)
         .inspect_err(|_| self.poisoned = true)?;
+        self.rebased_retention = candidate.rebased_retention;
         self.rebased = candidate.rebased;
         self.revision = revision;
         self.end = candidate.end;
@@ -818,11 +822,7 @@ mod transfer_tests {
 #[cfg(test)]
 mod decision_tests {
     use super::*;
-    use crate::{
-        Limits,
-        memory::{ChargedVec, test_allocator::TestAllocator},
-        tree::Map,
-    };
+    use crate::{Limits, memory::test_allocator::TestAllocator, tree::Map};
     use std::sync::Arc;
 
     #[test]
@@ -843,9 +843,9 @@ mod decision_tests {
             assert_eq!(head.revision, 4);
             assert_eq!(value(head), b"current");
             assert_eq!(retention.entries.len(), 1);
-            assert_eq!(retention.entries[0].id, 1);
-            assert_eq!(retention.entries[0].head.revision, 2);
-            assert_eq!(value(&retention.entries[0].head), b"retained");
+            assert_eq!(retention.entries.get(1).unwrap().id, 1);
+            assert_eq!(retention.entries.get(1).unwrap().head.revision, 2);
+            assert_eq!(value(&retention.entries.get(1).unwrap().head), b"retained");
         }
         fn medium(disk: &SimulatedDisk, expected: &[u8]) {
             assert_eq!(disk.durable_image().unwrap(), expected);
@@ -1086,7 +1086,7 @@ mod decision_tests {
             .unwrap();
         let retention = Retention {
             next_id: 1,
-            entries: ChargedVec::new(),
+            entries: Default::default(),
         };
         let disk = SimulatedDisk::new().unwrap();
         let storage = Storage::create(disk.clone(), &mem, &head, 1, [1; 16], &retention).unwrap();

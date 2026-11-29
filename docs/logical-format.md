@@ -44,9 +44,9 @@ initial and final XOR. Checksums detect damage and provide no authenticity.
 | Current capture revision | Integer |
 | Current data revision | Integer |
 | Next retained ID | Nonzero integer |
-| Retained count | Integer, at most 64 |
+| Retained count | Integer, bounded by the remaining stream length and allocation budget |
 | Each retained root | ID, capture revision, data revision |
-| Data table count | Integer, at most 65 |
+| Data table count | Integer, at most the retained count plus one |
 | Each data entry | Data revision, next collection ID, collection count, collections |
 | Final checksum | CRC64 integer |
 

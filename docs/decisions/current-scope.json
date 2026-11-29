@@ -43,7 +43,7 @@
     "examples/recovery_scale.rs": "25038aaad6a0a22ba975cb42512ba99dd5ed44ed0e9addd617b7f004a46a295f",
     "examples/rust_package/src/main.rs": "d3cf18dc8a86672f871f72e3102b0791ecfb82e7624cdc5f5b81765edd27e045",
     "examples/simulated.rs": "2ab450d00ecc9e54b05358ad26de6803ef0e6f06084d8c3d1a26d1aefae157ea",
-    "examples/storage_lifecycle.rs": "538b183086a2f9f2d6227f3e767796f000175dd6404fbc2e8704312aa6249b99",
+    "examples/storage_lifecycle.rs": "4da7d05f6b531ffa74b348fde35e6a235ab7653e7ea239902a5d3073ccc35eb6",
     "examples/study_progress.rs": "955a8a62fe2985ff37788d30e93b679137985e9e93ec228a894c8c10c024b8a0",
     "examples/support/study.rs": "d2a119e71a0863fa16ab2da04a8254e8fee9c6584448f2810edf80996522226d",
     "examples/support/users.rs": "9bc8d09ec23c475bc641abc059a54b6c8a211b9fd1b05fbbe3d8ef0c1b87871d",
@@ -96,17 +96,19 @@
     "src/crdt/add_wins_set.rs": "f85d1760911aa28a43b1b6b09f365b4debcdda02d399c8023997277ae22d8085",
     "src/crdt/multi_value_register.rs": "e0df3ce6ac2d80038a8d7ba4b8ca31178f54a924cb11fc9829bdaaef06177380",
     "src/crdt/policy_register.rs": "ed9cc73268c0160fce60a7110eafed28a2baa740a6376fb06a1a4bf210090b30",
-    "src/engine.rs": "6b210bf183955ebbe9830f93d2c64b28d907768faa6e403e111d32c89ccccfbf",
+    "src/engine.rs": "e3f51b521df6b4419563d285e3dcf7630e81184122225e460a7965437ec4c384",
+    "src/engine/catalog.rs": "b84596c248d3450ffbe38b568db1c23c0395d7c00239f8323cfcd82840269043",
     "src/engine/pages.rs": "a6cfd2b2b37d22ec19029012a33ff61bfcca0841eae7e611238364d7bc238a1a",
     "src/engine/read_only.rs": "3254062258184907f40cbfb040fdc19080563fd3fbae7dd5348f775b89229aea",
     "src/ffi.rs": "a8680cce90105fc1a65906ecc2d36a45d469064b1beb1aa2f1285798817ede0f",
-    "src/lib.rs": "a0fe73f74af38d68a90bddb23670e3fc0e41c48d4fe0cec9a6611fb02fd5fc0c",
+    "src/lib.rs": "caa5cdca0e123d9a8d079d258937bbeb381a720c97a23b0739d752fb134ea7df",
     "src/memory.rs": "9cdbed77d31d5fa82baaac45ea46a5111a30d106901b0e48be1f2bf86d1f0d49",
     "src/replication/follower.rs": "eb90c82ca748d2aef53b35c0675a885da0c794965c9413e2b4eb99607cdc60fd",
     "src/replication/mod.rs": "db0c652e9329b5cae2c7d6139d8961fdc78572e2da409b1f77351636952159a4",
     "src/replication/wire.rs": "5cf5678754772352d27f094f0920607bf07db9e39dbf56a7f44535b7acf3c693",
     "src/schema.rs": "66bb396906513bf771b53627bbfeccc9da8a719bb3667df996677398f17170b8",
-    "src/storage/codec.rs": "9e8819e4fad91eee70e6274b3370dc8e668528c5c7621498e5ff61745e9947a4",
+    "src/storage/codec.rs": "d350aa01f0b0b9de1f38fb491ce17d1d2c5d05073b8827fbb680d2342a561d1a",
+    "src/storage/codec/catalog.rs": "572395d6dc9e9f00d07d3f447f373f4e1b9350f4d315221153cd22928a1b3663",
     "src/storage/codec/extents.rs": "7077d41d1d67d6d27413697880a2b53055c882fae5a51b4c18970d617112ec66",
     "src/storage/codec/packed.rs": "eef2e8207d80025bbee30909461dd2734caaba90cccf11c9f01875f4dcfd1633",
     "src/storage/codec/packed/blob.rs": "ec958780b2377aa2761947db2d4cc6d4fb45adb595bd2784367ae5f8626afada",
@@ -117,9 +119,9 @@
     "src/storage/format.rs": "01f06acfd02fb04c211e76572a8cc4e69574e704d167b499df9b9e2302dcc8df",
     "src/storage/inspection.rs": "26bb931059f0a6a548571ba91e3074c5042d0c41a69dd9a6ee29e232d2fcd2de",
     "src/storage/linux.rs": "512931ec540b580a4cf83706878f73aeae4358e74fefd1e0b15fd74a3fcf0220",
-    "src/storage/logical.rs": "3b30da8197a145a7e372bf608847e281f725ab98d974d5407d40b1f5b8ee4780",
+    "src/storage/logical.rs": "23553df84a329e70290b1f59a07684df46a3a74de8fb3eb68df7bf8b3c48937f",
     "src/storage/macos.rs": "da5c860e2e339f78e53b9d63e993c96c89aeee62f40e22c4c06c15952c6700e2",
-    "src/storage/mod.rs": "13161d2428afd0e806cfed7b6fe9264a43793be4f761038c7943614861455c6d",
+    "src/storage/mod.rs": "0ba83c77e6901f538d25a38d8f6bf4c57d5ef8acdb04ac7508b4ec863c6f4b7c",
     "src/storage/replacement.rs": "758de2d4ff064a05b11d046097206602d2f2504f9748d2d0e99ec3693b12ebdf",
     "src/storage/salvage.rs": "3492fa11bebcafd5d720be77fb9f10d17bc66c3666ad92686ece4121eabcaec7",
     "src/storage/simulator.rs": "f52d26ee5547b04e900282b05095eee6d9d01e3faf9fe5955f22bc466206ab50",
@@ -453,18 +455,18 @@
     "src/replication/tests.rs": "cf186681bf818dab246b21c0085c64ad609a161dd36445605df8b64f8d2a5a71",
     "src/storage/file.rs": "b07f610cd20b752cf485c3e5d0950a69d58f958373e02a04e34c0d1240499dfc",
     "src/storage/logical/decisions.rs": "b3bd8042e68a4f4e56455998d19d579d39d87529b63303d36768ff9f15959bf8",
-    "src/storage/mod.rs": "13161d2428afd0e806cfed7b6fe9264a43793be4f761038c7943614861455c6d",
+    "src/storage/mod.rs": "0ba83c77e6901f538d25a38d8f6bf4c57d5ef8acdb04ac7508b4ec863c6f4b7c",
     "tests/admin_decisions.rs": "52d6edddba79b65e4861177c10c1c6743b50d73c9c6c07ab29d5a4b54dc1b6e1",
     "tests/allocation.rs": "b2546afd7e746c8fefc5d12f0df66d27f84d2a9eaca19fb50a8286fe255dbc31",
     "tests/allocator_routing.rs": "eb9f78809734a6684708ddc06a9cf47f2589a3fa06006465758a30c44bc47f06",
     "tests/bytestore.rs": "40bf48f20083f6dca4ffa29f63284d11e5789dcb142ecc11ab2f5ff5be03a8cd",
-    "tests/compaction.rs": "46a541c50a130a78d68dc5542693aacc3478feda297a74d98368af33115e4375",
+    "tests/compaction.rs": "938236baf26b5f02990d7d33e7548a5642617b5881ca22beddeba2832b0bdb28",
     "tests/concurrency.rs": "2455b3fc5fc857a26753d3182ebd2186f2322222a07dabcd09df8e1baffb8774",
     "tests/crdt.rs": "640453983ad46e445c360fd75a90e1cd5e81ccb3e9ba3df69c9aa305eb2e38ef",
-    "tests/durability.rs": "0abbfbf960c5e3607afaa0936d1d53af1692bae7e1081b5b380d4a38be57220e",
+    "tests/durability.rs": "24908f4af469f6bf5abfa3baf3d0189bf6a2265fc6cb339b7a4ce7f0c981e2c4",
     "tests/engine_decisions.rs": "602a92e910290944be5b441b665ac3bd4547b9d6f00a174c51a549cf51a1ded7",
     "tests/files.rs": "43eb35eab3e6c0dca33eb7d7c32c4f217ffa637b2dbdc0bf42d8a00ff1c08e37",
-    "tests/headroom.rs": "d9ea3f3559aabc199495fba51a8d4020bb7f472b8a3112155e1d8e920005606c",
+    "tests/headroom.rs": "4dea2b456d23b13ee03dda1f942c9c695e7c3ee0c3177455de0bd37652ebab15",
     "tests/inspection.rs": "02aaed4526353dbbb1d880c72531678d553a83d7216e0e06a6c78b60812f40c9",
     "tests/linux_architecture.rs": "45f6c0859c890fe3540f3f322f0d1d5d41aff762eb116066fe07ec0143a36e2e",
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
@@ -473,11 +475,11 @@
     "tests/packed_directory.rs": "48f48f04cc7b51eff72c4ce5932087b946a973b33eacb188a2f94c4b7e56a567",
     "tests/paging.rs": "cd86dd3e65ebf41e60b92c29869e8e8b9dfc501892eb5880c9951c775c9299e2",
     "tests/replication.rs": "ca12e492692410980de2571662d69c252c4145f10e5cfe8dea0bef9bd8659a41",
-    "tests/retention.rs": "19c377d14d73e0cf58502f13374a1bd837d280b352daf52a70c62af98f3fd14d",
+    "tests/retention.rs": "11c115957acdf8988ac377fbf9765a73fcdfb8815d0eef2f0292a62f8d95752a",
     "tests/salvage.rs": "0a73db147aa823fe8d7a20005b149896efdc318f830ca94ecddefc12403cc191",
     "tests/schema.rs": "1c560b21d176392a589dd217972438f2064556c02c0d367e40fccca9ab819e50",
     "tests/schema_decisions.rs": "ca5f9e7a26c635791848e70365c4f21be59bf38ab2d6117579ec69a954b8fb07",
-    "tests/storage_capacity.rs": "2c35bb01f7547418b75d63079d6af4841676c27503ea169e389f10c9256c7e24",
+    "tests/storage_capacity.rs": "0707652b5b633992c5ddf5cc07ef1d1d9503c7bcac2db7ceb10e5ef16d31b893",
     "tests/storage_decisions.rs": "415cd1e0d799ad189d8c7797a80effcee04374d90fd077f59901779c5cec04b4",
     "tests/support/allocator.rs": "2d6f5f1cb4082252ee807d1303e35044b4dd9162df404bee73f01e49b18e0400",
     "tests/support/bytestore_contract.rs": "bf48ba939e043e05e30b6f8d0fb52eac5aa3c947126be1181512477fa7bd4d78",
@@ -498,7 +500,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "97c35aef1143177cbc47f9478713f934b596f305a240440eae86586289d5aaa6",
+    "xtask/tests/mutations.json": "54f7baa19467c4feeb2aed61a190e3d3301f4f3dce1d88967f36743c882fc6fc",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8"
   },
   "target_records": {
@@ -553,7 +555,7 @@
     "weekend-db::study_progress": 31,
     "weekend-db::typed": 186,
     "weekend-db::weekend-admin": 37,
-    "weekend-db::weekend_db": 2386,
+    "weekend-db::weekend_db": 2495,
     "weekend-decision-inventory::weekend-decision-inventory": 413,
     "weekend-native-soak::weekend-native-soak": 17,
     "weekend-probe::weekend_probe": 46,
@@ -3189,7 +3191,7 @@
         "owner": "recover_after_header",
         "kind": "try_propagation",
         "conditions": [
-          "cursor.count(MAX_RETAINED_SNAPSHOTS)"
+          "cursor.count(INLINE_RETAINED)"
         ]
       },
       "tests": [
@@ -3259,7 +3261,7 @@
         "owner": "recover_after_header",
         "kind": "try_propagation",
         "conditions": [
-          "mem.reserve(&mut entries, count)"
+          "entries.push(\n                    mem,\n                    Retained {\n                        id,\n                        head,\n                        next_collection,\n                    },\n                )"
         ]
       },
       "tests": [
@@ -3431,7 +3433,7 @@
         "owner": "recover_after_header",
         "kind": "try_propagation",
         "conditions": [
-          "mem.shared(Head {\n                revision: snapshot_revision,\n                data_revision: snapshot_data_revision,\n                collections,\n            })"
+          "mem.shared(Head {\n                    revision: snapshot_revision,\n                    data_revision: snapshot_data_revision,\n                    collections,\n                })"
         ]
       },
       "tests": [
@@ -4923,7 +4925,7 @@
         "conditions": [
           "payload.int(offset)"
         ],
-        "start_byte": 22951
+        "start_byte": 23140
       },
       "tests": [
         {
@@ -4990,7 +4992,7 @@
         "conditions": [
           "payload.int(offset)"
         ],
-        "start_byte": 23214
+        "start_byte": 23403
       },
       "tests": [
         {
@@ -5393,7 +5395,7 @@
         "conditions": [
           "self.value(&r.value)"
         ],
-        "start_byte": 26836
+        "start_byte": 27025
       },
       "tests": [
         {
@@ -5416,7 +5418,7 @@
         "conditions": [
           "payload.key(key)"
         ],
-        "start_byte": 26871
+        "start_byte": 27060
       },
       "tests": [
         {
@@ -5690,7 +5692,8 @@
         "kind": "try_propagation",
         "conditions": [
           "commit.int(retention.entries.len() as u64)"
-        ]
+        ],
+        "start_byte": 31642
       },
       "tests": [
         {
@@ -5909,7 +5912,7 @@
         "owner": "retain_snapshot",
         "kind": "try_propagation",
         "conditions": [
-          "state.retention.fork(&self.mem, 1)"
+          "retention.entries.push(\n            &self.mem,\n            Retained {\n                id,\n                head: snapshot.head.clone(),\n                next_collection: snapshot.next_collection,\n            },\n        )"
         ]
       },
       "tests": [
@@ -5931,13 +5934,13 @@
         "owner": "release_retained",
         "kind": "try_propagation",
         "conditions": [
-          "state.retention.fork(&self.mem, 0)"
+          "retention.entries.remove(&self.mem, id)"
         ]
       },
       "tests": [
         {
           "file": "tests/retention.rs",
-          "name": "retention_preparation_allocation_failures_are_atomic"
+          "name": "catalog_path_allocation_failure_preserves_multileaf_root"
         }
       ],
       "mutations": [
@@ -6129,7 +6132,7 @@
         "conditions": [
           "entries > MAX_OBJECTS"
         ],
-        "start_byte": 8030
+        "start_byte": 8166
       },
       "tests": [
         {
@@ -6282,7 +6285,7 @@
         "conditions": [
           "entries > MAX_OBJECTS"
         ],
-        "start_byte": 10327
+        "start_byte": 10463
       },
       "tests": [
         {
@@ -6435,7 +6438,7 @@
         "conditions": [
           "fork_vec(mem, &self.entries, MAX_OBJECTS)"
         ],
-        "start_byte": 12045
+        "start_byte": 12181
       },
       "tests": [
         {
@@ -6502,7 +6505,7 @@
         "conditions": [
           "fork_vec(mem, &self.entries, MAX_OBJECTS)"
         ],
-        "start_byte": 12806
+        "start_byte": 12942
       },
       "tests": [
         {
@@ -7326,7 +7329,7 @@
         "conditions": [
           "self.scan_owned(id)"
         ],
-        "start_byte": 32087
+        "start_byte": 31604
       },
       "tests": [
         {
@@ -17921,7 +17924,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "scan_iter",
         "kind": "try_propagation",
-        "start_byte": 37901,
+        "start_byte": 37418,
         "conditions": [
           "self.scan_owned(id)"
         ]
@@ -24811,15 +24814,15 @@
       ]
     },
     {
-      "name": "RETAIN-ADMISSION-CAPACITY",
+      "name": "RETAIN-CATALOG-BRANCH-SPLIT",
       "disposition": "directed_source_pair",
       "selector": {
-        "file": "src/engine.rs",
+        "file": "src/engine/catalog.rs",
         "target": "weekend-db::weekend_db",
-        "owner": "retain_snapshot",
+        "owner": "append",
         "kind": "if",
         "conditions": [
-          "state.retention.entries.len() >= MAX_RETAINED_SNAPSHOTS"
+          "shift > self.shift()"
         ]
       },
       "tests": [
@@ -24829,7 +24832,7 @@
         }
       ],
       "mutations": [
-        "r1-retain-admission-capacity"
+        "r1-retain-catalog-branch-split"
       ],
       "table": [
         {
@@ -25075,7 +25078,7 @@
         "owner": "release_retained",
         "kind": "try_propagation",
         "conditions": [
-          "state\n            .retention\n            .entries\n            .iter()\n            .position(|r| r.id == id)\n            .ok_or(Error::NotFound)"
+          "retention.entries.remove(&self.mem, id)"
         ]
       },
       "tests": [
@@ -25119,7 +25122,7 @@
         "owner": "retained_snapshot",
         "kind": "try_propagation",
         "conditions": [
-          "state\n            .retention\n            .entries\n            .iter()\n            .find(|r| r.id == id)\n            .ok_or(Error::NotFound)"
+          "state.retention.entries.get(id).ok_or(Error::NotFound)"
         ]
       },
       "tests": [
@@ -26347,11 +26350,11 @@
       "disposition": "propagation_control",
       "selector": {
         "target": "weekend-db::weekend_db",
-        "file": "src/engine.rs",
-        "owner": "fork",
+        "file": "src/engine/catalog.rs",
+        "owner": "copy_items",
         "kind": "try_propagation",
         "conditions": [
-          "mem.reserve(&mut entries, self.entries.len() + extra)"
+          "mem.reserve(&mut out, items.len() + extra)"
         ]
       },
       "tests": [
@@ -26417,7 +26420,7 @@
         "owner": "replication_snapshot",
         "kind": "try_propagation",
         "conditions": [
-          "state.retention.fork(mem, 0)"
+          "mem.shared(state.retention.clone())"
         ]
       },
       "tests": [
@@ -27768,7 +27771,7 @@
         "target": "weekend-db::weekend_db",
         "kind": "if",
         "owner": "verified_replica",
-        "start_byte": 13472,
+        "start_byte": 13601,
         "conditions": [
           "recovered.identity != identity",
           "recovered.slot.revision != revision",
@@ -48406,6 +48409,19 @@
         "reason": "integration test target; use --include-tests",
         "required_features": [],
         "target": "weekend-db::allocator_routing",
+        "workspace_manifest": "Cargo.toml"
+      },
+      {
+        "entry": "tests/bookmark_capacity.rs",
+        "kinds": [
+          "test"
+        ],
+        "name": "bookmark_capacity",
+        "package": "weekend-db",
+        "package_manifest": "Cargo.toml",
+        "reason": "integration test target; use --include-tests",
+        "required_features": [],
+        "target": "weekend-db::bookmark_capacity",
         "workspace_manifest": "Cargo.toml"
       },
       {

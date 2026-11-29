@@ -123,9 +123,9 @@ client processes edit one record in a single file. It uses ordinary
 transactions and returns a conflict when a client submits a stale revision.
 
 `retain_snapshot`, `retained_snapshot`, `retained_ids`, and `release_retained`
-manage up to 64 persisted snapshot IDs per store. Releasing retention preserves
-live readers and does not immediately reclaim file space. The current image
-limit remains 64 MiB. Milestone 9 adds actual concurrent reader/commit/retention
+manage durable bookmarks in a copy-on-write catalog. The catalog grows with
+available memory and file capacity. Releasing a bookmark preserves live readers.
+Compaction reclaims unreachable file space. Milestone 9 adds actual concurrent reader/commit/retention
 stress, ASan/TSan checks, coverage tooling and platform CI jobs. Milestone 10 adds
 quiescent compact copies, offline macOS/Linux file replacement, and baseline benchmarks. C close requires external quiescence of all calls; individual
 handle release requires exclusive access. See the

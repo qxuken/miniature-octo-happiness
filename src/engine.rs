@@ -13,32 +13,25 @@ use std::{
 };
 
 static NEXT_STORE: AtomicU64 = AtomicU64::new(1);
-pub const MAX_RETAINED_SNAPSHOTS: usize = 64;
+pub(crate) mod catalog;
+use catalog::Catalog;
 #[derive(Clone)]
 pub(crate) struct Retained {
     pub id: u64,
     pub head: Shared<Head>,
     pub next_collection: u64,
 }
+#[derive(Clone)]
 pub(crate) struct Retention {
     pub next_id: u64,
-    pub entries: ChargedVec<Retained>,
+    pub entries: Catalog,
 }
 impl Retention {
     fn new() -> Self {
         Self {
             next_id: 1,
-            entries: ChargedVec::new(),
+            entries: Catalog::default(),
         }
-    }
-    fn fork(&self, mem: &Memory, extra: usize) -> Result<Self> {
-        let mut entries = ChargedVec::new();
-        mem.reserve(&mut entries, self.entries.len() + extra)?;
-        entries.extend(self.entries.iter().cloned());
-        Ok(Self {
-            next_id: self.next_id,
-            entries,
-        })
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,7 +75,7 @@ pub(crate) struct ReplicationSnapshot {
     pub(crate) head: Shared<Head>,
     pub(crate) identity: [u8; 16],
     next_collection: u64,
-    retention: Retention,
+    retention: Shared<Retention>,
 }
 #[cfg(feature = "replication")]
 impl ReplicationSnapshot {
@@ -131,6 +124,10 @@ impl Publication<'_> {
         if let Some(new) = storage.as_mut().and_then(|s| s.rebased.take()) {
             head = new;
         }
+        let retention = storage
+            .as_mut()
+            .and_then(|s| s.rebased_retention.take())
+            .or(retention);
         // Keep the writer mutex held through installation. Readers may have
         // acquired the prior state while persistence was in progress.
         drop(state);
@@ -347,7 +344,7 @@ impl Database {
             head: state.head.clone(),
             identity: storage.identity(),
             next_collection: state.next_collection,
-            retention: state.retention.fork(mem, 0)?,
+            retention: mem.shared(state.retention.clone())?,
         })
     }
     #[cfg(all(
@@ -536,19 +533,19 @@ impl Database {
         }
         let publication = self.publication_state()?;
         let state = &publication.state;
-        if state.retention.entries.len() >= MAX_RETAINED_SNAPSHOTS {
-            return Err(Error::Limit);
-        }
         let next = state.head.revision.checked_add(1).ok_or(Error::Exhausted)?;
         let id = state.retention.next_id;
         let following = id.checked_add(1).ok_or(Error::Exhausted)?;
-        let mut retention = state.retention.fork(&self.mem, 1)?;
+        let mut retention = state.retention.clone();
         retention.next_id = following;
-        retention.entries.push(Retained {
-            id,
-            head: snapshot.head.clone(),
-            next_collection: snapshot.next_collection,
-        });
+        retention.entries.push(
+            &self.mem,
+            Retained {
+                id,
+                head: snapshot.head.clone(),
+                next_collection: snapshot.next_collection,
+            },
+        )?;
         let head = self.mem.shared(Head {
             revision: next,
             data_revision: state.head.data_revision,
@@ -561,15 +558,9 @@ impl Database {
     pub fn release_retained(&self, id: u64) -> Result<()> {
         let publication = self.publication_state()?;
         let state = &publication.state;
-        let index = state
-            .retention
-            .entries
-            .iter()
-            .position(|r| r.id == id)
-            .ok_or(Error::NotFound)?;
+        let mut retention = state.retention.clone();
+        retention.entries.remove(&self.mem, id)?;
         let next = state.head.revision.checked_add(1).ok_or(Error::Exhausted)?;
-        let mut retention = state.retention.fork(&self.mem, 0)?;
-        retention.entries.remove(index);
         let head = self.mem.shared(Head {
             revision: next,
             data_revision: state.head.data_revision,
@@ -581,12 +572,7 @@ impl Database {
     }
     pub fn retained_snapshot(&self, id: u64) -> Result<Snapshot<'_>> {
         let state = self.read_state();
-        let retained = state
-            .retention
-            .entries
-            .iter()
-            .find(|r| r.id == id)
-            .ok_or(Error::NotFound)?;
+        let retained = state.retention.entries.get(id).ok_or(Error::NotFound)?;
         Ok(Snapshot {
             db: self,
             head: retained.head.clone(),

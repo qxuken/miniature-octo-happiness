@@ -62,7 +62,7 @@ fn native_read_scaling() {
         };
         let retention = Retention {
             next_id: 1,
-            entries: ChargedVec::new(),
+            entries: Default::default(),
         };
         Storage::create(
             FileStore::create(path).unwrap(),

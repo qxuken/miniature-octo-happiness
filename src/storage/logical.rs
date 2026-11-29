@@ -2,7 +2,7 @@
 use super::{ByteStore, MAX_IMAGE_BYTES, Storage, codec};
 use crate::memory::ChargedVec;
 use crate::{
-    Error, Kind, Limits, MAX_RETAINED_SNAPSHOTS, Result, Value,
+    Error, Kind, Limits, Result, Value,
     engine::{Collection, Head, Record, Retained, Retention},
     memory::{Memory, Shared},
     tree::{List, Map},
@@ -325,7 +325,7 @@ fn decode(bytes: &[u8], mem: &Memory) -> Result<Image> {
     if data_revision > revision || next_id == 0 {
         return Err(Error::Corrupt);
     }
-    let count = reader.count(MAX_RETAINED_SNAPSHOTS)?;
+    let count = reader.count(reader.bytes.len().saturating_sub(8) / 24)?;
     let mut roots = ChargedVec::new();
     mem.reserve(&mut roots, count)?;
     let mut previous = 0;
@@ -344,7 +344,10 @@ fn decode(bytes: &[u8], mem: &Memory) -> Result<Image> {
         roots.push((id, captured, data));
         previous = id;
     }
-    let count = reader.count(MAX_RETAINED_SNAPSHOTS + 1)?;
+    let count = reader.count(reader.bytes.len().saturating_sub(8) / 24)?;
+    if count > roots.len() + 1 {
+        return Err(Error::Corrupt);
+    }
     let mut data = ChargedVec::new();
     mem.reserve(&mut data, count)?;
     for index in 0..count {
@@ -376,8 +379,7 @@ fn decode(bytes: &[u8], mem: &Memory) -> Result<Image> {
         data_revision,
         collections: current.collections.clone(),
     })?;
-    let mut entries = ChargedVec::new();
-    mem.reserve(&mut entries, roots.len())?;
+    let mut entries = crate::engine::catalog::Catalog::default();
     for (id, captured, revision) in roots {
         let (old, old_next) = data
             .iter()
@@ -386,15 +388,18 @@ fn decode(bytes: &[u8], mem: &Memory) -> Result<Image> {
         if old_next > next {
             return Err(Error::Corrupt);
         }
-        entries.push(Retained {
-            id,
-            next_collection: *old_next,
-            head: mem.shared(Head {
-                revision: captured,
-                data_revision: revision,
-                collections: old.collections.clone(),
-            })?,
-        });
+        entries.push(
+            mem,
+            Retained {
+                id,
+                next_collection: *old_next,
+                head: mem.shared(Head {
+                    revision: captured,
+                    data_revision: revision,
+                    collections: old.collections.clone(),
+                })?,
+            },
+        )?;
     }
     let image = Image {
         identity,

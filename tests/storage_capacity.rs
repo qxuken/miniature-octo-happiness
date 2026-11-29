@@ -515,7 +515,7 @@ fn shared_pages_are_relocated_once_across_catalogs() {
     storage::backup_file(&p, &to, limits()).unwrap();
     assert_eq!(
         fs::metadata(&to).unwrap().len() - fs::metadata(before).unwrap().len(),
-        3 * 4096
+        4 * 4096 // changed leaf, branch, DATA and retained-catalog leaf
     );
     let db = Database::open_file(&to, limits()).unwrap();
     assert_eq!(

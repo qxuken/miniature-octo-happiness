@@ -58,3 +58,20 @@ A child exited after supplying 192 KiB of the replacement. The next writable ope
 cargo test --release --locked -p weekend-db --all-features --test storage_capacity \
   streaming_blobs::native_streaming_lifecycle -- --exact --ignored --nocapture
 ```
+
+## Durable bookmark capacity
+
+The format-4 file test sets a 64 MiB engine live-byte budget and uses the same one-key collection throughout. In the shared case all bookmarks reference one snapshot. In the distinct case each bookmark follows an edit to that key. The final edit changes a fixed-width unsigned value. The test compares committed file lengths before and after that edit, reopens the file, compacts to a fresh file, then reopens the copy. Both opens check the current revision and value and every bookmark's ID, revision and value.
+
+| Bookmarks | One-key append | Compacted file | Writer peak | Reopen peak | Compaction peak |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 16,384 B | 36,864 B | 27,583 B | 17,234 B | 18,356 B |
+| 10,000 on one revision | 16,384 B | 1,376,256 B | 301,818 B | 995,644 B | 1,858,200 B |
+| 10,000 distinct revisions | 16,384 B | 124,243,968 B | 9,440,965 B | 11,385,770 B | 20,131,636 B |
+
+The table gives native macOS release measurements. Memory is the database allocator high-water mark for each handle. The compacted copy reopened with the same peak as its source. The Docker Linux arm64 run on ext4 produced identical append and compacted file sizes in all three cases. Its distinct-history peaks were 9,440,957 B for writing, 11,385,762 B for reopening and 20,131,620 B for compaction. The first Linux run exhausted the Docker volume. The retry used the same binary after freeing space. Distinct history still consumes DATA index entries, which have a separate 16,384-entry limit.
+
+```sh
+cargo test --release --locked -p weekend-db --all-features --test bookmark_capacity \
+  ten_thousand_retained_roots -- --exact --ignored --nocapture
+```
