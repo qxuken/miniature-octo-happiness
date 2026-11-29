@@ -88,3 +88,21 @@ The logical format 1 round trip exported 73,561,800 bytes and 17,640 inline node
 cargo test --release --locked -p weekend-db --all-features --test storage_capacity \
   -- --ignored --nocapture gib_capacity_end_to_end expanded_logical_capacity
 ```
+
+## Native Linux and Windows qualification
+
+The focused `history-and-transfer` profile runs three release workloads per platform. Each history reopen checks the head and all 20,000 bookmark IDs, captured revisions and stored values, once on the source and again on the compacted copy. Each run compares the final one-key append with zero bookmarks and with 10,000 bookmarks on a shared revision. Memory figures are database allocator high-water marks in bytes. [GitHub Actions run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/46296050904)
+
+| Platform | One-key append in all three cases | Distinct-history writer peak | Reopen peak, original and compacted | Compaction peak | Compacted file | Distinct workload elapsed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Linux x64 | 16,384 | 18,863,125 | 22,767,226 | 40,257,748 | 248,446,976 | 32.49 s |
+| Windows x64 | 16,384 | 18,863,125 | 22,767,226 | 40,257,748 | 248,446,976 | 1,226.17 s |
+
+Both followers refused the snapshot under default admission, then installed **1,094,877,184 bytes** after opt-in. Each reopened follower reported its durable receipt. The source measured **1,099,145,216 bytes**, and current and retained values matched after backup and restore.
+
+| Platform | Source reader peak | Open | Full check | Whole workload, including setup, transfer, backup and restore |
+| --- | ---: | ---: | ---: | ---: |
+| Linux x64 | 226,712 B | 1.64 ms | 749 ms | 48.93 s |
+| Windows x64 | 226,712 B | 4.98 ms | 947 ms | 312.79 s |
+
+Both platforms reproduced the same **73,561,800 logical bytes and 17,640 nodes** after restore and re-export. Each checked the three refusal cases before destination creation. The logical workload allowed 768 MiB of engine memory. The history and follower workloads used 64 MiB.
