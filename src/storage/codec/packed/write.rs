@@ -417,12 +417,8 @@ impl Encoder<'_> {
                     let copy = match &mut self.bytes {
                         AppendBytes::FreshFile(writer) => {
                             writer.flush()?;
-                            let (copy, end) = blob.relocate(
-                                src,
-                                &mut writer.destination,
-                                self.mem,
-                                writer.offset,
-                            )?;
+                            let (copy, end) =
+                                blob.relocate(src, &writer.destination, self.mem, writer.offset)?;
                             writer.offset = end;
                             self.end = end;
                             copy

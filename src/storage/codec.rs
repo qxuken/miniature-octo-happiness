@@ -1823,6 +1823,37 @@ mod tests {
 
     const ID: [u8; 16] = *b"codec-test-00001";
     #[test]
+    fn tight_compact_budget_drains_the_prefix_and_streams_the_next_object() {
+        let disk = SimulatedDisk::new().unwrap();
+        let mem = Memory::new(Limits::default()).unwrap();
+        let source = Source::acquire(disk, &mem).unwrap();
+        let allocator = Arc::new(TestAllocator::default());
+        let budget = allocator.memory(Limits {
+            max_live_bytes: REGION,
+            ..Limits::default()
+        });
+        let mut writer = FreshAppend::direct(source.clone(), 0);
+        writer.window = 2 * REGION;
+        let a = [3; REGION];
+        let b = [7; REGION];
+        let parts = [&a[..32], &a[32..], &[]];
+        assert_eq!(
+            allocator.with_refusal(0, || writer.object(&budget, parts, REGION)),
+            Err(Error::OutOfMemory)
+        );
+        writer.object(&budget, parts, REGION).unwrap();
+        assert_eq!(writer.offset, 0);
+        writer
+            .object(&budget, [&b[..32], &b[32..], &[]], REGION)
+            .unwrap();
+        assert_eq!(writer.offset, (2 * REGION) as u64);
+        assert_eq!(budget.public_usage().live_bytes, 0);
+        let mut bytes = [0; 2 * REGION];
+        source.access(|io| read_all(io, 0, &mut bytes)).unwrap();
+        assert_eq!(bytes[..REGION], a);
+        assert_eq!(bytes[REGION..], b);
+    }
+    #[test]
     fn cache_forks_preserve_indexes_first_match_and_rollback_every_allocation() {
         let allocator = Arc::new(TestAllocator::default());
         let mem = allocator.memory(Limits::default());
