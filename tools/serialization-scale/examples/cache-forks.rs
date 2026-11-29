@@ -1,6 +1,6 @@
 //! Near-cap fixture and oracle for fresh opens and the first publication.
 use std::{env, path::Path, time::Instant};
-use weekend_db::{Database, Error, Limits, Snapshot, Value, storage};
+use weekend_db::{Database, Limits, Snapshot, Value, storage};
 
 const BULK: u64 = 65;
 const BULK_BYTES: usize = 888 * 1024;
@@ -261,7 +261,7 @@ fn measure(path: &Path, shared: bool, publication: Publication) {
         );
     }
     if metadata {
-        assert_eq!(db.retain_snapshot(&db.snapshot()), Err(Error::Limit));
+        assert!(db.retained_ids().unwrap().into_iter().eq(1..=EPOCHS));
         assert_eq!(db.storage_space().unwrap().physical_bytes, final_bytes);
     }
     verify(&db, Some(publication));
