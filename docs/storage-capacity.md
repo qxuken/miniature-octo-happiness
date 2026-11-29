@@ -146,3 +146,33 @@ The fault regression forces a short write and a durable partial write in a combi
 ```sh
 cargo test --release --locked -p weekend-db --all-features --test bookmark_capacity profile_distinct_bookmarks -- --exact --ignored --nocapture
 ```
+
+### Windows existing-file publication A/B
+
+One Windows runner executed four release rounds in A/B/B/A order. Each
+round reopened a write-through-created database, edited a key 512 times,
+and retained each new revision. Only the writable existing-file handle's
+write-through flag varied. Each edit and each retain issued exactly three
+flushes before returning (3,072 per round). Times below are milliseconds,
+using nearest-rank percentiles per round.
+
+| Round | Existing-file writes | Edit p50 / p99 | Retain p50 / p99 | Publication total (s) |
+|---|---|---:|---:|---:|
+| 1 | Write-through | 11.45 / 28.26 | 11.41 / 41.01 | 13.67 |
+| 2 | Buffered | 9.79 / 23.87 | 9.71 / 15.01 | 10.56 |
+| 3 | Buffered | 9.82 / 22.17 | 9.74 / 23.76 | 10.52 |
+| 4 | Write-through | 11.45 / 17.31 | 11.40 / 16.65 | 12.47 |
+
+Buffering cut mean round time by 19.4%. The tail results overlap.
+Both modes issued 3,082 writes totaling 22,941,696 bytes per round.
+Write time fell from 7.22–8.46 s to 0.028 s, while flush time rose from
+5.13–5.17 s to 10.40–10.45 s. Both peaked at 507,939 engine-accounted
+bytes under a 64 MiB cap. Reopen verified the current root and all 512
+retained revisions and values in each round.
+
+The native interrupt suite passed 85 boundary/acknowledgment cases in
+each mode, including interrupted edits, retain/release, and recovery.
+It reopened the file after writer termination and checked current and
+retained data. These results cover process loss on a running OS. Host
+power loss remains unqualified. Write-through remains the default.
+[Windows job, source b6e71db](https://github.com/qxuken/miniature-octo-happiness/actions/runs/46305706002/job/141480433542)
