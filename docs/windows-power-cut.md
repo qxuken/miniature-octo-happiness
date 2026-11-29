@@ -1,0 +1,66 @@
+# Windows physical power-cut trial
+
+Use a dedicated Windows test machine with a disposable local NTFS volume. The
+controller and its ledger must stay powered when the host and its drive lose
+power. The controller runs a worker over an existing SSH connection and prints
+a marker for an operator or external outlet controller. No outlet commands
+are built into the binary.
+
+Build the same source on both machines with
+`cargo +1.100.0 build --release --locked --features fault-injection --bin power-cut`.
+Install the binary on each machine's PATH. With the experiment environment
+variable unset, Windows uses write-through. To build the comparison worker,
+set `WDB_EXPERIMENT_BUFFER_EXISTING=1` **at build time** on Windows and retain
+the resulting binary separately. The flag affects writable existing files.
+The worker reports its compiled mode to the controller.
+
+## Run a trial
+
+These commands run on the independently powered controller. Substitute the
+SSH host and volume. Use a fresh trial seed, new database path, and a new ledger
+for each trial. The example overwrites a BLOB whose previous contents are
+reachable only through bookmark 1.
+
+```sh
+ssh -T winlab power-cut init D:/wdb/trial-451.db 451
+power-cut drive trial-451.ledger 451 3 ack ssh -T winlab power-cut worker D:/wdb/trial-451.db
+```
+
+On `CUT_READY step=3 phase=ack`, cut the Windows machine's power externally.
+The controller has flushed the receipt to its own disk and keeps the writer
+connection open. Record the actual outlet event and timing separately. SSH
+disconnect alone cannot confirm a power cut. Cold-boot Windows, keep the
+database closed, copy the recovered image, and verify on the controller:
+
+```sh
+scp winlab:D:/wdb/trial-451.db trial-451.recovered.db
+power-cut verify trial-451.ledger trial-451.recovered.db
+```
+
+Use `complete` in place of `ack` to exercise the whole protocol with an orderly
+exit. For a directed interruption, choose `before-1`, `after-1`, `before-2`,
+`after-2`, `before-3`, or `after-3`. These park the last request around the
+append, root-slot and witness flush respectively. Each preceding operation
+must complete and acknowledge exactly three successful flushes. For cuts
+during active I/O, independently trigger power loss during a longer
+`complete` run. A disconnected drive command may report failure; retain the
+ledger and verify the recovered file. Preserve the binary hashes, Windows
+build, storage hardware, firmware, cache settings, phase and ledger per trial.
+
+## Oracle
+
+The workload repeats edit, retain, overwrite, release. Each edit inserts a
+permanent sequence key and replaces a deterministic 32 KiB BLOB. The controller
+syncs an intent before sending each operation, and validates and syncs the
+returned revision and bookmark ID before issuing another. Only one operation
+can be in flight. Verification opens the image read-only under a 64 MiB engine
+budget, checks the complete graph, then checks the exact current and retained
+revision, keys, payload bytes and bookmark set against the ledger.
+
+An unacknowledged operation can ordinarily be absent or wholly present. A
+recorded cut around flush 1 requires the old root; a recorded cut after flush
+3 requires the new root. An acknowledged final operation must always survive.
+The CI calibration substitutes a valid older image and separately damages one
+byte in a retained-only BLOB. Both must fail. The boundary tests kill a process
+at all six flush markers and after acknowledgment. Physical qualification
+requires a separate campaign on identified hardware in both write modes.

@@ -31,6 +31,8 @@ jobs:
             cargo +1.100.0 test --release --locked -p weekend-db --features fault-injection --test bookmark_capacity existing_file_publication_latency -- --exact --ignored --nocapture
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             if ($round -lt 2) {
+              cargo +1.100.0 test --release --locked -p weekend-db --features fault-injection --test power_cut
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
               cargo +1.100.0 test --release --locked -p weekend-db --features fault-injection --test files interruption::process_kill_at_file_io_boundaries_preserves_acknowledged_data_and_catalogs -- --exact --nocapture
               if ($LASTEXITCODE) { exit $LASTEXITCODE }
             }
