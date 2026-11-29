@@ -123,3 +123,26 @@ Both followers refused the snapshot under default admission, then installed **1,
 | Windows x64 | 226,712 B | 4.98 ms | 947 ms | 312.79 s |
 
 Both platforms reproduced the same **73,561,800 logical bytes and 17,640 nodes** after restore and re-export. Each checked the three refusal cases before destination creation. The logical workload allowed 768 MiB of engine memory. The history and follower workloads used 64 MiB.
+
+## Where retained-history time goes
+
+The 20,000-distinct-revision workload alternates an edit commit with a durable bookmark. That makes 40,000 separate publications, each with an append sync, a slot sync and a witness sync. After the writer closes, the test opens the source, verifies every bookmark, opens it again for compaction, verifies the compacted copy, and checks every bookmark again. The phase probe times native adapter calls with the selected read and write windows. Read and write times are elapsed time inside the adapter, including the OS. Engine memory peaks exclude the test instrumentation and filesystem cache.
+
+| Native runner | 40,000 publications | Publication writes / syncs | Compact and verify copy | Destination write calls | Other opens and bookmark checks | Whole workload |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Linux, baseline | 32.40 s | 0.81 / 30.14 s | 2.38 s | 181,960 | 1.91 s | 36.80 s |
+| Linux, candidate | 22.92 s | 0.65 / 21.30 s | 2.14 s | 181,960 | 1.39 s | 26.50 s |
+| Windows, baseline | 684.20 s | 421.18 / 259.34 s | 768.69 s | 181,960 | 3.16 s | 1,456.24 s |
+| Windows, candidate | 529.71 s | 320.18 / 206.65 s | 15.26 s | 4,034 | 2.41 s | 547.50 s |
+
+Both Windows runs issued 120,000 publication syncs. Each compacted image was 248,446,976 bytes. A one-key edit appended 16,384 bytes in all three bookmark configurations. The distinct workload peaked at 40,257,748 engine bytes under the 64 MiB cap. Every ID, revision and value was checked after reopening both images. The full before and after jobs ran on separate hosted machines, and publication time varied even with the same protocol. [Baseline](https://github.com/qxuken/miniature-octo-happiness/actions/runs/46299717270) · [Candidate](https://github.com/qxuken/miniature-octo-happiness/actions/runs/46299930720)
+
+The Windows adapter uses a write-through handle. Its old compact encoder issued separate writes for small object headers, payloads and alignment padding. The optimized fresh-copy encoder accumulates adjacent objects up to 64 KiB when the destination advertises a wider write window. It drains the prefix before relocating an external BLOB and before publishing any header or slot. The buffer uses the selected database allocator and can drain and switch to direct writes when growth reaches the live-byte budget.
+
+For a controlled comparison, the 512-revision test compacted the same open file four times on **one Windows runner**. The direct path took 39.24 s and 32.12 s. The two batched copies between them took 1.12 s and 0.84 s. Destination write calls fell from 4,681 to 111. Each copy wrote 6,410,240 bytes including metadata rewrites, performed three syncs, and produced a byte-identical file. On one Linux runner the corresponding direct copies took 30.58 and 30.32 ms, and the batched copies took 25.20 and 22.06 ms. Linux retains its native region-sized transfer policy. The paired test explicitly supplies both windows. [Same-runner comparison](https://github.com/qxuken/miniature-octo-happiness/actions/runs/46300228603)
+
+The fault regression forces a short write and a durable partial write in a combined tail request. The short write resumes to produce the exact image. After the partial-write failure the destination has no published root and a fresh retry recovers both current and retained values. A separate allocator regression checks provider refusal and budget-limited fallback.
+
+```sh
+cargo test --release --locked -p weekend-db --all-features --test bookmark_capacity profile_distinct_bookmarks -- --exact --ignored --nocapture
+```
