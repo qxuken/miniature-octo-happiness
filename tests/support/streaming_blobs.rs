@@ -105,7 +105,7 @@ fn native_streaming_lifecycle() {
             b"movie",
             SECOND as u64,
             Interrupted {
-                remaining: 3 * 65536,
+                remaining: (1 << 20) + 3 * 65536,
             },
         )
         .unwrap();
