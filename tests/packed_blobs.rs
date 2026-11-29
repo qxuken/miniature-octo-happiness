@@ -132,3 +132,81 @@ fn copied_shared_blob_keeps_birth_of_older_retained_row() {
         assert_eq!(v.as_bytes().unwrap(), &[23; 8000]);
     }
 }
+
+#[test]
+fn streamed_replacement_preserves_prior_revision_on_short_input() {
+    let (disk, retained) = fixture(8000, false);
+    let db = Database::open_on(disk, Limits::default()).unwrap();
+    let id = db.collection_id(1);
+    let before = db.snapshot();
+    let rev = before.revision();
+    let mut stale = db.begin();
+    stale.delete(id, b"a").unwrap();
+
+    assert_eq!(db.put_blob(id, b"a", 8000, &[0; 7999][..]), Err(Error::Io));
+    assert_eq!(db.snapshot().revision(), rev);
+    for size in [0, 4032, 4033, 8000] {
+        // A caller can keep reading the same source after the declared prefix.
+        let data = vec![42; size + 1];
+        let mut source = data.as_slice();
+        db.put_blob(id, b"a", size as u64, &mut source).unwrap();
+        assert_eq!(source, &[42]);
+        let mut out = Vec::new();
+        assert_eq!(
+            db.snapshot().copy_blob(id, b"a", &mut out),
+            Ok(Some(size as u64))
+        );
+        assert_eq!(out, data[..size]);
+    }
+    assert_eq!(stale.commit(), Err(Error::Conflict));
+    assert_eq!(
+        db.snapshot().copy_blob(id, b"a", &mut [0; 1][..]),
+        Err(Error::Io)
+    );
+    assert_eq!(
+        db.snapshot().copy_blob(id, b"absent", std::io::sink()),
+        Ok(None)
+    );
+    for snapshot in [before, db.retained_snapshot(retained).unwrap()] {
+        let mut out = Vec::new();
+        snapshot.copy_blob(id, b"a", &mut out).unwrap();
+        assert_eq!(out, &[23; 8000]);
+    }
+}
+
+#[test]
+fn stream_admission_checks_logical_and_transaction_limits_before_consuming_input() {
+    for limits in [
+        Limits {
+            max_bytes: 7999,
+            ..Limits::default()
+        },
+        Limits {
+            max_value_bytes: 8015,
+            ..Limits::default()
+        },
+        Limits {
+            max_transaction_bytes: 8000,
+            ..Limits::default()
+        },
+    ] {
+        let db = Database::create_on_with_options(
+            SimulatedDisk::new().unwrap(),
+            [3; 16],
+            DatabaseOptions::from(limits).with_file_capacity(FileCapacity::MiB64),
+        )
+        .unwrap();
+        let id = db.create_collection().unwrap();
+        let mut tx = db.begin();
+        tx.put(id, b"a", &db.integer(7).unwrap()).unwrap();
+        let revision = tx.commit().unwrap();
+        let mut input = &[0; 8000][..];
+        assert_eq!(db.put_blob(id, b"a", 8000, &mut input), Err(Error::Limit));
+        assert_eq!(input.len(), 8000);
+        assert_eq!(db.snapshot().revision(), revision);
+        assert_eq!(
+            db.snapshot().copy_blob(id, b"a", std::io::sink()),
+            Err(Error::Type)
+        );
+    }
+}

@@ -42,11 +42,13 @@ impl Blob {
     pub fn read(self, io: &mut dyn ByteStore, mem: &Memory) -> Result<(u64, ChargedVec<u8>)> {
         let len = usize::try_from(self.len).map_err(|_| Error::Limit)?;
         Value::bytes_weight(mem, len)?;
-        let size = align(
+        let size = usize::try_from(align_to(
             self.len
                 .checked_add(OBJECT_HEADER as u64)
                 .ok_or(Error::Corrupt)?,
-        )? as usize;
+            i64::MAX as u64,
+        )?)
+        .map_err(|_| Error::Limit)?;
         let mut bytes = ChargedVec::new();
         mem.reserve(&mut bytes, size)?;
         bytes.resize(size, 0);
@@ -91,5 +93,165 @@ impl Reader<'_> {
             .insert(self.mem, blob.offset, (blob, obj.end, obj.born))?;
         self.scratch = obj.payload;
         Ok(())
+    }
+}
+
+const WINDOW: usize = 64 * 1024;
+
+impl Blob {
+    fn extent(len: u64, offset: u64, source: &Source) -> Result<u64> {
+        let size = align_to(
+            len.checked_add(OBJECT_HEADER as u64).ok_or(Error::Limit)?,
+            source.3.capacity(),
+        )?;
+        offset
+            .checked_add(size)
+            .filter(|end| *end <= source.3.capacity())
+            .ok_or(Error::Limit)
+    }
+
+    fn buffer(mem: &Memory, len: usize) -> Result<ChargedVec<u8>> {
+        let n = len.min(WINDOW);
+        let mut bytes = ChargedVec::new();
+        mem.reserve(&mut bytes, n)?;
+        bytes.resize(n, 0);
+        Ok(bytes)
+    }
+
+    pub(super) fn append_stream(
+        mem: &Memory,
+        dst: &Source,
+        offset: u64,
+        identity: [u8; 16],
+        born: u64,
+        length: usize,
+        input: &mut dyn std::io::Read,
+    ) -> Result<(Blob, u64)> {
+        let len = length as u64;
+        let end = Self::extent(len, offset, dst)?;
+        let mut header = [0; OBJECT_HEADER];
+        header[..8].copy_from_slice(b"WDBOBJ01");
+        put32(&mut header, 8, BLOB);
+        put32(&mut header, 12, VERSION);
+        put64(&mut header, 16, len);
+        put64(&mut header, 24, born);
+        header[32..48].copy_from_slice(&identity);
+        let mut digest = crc(&header);
+        let mut bytes = Self::buffer(mem, length)?;
+        let mut pos = offset + OBJECT_HEADER as u64;
+        let payload_end = pos + len;
+        while pos < payload_end {
+            let n = (payload_end - pos).min(bytes.len() as u64) as usize;
+            input.read_exact(&mut bytes[..n]).map_err(|_| Error::Io)?;
+            digest = update_crc(digest, &bytes[..n]);
+            dst.access(|io| write_all(io, pos, &bytes[..n]))?;
+            pos += n as u64;
+        }
+        let padding = &[0; REGION][..(end - pos) as usize];
+        digest = update_crc(digest, padding);
+        put64(&mut header, 48, digest);
+        dst.access(|io| {
+            write_all(io, pos, padding)?;
+            write_all(io, offset, &header)
+        })?;
+        Ok((
+            Blob {
+                offset,
+                len,
+                digest,
+            },
+            end,
+        ))
+    }
+
+    // Pass the header, payload and padding separately so a fresh copy can
+    // reproduce the exact object while an application receives only payload.
+    fn visit(
+        self,
+        source: &Source,
+        mem: &Memory,
+        mut part: impl FnMut(&[u8], bool) -> Result<()>,
+    ) -> Result<()> {
+        if self.len <= LEAF_BYTES as u64 {
+            return Err(Error::Corrupt);
+        }
+        let end = Self::extent(self.len, self.offset, source).map_err(|_| Error::Corrupt)?;
+        let length = usize::try_from(self.len).map_err(|_| Error::Limit)?;
+        Value::bytes_weight(mem, length)?;
+        let mut header = [0; OBJECT_HEADER];
+        source.access(|io| read_all(io, self.offset, &mut header))?;
+        if &header[..8] != b"WDBOBJ01"
+            || u32_at(&header, 8) != BLOB
+            || u32_at(&header, 12) != VERSION
+            || u64_at(&header, 16) != self.len
+            || u64_at(&header, 48) != self.digest
+        {
+            return Err(Error::Corrupt);
+        }
+        let mut digest = checksum(&header, 48);
+        part(&header, false)?;
+        let mut pos = self.offset + OBJECT_HEADER as u64;
+        let payload_end = pos + self.len;
+        let mut buf = Self::buffer(mem, length)?;
+        while pos < end {
+            let in_payload = pos < payload_end;
+            let bound = if in_payload { payload_end } else { end };
+            let n = (bound - pos).min(buf.len() as u64) as usize;
+            let chunk = &mut buf[..n];
+            source.access(|io| read_all(io, pos, chunk))?;
+            if !in_payload && chunk.iter().any(|b| *b != 0) {
+                return Err(Error::Corrupt);
+            }
+            digest = update_crc(digest, chunk);
+            part(chunk, in_payload)?;
+            pos += n as u64;
+        }
+        if digest != self.digest {
+            return Err(Error::Corrupt);
+        }
+        Ok(())
+    }
+
+    pub(super) fn relocate(
+        self,
+        source: &Source,
+        dst: &Source,
+        mem: &Memory,
+        offset: u64,
+    ) -> Result<(Blob, u64)> {
+        let end = Self::extent(self.len, offset, dst)?;
+        let mut pos = offset;
+        self.visit(source, mem, |chunk, _| {
+            dst.access(|io| write_all(io, pos, chunk))?;
+            pos += chunk.len() as u64;
+            Ok(())
+        })?;
+        Ok((Blob { offset, ..self }, end))
+    }
+}
+
+impl Tree {
+    pub(crate) fn copy_blob(
+        &self,
+        mem: &Memory,
+        key: &[u8],
+        out: &mut dyn std::io::Write,
+    ) -> Result<Option<u64>> {
+        self.point(mem, key, |entry| {
+            if let Some(blob) = Blob::parse(entry.value)? {
+                blob.visit(&self.source, mem, |chunk, payload| {
+                    if payload {
+                        out.write_all(chunk).map_err(|_| Error::Io)?;
+                    }
+                    Ok(())
+                })?;
+                Ok(blob.len)
+            } else {
+                let value = decode(mem, entry.value)?;
+                let bytes = value.as_bytes()?;
+                out.write_all(bytes).map_err(|_| Error::Io)?;
+                Ok(bytes.len() as u64)
+            }
+        })
     }
 }

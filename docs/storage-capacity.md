@@ -26,3 +26,35 @@ The migration process-interruption test terminates a child before and after 11 c
 [Packaged warm and cold reader measurements](capacity-package-bench.md) · [External blob budget and relocation regressions](../tests/packed_blobs.rs)
 
 The first Windows run at `7642aba` verified both million-key generations after reopen. A one-key edit appended 16,384 bytes. Reader peak was 4,416,144 bytes, reopen took 364 ms and full check took 326 ms. The job timed out while creating the dense 4 GiB fixture. The write path split contiguous appends at every 4 KiB boundary, issuing over a million write-through requests for the fixture payload alone. Windows now opts into larger positional writes between the same durability barriers. Byte stores that use the default schedule still receive region-bounded writes.
+
+## Streaming a file into one record
+
+Use a format-4 database and raise the logical byte, value and transaction limits for the largest file the application accepts. A value weighs its payload length plus 16 bytes. The transaction also charges for its key, write and observation. File capacity must accommodate both versions during replacement and any retained history. The engine draws its 64 KiB streaming window from the database allocator.
+
+```rust
+let source = std::fs::File::open("recording.bin")?;
+let length = source.metadata()?.len();
+let revision = db.put_blob(collection, b"recording", length, source)?;
+
+let mut destination = std::fs::File::create("recording.tmp")?;
+assert_eq!(
+    db.snapshot().copy_blob(collection, b"recording", &mut destination)?,
+    Some(length)
+);
+```
+
+Each large upload holds the writer gate and consumes the declared prefix of its input. A short source fails before publication. A process exit during upload can leave unreachable tail bytes. The existing publication barriers select the completed revision, and compaction reclaims the tail. A reader verifies the object's CRC through its padding before reporting success. An application exporting to a permanent filename should write to a temporary file and install it only after a successful return.
+
+The native macOS release test used the same **64 MiB engine live-byte limit** for writes, reads, reopening, backup, restore and compaction. Peak figures below are database allocator high-water marks, excluding the caller, process runtime and filesystem cache.
+
+| Payload bytes | Write time | Peak engine bytes on writing handle | SHA-256 |
+| ---: | ---: | ---: | --- |
+| 1,000,000,000 | 1.39 s | 66,472 | `ca120e80fe0b8e44ec2749e228db0a687d479efcb41eb83e189cff3ebd3d01e2` |
+| 2,147,483,645 | 2.39 s | 82,786 | `92373461dc34b164a87797698b2169bd2dde7bc8f2c8702d525d6b30c5e473c2` |
+
+A child exited after supplying 192 KiB of the replacement. The next writable open selected the preceding revision, and both its current and retained reads matched the first digest. After a successful retry, the current value matched the second digest and the retained snapshot matched the first. The same pair matched after reopening the original, backup, restored image, compact copy and in-place compacted file. Hashing both values took 8.00–8.54 s per image with a peak of 67,322 engine bytes in the measured run.
+
+```sh
+cargo test --release --locked -p weekend-db --all-features --test storage_capacity \
+  streaming_blobs::native_streaming_lifecycle -- --exact --ignored --nocapture
+```

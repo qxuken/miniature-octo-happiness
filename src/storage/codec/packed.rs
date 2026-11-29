@@ -10,7 +10,7 @@ pub(super) use write::Relocation;
 const LEAF: u32 = 4;
 const BRANCH: u32 = 5;
 const FANOUT: usize = 128;
-const LEAF_BYTES: usize = REGION - OBJECT_HEADER;
+pub(crate) const LEAF_BYTES: usize = REGION - OBJECT_HEADER;
 
 impl Cursor<'_> {
     fn short(&mut self) -> Result<usize> {

@@ -1,6 +1,11 @@
 use super::*;
 
-type Edit<'a> = (&'a [u8], Option<&'a Record>);
+#[derive(Clone, Copy)]
+enum Change<'a> {
+    Record(Option<&'a Record>),
+    Blob(Blob),
+}
+type Edit<'a> = (&'a [u8], Change<'a>);
 
 // A builder is scoped to a single collection. Only the input leaf containing an
 // edit is decoded; undisturbed siblings and branches keep their physical offsets.
@@ -119,7 +124,11 @@ impl<'a, 'm> Builder<'a, 'm> {
         self.max_revision = self.max_revision.max(revision);
         Ok(())
     }
-    fn edit(&mut self, (key, record): Edit<'_>) -> Result<()> {
+    fn edit(&mut self, (key, change): Edit<'_>) -> Result<()> {
+        let record = match change {
+            Change::Blob(blob) => return self.emit(key, self.born, &blob.bytes()),
+            Change::Record(record) => record,
+        };
         if let Some(r) = record {
             if self.encoder.packed.as_ref().is_some_and(|s| s.3.extended())
                 && r.value.kind() == Kind::Bytes
@@ -221,7 +230,7 @@ impl Encoder<'_> {
             c.visit_paged(mem, |k, r| {
                 let revision = r.revision();
                 let value = r.load(mem)?;
-                build.edit((k, Some(&Record { revision, value })))
+                build.edit((k, Change::Record(Some(&Record { revision, value }))))
             })?;
         } else {
             let mut edits = ChargedVec::new();
@@ -230,12 +239,12 @@ impl Encoder<'_> {
                 c.records.len() + old.map_or(0, |(_, d)| d.len()),
             )?;
             c.records.visit(&mut |k, r| {
-                edits.push((k, Some(r)));
+                edits.push((k, Change::Record(Some(r))));
                 Ok(())
             })?;
             if let Some((_, deleted)) = old {
                 deleted.visit(&mut |k, _| {
-                    edits.push((k, None));
+                    edits.push((k, Change::Record(None)));
                     Ok(())
                 })?;
             }
@@ -310,6 +319,67 @@ impl Encoder<'_> {
     }
 }
 
+impl crate::storage::Storage {
+    /// Append only outside the selected generation. Publication later flushes this
+    /// object and the path-copied pages before selecting their new catalog.
+    pub(crate) fn stage_blob(
+        &mut self,
+        mem: &Memory,
+        collection: &Collection,
+        key: &[u8],
+        born: u64,
+        length: usize,
+        reader: &mut dyn std::io::Read,
+    ) -> Result<Collection> {
+        let Some(Base {
+            directory: Backing::Packed(tree),
+            ..
+        }) = &collection.base
+        else {
+            return Err(Error::UnsupportedFormat);
+        };
+        let source = tree.source.clone();
+        if !source.3.extended() {
+            return Err(Error::UnsupportedFormat);
+        }
+        let exists = tree.revision(mem, key)?.is_some();
+        let count = collection
+            .len()
+            .checked_add(usize::from(!exists))
+            .filter(|&n| n <= mem.limits().max_entries)
+            .ok_or(Error::Limit)?;
+        let start = self.space()?.next_append_offset;
+        let (blob, end) =
+            Blob::append_stream(mem, &source, start, self.identity, born, length, reader)?;
+        let mut encoder = Encoder::new(
+            mem,
+            self.identity,
+            born,
+            end,
+            AppendBytes::FreshFile {
+                destination: source.clone(),
+                offset: end,
+            },
+            Some(source.clone()),
+            CacheState::Owned(ValueCache::new()),
+            CacheState::Owned(DataCache::new()),
+        );
+        let mut builder = Builder::new(&mut encoder, born);
+        builder.patch(tree, &[(key, Change::Blob(blob))])?;
+        builder.finish_leaf()?;
+        builder.finish_branch()?;
+        let tree = mem.shared(Tree {
+            source,
+            branches: builder.branches,
+        })?;
+        Ok(Collection {
+            base: Some(Base::packed(tree, count)),
+            records: Map::new(),
+            revision: born,
+        })
+    }
+}
+
 // Offsets are local to an image. During a fresh copy, retain the relocation
 // table across the current and historical catalogs so their common pages are
 // emitted once. It is dropped before destination verification.
@@ -347,8 +417,21 @@ impl Encoder<'_> {
                 let new = if let Some(copy) = self.relocation.blobs.get(blob.offset) {
                     *copy
                 } else {
-                    let (born, data) = src.access(|io| blob.read(io, self.mem))?;
-                    let copy = Blob::write(self, &data, born)?;
+                    let copy = match &mut self.bytes {
+                        AppendBytes::FreshFile {
+                            destination,
+                            offset,
+                        } => {
+                            let (copy, end) = blob.relocate(src, destination, self.mem, *offset)?;
+                            *offset = end;
+                            self.end = end;
+                            copy
+                        }
+                        _ => {
+                            let (born, data) = src.access(|io| blob.read(io, self.mem))?;
+                            Blob::write(self, &data, born)?
+                        }
+                    };
                     self.relocation.blobs.insert(self.mem, blob.offset, copy)?;
                     copy
                 };

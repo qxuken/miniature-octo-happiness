@@ -459,7 +459,7 @@ impl Candidate {
 const APPEND_SEGMENT_BYTES: usize = 16 * REGION;
 
 pub(super) enum AppendBytes {
-    /// Used only for a new, unpublished copy. Failure leaves the source intact.
+    /// Direct writes to a fresh image or to an unpublished append-only tail.
     FreshFile {
         destination: Source,
         offset: u64,
@@ -576,6 +576,34 @@ struct Encoder<'a> {
     bytes: AppendBytes,
     cache: CacheState<'a, ValueCache>,
     data_cache: CacheState<'a, DataCache>,
+}
+impl<'a> Encoder<'a> {
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        mem: &'a Memory,
+        identity: [u8; 16],
+        revision: u64,
+        start: u64,
+        bytes: AppendBytes,
+        packed: Option<Source>,
+        cache: CacheState<'a, ValueCache>,
+        data_cache: CacheState<'a, DataCache>,
+    ) -> Self {
+        Self {
+            packed,
+            rebased: None,
+            relocation: packed::Relocation::new(),
+            copied: ChargedVec::new(),
+            mem,
+            identity,
+            revision,
+            start,
+            end: start,
+            bytes,
+            cache,
+            data_cache,
+        }
+    }
 }
 impl Encoder<'_> {
     fn object(&mut self, kind: u32, payload: &[u8]) -> Result<(u64, u64)> {
@@ -867,20 +895,16 @@ pub(super) fn encode_with_append(
     } else {
         data_cache
     };
-    let mut encoder = Encoder {
-        packed,
-        rebased: None,
-        relocation: packed::Relocation::new(),
-        copied: ChargedVec::new(),
+    let mut encoder = Encoder::new(
         mem,
         identity,
-        revision: head.revision,
+        head.revision,
         start,
-        end: start,
         bytes,
+        packed,
         cache,
         data_cache,
-    };
+    );
     let data_ref = encoder.data(head, next_collection)?;
     let mut commit = Writer::new(mem);
     commit.int(head.revision)?;
@@ -1062,7 +1086,11 @@ impl Reader<'_> {
         let length = (OBJECT_HEADER as u64)
             .checked_add(payload_len as u64)
             .ok_or(Error::Corrupt)?;
-        let size = align(length).map_err(|_| Error::Corrupt)?;
+        let size = if kind == packed::blob::BLOB && self.packed.extended() {
+            align_to(length, self.packed.capacity()).map_err(|_| Error::Corrupt)?
+        } else {
+            align(length).map_err(|_| Error::Corrupt)?
+        };
         let end = offset
             .checked_add(size)
             .filter(|end| *end <= bound)
