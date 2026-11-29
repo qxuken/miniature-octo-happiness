@@ -418,6 +418,7 @@ fn process_kill_during_upload_or_before_reply_recovers_durable_progress() {
         process::{Child, Command, Stdio},
         sync::mpsc,
     };
+    const UPLOAD_PREFIX: usize = 64 * 1024;
     const PHASE: &str = "WDB_REPLICATION_TEST_PHASE";
     const DIR: &str = "WDB_REPLICATION_TEST_DIR";
     const ADDRESS: &str = "WDB_REPLICATION_TEST_ADDRESS";
@@ -430,7 +431,7 @@ fn process_kill_during_upload_or_before_reply_recovers_durable_progress() {
     if let Ok(phase) = std::env::var(PHASE) {
         struct StopAt {
             stream: TcpStream,
-            bytes_read: usize,
+            upload_remaining: Option<usize>,
             phase: String,
         }
         fn checkpoint() -> ! {
@@ -441,16 +442,24 @@ fn process_kill_during_upload_or_before_reply_recovers_durable_progress() {
         }
         impl Read for StopAt {
             fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
-                if self.phase == "upload" && self.bytes_read >= 89 + weekend_db::storage::REGION {
-                    checkpoint();
+                if let Some(remaining) = &mut self.upload_remaining {
+                    if *remaining == 0 {
+                        checkpoint();
+                    }
+                    let size = out.len().min(*remaining);
+                    let n = self.stream.read(&mut out[..size])?;
+                    *remaining -= n;
+                    return Ok(n);
                 }
-                let n = self.stream.read(out)?;
-                self.bytes_read += n;
-                Ok(n)
+                self.stream.read(out)
             }
         }
         impl Write for StopAt {
             fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                if self.phase == "upload" && bytes == [1] {
+                    // Ready marks the start of the image payload.
+                    self.upload_remaining = Some(UPLOAD_PREFIX);
+                }
                 if self.phase == "reply" && bytes.first() == Some(&2) {
                     checkpoint();
                 }
@@ -473,7 +482,7 @@ fn process_kill_during_upload_or_before_reply_recovers_durable_progress() {
         follower
             .serve_authenticated(StopAt {
                 stream,
-                bytes_read: 0,
+                upload_remaining: None,
                 phase,
             })
             .unwrap();
@@ -507,6 +516,12 @@ fn process_kill_during_upload_or_before_reply_recovers_durable_progress() {
     let id = db.create_collection().unwrap();
     let mut tx = db.begin();
     tx.put(id, b"key", &db.unsigned(42).unwrap()).unwrap();
+    tx.put(
+        id,
+        b"payload",
+        &db.bytes(&vec![42; 2 * UPLOAD_PREFIX]).unwrap(),
+    )
+    .unwrap();
     let revision = tx.commit().unwrap();
     drop(tx);
     let mut export = primary.export_file(&mut db, dir.0.join("export")).unwrap();
@@ -555,6 +570,14 @@ fn process_kill_during_upload_or_before_reply_recovers_durable_progress() {
             assert_eq!(sender.join().unwrap(), Err(Error::Io));
         });
         reader.join().unwrap();
+        if phase == "upload" {
+            assert_eq!(
+                fs::metadata(follower_dir.join("replica-1.wdb"))
+                    .unwrap()
+                    .len(),
+                UPLOAD_PREFIX as u64
+            );
+        }
 
         let mut follower = Follower::open(&follower_dir, enrollment, limits).unwrap();
         let (progress, served) = exchange(&mut follower, |socket| primary.poll(socket));
