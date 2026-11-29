@@ -268,3 +268,90 @@ impl Collection {
         }
     }
 }
+
+impl Database {
+    /// Atomically replace one byte value from exactly `length` bytes of input.
+    /// Large streams require format 4. Value and transaction size limits still
+    /// apply to the logical length. The reader must not reenter the writer.
+    /// Interrupted appends can leave unreachable space reclaimed by compaction.
+    pub fn put_blob(
+        &self,
+        id: CollectionId,
+        k: &[u8],
+        length: u64,
+        mut input: impl std::io::Read,
+    ) -> Result<u64> {
+        let len = usize::try_from(length).map_err(|_| Error::Limit)?;
+        let weight = Value::bytes_weight(&self.mem, len)?;
+        let mut tx = self.begin_with_validation(Validation::Records);
+        tx.observe(id, k)?;
+        if self.limits().max_writes == 0 {
+            return Err(Error::Limit);
+        }
+        tx.charge(write_charge(k.len(), weight))?;
+        if len <= crate::storage::codec::packed::LEAF_BYTES {
+            let mut bytes = ChargedVec::new();
+            self.mem.reserve(&mut bytes, len)?;
+            bytes.resize(len, 0);
+            input.read_exact(&mut bytes).map_err(|_| Error::Io)?;
+            tx.put(id, k, &Value::owned_bytes(&self.mem, bytes)?)?;
+            return tx.commit();
+        }
+        let mut publication = self.publication_state()?;
+        let state = &publication.state;
+        tx.validate(&state.head)?;
+        let revision = state.head.revision.checked_add(1).ok_or(Error::Exhausted)?;
+        let storage = publication
+            .storage
+            .as_mut()
+            .ok_or(Error::UnsupportedFormat)?;
+        let updated = storage.stage_blob(
+            &self.mem,
+            collection(&state.head, id)?,
+            k,
+            revision,
+            len,
+            &mut input,
+        )?;
+        let collections = state
+            .head
+            .collections
+            .set(&self.mem, &id.id.to_le_bytes(), updated)?;
+        let head = self.mem.shared(Head {
+            revision,
+            data_revision: revision,
+            collections,
+        })?;
+        let next_collection = state.next_collection;
+        publication.publish(head, next_collection, None)?;
+        Ok(revision)
+    }
+}
+
+impl Snapshot<'_> {
+    /// Stream a byte value into a sink. Returns its length, or None for a
+    /// missing key. Output is verified only on success: a failing sink or a
+    /// corrupt object can leave a partial or unverified prefix in the sink.
+    pub fn copy_blob(
+        &self,
+        id: CollectionId,
+        k: &[u8],
+        mut output: impl std::io::Write,
+    ) -> Result<Option<u64>> {
+        self.db.check_collection(id)?;
+        key(self.db, k)?;
+        let c = collection(&self.head, id)?;
+        if let Some(b) = &c.base
+            && let Backing::Packed(tree) = &b.directory
+        {
+            return tree.copy_blob(&self.db.mem, k, &mut output);
+        }
+        c.lookup(&self.db.mem, k)?
+            .map(|v| {
+                let bytes = v.as_bytes()?;
+                output.write_all(bytes).map_err(|_| Error::Io)?;
+                Ok(bytes.len() as u64)
+            })
+            .transpose()
+    }
+}

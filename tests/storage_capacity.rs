@@ -172,6 +172,10 @@ fn blob_corruption_surfaces_on_affected_read_and_full_check() {
             broken.get(c, &1u32.to_be_bytes()).err(),
             Some(Error::Corrupt)
         );
+        assert_eq!(
+            broken.copy_blob(c, &1u32.to_be_bytes(), std::io::sink()),
+            Err(Error::Corrupt)
+        );
         assert!(other.get(c, &1u32.to_be_bytes()).unwrap().is_some());
         assert_eq!(view.check(), Err(Error::Corrupt));
         drop(old);
@@ -670,3 +674,7 @@ fn quota_migration(root: &Path) {
     }
     println!("native migration ENOSPC, retained root and retry passed");
 }
+
+#[cfg(feature = "replication")]
+#[path = "support/streaming_blobs.rs"]
+mod streaming_blobs;
