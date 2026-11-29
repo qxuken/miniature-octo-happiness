@@ -111,10 +111,9 @@ impl Blob {
     }
 
     fn buffer(mem: &Memory, len: usize) -> Result<ChargedVec<u8>> {
-        let n = len.min(WINDOW);
         let mut bytes = ChargedVec::new();
-        mem.reserve(&mut bytes, n)?;
-        bytes.resize(n, 0);
+        mem.reserve(&mut bytes, len)?;
+        bytes.resize(len, 0);
         Ok(bytes)
     }
 
@@ -137,11 +136,23 @@ impl Blob {
         put64(&mut header, 24, born);
         header[32..48].copy_from_slice(&identity);
         let mut digest = crc(&header);
-        let mut bytes = Self::buffer(mem, length)?;
+        // Windows advertises larger write-through transfers. Fill up to the next
+        // adapter boundary so write_all can issue a single positional write.
+        let window = dst.write_window();
+        let preferred = length.min(window.max(WINDOW));
+        let mut bytes = match Self::buffer(mem, preferred) {
+            Err(Error::Limit) if preferred > WINDOW => Self::buffer(mem, WINDOW)?,
+            other => other?,
+        };
         let mut pos = offset + OBJECT_HEADER as u64;
         let payload_end = pos + len;
         while pos < payload_end {
-            let n = (payload_end - pos).min(bytes.len() as u64) as usize;
+            let room = if bytes.len() > WINDOW {
+                window - (pos % window as u64) as usize
+            } else {
+                bytes.len()
+            };
+            let n = (payload_end - pos).min(room.min(bytes.len()) as u64) as usize;
             input.read_exact(&mut bytes[..n]).map_err(|_| Error::Io)?;
             digest = update_crc(digest, &bytes[..n]);
             dst.access(|io| write_all(io, pos, &bytes[..n]))?;
@@ -192,7 +203,7 @@ impl Blob {
         part(&header, false)?;
         let mut pos = self.offset + OBJECT_HEADER as u64;
         let payload_end = pos + self.len;
-        let mut buf = Self::buffer(mem, length)?;
+        let mut buf = Self::buffer(mem, length.min(WINDOW))?;
         while pos < end {
             let in_payload = pos < payload_end;
             let bound = if in_payload { payload_end } else { end };
