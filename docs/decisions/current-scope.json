@@ -120,7 +120,7 @@
     "src/storage/inspection.rs": "26bb931059f0a6a548571ba91e3074c5042d0c41a69dd9a6ee29e232d2fcd2de",
     "src/storage/linux.rs": "512931ec540b580a4cf83706878f73aeae4358e74fefd1e0b15fd74a3fcf0220",
     "src/storage/logical.rs": "44a8b20c412870678b7da21f6a63cd9e28f892263a114dc75995561b3e6ccb03",
-    "src/storage/logical/stream.rs": "327356f80cf0ad90dd30b5e523bd7cff0081804faca6b9d0d449f95121259b1f",
+    "src/storage/logical/stream.rs": "e5afd2df2586aad1f12b8f094d958458955a8f14709902154fdf59320e11c505",
     "src/storage/macos.rs": "da5c860e2e339f78e53b9d63e993c96c89aeee62f40e22c4c06c15952c6700e2",
     "src/storage/mod.rs": "cc2eb889849d34d2420d3ae8a0613225956266b5cb8aee9df8c9107cd4e3a60f",
     "src/storage/replacement.rs": "758de2d4ff064a05b11d046097206602d2f2504f9748d2d0e99ec3693b12ebdf",

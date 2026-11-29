@@ -90,7 +90,7 @@ impl Staging {
     fn new(parent: &Path) -> Result<Self> {
         let id = u128::from_le_bytes(crate::storage::file_identity()?);
         let dir = parent.join(format!(".wdb-import-{id:032x}"));
-        let mut builder = fs::DirBuilder::new();
+        let builder = &mut fs::DirBuilder::new();
         #[cfg(unix)]
         {
             use std::os::unix::fs::DirBuilderExt;
