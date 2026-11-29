@@ -367,10 +367,10 @@ impl Storage {
             // Public creation always starts at revision zero. A nonempty graph is an
             // offline copy into a fresh, unpublished destination.
             let append = if head.revision != 0 {
-                codec::AppendBytes::FreshFile {
-                    destination: source.clone(),
-                    offset: APPEND_START as u64,
-                }
+                codec::AppendBytes::FreshFile(codec::FreshAppend::compact(
+                    source.clone(),
+                    APPEND_START as u64,
+                ))
             } else {
                 codec::AppendBytes::Segmented(crate::memory::ChargedVec::new())
             };

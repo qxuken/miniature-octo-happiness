@@ -447,7 +447,7 @@ pub(crate) struct Candidate {
 impl Candidate {
     pub(super) fn write_append(&self, backend: &mut dyn ByteStore) -> Result<()> {
         let segments = match &self.bytes {
-            AppendBytes::FreshFile { .. } => return Ok(()),
+            AppendBytes::FreshFile(_) => return Ok(()),
             AppendBytes::Contiguous(bytes) => std::slice::from_ref(bytes),
             AppendBytes::Segmented(segments) => segments.as_slice(),
         };
@@ -467,12 +467,78 @@ const APPEND_SEGMENT_BYTES: usize = 16 * REGION;
 
 pub(super) enum AppendBytes {
     /// Direct writes to a fresh image or to an unpublished append-only tail.
-    FreshFile {
-        destination: Source,
-        offset: u64,
-    },
+    FreshFile(FreshAppend),
     Contiguous(ChargedVec<u8>),
     Segmented(ChargedVec<ChargedVec<u8>>),
+}
+/// Only a fresh offline copy can accumulate small objects across encoder calls.
+/// The offset is the first unwritten byte. Blob relocation takes over that cursor
+/// only after the pending prefix has been written.
+pub(super) struct FreshAppend {
+    destination: Source,
+    offset: u64,
+    pending: ChargedVec<u8>,
+    window: usize,
+}
+impl FreshAppend {
+    pub(super) fn direct(destination: Source, offset: u64) -> Self {
+        Self {
+            destination,
+            offset,
+            pending: ChargedVec::new(),
+            window: 0,
+        }
+    }
+    pub(super) fn compact(destination: Source, offset: u64) -> Self {
+        let window = destination.write_window().min(APPEND_SEGMENT_BYTES);
+        let mut writer = Self::direct(destination, offset);
+        if window > REGION {
+            writer.window = window;
+        }
+        writer
+    }
+    fn flush(&mut self) -> Result<()> {
+        if !self.pending.is_empty() {
+            write_all(&mut self.destination, self.offset, &self.pending)?;
+            self.offset = self
+                .offset
+                .checked_add(self.pending.len() as u64)
+                .ok_or(Error::Limit)?;
+            self.pending.clear();
+        }
+        Ok(())
+    }
+    fn object(&mut self, mem: &Memory, parts: [&[u8]; 3], size: usize) -> Result<()> {
+        if size > self.window - self.pending.len() {
+            self.flush()?;
+        }
+        if size <= self.window {
+            match mem.reserve_geometric(&mut self.pending, size, self.window) {
+                Ok(()) => {
+                    for part in parts {
+                        self.pending.extend_from_slice(part);
+                    }
+                    return Ok(());
+                }
+                Err(Error::Limit) => {
+                    self.flush()?;
+                    self.pending = ChargedVec::new();
+                    self.window = 0;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        for part in parts {
+            if !part.is_empty() {
+                write_all(&mut self.destination, self.offset, part)?;
+                self.offset = self
+                    .offset
+                    .checked_add(part.len() as u64)
+                    .ok_or(Error::Limit)?;
+            }
+        }
+        Ok(())
+    }
 }
 impl AppendBytes {
     fn object(
@@ -483,17 +549,7 @@ impl AppendBytes {
         maximum: usize,
     ) -> Result<()> {
         match self {
-            Self::FreshFile {
-                destination,
-                offset,
-            } => {
-                for part in parts {
-                    if !part.is_empty() {
-                        write_all(destination, *offset, part)?;
-                        *offset = offset.checked_add(part.len() as u64).ok_or(Error::Limit)?;
-                    }
-                }
-            }
+            Self::FreshFile(writer) => writer.object(mem, parts, size)?,
             Self::Contiguous(bytes) => {
                 mem.reserve_geometric(bytes, size, maximum)?;
                 for part in parts {
@@ -945,6 +1001,10 @@ pub(super) fn encode_with_append(
         None
     };
     let (descriptor, end) = encoder.object(COMMIT, &commit.bytes)?;
+    if let AppendBytes::FreshFile(writer) = &mut encoder.bytes {
+        writer.flush()?;
+        writer.pending = ChargedVec::new();
+    }
     Ok(Candidate {
         rebased_retention,
         rebased: encoder.rebased,

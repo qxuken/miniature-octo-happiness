@@ -356,10 +356,7 @@ impl crate::storage::Storage {
             self.identity,
             born,
             end,
-            AppendBytes::FreshFile {
-                destination: source.clone(),
-                offset: end,
-            },
+            AppendBytes::FreshFile(FreshAppend::direct(source.clone(), end)),
             Some(source.clone()),
             CacheState::Owned(ValueCache::new()),
             CacheState::Owned(DataCache::new()),
@@ -418,12 +415,15 @@ impl Encoder<'_> {
                     *copy
                 } else {
                     let copy = match &mut self.bytes {
-                        AppendBytes::FreshFile {
-                            destination,
-                            offset,
-                        } => {
-                            let (copy, end) = blob.relocate(src, destination, self.mem, *offset)?;
-                            *offset = end;
+                        AppendBytes::FreshFile(writer) => {
+                            writer.flush()?;
+                            let (copy, end) = blob.relocate(
+                                src,
+                                &mut writer.destination,
+                                self.mem,
+                                writer.offset,
+                            )?;
+                            writer.offset = end;
                             self.end = end;
                             copy
                         }

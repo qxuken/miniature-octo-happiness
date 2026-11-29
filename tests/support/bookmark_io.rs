@@ -20,7 +20,14 @@ pub struct Meter(Arc<Mutex<[Counter; 4]>>);
 
 impl Meter {
     pub fn wrap(&self, store: FileStore) -> Measured {
-        Measured(store, self.clone())
+        let window = store.write_window();
+        self.with_window(store, window)
+    }
+    pub fn with_window(&self, store: FileStore, window: usize) -> Measured {
+        Measured(store, self.clone(), window)
+    }
+    pub fn counts(&self) -> [u64; 4] {
+        self.0.lock().unwrap().map(|c| c.calls)
     }
     fn record(&self, index: usize, bytes: usize, elapsed: Duration) {
         let mut counters = self.0.lock().unwrap();
@@ -44,13 +51,13 @@ impl Meter {
         println!();
     }
 }
-pub struct Measured(FileStore, Meter);
+pub struct Measured(FileStore, Meter, usize);
 impl ByteStore for Measured {
     fn read_window(&self) -> usize {
         self.0.read_window()
     }
     fn write_window(&self) -> usize {
-        self.0.write_window()
+        self.2
     }
     fn verify_binding(&mut self) -> Result<()> {
         self.0.verify_binding()

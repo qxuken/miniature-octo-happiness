@@ -132,3 +132,44 @@ fn profile_distinct_bookmarks() {
     workload(&dir, 512, true);
     fs::remove_dir(dir).unwrap();
 }
+
+#[test]
+fn compact_batches_only_contiguous_tail_bytes_before_publication() {
+    let dir = std::env::temp_dir().join(format!("wdb-bookmark-batch-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let source = dir.join("source");
+    let mut db = Database::create_file_with_options(
+        &source,
+        DatabaseOptions::default().with_file_capacity(FileCapacity::Unbounded),
+    )
+    .unwrap();
+    let collection = db.create_collection().unwrap();
+    for i in 1..=32 {
+        edit(&db, i);
+        db.retain_snapshot(&db.snapshot()).unwrap();
+    }
+    let mut tx = db.begin();
+    tx.put(collection, b"blob", &db.bytes(&[1; 8192]).unwrap())
+        .unwrap();
+    tx.commit().unwrap();
+    drop(tx);
+    let copy = |db: &mut Database, name, window| {
+        let path = dir.join(name);
+        let meter = Meter::default();
+        db.compact_to(meter.with_window(FileStore::create(&path).unwrap(), window))
+            .unwrap();
+        (fs::read(path).unwrap(), meter.counts())
+    };
+    let (expected, narrow) = copy(&mut db, "narrow", 4096);
+    let (actual, wide) = copy(&mut db, "wide", 1 << 20);
+    assert_eq!(expected, actual);
+    assert_eq!((narrow[2], wide[2]), (3, 3));
+    assert!(
+        wide[1] * 4 < narrow[1],
+        "wide writes {}, narrow {}",
+        wide[1],
+        narrow[1]
+    );
+    drop(db);
+    fs::remove_dir_all(dir).unwrap();
+}
