@@ -41,8 +41,14 @@ impl Drop for Directory {
         let _ = fs::remove_dir_all(&self.0);
     }
 }
+fn file_test_limits() -> Limits {
+    Limits {
+        max_live_bytes: 64 << 20,
+        ..Limits::default()
+    }
+}
 fn seed(path: &Path) {
-    let db = Database::create_file(path, Limits::default()).unwrap();
+    let db = Database::create_file(path, file_test_limits()).unwrap();
     let c = db.create_collection().unwrap();
     let mut tx = db.begin();
     let one = db.integer(1).unwrap();
@@ -223,7 +229,7 @@ mod interruption {
         }
     }
     fn check(path: &Path, op: &str, acknowledged: bool) {
-        match Database::open_file(path, Limits::default()) {
+        match Database::open_file(path, file_test_limits()) {
             Err(e) if op == "create" && !acknowledged => {
                 assert!(matches!(e, Error::Corrupt | Error::UnsupportedFormat))
             }
@@ -266,10 +272,10 @@ mod interruption {
                     _ => panic!(),
                 }
                 for id in ids {
-                    assert_eq!(
-                        number(&db.retained_snapshot(id).unwrap(), &db, b"a"),
-                        if id == 1 { 1 } else { 2 }
-                    );
+                    let retained = db.retained_snapshot(id).unwrap();
+                    for key in [b"a", b"b"] {
+                        assert_eq!(number(&retained, &db, key), if id == 1 { 1 } else { 2 });
+                    }
                 }
             }
         }
@@ -282,7 +288,7 @@ mod interruption {
         let mut holder = Worker::spawn(&path, "hold", "hold", 0, false);
         assert_eq!(holder.line(), "READY");
         assert!(matches!(
-            Database::open_file(&path, Limits::default()),
+            Database::open_file(&path, file_test_limits()),
             Err(Error::Busy)
         ));
         let mut other = Worker::spawn(&path, "try", "trace", 0, false);

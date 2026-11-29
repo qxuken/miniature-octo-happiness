@@ -87,13 +87,18 @@ pub(super) fn open_leaf<C: FileCalls>(
     // is opened exclusively, without following a reparse point.
     append_leaf(&mut path, name)?;
     let mode = leaf_open(create, writable);
+    // Compile-time switch solely for the native publication experiment.
+    let buffered = cfg!(feature = "fault-injection")
+        && option_env!("WDB_EXPERIMENT_BUFFER_EXISTING") == Some("1")
+        && !create
+        && writable;
     let file = calls.open(
         &path,
         Open {
             access: mode.access,
             share: 0,
             disposition: mode.disposition,
-            flags: OPEN_REPARSE_POINT | WRITE_THROUGH,
+            flags: OPEN_REPARSE_POINT | if buffered { 0 } else { WRITE_THROUGH },
             operation: mode.operation,
         },
     )?;
@@ -287,7 +292,16 @@ mod tests {
                             0x8000_0000
                         }
                     );
-                    assert_eq!((options.share, options.flags), (0, 0x8020_0000));
+                    let expected_flags = if cfg!(feature = "fault-injection")
+                        && option_env!("WDB_EXPERIMENT_BUFFER_EXISTING") == Some("1")
+                        && self.writable
+                        && !self.create
+                    {
+                        0x0020_0000
+                    } else {
+                        0x8020_0000
+                    };
+                    assert_eq!((options.share, options.flags), (0, expected_flags));
                     assert_eq!(
                         (options.disposition, options.operation),
                         if self.create {

@@ -1,6 +1,12 @@
 //! Test-only process-interruption helper; built with fault-injection.
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 mod platform {
+    fn file_test_limits() -> Limits {
+        Limits {
+            max_live_bytes: 64 << 20,
+            ..Limits::default()
+        }
+    }
     use std::{
         io::{self, Write},
         path::Path,
@@ -91,7 +97,7 @@ mod platform {
             } else {
                 None
             };
-            compact_file_with_hook(path, Limits::default(), move |event| {
+            compact_file_with_hook(path, file_test_limits(), move |event| {
                 let name = match event.step {
                     S::SourceWrite => "source-write",
                     S::SourceSync => "source-sync",
@@ -121,7 +127,7 @@ mod platform {
                 }
                 Ok(())
             })?;
-            let db = Database::open_file(path, Limits::default())?;
+            let db = Database::open_file(path, file_test_limits())?;
             let events = events.lock().unwrap();
             if phase == "trace" {
                 println!(
@@ -140,7 +146,7 @@ mod platform {
             return Ok(());
         }
         if operation == "try" {
-            match Database::open_file(path, Limits::default()) {
+            match Database::open_file(path, file_test_limits()) {
                 Err(Error::Busy) => println!("BUSY"),
                 Ok(_) => println!("OPEN"),
                 Err(e) => return Err(e),
@@ -148,7 +154,7 @@ mod platform {
             return Ok(());
         }
         if operation == "hold" {
-            let _db = Database::open_file(path, Limits::default())?;
+            let _db = Database::open_file(path, file_test_limits())?;
             park(format_args!("READY"));
         }
         let trace = Arc::new(Mutex::new(Trace {
@@ -170,9 +176,9 @@ mod platform {
             trace: trace.clone(),
         };
         let db = if operation == "create" {
-            Database::create_on(store, *b"file-worker-0001", Limits::default())?
+            Database::create_on(store, *b"file-worker-0001", file_test_limits())?
         } else {
-            Database::open_on(store, Limits::default())?
+            Database::open_on(store, file_test_limits())?
         };
         trace.lock().unwrap().armed = true;
         match operation.as_str() {

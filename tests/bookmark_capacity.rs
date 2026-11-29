@@ -191,3 +191,67 @@ fn compact_batches_only_contiguous_tail_bytes_before_publication() {
     drop(db);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[cfg(windows)]
+#[test]
+#[ignore = "same-runner Windows existing-file publication experiment"]
+fn existing_file_publication_latency() {
+    let dir = std::env::temp_dir().join(format!("wdb-write-ab-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let path = dir.join("existing.db");
+    let limits = Limits {
+        max_live_bytes: 64 << 20,
+        ..Limits::default()
+    };
+    let db = Database::create_on_with_options(
+        FileStore::create(&path).unwrap(),
+        [31; 16],
+        DatabaseOptions::from(limits).with_file_capacity(FileCapacity::Unbounded),
+    )
+    .unwrap();
+    db.create_collection().unwrap();
+    edit(&db, 0);
+    drop(db);
+    let meter = Meter::default();
+    let start = Instant::now();
+    let db = Database::open_on(meter.wrap(FileStore::open(&path).unwrap()), limits).unwrap();
+    meter.finish("open", start);
+    let mut edits = Vec::new();
+    let mut bookmarks = Vec::new();
+    let phase = Instant::now();
+    const N: u64 = 512;
+    for id in 1..=N {
+        let before = meter.counts()[2];
+        let start = Instant::now();
+        edit(&db, id);
+        edits.push(start.elapsed());
+        assert_eq!(meter.counts()[2], before + 3);
+        let snap = db.snapshot();
+        let start = Instant::now();
+        assert_eq!(db.retain_snapshot(&snap), Ok(id));
+        bookmarks.push(start.elapsed());
+        assert_eq!(meter.counts()[2], before + 6);
+    }
+    let mode = if option_env!("WDB_EXPERIMENT_BUFFER_EXISTING") == Some("1") {
+        "buffered"
+    } else {
+        "write-through"
+    };
+    let peak = db.memory_usage().peak_bytes;
+    assert!(peak <= limits.max_live_bytes);
+    println!("mode={mode} peak_bytes={peak}");
+    meter.finish("publication", phase);
+    for (name, mut samples) in [("edit", edits), ("bookmark", bookmarks)] {
+        samples.sort_unstable();
+        let pct = |p: usize| samples[(samples.len() * p).div_ceil(100) - 1].as_micros();
+        println!(
+            "mode={mode} kind={name} n={N} p50_us={} p99_us={}",
+            pct(50),
+            pct(99)
+        );
+    }
+    let rev = db.snapshot().revision();
+    drop(db);
+    assert!(verify(&path, limits, N, true, N, rev) <= limits.max_live_bytes);
+    fs::remove_dir_all(dir).unwrap();
+}
