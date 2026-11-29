@@ -6,7 +6,7 @@ on:
         type: choice
         description: Capacity workloads to qualify
         default: full
-        options: [full, history-and-transfer]
+        options: [full, history-and-transfer, bookmark-profile]
   push:
     branches: [codex/storage-capacity-qualification]
 permissions:
@@ -15,6 +15,19 @@ concurrency:
   group: capacity-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  bookmark-profile:
+    if: inputs.profile == 'bookmark-profile'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        test: [profile_distinct_bookmarks, retained_roots_beyond_legacy_data_limit]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.100.0 --profile minimal
+      - run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --test bookmark_capacity ${{ matrix.test }} -- --exact --ignored --nocapture
   history-and-transfer:
     if: inputs.profile == 'history-and-transfer'
     strategy:
@@ -32,7 +45,7 @@ jobs:
       - run: rustup toolchain install 1.100.0 --profile minimal
       - run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --test ${{ matrix.workload.suite }} ${{ matrix.workload.test }} -- --exact --ignored --nocapture
   native:
-    if: inputs.profile != 'history-and-transfer'
+    if: inputs.profile == 'full' || github.event_name == 'push'
     strategy:
       fail-fast: false
       matrix:

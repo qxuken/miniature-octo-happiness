@@ -1,5 +1,8 @@
 //! Native retained-history acceptance workload. Uses real file publication barriers.
 #![cfg(any(target_os = "macos", target_os = "linux", windows))]
+#[path = "support/bookmark_io.rs"]
+mod bookmark_io;
+use bookmark_io::Meter;
 use std::{fs, path::Path, time::Instant};
 use weekend_db::{
     Database, DatabaseOptions, Limits,
@@ -15,7 +18,11 @@ fn edit(db: &Database, value: u64) -> u64 {
 }
 
 fn verify(path: &Path, limits: Limits, n: u64, distinct: bool, last: u64, rev: u64) -> usize {
-    let db = Database::open_file(path, limits).unwrap();
+    let meter = Meter::default();
+    let start = Instant::now();
+    let db = Database::open_on(meter.wrap(FileStore::open(path).unwrap()), limits).unwrap();
+    meter.finish("reopen", start);
+    let start = Instant::now();
     let c = db.collection_id(1);
     assert_eq!(db.snapshot().revision(), rev);
     assert_eq!(
@@ -33,6 +40,7 @@ fn verify(path: &Path, limits: Limits, n: u64, distinct: bool, last: u64, rev: u
             Ok(if distinct { id } else { 0 })
         );
     }
+    meter.finish("verify_ids_and_values", start);
     db.memory_usage().peak_bytes
 }
 fn workload(dir: &Path, n: u64, distinct: bool) -> u64 {
@@ -43,17 +51,24 @@ fn workload(dir: &Path, n: u64, distinct: bool) -> u64 {
         ..Limits::default()
     };
     let start = Instant::now();
-    let db = Database::create_file_with_options(
-        &src,
+    let meter = Meter::default();
+    let db = Database::create_on_with_options(
+        meter.wrap(FileStore::create(&src).unwrap()),
+        [31; 16],
         DatabaseOptions::from(limits).with_file_capacity(FileCapacity::Unbounded),
     )
     .unwrap();
     db.create_collection().unwrap();
     edit(&db, 0);
     let shared = db.snapshot();
+    meter.finish("seed", start);
+    let phase = Instant::now();
+    let mut edit_time = std::time::Duration::ZERO;
     for id in 1..=n {
         if distinct {
+            let t = Instant::now();
             edit(&db, id);
+            edit_time += t.elapsed();
         }
         let snap = if distinct {
             db.snapshot()
@@ -62,6 +77,8 @@ fn workload(dir: &Path, n: u64, distinct: bool) -> u64 {
         };
         assert_eq!(db.retain_snapshot(&snap), Ok(id));
     }
+    meter.finish("publish_edits_and_bookmarks", phase);
+    println!("edit_ms={:.2}", edit_time.as_secs_f64() * 1000.);
     drop(shared);
     let before = db.storage_space().unwrap().committed_bytes;
     let rev = edit(&db, n + 1);
@@ -69,8 +86,17 @@ fn workload(dir: &Path, n: u64, distinct: bool) -> u64 {
     let writer = db.memory_usage().peak_bytes;
     drop(db);
     let reopened = verify(&src, limits, n, distinct, n + 1, rev);
-    let mut db = Database::open_file(&src, limits).unwrap();
-    let stats = db.compact_to(FileStore::create(&dst).unwrap()).unwrap();
+    let phase = Instant::now();
+    let meter = Meter::default();
+    let mut db = Database::open_on(meter.wrap(FileStore::open(&src).unwrap()), limits).unwrap();
+    meter.finish("open_for_compaction", phase);
+    let phase = Instant::now();
+    let dst_meter = Meter::default();
+    let stats = db
+        .compact_to(dst_meter.wrap(FileStore::create(&dst).unwrap()))
+        .unwrap();
+    meter.finish("compact_source", phase);
+    dst_meter.finish("compact_destination", phase);
     let compact = db.memory_usage().peak_bytes;
     drop(db);
     let copied = verify(&dst, limits, n, distinct, n + 1, rev);
@@ -95,5 +121,14 @@ fn retained_roots_beyond_legacy_data_limit() {
     let zero = workload(&dir, 0, false);
     assert_eq!(workload(&dir, 10_000, false), zero);
     assert_eq!(workload(&dir, 20_000, true), zero);
+    fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+#[ignore = "short native publication and compaction I/O profile"]
+fn profile_distinct_bookmarks() {
+    let dir = std::env::temp_dir().join(format!("wdb-bookmark-profile-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    workload(&dir, 512, true);
     fs::remove_dir(dir).unwrap();
 }
