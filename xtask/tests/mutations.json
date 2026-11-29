@@ -2284,8 +2284,8 @@
     {
       "name": "r1-data-record-insertion",
       "file": "src/storage/codec.rs",
-      "old": "records.set(\n                    self.mem,\n                    key,\n                    Record {\n                        revision: write_revision,\n                        value,\n                    },\n                )?",
-      "new": "records.set(\n                    self.mem,\n                    key,\n                    Record {\n                        revision: write_revision,\n                        value,\n                    },\n                ).unwrap()",
+      "old": "records.set_record(\n                    self.mem,\n                    key,\n                    Record {\n                        revision: write_revision,\n                        value,\n                    },\n                )?",
+      "new": "records.set_record(\n                    self.mem,\n                    key,\n                    Record {\n                        revision: write_revision,\n                        value,\n                    },\n                ).unwrap()",
       "test": "storage::decision_tests::cold_open_cache_allocation_failures_precede_stabilization_and_release_the_lease",
       "target": "--lib",
       "occurrence": 1,
@@ -4533,8 +4533,8 @@
     {
       "name": "r1-observe-scan-scan-set",
       "file": "src/engine/pages.rs",
-      "old": "Some(value) => self.records.set(\n                mem,\n                key,\n                Record {\n                    revision,\n                    value: value.clone(),\n                },\n            )?",
-      "new": "Some(value) => self.records.set(\n                mem,\n                key,\n                Record {\n                    revision,\n                    value: value.clone(),\n                },\n            ).map_err(|_| Error::Invalid)?",
+      "old": "Some(value) => self.records.set_record(\n                mem,\n                key,\n                Record {\n                    revision,\n                    value: value.clone(),\n                },\n            )?",
+      "new": "Some(value) => self.records.set_record(\n                mem,\n                key,\n                Record {\n                    revision,\n                    value: value.clone(),\n                },\n            ).map_err(|_| Error::Invalid)?",
       "test": "engine_decisions",
       "exact_test": "overlay_scan_refusals_keep_only_the_dependencies_already_recorded",
       "target": "--test",
@@ -4767,8 +4767,8 @@
     {
       "name": "r1-assign-commit-record-set",
       "file": "src/engine/pages.rs",
-      "old": "Some(value) => self.records.set(\n                mem,\n                key,\n                Record {\n                    revision,\n                    value: value.clone(),\n                },\n            )?",
-      "new": "Some(value) => self.records.set(\n                mem,\n                key,\n                Record {\n                    revision,\n                    value: value.clone(),\n                },\n            ).map_err(|_| Error::Invalid)?",
+      "old": "Some(value) => self.records.set_record(\n                mem,\n                key,\n                Record {\n                    revision,\n                    value: value.clone(),\n                },\n            )?",
+      "new": "Some(value) => self.records.set_record(\n                mem,\n                key,\n                Record {\n                    revision,\n                    value: value.clone(),\n                },\n            ).map_err(|_| Error::Invalid)?",
       "test": "durability",
       "target": "--test",
       "occurrence": 1,
@@ -9710,8 +9710,8 @@
     {
       "name": "r1-ffi-boundary-options-limits-before-allocator",
       "file": "src/ffi.rs",
-      "old": "DatabaseOptions::from(raw.limits.validate()?)",
-      "new": "DatabaseOptions::from(raw.limits)",
+      "old": "DatabaseOptions::from(raw.limits.core().validate()?)",
+      "new": "DatabaseOptions::from(raw.limits.core())",
       "test": "ffi::tests::foreign_allocator_owns_context_through_snapshot_and_handle_release",
       "target": "--lib",
       "occurrence": 1,

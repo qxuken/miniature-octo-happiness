@@ -170,7 +170,7 @@ impl Default for CLimits {
     }
 }
 impl CLimits {
-    fn validate(self) -> Result<crate::Limits> {
+    fn core(self) -> crate::Limits {
         crate::Limits {
             max_live_bytes: self.max_live_bytes,
             max_bytes: self.max_bytes,
@@ -182,7 +182,6 @@ impl CLimits {
             max_transaction_bytes: self.max_transaction_bytes,
             max_collection_keys: self.max_entries,
         }
-        .validate()
     }
 }
 
@@ -196,7 +195,7 @@ unsafe fn database_options(raw: *const CDatabaseOptions) -> Result<DatabaseOptio
     let Some(raw) = (unsafe { raw.as_ref() }) else {
         return Ok(DatabaseOptions::default());
     };
-    let options = DatabaseOptions::from(raw.limits.validate()?);
+    let options = DatabaseOptions::from(raw.limits.core().validate()?);
     let Some(callbacks) = (unsafe { raw.allocator.as_ref() }) else {
         return Ok(options);
     };
