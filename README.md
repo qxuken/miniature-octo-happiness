@@ -91,7 +91,9 @@ On macOS it also runs the Odin examples with the installed `vendor:wgpu` archive
 Use `--skip-odin` to omit those examples. Linux arm64 has a separate
 [Odin package and exact-library check](docs/linux-minimum-package.md).
 See [DESIGN.md](DESIGN.md#implemented-in-memory-contract) for the API,
-resource limits, allocation behavior, and tested scope.
+resource limits, allocation behavior, and tested scope. For larger collections,
+set `Limits::max_collection_keys` when creating and reopening a database.
+[Ten-million-key configuration and measurements](docs/packed-directory.md#ten-million-key-measurement).
 
 Rust callers can use `Database::create_on` / `open_on` with `MemoryStore` or
 `SimulatedDisk` to exercise the real codec and recovery protocol. The simulator

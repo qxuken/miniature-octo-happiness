@@ -40,7 +40,7 @@
     "examples/memory.rs": "698133206c0f46b8f1e456b21f10ea0bd40c0cc0146ace1a27cc64ac4a9eccc0",
     "examples/native_faults.rs": "7fa772dea3e74977e719f42d1b68701313a45aefb9c7c0af7a5c8d61273be302",
     "examples/raw_tasks.rs": "d106d09d1f1b9416bb3ad6d2202974021fa64993bfa983d0d2ccb5343e844ff6",
-    "examples/recovery_scale.rs": "25038aaad6a0a22ba975cb42512ba99dd5ed44ed0e9addd617b7f004a46a295f",
+    "examples/recovery_scale.rs": "fa756312fabf321d8bc293556188cb3d0d9837ae7f63190625f5c00819d4ff86",
     "examples/rust_package/src/main.rs": "d3cf18dc8a86672f871f72e3102b0791ecfb82e7624cdc5f5b81765edd27e045",
     "examples/simulated.rs": "2ab450d00ecc9e54b05358ad26de6803ef0e6f06084d8c3d1a26d1aefae157ea",
     "examples/storage_lifecycle.rs": "4da7d05f6b531ffa74b348fde35e6a235ab7653e7ea239902a5d3073ccc35eb6",
@@ -98,28 +98,28 @@
     "src/crdt/policy_register.rs": "ed9cc73268c0160fce60a7110eafed28a2baa740a6376fb06a1a4bf210090b30",
     "src/engine.rs": "e3f51b521df6b4419563d285e3dcf7630e81184122225e460a7965437ec4c384",
     "src/engine/catalog.rs": "b84596c248d3450ffbe38b568db1c23c0395d7c00239f8323cfcd82840269043",
-    "src/engine/pages.rs": "a6cfd2b2b37d22ec19029012a33ff61bfcca0841eae7e611238364d7bc238a1a",
+    "src/engine/pages.rs": "ddd34188a44b04b17bc60aa21d2739f2fdd7f47b138573fb6cc86712bbd0592a",
     "src/engine/read_only.rs": "3254062258184907f40cbfb040fdc19080563fd3fbae7dd5348f775b89229aea",
-    "src/ffi.rs": "a8680cce90105fc1a65906ecc2d36a45d469064b1beb1aa2f1285798817ede0f",
+    "src/ffi.rs": "2386125ab84a81ba9414742557346910c1abb158f6c1841db741fe5b9cb691fb",
     "src/lib.rs": "caa5cdca0e123d9a8d079d258937bbeb381a720c97a23b0739d752fb134ea7df",
-    "src/memory.rs": "9cdbed77d31d5fa82baaac45ea46a5111a30d106901b0e48be1f2bf86d1f0d49",
+    "src/memory.rs": "bb56eb873fc0b03154a8953136b90d82527d38c95fde90c8f7ffec8e88091e61",
     "src/replication/follower.rs": "eb90c82ca748d2aef53b35c0675a885da0c794965c9413e2b4eb99607cdc60fd",
     "src/replication/mod.rs": "c7f680b469a49649d7123e7dd04ee2658b0f9e232de2682436476a0e9ac73419",
     "src/replication/wire.rs": "5cf5678754772352d27f094f0920607bf07db9e39dbf56a7f44535b7acf3c693",
     "src/schema.rs": "66bb396906513bf771b53627bbfeccc9da8a719bb3667df996677398f17170b8",
-    "src/storage/codec.rs": "e28b0c1113d65bea5deaafeeb59312577048856e98636e65186cec1e07591c76",
+    "src/storage/codec.rs": "9046406b2aa7d9aed212b4b75eca171e9a9841b3bb4226bb086647ffb798a4ac",
     "src/storage/codec/catalog.rs": "572395d6dc9e9f00d07d3f447f373f4e1b9350f4d315221153cd22928a1b3663",
     "src/storage/codec/extents.rs": "7077d41d1d67d6d27413697880a2b53055c882fae5a51b4c18970d617112ec66",
-    "src/storage/codec/packed.rs": "d56be1e0190824fe2d5be9eac18f730edc5baceb3dcff08395372cd2c2390c15",
+    "src/storage/codec/packed.rs": "a7ee9ae18f88feb3e9ed481488fe32aa375d9155ef695b3eef722be8a3053e62",
     "src/storage/codec/packed/blob.rs": "ca0e6618487a9ccafcdc3f25ae8dea917628f5f715173183dd407cd4d3a7e3b9",
-    "src/storage/codec/packed/write.rs": "406b2f62eaac1703e8a1f4508dd9f9b71510f4cdc7cf25cd37a6f59c296a3eec",
-    "src/storage/codec/paging.rs": "0fba3da75429699972c5a1461a689f60b5a38178b935c69f87ac4a082131dd83",
+    "src/storage/codec/packed/write.rs": "30dabab258bb317db63fbde8b40cc9d1e058418e4b9acae1cf96f8b3eacf37e3",
+    "src/storage/codec/paging.rs": "90fd48f4e10d84bdf775e99388195eb3ead1aa68be91e1f9a41c7414ad9af07f",
     "src/storage/diagnostics.rs": "1387cc634a599b19426b4fd2c83ac6b014f3fd25018cb72f37b4b74b637a89eb",
     "src/storage/file.rs": "b07f610cd20b752cf485c3e5d0950a69d58f958373e02a04e34c0d1240499dfc",
     "src/storage/format.rs": "01f06acfd02fb04c211e76572a8cc4e69574e704d167b499df9b9e2302dcc8df",
     "src/storage/inspection.rs": "26bb931059f0a6a548571ba91e3074c5042d0c41a69dd9a6ee29e232d2fcd2de",
     "src/storage/linux.rs": "512931ec540b580a4cf83706878f73aeae4358e74fefd1e0b15fd74a3fcf0220",
-    "src/storage/logical.rs": "9bb04fa4199a8fda11d2c0b98ce45ef19ef7a62816dccb4ade57870840ec3bd2",
+    "src/storage/logical.rs": "44a8b20c412870678b7da21f6a63cd9e28f892263a114dc75995561b3e6ccb03",
     "src/storage/logical/stream.rs": "327356f80cf0ad90dd30b5e523bd7cff0081804faca6b9d0d449f95121259b1f",
     "src/storage/macos.rs": "da5c860e2e339f78e53b9d63e993c96c89aeee62f40e22c4c06c15952c6700e2",
     "src/storage/mod.rs": "cc2eb889849d34d2420d3ae8a0613225956266b5cb8aee9df8c9107cd4e3a60f",
@@ -132,12 +132,12 @@
     "src/storage/windows_open.rs": "a0ce130f6509e1acff24be7a4e926c5a37068364ded03cfe4f5f0ce9f69c3a51",
     "src/storage/windows_path.rs": "74eab9df1d4c9aa0314f79e75bd68986429d7863079af68df3795a5b2e35f9fe",
     "src/storage/windows_rng.rs": "80fe6d4649e03e6c54ca8e2049800a7733b87cbdcb560b4412a23cdeb8e883d6",
-    "src/tree.rs": "f2b4099a101747b657f8990d223710cbd176f8ef9e251b5799fa4744ccd8c8b3",
+    "src/tree.rs": "ceb3761f7db4b3f9d34abbf920156aef7a45d9d406b5a77ce1603f55d4e7e958",
     "src/value.rs": "84f01dac8431735dd2cfd0df5dde887756dd6d8d61500553909d07d2327401a1",
     "src/version.rs": "5006fbd7ced8252c579cb6695cd0ecbf1c6ab15491a7fc43f8a999539cb2fcf3",
     "tests/support/allocator.rs": "2d6f5f1cb4082252ee807d1303e35044b4dd9162df404bee73f01e49b18e0400",
     "tests/support/mod.rs": "007e7da58df3c8818418cb4460436e7b15e18026a32b5b0b742ebc78c89a7ab4",
-    "tools/admin.rs": "4e8c9b2058cf904ecf76f510a0004f53654c75b29b04b8c0dc384fe99e514d14",
+    "tools/admin.rs": "28f83aaef68d14fb4d2e5b3e49f2c14d5a9dae56c325ea022969bf803d7ce739",
     "tools/atomic-model/src/budget.rs": "ff9048fb065807c67190b52729e26c79980425c7eadd67b4354fa8befe58b6dc",
     "tools/atomic-model/src/ffi.rs": "c65d6a3a4c3e851d4e7feb4896ae430b4669310d14fe0dea55c50a6c3eab0192",
     "tools/atomic-model/src/main.rs": "c1f7d1dbc214e94b68c0b32b8953dded87711d13c42b1346e9fc100a903e1ad2",
@@ -449,7 +449,7 @@
     "examples/memory.c": "b259fda793fcda3db83989f49e9b04e8017a2eaad87eaae32f2322b909fa6af4",
     "examples/support/allocator_contract.h": "b86da5ca90ca078d9c9cca8f6c8425b33150477534af65c31cb8029bec070fc9",
     "examples/support/file_allocator_contract.h": "9f563d3093cce291e5522153208035da494e001c57b54bf5c0805d92e7d3a242",
-    "include/weekend_db.h": "0398a7c04dd861bc17e1f03cb7e1809f4c7ee20003f8f4a23ff832ca9007d97f",
+    "include/weekend_db.h": "d1a79d4668cebe5fe1cfcb12c06069f9b1661aff1a5afe3e1a639d13bc9d7438",
     "src/crdt/decisions.rs": "99a5086427a05fc2cf9cb7e257a9dbfa7c84c83b13e18d8539995dad761fd489",
     "src/memory/test_allocator.rs": "82ae341c680760f0d6980cf367e4c247f8cdd756635de7a399eb820d78924029",
     "src/replication/follower/tests.rs": "61c817d906d54e89e7c366d21e2b738141f8c8ca864f35ac7445ed3cfd4d72aa",
@@ -458,14 +458,14 @@
     "src/storage/logical/decisions.rs": "8afa9726d536424780fe21dd1445a1c6fe0053311da55b9732a84f301a85260b",
     "src/storage/mod.rs": "cc2eb889849d34d2420d3ae8a0613225956266b5cb8aee9df8c9107cd4e3a60f",
     "tests/admin_decisions.rs": "52d6edddba79b65e4861177c10c1c6743b50d73c9c6c07ab29d5a4b54dc1b6e1",
-    "tests/allocation.rs": "b2546afd7e746c8fefc5d12f0df66d27f84d2a9eaca19fb50a8286fe255dbc31",
+    "tests/allocation.rs": "fd3f4263220855a96d180c59a49491ca83acbaf48c329bf5647e9d6b4abc9a87",
     "tests/allocator_routing.rs": "eb9f78809734a6684708ddc06a9cf47f2589a3fa06006465758a30c44bc47f06",
     "tests/bytestore.rs": "40bf48f20083f6dca4ffa29f63284d11e5789dcb142ecc11ab2f5ff5be03a8cd",
     "tests/compaction.rs": "938236baf26b5f02990d7d33e7548a5642617b5881ca22beddeba2832b0bdb28",
     "tests/concurrency.rs": "2455b3fc5fc857a26753d3182ebd2186f2322222a07dabcd09df8e1baffb8774",
     "tests/crdt.rs": "640453983ad46e445c360fd75a90e1cd5e81ccb3e9ba3df69c9aa305eb2e38ef",
-    "tests/durability.rs": "24908f4af469f6bf5abfa3baf3d0189bf6a2265fc6cb339b7a4ce7f0c981e2c4",
-    "tests/engine_decisions.rs": "602a92e910290944be5b441b665ac3bd4547b9d6f00a174c51a549cf51a1ded7",
+    "tests/durability.rs": "04fc2992533035700b0f6da2c00f02b171020d92d12d311d615a2d4f5761a195",
+    "tests/engine_decisions.rs": "dfaa1d765a79717e1d18c8b644e3ff0e126bf913ef57525915f5b07b860ea3cd",
     "tests/files.rs": "43eb35eab3e6c0dca33eb7d7c32c4f217ffa637b2dbdc0bf42d8a00ff1c08e37",
     "tests/headroom.rs": "4dea2b456d23b13ee03dda1f942c9c695e7c3ee0c3177455de0bd37652ebab15",
     "tests/inspection.rs": "02aaed4526353dbbb1d880c72531678d553a83d7216e0e06a6c78b60812f40c9",
@@ -473,20 +473,20 @@
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
     "tests/logical.rs": "500c0a33a15e745cc671bbd47c6f22258762fec264f7724c9ec21c2fefa9fa2d",
     "tests/packed_blobs.rs": "bb3a1e4b99eb4ee437cc13a7e26ee657acb6ffc16b115cba63e0d86f603163e2",
-    "tests/packed_directory.rs": "48f48f04cc7b51eff72c4ce5932087b946a973b33eacb188a2f94c4b7e56a567",
+    "tests/packed_directory.rs": "bca27a01642822f1257249c3cb413f080e2a6f309053ac2489956e1e5d8095a9",
     "tests/paging.rs": "cd86dd3e65ebf41e60b92c29869e8e8b9dfc501892eb5880c9951c775c9299e2",
     "tests/replication.rs": "ca12e492692410980de2571662d69c252c4145f10e5cfe8dea0bef9bd8659a41",
     "tests/retention.rs": "11c115957acdf8988ac377fbf9765a73fcdfb8815d0eef2f0292a62f8d95752a",
     "tests/salvage.rs": "0a73db147aa823fe8d7a20005b149896efdc318f830ca94ecddefc12403cc191",
     "tests/schema.rs": "1c560b21d176392a589dd217972438f2064556c02c0d367e40fccca9ab819e50",
     "tests/schema_decisions.rs": "ca5f9e7a26c635791848e70365c4f21be59bf38ab2d6117579ec69a954b8fb07",
-    "tests/storage_capacity.rs": "dc27a4daf6aaf6ae8ba6996b0c7f00c56174b261af17c14644367a686dff5c6e",
+    "tests/storage_capacity.rs": "58ab4277f3afe25bde168fb1584ad3f42b1216d9509a739e042ff379b8400457",
     "tests/storage_decisions.rs": "415cd1e0d799ad189d8c7797a80effcee04374d90fd077f59901779c5cec04b4",
     "tests/support/allocator.rs": "2d6f5f1cb4082252ee807d1303e35044b4dd9162df404bee73f01e49b18e0400",
     "tests/support/bytestore_contract.rs": "bf48ba939e043e05e30b6f8d0fb52eac5aa3c947126be1181512477fa7bd4d78",
     "tests/support/descriptor_limit.rs": "4e0810a10a9658351bdb92fdb60535bfe1268d74db8b9897e7b41b71030e72d7",
     "tests/support/logical_checksum.rs": "f1392079f42ab47c950eae7c43fa44ad0c7bbf579fc4b09c100ab5c3a62359a6",
-    "tests/transactions.rs": "f4d6aec6b5f63cea148c64b9a31b89f755848b196fb0e38b542e5d4802cdf112",
+    "tests/transactions.rs": "36eb59cf77ee8b6559fa4ccdd7853a4ff029de0319d65042aab9b391d134d7cf",
     "tests/value_decisions.rs": "605fd7d6147b1cbf504cdecc5d3f2d76181ada66b8d9d81c199d4b2fd0f77934",
     "tests/values.rs": "c93575a92084db933f4a51713e91af598c85efdebcaf9f1ccf6e0d1c2c98306f",
     "tools/atomic-model/README.md": "55f17083b7a7325939f8553d0eb9842f9a90fe05d45f311a6c29106497949419",
@@ -501,7 +501,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "31edc06f93026273ae51e8562ffa0bc54dc412a96083fde29152903dd68b5d29",
+    "xtask/tests/mutations.json": "fa1b939d993dc1e39e65c7f601f2c45c2b888284ed754dd437708710e7338d15",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8"
   },
   "target_records": {
@@ -556,7 +556,7 @@
     "weekend-db::study_progress": 31,
     "weekend-db::typed": 186,
     "weekend-db::weekend-admin": 55,
-    "weekend-db::weekend_db": 2613,
+    "weekend-db::weekend_db": 2614,
     "weekend-decision-inventory::weekend-decision-inventory": 413,
     "weekend-native-soak::weekend-native-soak": 17,
     "weekend-probe::weekend_probe": 46,
@@ -3866,7 +3866,7 @@
         "owner": "data_inner",
         "kind": "try_propagation",
         "conditions": [
-          "records.set(\n                    self.mem,\n                    key,\n                    Record {\n                        revision: write_revision,\n                        value,\n                    },\n                )"
+          "records.set_record(\n                    self.mem,\n                    key,\n                    Record {\n                        revision: write_revision,\n                        value,\n                    },\n                )"
         ]
       },
       "tests": [
@@ -7512,7 +7512,7 @@
         "owner": "edit",
         "kind": "try_propagation",
         "conditions": [
-          "self.records.set(\n                mem,\n                key,\n                Record {\n                    revision,\n                    value: value.clone(),\n                },\n            )"
+          "self.records.set_record(\n                mem,\n                key,\n                Record {\n                    revision,\n                    value: value.clone(),\n                },\n            )"
         ]
       },
       "tests": [
@@ -8018,7 +8018,7 @@
         "owner": "edit",
         "kind": "try_propagation",
         "conditions": [
-          "self.records.set(\n                mem,\n                key,\n                Record {\n                    revision,\n                    value: value.clone(),\n                },\n            )"
+          "self.records.set_record(\n                mem,\n                key,\n                Record {\n                    revision,\n                    value: value.clone(),\n                },\n            )"
         ]
       },
       "tests": [
@@ -8241,11 +8241,11 @@
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/tree.rs",
-        "owner": "set_hashed",
+        "owner": "insert_bounded",
         "kind": "if",
         "conditions": [
           "!exists",
-          "self.len >= mem.limits().max_entries"
+          "self.len >= limit"
         ]
       },
       "tests": [
@@ -8288,7 +8288,7 @@
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/tree.rs",
-        "owner": "set_hashed",
+        "owner": "insert_bounded",
         "kind": "try_propagation",
         "conditions": [
           "mem.copy(key)"
@@ -8310,7 +8310,7 @@
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/tree.rs",
-        "owner": "set_hashed",
+        "owner": "insert_bounded",
         "kind": "try_propagation",
         "conditions": [
           "mem.shared(mem.copy(key)?)"
@@ -8332,7 +8332,7 @@
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/tree.rs",
-        "owner": "set_hashed",
+        "owner": "insert_bounded",
         "kind": "try_propagation",
         "conditions": [
           "insert(mem, self.root.as_ref(), key, value, hash, 0)"
@@ -8505,7 +8505,7 @@
         "conditions": [
           "size > budget"
         ],
-        "start_byte": 4323
+        "start_byte": 4736
       },
       "tests": [
         {
@@ -8542,7 +8542,7 @@
         "conditions": [
           "size > budget"
         ],
-        "start_byte": 4506
+        "start_byte": 4919
       },
       "tests": [
         {
@@ -16769,7 +16769,7 @@
         "owner": "database_options",
         "kind": "try_propagation",
         "conditions": [
-          "raw.limits.validate()"
+          "raw.limits.core().validate()"
         ]
       },
       "tests": [
@@ -26868,7 +26868,7 @@
         "conditions": [
           "command == \"compact\""
         ],
-        "start_byte": 4930
+        "start_byte": 4970
       },
       "tests": [
         {
@@ -27277,7 +27277,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "reserve_geometric",
         "kind": "if",
-        "start_byte": 15050,
+        "start_byte": 15246,
         "conditions": [
           "needed > maximum"
         ]
@@ -27314,7 +27314,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "validate",
         "kind": "if",
-        "start_byte": 9149,
+        "start_byte": 9345,
         "conditions": [
           "self.max_depth == 0",
           "self.max_depth > 64",
