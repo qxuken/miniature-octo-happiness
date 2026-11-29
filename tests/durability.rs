@@ -919,7 +919,7 @@ fn data_directory_requires_complete_sorted_records() {
     let limits = Limits::default();
     for (case, pos, maximum) in [
         ("collection count", payload + 16, limits.max_entries),
-        ("record count", payload + 40, limits.max_entries),
+        ("record count", payload + 40, limits.max_collection_keys),
         ("key length", first_key_len, limits.max_bytes),
     ] {
         let mut image = original.clone();

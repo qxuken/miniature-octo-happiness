@@ -28,6 +28,7 @@ fn logical_options(
 fn migration_limits() -> weekend_db::Limits {
     weekend_db::Limits {
         max_entries: 1_000_000,
+        max_collection_keys: 1_000_000,
         max_live_bytes: 64 << 20,
         ..weekend_db::Limits::default()
     }
@@ -158,6 +159,7 @@ fn run(args: &[std::ffi::OsString]) -> weekend_db::Result<()> {
             options.limits.max_bytes = options.max_stream_bytes;
             options.limits.max_value_bytes = options.max_stream_bytes;
             options.limits.max_entries = 1_000_000;
+            options.limits.max_collection_keys = 1_000_000;
             let stats = if command == "export-stream" {
                 let file = std::fs::OpenOptions::new()
                     .write(true)

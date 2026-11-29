@@ -353,7 +353,7 @@ impl<I: Input> Reader<'_, I> {
                 return Err(Error::Corrupt);
             }
             previous_id = id;
-            let count = self.count(self.mem.limits().max_entries)?;
+            let count = self.count(self.mem.limits().max_collection_keys)?;
             let mut records = Map::new();
             let mut previous: Option<ChargedVec<u8>> = None;
             let mem = self.mem;
@@ -385,7 +385,7 @@ impl<I: Input> Reader<'_, I> {
                         }
                     } else {
                         let value = self.value(1)?;
-                        records = records.set(
+                        records = records.set_record(
                             self.mem,
                             &key,
                             Record {

@@ -1397,7 +1397,7 @@ impl Reader<'_> {
                 return Err(Error::Corrupt);
             }
             previous_id = id;
-            let records_count = cursor.count(self.mem.limits().max_entries)?;
+            let records_count = cursor.count(self.mem.limits().max_collection_keys)?;
             if self.packed != FileFormat::V2 {
                 let c =
                     self.packed_collection(&mut cursor, offset, content_revision, records_count)?;
@@ -1433,7 +1433,7 @@ impl Reader<'_> {
                     continue;
                 }
                 let value = self.value(value_offset, offset, 1)?;
-                records = records.set(
+                records = records.set_record(
                     self.mem,
                     key,
                     Record {

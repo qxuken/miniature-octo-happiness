@@ -467,8 +467,8 @@
     {
       "name": "tree-capacity-exists",
       "file": "src/tree.rs",
-      "old": "!exists && self.len >= mem.limits().max_entries",
-      "new": "self.len >= mem.limits().max_entries",
+      "old": "!exists && self.len >= limit",
+      "new": "self.len >= limit",
       "test": "tree::tests::map_capacity",
       "target": "--lib",
       "occurrence": 1,
@@ -478,7 +478,7 @@
     {
       "name": "tree-capacity-bound",
       "file": "src/tree.rs",
-      "old": "!exists && self.len >= mem.limits().max_entries",
+      "old": "!exists && self.len >= limit",
       "new": "!exists",
       "test": "tree::tests::map_capacity",
       "target": "--lib",
@@ -2116,7 +2116,7 @@
       "test": "durability",
       "target": "--test",
       "occurrence": 1,
-      "matches": 2,
+      "matches": 1,
       "package": "weekend-db",
       "exact_test": "data_directory_requires_complete_sorted_records"
     },
@@ -2191,12 +2191,12 @@
     {
       "name": "r1-data-record-count",
       "file": "src/storage/codec.rs",
-      "old": "cursor.count(self.mem.limits().max_entries)?",
-      "new": "cursor.count(self.mem.limits().max_entries).unwrap()",
+      "old": "cursor.count(self.mem.limits().max_collection_keys)?",
+      "new": "cursor.count(self.mem.limits().max_collection_keys).unwrap()",
       "test": "durability",
       "target": "--test",
-      "occurrence": 2,
-      "matches": 2,
+      "occurrence": 1,
+      "matches": 1,
       "package": "weekend-db",
       "exact_test": "data_directory_requires_complete_sorted_records"
     },
@@ -4922,8 +4922,8 @@
     {
       "name": "r1-tree-capacity-exists",
       "file": "src/tree.rs",
-      "old": "if !exists && self.len >= mem.limits().max_entries {",
-      "new": "if self.len >= mem.limits().max_entries {",
+      "old": "if !exists && self.len >= limit {",
+      "new": "if self.len >= limit {",
       "test": "tree::tests::map_capacity_and_collision_lookup_have_independent_controls",
       "target": "--lib",
       "occurrence": 1,
@@ -4933,7 +4933,7 @@
     {
       "name": "r1-tree-capacity-count",
       "file": "src/tree.rs",
-      "old": "if !exists && self.len >= mem.limits().max_entries {",
+      "old": "if !exists && self.len >= limit {",
       "new": "if !exists {",
       "test": "tree::tests::map_capacity_and_collision_lookup_have_independent_controls",
       "target": "--lib",

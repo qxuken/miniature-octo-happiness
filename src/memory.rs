@@ -243,7 +243,10 @@ pub struct Limits {
     pub max_bytes: usize,
     pub max_value_bytes: usize,
     pub max_depth: usize,
+    /// Maximum entries in one map, list, or the collection catalog.
     pub max_entries: usize,
+    /// Maximum distinct records in one collection.
+    pub max_collection_keys: usize,
     pub max_writes: usize,
     pub max_observations: usize,
     pub max_transaction_bytes: usize,
@@ -256,6 +259,7 @@ impl Default for Limits {
             max_value_bytes: 16 * 1024 * 1024,
             max_depth: 64,
             max_entries: 4096,
+            max_collection_keys: 4096,
             max_writes: 1024,
             max_observations: 4096,
             max_transaction_bytes: 32 * 1024 * 1024,

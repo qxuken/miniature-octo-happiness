@@ -22,6 +22,7 @@ fn native_read_scaling() {
     };
     let limits = Limits {
         max_entries: 1_000_000,
+        max_collection_keys: 1_000_000,
         max_live_bytes: 64 << 20,
         ..Limits::default()
     };

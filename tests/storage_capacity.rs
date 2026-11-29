@@ -35,6 +35,7 @@ fn limits() -> Limits {
     Limits {
         max_live_bytes: 64 << 20,
         max_entries: 1_000_000,
+        max_collection_keys: 1_000_000,
         ..Limits::default()
     }
 }

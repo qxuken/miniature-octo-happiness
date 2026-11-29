@@ -9,6 +9,7 @@ fn main() -> Result<()> {
     println!("records,image_bytes,samples,min_ns,median_ns,max_ns");
     let limits = Limits {
         max_entries: 16_000,
+        max_collection_keys: 16_000,
         max_writes: 16_000,
         max_observations: 16_000,
         ..Limits::default()

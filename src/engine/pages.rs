@@ -129,7 +129,7 @@ impl Collection {
                 && b.directory.revision(mem, key)?.is_some();
             let exists = overlay || from_disk;
             if value.is_some() && !exists {
-                if b.len >= mem.limits().max_entries {
+                if b.len >= mem.limits().max_collection_keys {
                     return Err(Error::Limit);
                 }
                 b.len += 1;
@@ -137,7 +137,7 @@ impl Collection {
             if value.is_none() && exists {
                 b.len -= 1;
                 if from_disk {
-                    b.deleted = b.deleted.set(mem, key, ())?;
+                    b.deleted = b.deleted.set_record(mem, key, ())?;
                 }
             }
             if value.is_some() {
@@ -145,7 +145,7 @@ impl Collection {
             }
         }
         self.records = match value {
-            Some(value) => self.records.set(
+            Some(value) => self.records.set_record(
                 mem,
                 key,
                 Record {

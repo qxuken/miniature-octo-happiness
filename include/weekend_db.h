@@ -118,6 +118,13 @@ wdb_status wdb_file_create_with_capacity(const uint8_t *path, size_t len, uint64
 /* Strictly verify the image, then read records on demand. NULL options select defaults. */
 wdb_status wdb_file_open_paged(const uint8_t *path, size_t len,
                                        const wdb_database_options *options, wdb_database **out);
+/* Independent per-collection key admission. Existing entry points continue
+ * using max_entries for both record count and nested-value breadth. File
+ * creation uses format 4 with the same capacity choices as above. */
+wdb_status wdb_open_with_key_limit(const wdb_database_options *options, size_t max_collection_keys, wdb_database **out);
+wdb_status wdb_file_create_with_key_limit(const uint8_t *path, size_t len, uint64_t capacity, const wdb_database_options *options, size_t max_collection_keys, wdb_database **out);
+wdb_status wdb_file_open_with_key_limit(const uint8_t *path, size_t len, const wdb_database_options *options, size_t max_collection_keys, wdb_database **out);
+wdb_status wdb_database_get_key_limit(const wdb_database *db, size_t *out);
 /* Offline macOS/Linux compaction: close ALL database handles for this path first.
  * BUSY if an inode is leased; hard-link sources are rejected. Current/retained
  * roots, revisions and local IDs survive; file format is preserved. A verified,

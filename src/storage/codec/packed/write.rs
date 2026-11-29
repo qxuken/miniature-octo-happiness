@@ -62,7 +62,7 @@ impl<'a, 'm> Builder<'a, 'm> {
             &mut self.branches,
             1,
             if self.encoder.packed.as_ref().is_some_and(|s| s.3.extended()) {
-                self.encoder.mem.limits().max_entries
+                self.encoder.mem.limits().max_collection_keys
             } else {
                 MAX_OBJECTS
             },
@@ -346,7 +346,7 @@ impl crate::storage::Storage {
         let count = collection
             .len()
             .checked_add(usize::from(!exists))
-            .filter(|&n| n <= mem.limits().max_entries)
+            .filter(|&n| n <= mem.limits().max_collection_keys)
             .ok_or(Error::Limit)?;
         let start = self.space()?.next_append_offset;
         let (blob, end) =

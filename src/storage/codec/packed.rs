@@ -415,7 +415,7 @@ impl Reader<'_> {
         count: usize,
     ) -> Result<Collection> {
         let n = c.count(if self.packed.extended() {
-            self.mem.limits().max_entries
+            self.mem.limits().max_collection_keys
         } else {
             MAX_OBJECTS
         })?;
@@ -445,7 +445,7 @@ impl Reader<'_> {
                     let mut rows = Cursor::new(&raw);
                     while rows.pos < raw.len() {
                         let r = entry(self.mem, &mut rows)?;
-                        records = records.set(
+                        records = records.set_record(
                             self.mem,
                             r.key,
                             Record {
