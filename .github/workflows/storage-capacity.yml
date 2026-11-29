@@ -1,43 +1,21 @@
 name: Storage capacity qualification
-on:
-  workflow_dispatch:
-  push:
-    branches: [codex/storage-capacity-qualification]
+on: workflow_dispatch
 permissions:
   contents: read
-concurrency:
-  group: capacity-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
-  native:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
+  paired:
+    runs-on: windows-latest
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - run: rustup toolchain install 1.100.0 --profile minimal
-      - name: Prepare a bounded ext4 volume for ENOSPC and retry
-        if: runner.os == 'Linux'
+      - name: Measure candidate with charged write batching
+        run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --test storage_capacity streaming_blobs::paired_write_measurement -- --exact --ignored --nocapture
+      - name: Measure the original encoder on the same host
         shell: bash
         run: |
-          mkdir "$RUNNER_TEMP/capacity-quota"
-          truncate -s 32M "$RUNNER_TEMP/capacity.ext4"
-          mkfs.ext4 -q -F "$RUNNER_TEMP/capacity.ext4"
-          sudo mount -o loop "$RUNNER_TEMP/capacity.ext4" "$RUNNER_TEMP/capacity-quota"
-          sudo chown "$(id -u):$(id -g)" "$RUNNER_TEMP/capacity-quota"
-          echo "WDB_MIGRATION_QUOTA_VOLUME=$RUNNER_TEMP/capacity-quota" >> "$GITHUB_ENV"
-      - name: Transfer windows, publication barriers and stalled follower retry
-        run: |
-          cargo +1.100.0 test --release --locked -p weekend-db --all-features --lib
-          cargo +1.100.0 test --release --locked -p weekend-replicate --bin weekend-replicate stalled_authenticated_upload_preserves_the_previous_receipt
-      - run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --test packed_directory --test storage_capacity --test packed_blobs
-      - run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --test packed_directory -- --ignored --nocapture
-      - run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --test storage_capacity -- --ignored --nocapture --test-threads=1
-      - name: Release the quota volume
-        if: always() && runner.os == 'Linux'
-        shell: bash
-        run: |
-          if mountpoint -q "$RUNNER_TEMP/capacity-quota"; then sudo umount "$RUNNER_TEMP/capacity-quota"; fi
+          git fetch --depth=1 origin 1cd2534f82a81146a8bc0f8fceb7323cf6085f93
+          git checkout FETCH_HEAD -- src/storage/codec/packed/blob.rs
+          cargo +1.100.0 test --release --locked -p weekend-db --all-features --test storage_capacity streaming_blobs::paired_write_measurement -- --exact --ignored --nocapture

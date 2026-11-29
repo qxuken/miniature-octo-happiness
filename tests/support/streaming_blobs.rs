@@ -206,3 +206,24 @@ fn native_streaming_lifecycle() {
     }
     println!("digests {first:02x?} {second:02x?}");
 }
+
+#[test]
+#[ignore = "paired hosted benchmark"]
+fn paired_write_measurement() {
+    let dir = Dir::new();
+    let db = Database::create_file_with_options(
+        dir.path("measure"),
+        DatabaseOptions::from(policy()).with_file_capacity(FileCapacity::Unbounded),
+    ).unwrap();
+    let id = db.create_collection().unwrap();
+    let start = Instant::now();
+    db.put_blob(id,b"movie", FIRST as u64,payload(FIRST,13)).unwrap();
+    let retained=db.retain_snapshot(&db.snapshot()).unwrap();
+    println!("first write {:?}, {} peak bytes",start.elapsed(),db.memory_usage().peak_bytes);
+    let start=Instant::now();
+    db.put_blob(id,b"movie",SECOND as u64,payload(SECOND,37)).unwrap();
+    println!("replacement write {:?}, {} peak bytes",start.elapsed(),db.memory_usage().peak_bytes);
+    hash_row(db.snapshot(),id,SECOND,expected_digest(SECOND,37));
+    hash_row(db.retained_snapshot(retained).unwrap(),id,FIRST,expected_digest(FIRST,13));
+    assert!(db.memory_usage().peak_bytes <= 64<<20);
+}
