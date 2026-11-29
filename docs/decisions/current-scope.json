@@ -192,7 +192,7 @@
     "xtask/src/maintenance_space.rs": "402ec5e967227f12fc6e901e393fdedb253bef1bb235b510a94f8948753b43a0",
     "xtask/src/migration.rs": "59a95a3f58847ed13b95e2c416d4cdbf630ea5b138462b3be71b7e3bc1a11895",
     "xtask/src/monthly_workload.rs": "908c0003f5d40873e75f5f2a573826f9abe91818f21370fd4ec1765910ce90fe",
-    "xtask/src/msrv.rs": "9246dab2eb00694b57fa4d10250089dbcb6081eacd04a3bd46850c9b92f98ce0",
+    "xtask/src/msrv.rs": "d876ce05f0186880ecaccad0127023f48c865fccdd936665f47f4995be3e7910",
     "xtask/src/mutations.rs": "c409a8edb575124ca0967d604c61b7be26e3af9fcf65c73ae5944104088ecf1a",
     "xtask/src/mutations_windows.rs": "a51f73211e0c0db1df2f13522c3eadf7956619ec05447aa99a1a02dafbe24c5d",
     "xtask/src/notices.rs": "f6053168c4b39a9c0f16edb19010253851f992fe71f61d5f678607a4eefe0216",
