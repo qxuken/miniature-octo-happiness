@@ -123,3 +123,26 @@ Both followers refused the snapshot under default admission, then installed **1,
 | Windows x64 | 226,712 B | 4.98 ms | 947 ms | 312.79 s |
 
 Both platforms reproduced the same **73,561,800 logical bytes and 17,640 nodes** after restore and re-export. Each checked the three refusal cases before destination creation. The logical workload allowed 768 MiB of engine memory. The history and follower workloads used 64 MiB.
+
+## Streaming logical export and import
+
+Each native runner round-tripped **1,073,766,896 logical-format-1 bytes** with
+a 64 MiB engine budget. The fixture retained one 536,883,257-byte BLOB and
+replaced it with a different BLOB of the same length. After import the test
+checked every byte in both values, their nested metadata, current revision 5
+and bookmark 1 at revision 3. Re-export matched the entire saved stream.
+The durations cover export and import individually. Peak engine bytes exclude
+caller I/O buffers, the process runtime and OS caches.
+
+| Native runner | Export | Import | Export peak bytes | Import peak bytes |
+|---|---:|---:|---:|---:|
+| Linux | 2.71 s | 5.28 s | 87,998 | 87,998 |
+| macOS | 3.96 s | 6.55 s | 88,006 | 88,006 |
+| Windows | 3.04 s | 10.50 s | 87,998 | 1,049,613 |
+
+On each runner a separate process exited after consuming 1 MiB + 42 bytes of
+an import. The destination remained absent, and retry recovered both roots.
+A bad checksum also left the destination absent, and an existing destination
+survived a publication attempt unchanged. These checks cover process exit.
+[Native results](https://github.com/qxuken/miniature-octo-happiness/actions/runs/46314176119)
+and [API and CLI](logical-format.md#streaming-format-1).

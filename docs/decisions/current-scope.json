@@ -107,21 +107,22 @@
     "src/replication/mod.rs": "c7f680b469a49649d7123e7dd04ee2658b0f9e232de2682436476a0e9ac73419",
     "src/replication/wire.rs": "5cf5678754772352d27f094f0920607bf07db9e39dbf56a7f44535b7acf3c693",
     "src/schema.rs": "66bb396906513bf771b53627bbfeccc9da8a719bb3667df996677398f17170b8",
-    "src/storage/codec.rs": "747045562128427fb2682d8cf254cd79e308325f8a41d5628e2fec80813acc80",
+    "src/storage/codec.rs": "e28b0c1113d65bea5deaafeeb59312577048856e98636e65186cec1e07591c76",
     "src/storage/codec/catalog.rs": "572395d6dc9e9f00d07d3f447f373f4e1b9350f4d315221153cd22928a1b3663",
     "src/storage/codec/extents.rs": "7077d41d1d67d6d27413697880a2b53055c882fae5a51b4c18970d617112ec66",
-    "src/storage/codec/packed.rs": "eef2e8207d80025bbee30909461dd2734caaba90cccf11c9f01875f4dcfd1633",
-    "src/storage/codec/packed/blob.rs": "eca59a74f3aa5360d77851bfa9ac02764a1d60f211854ce1c31dc6929b6194aa",
-    "src/storage/codec/packed/write.rs": "6c056bb975caea64ba0ea1e2ad9b5ad508c44d1f1b47dc05ccef5e166842b627",
+    "src/storage/codec/packed.rs": "d56be1e0190824fe2d5be9eac18f730edc5baceb3dcff08395372cd2c2390c15",
+    "src/storage/codec/packed/blob.rs": "ca0e6618487a9ccafcdc3f25ae8dea917628f5f715173183dd407cd4d3a7e3b9",
+    "src/storage/codec/packed/write.rs": "406b2f62eaac1703e8a1f4508dd9f9b71510f4cdc7cf25cd37a6f59c296a3eec",
     "src/storage/codec/paging.rs": "0fba3da75429699972c5a1461a689f60b5a38178b935c69f87ac4a082131dd83",
     "src/storage/diagnostics.rs": "1387cc634a599b19426b4fd2c83ac6b014f3fd25018cb72f37b4b74b637a89eb",
     "src/storage/file.rs": "b07f610cd20b752cf485c3e5d0950a69d58f958373e02a04e34c0d1240499dfc",
     "src/storage/format.rs": "01f06acfd02fb04c211e76572a8cc4e69574e704d167b499df9b9e2302dcc8df",
     "src/storage/inspection.rs": "26bb931059f0a6a548571ba91e3074c5042d0c41a69dd9a6ee29e232d2fcd2de",
     "src/storage/linux.rs": "512931ec540b580a4cf83706878f73aeae4358e74fefd1e0b15fd74a3fcf0220",
-    "src/storage/logical.rs": "eee8538ef33d66890be44865acc70271be917e27f6ef70e495a738d5936a9d66",
+    "src/storage/logical.rs": "9bb04fa4199a8fda11d2c0b98ce45ef19ef7a62816dccb4ade57870840ec3bd2",
+    "src/storage/logical/stream.rs": "327356f80cf0ad90dd30b5e523bd7cff0081804faca6b9d0d449f95121259b1f",
     "src/storage/macos.rs": "da5c860e2e339f78e53b9d63e993c96c89aeee62f40e22c4c06c15952c6700e2",
-    "src/storage/mod.rs": "1c18e7eff26164293d67c7ce1f3c6fea56d67d47f6fabb106e86c6db393f66b8",
+    "src/storage/mod.rs": "cc2eb889849d34d2420d3ae8a0613225956266b5cb8aee9df8c9107cd4e3a60f",
     "src/storage/replacement.rs": "758de2d4ff064a05b11d046097206602d2f2504f9748d2d0e99ec3693b12ebdf",
     "src/storage/salvage.rs": "3492fa11bebcafd5d720be77fb9f10d17bc66c3666ad92686ece4121eabcaec7",
     "src/storage/simulator.rs": "f52d26ee5547b04e900282b05095eee6d9d01e3faf9fe5955f22bc466206ab50",
@@ -136,7 +137,7 @@
     "src/version.rs": "5006fbd7ced8252c579cb6695cd0ecbf1c6ab15491a7fc43f8a999539cb2fcf3",
     "tests/support/allocator.rs": "2d6f5f1cb4082252ee807d1303e35044b4dd9162df404bee73f01e49b18e0400",
     "tests/support/mod.rs": "007e7da58df3c8818418cb4460436e7b15e18026a32b5b0b742ebc78c89a7ab4",
-    "tools/admin.rs": "210839db2af8501f8e2b8b1d698b7ef45989cde5c6dc79a87b478eda3096295a",
+    "tools/admin.rs": "4e8c9b2058cf904ecf76f510a0004f53654c75b29b04b8c0dc384fe99e514d14",
     "tools/atomic-model/src/budget.rs": "ff9048fb065807c67190b52729e26c79980425c7eadd67b4354fa8befe58b6dc",
     "tools/atomic-model/src/ffi.rs": "c65d6a3a4c3e851d4e7feb4896ae430b4669310d14fe0dea55c50a6c3eab0192",
     "tools/atomic-model/src/main.rs": "c1f7d1dbc214e94b68c0b32b8953dded87711d13c42b1346e9fc100a903e1ad2",
@@ -454,8 +455,8 @@
     "src/replication/follower/tests.rs": "61c817d906d54e89e7c366d21e2b738141f8c8ca864f35ac7445ed3cfd4d72aa",
     "src/replication/tests.rs": "cf186681bf818dab246b21c0085c64ad609a161dd36445605df8b64f8d2a5a71",
     "src/storage/file.rs": "b07f610cd20b752cf485c3e5d0950a69d58f958373e02a04e34c0d1240499dfc",
-    "src/storage/logical/decisions.rs": "d5b8456273716c22794babf17d0494092cd81de3b61ff763d513c938b503ae52",
-    "src/storage/mod.rs": "1c18e7eff26164293d67c7ce1f3c6fea56d67d47f6fabb106e86c6db393f66b8",
+    "src/storage/logical/decisions.rs": "8afa9726d536424780fe21dd1445a1c6fe0053311da55b9732a84f301a85260b",
+    "src/storage/mod.rs": "cc2eb889849d34d2420d3ae8a0613225956266b5cb8aee9df8c9107cd4e3a60f",
     "tests/admin_decisions.rs": "52d6edddba79b65e4861177c10c1c6743b50d73c9c6c07ab29d5a4b54dc1b6e1",
     "tests/allocation.rs": "b2546afd7e746c8fefc5d12f0df66d27f84d2a9eaca19fb50a8286fe255dbc31",
     "tests/allocator_routing.rs": "eb9f78809734a6684708ddc06a9cf47f2589a3fa06006465758a30c44bc47f06",
@@ -554,8 +555,8 @@
     "weekend-db::storage_lifecycle": 37,
     "weekend-db::study_progress": 31,
     "weekend-db::typed": 186,
-    "weekend-db::weekend-admin": 44,
-    "weekend-db::weekend_db": 2503,
+    "weekend-db::weekend-admin": 55,
+    "weekend-db::weekend_db": 2613,
     "weekend-decision-inventory::weekend-decision-inventory": 413,
     "weekend-native-soak::weekend-native-soak": 17,
     "weekend-probe::weekend_probe": 46,
@@ -839,7 +840,8 @@
       "paths": [
         "src/storage/inspection.rs",
         "src/storage/logical.rs",
-        "src/storage/salvage.rs"
+        "src/storage/salvage.rs",
+        "src/storage/logical/stream.rs"
       ],
       "references": [
         "docs/decisions/current.md",
@@ -4925,7 +4927,7 @@
         "conditions": [
           "payload.int(offset)"
         ],
-        "start_byte": 23317
+        "start_byte": 23328
       },
       "tests": [
         {
@@ -4992,7 +4994,7 @@
         "conditions": [
           "payload.int(offset)"
         ],
-        "start_byte": 23580
+        "start_byte": 23591
       },
       "tests": [
         {
@@ -5395,7 +5397,7 @@
         "conditions": [
           "self.value(&r.value)"
         ],
-        "start_byte": 27202
+        "start_byte": 27213
       },
       "tests": [
         {
@@ -5418,7 +5420,7 @@
         "conditions": [
           "payload.key(key)"
         ],
-        "start_byte": 27237
+        "start_byte": 27248
       },
       "tests": [
         {
@@ -5693,7 +5695,7 @@
         "conditions": [
           "commit.int(retention.entries.len() as u64)"
         ],
-        "start_byte": 31846
+        "start_byte": 31857
       },
       "tests": [
         {
@@ -6132,7 +6134,7 @@
         "conditions": [
           "entries > MAX_OBJECTS"
         ],
-        "start_byte": 8166
+        "start_byte": 8177
       },
       "tests": [
         {
@@ -6285,7 +6287,7 @@
         "conditions": [
           "entries > MAX_DATA_ENTRIES"
         ],
-        "start_byte": 10625
+        "start_byte": 10636
       },
       "tests": [
         {
@@ -6438,7 +6440,7 @@
         "conditions": [
           "fork_vec(mem, &self.entries, MAX_OBJECTS)"
         ],
-        "start_byte": 12348
+        "start_byte": 12359
       },
       "tests": [
         {
@@ -6505,7 +6507,7 @@
         "conditions": [
           "fork_vec(mem, &self.entries, MAX_DATA_ENTRIES)"
         ],
-        "start_byte": 13114
+        "start_byte": 13125
       },
       "tests": [
         {
@@ -11528,7 +11530,7 @@
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/storage/mod.rs",
-        "owner": "create_format",
+        "owner": "finish_creation",
         "kind": "try_propagation",
         "conditions": [
           "write_all(&mut *storage.backend, 0, &header)"
@@ -11550,7 +11552,7 @@
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/storage/mod.rs",
-        "owner": "create_format",
+        "owner": "finish_creation",
         "kind": "try_propagation",
         "conditions": [
           "write_all(&mut *storage.backend, (i * REGION) as u64, &zero)"
@@ -11572,7 +11574,7 @@
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/storage/mod.rs",
-        "owner": "create_format",
+        "owner": "finish_creation",
         "kind": "try_propagation",
         "conditions": [
           "storage.publish(candidate, head.revision)"
@@ -26618,7 +26620,7 @@
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/storage/logical.rs",
-        "owner": "decode",
+        "owner": "preflight",
         "kind": "try_propagation",
         "conditions": [
           "codec::encode_fresh(\n            mem,\n            &image.head,\n            image.next,\n            image.identity,\n            &image.retention,\n        )"
@@ -27771,7 +27773,7 @@
         "target": "weekend-db::weekend_db",
         "kind": "if",
         "owner": "verified_replica",
-        "start_byte": 13788,
+        "start_byte": 14148,
         "conditions": [
           "recovered.identity != identity",
           "recovered.slot.revision != revision",
@@ -48617,6 +48619,19 @@
         "reason": "integration test target; use --include-tests",
         "required_features": [],
         "target": "weekend-db::logical",
+        "workspace_manifest": "Cargo.toml"
+      },
+      {
+        "entry": "tests/logical_stream.rs",
+        "kinds": [
+          "test"
+        ],
+        "name": "logical_stream",
+        "package": "weekend-db",
+        "package_manifest": "Cargo.toml",
+        "reason": "integration test target; use --include-tests",
+        "required_features": [],
+        "target": "weekend-db::logical_stream",
         "workspace_manifest": "Cargo.toml"
       },
       {
