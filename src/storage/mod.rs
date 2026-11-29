@@ -18,9 +18,15 @@ pub use inspection::{ImageInfo, RetainedInfo, backup_on, inspect_on, inspect_on_
 pub use inspection::{
     backup_file, inspect_file, inspect_file_with_options, migrate_file_to, restore_file,
 };
+pub use logical::{
+    LogicalOptions, export_logical_on, export_logical_on_with_options, import_logical_on,
+    import_logical_on_with_options,
+};
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
-pub use logical::{export_logical_file, import_logical_file};
-pub use logical::{export_logical_on, import_logical_on};
+pub use logical::{
+    export_logical_file, export_logical_file_with_options, import_logical_file,
+    import_logical_file_with_options,
+};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod file;
 #[cfg(target_os = "linux")]
@@ -311,6 +317,7 @@ impl Storage {
             poisoned: false,
         })
     }
+    #[cfg(test)]
     pub(crate) fn create<B: ByteStore + 'static>(
         backend: B,
         mem: &Memory,

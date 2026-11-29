@@ -88,12 +88,12 @@ fn workload(dir: &Path, n: u64, distinct: bool) -> u64 {
 }
 
 #[test]
-#[ignore = "20,000 native bookmark publications and 10,000 distinct data revisions"]
-fn ten_thousand_retained_roots() {
+#[ignore = "30,000 native bookmark publications and 20,000 distinct data revisions"]
+fn retained_roots_beyond_legacy_data_limit() {
     let dir = std::env::temp_dir().join(format!("wdb-bookmarks-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let zero = workload(&dir, 0, false);
     assert_eq!(workload(&dir, 10_000, false), zero);
-    assert_eq!(workload(&dir, 10_000, true), zero);
+    assert_eq!(workload(&dir, 20_000, true), zero);
     fs::remove_dir(dir).unwrap();
 }

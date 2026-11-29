@@ -276,6 +276,8 @@ pub(crate) struct DataEntry {
     pub next_collection: u64,
     pub offset: u64,
 }
+// DATA history is bounded by addressable storage and the selected memory budget.
+const MAX_DATA_ENTRIES: usize = isize::MAX as usize / size_of::<DecodedData>();
 /// Encoder-only revision order, separate from DATA emission/cache order.
 /// Built once from arbitrary recovered cache order; forks copy the sorted order.
 struct DataIndex {
@@ -310,7 +312,7 @@ impl DataIndex {
             .filter(|i| Self::compare(cache[*i].revision, revision).is_eq())
     }
     fn reserve(&mut self, mem: &Memory, entries: usize) -> Result<()> {
-        if entries > MAX_OBJECTS {
+        if entries > MAX_DATA_ENTRIES {
             return Err(Error::Limit);
         }
         if entries > self.order.len() {
@@ -385,8 +387,8 @@ impl DataCache {
         Ok(Self { entries, index })
     }
     fn fork(&self, mem: &Memory) -> Result<Self> {
-        let entries = fork_vec(mem, &self.entries, MAX_OBJECTS)?;
-        let order = fork_vec(mem, &self.index.order, MAX_OBJECTS)?;
+        let entries = fork_vec(mem, &self.entries, MAX_DATA_ENTRIES)?;
+        let order = fork_vec(mem, &self.index.order, MAX_DATA_ENTRIES)?;
         Ok(Self {
             entries,
             index: DataIndex { order },
@@ -798,7 +800,7 @@ impl Encoder<'_> {
         let cache = self.data_cache.make_mut(|old| old.fork(self.mem))?;
         cache.index.reserve(self.mem, cache.entries.len() + 1)?;
         self.mem
-            .reserve_geometric(&mut cache.entries, 1, MAX_OBJECTS)?;
+            .reserve_geometric(&mut cache.entries, 1, MAX_DATA_ENTRIES)?;
         cache
             .index
             .insert(revision, &cache.entries, cache.entries.len());
@@ -883,7 +885,7 @@ pub(super) fn encode_with_append(
     // Packed pages carry their own references. Keep only reachable DATA offsets once
     // stale revisions outnumber the retained catalog.
     let data_cache = if packed.as_ref().is_some_and(|s| s.3.extended())
-        && data_cache.entries.len() > 2 * (retention.entries.len() + 1) + 64
+        && data_cache.entries.len() > retention.entries.len().saturating_mul(2).saturating_add(66)
     {
         let mut entries = ChargedVec::new();
         mem.reserve(&mut entries, retention.entries.len() + 1)?;
@@ -1467,7 +1469,7 @@ impl Reader<'_> {
         }
         cursor.done()?;
         self.mem
-            .reserve_geometric(&mut self.data_cache, 1, MAX_OBJECTS)?;
+            .reserve_geometric(&mut self.data_cache, 1, MAX_DATA_ENTRIES)?;
         self.data_cache.push(DecodedData {
             entry: DataEntry {
                 revision,
@@ -2755,16 +2757,13 @@ mod tests {
         let mem = allocator.memory(Limits::default());
         let mut values = ValueIndex::new();
         let mut data = DataIndex::new();
-        for (entries, expected) in [
-            (MAX_OBJECTS, Error::OutOfMemory),
-            (MAX_OBJECTS + 1, Error::Limit),
-        ] {
+        for (extra, expected) in [(0, Error::OutOfMemory), (1, Error::Limit)] {
             assert_eq!(
-                allocator.with_refusal(0, || values.reserve(&mem, &[], entries)),
+                allocator.with_refusal(0, || values.reserve(&mem, &[], MAX_OBJECTS + extra)),
                 Err(expected)
             );
             assert_eq!(
-                allocator.with_refusal(0, || data.reserve(&mem, entries)),
+                allocator.with_refusal(0, || data.reserve(&mem, MAX_DATA_ENTRIES + extra)),
                 Err(expected)
             );
             assert!(values.slots.is_empty() && data.order.is_empty());
@@ -2827,7 +2826,8 @@ mod tests {
         let mut index = DataIndex::new();
         index.reserve(&mem, MAX_OBJECTS).unwrap();
         assert_eq!(mem.public_usage().live_bytes, MAX_OBJECTS * slot);
-        assert_eq!(index.reserve(&mem, MAX_OBJECTS + 1), Err(Error::Limit));
+        index.reserve(&mem, MAX_OBJECTS + 1).unwrap();
+        assert_eq!(index.reserve(&mem, MAX_DATA_ENTRIES + 1), Err(Error::Limit));
     }
     #[test]
     fn serialization_data_golden_history() {

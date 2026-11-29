@@ -357,11 +357,11 @@ mod capacity_follower;
 fn gib_capacity_end_to_end() {
     let d = Dir::new();
     let path = d.path("primary");
-    let db = create(&path, FileCapacity::GiB1);
+    let db = create(&path, FileCapacity::Unbounded);
     let c = db.collection_id(1);
     let mut bytes = vec![0x63; 1 << 20];
     let start = Instant::now();
-    for group in 0..240u32 {
+    for group in 0..260u32 {
         let mut t = db.begin();
         for k in group * 4..group * 4 + 4 {
             bytes[..4].copy_from_slice(&k.to_le_bytes());
@@ -382,15 +382,16 @@ fn gib_capacity_end_to_end() {
     let full = t.elapsed();
     let peak = view.memory_usage().peak_bytes;
     drop(view);
-    capacity_follower::roundtrip(
+    assert!(size > 1 << 30);
+    let transferred = capacity_follower::roundtrip(
         &path,
         &d.path("replication"),
         limits(),
         r,
-        1 << 30,
+        size,
         |s, c, current| {
-            assert_eq!(s.count(c), Ok(960));
-            for k in [0u32, 200, 959] {
+            assert_eq!(s.count(c), Ok(1040));
+            for k in [0u32, 200, 1039] {
                 let val = s.get(c, &k.to_be_bytes()).unwrap().unwrap();
                 let b = val.as_bytes().unwrap();
                 if current && k == 200 {
@@ -403,8 +404,9 @@ fn gib_capacity_end_to_end() {
             }
         },
     );
+    assert!(transferred > 1 << 30);
     println!(
-        "gib primary={size} reader_peak={peak} open={open:?} full={full:?} including shipping/backup/restore={:?}",
+        "gib primary={size} transferred={transferred} reader_peak={peak} open={open:?} full={full:?} including shipping/backup/restore={:?}",
         start.elapsed()
     );
 }
@@ -678,3 +680,75 @@ fn quota_migration(root: &Path) {
 #[cfg(feature = "replication")]
 #[path = "support/streaming_blobs.rs"]
 mod streaming_blobs;
+
+#[test]
+#[ignore = "expanded logical stream over 64 MiB and 16,384 nodes"]
+fn expanded_logical_capacity() {
+    let dir = Dir::new();
+    let source = dir.path("source");
+    let target = dir.path("restored");
+    let physical = FileFormat::Extended(FileCapacity::Unbounded);
+    let options = storage::LogicalOptions {
+        limits: Limits {
+            max_live_bytes: 768 << 20,
+            ..Limits::default()
+        },
+        max_stream_bytes: 80 << 20,
+        max_nodes: 20_000,
+        restore_format: physical,
+    };
+    let db = create(&source, FileCapacity::Unbounded);
+    let c = db.collection_id(1);
+    let retained = db.retain_snapshot(&db.snapshot()).unwrap();
+    let mut list = db.list().unwrap();
+    let scalar = db.unsigned(1234).unwrap();
+    for _ in 0..250 {
+        list = list.list_push(&scalar).unwrap();
+    }
+    for i in 0..70u8 {
+        let mut tx = db.begin();
+        tx.put(c, &[i, 0], &db.bytes(&vec![i; 1 << 20]).unwrap())
+            .unwrap();
+        tx.put(c, &[i, 1], &list).unwrap();
+        tx.commit().unwrap();
+    }
+    drop(db);
+    let export = |path| {
+        storage::export_logical_on_with_options(
+            storage::FileStore::open_read_only(path).unwrap(),
+            options,
+        )
+    };
+    let stream = export(&source).unwrap();
+    assert!(stream.len() > 64 << 20);
+    for limited in [
+        storage::LogicalOptions {
+            max_stream_bytes: stream.len() - 1,
+            ..options
+        },
+        storage::LogicalOptions {
+            max_nodes: 16_384,
+            ..options
+        },
+        storage::LogicalOptions {
+            restore_format: FileFormat::Extended(FileCapacity::MiB64),
+            ..options
+        },
+    ] {
+        assert_eq!(
+            storage::import_logical_file_with_options(&stream, &target, limited),
+            Err(Error::Limit)
+        );
+        assert!(!target.exists());
+    }
+    storage::import_logical_file_with_options(&stream, &target, options).unwrap();
+    assert_eq!(export(&target).unwrap(), stream);
+    let restored = Database::open_file(&target, limits()).unwrap();
+    let c = restored.collection_id(1);
+    assert_eq!(
+        restored.retained_snapshot(retained).unwrap().count(c),
+        Ok(0)
+    );
+    assert_eq!(restored.snapshot().count(c), Ok(140));
+    println!("logical_bytes={} logical_nodes={}", stream.len(), 70 * 252);
+}

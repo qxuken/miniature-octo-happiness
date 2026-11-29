@@ -69,9 +69,22 @@ The format-4 file test sets a 64 MiB engine live-byte budget and uses the same o
 | 10,000 on one revision | 16,384 B | 1,376,256 B | 301,818 B | 995,644 B | 1,858,200 B |
 | 10,000 distinct revisions | 16,384 B | 124,243,968 B | 9,440,965 B | 11,385,770 B | 20,131,636 B |
 
-The table gives native macOS release measurements. Memory is the database allocator high-water mark for each handle. The compacted copy reopened with the same peak as its source. The Docker Linux arm64 run on ext4 produced identical append and compacted file sizes in all three cases. Its distinct-history peaks were 9,440,957 B for writing, 11,385,762 B for reopening and 20,131,620 B for compaction. The first Linux run exhausted the Docker volume. The retry used the same binary after freeing space. Distinct history still consumes DATA index entries, which have a separate 16,384-entry limit.
+The table gives native macOS release measurements. Memory is the database allocator high-water mark for each handle. The compacted copy reopened with the same peak as its source. The Docker Linux arm64 run on ext4 produced identical append and compacted file sizes in all three cases. Its distinct-history peaks were 9,440,957 B for writing, 11,385,762 B for reopening and 20,131,620 B for compaction. The first Linux run exhausted the Docker volume. The retry used the same binary after freeing space. This initial run preceded the removal of the separate 16,384-entry DATA index limit. DATA history now grows against available address space and the engine memory budget.
+
+After removing the DATA index bound, the macOS release workload verified **20,000 distinct retained revisions** and the current key after reopening the source and its compacted copy. The one-key edit appended 16,384 bytes with zero bookmarks, 10,000 shared bookmarks, and 20,000 distinct bookmarks. The 20,000-revision run peaked at 18,863,133 B while writing, 22,767,234 B on each reopen and 40,257,764 B during compaction under the 64 MiB engine budget. The compacted file occupied 248,446,976 B.
 
 ```sh
 cargo test --release --locked -p weekend-db --all-features --test bookmark_capacity \
-  ten_thousand_retained_roots -- --exact --ignored --nocapture
+  retained_roots_beyond_legacy_data_limit -- --exact --ignored --nocapture
+```
+
+## Replication and logical transfer beyond the original limits
+
+A native macOS release run shipped a 1,094,877,184-byte compact snapshot of a 1,099,145,216-byte primary. The follower first refused the transfer at its default 64 MiB admission limit and reported no receipt. After explicit admission it verified and installed the image. Its durable receipt survived reopening, and current and retained values matched after backup and restore. The database live-byte budget was 64 MiB.
+
+The logical format 1 round trip exported 73,561,800 bytes and 17,640 inline nodes, restored into format 4 and reproduced the exact stream. The test configured a 768 MiB engine budget for whole-image processing. Three independent refusal cases left the destination absent when the stream exceeded its byte allowance, node allowance or selected physical capacity.
+
+```sh
+cargo test --release --locked -p weekend-db --all-features --test storage_capacity \
+  -- --ignored --nocapture gib_capacity_end_to_end expanded_logical_capacity
 ```

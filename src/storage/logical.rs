@@ -1,5 +1,5 @@
 //! Versioned logical snapshots, independent of physical offsets and value sharing.
-use super::{ByteStore, MAX_IMAGE_BYTES, Storage, codec};
+use super::{ByteStore, FileFormat, MAX_IMAGE_BYTES, Storage, codec};
 use crate::memory::ChargedVec;
 use crate::{
     Error, Kind, Limits, Result, Value,
@@ -11,9 +11,33 @@ use crate::{
 const MAGIC: &[u8; 8] = b"WDBLOG01";
 const VERSION: u64 = 1;
 const MAX_NODES: usize = MAX_IMAGE_BYTES / super::REGION;
+/// Expanded stream admission and the physical format to validate for restoration.
+#[derive(Clone, Copy, Debug)]
+pub struct LogicalOptions {
+    pub limits: Limits,
+    pub max_stream_bytes: usize,
+    pub max_nodes: usize,
+    pub restore_format: FileFormat,
+}
+impl From<Limits> for LogicalOptions {
+    fn from(limits: Limits) -> Self {
+        Self {
+            limits,
+            max_stream_bytes: MAX_IMAGE_BYTES,
+            max_nodes: MAX_NODES,
+            restore_format: FileFormat::V2,
+        }
+    }
+}
+impl Default for LogicalOptions {
+    fn default() -> Self {
+        Limits::default().into()
+    }
+}
 struct Writer<'a> {
     bytes: ChargedVec<u8>,
     mem: &'a Memory,
+    options: LogicalOptions,
     nodes: usize,
 }
 impl Writer<'_> {
@@ -22,11 +46,12 @@ impl Writer<'_> {
             .bytes
             .len()
             .checked_add(bytes.len())
-            .is_none_or(|n| n > MAX_IMAGE_BYTES)
+            .is_none_or(|n| n > self.options.max_stream_bytes)
         {
             return Err(Error::Limit);
         }
-        self.mem.reserve(&mut self.bytes, bytes.len())?;
+        self.mem
+            .reserve_geometric(&mut self.bytes, bytes.len(), self.options.max_stream_bytes)?;
         self.bytes.extend_from_slice(bytes);
         Ok(())
     }
@@ -39,7 +64,7 @@ impl Writer<'_> {
     }
     fn value(&mut self, value: &Value) -> Result<()> {
         self.nodes += 1;
-        if self.nodes > MAX_NODES {
+        if self.nodes > self.options.max_nodes {
             return Err(Error::Limit);
         }
         self.bytes(&[value.kind() as u8])?;
@@ -106,12 +131,19 @@ impl Writer<'_> {
 /// Verify and export a quiescent source under an exclusive lease, without any
 /// source write or sync. The result is bounded to 64 MiB of expanded values.
 pub fn export_logical_on<B: ByteStore + 'static>(source: B, limits: Limits) -> Result<Vec<u8>> {
-    let mem = Memory::new(limits)?;
+    export_logical_on_with_options(source, limits.into())
+}
+pub fn export_logical_on_with_options<B: ByteStore + 'static>(
+    source: B,
+    options: LogicalOptions,
+) -> Result<Vec<u8>> {
+    let mem = Memory::new(options.limits)?;
     let mut source = Storage::locked(source, &mem)?;
     let recovered = codec::recover(&mut *source.backend, &mem)?;
     let mut writer = Writer {
         bytes: ChargedVec::new(),
         mem: &mem,
+        options,
         nodes: 0,
     };
     writer.bytes(MAGIC)?;
@@ -139,13 +171,15 @@ pub fn export_logical_on<B: ByteStore + 'static>(source: B, limits: Limits) -> R
     writer.int(codec::crc(&writer.bytes))?;
     // Expansion of shared values can outgrow the physical format. Promise a
     // restorable export by checking the same resource envelope before return.
-    decode(&writer.bytes, &mem)?;
+    drop(recovered);
+    decode(&writer.bytes, &mem, options)?;
     writer.bytes.into_external()
 }
 
 struct Reader<'a> {
     bytes: &'a [u8],
     mem: &'a Memory,
+    options: LogicalOptions,
     nodes: usize,
 }
 impl Reader<'_> {
@@ -172,7 +206,7 @@ impl Reader<'_> {
     }
     fn value(&mut self, depth: usize) -> Result<Value> {
         self.nodes += 1;
-        if depth > self.mem.limits().max_depth || self.nodes > MAX_NODES {
+        if depth > self.mem.limits().max_depth || self.nodes > self.options.max_nodes {
             return Err(Error::Limit);
         }
         let tag = self.take(1)?[0];
@@ -296,8 +330,8 @@ struct Image {
     next: u64,
     retention: Retention,
 }
-fn decode(bytes: &[u8], mem: &Memory) -> Result<Image> {
-    if bytes.len() > MAX_IMAGE_BYTES {
+fn decode(bytes: &[u8], mem: &Memory, options: LogicalOptions) -> Result<Image> {
+    if bytes.len() > options.max_stream_bytes {
         return Err(Error::Limit);
     }
     if bytes.len() < 80 {
@@ -313,6 +347,7 @@ fn decode(bytes: &[u8], mem: &Memory) -> Result<Image> {
     let mut reader = Reader {
         bytes: &payload[16..],
         mem,
+        options,
         nodes: 0,
     };
     let identity = reader.take(16)?.try_into().unwrap();
@@ -360,20 +395,20 @@ fn decode(bytes: &[u8], mem: &Memory) -> Result<Image> {
         {
             return Err(Error::Corrupt);
         }
-        if head.data_revision != data_revision
-            && !roots.iter().any(|(_, _, r)| *r == head.data_revision)
-        {
-            return Err(Error::Corrupt);
-        }
         data.push((head, next));
     }
     if !reader.bytes.is_empty() {
         return Err(Error::Corrupt);
     }
+    let mut referenced = ChargedVec::new();
+    mem.reserve(&mut referenced, data.len())?;
+    referenced.extend((0..data.len()).map(|_| false));
     let (current, next) = data
         .iter()
         .find(|(head, _)| head.data_revision == data_revision)
         .ok_or(Error::Corrupt)?;
+    // Strictly sorted DATA revisions put the current root last.
+    *referenced.last_mut().ok_or(Error::Corrupt)? = true;
     let head = mem.shared(Head {
         revision,
         data_revision,
@@ -381,10 +416,11 @@ fn decode(bytes: &[u8], mem: &Memory) -> Result<Image> {
     })?;
     let mut entries = crate::engine::catalog::Catalog::default();
     for (id, captured, revision) in roots {
-        let (old, old_next) = data
-            .iter()
-            .find(|(head, _)| head.data_revision == revision)
-            .ok_or(Error::Corrupt)?;
+        let i = data
+            .binary_search_by_key(&revision, |(head, _)| head.data_revision)
+            .map_err(|_| Error::Corrupt)?;
+        referenced[i] = true;
+        let (old, old_next) = &data[i];
         if old_next > next {
             return Err(Error::Corrupt);
         }
@@ -401,6 +437,9 @@ fn decode(bytes: &[u8], mem: &Memory) -> Result<Image> {
             },
         )?;
     }
+    if referenced.iter().any(|r| !*r) {
+        return Err(Error::Corrupt);
+    }
     let image = Image {
         identity,
         head,
@@ -408,23 +447,62 @@ fn decode(bytes: &[u8], mem: &Memory) -> Result<Image> {
         retention: Retention { next_id, entries },
     };
     // Validate physical representability before a file destination is created.
-    codec::encode_fresh(
-        mem,
-        &image.head,
-        image.next,
-        image.identity,
-        &image.retention,
-    )?;
+    if options.restore_format == FileFormat::V2 {
+        codec::encode_fresh(
+            mem,
+            &image.head,
+            image.next,
+            image.identity,
+            &image.retention,
+        )?;
+    } else {
+        Storage::create_format(
+            Preflight,
+            mem,
+            &image.head,
+            image.next,
+            image.identity,
+            &image.retention,
+            options.restore_format,
+        )?;
+    }
     Ok(image)
 }
-fn install<B: ByteStore + 'static>(image: Image, destination: B, mem: &Memory) -> Result<()> {
-    let mut storage = Storage::create(
+// A fresh packed image of fully decoded values has no source offsets. Run the
+// real encoder to validate layout and capacity before creating a destination.
+struct Preflight;
+impl ByteStore for Preflight {
+    fn lock(&mut self) -> Result<()> {
+        Ok(())
+    }
+    fn unlock(&mut self) {}
+    fn length(&mut self) -> Result<u64> {
+        Ok(0)
+    }
+    fn read(&mut self, _: u64, _: &mut [u8]) -> Result<usize> {
+        Err(Error::Io)
+    }
+    fn write(&mut self, _: u64, bytes: &[u8]) -> Result<usize> {
+        Ok(bytes.len())
+    }
+    fn sync(&mut self) -> Result<()> {
+        Ok(())
+    }
+}
+fn install<B: ByteStore + 'static>(
+    image: Image,
+    destination: B,
+    mem: &Memory,
+    format: FileFormat,
+) -> Result<()> {
+    let (mut storage, _) = Storage::create_compact(
         destination,
         mem,
         &image.head,
         image.next,
         image.identity,
         &image.retention,
+        format,
     )?;
     storage.verify(mem)
 }
@@ -434,13 +512,27 @@ pub fn import_logical_on<B: ByteStore + 'static>(
     destination: B,
     limits: Limits,
 ) -> Result<()> {
-    let mem = Memory::new(limits)?;
-    let image = decode(bytes, &mem)?;
-    install(image, destination, &mem)
+    import_logical_on_with_options(bytes, destination, limits.into())
+}
+pub fn import_logical_on_with_options<B: ByteStore + 'static>(
+    bytes: &[u8],
+    destination: B,
+    options: LogicalOptions,
+) -> Result<()> {
+    let mem = Memory::new(options.limits)?;
+    let image = decode(bytes, &mem, options)?;
+    install(image, destination, &mem, options.restore_format)
 }
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 pub fn export_logical_file(path: impl AsRef<std::path::Path>, limits: Limits) -> Result<Vec<u8>> {
-    export_logical_on(super::FileStore::open_read_only(path)?, limits)
+    export_logical_file_with_options(path, limits.into())
+}
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
+pub fn export_logical_file_with_options(
+    path: impl AsRef<std::path::Path>,
+    options: LogicalOptions,
+) -> Result<Vec<u8>> {
+    export_logical_on_with_options(super::FileStore::open_read_only(path)?, options)
 }
 /// The destination is created only after full logical and physical validation.
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
@@ -449,9 +541,22 @@ pub fn import_logical_file(
     path: impl AsRef<std::path::Path>,
     limits: Limits,
 ) -> Result<()> {
-    let mem = Memory::new(limits)?;
-    let image = decode(bytes, &mem)?;
-    install(image, super::FileStore::create(path)?, &mem)
+    import_logical_file_with_options(bytes, path, limits.into())
+}
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
+pub fn import_logical_file_with_options(
+    bytes: &[u8],
+    path: impl AsRef<std::path::Path>,
+    options: LogicalOptions,
+) -> Result<()> {
+    let mem = Memory::new(options.limits)?;
+    let image = decode(bytes, &mem, options)?;
+    install(
+        image,
+        super::FileStore::create(path)?,
+        &mem,
+        options.restore_format,
+    )
 }
 
 #[cfg(test)]

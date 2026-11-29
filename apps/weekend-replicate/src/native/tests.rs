@@ -1968,7 +1968,11 @@ fn transfer_ceiling_composes_with_exchange_count() {
             Some((2, 20480)),
         ),
         (vec!["--max-transfer-bytes", "20479"], None),
-        (vec!["--max-transfer-bytes", "1073741825"], None),
+        (
+            vec!["--max-transfer-bytes", "1073741825"],
+            Some((usize::MAX, 1_073_741_825)),
+        ),
+        (vec!["--max-transfer-bytes", "2305843009213693952"], None),
         (
             vec![
                 "--max-transfer-bytes",

@@ -178,6 +178,30 @@ fn logical_cli_export_import_and_invalid_input_preserve_files() {
         storage::export_logical_file(&restored, Limits::default()).unwrap(),
         bytes
     );
+    let extended = directory.0.join("extended");
+    let reexport = directory.0.join("reexport");
+    for (command, from, to) in [
+        ("import", &logical, &extended),
+        ("export", &extended, &reexport),
+    ] {
+        let status = Command::new(env!("CARGO_BIN_EXE_weekend-admin"))
+            .arg(command)
+            .arg(from)
+            .arg(to)
+            .arg("--max-logical-bytes")
+            .arg(bytes.len().to_string())
+            .args(["--max-logical-nodes", "1000"])
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+    assert_eq!(fs::read(reexport).unwrap(), bytes);
+    assert_eq!(
+        storage::inspect_file(extended, Limits::default())
+            .unwrap()
+            .format_version,
+        4
+    );
     let before = fs::read(&restored).unwrap();
     assert_eq!(
         storage::import_logical_file(&bytes, &restored, Limits::default()),

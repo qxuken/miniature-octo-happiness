@@ -91,11 +91,17 @@ return `Limit` and fallible allocation failures return `OutOfMemory`.
 
 ## Bounds and compatibility
 
-Streams are limited to 64 MiB including checksum, and at most 16,384
-inline value nodes across all data entries. Configured depth, byte,
+The default envelope admits 64 MiB including checksum and 16,384 inline value nodes across all data entries. Rust callers can set independent `max_stream_bytes` and `max_nodes` bounds through `LogicalOptions` and choose the physical `restore_format`. The extended CLI form selects unbounded format 4 for physical validation and restoration. Use the same options for export and import.
+
+```sh
+weekend-admin export source.wdb snapshot.logical --max-logical-bytes 83886080 --max-logical-nodes 20000
+weekend-admin import snapshot.logical restored.wdb --max-logical-bytes 83886080 --max-logical-nodes 20000
+```
+
+Both operations materialize the logical image in memory. A larger stream allowance requires enough memory for expanded values, validation and the output buffer. Configured depth, byte,
 entry and value-weight bounds apply during parsing. Depth is counted
 from 1 for each record's top-level value. Every data entry and value
-must also fit the current physical format when encoded with sharing
+must also fit the selected physical format when encoded with sharing
 removed. Export performs this representability check before returning,
 so highly shared physical images can return `Limit` when their expanded
 logical representation exceeds the envelope. The format provides bounded

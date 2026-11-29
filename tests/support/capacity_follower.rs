@@ -19,7 +19,7 @@ pub fn roundtrip(
     retained: u64,
     max_transfer: u64,
     verify: impl Fn(&Snapshot<'_>, CollectionId, bool),
-) {
+) -> u64 {
     fs::create_dir(area).unwrap();
     let replica_dir = area.join("follower");
     fs::create_dir(&replica_dir).unwrap();
@@ -95,4 +95,5 @@ pub fn roundtrip(
         verify(&view.snapshot(), c, true);
         verify(&view.retained_snapshot(retained).unwrap(), c, false);
     }
+    descriptor.length
 }

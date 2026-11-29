@@ -2318,8 +2318,8 @@
     {
       "name": "r1-data-cache-allocation",
       "file": "src/storage/codec.rs",
-      "old": "self.mem\n            .reserve_geometric(&mut self.data_cache, 1, MAX_OBJECTS)?",
-      "new": "self.mem\n            .reserve_geometric(&mut self.data_cache, 1, MAX_OBJECTS).unwrap()",
+      "old": "self.mem\n            .reserve_geometric(&mut self.data_cache, 1, MAX_DATA_ENTRIES)?",
+      "new": "self.mem\n            .reserve_geometric(&mut self.data_cache, 1, MAX_DATA_ENTRIES).unwrap()",
       "test": "storage::decision_tests::cold_open_cache_allocation_failures_precede_stabilization_and_release_the_lease",
       "target": "--lib",
       "occurrence": 1,
@@ -3145,7 +3145,7 @@
       "test": "storage::codec::tests::value_encoding_reuses_cached_nodes_and_propagates_each_allocation_failure",
       "target": "--lib",
       "occurrence": 1,
-      "matches": 2,
+      "matches": 1,
       "package": "weekend-db"
     },
     {
@@ -3493,12 +3493,12 @@
     {
       "name": "r1-encode-data-entry-reserve",
       "file": "src/storage/codec.rs",
-      "old": "self.mem\n            .reserve_geometric(&mut cache.entries, 1, MAX_OBJECTS)?",
-      "new": "self.mem\n            .reserve_geometric(&mut cache.entries, 1, MAX_OBJECTS).map_err(|_| Error::Invalid)?",
+      "old": "self.mem\n            .reserve_geometric(&mut cache.entries, 1, MAX_DATA_ENTRIES)?",
+      "new": "self.mem\n            .reserve_geometric(&mut cache.entries, 1, MAX_DATA_ENTRIES).map_err(|_| Error::Invalid)?",
       "test": "storage::codec::tests::data_encoding_orders_records_and_keeps_the_acknowledged_cache",
       "target": "--lib",
-      "occurrence": 2,
-      "matches": 2,
+      "occurrence": 1,
+      "matches": 1,
       "package": "weekend-db"
     },
     {
@@ -3834,7 +3834,7 @@
       "test": "storage::codec::tests::cache_indexes_admit_object_limit_and_reject_next_entry",
       "target": "--lib",
       "occurrence": 1,
-      "matches": 2,
+      "matches": 1,
       "package": "weekend-db"
     },
     {
@@ -3928,12 +3928,12 @@
     {
       "name": "r1-cache-data-object-limit",
       "file": "src/storage/codec.rs",
-      "old": "if entries > MAX_OBJECTS {",
-      "new": "if entries > MAX_OBJECTS + 1 {",
+      "old": "if entries > MAX_DATA_ENTRIES {",
+      "new": "if entries > MAX_DATA_ENTRIES + 1 {",
       "test": "storage::codec::tests::cache_indexes_admit_object_limit_and_reject_next_entry",
       "target": "--lib",
-      "occurrence": 2,
-      "matches": 2,
+      "occurrence": 1,
+      "matches": 1,
       "package": "weekend-db"
     },
     {
@@ -4016,8 +4016,8 @@
     {
       "name": "r1-cache-data-fork-entries",
       "file": "src/storage/codec.rs",
-      "old": "fork_vec(mem, &self.entries, MAX_OBJECTS)?;\n        let order",
-      "new": "fork_vec(mem, &self.entries, MAX_OBJECTS).map_err(|_| Error::Invalid)?;\n        let order",
+      "old": "fork_vec(mem, &self.entries, MAX_DATA_ENTRIES)?;\n        let order",
+      "new": "fork_vec(mem, &self.entries, MAX_DATA_ENTRIES).map_err(|_| Error::Invalid)?;\n        let order",
       "test": "storage::codec::tests::cache_forks_preserve_indexes_first_match_and_rollback_every_allocation",
       "target": "--lib",
       "occurrence": 1,
@@ -4027,8 +4027,8 @@
     {
       "name": "r1-cache-data-fork-order",
       "file": "src/storage/codec.rs",
-      "old": "fork_vec(mem, &self.index.order, MAX_OBJECTS)?",
-      "new": "fork_vec(mem, &self.index.order, MAX_OBJECTS).map_err(|_| Error::Invalid)?",
+      "old": "fork_vec(mem, &self.index.order, MAX_DATA_ENTRIES)?",
+      "new": "fork_vec(mem, &self.index.order, MAX_DATA_ENTRIES).map_err(|_| Error::Invalid)?",
       "test": "storage::codec::tests::cache_forks_preserve_indexes_first_match_and_rollback_every_allocation",
       "target": "--lib",
       "occurrence": 1,
@@ -14269,8 +14269,8 @@
     {
       "name": "r1-logical-current-restore-size",
       "file": "src/storage/logical.rs",
-      "old": "codec::encode_fresh(\n        mem,\n        &image.head,\n        image.next,\n        image.identity,\n        &image.retention,\n    )?",
-      "new": "codec::encode_fresh(\n        mem,\n        &image.head,\n        image.next,\n        image.identity,\n        &image.retention,\n    ).map_err(|_| Error::Invalid)?",
+      "old": "codec::encode_fresh(\n            mem,\n            &image.head,\n            image.next,\n            image.identity,\n            &image.retention,\n        )?",
+      "new": "codec::encode_fresh(\n            mem,\n            &image.head,\n            image.next,\n            image.identity,\n            &image.retention,\n        ).map_err(|_| Error::Invalid)?",
       "package": "weekend-db",
       "occurrence": 1,
       "matches": 1,
