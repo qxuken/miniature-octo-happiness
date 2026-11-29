@@ -504,3 +504,87 @@ impl Encoder<'_> {
         })
     }
 }
+
+// Logical rows arrive in key order. Build physical pages directly in a
+// private file; roots and the publication header are written only at the end.
+pub(crate) struct LogicalStage {
+    pub(crate) source: Source,
+    pub(crate) identity: [u8; 16],
+    pub(crate) end: u64,
+}
+pub(crate) struct LogicalRows<'a, 'm>(Builder<'a, 'm>);
+impl LogicalRows<'_, '_> {
+    pub(crate) fn value(&mut self, key: &[u8], revision: u64, value: Value) -> Result<()> {
+        self.0
+            .edit((key, Change::Record(Some(&Record { revision, value }))))
+    }
+    pub(crate) fn blob(
+        &mut self,
+        key: &[u8],
+        revision: u64,
+        len: usize,
+        input: &mut dyn std::io::Read,
+    ) -> Result<()> {
+        let e = &mut self.0.encoder;
+        if len <= LEAF_BYTES {
+            let mut bytes = [0; LEAF_BYTES];
+            input.read_exact(&mut bytes[..len]).map_err(|_| Error::Io)?;
+            let value = Value::bytes_new(e.mem, &bytes[..len])?;
+            return self.value(key, revision, value);
+        }
+        let AppendBytes::FreshFile {
+            destination,
+            offset,
+        } = &mut e.bytes
+        else {
+            return Err(Error::Invalid);
+        };
+        let (blob, end) = Blob::append_stream(
+            e.mem,
+            destination,
+            *offset,
+            e.identity,
+            revision,
+            len,
+            input,
+        )?;
+        *offset = end;
+        e.end = end;
+        self.0.emit(key, revision, &blob.bytes())
+    }
+}
+impl LogicalStage {
+    pub(crate) fn collection(
+        &mut self,
+        mem: &Memory,
+        revision: u64,
+        count: usize,
+        mut row: impl FnMut(&mut LogicalRows<'_, '_>) -> Result<()>,
+    ) -> Result<Base> {
+        let mut encoder = Encoder::new(
+            mem,
+            self.identity,
+            revision,
+            self.end,
+            AppendBytes::FreshFile {
+                destination: self.source.clone(),
+                offset: self.end,
+            },
+            Some(self.source.clone()),
+            CacheState::Owned(ValueCache::new()),
+            CacheState::Owned(DataCache::new()),
+        );
+        let mut rows = LogicalRows(Builder::new(&mut encoder, revision));
+        for _ in 0..count {
+            row(&mut rows)?;
+        }
+        rows.0.finish_leaf()?;
+        rows.0.finish_branch()?;
+        let tree = mem.shared(Tree {
+            source: self.source.clone(),
+            branches: rows.0.branches,
+        })?;
+        self.end = encoder.end;
+        Ok(Base::packed(tree, count))
+    }
+}

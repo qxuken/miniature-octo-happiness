@@ -24,8 +24,9 @@ pub use logical::{
 };
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 pub use logical::{
-    export_logical_file, export_logical_file_with_options, import_logical_file,
-    import_logical_file_with_options,
+    LogicalStreamStats, export_logical_file, export_logical_file_with_options,
+    export_logical_stream, import_logical_file, import_logical_file_with_options,
+    import_logical_stream,
 };
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod file;
@@ -389,6 +390,16 @@ impl Storage {
         } else {
             codec::encode_fresh(mem, head, next_collection, identity, retention)?
         };
+        Self::finish_creation(&mut storage, identity, packed, candidate, head)?;
+        Ok(storage)
+    }
+    fn finish_creation(
+        storage: &mut Self,
+        identity: [u8; 16],
+        packed: FileFormat,
+        candidate: codec::Candidate,
+        head: &Head,
+    ) -> Result<()> {
         storage.format = packed;
         let header = codec::file_header(identity, packed);
         write_all(&mut *storage.backend, 0, &header)?;
@@ -397,7 +408,7 @@ impl Storage {
             write_all(&mut *storage.backend, (i * REGION) as u64, &zero)?;
         }
         storage.publish(candidate, head.revision)?;
-        Ok(storage)
+        Ok(())
     }
     #[cfg(feature = "replication")]
     pub(crate) fn verified_replica(

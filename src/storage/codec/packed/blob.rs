@@ -266,3 +266,44 @@ impl Tree {
         })
     }
 }
+
+pub(crate) struct LogicalBlob<'a>(Blob, &'a Source);
+impl LogicalBlob<'_> {
+    pub(crate) fn len(&self) -> u64 {
+        self.0.len
+    }
+    pub(crate) fn copy(&self, mem: &Memory, mut f: impl FnMut(&[u8]) -> Result<()>) -> Result<()> {
+        self.0.visit(
+            self.1,
+            mem,
+            |chunk, payload| if payload { f(chunk) } else { Ok(()) },
+        )
+    }
+}
+pub(crate) enum LogicalValue<'a> {
+    Inline(Value),
+    Blob(LogicalBlob<'a>),
+}
+impl Tree {
+    pub(crate) fn visit_logical(
+        &self,
+        mem: &Memory,
+        mut f: impl FnMut(&[u8], u64, LogicalValue<'_>) -> Result<()>,
+    ) -> Result<()> {
+        for branch in &self.branches {
+            for leaf in &branch.leaves {
+                let bytes = self.source.access(|io| leaf.read(io, mem))?;
+                let mut c = Cursor::new(&bytes);
+                while c.pos < bytes.len() {
+                    let r = entry(mem, &mut c)?;
+                    let value = match Blob::parse(r.value)? {
+                        Some(b) => LogicalValue::Blob(LogicalBlob(b, &self.source)),
+                        None => LogicalValue::Inline(decode(mem, r.value)?),
+                    };
+                    f(r.key, r.revision, value)?;
+                }
+            }
+        }
+        Ok(())
+    }
+}

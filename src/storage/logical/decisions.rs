@@ -129,21 +129,21 @@ fn collection_record_and_map_order_guards() {
         let b = ints(&[5, next, 1, id, content, 0]);
         let mut r = Reader {
             options: LogicalOptions::default(),
-            bytes: &b,
+            bytes: b.as_slice(),
             mem: &mem,
             nodes: 0,
         };
-        assert_eq!(r.data().map(|_| ()), expected);
+        assert_eq!(r.read_data(None).map(|_| ()), expected);
     }
     let b = ints(&[5, 3, 2, 1, 4, 0, 1, 4, 0]);
     assert!(matches!(
         (Reader {
             options: LogicalOptions::default(),
-            bytes: &b,
+            bytes: b.as_slice(),
             mem: &mem,
             nodes: 0
         })
-        .data(),
+        .read_data(None),
         Err(Error::Corrupt)
     ));
     for keys in [*b"ab", *b"aa", *b"ba"] {
@@ -158,11 +158,11 @@ fn collection_record_and_map_order_guards() {
             }
             let mut r = Reader {
                 options: LogicalOptions::default(),
-                bytes: &b,
+                bytes: b.as_slice(),
                 mem: &mem,
                 nodes: 0,
             };
-            assert_eq!(r.data().is_ok(), keys[0] < keys[1] && written == 4);
+            assert_eq!(r.read_data(None).is_ok(), keys[0] < keys[1] && written == 4);
         }
         let mut b = vec![6];
         b.extend(ints(&[2]));
@@ -175,7 +175,7 @@ fn collection_record_and_map_order_guards() {
         assert_eq!(
             (Reader {
                 options: LogicalOptions::default(),
-                bytes: &b,
+                bytes: b.as_slice(),
                 mem: &mem,
                 nodes: 0
             })
@@ -201,7 +201,7 @@ fn reader_writer_bounds_and_error_mapping() {
         assert_eq!(
             (Reader {
                 options: LogicalOptions::default(),
-                bytes: &scalar,
+                bytes: scalar.as_slice(),
                 mem: &mem,
                 nodes
             })
@@ -222,7 +222,7 @@ fn reader_writer_bounds_and_error_mapping() {
         assert_eq!(
             (Reader {
                 options: LogicalOptions::default(),
-                bytes: &b,
+                bytes: b.as_slice(),
                 mem: &mem,
                 nodes: 0
             })
@@ -239,7 +239,7 @@ fn reader_writer_bounds_and_error_mapping() {
     assert_eq!(
         (Reader {
             options: LogicalOptions::default(),
-            bytes: &scalar,
+            bytes: scalar.as_slice(),
             mem: &no_memory,
             nodes: 0
         })
@@ -252,7 +252,7 @@ fn reader_writer_bounds_and_error_mapping() {
         assert_eq!(
             (Reader {
                 options: LogicalOptions::default(),
-                bytes: &b,
+                bytes: b.as_slice(),
                 mem: &mem,
                 nodes: 0
             })
@@ -263,11 +263,11 @@ fn reader_writer_bounds_and_error_mapping() {
     assert_eq!(
         (Reader {
             options: LogicalOptions::default(),
-            bytes: &[],
+            bytes: &[][..],
             mem: &mem,
             nodes: 0
         })
-        .take(1),
+        .word::<1>(),
         Err(Error::Corrupt)
     );
     let value = Value::scalar(&mem, Kind::None, 0).unwrap();

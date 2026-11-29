@@ -6,7 +6,7 @@ on:
         type: choice
         description: Capacity workloads to qualify
         default: full
-        options: [full, history-and-transfer]
+        options: [full, history-and-transfer, logical-stream]
   push:
     branches: [codex/storage-capacity-qualification]
 permissions:
@@ -15,6 +15,18 @@ concurrency:
   group: capacity-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  logical-stream:
+    if: inputs.profile == 'logical-stream' || inputs.profile == 'full'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.100.0 --profile minimal
+      - run: cargo +1.100.0 test --release --locked -p weekend-db --test logical_stream -- --include-ignored --nocapture
   history-and-transfer:
     if: inputs.profile == 'history-and-transfer'
     strategy:

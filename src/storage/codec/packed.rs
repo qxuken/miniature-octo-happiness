@@ -4,6 +4,8 @@ use super::*;
 use crate::engine::{Backing, Base};
 pub(super) mod blob;
 use blob::Blob;
+pub(crate) use blob::LogicalValue;
+pub(crate) use write::{LogicalRows, LogicalStage};
 mod write;
 pub(super) use write::Relocation;
 

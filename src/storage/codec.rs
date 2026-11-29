@@ -64,7 +64,7 @@ const fn crc_tables() -> [[u64; 256]; 8] {
 pub(crate) fn crc(bytes: &[u8]) -> u64 {
     update_crc(0, bytes)
 }
-fn update_crc(mut crc: u64, bytes: &[u8]) -> u64 {
+pub(super) fn update_crc(mut crc: u64, bytes: &[u8]) -> u64 {
     let (words, tail) = bytes.as_chunks::<8>();
     for word in words {
         // Earlier bytes have more zero-byte advances before the word ends.
