@@ -103,6 +103,7 @@ fn run_checks(
     let mut scratch = Scratch::new(runtime_parent, "msrv-native")?;
     let run = |c: &mut Campaign<'_>, prefix: &str, commands: Vec<Vec<OsString>>| -> Result<()> {
         for (index, mut args) in commands.into_iter().enumerate() {
+            let mut timeout = 300.;
             if args[0] == "cargo"
                 && matches!(args[1].to_str(), Some("clippy" | "test" | "run" | "build"))
             {
@@ -112,9 +113,11 @@ fn run_checks(
                     let mut compile = args.clone();
                     compile.push("--no-run".into());
                     c.command(compile, &format!("{prefix}-compile"), None, 300.)?;
+                    // The full suite includes serialized native restart and maintenance workloads.
+                    timeout = 600.;
                 }
             }
-            c.command(args, &format!("{prefix}-{}", index + 1), None, 300.)?;
+            c.command(args, &format!("{prefix}-{}", index + 1), None, timeout)?;
         }
         Ok(())
     };
