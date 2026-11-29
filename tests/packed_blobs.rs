@@ -6,6 +6,9 @@ use weekend_db::{
 
 struct Short(SimulatedDisk);
 impl ByteStore for Short {
+    fn write_window(&self) -> usize {
+        1 << 20
+    }
     fn lock(&mut self) -> weekend_db::Result<()> {
         self.0.lock()
     }
@@ -208,5 +211,72 @@ fn stream_admission_checks_logical_and_transaction_limits_before_consuming_input
             db.snapshot().copy_blob(id, b"a", std::io::sink()),
             Err(Error::Type)
         );
+    }
+}
+
+#[test]
+fn partial_compact_batch_never_publishes_and_a_fresh_retry_is_exact() {
+    use storage::{Crash, Fault, IoKind, REGION};
+    let (source, retained) = fixture(8000, true);
+    let target = SimulatedDisk::new().unwrap();
+    let copy = |disk: &SimulatedDisk| {
+        storage::backup_on(source.clone(), Short(disk.clone()), Limits::default())
+    };
+    target.arm(usize::MAX, Fault::Error);
+    copy(&target).unwrap();
+    let expected = target.durable_image().unwrap();
+    let trace = target.trace().unwrap();
+    // The last combined object write precedes the file header and root slots.
+    let header = trace
+        .iter()
+        .position(|e| e.kind == IoKind::Write && e.offset == 0)
+        .unwrap();
+    let batch = trace[..header]
+        .iter()
+        .rposition(|e| e.kind == IoKind::Write && e.len > 2 * REGION)
+        .unwrap();
+    for fault in [
+        Fault::Short(19),
+        Fault::Tear {
+            prefix: REGION + 19,
+            durable: true,
+        },
+    ] {
+        let disk = SimulatedDisk::new().unwrap();
+        disk.arm(batch, fault);
+        let result = copy(&disk);
+        if matches!(fault, Fault::Short(_)) {
+            result.unwrap();
+            assert_eq!(disk.durable_image().unwrap(), expected);
+        } else {
+            assert_eq!(result.err(), Some(Error::Io));
+            assert!(disk.trace().unwrap().iter().all(|e| e.kind != IoKind::Sync));
+            disk.crash(Crash::PersistAll).unwrap();
+            assert!(Database::open_on(disk, Limits::default()).is_err());
+            let retry = SimulatedDisk::new().unwrap();
+            copy(&retry).unwrap();
+            assert_eq!(retry.durable_image().unwrap(), expected);
+            let db = Database::open_on(retry, Limits::default()).unwrap();
+            let collection = db.collection_id(1);
+            assert_eq!(
+                db.snapshot()
+                    .get(collection, b"a")
+                    .unwrap()
+                    .unwrap()
+                    .as_bytes()
+                    .unwrap(),
+                &[29; 8000]
+            );
+            assert_eq!(
+                db.retained_snapshot(retained)
+                    .unwrap()
+                    .get(collection, b"a")
+                    .unwrap()
+                    .unwrap()
+                    .as_bytes()
+                    .unwrap(),
+                &[23; 8000]
+            );
+        }
     }
 }

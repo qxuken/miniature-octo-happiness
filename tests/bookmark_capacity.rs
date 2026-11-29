@@ -43,7 +43,7 @@ fn verify(path: &Path, limits: Limits, n: u64, distinct: bool, last: u64, rev: u
     meter.finish("verify_ids_and_values", start);
     db.memory_usage().peak_bytes
 }
-fn workload(dir: &Path, n: u64, distinct: bool) -> u64 {
+fn workload(dir: &Path, n: u64, distinct: bool, compare_windows: bool) -> u64 {
     let src = dir.join("source");
     let dst = dir.join("copy");
     let limits = Limits {
@@ -108,6 +108,24 @@ fn workload(dir: &Path, n: u64, distinct: bool) -> u64 {
         stats.after_bytes,
         start.elapsed()
     );
+    if compare_windows {
+        // Alternate order so warmed file caches do not consistently favor either mode.
+        let original = fs::read(&dst).unwrap();
+        let mut db = Database::open_file(&src, limits).unwrap();
+        for window in [4096, 1 << 20, 1 << 20, 4096] {
+            let path = dir.join("comparison");
+            let meter = Meter::default();
+            let output = meter.with_window(FileStore::create(&path).unwrap(), window);
+            let start = Instant::now();
+            db.compact_to(output).unwrap();
+            assert_eq!(meter.counts()[2], 3);
+            println!("comparison_window={window}");
+            meter.finish("same_source_compaction", start);
+            assert_eq!(fs::read(&path).unwrap(), original);
+            fs::remove_file(path).unwrap();
+            assert!(db.memory_usage().peak_bytes <= limits.max_live_bytes);
+        }
+    }
     fs::remove_file(src).unwrap();
     fs::remove_file(dst).unwrap();
     appended
@@ -118,9 +136,9 @@ fn workload(dir: &Path, n: u64, distinct: bool) -> u64 {
 fn retained_roots_beyond_legacy_data_limit() {
     let dir = std::env::temp_dir().join(format!("wdb-bookmarks-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
-    let zero = workload(&dir, 0, false);
-    assert_eq!(workload(&dir, 10_000, false), zero);
-    assert_eq!(workload(&dir, 20_000, true), zero);
+    let zero = workload(&dir, 0, false, false);
+    assert_eq!(workload(&dir, 10_000, false, false), zero);
+    assert_eq!(workload(&dir, 20_000, true, false), zero);
     fs::remove_dir(dir).unwrap();
 }
 
@@ -129,7 +147,7 @@ fn retained_roots_beyond_legacy_data_limit() {
 fn profile_distinct_bookmarks() {
     let dir = std::env::temp_dir().join(format!("wdb-bookmark-profile-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
-    workload(&dir, 512, true);
+    workload(&dir, 512, true, true);
     fs::remove_dir(dir).unwrap();
 }
 
