@@ -13,9 +13,11 @@ jobs:
       - run: rustup toolchain install 1.100.0 --profile minimal
       - name: Measure candidate with charged write batching
         run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --test storage_capacity streaming_blobs::paired_write_measurement -- --exact --ignored --nocapture
-      - name: Measure the original encoder on the same host
+      - name: Compare 4 MiB and 8 MiB write windows on the same host
         shell: bash
         run: |
-          git fetch --depth=1 origin 1cd2534f82a81146a8bc0f8fceb7323cf6085f93
-          git checkout FETCH_HEAD -- src/storage/codec/packed/blob.rs
-          cargo +1.100.0 test --release --locked -p weekend-db --all-features --test storage_capacity streaming_blobs::paired_write_measurement -- --exact --ignored --nocapture
+          for mib in 4 8; do
+            sed -E -i "s/const MAX_WRITE_WINDOW: usize = [0-9]+ << 20;/const MAX_WRITE_WINDOW: usize = $mib << 20;/" src/storage/mod.rs
+            grep 'const MAX_WRITE_WINDOW:' src/storage/mod.rs
+            cargo +1.100.0 test --release --locked -p weekend-db --all-features --test storage_capacity streaming_blobs::paired_write_measurement -- --exact --ignored --nocapture
+          done
