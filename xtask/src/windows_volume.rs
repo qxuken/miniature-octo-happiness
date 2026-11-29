@@ -46,7 +46,7 @@ pub enum Capacity {
 }
 
 impl Capacity {
-    const fn bytes(self) -> u64 {
+    pub(crate) const fn bytes(self) -> u64 {
         match self {
             Self::Append => 64 * 1024 * 1024,
             Self::Maintenance => 256 * 1024 * 1024,

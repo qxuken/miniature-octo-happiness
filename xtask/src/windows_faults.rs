@@ -218,10 +218,21 @@ mod native {
             windows_volume::Capacity::Append,
             |proof, data| {
                 let exercise = driver.run(proof, &dir, data, 6, Phase::Exercise, false)?;
-                let full = windows_volume::space(data, windows_volume::Capacity::Append)?;
+                // NTFS can release reserved clusters when the exercise process
+                // closes its handles. Fill those before testing the next process.
+                let capacity = windows_volume::Capacity::Append;
+                let after_exit = windows_volume::space(data, capacity)?;
+                let ballast = data.join("ballast");
+                let (error, ballast_bytes) =
+                    crate::windows_quota::exhaust(&ballast, capacity.bytes())?;
+                ensure!(
+                    error == 112,
+                    "expected physical disk exhaustion, got {error}"
+                );
+                let full = windows_volume::space(data, capacity)?;
                 ensure!(
                     windows_volume::full(full),
-                    "private NTFS volume still has a free allocation unit"
+                    "private NTFS volume still has {full} free bytes before reopen"
                 );
                 let database = data.join("database.wdb");
                 let exhausted = sha(&database)?;
@@ -231,7 +242,7 @@ mod native {
                     windows_volume::full(after) && sha(&database)? == exhausted,
                     "fresh open under exhaustion changed the database or freed space"
                 );
-                fs::remove_file(data.join("ballast"))?;
+                fs::remove_file(ballast)?;
                 let freed = windows_volume::space(data, windows_volume::Capacity::Append)?;
                 ensure!(
                     freed > 32 * 1024 * 1024,
@@ -252,7 +263,7 @@ mod native {
                     "retry and archived database bytes"
                 );
                 proof["disk_full"] = json!({"exercise":exercise,"reopen_while_full":verify_full,"retry":recovery,
-                "free_on_failure":full,"free_after_read_only_reopen":after,"free_after_removal":freed,
+                "free_on_failure":after_exit,"free_before_read_only_reopen":full,"ballast_bytes":ballast_bytes,"free_after_read_only_reopen":after,"free_after_removal":freed,
                 "full_database_sha256":exhausted,"retry_database_sha256":final_digest});
                 Ok(())
             },
