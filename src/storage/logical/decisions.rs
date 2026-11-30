@@ -29,7 +29,12 @@ fn stream(
     b
 }
 fn decoded(bytes: &[u8]) -> Result<()> {
-    decode(bytes, &Memory::new(Limits::default()).unwrap()).map(|_| ())
+    decode(
+        bytes,
+        &Memory::new(Limits::default()).unwrap(),
+        LogicalOptions::default(),
+    )
+    .map(|_| ())
 }
 fn signed(mut b: Vec<u8>) -> Vec<u8> {
     let n = b.len() - 8;
@@ -123,20 +128,22 @@ fn collection_record_and_map_order_guards() {
     ] {
         let b = ints(&[5, next, 1, id, content, 0]);
         let mut r = Reader {
-            bytes: &b,
+            options: LogicalOptions::default(),
+            bytes: b.as_slice(),
             mem: &mem,
             nodes: 0,
         };
-        assert_eq!(r.data().map(|_| ()), expected);
+        assert_eq!(r.read_data(None).map(|_| ()), expected);
     }
     let b = ints(&[5, 3, 2, 1, 4, 0, 1, 4, 0]);
     assert!(matches!(
         (Reader {
-            bytes: &b,
+            options: LogicalOptions::default(),
+            bytes: b.as_slice(),
             mem: &mem,
             nodes: 0
         })
-        .data(),
+        .read_data(None),
         Err(Error::Corrupt)
     ));
     for keys in [*b"ab", *b"aa", *b"ba"] {
@@ -150,11 +157,12 @@ fn collection_record_and_map_order_guards() {
                 b.extend(ints(&[0]));
             }
             let mut r = Reader {
-                bytes: &b,
+                options: LogicalOptions::default(),
+                bytes: b.as_slice(),
                 mem: &mem,
                 nodes: 0,
             };
-            assert_eq!(r.data().is_ok(), keys[0] < keys[1] && written == 4);
+            assert_eq!(r.read_data(None).is_ok(), keys[0] < keys[1] && written == 4);
         }
         let mut b = vec![6];
         b.extend(ints(&[2]));
@@ -166,7 +174,8 @@ fn collection_record_and_map_order_guards() {
         }
         assert_eq!(
             (Reader {
-                bytes: &b,
+                options: LogicalOptions::default(),
+                bytes: b.as_slice(),
                 mem: &mem,
                 nodes: 0
             })
@@ -191,7 +200,8 @@ fn reader_writer_bounds_and_error_mapping() {
     ] {
         assert_eq!(
             (Reader {
-                bytes: &scalar,
+                options: LogicalOptions::default(),
+                bytes: scalar.as_slice(),
                 mem: &mem,
                 nodes
             })
@@ -211,7 +221,8 @@ fn reader_writer_bounds_and_error_mapping() {
         b.extend(ints(&[bits]));
         assert_eq!(
             (Reader {
-                bytes: &b,
+                options: LogicalOptions::default(),
+                bytes: b.as_slice(),
                 mem: &mem,
                 nodes: 0
             })
@@ -227,7 +238,8 @@ fn reader_writer_bounds_and_error_mapping() {
     .unwrap();
     assert_eq!(
         (Reader {
-            bytes: &scalar,
+            options: LogicalOptions::default(),
+            bytes: scalar.as_slice(),
             mem: &no_memory,
             nodes: 0
         })
@@ -239,7 +251,8 @@ fn reader_writer_bounds_and_error_mapping() {
         let b = ints(&[count]);
         assert_eq!(
             (Reader {
-                bytes: &b,
+                options: LogicalOptions::default(),
+                bytes: b.as_slice(),
                 mem: &mem,
                 nodes: 0
             })
@@ -249,15 +262,17 @@ fn reader_writer_bounds_and_error_mapping() {
     }
     assert_eq!(
         (Reader {
-            bytes: &[],
+            options: LogicalOptions::default(),
+            bytes: &[][..],
             mem: &mem,
             nodes: 0
         })
-        .take(1),
+        .word::<1>(),
         Err(Error::Corrupt)
     );
     let value = Value::scalar(&mem, Kind::None, 0).unwrap();
     let mut w = Writer {
+        options: LogicalOptions::default(),
         bytes: ChargedVec::new(),
         mem: &mem,
         nodes: MAX_NODES - 1,
@@ -267,6 +282,7 @@ fn reader_writer_bounds_and_error_mapping() {
     let big = vec![0; MAX_IMAGE_BYTES + 1];
     assert_eq!(decoded(&big), Err(Error::Limit));
     let mut w = Writer {
+        options: LogicalOptions::default(),
         bytes: ChargedVec::new(),
         mem: &mem,
         nodes: 0,
@@ -297,6 +313,7 @@ fn shared_dag_expansion_checks_nodes_and_physical_restore_size_without_source_wr
         }
         let mem = Memory::new(Limits::default()).unwrap();
         let mut writer = Writer {
+            options: LogicalOptions::default(),
             bytes: ChargedVec::new(),
             mem: &mem,
             nodes: 0,
@@ -363,6 +380,7 @@ fn nested_map_iteration_charges_the_logical_writer_and_preserves_wire_order() {
 
     for allowance in 0..=2 {
         let mut writer = Writer {
+            options: LogicalOptions::default(),
             bytes: ChargedVec::new(),
             mem: &mem,
             nodes: 0,
@@ -381,6 +399,7 @@ fn nested_map_iteration_charges_the_logical_writer_and_preserves_wire_order() {
 
     let encode = || {
         let mut writer = Writer {
+            options: LogicalOptions::default(),
             bytes: ChargedVec::new(),
             mem: &mem,
             nodes: 0,

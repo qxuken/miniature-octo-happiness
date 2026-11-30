@@ -5,13 +5,16 @@ use weekend_db as allocator_engine;
 use allocator::TestAllocator;
 use std::sync::Arc;
 use weekend_db::{
-    Database, DatabaseOptions, Error, Limits, MAX_RETAINED_SNAPSHOTS, Validation,
+    Database, DatabaseOptions, Error, Limits, Validation,
     storage::{Crash, Fault, IoKind, SimulatedDisk},
 };
 const ID: [u8; 16] = *b"retention-test-1";
 fn fixture() -> Vec<u8> {
+    fixture_with_options(DatabaseOptions::default())
+}
+fn fixture_with_options(options: DatabaseOptions) -> Vec<u8> {
     let disk = SimulatedDisk::new().unwrap();
-    let db = Database::create_on(disk.clone(), ID, Limits::default()).unwrap();
+    let db = Database::create_on_with_options(disk.clone(), ID, options).unwrap();
     let c = db.create_collection().unwrap();
     let mut tx = db.begin();
     tx.put(c, b"a", &db.bytes(b"historical-only").unwrap())
@@ -180,23 +183,25 @@ fn retention_limit_foreign_roots_and_monotonic_ids() {
         db.retain_snapshot(&foreign.snapshot()),
         Err(Error::ForeignStore)
     );
-    for id in 1..=MAX_RETAINED_SNAPSHOTS {
+    for id in 1..=65 {
         assert_eq!(db.retain_snapshot(&empty), Ok(id as u64));
     }
-    let revision = db.snapshot().revision();
-    assert_eq!(db.retain_snapshot(&empty), Err(Error::Limit));
-    assert_eq!(db.snapshot().revision(), revision);
+    assert_eq!(db.retain_snapshot(&empty), Ok(66));
     drop(empty);
     drop(db);
     let db = open(&disk);
-    assert_eq!(db.retained_ids().unwrap().len(), MAX_RETAINED_SNAPSHOTS);
+    assert_eq!(db.retained_ids().unwrap().len(), 66);
     let old = db.retained_snapshot(1).unwrap();
     db.release_retained(2).unwrap();
-    assert_eq!(
-        db.retain_snapshot(&old),
-        Ok(MAX_RETAINED_SNAPSHOTS as u64 + 1)
-    );
+    assert_eq!(db.retain_snapshot(&old), Ok(67));
     assert_eq!(old.revision(), 0);
+    let ids = db.retained_ids().unwrap();
+    drop(old);
+    drop(db);
+    let exported = weekend_db::storage::export_logical_on(disk, Limits::default()).unwrap();
+    let imported = SimulatedDisk::new().unwrap();
+    weekend_db::storage::import_logical_on(&exported, imported.clone(), Limits::default()).unwrap();
+    assert_eq!(open(&imported).retained_ids().unwrap(), ids);
 }
 
 #[test]
@@ -228,7 +233,13 @@ fn retained_graph_is_verified_but_released_garbage_is_not_a_root() {
 
 #[test]
 fn retain_release_faults_recover_whole_catalogs_at_every_io_boundary() {
-    let image = fixture();
+    check_fault_boundaries(fixture());
+    check_fault_boundaries(fixture_with_options(
+        DatabaseOptions::default().with_file_capacity(weekend_db::storage::FileCapacity::MiB64),
+    ));
+}
+
+fn check_fault_boundaries(image: Vec<u8>) {
     for releasing in [false, true] {
         let disk = SimulatedDisk::from_image(&image).unwrap();
         let db = open(&disk);
@@ -303,7 +314,13 @@ fn retain_release_faults_recover_whole_catalogs_at_every_io_boundary() {
 
 #[test]
 fn retention_preparation_allocation_failures_are_atomic() {
-    let image = fixture();
+    check_allocation_failures(fixture());
+    check_allocation_failures(fixture_with_options(
+        DatabaseOptions::default().with_file_capacity(weekend_db::storage::FileCapacity::MiB64),
+    ));
+}
+
+fn check_allocation_failures(image: Vec<u8>) {
     for releasing in [false, true] {
         let mut succeeded = false;
         for allowance in 0..512 {
@@ -422,4 +439,63 @@ fn reopen_allocator_refusal_releases_the_lease_and_partial_graph() {
         }
     }
     panic!("reopen did not finish within the allocation sweep");
+}
+
+#[test]
+fn sparse_catalog_collapses_branches_and_preserves_order_on_reopen() {
+    use weekend_db::storage::FileCapacity;
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(
+        disk.clone(),
+        ID,
+        DatabaseOptions::default().with_file_capacity(FileCapacity::MiB64),
+    )
+    .unwrap();
+    let root = db.snapshot();
+    for _ in 0..100 {
+        db.retain_snapshot(&root).unwrap();
+    }
+    for id in (1..=100).filter(|id| ![32, 64, 96].contains(id)) {
+        db.release_retained(id).unwrap();
+    }
+    drop(root);
+    drop(db);
+    let db = open(&disk);
+    assert_eq!(db.retained_ids().unwrap(), [32, 64, 96]);
+    for id in [64, 96, 32] {
+        let held = db.retained_snapshot(id).unwrap();
+        db.release_retained(id).unwrap();
+        assert_eq!(db.retained_snapshot(id).err(), Some(Error::NotFound));
+        assert_eq!(held.revision(), 0);
+    }
+    assert_eq!(db.retain_snapshot(&db.snapshot()), Ok(101));
+    drop(db);
+    assert_eq!(open(&disk).retained_ids().unwrap(), [101]);
+}
+
+#[test]
+fn catalog_path_allocation_failure_preserves_multileaf_root() {
+    let allocator = Arc::new(TestAllocator::default());
+    let db = Database::with_options(DatabaseOptions::default().with_allocator(allocator.handle()))
+        .unwrap();
+    let held = db.snapshot();
+    for _ in 0..40 {
+        db.retain_snapshot(&held).unwrap();
+    }
+    let ids = db.retained_ids().unwrap();
+    let revision = db.snapshot().revision();
+    for release in [false, true] {
+        let result = allocator.with_refusal(0, || {
+            if release {
+                db.release_retained(9)
+            } else {
+                db.retain_snapshot(&held).map(|_| ())
+            }
+        });
+        assert_eq!(result, Err(Error::OutOfMemory));
+        assert_eq!(db.retained_ids().unwrap(), ids);
+        assert_eq!(db.snapshot().revision(), revision);
+    }
+    db.release_retained(9).unwrap();
+    assert_eq!(db.retain_snapshot(&held), Ok(41));
 }

@@ -243,7 +243,7 @@ fn all_retained_slots_and_dropped_collections_survive_compaction() {
     tx.put(c, b"kept", &db.unsigned(42).unwrap()).unwrap();
     tx.commit().unwrap();
     drop(tx);
-    for _ in 0..weekend_db::MAX_RETAINED_SNAPSHOTS {
+    for _ in 0..64 {
         db.retain_snapshot(&db.snapshot()).unwrap();
     }
     db.drop_collection(c).unwrap();

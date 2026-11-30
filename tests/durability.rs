@@ -919,7 +919,7 @@ fn data_directory_requires_complete_sorted_records() {
     let limits = Limits::default();
     for (case, pos, maximum) in [
         ("collection count", payload + 16, limits.max_entries),
-        ("record count", payload + 40, limits.max_entries),
+        ("record count", payload + 40, limits.max_collection_keys),
         ("key length", first_key_len, limits.max_bytes),
     ] {
         let mut image = original.clone();
@@ -1848,5 +1848,52 @@ fn repeated_recovery_failures_preserve_retained_roots_and_acknowledged_floor() {
                 assert_eq!(retained_rows(&reopened), retained);
             }
         }
+    }
+}
+
+#[test]
+fn retained_catalog_rejects_resealed_invalid_pages_and_root_counts() {
+    use weekend_db::storage::FileCapacity;
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(
+        disk.clone(),
+        ID,
+        DatabaseOptions::default().with_file_capacity(FileCapacity::MiB64),
+    )
+    .unwrap();
+    let held = db.snapshot();
+    for _ in 0..34 {
+        db.retain_snapshot(&held).unwrap();
+    }
+    drop(held);
+    drop(db);
+    let valid = disk.durable_image().unwrap();
+    let commit = valid.len() - REGION;
+    let root = image_u64(&valid, commit + 64 + 48) as usize;
+    let left = image_u64(&valid, root + 64 + 16) as usize;
+    let right = image_u64(&valid, root + 64 + 24) as usize;
+    for (page, field, value) in [
+        (commit, 40, 33),
+        (commit, 40, 35),
+        (root, 0, 65),
+        (root, 0, 1),
+        (root, 8, 1),
+        (root, 16, root as u64),
+        (root, 24, left as u64),
+        (left, 16, 0),
+        (right, 16, 31),
+        (left, 16 + 32, 1),
+        (left, 24, 34),
+        (left, 32, root as u64),
+    ] {
+        let mut image = valid.clone();
+        image[page + 64 + field..page + 72 + field].copy_from_slice(&u64::to_le_bytes(value));
+        resign_object(&mut image[page..page + REGION]);
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        assert_eq!(
+            Database::open_on(disk, Limits::default()).err(),
+            Some(Error::Corrupt),
+            "page={page} field={field} value={value}"
+        );
     }
 }

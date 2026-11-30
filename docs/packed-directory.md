@@ -71,3 +71,49 @@ For subsequent migration, large-offset and distributed results, see [format 4 ca
 At `a48cb71`, the macOS workspace passed 1,124 tests in each of debug and release. The million-key native test ran separately in release. The Docker Linux release run passed 302 tests including the million-key case, core unit tests and the allocation, compatibility, durability, paging and retention suites. C11 and C++17 consumers created and reopened a packed file using the macOS shared library. The Windows x64 MSVC cross-target check passed.
 
 The source inventory reconciled 11,281 decisions across 230 files. The tests detected all 19 changed or new mutation controls in both macOS profiles. Forcing every branch to rebuild broke the exact append assertion. Allowing repeated leaf key ranges admitted a resealed invalid branch and broke the recovery test.
+
+## Ten-million-key measurement
+
+The Rust policy has two independent counts. `max_collection_keys` limits
+distinct live records per collection. `max_entries` still limits each map,
+each list, and the number of collections in the database. Both default to
+4,096. Rust callers that previously raised or lowered `max_entries` to
+control records should set `max_collection_keys` explicitly. Replacements
+at capacity are allowed. Open, recovery and logical import apply the
+reader's selected limits to current and retained roots. The file stores the
+same records regardless of these process-local policy choices.
+
+```rust
+let limits = Limits {
+    max_collection_keys: 10_000_000,
+    max_entries: 8,
+    max_live_bytes: 64 << 20,
+    ..Limits::default()
+};
+let options = DatabaseOptions::from(limits).with_file_capacity(FileCapacity::Unbounded);
+let db = Database::create_file_with_options(path, options)?;
+```
+
+C and Odin retain the original eight-field `wdb_limits` layout. Existing
+factories use `max_entries` for both counts. The additive
+`wdb_open_with_key_limit`, `wdb_file_create_with_key_limit`, and
+`wdb_file_open_with_key_limit` functions accept a separate key limit;
+`wdb_database_get_key_limit` reads it back.
+
+The release workload inserted 10,000,000 distinct four-byte keys and distinct
+16-byte values in batches of up to 2,048. After a writable reopen it retained
+revision 4,884 and replaced the middle key with seven bytes. Revision 4,886
+grew the file from 508,801,024 to 508,821,504 bytes, a **20,480-byte append**.
+After read-only reopen and full verification, the test sampled 1,001 point
+lookups and checked every key and value in both snapshots. Timings include a
+warm filesystem cache and come from a single native run per platform.
+Peak memory counts engine allocations and excludes the OS cache and process
+runtime. The 64 MiB budget applies to both writer and reader.
+
+| Native runner | Writable open | Read-only open | Point p50 / p99 | Full check | Writer peak | Reader peak |
+|---|---:|---:|---:|---:|---:|---:|
+| Linux x64 | 2.480 s | 2.527 s | 8.17 / 12.91 µs | 2.502 s | 21,823,497 B | 49,456,400 B |
+| macOS arm64 | 4.234 s | 2.082 s | 6.79 / 67.25 µs | 2.421 s | 21,823,505 B | 49,456,408 B |
+| Windows x64 | 2.418 s | 2.401 s | 9.70 / 21.90 µs | 2.419 s | 21,823,497 B | 49,456,400 B |
+
+[Native capacity run and raw measurements](https://github.com/qxuken/miniature-octo-happiness/actions/runs/46315079008)

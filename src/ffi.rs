@@ -8,7 +8,7 @@
 //! the snapshot/transaction borrows stored behind the opaque boundary.
 #![allow(clippy::missing_safety_doc)]
 use crate::{
-    AllocatorHandle, Database, DatabaseOptions, Error, Kind, Limits, MemoryUsage, Result, Snapshot,
+    AllocatorHandle, Database, DatabaseOptions, Error, Kind, MemoryUsage, Result, Snapshot,
     Transaction, Validation, Value,
     engine::OwnedRows,
     memory::{AllocatorCallbacks, ForeignAllocator},
@@ -135,9 +135,59 @@ fn into_database_handle(database: Database) -> Result<*mut CDatabase> {
     })
 }
 
+// ABI v1. Older callers allocate exactly eight size_t fields. For the original
+// entry points max_entries continues to govern both values and collections.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CLimits {
+    max_live_bytes: usize,
+    max_bytes: usize,
+    max_value_bytes: usize,
+    max_depth: usize,
+    max_entries: usize,
+    max_writes: usize,
+    max_observations: usize,
+    max_transaction_bytes: usize,
+}
+
+impl From<crate::Limits> for CLimits {
+    fn from(l: crate::Limits) -> Self {
+        Self {
+            max_live_bytes: l.max_live_bytes,
+            max_bytes: l.max_bytes,
+            max_value_bytes: l.max_value_bytes,
+            max_depth: l.max_depth,
+            max_entries: l.max_entries,
+            max_writes: l.max_writes,
+            max_observations: l.max_observations,
+            max_transaction_bytes: l.max_transaction_bytes,
+        }
+    }
+}
+impl Default for CLimits {
+    fn default() -> Self {
+        crate::Limits::default().into()
+    }
+}
+impl CLimits {
+    fn core(self) -> crate::Limits {
+        crate::Limits {
+            max_live_bytes: self.max_live_bytes,
+            max_bytes: self.max_bytes,
+            max_value_bytes: self.max_value_bytes,
+            max_depth: self.max_depth,
+            max_entries: self.max_entries,
+            max_writes: self.max_writes,
+            max_observations: self.max_observations,
+            max_transaction_bytes: self.max_transaction_bytes,
+            max_collection_keys: self.max_entries,
+        }
+    }
+}
+
 #[repr(C)]
 pub struct CDatabaseOptions {
-    limits: Limits,
+    limits: CLimits,
     allocator: *const AllocatorCallbacks,
 }
 
@@ -145,7 +195,7 @@ unsafe fn database_options(raw: *const CDatabaseOptions) -> Result<DatabaseOptio
     let Some(raw) = (unsafe { raw.as_ref() }) else {
         return Ok(DatabaseOptions::default());
     };
-    let options = DatabaseOptions::from(raw.limits.validate()?);
+    let options = DatabaseOptions::from(raw.limits.core().validate()?);
     let Some(callbacks) = (unsafe { raw.allocator.as_ref() }) else {
         return Ok(options);
     };
@@ -155,12 +205,12 @@ unsafe fn database_options(raw: *const CDatabaseOptions) -> Result<DatabaseOptio
 
 export!(wdb_database_options_init(out: *mut CDatabaseOptions) {
     if out.is_null() { return Err(Error::Invalid); }
-    *out = CDatabaseOptions { limits: Limits::default(), allocator: ptr::null() };
+    *out = CDatabaseOptions { limits: CLimits::default(), allocator: ptr::null() };
     Ok(())
 });
-export!(wdb_database_get_limits(database: *const CDatabase, out: *mut Limits) {
+export!(wdb_database_get_limits(database: *const CDatabase, out: *mut CLimits) {
     if out.is_null() { return Err(Error::Invalid); }
-    *out = db(database)?.db.limits();
+    *out = db(database)?.db.limits().into();
     Ok(())
 });
 export!(wdb_database_get_memory_usage(database: *const CDatabase, out: *mut MemoryUsage) {
@@ -177,6 +227,18 @@ export!(wdb_open(out: *mut *mut CDatabase) {
 export!(wdb_open_with_options(options: *const CDatabaseOptions, out: *mut *mut CDatabase) {
     output(out)?;
     *out = into_database_handle(Database::with_options(database_options(options)?)?)?;
+    Ok(())
+});
+export!(wdb_open_with_key_limit(options:*const CDatabaseOptions, max_collection_keys:usize, out:*mut *mut CDatabase) {
+    output(out)?;
+    let mut opts=database_options(options)?;
+    opts.limits.max_collection_keys=max_collection_keys;
+    *out=into_database_handle(Database::with_options(opts)?)?;
+    Ok(())
+});
+export!(wdb_database_get_key_limit(database:*const CDatabase,out:*mut usize) {
+    if out.is_null(){return Err(Error::Invalid);}
+    *out=db(database)?.db.limits().max_collection_keys;
     Ok(())
 });
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
@@ -235,16 +297,47 @@ file_factory_with_options!(
     create_file_with_options,
     with_packed_pages
 );
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
+fn capacity_option(capacity: u64) -> Result<crate::storage::FileCapacity> {
+    use crate::storage::FileCapacity;
+    match capacity {
+        0 => Ok(FileCapacity::Unbounded),
+        67_108_864 => Ok(FileCapacity::MiB64),
+        268_435_456 => Ok(FileCapacity::MiB256),
+        1_073_741_824 => Ok(FileCapacity::GiB1),
+        _ => Err(Error::Invalid),
+    }
+}
 export!(wdb_file_create_with_capacity(bytes:*const u8,len:usize,capacity:u64, options:*const CDatabaseOptions,out:*mut *mut CDatabase) {
     output(out)?;
     #[cfg(any(target_os="macos",target_os="linux",windows))]
     {
-        use crate::storage::FileCapacity;
-        let cap=match capacity {0=>FileCapacity::Unbounded,67_108_864=>FileCapacity::MiB64,268_435_456=>FileCapacity::MiB256,1_073_741_824=>FileCapacity::GiB1,_=>return Err(Error::Invalid)};
+        let cap=capacity_option(capacity)?;
         let db=Database::create_file_with_options(path(bytes,len)?,database_options(options)?.with_file_capacity(cap))?;
         *out=into_database_handle(db)?;Ok(())
     }
     #[cfg(not(any(target_os="macos",target_os="linux",windows)))] {let _=(bytes,len,capacity,options);Err(Error::UnsupportedPlatform)}
+});
+export!(wdb_file_create_with_key_limit(bytes:*const u8,len:usize,capacity:u64,options:*const CDatabaseOptions,max_collection_keys:usize,out:*mut *mut CDatabase) {
+    output(out)?;
+    #[cfg(any(target_os="macos",target_os="linux",windows))] {
+        let cap=capacity_option(capacity)?;
+        let mut opts=database_options(options)?;
+        opts.limits.max_collection_keys=max_collection_keys;
+        *out=into_database_handle(Database::create_file_with_options(path(bytes,len)?,opts.with_file_capacity(cap))?)?;
+        Ok(())
+    }
+    #[cfg(not(any(target_os="macos",target_os="linux",windows)))] {let _=(bytes,len,capacity,options,max_collection_keys);Err(Error::UnsupportedPlatform)}
+});
+export!(wdb_file_open_with_key_limit(bytes:*const u8,len:usize,options:*const CDatabaseOptions,max_collection_keys:usize,out:*mut *mut CDatabase) {
+    output(out)?;
+    #[cfg(any(target_os="macos",target_os="linux",windows))] {
+        let mut opts=database_options(options)?;
+        opts.limits.max_collection_keys=max_collection_keys;
+        *out=into_database_handle(Database::open_file_with_options(path(bytes,len)?,opts.with_paged_reads())?)?;
+        Ok(())
+    }
+    #[cfg(not(any(target_os="macos",target_os="linux",windows)))] {let _=(bytes,len,options,max_collection_keys);Err(Error::UnsupportedPlatform)}
 });
 file_factory_with_options!(wdb_file_open_with_options, open_file_with_options);
 file_factory_with_options!(
@@ -565,14 +658,14 @@ mod tests {
         let path = scratch.0.join("allocator.wdb");
         let name = path.to_str().unwrap().as_bytes();
         let options = CDatabaseOptions {
-            limits: Limits {
+            limits: CLimits {
                 max_bytes: 3,
-                ..Limits::default()
+                ..CLimits::default()
             },
             allocator: ptr::null(),
         };
         let invalid = CDatabaseOptions {
-            limits: Limits {
+            limits: CLimits {
                 max_depth: 0,
                 ..options.limits
             },
@@ -613,7 +706,7 @@ mod tests {
                 wdb_file_open_with_options,
             ] {
                 assert_eq!(factory(name.as_ptr(), name.len(), &options, &mut output), 0);
-                let mut actual = Limits::default();
+                let mut actual = CLimits::default();
                 assert_eq!(wdb_database_get_limits(output, &mut actual), 0);
                 assert_eq!(actual, options.limits);
                 assert_eq!(wdb_close(output), 0);
@@ -747,18 +840,18 @@ mod tests {
         unsafe {
             let mut database = ptr::dangling_mut();
             assert_eq!(wdb_open_with_options(ptr::null(), &mut database), 0);
-            let mut limits = Limits {
+            let mut limits = CLimits {
                 max_bytes: 0,
-                ..Limits::default()
+                ..CLimits::default()
             };
             assert_eq!(wdb_database_get_limits(database, &mut limits), 0);
-            assert_eq!(limits, Limits::default());
+            assert_eq!(limits, CLimits::default());
             assert_eq!(wdb_close(database), 0);
 
             let options = CDatabaseOptions {
-                limits: Limits {
+                limits: CLimits {
                     max_bytes: 2,
-                    ..Limits::default()
+                    ..CLimits::default()
                 },
                 allocator: ptr::null(),
             };
@@ -870,7 +963,7 @@ mod tests {
             assert_eq!(
                 wdb_open_with_options(
                     &CDatabaseOptions {
-                        limits: Limits::default(),
+                        limits: CLimits::default(),
                         allocator: &invalid
                     },
                     &mut database
@@ -883,12 +976,12 @@ mod tests {
             let mut options = std::mem::MaybeUninit::uninit();
             assert_eq!(wdb_database_options_init(options.as_mut_ptr()), 0);
             let mut options = options.assume_init();
-            assert_eq!(options.limits, Limits::default());
+            assert_eq!(options.limits, CLimits::default());
             assert!(options.allocator.is_null());
             options.limits.max_bytes = 3;
             options.allocator = &callbacks;
             let invalid_limits = CDatabaseOptions {
-                limits: Limits {
+                limits: CLimits {
                     max_depth: 0,
                     ..options.limits
                 },
@@ -917,7 +1010,7 @@ mod tests {
 
             assert_eq!(wdb_open_with_options(&options, &mut database), 0);
             assert!(state.live() > 0);
-            let mut limits = Limits::default();
+            let mut limits = CLimits::default();
             assert_eq!(wdb_database_get_limits(database, &mut limits), 0);
             assert_eq!(limits, options.limits);
             let mut value = ptr::dangling_mut();
@@ -1391,9 +1484,9 @@ mod decision_tests {
         use std::sync::Arc;
 
         let allocator = Arc::new(TestAllocator::default());
-        let options = allocator.options().with_limits(Limits {
+        let options = allocator.options().with_limits(crate::Limits {
             max_bytes: 1,
-            ..Limits::default()
+            ..crate::Limits::default()
         });
         let database = into_database_handle(Database::with_options(options).unwrap()).unwrap();
         let key = b"a";
@@ -1705,6 +1798,40 @@ mod decision_tests {
             assert_eq!(path([0xff].as_ptr(), 1).err(), Some(Error::Invalid));
             #[cfg(not(windows))]
             assert!(path([0xff].as_ptr(), 1).is_ok());
+        }
+    }
+}
+
+#[cfg(test)]
+mod key_limit_tests {
+    use super::*;
+    #[test]
+    fn abi_v1_and_independent_policy() {
+        assert_eq!(
+            std::mem::size_of::<CLimits>(),
+            8 * std::mem::size_of::<usize>()
+        );
+        let opts = CDatabaseOptions {
+            limits: CLimits {
+                max_entries: 2,
+                ..CLimits::default()
+            },
+            allocator: ptr::null(),
+        };
+        unsafe {
+            let mut db = ptr::null_mut();
+            let mut key_limit = 0;
+            assert_eq!(wdb_open_with_options(&opts, &mut db), 0);
+            assert_eq!(wdb_database_get_key_limit(db, &mut key_limit), 0);
+            assert_eq!(key_limit, 2);
+            assert_eq!(wdb_close(db), 0);
+            assert_eq!(wdb_open_with_key_limit(&opts, 10_000_000, &mut db), 0);
+            assert_eq!(wdb_database_get_key_limit(db, &mut key_limit), 0);
+            assert_eq!(key_limit, 10_000_000);
+            let mut legacy = CLimits::default();
+            assert_eq!(wdb_database_get_limits(db, &mut legacy), 0);
+            assert_eq!(legacy, opts.limits);
+            assert_eq!(wdb_close(db), 0);
         }
     }
 }

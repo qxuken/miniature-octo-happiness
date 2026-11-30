@@ -88,8 +88,8 @@ impl ExportDescriptor {
         }
     }
 }
-/// Maximum snapshot frame a receiver can elect to accept.
-pub const MAX_TRANSFER_BYTES: u64 = 1 << 30;
+/// SHA-256 encodes the message length in bits in an unsigned 64-bit field.
+pub const MAX_TRANSFER_BYTES: u64 = u64::MAX / 8;
 impl Offer {
     fn validate(self) -> Result<()> {
         if !(APPEND_START as u64..=MAX_TRANSFER_BYTES).contains(&self.length) {
@@ -389,6 +389,9 @@ fn visit_image(
 }
 
 fn image_digest(backend: &mut dyn ByteStore, length: u64) -> Result<[u8; 32]> {
+    if length > MAX_TRANSFER_BYTES {
+        return Err(Error::Limit);
+    }
     let mut hash = Sha256::new();
     visit_image(backend, length, |chunk| {
         hash.update(chunk);

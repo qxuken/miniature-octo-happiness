@@ -175,7 +175,7 @@ fn nested_case(dir: &Path) {
         }
     }
     verify_nested(&db, true, 129);
-    assert_eq!(db.retain_snapshot(&db.snapshot()), Err(Error::Limit));
+    assert!(db.retained_ids().unwrap().into_iter().eq(1..=ROOTS));
     event(
         "nested_64_roots",
         &db,

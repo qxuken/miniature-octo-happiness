@@ -1,6 +1,12 @@
 name: Storage capacity qualification
 on:
   workflow_dispatch:
+    inputs:
+      profile:
+        type: choice
+        description: Capacity workloads to qualify
+        default: full
+        options: [full, history-and-transfer, logical-stream, collection-keys]
   push:
     branches: [codex/storage-capacity-qualification]
 permissions:
@@ -9,7 +15,48 @@ concurrency:
   group: capacity-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  collection-keys:
+    if: inputs.profile == 'collection-keys'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.100.0 --profile minimal
+      - run: cargo +1.100.0 test --release --locked -p weekend-db --test packed_directory ten_million_distinct_packed_values -- --exact --ignored --nocapture
+  logical-stream:
+    if: inputs.profile == 'logical-stream' || inputs.profile == 'full'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.100.0 --profile minimal
+      - run: cargo +1.100.0 test --release --locked -p weekend-db --test logical_stream -- --include-ignored --nocapture
+  history-and-transfer:
+    if: inputs.profile == 'history-and-transfer'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        workload:
+          - { suite: bookmark_capacity, test: retained_roots_beyond_legacy_data_limit }
+          - { suite: storage_capacity, test: gib_capacity_end_to_end }
+          - { suite: storage_capacity, test: expanded_logical_capacity }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.100.0 --profile minimal
+      - run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --test ${{ matrix.workload.suite }} ${{ matrix.workload.test }} -- --exact --ignored --nocapture
   native:
+    if: inputs.profile == 'full' || github.event_name == 'push'
     strategy:
       fail-fast: false
       matrix:
@@ -36,6 +83,8 @@ jobs:
       - run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --test packed_directory --test storage_capacity --test packed_blobs
       - run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --test packed_directory -- --ignored --nocapture
       - run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --test storage_capacity -- --ignored --nocapture --test-threads=1
+      - name: Qualify 10,000 shared bookmarks and 20,000 distinct revisions
+        run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --test bookmark_capacity -- --ignored --nocapture
       - name: Release the quota volume
         if: always() && runner.os == 'Linux'
         shell: bash

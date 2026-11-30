@@ -3,7 +3,7 @@
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 fn main() -> weekend_db::Result<()> {
     use std::{fs, path::PathBuf, time::Instant};
-    use weekend_db::{Database, Error, Limits, MAX_RETAINED_SNAPSHOTS, storage};
+    use weekend_db::{Database, Error, Limits, storage};
 
     const PAYLOAD: usize = 256 * 1024;
     fn verify(db: &Database, last: u64, retained: &[(u64, u64)]) -> weekend_db::Result<()> {
@@ -64,7 +64,7 @@ fn main() -> weekend_db::Result<()> {
         tx.commit()?;
         commits.push(start.elapsed().as_nanos());
         growth.push(db.storage_space()?.physical_bytes - before);
-        if retained.len() < MAX_RETAINED_SNAPSHOTS {
+        if retained.len() < 64 {
             let start = Instant::now();
             let id = db.retain_snapshot(&db.snapshot())?;
             retains.push(start.elapsed().as_nanos());
@@ -77,7 +77,7 @@ fn main() -> weekend_db::Result<()> {
         assert!(sequence < 1024, "workload must stay bounded");
     }
     let space = db.storage_space()?;
-    assert_eq!(retained.len(), MAX_RETAINED_SNAPSHOTS);
+    assert_eq!(retained.len(), 64);
     assert!(space.physical_bytes > storage::MAX_IMAGE_BYTES as u64 * 98 / 100);
     verify(&db, sequence, &retained)?;
     let revision = db.snapshot().revision();

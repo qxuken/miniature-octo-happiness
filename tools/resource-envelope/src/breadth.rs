@@ -153,7 +153,7 @@ fn seed(db: &Database) {
         assert_eq!(stage(db, keys, epoch).commit(), Ok(4 + 2 * epoch));
         assert_eq!(db.retain_snapshot(&db.snapshot()), Ok(epoch));
     }
-    assert_eq!(db.retain_snapshot(&db.snapshot()), Err(Error::Limit));
+    assert!(db.retained_ids().unwrap().into_iter().eq(1..=ROOTS));
 }
 
 fn verify_view(

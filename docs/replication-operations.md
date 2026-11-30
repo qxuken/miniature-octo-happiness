@@ -720,7 +720,7 @@ and [checksummed archive](https://github.com/qxuken/miniature-octo-happiness/act
 ### Follower transfer admission
 
 `weekend-replicate serve` accepts new images up to 64 MiB by default. Pass
-`--max-transfer-bytes 1073741824` to accept up to 1 GiB on this invocation.
+`--max-transfer-bytes 1073741824` to accept up to 1 GiB on this invocation. Larger explicit allowances are supported up to the SHA-256 message length bound, `u64::MAX / 8` bytes. Transfer uses bounded windows. The primary receives a durable acknowledgment only after the follower verifies and publishes its selected image.
 This flag can appear before or after `--max-exchanges N`. Restarting the service
 restores the default unless the flag is supplied again. A smaller limit still
 allows polling and acknowledging an already installed revision. Larger new offers

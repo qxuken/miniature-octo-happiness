@@ -467,8 +467,8 @@
     {
       "name": "tree-capacity-exists",
       "file": "src/tree.rs",
-      "old": "!exists && self.len >= mem.limits().max_entries",
-      "new": "self.len >= mem.limits().max_entries",
+      "old": "!exists && self.len >= limit",
+      "new": "self.len >= limit",
       "test": "tree::tests::map_capacity",
       "target": "--lib",
       "occurrence": 1,
@@ -478,7 +478,7 @@
     {
       "name": "tree-capacity-bound",
       "file": "src/tree.rs",
-      "old": "!exists && self.len >= mem.limits().max_entries",
+      "old": "!exists && self.len >= limit",
       "new": "!exists",
       "test": "tree::tests::map_capacity",
       "target": "--lib",
@@ -1717,7 +1717,7 @@
       "test": "durability",
       "target": "--test",
       "occurrence": 11,
-      "matches": 18,
+      "matches": 21,
       "package": "weekend-db",
       "exact_test": "commit_descriptor_requires_every_catalog_field_and_exact_payload_end"
     },
@@ -1729,7 +1729,7 @@
       "test": "durability",
       "target": "--test",
       "occurrence": 12,
-      "matches": 18,
+      "matches": 21,
       "package": "weekend-db",
       "exact_test": "commit_descriptor_requires_every_catalog_field_and_exact_payload_end"
     },
@@ -1741,7 +1741,7 @@
       "test": "durability",
       "target": "--test",
       "occurrence": 13,
-      "matches": 18,
+      "matches": 21,
       "package": "weekend-db",
       "exact_test": "commit_descriptor_requires_every_catalog_field_and_exact_payload_end"
     },
@@ -1753,15 +1753,15 @@
       "test": "durability",
       "target": "--test",
       "occurrence": 14,
-      "matches": 18,
+      "matches": 21,
       "package": "weekend-db",
       "exact_test": "commit_descriptor_requires_every_catalog_field_and_exact_payload_end"
     },
     {
       "name": "r1-catalog-count-propagation",
       "file": "src/storage/codec.rs",
-      "old": "cursor.count(MAX_RETAINED_SNAPSHOTS)?",
-      "new": "cursor.count(MAX_RETAINED_SNAPSHOTS).unwrap()",
+      "old": "cursor.count(INLINE_RETAINED)?",
+      "new": "cursor.count(INLINE_RETAINED).unwrap()",
       "test": "durability",
       "target": "--test",
       "occurrence": 1,
@@ -1776,8 +1776,8 @@
       "new": "cursor.int().unwrap()",
       "test": "durability",
       "target": "--test",
-      "occurrence": 15,
-      "matches": 18,
+      "occurrence": 18,
+      "matches": 21,
       "package": "weekend-db",
       "exact_test": "commit_descriptor_requires_every_catalog_field_and_exact_payload_end"
     },
@@ -1788,8 +1788,8 @@
       "new": "cursor.int().unwrap()",
       "test": "durability",
       "target": "--test",
-      "occurrence": 16,
-      "matches": 18,
+      "occurrence": 19,
+      "matches": 21,
       "package": "weekend-db",
       "exact_test": "commit_descriptor_requires_every_catalog_field_and_exact_payload_end"
     },
@@ -1800,8 +1800,8 @@
       "new": "cursor.int().unwrap()",
       "test": "durability",
       "target": "--test",
-      "occurrence": 17,
-      "matches": 18,
+      "occurrence": 20,
+      "matches": 21,
       "package": "weekend-db",
       "exact_test": "commit_descriptor_requires_every_catalog_field_and_exact_payload_end"
     },
@@ -1812,8 +1812,8 @@
       "new": "cursor.int().unwrap()",
       "test": "durability",
       "target": "--test",
-      "occurrence": 18,
-      "matches": 18,
+      "occurrence": 21,
+      "matches": 21,
       "package": "weekend-db",
       "exact_test": "commit_descriptor_requires_every_catalog_field_and_exact_payload_end"
     },
@@ -1965,8 +1965,8 @@
     {
       "name": "r1-catalog-catalog-allocation",
       "file": "src/storage/codec.rs",
-      "old": "mem.reserve(&mut entries, count)?",
-      "new": "mem.reserve(&mut entries, count).unwrap()",
+      "old": "entries.push(\n                    mem,\n                    Retained {\n                        id,\n                        head,\n                        next_collection,\n                    },\n                )?",
+      "new": "entries.push(\n                    mem,\n                    Retained {\n                        id,\n                        head,\n                        next_collection,\n                    },\n                ).unwrap()",
       "test": "storage::decision_tests::cold_open_cache_allocation_failures_precede_stabilization_and_release_the_lease",
       "target": "--lib",
       "occurrence": 1,
@@ -1976,8 +1976,8 @@
     {
       "name": "r1-catalog-retained-head-allocation",
       "file": "src/storage/codec.rs",
-      "old": "mem.shared(Head {\n                revision: snapshot_revision,\n                data_revision: snapshot_data_revision,\n                collections,\n            })?",
-      "new": "mem.shared(Head {\n                revision: snapshot_revision,\n                data_revision: snapshot_data_revision,\n                collections,\n            }).unwrap()",
+      "old": "mem.shared(Head {\n                    revision: snapshot_revision,\n                    data_revision: snapshot_data_revision,\n                    collections,\n                })?",
+      "new": "mem.shared(Head {\n                    revision: snapshot_revision,\n                    data_revision: snapshot_data_revision,\n                    collections,\n                }).unwrap()",
       "test": "storage::decision_tests::cold_open_cache_allocation_failures_precede_stabilization_and_release_the_lease",
       "target": "--lib",
       "occurrence": 1,
@@ -2059,7 +2059,7 @@
       "test": "durability",
       "target": "--test",
       "occurrence": 5,
-      "matches": 18,
+      "matches": 21,
       "package": "weekend-db",
       "exact_test": "data_directory_requires_complete_sorted_records"
     },
@@ -2071,7 +2071,7 @@
       "test": "durability",
       "target": "--test",
       "occurrence": 6,
-      "matches": 18,
+      "matches": 21,
       "package": "weekend-db",
       "exact_test": "data_directory_requires_complete_sorted_records"
     },
@@ -2116,7 +2116,7 @@
       "test": "durability",
       "target": "--test",
       "occurrence": 1,
-      "matches": 2,
+      "matches": 1,
       "package": "weekend-db",
       "exact_test": "data_directory_requires_complete_sorted_records"
     },
@@ -2128,7 +2128,7 @@
       "test": "durability",
       "target": "--test",
       "occurrence": 7,
-      "matches": 18,
+      "matches": 21,
       "package": "weekend-db",
       "exact_test": "data_directory_requires_complete_sorted_records"
     },
@@ -2140,7 +2140,7 @@
       "test": "durability",
       "target": "--test",
       "occurrence": 8,
-      "matches": 18,
+      "matches": 21,
       "package": "weekend-db",
       "exact_test": "data_directory_requires_complete_sorted_records"
     },
@@ -2191,12 +2191,12 @@
     {
       "name": "r1-data-record-count",
       "file": "src/storage/codec.rs",
-      "old": "cursor.count(self.mem.limits().max_entries)?",
-      "new": "cursor.count(self.mem.limits().max_entries).unwrap()",
+      "old": "cursor.count(self.mem.limits().max_collection_keys)?",
+      "new": "cursor.count(self.mem.limits().max_collection_keys).unwrap()",
       "test": "durability",
       "target": "--test",
-      "occurrence": 2,
-      "matches": 2,
+      "occurrence": 1,
+      "matches": 1,
       "package": "weekend-db",
       "exact_test": "data_directory_requires_complete_sorted_records"
     },
@@ -2232,7 +2232,7 @@
       "test": "durability",
       "target": "--test",
       "occurrence": 9,
-      "matches": 18,
+      "matches": 21,
       "package": "weekend-db",
       "exact_test": "data_directory_requires_complete_sorted_records"
     },
@@ -2266,7 +2266,7 @@
       "test": "durability",
       "target": "--test",
       "occurrence": 10,
-      "matches": 18,
+      "matches": 21,
       "package": "weekend-db",
       "exact_test": "data_directory_requires_complete_sorted_records"
     },
@@ -2284,8 +2284,8 @@
     {
       "name": "r1-data-record-insertion",
       "file": "src/storage/codec.rs",
-      "old": "records.set(\n                    self.mem,\n                    key,\n                    Record {\n                        revision: write_revision,\n                        value,\n                    },\n                )?",
-      "new": "records.set(\n                    self.mem,\n                    key,\n                    Record {\n                        revision: write_revision,\n                        value,\n                    },\n                ).unwrap()",
+      "old": "records.set_record(\n                    self.mem,\n                    key,\n                    Record {\n                        revision: write_revision,\n                        value,\n                    },\n                )?",
+      "new": "records.set_record(\n                    self.mem,\n                    key,\n                    Record {\n                        revision: write_revision,\n                        value,\n                    },\n                ).unwrap()",
       "test": "storage::decision_tests::cold_open_cache_allocation_failures_precede_stabilization_and_release_the_lease",
       "target": "--lib",
       "occurrence": 1,
@@ -2318,8 +2318,8 @@
     {
       "name": "r1-data-cache-allocation",
       "file": "src/storage/codec.rs",
-      "old": "self.mem\n            .reserve_geometric(&mut self.data_cache, 1, MAX_OBJECTS)?",
-      "new": "self.mem\n            .reserve_geometric(&mut self.data_cache, 1, MAX_OBJECTS).unwrap()",
+      "old": "self.mem\n            .reserve_geometric(&mut self.data_cache, 1, MAX_DATA_ENTRIES)?",
+      "new": "self.mem\n            .reserve_geometric(&mut self.data_cache, 1, MAX_DATA_ENTRIES).unwrap()",
       "test": "storage::decision_tests::cold_open_cache_allocation_failures_precede_stabilization_and_release_the_lease",
       "target": "--lib",
       "occurrence": 1,
@@ -2378,7 +2378,7 @@
       "test": "durability",
       "target": "--test",
       "occurrence": 1,
-      "matches": 18,
+      "matches": 21,
       "package": "weekend-db",
       "exact_test": "value_objects_require_complete_payloads"
     },
@@ -2390,7 +2390,7 @@
       "test": "durability",
       "target": "--test",
       "occurrence": 2,
-      "matches": 18,
+      "matches": 21,
       "package": "weekend-db",
       "exact_test": "value_objects_require_complete_payloads"
     },
@@ -2493,7 +2493,7 @@
       "test": "durability",
       "target": "--test",
       "occurrence": 3,
-      "matches": 18,
+      "matches": 21,
       "package": "weekend-db",
       "exact_test": "value_objects_require_complete_payloads"
     },
@@ -2550,7 +2550,7 @@
       "test": "durability",
       "target": "--test",
       "occurrence": 4,
-      "matches": 18,
+      "matches": 21,
       "package": "weekend-db",
       "exact_test": "value_objects_require_complete_payloads"
     },
@@ -3145,7 +3145,7 @@
       "test": "storage::codec::tests::value_encoding_reuses_cached_nodes_and_propagates_each_allocation_failure",
       "target": "--lib",
       "occurrence": 1,
-      "matches": 2,
+      "matches": 1,
       "package": "weekend-db"
     },
     {
@@ -3493,12 +3493,12 @@
     {
       "name": "r1-encode-data-entry-reserve",
       "file": "src/storage/codec.rs",
-      "old": "self.mem\n            .reserve_geometric(&mut cache.entries, 1, MAX_OBJECTS)?",
-      "new": "self.mem\n            .reserve_geometric(&mut cache.entries, 1, MAX_OBJECTS).map_err(|_| Error::Invalid)?",
+      "old": "self.mem\n            .reserve_geometric(&mut cache.entries, 1, MAX_DATA_ENTRIES)?",
+      "new": "self.mem\n            .reserve_geometric(&mut cache.entries, 1, MAX_DATA_ENTRIES).map_err(|_| Error::Invalid)?",
       "test": "storage::codec::tests::data_encoding_orders_records_and_keeps_the_acknowledged_cache",
       "target": "--lib",
-      "occurrence": 2,
-      "matches": 2,
+      "occurrence": 1,
+      "matches": 1,
       "package": "weekend-db"
     },
     {
@@ -3596,8 +3596,8 @@
       "new": "commit.int(retention.entries.len() as u64).map_err(|_| Error::Invalid)?",
       "test": "storage::codec::tests::commit_fields_propagate_tight_budget_failures",
       "target": "--lib",
-      "occurrence": 1,
-      "matches": 1,
+      "occurrence": 2,
+      "matches": 2,
       "package": "weekend-db"
     },
     {
@@ -3736,8 +3736,8 @@
     {
       "name": "r1-alloc-retain-fork",
       "file": "src/engine.rs",
-      "old": "state.retention.fork(&self.mem, 1)?",
-      "new": "state.retention.fork(&self.mem, 1).map_err(|e| if e == Error::OutOfMemory { Error::Invalid } else { e })?",
+      "old": "retention.entries.push(\n            &self.mem,\n            Retained {\n                id,\n                head: snapshot.head.clone(),\n                next_collection: snapshot.next_collection,\n            },\n        )?",
+      "new": "retention.entries.push(\n            &self.mem,\n            Retained {\n                id,\n                head: snapshot.head.clone(),\n                next_collection: snapshot.next_collection,\n            },\n        ).map_err(|e| if e == Error::OutOfMemory { Error::Invalid } else { e })?",
       "test": "retention",
       "target": "--test",
       "occurrence": 1,
@@ -3748,14 +3748,14 @@
     {
       "name": "r1-alloc-release-fork",
       "file": "src/engine.rs",
-      "old": "state.retention.fork(&self.mem, 0)?",
-      "new": "state.retention.fork(&self.mem, 0).map_err(|e| if e == Error::OutOfMemory { Error::Invalid } else { e })?",
+      "old": "retention.entries.remove(&self.mem, id)?",
+      "new": "retention.entries.remove(&self.mem, id).map_err(|e| if e == Error::OutOfMemory { Error::Invalid } else { e })?",
       "test": "retention",
       "target": "--test",
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db",
-      "exact_test": "retention_preparation_allocation_failures_are_atomic"
+      "exact_test": "catalog_path_allocation_failure_preserves_multileaf_root"
     },
     {
       "name": "r1-alloc-commit-preparation",
@@ -3834,7 +3834,7 @@
       "test": "storage::codec::tests::cache_indexes_admit_object_limit_and_reject_next_entry",
       "target": "--lib",
       "occurrence": 1,
-      "matches": 2,
+      "matches": 1,
       "package": "weekend-db"
     },
     {
@@ -3928,12 +3928,12 @@
     {
       "name": "r1-cache-data-object-limit",
       "file": "src/storage/codec.rs",
-      "old": "if entries > MAX_OBJECTS {",
-      "new": "if entries > MAX_OBJECTS + 1 {",
+      "old": "if entries > MAX_DATA_ENTRIES {",
+      "new": "if entries > MAX_DATA_ENTRIES + 1 {",
       "test": "storage::codec::tests::cache_indexes_admit_object_limit_and_reject_next_entry",
       "target": "--lib",
-      "occurrence": 2,
-      "matches": 2,
+      "occurrence": 1,
+      "matches": 1,
       "package": "weekend-db"
     },
     {
@@ -4016,8 +4016,8 @@
     {
       "name": "r1-cache-data-fork-entries",
       "file": "src/storage/codec.rs",
-      "old": "fork_vec(mem, &self.entries, MAX_OBJECTS)?;\n        let order",
-      "new": "fork_vec(mem, &self.entries, MAX_OBJECTS).map_err(|_| Error::Invalid)?;\n        let order",
+      "old": "fork_vec(mem, &self.entries, MAX_DATA_ENTRIES)?;\n        let order",
+      "new": "fork_vec(mem, &self.entries, MAX_DATA_ENTRIES).map_err(|_| Error::Invalid)?;\n        let order",
       "test": "storage::codec::tests::cache_forks_preserve_indexes_first_match_and_rollback_every_allocation",
       "target": "--lib",
       "occurrence": 1,
@@ -4027,8 +4027,8 @@
     {
       "name": "r1-cache-data-fork-order",
       "file": "src/storage/codec.rs",
-      "old": "fork_vec(mem, &self.index.order, MAX_OBJECTS)?",
-      "new": "fork_vec(mem, &self.index.order, MAX_OBJECTS).map_err(|_| Error::Invalid)?",
+      "old": "fork_vec(mem, &self.index.order, MAX_DATA_ENTRIES)?",
+      "new": "fork_vec(mem, &self.index.order, MAX_DATA_ENTRIES).map_err(|_| Error::Invalid)?",
       "test": "storage::codec::tests::cache_forks_preserve_indexes_first_match_and_rollback_every_allocation",
       "target": "--lib",
       "occurrence": 1,
@@ -4533,8 +4533,8 @@
     {
       "name": "r1-observe-scan-scan-set",
       "file": "src/engine/pages.rs",
-      "old": "Some(value) => self.records.set(\n                mem,\n                key,\n                Record {\n                    revision,\n                    value: value.clone(),\n                },\n            )?",
-      "new": "Some(value) => self.records.set(\n                mem,\n                key,\n                Record {\n                    revision,\n                    value: value.clone(),\n                },\n            ).map_err(|_| Error::Invalid)?",
+      "old": "Some(value) => self.records.set_record(\n                mem,\n                key,\n                Record {\n                    revision,\n                    value: value.clone(),\n                },\n            )?",
+      "new": "Some(value) => self.records.set_record(\n                mem,\n                key,\n                Record {\n                    revision,\n                    value: value.clone(),\n                },\n            ).map_err(|_| Error::Invalid)?",
       "test": "engine_decisions",
       "exact_test": "overlay_scan_refusals_keep_only_the_dependencies_already_recorded",
       "target": "--test",
@@ -4767,8 +4767,8 @@
     {
       "name": "r1-assign-commit-record-set",
       "file": "src/engine/pages.rs",
-      "old": "Some(value) => self.records.set(\n                mem,\n                key,\n                Record {\n                    revision,\n                    value: value.clone(),\n                },\n            )?",
-      "new": "Some(value) => self.records.set(\n                mem,\n                key,\n                Record {\n                    revision,\n                    value: value.clone(),\n                },\n            ).map_err(|_| Error::Invalid)?",
+      "old": "Some(value) => self.records.set_record(\n                mem,\n                key,\n                Record {\n                    revision,\n                    value: value.clone(),\n                },\n            )?",
+      "new": "Some(value) => self.records.set_record(\n                mem,\n                key,\n                Record {\n                    revision,\n                    value: value.clone(),\n                },\n            ).map_err(|_| Error::Invalid)?",
       "test": "durability",
       "target": "--test",
       "occurrence": 1,
@@ -4922,8 +4922,8 @@
     {
       "name": "r1-tree-capacity-exists",
       "file": "src/tree.rs",
-      "old": "if !exists && self.len >= mem.limits().max_entries {",
-      "new": "if self.len >= mem.limits().max_entries {",
+      "old": "if !exists && self.len >= limit {",
+      "new": "if self.len >= limit {",
       "test": "tree::tests::map_capacity_and_collision_lookup_have_independent_controls",
       "target": "--lib",
       "occurrence": 1,
@@ -4933,7 +4933,7 @@
     {
       "name": "r1-tree-capacity-count",
       "file": "src/tree.rs",
-      "old": "if !exists && self.len >= mem.limits().max_entries {",
+      "old": "if !exists && self.len >= limit {",
       "new": "if !exists {",
       "test": "tree::tests::map_capacity_and_collision_lookup_have_independent_controls",
       "target": "--lib",
@@ -9710,8 +9710,8 @@
     {
       "name": "r1-ffi-boundary-options-limits-before-allocator",
       "file": "src/ffi.rs",
-      "old": "DatabaseOptions::from(raw.limits.validate()?)",
-      "new": "DatabaseOptions::from(raw.limits)",
+      "old": "DatabaseOptions::from(raw.limits.core().validate()?)",
+      "new": "DatabaseOptions::from(raw.limits.core())",
       "test": "ffi::tests::foreign_allocator_owns_context_through_snapshot_and_handle_release",
       "target": "--lib",
       "occurrence": 1,
@@ -13383,10 +13383,10 @@
       "exact_test": "retention_limit_foreign_roots_and_monotonic_ids"
     },
     {
-      "name": "r1-retain-admission-capacity",
-      "file": "src/engine.rs",
-      "old": "state.retention.entries.len() >= MAX_RETAINED_SNAPSHOTS",
-      "new": "state.retention.entries.len() >= MAX_RETAINED_SNAPSHOTS - 1",
+      "name": "r1-retain-catalog-branch-split",
+      "file": "src/engine/catalog.rs",
+      "old": "shift > self.shift()",
+      "new": "false",
       "test": "retention",
       "target": "--test",
       "occurrence": 1,
@@ -13515,8 +13515,8 @@
     {
       "name": "r1-retention-flow-release-retained-lookup",
       "file": "src/engine.rs",
-      "old": "state\n            .retention\n            .entries\n            .iter()\n            .position(|r| r.id == id)\n            .ok_or(Error::NotFound)?",
-      "new": "state\n            .retention\n            .entries\n            .iter()\n            .position(|r| r.id == id)\n            .ok_or(Error::NotFound).map_err(|_| Error::Invalid)?",
+      "old": "retention.entries.remove(&self.mem, id)?",
+      "new": "retention.entries.remove(&self.mem, id).map_err(|_| Error::Invalid)?",
       "test": "retention",
       "target": "--test",
       "occurrence": 1,
@@ -13538,8 +13538,8 @@
     {
       "name": "r1-catalog-read-retained-snapshot-lookup",
       "file": "src/engine.rs",
-      "old": "state\n            .retention\n            .entries\n            .iter()\n            .find(|r| r.id == id)\n            .ok_or(Error::NotFound)?",
-      "new": "state\n            .retention\n            .entries\n            .iter()\n            .find(|r| r.id == id)\n            .ok_or(Error::NotFound).map_err(|_| Error::Invalid)?",
+      "old": "state.retention.entries.get(id).ok_or(Error::NotFound)?",
+      "new": "state.retention.entries.get(id).ok_or(Error::NotFound).map_err(|_| Error::Invalid)?",
       "test": "retention",
       "target": "--test",
       "occurrence": 1,
@@ -14056,8 +14056,8 @@
     {
       "name": "r1-engine-handoff-reject-memory",
       "file": "src/engine.rs",
-      "old": "        }\n        // Keep the writer mutex held through installation.",
-      "new": "        } else { return Err(Error::Invalid); }\n        // Keep the writer mutex held through installation.",
+      "old": "        }\n        let retention = storage",
+      "new": "        } else { return Err(Error::Invalid); }\n        let retention = storage",
       "package": "weekend-db",
       "occurrence": 1,
       "matches": 1,
@@ -14127,9 +14127,9 @@
     },
     {
       "name": "r1-engine-handoff-fork-entries",
-      "file": "src/engine.rs",
-      "old": "mem.reserve(&mut entries, self.entries.len() + extra)?",
-      "new": "mem.reserve(&mut entries, self.entries.len() + extra).map_err(|_| Error::Invalid)?",
+      "file": "src/engine/catalog.rs",
+      "old": "mem.reserve(&mut out, items.len() + extra)?",
+      "new": "mem.reserve(&mut out, items.len() + extra).map_err(|_| Error::Invalid)?",
       "package": "weekend-db",
       "occurrence": 1,
       "matches": 1,
@@ -14164,8 +14164,8 @@
     {
       "name": "r1-engine-handoff-capture-retained",
       "file": "src/engine.rs",
-      "old": "state.retention.fork(mem, 0)?",
-      "new": "state.retention.fork(mem, 0).map_err(|_| Error::Invalid)?",
+      "old": "mem.shared(state.retention.clone())?",
+      "new": "mem.shared(state.retention.clone()).map_err(|_| Error::Invalid)?",
       "package": "weekend-db",
       "occurrence": 1,
       "matches": 1,
@@ -14269,8 +14269,8 @@
     {
       "name": "r1-logical-current-restore-size",
       "file": "src/storage/logical.rs",
-      "old": "codec::encode_fresh(\n        mem,\n        &image.head,\n        image.next,\n        image.identity,\n        &image.retention,\n    )?",
-      "new": "codec::encode_fresh(\n        mem,\n        &image.head,\n        image.next,\n        image.identity,\n        &image.retention,\n    ).map_err(|_| Error::Invalid)?",
+      "old": "codec::encode_fresh(\n            mem,\n            &image.head,\n            image.next,\n            image.identity,\n            &image.retention,\n        )?",
+      "new": "codec::encode_fresh(\n            mem,\n            &image.head,\n            image.next,\n            image.identity,\n            &image.retention,\n        ).map_err(|_| Error::Invalid)?",
       "package": "weekend-db",
       "occurrence": 1,
       "matches": 1,

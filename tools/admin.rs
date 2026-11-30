@@ -1,7 +1,34 @@
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
+fn logical_options(
+    args: &[std::ffi::OsString],
+) -> weekend_db::Result<weekend_db::storage::LogicalOptions> {
+    use weekend_db::{
+        Error,
+        storage::{FileCapacity, FileFormat, LogicalOptions},
+    };
+    let parse = |arg: &std::ffi::OsString| {
+        arg.to_str()
+            .and_then(|s| s.parse::<usize>().ok())
+            .ok_or(Error::Invalid)
+    };
+    match args {
+        [] => Ok(LogicalOptions::default()),
+        [b, bytes, n, nodes] if b == "--max-logical-bytes" && n == "--max-logical-nodes" => {
+            Ok(LogicalOptions {
+                max_stream_bytes: parse(bytes)?,
+                max_nodes: parse(nodes)?,
+                restore_format: FileFormat::Extended(FileCapacity::Unbounded),
+                ..LogicalOptions::default()
+            })
+        }
+        _ => Err(Error::Invalid),
+    }
+}
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 fn migration_limits() -> weekend_db::Limits {
     weekend_db::Limits {
         max_entries: 1_000_000,
+        max_collection_keys: 1_000_000,
         max_live_bytes: 64 << 20,
         ..weekend_db::Limits::default()
     }
@@ -122,20 +149,64 @@ fn run(args: &[std::ffi::OsString]) -> weekend_db::Result<()> {
             );
             Ok(())
         }
-        [command, source, destination] if command == "export" => {
-            let bytes = storage::export_logical_file(source, Limits::default())?;
+        [command, source, destination, args @ ..]
+            if command == "export-stream" || command == "import-stream" =>
+        {
+            let mut options = logical_options(args)?;
+            options.restore_format =
+                storage::FileFormat::Extended(storage::FileCapacity::Unbounded);
+            options.limits.max_live_bytes = 64 << 20;
+            options.limits.max_bytes = options.max_stream_bytes;
+            options.limits.max_value_bytes = options.max_stream_bytes;
+            options.limits.max_entries = 1_000_000;
+            options.limits.max_collection_keys = 1_000_000;
+            let stats = if command == "export-stream" {
+                let file = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(destination)
+                    .map_err(|_| weekend_db::Error::Io)?;
+                let stats = storage::export_logical_stream(
+                    source,
+                    std::io::BufWriter::new(&file),
+                    options,
+                )?;
+                file.sync_all().map_err(|_| weekend_db::Error::Io)?;
+                stats
+            } else {
+                let file = std::fs::File::open(source).map_err(|_| weekend_db::Error::Io)?;
+                let length =
+                    usize::try_from(file.metadata().map_err(|_| weekend_db::Error::Io)?.len())
+                        .map_err(|_| weekend_db::Error::Limit)?;
+                storage::import_logical_stream(
+                    std::io::BufReader::new(file),
+                    length,
+                    destination,
+                    options,
+                )?
+            };
+            println!(
+                "logical format 1: {} bytes, {} nodes, {} peak engine bytes",
+                stats.bytes, stats.nodes, stats.peak_engine_bytes
+            );
+            Ok(())
+        }
+        [command, source, destination, args @ ..] if command == "export" => {
+            let options = logical_options(args)?;
+            let bytes = storage::export_logical_file_with_options(source, options)?;
             let mut file = storage::FileStore::create(destination)?;
             export_bytes(&mut file, &bytes)?;
             println!("exported logical format 1");
             Ok(())
         }
-        [command, source, destination] if command == "import" => {
+        [command, source, destination, args @ ..] if command == "import" => {
+            let options = logical_options(args)?;
             let file = std::fs::File::open(source).map_err(|_| weekend_db::Error::Io)?;
             let mut bytes = Vec::new();
-            file.take(storage::MAX_IMAGE_BYTES as u64 + 1)
+            file.take((options.max_stream_bytes as u64).saturating_add(1))
                 .read_to_end(&mut bytes)
                 .map_err(|_| weekend_db::Error::Io)?;
-            storage::import_logical_file(&bytes, destination, Limits::default())?;
+            storage::import_logical_file_with_options(&bytes, destination, options)?;
             println!("imported and verified logical format 1");
             Ok(())
         }
@@ -266,7 +337,7 @@ fn main() {
     if let Err(error) = result {
         eprintln!("{error}");
         eprintln!(
-            "usage: weekend-admin migrate FILE TARGET (macOS/Linux) | migrate-to SOURCE NEW_FILE TARGET (v3, 64MiB, 256MiB, 1GiB, unbounded) | check FILE | compact FILE (macOS/Linux) | backup SOURCE NEW_FILE | restore BACKUP NEW_FILE | salvage SOURCE NEW_FILE | export SOURCE NEW_LOGICAL | import LOGICAL NEW_FILE"
+            "usage: weekend-admin migrate FILE TARGET (macOS/Linux) | migrate-to SOURCE NEW_FILE TARGET (v3, 64MiB, 256MiB, 1GiB, unbounded) | check FILE | compact FILE (macOS/Linux) | backup SOURCE NEW_FILE | restore BACKUP NEW_FILE | salvage SOURCE NEW_FILE | export SOURCE NEW_LOGICAL | import LOGICAL NEW_FILE | export-stream SOURCE NEW_LOGICAL | import-stream LOGICAL NEW_FILE [--max-logical-bytes N --max-logical-nodes N]"
         );
         std::process::exit(1);
     }

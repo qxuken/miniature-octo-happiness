@@ -28,6 +28,34 @@ publishes and verifies the selected logical state durably in the new
 file. Restored identity represents the same lineage. Independent
 replicated forks require separate enrollment and identity rules.
 
+## Streaming format 1
+
+`export_logical_stream(source, writer, options)` writes to a Rust `Write`.
+`import_logical_stream(reader, length, new_file, options)` consumes a Rust
+`Read` with a declared byte length and checks EOF after the checksum.
+Both return byte and node counts and the peak engine allocation. Format 4
+streams top-level BLOBs and builds sorted directory pages as rows arrive.
+Nested inline values, page indexes and retained-root metadata must still fit
+the engine budget. The streaming exporter checks the source graph and wire
+limits; the importer checks target capacity and the complete restored graph.
+
+The CLI selects format 4 for streaming imports and uses a 64 MiB engine budget.
+For example, to allow a logical stream up to 2 GiB and a million value nodes:
+
+```sh
+weekend-admin export-stream source.wdb snapshot.logical --max-logical-bytes 2147483648 --max-logical-nodes 1000000
+weekend-admin import-stream snapshot.logical restored.wdb --max-logical-bytes 2147483648 --max-logical-nodes 1000000
+```
+
+Use a destination directory under your control. Import writes a private
+sibling staging file, verifies the checksummed stream and the physical graph,
+then installs the new name with a no-overwrite operation on the same volume.
+The install is the publication point. A process exit earlier leaves the
+destination absent and can leave a `.wdb-import-*` directory. A fresh import
+uses a new staging directory; an abandoned directory can be removed once its
+importer has exited. Export errors can leave partial output in the supplied
+writer. Discard that output before retrying.
+
 ## Wire layout
 
 Integers below are unsigned 64-bit little-endian unless explicitly
@@ -44,9 +72,9 @@ initial and final XOR. Checksums detect damage and provide no authenticity.
 | Current capture revision | Integer |
 | Current data revision | Integer |
 | Next retained ID | Nonzero integer |
-| Retained count | Integer, at most 64 |
+| Retained count | Integer, bounded by the remaining stream length and allocation budget |
 | Each retained root | ID, capture revision, data revision |
-| Data table count | Integer, at most 65 |
+| Data table count | Integer, at most the retained count plus one |
 | Each data entry | Data revision, next collection ID, collection count, collections |
 | Final checksum | CRC64 integer |
 
@@ -91,15 +119,20 @@ return `Limit` and fallible allocation failures return `OutOfMemory`.
 
 ## Bounds and compatibility
 
-Streams are limited to 64 MiB including checksum, and at most 16,384
-inline value nodes across all data entries. Configured depth, byte,
+The default envelope admits 64 MiB including checksum and 16,384 inline value nodes across all data entries. Rust callers can set independent `max_stream_bytes` and `max_nodes` bounds through `LogicalOptions` and choose the physical `restore_format`. The extended CLI form selects unbounded format 4 for physical validation and restoration. Use the same options for export and import.
+
+```sh
+weekend-admin export source.wdb snapshot.logical --max-logical-bytes 83886080 --max-logical-nodes 20000
+weekend-admin import snapshot.logical restored.wdb --max-logical-bytes 83886080 --max-logical-nodes 20000
+```
+
+Both operations materialize the logical image in memory. A larger stream allowance requires enough memory for expanded values, validation and the output buffer. Configured depth, byte,
 entry and value-weight bounds apply during parsing. Depth is counted
 from 1 for each record's top-level value. Every data entry and value
-must also fit the current physical format when encoded with sharing
+must also fit the selected physical format when encoded with sharing
 removed. Export performs this representability check before returning,
 so highly shared physical images can return `Limit` when their expanded
-logical representation exceeds the envelope. The format provides bounded
-whole-image export/import. It does not promise streaming or online work.
+logical representation exceeds the envelope. The byte-vector APIs perform whole-image export/import within that envelope.
 
 The version here belongs to the logical format independently of physical
 file format v2 and the Rust/C ABI. Format 1 restores into the current

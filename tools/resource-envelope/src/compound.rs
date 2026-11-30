@@ -485,7 +485,7 @@ fn native(dir: &Path) {
         drop(tx);
         assert_eq!(db.retain_snapshot(&db.snapshot()), Ok(epoch));
     }
-    assert_eq!(db.retain_snapshot(&db.snapshot()), Err(Error::Limit));
+    assert!(db.retained_ids().unwrap().into_iter().eq(1..=ROOTS));
     assert!(
         db.storage_space().unwrap().physical_bytes > (storage::MAX_IMAGE_BYTES * 9 / 10) as u64
     );

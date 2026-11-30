@@ -639,8 +639,8 @@ The v2 commit payload replaces v1's four integers:
 | 8 | `u64` current data-object offset |
 | 16 | `u64` current data revision |
 | 24 | `u64` next retained-snapshot ID, initially 1 |
-| 32 | `u64` retained entry count, at most 64 |
-| 40 onward | Sorted entries, each four `u64`s: ID, captured snapshot commit revision, data-object offset, data revision |
+| 32 | Inline retained entry count (0–64), or `u64::MAX` for a paged catalog |
+| 40 onward | Inline descriptors contain sorted four-word rows (ID, captured revision, DATA offset, data revision). Paged descriptors contain two words (total row count, catalog root offset). |
 
 IDs are nonzero, strictly increasing in the catalog, and below the persisted next
 ID. The next ID survives release/reopen and is never silently reused; exhaustion
@@ -648,7 +648,9 @@ returns `Exhausted`. A retained snapshot's data revision cannot exceed either
 its captured commit revision or current data revision; its captured commit
 revision is below the publishing commit. Its persisted collection-ID counter
 cannot exceed the current counter. All data references precede the commit object.
-The 64-entry cap keeps the complete commit descriptor in one protected region.
+Both descriptor forms fit in one protected region. Format 4 uses the paged form for every nonempty retained catalog. Formats 2 and 3 keep their inline encoding through 64 bookmarks and spill to pages above that threshold. Older binaries cannot read a paged catalog. Live in-process snapshots do not consume bookmark IDs.
+
+A kind-7 object contains a radix shift and item count followed by either bookmark rows (shift zero) or child offsets. All fields are little-endian u64s. A leaf covers 32 neighboring ID slots. Branches use five bits per level, have 2–32 ordered children and skip levels with a common prefix. The verifier checks object checksums and extents, backward references, decreasing shifts, distinct ordered child groups, birth revisions, valid DATA roots, and the descriptor's exact total. Retaining or releasing copies the changed path. An ordinary edit reuses its persisted root. A fresh copy relocates the catalog and its DATA references into the destination. The engine installs the new catalog after the normal append, slot and witness durability barriers.
 
 Current and retained data objects are decoded/memoized once per offset, including
 when many IDs reference one data version. Distinct offsets claiming one data
@@ -4214,7 +4216,7 @@ Data directories are unique by data revision, preserving alias semantics
 while nested value storage sharing is removed.
 
 The parser is bounded by 64MiB, 16,384 inline value nodes, existing Limits,
-and <=64 retained roots/65 directories. CRC/version/shape/invariants are
+and the space available for retained rows and data directories in the input. CRC/version/shape/invariants are
 checked before file creation. Physical encoding is preflighted, so valid
 logical data exceeding physical capacity rejects without a destination.
 Exports also verify this expanded representability before returning.

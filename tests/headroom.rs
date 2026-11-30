@@ -1,5 +1,5 @@
 use weekend_db::{
-    Database, Error, Limits, MAX_RETAINED_SNAPSHOTS,
+    Database, Error, Limits,
     storage::{Crash, Fault, IoKind, MAX_IMAGE_BYTES, REGION, SimulatedDisk},
 };
 
@@ -12,7 +12,7 @@ fn image(retain: bool) -> Vec<u8> {
         .unwrap();
     tx.commit().unwrap();
     if retain {
-        for _ in 0..MAX_RETAINED_SNAPSHOTS {
+        for _ in 0..64 {
             db.retain_snapshot(&db.snapshot()).unwrap();
         }
     }
@@ -147,7 +147,7 @@ fn full_image_preserves_acknowledged_and_retained_roots_then_compacts() {
     compact.crash(Crash::DropAll).unwrap();
     db = Database::open_on(compact, Limits::default()).unwrap();
     assert!(db.storage_space().unwrap().remaining_append_bytes > 0);
-    assert_eq!(db.retained_ids().unwrap().len(), MAX_RETAINED_SNAPSHOTS);
+    assert_eq!(db.retained_ids().unwrap().len(), 64);
     for id in db.retained_ids().unwrap() {
         assert_eq!(
             db.retained_snapshot(id)

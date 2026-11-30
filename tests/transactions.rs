@@ -352,6 +352,7 @@ fn record_and_collection_validation_distinguish_changes_and_removal() {
 fn final_assignments_can_replace_records_at_collection_limit() {
     let db = Database::with_limits(weekend_db::Limits {
         max_entries: 2,
+        max_collection_keys: 2,
         ..Default::default()
     })
     .unwrap();

@@ -220,7 +220,7 @@ impl Directory {
     }
     pub(super) fn add(&mut self, mem: &Memory, off: u64, rows: &[u8]) -> Result<()> {
         let first = Cursor::new(rows).key(mem.limits().max_bytes)?;
-        mem.reserve_geometric(&mut self.fences, 1, mem.limits().max_entries)?;
+        mem.reserve_geometric(&mut self.fences, 1, mem.limits().max_collection_keys)?;
         self.fences.push(Fence {
             first: mem.copy(first)?,
             offset: off,

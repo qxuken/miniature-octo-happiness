@@ -88,6 +88,7 @@ fn overlay_lookup_and_replacement_match_both_identity_components() {
 fn scan_filters_collection_and_value_presence_independently() {
     let db = Database::with_limits(Limits {
         max_entries: 2,
+        max_collection_keys: 2,
         ..Limits::default()
     })
     .unwrap();
@@ -234,6 +235,7 @@ fn all_terminal_states_reject_reads_edits_and_second_completion() {
     ] {
         let db = Database::with_limits(Limits {
             max_entries: 1,
+            max_collection_keys: 1,
             ..Limits::default()
         })
         .unwrap();
@@ -417,6 +419,7 @@ fn abort_and_failed_commit_clear_owned_payloads_before_draft_drop() {
     for fail in [false, true] {
         let db = Database::with_limits(Limits {
             max_entries: 1,
+            max_collection_keys: 1,
             ..Limits::default()
         })
         .unwrap();

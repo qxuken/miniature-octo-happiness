@@ -70,8 +70,21 @@ impl<V: Clone> Map<V> {
         self.set_hashed(mem, key, value, hash(key))
     }
     fn set_hashed(&self, mem: &Memory, key: &[u8], value: V, hash: u64) -> Result<Self> {
+        self.insert_bounded(mem, key, value, hash, mem.limits().max_entries)
+    }
+    pub(crate) fn set_record(&self, mem: &Memory, key: &[u8], value: V) -> Result<Self> {
+        self.insert_bounded(mem, key, value, hash(key), mem.limits().max_collection_keys)
+    }
+    fn insert_bounded(
+        &self,
+        mem: &Memory,
+        key: &[u8],
+        value: V,
+        hash: u64,
+        limit: usize,
+    ) -> Result<Self> {
         let exists = self.get_hashed(key, hash).is_some();
-        if !exists && self.len >= mem.limits().max_entries {
+        if !exists && self.len >= limit {
             return Err(Error::Limit);
         }
         let key = mem.shared(mem.copy(key)?)?;

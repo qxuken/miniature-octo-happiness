@@ -44,7 +44,8 @@ impl Drop for MemoryState {
 "#;
 const BEFORE: &str = "    cache.extend(old_cache.iter().cloned());";
 const AFTER: &str = "        let slots = fork_vec(mem, &self.index.slots, 2 * MAX_OBJECTS)?;";
-const DATA: &str = "        let order = fork_vec(mem, &self.index.order, MAX_OBJECTS)?;";
+const OLD_DATA: &str = "        let order = fork_vec(mem, &self.index.order, MAX_OBJECTS)?;";
+const DATA: &str = "        let order = fork_vec(mem, &self.index.order, MAX_DATA_ENTRIES)?;";
 #[derive(Clone, Copy, ValueEnum, PartialEq, Eq)]
 pub enum Probe {
     Growth,
@@ -136,9 +137,14 @@ fn cache_text(mut text: String) -> Result<String> {
             &[("value_clones", "entries.len()")],
             &[("value_slots_copied", "slots.len()")],
         )?;
+        ensure!(
+            text.contains(DATA) != text.contains(OLD_DATA),
+            "exactly one supported DATA fork required"
+        );
+        let site = if text.contains(DATA) { DATA } else { OLD_DATA };
         text = add(
             &text,
-            DATA,
+            site,
             &[("data_clones", "entries.len()")],
             &[("data_positions_copied", "order.len()")],
         )?;
@@ -421,7 +427,7 @@ mod tests {
         let legacy = current
             .replace(AFTER, BEFORE)
             .replace(DATA, "    data_cache.extend(old_data.iter().cloned());");
-        for source in [current, &legacy] {
+        for source in [current, &current.replace(DATA, OLD_DATA), &legacy] {
             let instrumented = cache_text(source.into()).unwrap();
             assert_eq!(instrumented.matches("CACHE_WORK").count(), 1);
             assert!(cache_text(instrumented).is_err());

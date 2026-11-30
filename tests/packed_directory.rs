@@ -7,6 +7,7 @@ use weekend_db::{
 fn limits() -> Limits {
     Limits {
         max_entries: 1_000_000,
+        max_collection_keys: 1_000_000,
         max_live_bytes: 64 << 20,
         max_writes: 2048,
         ..Limits::default()
@@ -97,9 +98,28 @@ fn retained_packed_rows_reopen_after_inserts_deletes_and_size_changes() {
 #[test]
 #[ignore = "native million-key capacity measurement; run in release mode"]
 fn million_distinct_packed_values() {
-    let n = 1_000_000u32;
-    let path = std::env::temp_dir().join(format!("wdb-packed-million-{}.db", std::process::id()));
-    let db = Database::create_file_with_options(&path, options()).unwrap();
+    measure_native(1_000_000, options(), true)
+}
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+#[test]
+#[ignore = "native ten-million-key capacity measurement; run in release mode"]
+fn ten_million_distinct_packed_values() {
+    let limits = Limits {
+        max_collection_keys: 10_000_000,
+        max_entries: 8,
+        ..limits()
+    };
+    measure_native(
+        10_000_000,
+        DatabaseOptions::from(limits).with_file_capacity(storage::FileCapacity::Unbounded),
+        false,
+    )
+}
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+fn measure_native(n: u32, opts: DatabaseOptions, maintenance: bool) {
+    let policy = opts.limits;
+    let path = std::env::temp_dir().join(format!("wdb-packed-{n}-{}.db", std::process::id()));
+    let db = Database::create_file_with_options(&path, opts).unwrap();
     struct Cleanup(std::path::PathBuf);
     impl Drop for Cleanup {
         fn drop(&mut self) {
@@ -113,7 +133,7 @@ fn million_distinct_packed_values() {
     let writer_peak = db.memory_usage().peak_bytes;
     drop(db);
     let t = Instant::now();
-    let db = Database::open_file(&path, limits()).unwrap();
+    let db = Database::open_file(&path, policy).unwrap();
     let open = t.elapsed();
     let c = db.collection_id(1);
     let orig = db.snapshot().revision();
@@ -127,11 +147,11 @@ fn million_distinct_packed_values() {
     let commit = t.elapsed();
     let after = std::fs::metadata(&path).unwrap().len();
     let append = after - before;
-    assert_eq!(append, 4 * 4096);
+    assert_eq!(append, if maintenance { 4 * 4096 } else { 5 * 4096 });
     drop(tx);
     drop(db);
     let t = Instant::now();
-    let view = ReadOnlyDatabase::open_file(&path, options()).unwrap();
+    let view = ReadOnlyDatabase::open_file(&path, policy.into()).unwrap();
     let reopen = t.elapsed();
     let c = view.collection_id(1);
     let t = Instant::now();
@@ -162,8 +182,8 @@ fn million_distinct_packed_values() {
     drop(current);
     times.sort_unstable();
     println!(
-        "packed point reads p50={:?} p95={:?}",
-        times[500], times[950]
+        "packed point reads p50={:?} p95={:?} p99={:?}",
+        times[500], times[950], times[990]
     );
     let t = Instant::now();
     check_all(&old, c, n, false);
@@ -177,6 +197,9 @@ fn million_distinct_packed_values() {
     );
     drop(old);
     drop(view);
+    if !maintenance {
+        return;
+    }
     let copy = path.with_extension("backup");
     let t = Instant::now();
     let stats = storage::backup_file(&path, &copy, limits()).unwrap();
@@ -467,3 +490,82 @@ fn packed_encoding_round_trips_each_value_kind_and_oversize_keys() {
 ))]
 #[path = "support/capacity_follower.rs"]
 mod capacity_follower;
+
+#[test]
+fn collection_cardinality_and_value_breadth_are_independent() {
+    let limits = Limits {
+        max_entries: 1,
+        max_collection_keys: 3,
+        ..Limits::default()
+    };
+    for options in [
+        DatabaseOptions::from(limits),
+        DatabaseOptions::from(limits).with_packed_pages(),
+        DatabaseOptions::from(limits).with_file_capacity(storage::FileCapacity::Unbounded),
+    ] {
+        let disk = SimulatedDisk::new().unwrap();
+        let db = Database::create_on_with_options(disk.clone(), [81; 16], options).unwrap();
+        let c = db.create_collection().unwrap();
+        let v = db.none().unwrap();
+        let list = db.list().unwrap().list_push(&v).unwrap();
+        assert_eq!(list.list_push(&v).err(), Some(Error::Limit));
+        let map = db.map().unwrap().map_set(b"x", &list).unwrap();
+        assert_eq!(map.map_set(b"y", &v).err(), Some(Error::Limit));
+        let mut tx = db.begin();
+        for key in [b"a", b"b", b"c"] {
+            tx.put(c, key, &map).unwrap();
+        }
+        tx.commit().unwrap();
+        drop(tx);
+        let bookmark = db.retain_snapshot(&db.snapshot()).unwrap();
+        let mut tx = db.begin();
+        tx.put(c, b"d", &v).unwrap();
+        assert_eq!(tx.commit(), Err(Error::Limit));
+        drop(tx);
+        let mut tx = db.begin();
+        tx.delete(c, b"a").unwrap();
+        tx.put(c, b"d", &v).unwrap();
+        tx.commit().unwrap();
+        drop(tx);
+        drop(db);
+        let smaller = Limits {
+            max_collection_keys: 2,
+            max_entries: 100,
+            ..limits
+        };
+        assert_eq!(
+            Database::open_on(disk.clone(), smaller).err(),
+            Some(Error::Limit)
+        );
+        let db = Database::open_on(disk.clone(), limits).unwrap();
+        let c = db.collection_id(1);
+        assert_eq!(db.snapshot().count(c), Ok(3));
+        assert_eq!(db.snapshot().get(c, b"a").unwrap(), None);
+        assert_eq!(
+            db.retained_snapshot(bookmark)
+                .unwrap()
+                .get(c, b"a")
+                .unwrap(),
+            Some(map)
+        );
+        drop(db);
+        let wire = storage::export_logical_on(disk, limits).unwrap();
+        let copy = SimulatedDisk::new().unwrap();
+        assert_eq!(
+            storage::import_logical_on(&wire, copy.clone(), smaller),
+            Err(Error::Limit)
+        );
+        storage::import_logical_on(&wire, copy, limits).unwrap();
+    }
+    let db = Database::with_limits(Limits {
+        max_entries: 3,
+        max_collection_keys: 0,
+        ..limits
+    })
+    .unwrap();
+    let c = db.create_collection().unwrap();
+    let value = db.list().unwrap().list_push(&db.none().unwrap()).unwrap();
+    let mut tx = db.begin();
+    tx.put(c, b"x", &value).unwrap();
+    assert_eq!(tx.commit(), Err(Error::Limit));
+}

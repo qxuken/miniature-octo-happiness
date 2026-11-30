@@ -75,3 +75,74 @@ A separate Windows VM ran a single sweep with 1, 4 and 8 MiB windows. The first 
 Write-through remains enabled. The engine still synchronizes appended data, the selected root slot, and its acknowledgment witness in order. The process-interruption test now supplies 1 MiB plus 192 KiB before exiting so it exercises an incomplete replacement with bytes already on disk.
 
 Native qualification at `dff77a1` passed on Windows, Linux and macOS. The first write and replacement took 7.81 and 16.21 s on Windows versus 3.62 and 7.29 s on Linux. Windows peaked at 1,049,927 engine bytes on the writing handle and 67,314 bytes on the reader. Reopen after the child exit recovered the previous revision. After retry, hashes matched for current and retained values in the reopened original, backup, restored image and compact copy. Linux and macOS also passed in-place compaction. [Native qualification](https://github.com/qxuken/miniature-octo-happiness/actions/runs/46281263206)
+
+## Durable bookmark capacity
+
+The format-4 file test sets a 64 MiB engine live-byte budget and uses the same one-key collection throughout. In the shared case all bookmarks reference one snapshot. In the distinct case each bookmark follows an edit to that key. The final edit changes a fixed-width unsigned value. The test compares committed file lengths before and after that edit, reopens the file, compacts to a fresh file, then reopens the copy. Both opens check the current revision and value and every bookmark's ID, revision and value.
+
+| Bookmarks | One-key append | Compacted file | Writer peak | Reopen peak | Compaction peak |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 16,384 B | 36,864 B | 27,583 B | 17,234 B | 18,356 B |
+| 10,000 on one revision | 16,384 B | 1,376,256 B | 301,818 B | 995,644 B | 1,858,200 B |
+| 10,000 distinct revisions | 16,384 B | 124,243,968 B | 9,440,965 B | 11,385,770 B | 20,131,636 B |
+
+The table gives native macOS release measurements. Memory is the database allocator high-water mark for each handle. The compacted copy reopened with the same peak as its source. The Docker Linux arm64 run on ext4 produced identical append and compacted file sizes in all three cases. Its distinct-history peaks were 9,440,957 B for writing, 11,385,762 B for reopening and 20,131,620 B for compaction. The first Linux run exhausted the Docker volume. The retry used the same binary after freeing space. This initial run preceded the removal of the separate 16,384-entry DATA index limit. DATA history now grows against available address space and the engine memory budget.
+
+After removing the DATA index bound, the macOS release workload verified **20,000 distinct retained revisions** and the current key after reopening the source and its compacted copy. The one-key edit appended 16,384 bytes with zero bookmarks, 10,000 shared bookmarks, and 20,000 distinct bookmarks. The 20,000-revision run peaked at 18,863,133 B while writing, 22,767,234 B on each reopen and 40,257,764 B during compaction under the 64 MiB engine budget. The compacted file occupied 248,446,976 B.
+
+```sh
+cargo test --release --locked -p weekend-db --all-features --test bookmark_capacity \
+  retained_roots_beyond_legacy_data_limit -- --exact --ignored --nocapture
+```
+
+## Replication and logical transfer beyond the original limits
+
+A native macOS release run shipped a 1,094,877,184-byte compact snapshot of a 1,099,145,216-byte primary. The follower first refused the transfer at its default 64 MiB admission limit and reported no receipt. After explicit admission it verified and installed the image. Its durable receipt survived reopening, and current and retained values matched after backup and restore. The database live-byte budget was 64 MiB.
+
+The logical format 1 round trip exported 73,561,800 bytes and 17,640 inline nodes, restored into format 4 and reproduced the exact stream. The test configured a 768 MiB engine budget for whole-image processing. Three independent refusal cases left the destination absent when the stream exceeded its byte allowance, node allowance or selected physical capacity.
+
+```sh
+cargo test --release --locked -p weekend-db --all-features --test storage_capacity \
+  -- --ignored --nocapture gib_capacity_end_to_end expanded_logical_capacity
+```
+
+## Native Linux and Windows qualification
+
+The focused `history-and-transfer` profile runs three release workloads per platform. Each history reopen checks the head and all 20,000 bookmark IDs, captured revisions and stored values, once on the source and again on the compacted copy. Each run compares the final one-key append with zero bookmarks and with 10,000 bookmarks on a shared revision. Memory figures are database allocator high-water marks in bytes. [GitHub Actions run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/46296050904)
+
+| Platform | One-key append in all three cases | Distinct-history writer peak | Reopen peak, original and compacted | Compaction peak | Compacted file | Distinct workload elapsed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Linux x64 | 16,384 | 18,863,125 | 22,767,226 | 40,257,748 | 248,446,976 | 32.49 s |
+| Windows x64 | 16,384 | 18,863,125 | 22,767,226 | 40,257,748 | 248,446,976 | 1,226.17 s |
+
+Both followers refused the snapshot under default admission, then installed **1,094,877,184 bytes** after opt-in. Each reopened follower reported its durable receipt. The source measured **1,099,145,216 bytes**, and current and retained values matched after backup and restore.
+
+| Platform | Source reader peak | Open | Full check | Whole workload, including setup, transfer, backup and restore |
+| --- | ---: | ---: | ---: | ---: |
+| Linux x64 | 226,712 B | 1.64 ms | 749 ms | 48.93 s |
+| Windows x64 | 226,712 B | 4.98 ms | 947 ms | 312.79 s |
+
+Both platforms reproduced the same **73,561,800 logical bytes and 17,640 nodes** after restore and re-export. Each checked the three refusal cases before destination creation. The logical workload allowed 768 MiB of engine memory. The history and follower workloads used 64 MiB.
+
+## Streaming logical export and import
+
+Each native runner round-tripped **1,073,766,896 logical-format-1 bytes** with
+a 64 MiB engine budget. The fixture retained one 536,883,257-byte BLOB and
+replaced it with a different BLOB of the same length. After import the test
+checked every byte in both values, their nested metadata, current revision 5
+and bookmark 1 at revision 3. Re-export matched the entire saved stream.
+The durations cover export and import individually. Peak engine bytes exclude
+caller I/O buffers, the process runtime and OS caches.
+
+| Native runner | Export | Import | Export peak bytes | Import peak bytes |
+|---|---:|---:|---:|---:|
+| Linux | 2.71 s | 5.28 s | 87,998 | 87,998 |
+| macOS | 3.96 s | 6.55 s | 88,006 | 88,006 |
+| Windows | 3.04 s | 10.50 s | 87,998 | 1,049,613 |
+
+On each runner a separate process exited after consuming 1 MiB + 42 bytes of
+an import. The destination remained absent, and retry recovered both roots.
+A bad checksum also left the destination absent, and an existing destination
+survived a publication attempt unchanged. These checks cover process exit.
+[Native results](https://github.com/qxuken/miniature-octo-happiness/actions/runs/46314176119)
+and [API and CLI](logical-format.md#streaming-format-1).
