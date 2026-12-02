@@ -107,12 +107,12 @@
     "src/replication/mod.rs": "c7f680b469a49649d7123e7dd04ee2658b0f9e232de2682436476a0e9ac73419",
     "src/replication/wire.rs": "5cf5678754772352d27f094f0920607bf07db9e39dbf56a7f44535b7acf3c693",
     "src/schema.rs": "66bb396906513bf771b53627bbfeccc9da8a719bb3667df996677398f17170b8",
-    "src/storage/codec.rs": "9046406b2aa7d9aed212b4b75eca171e9a9841b3bb4226bb086647ffb798a4ac",
+    "src/storage/codec.rs": "4eaa4af007adfa433b0ca54f944a270d2ccb74313f26f759be9aa37b42711dc5",
     "src/storage/codec/catalog.rs": "572395d6dc9e9f00d07d3f447f373f4e1b9350f4d315221153cd22928a1b3663",
     "src/storage/codec/extents.rs": "7077d41d1d67d6d27413697880a2b53055c882fae5a51b4c18970d617112ec66",
     "src/storage/codec/packed.rs": "a7ee9ae18f88feb3e9ed481488fe32aa375d9155ef695b3eef722be8a3053e62",
     "src/storage/codec/packed/blob.rs": "ca0e6618487a9ccafcdc3f25ae8dea917628f5f715173183dd407cd4d3a7e3b9",
-    "src/storage/codec/packed/write.rs": "30dabab258bb317db63fbde8b40cc9d1e058418e4b9acae1cf96f8b3eacf37e3",
+    "src/storage/codec/packed/write.rs": "7abdb62c5ec1340d6ee51ff7decefa5f3ce3a5eaa83c1b6560f699447a94a030",
     "src/storage/codec/paging.rs": "90fd48f4e10d84bdf775e99388195eb3ead1aa68be91e1f9a41c7414ad9af07f",
     "src/storage/diagnostics.rs": "1387cc634a599b19426b4fd2c83ac6b014f3fd25018cb72f37b4b74b637a89eb",
     "src/storage/file.rs": "b07f610cd20b752cf485c3e5d0950a69d58f958373e02a04e34c0d1240499dfc",
@@ -120,9 +120,9 @@
     "src/storage/inspection.rs": "26bb931059f0a6a548571ba91e3074c5042d0c41a69dd9a6ee29e232d2fcd2de",
     "src/storage/linux.rs": "512931ec540b580a4cf83706878f73aeae4358e74fefd1e0b15fd74a3fcf0220",
     "src/storage/logical.rs": "44a8b20c412870678b7da21f6a63cd9e28f892263a114dc75995561b3e6ccb03",
-    "src/storage/logical/stream.rs": "e5afd2df2586aad1f12b8f094d958458955a8f14709902154fdf59320e11c505",
+    "src/storage/logical/stream.rs": "996b39f1005299f107c0b293d94977002f3350619fa302492499d4489c18bb96",
     "src/storage/macos.rs": "da5c860e2e339f78e53b9d63e993c96c89aeee62f40e22c4c06c15952c6700e2",
-    "src/storage/mod.rs": "cc2eb889849d34d2420d3ae8a0613225956266b5cb8aee9df8c9107cd4e3a60f",
+    "src/storage/mod.rs": "8700906ce1af6b766bcef96e6b8055d228d92ab3b81398c62adab702a2bc204b",
     "src/storage/replacement.rs": "758de2d4ff064a05b11d046097206602d2f2504f9748d2d0e99ec3693b12ebdf",
     "src/storage/salvage.rs": "3492fa11bebcafd5d720be77fb9f10d17bc66c3666ad92686ece4121eabcaec7",
     "src/storage/simulator.rs": "f52d26ee5547b04e900282b05095eee6d9d01e3faf9fe5955f22bc466206ab50",
@@ -456,7 +456,7 @@
     "src/replication/tests.rs": "cf186681bf818dab246b21c0085c64ad609a161dd36445605df8b64f8d2a5a71",
     "src/storage/file.rs": "b07f610cd20b752cf485c3e5d0950a69d58f958373e02a04e34c0d1240499dfc",
     "src/storage/logical/decisions.rs": "8afa9726d536424780fe21dd1445a1c6fe0053311da55b9732a84f301a85260b",
-    "src/storage/mod.rs": "cc2eb889849d34d2420d3ae8a0613225956266b5cb8aee9df8c9107cd4e3a60f",
+    "src/storage/mod.rs": "8700906ce1af6b766bcef96e6b8055d228d92ab3b81398c62adab702a2bc204b",
     "tests/admin_decisions.rs": "52d6edddba79b65e4861177c10c1c6743b50d73c9c6c07ab29d5a4b54dc1b6e1",
     "tests/allocation.rs": "fd3f4263220855a96d180c59a49491ca83acbaf48c329bf5647e9d6b4abc9a87",
     "tests/allocator_routing.rs": "eb9f78809734a6684708ddc06a9cf47f2589a3fa06006465758a30c44bc47f06",
@@ -472,7 +472,7 @@
     "tests/linux_architecture.rs": "45f6c0859c890fe3540f3f322f0d1d5d41aff762eb116066fe07ec0143a36e2e",
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
     "tests/logical.rs": "500c0a33a15e745cc671bbd47c6f22258762fec264f7724c9ec21c2fefa9fa2d",
-    "tests/packed_blobs.rs": "bb3a1e4b99eb4ee437cc13a7e26ee657acb6ffc16b115cba63e0d86f603163e2",
+    "tests/packed_blobs.rs": "1b634e172e311b9f7c7f6c463edf315207efe30658447a0355b4938c827e68b8",
     "tests/packed_directory.rs": "bca27a01642822f1257249c3cb413f080e2a6f309053ac2489956e1e5d8095a9",
     "tests/paging.rs": "cd86dd3e65ebf41e60b92c29869e8e8b9dfc501892eb5880c9951c775c9299e2",
     "tests/replication.rs": "ca12e492692410980de2571662d69c252c4145f10e5cfe8dea0bef9bd8659a41",
@@ -556,7 +556,7 @@
     "weekend-db::study_progress": 31,
     "weekend-db::typed": 186,
     "weekend-db::weekend-admin": 55,
-    "weekend-db::weekend_db": 2614,
+    "weekend-db::weekend_db": 2629,
     "weekend-decision-inventory::weekend-decision-inventory": 413,
     "weekend-native-soak::weekend-native-soak": 17,
     "weekend-probe::weekend_probe": 46,
@@ -4927,7 +4927,7 @@
         "conditions": [
           "payload.int(offset)"
         ],
-        "start_byte": 23328
+        "start_byte": 25276
       },
       "tests": [
         {
@@ -4994,7 +4994,7 @@
         "conditions": [
           "payload.int(offset)"
         ],
-        "start_byte": 23591
+        "start_byte": 25539
       },
       "tests": [
         {
@@ -5397,7 +5397,7 @@
         "conditions": [
           "self.value(&r.value)"
         ],
-        "start_byte": 27213
+        "start_byte": 29161
       },
       "tests": [
         {
@@ -5420,7 +5420,7 @@
         "conditions": [
           "payload.key(key)"
         ],
-        "start_byte": 27248
+        "start_byte": 29196
       },
       "tests": [
         {
@@ -5695,7 +5695,7 @@
         "conditions": [
           "commit.int(retention.entries.len() as u64)"
         ],
-        "start_byte": 31857
+        "start_byte": 33805
       },
       "tests": [
         {
@@ -27773,7 +27773,7 @@
         "target": "weekend-db::weekend_db",
         "kind": "if",
         "owner": "verified_replica",
-        "start_byte": 14148,
+        "start_byte": 14155,
         "conditions": [
           "recovered.identity != identity",
           "recovered.slot.revision != revision",
