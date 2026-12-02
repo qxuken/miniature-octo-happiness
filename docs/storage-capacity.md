@@ -146,3 +146,19 @@ A bad checksum also left the destination absent, and an existing destination
 survived a publication attempt unchanged. These checks cover process exit.
 [Native results](https://github.com/qxuken/miniature-octo-happiness/actions/runs/46314176119)
 and [API and CLI](logical-format.md#streaming-format-1).
+
+## Windows retained-history compaction
+
+A fresh compacted file can combine adjacent object headers, payloads and padding into writes of up to 64 KiB when its destination advertises a wider write window. The database allocator charges the buffer to the live-byte budget. If the budget cannot admit growth, the encoder drains the buffer and writes directly. It drains before relocating an external BLOB and before publication. Windows uses the same write-through handle and append, slot and witness flushes.
+
+The native Windows release run on `708e339` reopened both the original and the compacted copy, checking the current revision and value plus every bookmark ID, captured revision and value. A one-key edit appended 16,384 bytes with zero bookmarks, 10,000 shared bookmarks and 20,000 distinct revisions. [Qualification log](https://github.com/qxuken/miniature-octo-happiness/actions/runs/46969423824/job/143779587975)
+
+| 20,000 distinct revisions | Result |
+| --- | ---: |
+| Publish 20,000 edits and 20,000 bookmarks | 683.83 s, 120,000 flushes |
+| Compact and verify destination | 22.24 s, 4,034 writes, 3 flushes |
+| Compacted file | 248,446,976 bytes |
+| Peak engine memory during compaction | 40,257,748 bytes under a 64 MiB cap |
+| Whole workload including both retained-root checks | 708.73 s |
+
+To isolate batching from hosted disk variation, the same Windows runner compacted one 512-revision source four times, alternating direct, batched, batched and direct. Direct copies took 18.82 and 20.11 s with 4,681 writes each. Batched copies took 0.578 and 0.565 s with 111 writes each. All four files matched byte for byte and used three flushes each. Reproduce both workloads with the `windows-compaction` profile of the Storage capacity qualification workflow.
