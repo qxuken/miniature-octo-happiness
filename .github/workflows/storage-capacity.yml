@@ -6,7 +6,7 @@ on:
         type: choice
         description: Capacity workloads to qualify
         default: full
-        options: [full, history-and-transfer, logical-stream, collection-keys]
+        options: [full, history-and-transfer, logical-stream, collection-keys, windows-compaction]
   push:
     branches: [codex/storage-capacity-qualification]
 permissions:
@@ -15,6 +15,14 @@ concurrency:
   group: capacity-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  windows-compaction:
+    if: inputs.profile == 'windows-compaction'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.100.0 --profile minimal
+      - run: cargo +1.100.0 test --release --locked -p weekend-db --test bookmark_capacity -- --include-ignored --test-threads=1 --nocapture
   collection-keys:
     if: inputs.profile == 'collection-keys'
     strategy:

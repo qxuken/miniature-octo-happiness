@@ -233,10 +233,7 @@ pub fn import_logical_stream(
             None,
             None,
             &image.retention,
-            codec::AppendBytes::FreshFile {
-                destination: source.clone(),
-                offset: stage.end,
-            },
+            codec::AppendBytes::FreshFile(codec::FreshAppend::direct(source.clone(), stage.end)),
             Some(source),
         )?;
         Storage::finish_creation(
