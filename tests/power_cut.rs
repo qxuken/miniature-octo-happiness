@@ -1,0 +1,134 @@
+//! Calibrate the external ledger against real on-disk negative controls.
+#![cfg(all(
+    feature = "fault-injection",
+    any(windows, target_os = "macos", target_os = "linux")
+))]
+use std::{
+    fs,
+    path::Path,
+    process::{Command, Output},
+};
+use weekend_db::{Limits, ReadOnlyDatabase};
+const BIN: &str = env!("CARGO_BIN_EXE_power-cut");
+fn run(args: &[&str]) -> Output {
+    Command::new(BIN).args(args).output().unwrap()
+}
+fn pass(args: &[&str]) {
+    let result = run(args);
+    assert!(result.status.success(), "{result:?}");
+}
+fn reject(log: &str, db: &str, reason: &str) {
+    let result = run(&["verify", log, db]);
+    assert!(
+        !result.status.success() && String::from_utf8_lossy(&result.stderr).contains(reason),
+        "{result:?}"
+    );
+    println!(
+        "Verifier rejected image: {}",
+        String::from_utf8_lossy(&result.stderr).trim()
+    );
+}
+#[test]
+fn external_ledger_detects_rollback_and_retained_only_damage() {
+    let dir = std::env::temp_dir().join(format!("wdb-power-cut-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let path = |name| dir.join(name).to_str().unwrap().to_owned();
+    let db = path("db");
+    let earlier = path("earlier");
+    let log = path("ledger");
+    let partial = path("partial");
+    pass(&["init", &db, "312"]);
+    fs::copy(&db, &earlier).unwrap();
+    pass(&[
+        "drive", &partial, "312", "2", "complete", BIN, "worker", &earlier,
+    ]);
+    pass(&["verify", &partial, &earlier]);
+    pass(&["drive", &log, "312", "3", "complete", BIN, "worker", &db]);
+    pass(&["verify", &log, &db]);
+    reject(&log, &earlier, "recovered step 2, ledger permits 3..=3");
+    // With SEND 3 but no receipt both complete states are allowed.
+    let text = fs::read_to_string(&log).unwrap();
+    if cfg!(windows) {
+        assert_eq!(text.lines().nth(1), Some("READY 312 write-through"));
+    }
+    fs::write(&partial, text.strip_suffix("ACK 3 5 0\n").unwrap()).unwrap();
+    pass(&["verify", &partial, &earlier]);
+    pass(&["verify", &partial, &db]);
+    let view = ReadOnlyDatabase::open_file(Path::new(&db), Limits::default().into()).unwrap();
+    let c = view.collection_id(1);
+    let old = view
+        .retained_snapshot(1)
+        .unwrap()
+        .get(c, b"current")
+        .unwrap()
+        .unwrap();
+    let current = view.snapshot().get(c, b"current").unwrap().unwrap();
+    let marker = &old.as_bytes().unwrap()[128..160];
+    assert!(
+        !current
+            .as_bytes()
+            .unwrap()
+            .windows(marker.len())
+            .any(|w| w == marker)
+    );
+    drop(view);
+    let mut image = fs::read(&db).unwrap();
+    let offsets: Vec<_> = image
+        .windows(marker.len())
+        .enumerate()
+        .filter_map(|(i, w)| (w == marker).then_some(i))
+        .collect();
+    assert_eq!(offsets.len(), 1);
+    image[offsets[0]] ^= 1;
+    fs::write(&db, image).unwrap();
+    reject(&log, &db, "Corrupt");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn parked_worker_reopens_at_each_publication_flush() {
+    use std::{
+        io::{BufRead, BufReader, Write},
+        process::Stdio,
+    };
+    let dir = std::env::temp_dir().join(format!("wdb-power-boundaries-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    for phase in [
+        "before-1", "after-1", "before-2", "after-2", "before-3", "after-3", "ack",
+    ] {
+        let file = dir.join(phase);
+        let db = file.to_str().unwrap();
+        pass(&["init", db, "451"]);
+        let mut child = Command::new(BIN)
+            .args(["worker", db])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        let ready = lines.next().unwrap().unwrap();
+        let mut ledger = format!("WDB-CUT-1 451\n{ready}\n");
+        for (n, receipt) in [(1, "ACK 1 3 0"), (2, "ACK 2 4 1")] {
+            writeln!(input, "{n} complete").unwrap();
+            assert_eq!(lines.next().unwrap().unwrap(), receipt);
+            ledger.push_str(&format!("SEND {n}\n{receipt}\n"));
+        }
+        writeln!(input, "3 {phase}").unwrap();
+        ledger.push_str("SEND 3\n");
+        let reply = lines.next().unwrap().unwrap();
+        if phase == "ack" {
+            assert_eq!(reply, "ACK 3 5 0");
+            ledger.push_str("ACK 3 5 0\n");
+        } else {
+            assert_eq!(reply, format!("BOUNDARY {phase}"));
+        }
+        ledger.push_str(&format!("CUT 3 {phase}\n"));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        let log = dir.join("ledger");
+        fs::write(&log, ledger).unwrap();
+        pass(&["verify", log.to_str().unwrap(), db]);
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

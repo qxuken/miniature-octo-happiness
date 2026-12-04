@@ -6,7 +6,7 @@ on:
         type: choice
         description: Capacity workloads to qualify
         default: full
-        options: [full, history-and-transfer, logical-stream, collection-keys, windows-compaction]
+        options: [full, history-and-transfer, logical-stream, collection-keys, windows-compaction, windows-power-cut]
   push:
     branches: [codex/storage-capacity-qualification]
 permissions:
@@ -15,6 +15,14 @@ concurrency:
   group: capacity-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  windows-power-cut:
+    if: inputs.profile == 'windows-power-cut' || inputs.profile == 'full'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.100.0 --profile minimal
+      - run: cargo +1.100.0 test --release --locked --features fault-injection --test power_cut -- --nocapture
   windows-compaction:
     if: inputs.profile == 'windows-compaction'
     runs-on: windows-latest

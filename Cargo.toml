@@ -51,3 +51,8 @@ required-features = ["crdt"]
 [[example]]
 name = "native_quota"
 path = "tools/quota/fixture.rs"
+
+[[bin]]
+name = "power-cut"
+path = "tools/power_cut/main.rs"
+required-features = ["fault-injection"]
