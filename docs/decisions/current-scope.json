@@ -448,7 +448,7 @@
     "docs/release-contract.md": "643fb28b58804ce6d1b39034e62ce2910bde31b60576d2b2248cdced3e3f046f",
     "docs/service-diagnostics.md": "63273f7d7bd77764251d023609b81471a2b84cd0a6f8ab28e96ab0a6af453ebe",
     "docs/tls-handshake-decisions.md": "8642a290a1922b2056270d750e6cbb32a54f966e54807f865f71b48757825a78",
-    "docs/windows-power-cut.md": "d96d0a62dfaf77a6d59afe37d7b47481afe6ea2cb075352c57b40d3076c52e84",
+    "docs/windows-power-cut.md": "ab87d971190b3660ed10e336e6a93e7069690b53fdf39f23dc609386331f4568",
     "examples/memory.c": "b259fda793fcda3db83989f49e9b04e8017a2eaad87eaae32f2322b909fa6af4",
     "examples/support/allocator_contract.h": "b86da5ca90ca078d9c9cca8f6c8425b33150477534af65c31cb8029bec070fc9",
     "examples/support/file_allocator_contract.h": "9f563d3093cce291e5522153208035da494e001c57b54bf5c0805d92e7d3a242",

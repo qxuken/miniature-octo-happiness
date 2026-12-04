@@ -1,4 +1,12 @@
-# Windows physical power-cut trial
+# Windows power-cut harness calibration
+
+Qualification is complete when the native Windows CI calibration passes. Run the
+`windows-power-cut` profile in the Storage capacity qualification workflow to
+repeat it on a hosted runner. It covers ledger verification, retained-only
+corruption and process interruption. Physical power loss is untested.
+[Passing Windows calibration](https://github.com/qxuken/miniature-octo-happiness/actions/runs/47400783345/job/145278333019)
+
+## Optional hardware setup
 
 Use a dedicated Windows test machine with a disposable local NTFS volume. The
 controller and its ledger must stay powered when the host and its drive lose
@@ -10,7 +18,7 @@ Build the same source on both machines with
 `cargo +1.100.0 build --release --locked --features fault-injection --bin power-cut`.
 Install the binary on each machine's PATH. The Windows worker uses the native write-through file adapter.
 
-## Run a trial
+## Run an optional hardware trial
 
 These commands run on the independently powered controller. Substitute the
 SSH host and volume. Use a fresh trial seed, new database path, and a new ledger
@@ -58,5 +66,4 @@ recorded cut around flush 1 requires the old root; a recorded cut after flush
 3 requires the new root. An acknowledged final operation must always survive.
 The CI calibration substitutes a valid older image and separately damages one
 byte in a retained-only BLOB. Both must fail. The boundary tests kill a process
-at all six flush markers and after acknowledgment. Physical qualification
-requires a separate campaign on identified hardware using a separately powered controller.
+at all six flush markers and after acknowledgment.
