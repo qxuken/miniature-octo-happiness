@@ -2820,3 +2820,25 @@ retained data from durable bytes. Both profiles passed on macOS/APFS and
 Docker Linux/ext4, and both affected integration targets cross-checked for
 Windows. Native Windows execution of this batch and conformance for each
 additional adapter and deployed device remain R5 requirements.
+
+### R1 compaction drain failures
+
+The simulator test in [packed_blobs](../tests/packed_blobs.rs) exercises two
+error-propagation sites in the fresh-copy encoder on base `291a9be`.
+
+| Ledger control | Pending bytes | Next operation on success |
+| --- | ---: | --- |
+| COMPACT-DRAIN-BLOB | 12,288 | Relocate the second external BLOB |
+| COMPACT-DRAIN-PUBLICATION | 20,480 | Publish the image containing COMMIT |
+
+At each site a 19-byte short write resumes and matches the entire direct-write
+image. A durable 4,115-byte tear returns `Io` at the last destination I/O.
+After a crash that persists all writes, the incomplete destination fails to
+open. The reopened source and a fresh, byte-identical retry preserve current
+revision 4, retained revision 2, the bookmark ID and both 8,000-byte payloads.
+
+Rust 1.100.0 on macOS detected all four `r1-compact-drain-` mutations in
+debug and release. Skipping either drain made the healthy copy return
+`Corrupt`. Ignoring either error made the torn copy return `Corrupt` instead
+of `Io`. These are source-level propagation controls. R1 remains open for
+other decisions and compiler coverage.
