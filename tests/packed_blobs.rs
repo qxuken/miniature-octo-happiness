@@ -223,61 +223,70 @@ fn partial_compact_batch_never_publishes_and_a_fresh_retry_is_exact() {
         storage::backup_on(source.clone(), Short(disk.clone()), Limits::default())
     };
     target.arm(usize::MAX, Fault::Error);
-    copy(&target).unwrap();
-    let expected = target.durable_image().unwrap();
+    let direct = SimulatedDisk::new().unwrap();
+    storage::backup_on(source.clone(), direct.clone(), Limits::default()).unwrap();
+    let expected = direct.durable_image().unwrap();
+    copy(&target).expect("both compact drains must produce a valid image");
+    assert!(target.durable_image().unwrap() == expected);
     let trace = target.trace().unwrap();
-    // The last combined object write precedes the file header and root slots.
-    let header = trace
+    // The prefix sits between two relocated BLOBs. The tail includes COMMIT.
+    let batches: Vec<_> = trace
         .iter()
-        .position(|e| e.kind == IoKind::Write && e.offset == 0)
-        .unwrap();
-    let batch = trace[..header]
-        .iter()
-        .rposition(|e| e.kind == IoKind::Write && e.len > 2 * REGION)
-        .unwrap();
-    for fault in [
-        Fault::Short(19),
-        Fault::Tear {
-            prefix: REGION + 19,
-            durable: true,
-        },
-    ] {
-        let disk = SimulatedDisk::new().unwrap();
-        disk.arm(batch, fault);
-        let result = copy(&disk);
-        if matches!(fault, Fault::Short(_)) {
-            result.unwrap();
-            assert_eq!(disk.durable_image().unwrap(), expected);
-        } else {
-            assert_eq!(result.err(), Some(Error::Io));
-            assert!(disk.trace().unwrap().iter().all(|e| e.kind != IoKind::Sync));
-            disk.crash(Crash::PersistAll).unwrap();
-            assert!(Database::open_on(disk, Limits::default()).is_err());
-            let retry = SimulatedDisk::new().unwrap();
-            copy(&retry).unwrap();
-            assert_eq!(retry.durable_image().unwrap(), expected);
-            let db = Database::open_on(retry, Limits::default()).unwrap();
-            let collection = db.collection_id(1);
+        .enumerate()
+        .take_while(|(_, e)| e.kind != IoKind::Write || e.offset != 0)
+        .filter(|(_, e)| e.kind == IoKind::Write && e.len > 2 * REGION)
+        .map(|(index, _)| index)
+        .collect();
+    assert_eq!(batches.len(), 2);
+    let verify = |disk: SimulatedDisk| {
+        let db = Database::open_on(disk, Limits::default()).unwrap();
+        let collection = db.collection_id(1);
+        assert_eq!(db.retained_ids().unwrap(), [retained]);
+        for (snapshot, revision, byte) in [
+            (db.snapshot(), 4, 29),
+            (db.retained_snapshot(retained).unwrap(), 2, 23),
+        ] {
+            assert_eq!(snapshot.revision(), revision);
             assert_eq!(
-                db.snapshot()
+                snapshot
                     .get(collection, b"a")
                     .unwrap()
                     .unwrap()
                     .as_bytes()
                     .unwrap(),
-                &[29; 8000]
-            );
-            assert_eq!(
-                db.retained_snapshot(retained)
-                    .unwrap()
-                    .get(collection, b"a")
-                    .unwrap()
-                    .unwrap()
-                    .as_bytes()
-                    .unwrap(),
-                &[23; 8000]
+                &[byte; 8000]
             );
         }
+    };
+    for batch in batches {
+        let short = SimulatedDisk::new().unwrap();
+        short.arm(batch, Fault::Short(19));
+        copy(&short).unwrap();
+        assert!(short.durable_image().unwrap() == expected);
+        verify(short);
+
+        let disk = SimulatedDisk::new().unwrap();
+        disk.arm(
+            batch,
+            Fault::Tear {
+                prefix: REGION + 19,
+                durable: true,
+            },
+        );
+        assert_eq!(copy(&disk).err(), Some(Error::Io));
+        assert_eq!(
+            disk.trace().unwrap().len(),
+            batch + 1,
+            "I/O continued after a failed drain"
+        );
+        disk.crash(Crash::PersistAll).unwrap();
+        assert!(Database::open_on(disk, Limits::default()).is_err());
+        verify(source.clone());
+
+        let retry = SimulatedDisk::new().unwrap();
+        copy(&retry).unwrap();
+        assert!(retry.durable_image().unwrap() == expected);
+        verify(retry);
     }
 }
 
