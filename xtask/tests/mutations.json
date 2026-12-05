@@ -24734,6 +24734,30 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "partial_compact_batch_never_publishes_and_a_fresh_retry_is_exact"
+    },
+    {
+      "name": "r1-compact-window-space",
+      "file": "src/storage/codec.rs",
+      "old": "size > self.window - self.pending.len()",
+      "new": "size >= self.window - self.pending.len()",
+      "test": "storage::codec::tests::compact_window_exact_fit_and_one_byte_overflow",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::compact_window_exact_fit_and_one_byte_overflow"
+    },
+    {
+      "name": "r1-compact-window-object",
+      "file": "src/storage/codec.rs",
+      "old": "size <= self.window",
+      "new": "size < self.window",
+      "test": "storage::codec::tests::compact_window_exact_fit_and_one_byte_overflow",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::compact_window_exact_fit_and_one_byte_overflow"
     }
   ]
 }
