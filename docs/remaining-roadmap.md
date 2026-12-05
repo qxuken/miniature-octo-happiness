@@ -2864,3 +2864,25 @@ write by checking the cursor and pending byte count. The two
 Rust 1.100.0 on macOS caught both mutations in debug and release. The
 existing tight-budget fallback, torn-write recovery and direct-versus-batched
 image comparison also passed.
+
+### R1 compaction buffer admission and allocation fallback
+
+The fresh-copy tests bind seven source decisions across buffer setup, draining,
+and writing directly. The window cases cover a 4,096-byte hint, a 4,097-byte
+hint, and a hint above the 64 KiB cap. Both an empty drain and a drain with
+pending data check the resulting cursor and bytes.
+
+| Condition | Observed result |
+| --- | --- |
+| Selected allocator refuses the first reservation | Return `OutOfMemory` with the cursor, prefix and window intact |
+| A second object exceeds the live-byte budget | Drain the first object, release its allocation, disable batching and write the second directly |
+| Draining fails at the budget limit or when rolling over a full window | Return `Io` with the original cursor and prefix available |
+| The second nonempty direct write fails | Return `Io` with the cursor immediately after the first successful write |
+
+The existing torn-write and fresh-retry fixture independently checks exact copy
+bytes and reopens both current and retained roots. The two checked cursor
+increments following successful `write_all` share its offset bound: that helper
+checks every increment before returning success. The fixed three-part loops
+and allocator result match have behavioral coverage; they carry no compiler
+MC/DC claim. The registry prefixes are `r1-compact-buffer-` and
+`r1-compact-fallback-`.

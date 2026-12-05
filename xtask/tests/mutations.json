@@ -24794,6 +24794,102 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "storage::codec::paging::compact_tests::compact_backend_window_and_empty_drain"
+    },
+    {
+      "name": "r1-compact-fallback-fallback",
+      "file": "src/storage/codec.rs",
+      "old": "Err(Error::Limit) => {\n                    self.flush()?;",
+      "new": "Err(Error::Limit) => {\n                    let _ = self.flush();",
+      "test": "storage::codec::tests::tight_compact_budget_drains_the_prefix_and_streams_the_next_object",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::tight_compact_budget_drains_the_prefix_and_streams_the_next_object"
+    },
+    {
+      "name": "r1-compact-fallback-rollover",
+      "file": "src/storage/codec.rs",
+      "old": "self.window - self.pending.len() {\n            self.flush()?;",
+      "new": "self.window - self.pending.len() {\n            let _ = self.flush();",
+      "test": "storage::codec::tests::compact_rollover_and_direct_part_write_propagate_io",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::compact_rollover_and_direct_part_write_propagate_io"
+    },
+    {
+      "name": "r1-compact-fallback-direct",
+      "file": "src/storage/codec.rs",
+      "old": "write_all(&mut self.destination, self.offset, part)?;",
+      "new": "let _ = write_all(&mut self.destination, self.offset, part);",
+      "test": "storage::codec::tests::compact_rollover_and_direct_part_write_propagate_io",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::compact_rollover_and_direct_part_write_propagate_io"
+    },
+    {
+      "name": "r1-compact-fallback-pending",
+      "file": "src/storage/codec.rs",
+      "old": "write_all(&mut self.destination, self.offset, &self.pending)?;",
+      "new": "let _ = write_all(&mut self.destination, self.offset, &self.pending);",
+      "test": "storage::codec::tests::compact_rollover_and_direct_part_write_propagate_io",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::compact_rollover_and_direct_part_write_propagate_io"
+    },
+    {
+      "name": "r1-compact-fallback-parts",
+      "file": "src/storage/codec.rs",
+      "old": "if !part.is_empty() {\n                write_all",
+      "new": "if part.is_empty() {\n                write_all",
+      "test": "storage::codec::tests::compact_rollover_and_direct_part_write_propagate_io",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::compact_rollover_and_direct_part_write_propagate_io"
+    },
+    {
+      "name": "r1-compact-fallback-disable",
+      "file": "src/storage/codec.rs",
+      "old": "self.window = 0;",
+      "new": "self.window = 1;",
+      "test": "storage::codec::tests::tight_compact_budget_drains_the_prefix_and_streams_the_next_object",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::tight_compact_budget_drains_the_prefix_and_streams_the_next_object"
+    },
+    {
+      "name": "r1-compact-fallback-release",
+      "file": "src/storage/codec.rs",
+      "old": "self.pending = ChargedVec::new();",
+      "new": "self.pending.clear();",
+      "test": "storage::codec::tests::tight_compact_budget_drains_the_prefix_and_streams_the_next_object",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::tight_compact_budget_drains_the_prefix_and_streams_the_next_object"
+    },
+    {
+      "name": "r1-compact-fallback-provider",
+      "file": "src/storage/codec.rs",
+      "old": "Err(e) => return Err(e),\n            }\n        }\n        for part",
+      "new": "Err(_) => return Err(Error::Limit),\n            }\n        }\n        for part",
+      "test": "storage::codec::tests::tight_compact_budget_drains_the_prefix_and_streams_the_next_object",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::tight_compact_budget_drains_the_prefix_and_streams_the_next_object"
     }
   ]
 }

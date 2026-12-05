@@ -107,7 +107,7 @@
     "src/replication/mod.rs": "c7f680b469a49649d7123e7dd04ee2658b0f9e232de2682436476a0e9ac73419",
     "src/replication/wire.rs": "5cf5678754772352d27f094f0920607bf07db9e39dbf56a7f44535b7acf3c693",
     "src/schema.rs": "66bb396906513bf771b53627bbfeccc9da8a719bb3667df996677398f17170b8",
-    "src/storage/codec.rs": "c681bef5d639146cea652494c16a5f17c8d675ade87252ee8f2ee33b0d194f25",
+    "src/storage/codec.rs": "2bad5be5d71033dd4e730f0ff13291db9ab4ae877290c04913a8d4af9443bf75",
     "src/storage/codec/catalog.rs": "572395d6dc9e9f00d07d3f447f373f4e1b9350f4d315221153cd22928a1b3663",
     "src/storage/codec/extents.rs": "7077d41d1d67d6d27413697880a2b53055c882fae5a51b4c18970d617112ec66",
     "src/storage/codec/packed.rs": "a7ee9ae18f88feb3e9ed481488fe32aa375d9155ef695b3eef722be8a3053e62",
@@ -505,7 +505,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "34dd99ce72a4568eed9c223d3f926c17f5dfd7f344571b52be9cc7559d998758",
+    "xtask/tests/mutations.json": "fa4e9e43af4422dcd05db0a22119fd61e2b7d6450c2272ec34f5b0006f8cb007",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8"
   },
   "target_records": {
@@ -48407,6 +48407,132 @@
       ],
       "mutations": [
         "r1-compact-buffer-drain"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COMPACT-IO-FALLBACK",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.flush()"
+        ],
+        "start_byte": 17639
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "tight_compact_budget_drains_the_prefix_and_streams_the_next_object"
+        }
+      ],
+      "mutations": [
+        "r1-compact-fallback-fallback"
+      ]
+    },
+    {
+      "name": "COMPACT-IO-ROLLOVER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.flush()"
+        ],
+        "start_byte": 17237
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "compact_rollover_and_direct_part_write_propagate_io"
+        }
+      ],
+      "mutations": [
+        "r1-compact-fallback-rollover"
+      ]
+    },
+    {
+      "name": "COMPACT-IO-DIRECT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "try_propagation",
+        "conditions": [
+          "write_all(&mut self.destination, self.offset, part)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "compact_rollover_and_direct_part_write_propagate_io"
+        }
+      ],
+      "mutations": [
+        "r1-compact-fallback-direct"
+      ]
+    },
+    {
+      "name": "COMPACT-IO-PENDING",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "flush",
+        "kind": "try_propagation",
+        "conditions": [
+          "write_all(&mut self.destination, self.offset, &self.pending)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "compact_rollover_and_direct_part_write_propagate_io"
+        }
+      ],
+      "mutations": [
+        "r1-compact-fallback-pending"
+      ]
+    },
+    {
+      "name": "COMPACT-IO-PARTS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "if",
+        "conditions": [
+          "!part.is_empty()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "compact_rollover_and_direct_part_write_propagate_io"
+        }
+      ],
+      "mutations": [
+        "r1-compact-fallback-parts"
       ],
       "table": [
         {

@@ -1852,10 +1852,26 @@ mod tests {
     }
 
     #[test]
+    fn compact_rollover_and_direct_part_write_propagate_io() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let disk = SimulatedDisk::new().unwrap();
+        let source = Source::acquire(disk.clone(), &mem).unwrap();
+        let mut writer = FreshAppend::direct(source, 0);
+        writer.window = 2;
+        writer.object(&mem, [&[1, 2], &[], &[]], 2).unwrap();
+        disk.arm(0, crate::storage::Fault::Error);
+        assert_eq!(writer.object(&mem, [&[3], &[], &[]], 1), Err(Error::Io));
+        assert_eq!((writer.offset, writer.pending.as_slice()), (0, &[1, 2][..]));
+        writer.flush().unwrap();
+        disk.arm(1, crate::storage::Fault::Error);
+        assert_eq!(writer.object(&mem, [&[], &[3], &[4, 5]], 3), Err(Error::Io));
+        assert_eq!(writer.offset, 3);
+    }
+    #[test]
     fn tight_compact_budget_drains_the_prefix_and_streams_the_next_object() {
         let disk = SimulatedDisk::new().unwrap();
         let mem = Memory::new(Limits::default()).unwrap();
-        let source = Source::acquire(disk, &mem).unwrap();
+        let source = Source::acquire(disk.clone(), &mem).unwrap();
         let allocator = Arc::new(TestAllocator::default());
         let budget = allocator.memory(Limits {
             max_live_bytes: REGION,
@@ -1870,12 +1886,21 @@ mod tests {
             allocator.with_refusal(0, || writer.object(&budget, parts, REGION)),
             Err(Error::OutOfMemory)
         );
+        assert_eq!(
+            (writer.offset, writer.pending.len(), writer.window),
+            (0, 0, 2 * REGION)
+        );
         writer.object(&budget, parts, REGION).unwrap();
         assert_eq!(writer.offset, 0);
+        // First fail the prefix drain on the budget fallback path, then retry it.
+        disk.arm(0, crate::storage::Fault::Error);
+        assert_eq!(writer.object(&budget, parts, REGION), Err(Error::Io));
+        assert_eq!((writer.offset, writer.pending.len()), (0, REGION));
         writer
             .object(&budget, [&b[..32], &b[32..], &[]], REGION)
             .unwrap();
         assert_eq!(writer.offset, (2 * REGION) as u64);
+        assert_eq!(writer.window, 0);
         assert_eq!(budget.public_usage().live_bytes, 0);
         let mut bytes = [0; 2 * REGION];
         source.access(|io| read_all(io, 0, &mut bytes)).unwrap();
