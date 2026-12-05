@@ -107,7 +107,7 @@
     "src/replication/mod.rs": "c7f680b469a49649d7123e7dd04ee2658b0f9e232de2682436476a0e9ac73419",
     "src/replication/wire.rs": "5cf5678754772352d27f094f0920607bf07db9e39dbf56a7f44535b7acf3c693",
     "src/schema.rs": "66bb396906513bf771b53627bbfeccc9da8a719bb3667df996677398f17170b8",
-    "src/storage/codec.rs": "4eaa4af007adfa433b0ca54f944a270d2ccb74313f26f759be9aa37b42711dc5",
+    "src/storage/codec.rs": "c681bef5d639146cea652494c16a5f17c8d675ade87252ee8f2ee33b0d194f25",
     "src/storage/codec/catalog.rs": "572395d6dc9e9f00d07d3f447f373f4e1b9350f4d315221153cd22928a1b3663",
     "src/storage/codec/extents.rs": "7077d41d1d67d6d27413697880a2b53055c882fae5a51b4c18970d617112ec66",
     "src/storage/codec/packed.rs": "a7ee9ae18f88feb3e9ed481488fe32aa375d9155ef695b3eef722be8a3053e62",
@@ -505,7 +505,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "d41de6aad1483ea89405d3a5beedb56d25eac4404d3eeaf185842b6dd430e889",
+    "xtask/tests/mutations.json": "6c8677ccdb74fedf1720bf355826364b80282442ca4d83a81e451977864ff16a",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8"
   },
   "target_records": {
@@ -48276,6 +48276,78 @@
       "mutations": [
         "r1-compact-drain-publication-skip",
         "r1-compact-drain-publication-ignore"
+      ]
+    },
+    {
+      "name": "COMPACT-WINDOW-SPACE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "if",
+        "conditions": [
+          "size > self.window - self.pending.len()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "compact_window_exact_fit_and_one_byte_overflow"
+        }
+      ],
+      "mutations": [
+        "r1-compact-window-space"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COMPACT-WINDOW-OBJECT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "if",
+        "conditions": [
+          "size <= self.window"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "compact_window_exact_fit_and_one_byte_overflow"
+        }
+      ],
+      "mutations": [
+        "r1-compact-window-object"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],

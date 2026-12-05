@@ -2842,3 +2842,25 @@ debug and release. Skipping either drain made the healthy copy return
 `Corrupt`. Ignoring either error made the torn copy return `Corrupt` instead
 of `Io`. These are source-level propagation controls. R1 remains open for
 other decisions and compiler coverage.
+
+### R1 compaction write-window boundaries
+
+The encoder uses one guard to drain a pending prefix and another to decide
+whether the next object can be buffered. With an 8,192-byte window, the
+following pairs exercise equality and the first byte beyond each boundary.
+
+| Pending prefix | Object size | Bytes written before the final drain | Bytes still pending |
+| ---: | ---: | ---: | ---: |
+| 4,096 | 4,096 | 0 | 8,192 |
+| 4,096 | 4,097 | 4,096 | 4,097 |
+| 0 | 8,192 | 0 | 8,192 |
+| 0 | 8,193 | 8,193 | 0 |
+
+Each case checks the concatenated bytes after draining. The first pair keeps
+the object eligible for buffering while varying its size against the remaining
+space. The second starts empty and distinguishes buffering from a direct
+write by checking the cursor and pending byte count. The two
+`r1-compact-window-` mutations change the equality behavior independently.
+Rust 1.100.0 on macOS caught both mutations in debug and release. The
+existing tight-budget fallback, torn-write recovery and direct-versus-batched
+image comparison also passed.

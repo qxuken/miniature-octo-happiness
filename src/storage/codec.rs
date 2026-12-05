@@ -1823,6 +1823,35 @@ mod tests {
 
     const ID: [u8; 16] = *b"codec-test-00001";
     #[test]
+    fn compact_window_exact_fit_and_one_byte_overflow() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        // Hold the window and prefix constant within each decision pair.
+        for (prefix, size, written) in [
+            (REGION, REGION, 0),
+            (REGION, REGION + 1, REGION),
+            (0, 2 * REGION, 0),
+            (0, 2 * REGION + 1, 2 * REGION + 1),
+        ] {
+            let source = Source::acquire(SimulatedDisk::new().unwrap(), &mem).unwrap();
+            let mut writer = FreshAppend::direct(source.clone(), 0);
+            writer.window = 2 * REGION;
+            let first = vec![3; prefix];
+            let next = vec![7; size];
+            if prefix > 0 {
+                writer.object(&mem, [&first, &[], &[]], prefix).unwrap();
+            }
+            writer.object(&mem, [&next, &[], &[]], size).unwrap();
+            assert_eq!(writer.offset, written as u64);
+            assert_eq!(writer.pending.len(), prefix + size - written);
+            writer.flush().unwrap();
+            let mut bytes = vec![0; prefix + size];
+            source.access(|io| read_all(io, 0, &mut bytes)).unwrap();
+            assert_eq!(bytes[..prefix], first);
+            assert_eq!(bytes[prefix..], next);
+        }
+    }
+
+    #[test]
     fn tight_compact_budget_drains_the_prefix_and_streams_the_next_object() {
         let disk = SimulatedDisk::new().unwrap();
         let mem = Memory::new(Limits::default()).unwrap();
