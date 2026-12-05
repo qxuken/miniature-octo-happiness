@@ -475,7 +475,7 @@
     "tests/linux_architecture.rs": "45f6c0859c890fe3540f3f322f0d1d5d41aff762eb116066fe07ec0143a36e2e",
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
     "tests/logical.rs": "500c0a33a15e745cc671bbd47c6f22258762fec264f7724c9ec21c2fefa9fa2d",
-    "tests/packed_blobs.rs": "1b634e172e311b9f7c7f6c463edf315207efe30658447a0355b4938c827e68b8",
+    "tests/packed_blobs.rs": "9f46b2b0352cbdb257dff224a102f7212f6cb9bb76d4a4c6ee604b175b43fc33",
     "tests/packed_directory.rs": "bca27a01642822f1257249c3cb413f080e2a6f309053ac2489956e1e5d8095a9",
     "tests/paging.rs": "cd86dd3e65ebf41e60b92c29869e8e8b9dfc501892eb5880c9951c775c9299e2",
     "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
@@ -505,7 +505,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "fa1b939d993dc1e39e65c7f601f2c45c2b888284ed754dd437708710e7338d15",
+    "xtask/tests/mutations.json": "d41de6aad1483ea89405d3a5beedb56d25eac4404d3eeaf185842b6dd430e889",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8"
   },
   "target_records": {
@@ -48230,6 +48230,52 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "COMPACT-DRAIN-BLOB",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "relocate_blobs",
+        "kind": "try_propagation",
+        "conditions": [
+          "writer.flush()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "partial_compact_batch_never_publishes_and_a_fresh_retry_is_exact"
+        }
+      ],
+      "mutations": [
+        "r1-compact-drain-blob-skip",
+        "r1-compact-drain-blob-ignore"
+      ]
+    },
+    {
+      "name": "COMPACT-DRAIN-PUBLICATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "encode_with_append",
+        "kind": "try_propagation",
+        "conditions": [
+          "writer.flush()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "partial_compact_batch_never_publishes_and_a_fresh_retry_is_exact"
+        }
+      ],
+      "mutations": [
+        "r1-compact-drain-publication-skip",
+        "r1-compact-drain-publication-ignore"
       ]
     }
   ],
