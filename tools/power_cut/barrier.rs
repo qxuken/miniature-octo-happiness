@@ -1,0 +1,109 @@
+//! Observe publication flushes without changing native I/O or transfer windows.
+use super::Result;
+use std::{
+    io::{self, Write},
+    path::Path,
+    sync::{Arc, Mutex},
+};
+use weekend_db::storage::{ByteStore, FileStore};
+
+#[derive(Default)]
+struct State {
+    armed: bool,
+    flushes: usize,
+    cut: Option<(usize, bool)>,
+}
+
+#[derive(Default, Clone)]
+pub struct Hook(Arc<Mutex<State>>);
+
+fn boundary(phase: &str) -> Result<Option<(usize, bool)>> {
+    if matches!(phase, "ack" | "complete") {
+        return Ok(None);
+    }
+    for n in 1..=3 {
+        for (prefix, after) in [("before", false), ("after", true)] {
+            if phase == format!("{prefix}-{n}") {
+                return Ok(Some((n, after)));
+            }
+        }
+    }
+    Err("phase must be complete, ack, before-1..3 or after-1..3".into())
+}
+pub fn validate(phase: &str) -> Result<()> {
+    boundary(phase).map(|_| ())
+}
+impl Hook {
+    pub fn arm(&self, phase: &str) -> Result<()> {
+        *self.0.lock().unwrap() = State {
+            armed: true,
+            flushes: 0,
+            cut: boundary(phase)?,
+        };
+        Ok(())
+    }
+    pub fn finished(&self) -> Result<()> {
+        let mut state = self.0.lock().unwrap();
+        state.armed = false;
+        if state.flushes != 3 {
+            return Err("publication did not issue exactly three flushes".into());
+        }
+        Ok(())
+    }
+}
+pub struct Observed(FileStore, Hook);
+pub fn open(path: &Path) -> Result<(Observed, Hook)> {
+    let hook = Hook::default();
+    Ok((Observed(FileStore::open(path)?, hook.clone()), hook))
+}
+fn park_if(cut: Option<(usize, bool)>, n: usize, after: bool) {
+    if cut == Some((n, after)) {
+        let side = if after { "after" } else { "before" };
+        println!("BOUNDARY {side}-{n}");
+        io::stdout().flush().unwrap();
+        loop {
+            std::thread::park();
+        }
+    }
+}
+impl ByteStore for Observed {
+    fn read_window(&self) -> usize {
+        self.0.read_window()
+    }
+    fn write_window(&self) -> usize {
+        self.0.write_window()
+    }
+    fn lock(&mut self) -> weekend_db::Result<()> {
+        self.0.lock()
+    }
+    fn unlock(&mut self) {
+        self.0.unlock();
+    }
+    fn verify_binding(&mut self) -> weekend_db::Result<()> {
+        self.0.verify_binding()
+    }
+    fn length(&mut self) -> weekend_db::Result<u64> {
+        self.0.length()
+    }
+    fn read(&mut self, pos: u64, out: &mut [u8]) -> weekend_db::Result<usize> {
+        self.0.read(pos, out)
+    }
+    fn write(&mut self, pos: u64, data: &[u8]) -> weekend_db::Result<usize> {
+        self.0.write(pos, data)
+    }
+    fn sync(&mut self) -> weekend_db::Result<()> {
+        let (n, cut) = {
+            let mut state = self.1.0.lock().unwrap();
+            if !state.armed {
+                drop(state);
+                return self.0.sync();
+            }
+            state.flushes += 1;
+            (state.flushes, state.cut)
+        };
+        park_if(cut, n, false);
+        self.0.sync()?;
+        park_if(cut, n, true);
+        Ok(())
+    }
+}
