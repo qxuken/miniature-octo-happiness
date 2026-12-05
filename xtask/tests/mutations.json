@@ -24890,6 +24890,18 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "storage::codec::tests::tight_compact_budget_drains_the_prefix_and_streams_the_next_object"
+    },
+    {
+      "name": "r1-compact-shared-blob-lookup",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "let Some(copy) = self.relocation.blobs.get(blob.offset)",
+      "new": "let Some(copy) = self.relocation.blobs.get(u64::MAX)",
+      "test": "packed_blobs",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "copied_shared_blob_keeps_birth_of_older_retained_row"
     }
   ]
 }

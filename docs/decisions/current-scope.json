@@ -475,7 +475,7 @@
     "tests/linux_architecture.rs": "45f6c0859c890fe3540f3f322f0d1d5d41aff762eb116066fe07ec0143a36e2e",
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
     "tests/logical.rs": "500c0a33a15e745cc671bbd47c6f22258762fec264f7724c9ec21c2fefa9fa2d",
-    "tests/packed_blobs.rs": "9f46b2b0352cbdb257dff224a102f7212f6cb9bb76d4a4c6ee604b175b43fc33",
+    "tests/packed_blobs.rs": "018c8332770892ad02a5995485c69d727927183d56b5b8a26df4f1ab9663ae8f",
     "tests/packed_directory.rs": "bca27a01642822f1257249c3cb413f080e2a6f309053ac2489956e1e5d8095a9",
     "tests/paging.rs": "cd86dd3e65ebf41e60b92c29869e8e8b9dfc501892eb5880c9951c775c9299e2",
     "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
@@ -505,7 +505,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "fa4e9e43af4422dcd05db0a22119fd61e2b7d6450c2272ec34f5b0006f8cb007",
+    "xtask/tests/mutations.json": "fd603c919f066a5873f5e4e588579860203fce498ac17500bf9f1f2fd13fd766",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8"
   },
   "target_records": {
@@ -48533,6 +48533,42 @@
       ],
       "mutations": [
         "r1-compact-fallback-parts"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COMPACT-SHARED-BLOB",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/write.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "relocate_blobs",
+        "kind": "if",
+        "conditions": [
+          "let Some(copy) = self.relocation.blobs.get(blob.offset)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "copied_shared_blob_keeps_birth_of_older_retained_row"
+        }
+      ],
+      "mutations": [
+        "r1-compact-shared-blob-lookup"
       ],
       "table": [
         {

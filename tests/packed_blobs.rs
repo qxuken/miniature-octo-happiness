@@ -129,6 +129,16 @@ fn copied_shared_blob_keeps_birth_of_older_retained_row() {
     let source = SimulatedDisk::from_image(&image).unwrap();
     let target = SimulatedDisk::new().unwrap();
     storage::backup_on(source, target.clone(), Limits::default()).unwrap();
+    // Two distinct leaves reference the same extent. The first lookup copies it
+    // and the second must reuse it even though either copy would read correctly.
+    let compacted = target.durable_image().unwrap();
+    let copies = compacted
+        .as_chunks::<4096>()
+        .0
+        .iter()
+        .filter(|region| &region[..8] == b"WDBOBJ01" && region[8..12] == 6u32.to_le_bytes())
+        .count();
+    assert_eq!(copies, 1, "duplicate compacted BLOB extent");
     let view = ReadOnlyDatabase::open_on(target, Limits::default().into()).unwrap();
     for s in [view.snapshot(), view.retained_snapshot(id).unwrap()] {
         let v = s.get(view.collection_id(1), b"a").unwrap().unwrap();
