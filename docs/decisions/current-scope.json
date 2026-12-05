@@ -113,7 +113,7 @@
     "src/storage/codec/packed.rs": "a7ee9ae18f88feb3e9ed481488fe32aa375d9155ef695b3eef722be8a3053e62",
     "src/storage/codec/packed/blob.rs": "ca0e6618487a9ccafcdc3f25ae8dea917628f5f715173183dd407cd4d3a7e3b9",
     "src/storage/codec/packed/write.rs": "7abdb62c5ec1340d6ee51ff7decefa5f3ce3a5eaa83c1b6560f699447a94a030",
-    "src/storage/codec/paging.rs": "90fd48f4e10d84bdf775e99388195eb3ead1aa68be91e1f9a41c7414ad9af07f",
+    "src/storage/codec/paging.rs": "19524a70fea9d194fdef04ce6f4cb1818456e70334721e8465dd7ea12a5db9b1",
     "src/storage/diagnostics.rs": "1387cc634a599b19426b4fd2c83ac6b014f3fd25018cb72f37b4b74b637a89eb",
     "src/storage/file.rs": "b07f610cd20b752cf485c3e5d0950a69d58f958373e02a04e34c0d1240499dfc",
     "src/storage/format.rs": "01f06acfd02fb04c211e76572a8cc4e69574e704d167b499df9b9e2302dcc8df",
@@ -505,7 +505,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "6c8677ccdb74fedf1720bf355826364b80282442ca4d83a81e451977864ff16a",
+    "xtask/tests/mutations.json": "34dd99ce72a4568eed9c223d3f926c17f5dfd7f344571b52be9cc7559d998758",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8"
   },
   "target_records": {
@@ -48334,6 +48334,79 @@
       ],
       "mutations": [
         "r1-compact-window-object"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COMPACT-WINDOW-ADMISSION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "compact",
+        "kind": "if",
+        "conditions": [
+          "window > REGION"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/paging.rs",
+          "name": "compact_backend_window_and_empty_drain"
+        }
+      ],
+      "mutations": [
+        "r1-compact-buffer-threshold",
+        "r1-compact-buffer-cap"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COMPACT-PENDING",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "flush",
+        "kind": "if",
+        "conditions": [
+          "!self.pending.is_empty()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/paging.rs",
+          "name": "compact_backend_window_and_empty_drain"
+        }
+      ],
+      "mutations": [
+        "r1-compact-buffer-drain"
       ],
       "table": [
         {

@@ -24758,6 +24758,42 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "storage::codec::tests::compact_window_exact_fit_and_one_byte_overflow"
+    },
+    {
+      "name": "r1-compact-buffer-threshold",
+      "file": "src/storage/codec.rs",
+      "old": "window > REGION",
+      "new": "window >= REGION",
+      "test": "storage::codec::paging::compact_tests::compact_backend_window_and_empty_drain",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::paging::compact_tests::compact_backend_window_and_empty_drain"
+    },
+    {
+      "name": "r1-compact-buffer-cap",
+      "file": "src/storage/codec.rs",
+      "old": "destination.write_window().min(APPEND_SEGMENT_BYTES)",
+      "new": "destination.write_window()",
+      "test": "storage::codec::paging::compact_tests::compact_backend_window_and_empty_drain",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::paging::compact_tests::compact_backend_window_and_empty_drain"
+    },
+    {
+      "name": "r1-compact-buffer-drain",
+      "file": "src/storage/codec.rs",
+      "old": "if !self.pending.is_empty() {\n            write_all",
+      "new": "if self.pending.is_empty() {\n            write_all",
+      "test": "storage::codec::paging::compact_tests::compact_backend_window_and_empty_drain",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::paging::compact_tests::compact_backend_window_and_empty_drain"
     }
   ]
 }
