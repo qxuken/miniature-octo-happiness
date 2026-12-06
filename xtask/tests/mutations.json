@@ -25022,6 +25022,54 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "packed_relocation_propagates_each_allocation_refusal"
+    },
+    {
+      "name": "r1-packed-copy-index-blob-index",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "self.relocation.blobs.insert(self.mem, blob.offset, copy)?",
+      "new": "self.relocation.blobs.insert(self.mem, blob.offset, copy).map_err(|_| Error::Invalid)?",
+      "test": "compaction",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_relocation_propagates_each_allocation_refusal"
+    },
+    {
+      "name": "r1-packed-copy-index-leaf-index",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "self.relocation.pages.insert(\n                            mem,\n                            l.offset,\n                            VerifiedPage::Leaf(copy.clone()),\n                        )?",
+      "new": "self.relocation.pages.insert(\n                            mem,\n                            l.offset,\n                            VerifiedPage::Leaf(copy.clone()),\n                        ).map_err(|_| Error::Invalid)?",
+      "test": "compaction",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_relocation_propagates_each_allocation_refusal"
+    },
+    {
+      "name": "r1-packed-copy-index-pointer",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "pointers.int(copy.offset)?",
+      "new": "pointers.int(copy.offset).map_err(|_| Error::Invalid)?",
+      "test": "compaction",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_relocation_propagates_each_allocation_refusal"
+    },
+    {
+      "name": "r1-packed-copy-index-branch-index",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "self.relocation\n                .pages\n                .insert(mem, b.offset, VerifiedPage::Branch(copy.clone()))?",
+      "new": "self.relocation\n                .pages\n                .insert(mem, b.offset, VerifiedPage::Branch(copy.clone())).map_err(|_| Error::Invalid)?",
+      "test": "compaction",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_relocation_propagates_each_allocation_refusal"
     }
   ]
 }

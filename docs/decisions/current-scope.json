@@ -505,7 +505,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "7a3a1d796f18b8e7c5308c7f50d135724b22a07935d08fcd9d3ce15f6cbeb593",
+    "xtask/tests/mutations.json": "1f93c6fe3196db38d5c9bd4a564a7701bbf62ad644c97aaab6d7cf8f5fca8b0d",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8"
   },
   "target_records": {
@@ -48831,6 +48831,94 @@
       ],
       "mutations": [
         "r1-packed-copy-nodes-branch-owner"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-INDEX-BLOB-INDEX",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "relocate_blobs",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.relocation.blobs.insert(self.mem, blob.offset, copy)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/compaction.rs",
+          "name": "packed_relocation_propagates_each_allocation_refusal"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-index-blob-index"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-INDEX-LEAF-INDEX",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.relocation.pages.insert(\n                            mem,\n                            l.offset,\n                            VerifiedPage::Leaf(copy.clone()),\n                        )"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/compaction.rs",
+          "name": "packed_relocation_propagates_each_allocation_refusal"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-index-leaf-index"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-INDEX-POINTER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "pointers.int(copy.offset)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/compaction.rs",
+          "name": "packed_relocation_propagates_each_allocation_refusal"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-index-pointer"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-INDEX-BRANCH-INDEX",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.relocation\n                .pages\n                .insert(mem, b.offset, VerifiedPage::Branch(copy.clone()))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/compaction.rs",
+          "name": "packed_relocation_propagates_each_allocation_refusal"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-index-branch-index"
       ]
     }
   ],
