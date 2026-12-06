@@ -25610,6 +25610,78 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "storage::codec::packed::tests::packed_value_and_entry_truncations_preserve_errors"
+    },
+    {
+      "name": "r1-packed-open-limits-bytes",
+      "file": "src/storage/codec/packed.rs",
+      "old": "len > limit",
+      "new": "len >= limit",
+      "test": "storage::codec::packed::tests::packed_value_admission_boundaries",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_value_admission_boundaries"
+    },
+    {
+      "name": "r1-packed-open-limits-depth",
+      "file": "src/storage/codec/packed.rs",
+      "old": "depth > mem.limits().max_depth",
+      "new": "depth >= mem.limits().max_depth",
+      "test": "storage::codec::packed::tests::packed_value_admission_boundaries",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_value_admission_boundaries"
+    },
+    {
+      "name": "r1-packed-open-limits-bool",
+      "file": "src/storage/codec/packed.rs",
+      "old": "v > 1",
+      "new": "v >= 1",
+      "test": "storage::codec::packed::tests::packed_value_admission_boundaries",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_value_admission_boundaries"
+    },
+    {
+      "name": "r1-packed-open-limits-arity",
+      "file": "src/storage/codec/packed.rs",
+      "old": "n > mem.limits().max_entries",
+      "new": "n >= mem.limits().max_entries",
+      "test": "storage::codec::packed::tests::packed_value_admission_boundaries",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_value_admission_boundaries"
+    },
+    {
+      "name": "r1-packed-open-limits-container",
+      "file": "src/storage/codec/packed.rs",
+      "old": "if tag == 6",
+      "new": "if tag == 7",
+      "test": "storage::codec::packed::tests::packed_value_admission_boundaries",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_value_admission_boundaries"
+    },
+    {
+      "name": "r1-packed-open-limits-key-order",
+      "file": "src/storage/codec/packed.rs",
+      "old": "p >= k",
+      "new": "p > k",
+      "test": "storage::codec::packed::tests::packed_value_admission_boundaries",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_value_admission_boundaries"
     }
   ]
 }

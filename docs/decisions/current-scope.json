@@ -110,7 +110,7 @@
     "src/storage/codec.rs": "2bad5be5d71033dd4e730f0ff13291db9ab4ae877290c04913a8d4af9443bf75",
     "src/storage/codec/catalog.rs": "572395d6dc9e9f00d07d3f447f373f4e1b9350f4d315221153cd22928a1b3663",
     "src/storage/codec/extents.rs": "7077d41d1d67d6d27413697880a2b53055c882fae5a51b4c18970d617112ec66",
-    "src/storage/codec/packed.rs": "6ca8f4d0a40a8614d5a883628af41162296163a72b33c76c6c850f028ab61224",
+    "src/storage/codec/packed.rs": "268c688b18f21a476d8141e2b4995196a9c9f919ac302d399ed16901fbf3fbe9",
     "src/storage/codec/packed/blob.rs": "c6da161f55200e9ddfd0e4c617c84d08d085a9c255ed875170aa837a2891e9dc",
     "src/storage/codec/packed/write.rs": "7abdb62c5ec1340d6ee51ff7decefa5f3ce3a5eaa83c1b6560f699447a94a030",
     "src/storage/codec/paging.rs": "19524a70fea9d194fdef04ce6f4cb1818456e70334721e8465dd7ea12a5db9b1",
@@ -505,7 +505,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "7a01f14c0f0adb5375be0edd4b46b909ba7e477a5289af01c188add7085862ac",
+    "xtask/tests/mutations.json": "ff2a110dc12488162f7b11d93f6256f98339fec38a6ba10fb2ca596f8b9b249a",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8"
   },
   "target_records": {
@@ -49948,6 +49948,228 @@
       ],
       "mutations": [
         "r1-packed-open-cursor-entry-value"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LIMITS-BYTES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "sized",
+        "kind": "if",
+        "conditions": [
+          "len > limit"
+        ],
+        "start_byte": 745
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_admission_boundaries"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-limits-bytes"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LIMITS-DEPTH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "decode::value",
+        "kind": "if",
+        "conditions": [
+          "depth > mem.limits().max_depth"
+        ],
+        "start_byte": 2113
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_admission_boundaries"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-limits-depth"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LIMITS-BOOL",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "decode::value",
+        "kind": "if",
+        "conditions": [
+          "v > 1"
+        ],
+        "start_byte": 2376
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_admission_boundaries"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-limits-bool"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LIMITS-ARITY",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "decode::value",
+        "kind": "if",
+        "conditions": [
+          "n > mem.limits().max_entries"
+        ],
+        "start_byte": 2945
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_admission_boundaries"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-limits-arity"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LIMITS-CONTAINER",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "decode::value",
+        "kind": "if",
+        "conditions": [
+          "tag == 6"
+        ],
+        "start_byte": 3059
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_admission_boundaries"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-limits-container"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LIMITS-KEY-ORDER",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "decode::value",
+        "kind": "if",
+        "conditions": [
+          "prev.is_some_and(|p: &[u8]| p >= k)"
+        ],
+        "start_byte": 3287
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_admission_boundaries"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-limits-key-order"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],

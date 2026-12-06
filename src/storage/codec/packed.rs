@@ -526,4 +526,39 @@ mod tests {
         assert_eq!((r.key, r.revision, r.value), (&b"k"[..], 27, &[1, 1][..]));
         c.done().unwrap();
     }
+
+    #[test]
+    fn packed_value_admission_boundaries() {
+        let mem = Memory::new(Limits {
+            max_depth: 2,
+            max_bytes: 2,
+            max_entries: 2,
+            ..Limits::default()
+        })
+        .unwrap();
+        let read = |raw: &[u8]| decode(&mem, raw);
+        assert!(read(&[1, 1]).unwrap().as_bool().unwrap());
+        assert_eq!(read(&[1, 2]).err(), Some(Error::Corrupt));
+        assert_eq!(
+            read(&[5, 2, 0, 0, 0, 9, 8]).unwrap().as_bytes().unwrap(),
+            &[9, 8]
+        );
+        assert_eq!(read(&[5, 3, 0, 0, 0, 9, 8, 7]).err(), Some(Error::Limit));
+        let list = read(&[7, 2, 0, 0, 0, 0, 0]).unwrap();
+        assert_eq!(list.kind(), Kind::List);
+        assert_eq!(list.len().unwrap(), 2);
+        assert_eq!(read(&[7, 3, 0, 0, 0, 0, 0, 0]).err(), Some(Error::Limit));
+        assert_eq!(
+            read(&[7, 1, 0, 0, 0, 7, 1, 0, 0, 0, 0]).err(),
+            Some(Error::Limit)
+        );
+        let mut map = [6, 2, 0, 0, 0, 1, 0, 0, 0, b'a', 0, 1, 0, 0, 0, b'b', 0];
+        let value = read(&map).unwrap();
+        assert_eq!(value.kind(), Kind::Map);
+        assert_eq!(value.len().unwrap(), 2);
+        for second in [b'a', b'A'] {
+            map[15] = second;
+            assert_eq!(read(&map).err(), Some(Error::Corrupt));
+        }
+    }
 }
