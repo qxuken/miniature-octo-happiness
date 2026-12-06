@@ -107,10 +107,10 @@
     "src/replication/mod.rs": "c7f680b469a49649d7123e7dd04ee2658b0f9e232de2682436476a0e9ac73419",
     "src/replication/wire.rs": "5cf5678754772352d27f094f0920607bf07db9e39dbf56a7f44535b7acf3c693",
     "src/schema.rs": "66bb396906513bf771b53627bbfeccc9da8a719bb3667df996677398f17170b8",
-    "src/storage/codec.rs": "2bad5be5d71033dd4e730f0ff13291db9ab4ae877290c04913a8d4af9443bf75",
+    "src/storage/codec.rs": "814f8be527f5247094c1859af8bb3c8f59d75feb72722bd3c0d6d2c9835d5c02",
     "src/storage/codec/catalog.rs": "572395d6dc9e9f00d07d3f447f373f4e1b9350f4d315221153cd22928a1b3663",
     "src/storage/codec/extents.rs": "7077d41d1d67d6d27413697880a2b53055c882fae5a51b4c18970d617112ec66",
-    "src/storage/codec/packed.rs": "a7ee9ae18f88feb3e9ed481488fe32aa375d9155ef695b3eef722be8a3053e62",
+    "src/storage/codec/packed.rs": "89d67f5d19d87723b8c4066fa768ce782d883044af3364adac72436cfe7a1780",
     "src/storage/codec/packed/blob.rs": "c6da161f55200e9ddfd0e4c617c84d08d085a9c255ed875170aa837a2891e9dc",
     "src/storage/codec/packed/write.rs": "7abdb62c5ec1340d6ee51ff7decefa5f3ce3a5eaa83c1b6560f699447a94a030",
     "src/storage/codec/paging.rs": "19524a70fea9d194fdef04ce6f4cb1818456e70334721e8465dd7ea12a5db9b1",
@@ -505,7 +505,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "60d27a7368a78a23b8d38e4ac981b807dda4a4f4b16ae8afeb93dde515ab7c2d",
+    "xtask/tests/mutations.json": "6faed016fa3b7a93f6e3b9044efc815663dc46bbe5a4b15200a87200805063a1",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8"
   },
   "target_records": {
@@ -49580,6 +49580,2105 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CURSOR-SHORT-READ",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "short",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.take(4)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_and_entry_truncations_preserve_errors"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-cursor-short-read"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CURSOR-SIZED-LENGTH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "sized",
+        "kind": "try_propagation",
+        "conditions": [
+          "c.short()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_and_entry_truncations_preserve_errors"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-cursor-sized-length"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CURSOR-TAG",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "decode::value",
+        "kind": "try_propagation",
+        "conditions": [
+          "c.take(1)"
+        ],
+        "start_byte": 2224
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_and_entry_truncations_preserve_errors"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-cursor-tag"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CURSOR-BOOL",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "decode::value",
+        "kind": "try_propagation",
+        "conditions": [
+          "c.take(1)"
+        ],
+        "start_byte": 2354
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_and_entry_truncations_preserve_errors"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-cursor-bool"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CURSOR-NUMERIC",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "decode::value",
+        "kind": "try_propagation",
+        "conditions": [
+          "c.int()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_and_entry_truncations_preserve_errors"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-cursor-numeric"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CURSOR-BYTES",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "decode::value",
+        "kind": "try_propagation",
+        "conditions": [
+          "sized(c, mem.limits().max_bytes)"
+        ],
+        "start_byte": 2866
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_and_entry_truncations_preserve_errors"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-cursor-bytes"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CURSOR-ARITY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "decode::value",
+        "kind": "try_propagation",
+        "conditions": [
+          "c.short()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_and_entry_truncations_preserve_errors"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-cursor-arity"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CURSOR-MAP-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "decode::value",
+        "kind": "try_propagation",
+        "conditions": [
+          "sized(c, mem.limits().max_bytes)"
+        ],
+        "start_byte": 3260
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_and_entry_truncations_preserve_errors"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-cursor-map-key"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CURSOR-MAP-CHILD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "decode::value",
+        "kind": "try_propagation",
+        "conditions": [
+          "value(mem, c, depth + 1)"
+        ],
+        "start_byte": 3480
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_and_entry_truncations_preserve_errors"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-cursor-map-child"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CURSOR-LIST-CHILD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "decode::value",
+        "kind": "try_propagation",
+        "conditions": [
+          "value(mem, c, depth + 1)"
+        ],
+        "start_byte": 3772
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_and_entry_truncations_preserve_errors"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-cursor-list-child"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CURSOR-ROOT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "decode",
+        "kind": "try_propagation",
+        "conditions": [
+          "value(mem, &mut c, 1)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_and_entry_truncations_preserve_errors"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-cursor-root"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CURSOR-TRAILING",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "decode",
+        "kind": "try_propagation",
+        "conditions": [
+          "c.done()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_and_entry_truncations_preserve_errors"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-cursor-trailing"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CURSOR-ENTRY-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "entry",
+        "kind": "try_propagation",
+        "conditions": [
+          "sized(c, mem.limits().max_bytes)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_and_entry_truncations_preserve_errors"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-cursor-entry-key"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CURSOR-ENTRY-REVISION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "entry",
+        "kind": "try_propagation",
+        "conditions": [
+          "c.int()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_and_entry_truncations_preserve_errors"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-cursor-entry-revision"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CURSOR-ENTRY-LENGTH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "entry",
+        "kind": "try_propagation",
+        "conditions": [
+          "c.short()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_and_entry_truncations_preserve_errors"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-cursor-entry-length"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CURSOR-ENTRY-VALUE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "entry",
+        "kind": "try_propagation",
+        "conditions": [
+          "c.take(length)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_and_entry_truncations_preserve_errors"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-cursor-entry-value"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LIMITS-BYTES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "sized",
+        "kind": "if",
+        "conditions": [
+          "len > limit"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_admission_boundaries"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-limits-bytes"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LIMITS-DEPTH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "decode::value",
+        "kind": "if",
+        "conditions": [
+          "depth > mem.limits().max_depth"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_admission_boundaries"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-limits-depth"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LIMITS-BOOL",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "decode::value",
+        "kind": "if",
+        "conditions": [
+          "v > 1"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_admission_boundaries"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-limits-bool"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LIMITS-ARITY",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "decode::value",
+        "kind": "if",
+        "conditions": [
+          "n > mem.limits().max_entries"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_admission_boundaries"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-limits-arity"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LIMITS-CONTAINER",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "decode::value",
+        "kind": "if",
+        "conditions": [
+          "tag == 6"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_admission_boundaries"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-limits-container"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LIMITS-KEY-ORDER",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "decode::value",
+        "kind": "if",
+        "conditions": [
+          "prev.is_some_and(|p: &[u8]| p >= k)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_value_admission_boundaries"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-limits-key-order"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CACHE-OFFSET",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "index",
+        "kind": "if",
+        "conditions": [
+          "off < APPEND_START as u64",
+          "off >= parent",
+          "!off.is_multiple_of(REGION as u64)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_cache_geometry_and_storage_modes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-cache-offset-1",
+        "r1-packed-open-cache-offset-2",
+        "r1-packed-open-cache-offset-3"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CACHE-REGION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "index",
+        "kind": "if",
+        "conditions": [
+          "i >= regions"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_cache_geometry_and_storage_modes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-cache-region"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CACHE-INITIALIZE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "index",
+        "kind": "if",
+        "conditions": [
+          "!sparse",
+          "self.0.is_empty()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_cache_geometry_and_storage_modes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-cache-initialize-1",
+        "r1-packed-open-cache-initialize-2"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CACHE-GET",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "get",
+        "kind": "if",
+        "conditions": [
+          "self.0.is_empty()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_cache_geometry_and_storage_modes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-cache-get"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CACHE-SAVE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "save",
+        "kind": "if",
+        "conditions": [
+          "self.0.is_empty()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_cache_geometry_and_storage_modes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-cache-save"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CACHE-RESERVE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "index",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.reserve(&mut self.0, regions)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_cache_geometry_and_storage_modes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-cache-reserve"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ROUNDTRIP-TAG",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "encode_value",
+        "kind": "try_propagation",
+        "conditions": [
+          "w.add(&[v.kind() as u8])"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_nested_values_round_trip_at_the_exact_allocation_allowance"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-roundtrip-tag"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ROUNDTRIP-MAP-ENTRIES",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "encode_value",
+        "kind": "try_propagation",
+        "conditions": [
+          "v.map_entries_for_encoding(w.mem)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_nested_values_round_trip_at_the_exact_allocation_allowance"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-roundtrip-map-entries"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ROUNDTRIP-MAP-LENGTH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "encode_value",
+        "kind": "try_propagation",
+        "conditions": [
+          "w.short(entries.len())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_nested_values_round_trip_at_the_exact_allocation_allowance"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-roundtrip-map-length"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ROUNDTRIP-MAP-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "encode_value",
+        "kind": "try_propagation",
+        "conditions": [
+          "w.small_bytes(k)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_nested_values_round_trip_at_the_exact_allocation_allowance"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-roundtrip-map-key"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ROUNDTRIP-MAP-CHILD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "encode_value",
+        "kind": "try_propagation",
+        "conditions": [
+          "encode_value(w, child)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_nested_values_round_trip_at_the_exact_allocation_allowance"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-roundtrip-map-child"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ROUNDTRIP-LIST-LENGTH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "encode_value",
+        "kind": "try_propagation",
+        "conditions": [
+          "w.short(v.len()?)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_nested_values_round_trip_at_the_exact_allocation_allowance"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-roundtrip-list-length"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ROUNDTRIP-LIST-CHILD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "encode_value",
+        "kind": "try_propagation",
+        "conditions": [
+          "encode_value(w, &v.list_get(i)?)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_nested_values_round_trip_at_the_exact_allocation_allowance"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-roundtrip-list-child"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ROUNDTRIP-BYTE-LENGTH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "small_bytes",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.short(b.len())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_nested_values_round_trip_at_the_exact_allocation_allowance"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-roundtrip-byte-length"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ROUNDTRIP-MAP-SET",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "decode::value",
+        "kind": "try_propagation",
+        "conditions": [
+          "map.set(mem, k, value(mem, c, depth + 1)?)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_nested_values_round_trip_at_the_exact_allocation_allowance"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-roundtrip-map-set"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ROUNDTRIP-LIST-PUSH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "decode::value",
+        "kind": "try_propagation",
+        "conditions": [
+          "list.push(mem, value(mem, c, depth + 1)?)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_nested_values_round_trip_at_the_exact_allocation_allowance"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-roundtrip-list-push"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-LEAF-OBJECT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_leaf",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.object(off, LEAF, parent)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-leaf-object"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-VERIFY-BLOB",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_leaf",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.verify_blob(blob, off, r.revision)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-verify-blob"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-INLINE-VALUE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_leaf",
+        "kind": "try_propagation",
+        "conditions": [
+          "decode(self.mem, r.value)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-inline-value"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-FIRST-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_leaf",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.mem.copy(first.ok_or(Error::Corrupt)?)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-first-key"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-LAST-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_leaf",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.mem.copy(prev.unwrap())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-last-key"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-LEAF-OWNER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_leaf",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.mem.shared(Leaf {\n            first: self.mem.copy(first.ok_or(Error::Corrupt)?)?,\n            last: self.mem.copy(prev.unwrap())?,\n            offset: off,\n            end: obj.end,\n            len: obj.payload.len(),\n            digest: crc(&obj.payload),\n            count,\n            max_revision,\n            born: obj.born,\n        })"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-leaf-owner"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-LEAF-CACHE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_leaf",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.page_cache\n            .save(self.mem, i, VerifiedPage::Leaf(leaf.clone()))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-leaf-cache"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-BRANCH-OBJECT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_branch",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.object(off, BRANCH, parent)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-branch-object"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-LEAF-LIST",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_branch",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.mem.reserve(&mut leaves, obj.payload.len() / 8)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-leaf-list"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-CHILD-LEAF",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_branch",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.packed_leaf(c.int()?, off)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-child-leaf"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-BRANCH-OWNER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_branch",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.mem.shared(Branch {\n            offset: off,\n            end: obj.end,\n            born: obj.born,\n            leaves,\n        })"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-branch-owner"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-BRANCH-CACHE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_branch",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.page_cache\n            .save(self.mem, i, VerifiedPage::Branch(branch.clone()))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-branch-cache"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-TREE-BRANCH-LIST",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_collection",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.mem.reserve(&mut branches, n)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-tree-branch-list"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-TREE-CHILD-BRANCH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_collection",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.packed_branch(c.int()?, offset)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-tree-child-branch"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-TREE-OWNED-LEAF",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_collection",
+        "kind": "try_propagation",
+        "conditions": [
+          "l.read(self.backend, self.mem)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-tree-owned-leaf"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-TREE-OWNED-BLOB",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_collection",
+        "kind": "try_propagation",
+        "conditions": [
+          "blob.read(self.backend, self.mem)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-tree-owned-blob"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-TREE-BLOB-OWNER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_collection",
+        "kind": "try_propagation",
+        "conditions": [
+          "Value::owned_bytes(\n                                        self.mem,\n                                        blob.read(self.backend, self.mem)?.1,\n                                    )"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-tree-blob-owner"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-TREE-INLINE-VALUE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_collection",
+        "kind": "try_propagation",
+        "conditions": [
+          "decode(self.mem, r.value)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-tree-inline-value"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-TREE-RECORD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_collection",
+        "kind": "try_propagation",
+        "conditions": [
+          "records.set_record(\n                            self.mem,\n                            r.key,\n                            Record {\n                                revision: r.revision,\n                                value: if let Some(blob) = Blob::parse(r.value)? {\n                                    Value::owned_bytes(\n                                        self.mem,\n                                        blob.read(self.backend, self.mem)?.1,\n                                    )?\n                                } else {\n                                    decode(self.mem, r.value)?\n                                },\n                            },\n                        )"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-tree-record"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-TREE-TREE-OWNER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_collection",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.mem.shared(Tree {\n                    source: g.source().clone(),\n                    branches,\n                })"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-tree-tree-owner"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-TREE-LEAF-PAYLOAD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "read",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.reserve(&mut bytes, self.len)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-tree-leaf-payload"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-TREE-PACKED-COLLECTION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "data_inner",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.packed_collection(&mut cursor, offset, content_revision, records_count)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-tree-packed-collection"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-TREE-COLLECTION-MAP",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "data_inner",
+        "kind": "try_propagation",
+        "conditions": [
+          "collections.set(self.mem, &id.to_le_bytes(), c)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-tree-collection-map"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-TREE-GRAPH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "recover_after_header",
+        "kind": "try_propagation",
+        "conditions": [
+          "source\n            .map(|s| mem.shared(Graph::new(s.with_format(packed))))\n            .transpose()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-tree-graph"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-TREE-MATERIALIZED",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_collection",
+        "kind": "if",
+        "conditions": [
+          "self.graph.is_none()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-tree-materialized"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-TREE-ON-DEMAND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_collection",
+        "kind": "if",
+        "conditions": [
+          "let Some(g) = &self.graph"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-tree-on-demand"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CATALOG-CATALOG-OBJECT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/catalog.rs",
+        "owner": "catalog_page",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.object(offset, CATALOG, bound)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-catalog-catalog-object"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CATALOG-CATALOG-ROWS",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/catalog.rs",
+        "owner": "catalog_page",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.mem.reserve(&mut rows, count)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-catalog-catalog-rows"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CATALOG-CATALOG-DATA",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/catalog.rs",
+        "owner": "catalog_page",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.data(data, offset, data_revision)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-catalog-catalog-data"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CATALOG-CATALOG-HEAD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/catalog.rs",
+        "owner": "catalog_page",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.mem.shared(Head {\n                        revision,\n                        data_revision,\n                        collections,\n                    })"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-catalog-catalog-head"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CATALOG-CATALOG-CHILDREN",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/catalog.rs",
+        "owner": "catalog_page",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.mem.reserve(&mut children, count)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-catalog-catalog-children"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CATALOG-CATALOG-CHILD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/catalog.rs",
+        "owner": "catalog_page",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.catalog_page(c.int()?, offset, object.born, shift, catalog)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-catalog-catalog-child"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CATALOG-VERIFY-WINDOW",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.mem.reserve(&mut bytes, window)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-catalog-verify-window"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CATALOG-BLOB-CHUNK-READ",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "try_propagation",
+        "conditions": [
+          "read_all(self.backend, offset + pos as u64, chunk)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-catalog-blob-chunk-read"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CATALOG-IMAGE-HEADER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "recover_mode",
+        "kind": "try_propagation",
+        "conditions": [
+          "read_header(backend)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-catalog-image-header"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CATALOG-EXTENT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.extents.insert(self.mem, offset, end)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-catalog-extent"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CATALOG-CATALOG-ROOT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "recover_after_header",
+        "kind": "try_propagation",
+        "conditions": [
+          "reader.catalog_page(offset, slot.descriptor, revision, u64::BITS, &mut bounds)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-catalog-catalog-root"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ACCESS-FIRST-BRANCH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "point",
+        "kind": "if",
+        "conditions": [
+          "i == 0"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-access-first-branch"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ACCESS-LAST-LEAF-KEY",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "point",
+        "kind": "if",
+        "conditions": [
+          "key > leaf.last.as_slice()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-access-last-leaf-key"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ACCESS-LEAF-READ",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "read",
+        "kind": "try_propagation",
+        "conditions": [
+          "read_all(io, self.offset + OBJECT_HEADER as u64, &mut bytes)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-access-leaf-read"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ACCESS-BLOB-READ",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "load",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.source.access(|io| blob.read(io, mem))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-access-blob-read"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ACCESS-PROJECT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "find",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.load(mem, r.value)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-access-project"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ACCESS-POINT-LEAF",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "point",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.source.access(|io| leaf.read(io, mem))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-access-point-leaf"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ACCESS-SCAN-LEAF",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "visit",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.source.access(|io| leaf.read(io, mem))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-access-scan-leaf"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ACCESS-SCAN-VALUE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "visit",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.load(mem, r.value)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-access-scan-value"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ACCESS-VISITOR",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "visit",
+        "kind": "try_propagation",
+        "conditions": [
+          "f(\n                        r.key,\n                        Record {\n                            revision: r.revision,\n                            value: self.load(mem, r.value)?,\n                        },\n                    )"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-access-visitor"
       ]
     }
   ],

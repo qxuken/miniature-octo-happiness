@@ -486,3 +486,277 @@ impl Reader<'_> {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Limits;
+
+    #[test]
+    fn packed_value_and_entry_truncations_preserve_errors() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        // Each complete value is valid. Every proper prefix ends inside a required field.
+        for bytes in [
+            vec![0],
+            vec![1, 1],
+            vec![2, 1, 2, 3, 4, 5, 6, 7, 8],
+            vec![5, 2, 0, 0, 0, 11, 22],
+            vec![6, 1, 0, 0, 0, 1, 0, 0, 0, b'k', 1, 0],
+            vec![7, 1, 0, 0, 0, 1, 1],
+        ] {
+            decode(&mem, &bytes).unwrap();
+            for end in 0..bytes.len() {
+                assert_eq!(decode(&mem, &bytes[..end]).err(), Some(Error::Corrupt));
+            }
+            let mut trailing = bytes;
+            trailing.push(0);
+            assert_eq!(decode(&mem, &trailing).err(), Some(Error::Corrupt));
+        }
+        let mut row = vec![1, 0, 0, 0, b'k'];
+        row.extend_from_slice(&27u64.to_le_bytes());
+        row.extend_from_slice(&[2, 0, 0, 0, 1, 1]);
+        for end in 0..row.len() {
+            assert_eq!(
+                entry(&mem, &mut Cursor::new(&row[..end])).err(),
+                Some(Error::Corrupt)
+            );
+        }
+        let mut c = Cursor::new(&row);
+        let r = entry(&mem, &mut c).unwrap();
+        assert_eq!((r.key, r.revision, r.value), (&b"k"[..], 27, &[1, 1][..]));
+        c.done().unwrap();
+    }
+
+    #[test]
+    fn packed_value_admission_boundaries() {
+        let mem = Memory::new(Limits {
+            max_depth: 2,
+            max_bytes: 2,
+            max_entries: 2,
+            ..Limits::default()
+        })
+        .unwrap();
+        let read = |raw: &[u8]| decode(&mem, raw);
+        assert!(read(&[1, 1]).unwrap().as_bool().unwrap());
+        assert_eq!(read(&[1, 2]).err(), Some(Error::Corrupt));
+        assert_eq!(
+            read(&[5, 2, 0, 0, 0, 9, 8]).unwrap().as_bytes().unwrap(),
+            &[9, 8]
+        );
+        assert_eq!(read(&[5, 3, 0, 0, 0, 9, 8, 7]).err(), Some(Error::Limit));
+        let list = read(&[7, 2, 0, 0, 0, 0, 0]).unwrap();
+        assert_eq!(list.kind(), Kind::List);
+        assert_eq!(list.len().unwrap(), 2);
+        assert_eq!(read(&[7, 3, 0, 0, 0, 0, 0, 0]).err(), Some(Error::Limit));
+        assert_eq!(
+            read(&[7, 1, 0, 0, 0, 7, 1, 0, 0, 0, 0]).err(),
+            Some(Error::Limit)
+        );
+        let mut map = [6, 2, 0, 0, 0, 1, 0, 0, 0, b'a', 0, 1, 0, 0, 0, b'b', 0];
+        let value = read(&map).unwrap();
+        assert_eq!(value.kind(), Kind::Map);
+        assert_eq!(value.len().unwrap(), 2);
+        for second in *b"aA" {
+            map[15] = second;
+            assert_eq!(read(&map).err(), Some(Error::Corrupt));
+        }
+    }
+
+    #[test]
+    fn packed_cache_geometry_and_storage_modes() {
+        use crate::memory::test_allocator::TestAllocator;
+        use std::sync::Arc;
+        let allocator = Arc::new(TestAllocator::default());
+        let mem = allocator.memory(Limits::default());
+        let first = APPEND_START as u64;
+        let parent = first + 2 * REGION as u64;
+        let i = APPEND_START / REGION;
+        let regions = i + 1;
+        let mut cache = PageCache::new();
+        for (offset, bound, count) in [
+            (first - REGION as u64, parent, regions),
+            (first, first, regions),
+            (first + 1, parent, regions),
+            (first, parent, i),
+        ] {
+            assert_eq!(
+                cache.index(&mem, count, offset, bound, true),
+                Err(Error::Corrupt)
+            );
+        }
+        let make_page = || {
+            VerifiedPage::Branch(
+                mem.shared(Branch {
+                    offset: first,
+                    end: parent,
+                    born: 1,
+                    leaves: ChargedVec::new(),
+                })
+                .unwrap(),
+            )
+        };
+        assert_eq!(cache.index(&mem, regions, first, parent, true), Ok(i));
+        assert!(cache.0.is_empty());
+        cache.save(&mem, i, make_page()).unwrap();
+        assert!(matches!(cache.get(i), Some(VerifiedPage::Branch(_))));
+        let mut dense = PageCache::new();
+        assert_eq!(
+            allocator.with_refusal(0, || dense.index(&mem, regions, first, parent, false)),
+            Err(Error::OutOfMemory)
+        );
+        assert_eq!(dense.index(&mem, regions, first, parent, false), Ok(i));
+        assert!(dense.get(i).is_none());
+        dense.save(&mem, i, make_page()).unwrap();
+        assert_eq!(
+            allocator.with_refusal(0, || dense.index(&mem, regions, first, parent, false)),
+            Ok(i)
+        );
+        assert!(matches!(dense.get(i), Some(VerifiedPage::Branch(_))));
+    }
+
+    #[test]
+    fn packed_nested_values_round_trip_at_the_exact_allocation_allowance() {
+        use crate::memory::test_allocator::TestAllocator;
+        use std::sync::Arc;
+        let allocator = Arc::new(TestAllocator::default());
+        let mem = allocator.memory(Limits::default());
+        let mut blob = vec![5, 128, 0, 0, 0];
+        blob.extend(0..128u8);
+        let mut map = vec![6, 1, 0, 0, 0, 96, 0, 0, 0];
+        map.extend_from_slice(&[b'k'; 96]);
+        map.extend_from_slice(&blob);
+        let mut list = vec![7, 2, 0, 0, 0];
+        list.extend_from_slice(&map);
+        list.extend_from_slice(&[1, 1]);
+        for raw in [&blob, &map, &list] {
+            let before = allocator.requests();
+            let value = decode(&mem, raw).unwrap();
+            let decode_cost = allocator.requests() - before;
+            let live = mem.public_usage().live_bytes;
+            for allowed in 0..decode_cost {
+                assert_eq!(
+                    allocator.with_refusal(allowed, || decode(&mem, raw)).err(),
+                    Some(Error::OutOfMemory)
+                );
+                assert_eq!(mem.public_usage().live_bytes, live);
+            }
+            drop(
+                allocator
+                    .with_refusal(decode_cost, || decode(&mem, raw))
+                    .unwrap(),
+            );
+            let encode = || {
+                let mut writer = Writer::new(&mem);
+                encode_value(&mut writer, &value)?;
+                Ok(writer.bytes)
+            };
+            let before = allocator.requests();
+            assert_eq!(encode().unwrap().as_slice(), raw.as_slice());
+            let encode_cost = allocator.requests() - before;
+            for allowed in 0..encode_cost {
+                assert_eq!(
+                    allocator.with_refusal(allowed, encode).err(),
+                    Some(Error::OutOfMemory)
+                );
+                assert_eq!(mem.public_usage().live_bytes, live);
+            }
+            assert_eq!(
+                allocator
+                    .with_refusal(encode_cost, encode)
+                    .unwrap()
+                    .as_slice(),
+                raw.as_slice()
+            );
+        }
+    }
+
+    #[test]
+    fn packed_lookup_and_scan_stop_on_read_or_visitor_failure() {
+        use crate::{
+            Database, DatabaseOptions,
+            engine::Backing,
+            storage::{Fault, FileCapacity, IoKind, SimulatedDisk},
+        };
+        let disk = SimulatedDisk::new().unwrap();
+        let db = Database::create_on_with_options(
+            disk.clone(),
+            [31; 16],
+            DatabaseOptions::default().with_file_capacity(FileCapacity::MiB64),
+        )
+        .unwrap();
+        let id = db.create_collection().unwrap();
+        let mut tx = db.begin();
+        for (key, data) in [(b"b", &[2; 8000][..]), (b"d", &[4][..])] {
+            tx.put(id, key, &db.bytes(data).unwrap()).unwrap();
+        }
+        tx.commit().unwrap();
+        drop(tx);
+        drop(db);
+        let mem = Memory::new(Limits::default()).unwrap();
+        let source = Source::acquire(disk.clone(), &mem).unwrap();
+        let root = recover_with_pages(&mut source.clone(), &mem, Some(source)).unwrap();
+        let c = root
+            .head
+            .collections
+            .get(&id.as_u64().to_le_bytes())
+            .unwrap();
+        let Backing::Packed(tree) = &c.base.as_ref().unwrap().directory else {
+            panic!("expected packed tree")
+        };
+        let image = disk.durable_image().unwrap();
+        for (key, reads_leaf) in [(b"a", false), (b"c", true), (b"e", false)] {
+            disk.arm(usize::MAX, Fault::Error);
+            assert!(tree.find(&mem, key).unwrap().is_none());
+            assert_eq!(!disk.trace().unwrap().is_empty(), reads_leaf);
+        }
+        assert_eq!(
+            tree.find(&mem, b"d")
+                .unwrap()
+                .unwrap()
+                .value
+                .as_bytes()
+                .unwrap(),
+            &[4]
+        );
+        for scan in [false, true] {
+            let observe = || -> Result<()> {
+                if scan {
+                    let mut keys = Vec::new();
+                    tree.visit(&mem, |key, row| {
+                        keys.push(key.to_vec());
+                        let expected: &[u8] = if key == b"b" { &[2; 8000] } else { &[4] };
+                        assert_eq!(row.value.as_bytes()?, expected);
+                        Ok(())
+                    })?;
+                    assert_eq!(keys, [b"b", b"d"]);
+                } else {
+                    assert_eq!(
+                        tree.find(&mem, b"b")?.unwrap().value.as_bytes()?,
+                        &[2; 8000]
+                    );
+                }
+                Ok(())
+            };
+            disk.arm(usize::MAX, Fault::Error);
+            observe().unwrap();
+            let trace = disk.trace().unwrap();
+            assert!(!trace.is_empty());
+            for (step, event) in trace.iter().enumerate() {
+                assert_eq!(event.kind, IoKind::Read);
+                disk.arm(step, Fault::Error);
+                assert_eq!(observe(), Err(Error::Io));
+                assert_eq!(disk.trace().unwrap(), trace[..=step]);
+                disk.clear_fault();
+                observe().unwrap();
+            }
+        }
+        let mut visited = 0;
+        let result = tree.visit(&mem, |_, _| {
+            visited += 1;
+            Err(Error::Limit)
+        });
+        assert_eq!(result, Err(Error::Limit));
+        assert_eq!(visited, 1);
+        assert!(disk.durable_image().unwrap() == image);
+    }
+}

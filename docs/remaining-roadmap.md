@@ -2953,3 +2953,30 @@ The runtime gap count fell from 1,499 to 1,466. The ledger also lists
 182 driver and 7,378 tooling gaps. R1 remains open. The engine library and
 three affected integration targets passed 282 tests per profile, with six
 opt-in tests skipped.
+
+### R1 packed decoding, recovery and paged reads
+
+This batch starts at `cd5f0b2`. Each group ran its unmodified baseline and
+its named mutations with Rust 1.100.0 in debug and release on macOS.
+
+| Group | What the test observes |
+| --- | --- |
+| Cursor errors | Every proper prefix of six valid value fixtures and one complete record returns `Corrupt`. Complete inputs succeed. An extra byte after a complete value is rejected. |
+| Decoder limits | Test equality and first overflow for byte length, nesting depth and container arity. Check boolean values 1 and 2, map versus list, increasing keys, duplicate keys and descending keys. |
+| Page cache | Vary lower bound, parent bound, alignment and region count independently. Exercise dense initialization, reuse, sparse lookup, saving and allocation refusal. |
+| Nested encoding | Refuse each allocation during decode and encode. At the exact successful allowance, bytes, maps and nested lists reproduce the input wire bytes. |
+| Leaf and branch recovery | Preserve failures when reading objects, validating inline values and BLOBs, copying key bounds, allocating nodes and inserting verified pages into the cache. |
+| Collection recovery | Exercise both owned records and on-demand tree construction. Check row values, collection maps, recovered representations and retained roots. |
+| Catalog recovery | Recover two bookmark IDs in separate catalog leaves. Exercise the recursive child read, child list, row list, retained head, referenced DATA and root. |
+| Paged access | Check keys before, between and after stored keys, and verify point reads and ordered scans. Read and visitor errors stop the operation. Retrying a read returns the original value. |
+
+The recovery sweep counts the actual allocations and simulator events before
+injecting faults. The compacted fixture contained an 8,000-byte BLOB and an
+inline unsigned row. Materialized recovery used 83 allocations and 37 reads.
+On-demand recovery used 60 allocations and 31 reads. On each refused allocation
+the engine released its temporary memory. On each read failure the trace
+ended at the selected read. Both paths preserved the image bytes and recovered
+the expected values at the full allocation allowance. These counts describe
+this fixture and build. The tests derive their bounds from a healthy run.
+
+All 87 named mutations were caught in each profile. The runtime gap count fell from 1,466 to 1,380, closing 86 records. The engine library and four storage integration targets passed 296 tests per profile, and the mutation registry check passed in both. Eight opt-in capacity workloads were skipped.
