@@ -613,4 +613,60 @@ mod tests {
         );
         assert!(matches!(dense.get(i), Some(VerifiedPage::Branch(_))));
     }
+
+    #[test]
+    fn packed_nested_values_round_trip_at_the_exact_allocation_allowance() {
+        use crate::memory::test_allocator::TestAllocator;
+        use std::sync::Arc;
+        let allocator = Arc::new(TestAllocator::default());
+        let mem = allocator.memory(Limits::default());
+        let mut blob = vec![5, 128, 0, 0, 0];
+        blob.extend(0..128u8);
+        let mut map = vec![6, 1, 0, 0, 0, 96, 0, 0, 0];
+        map.extend_from_slice(&[b'k'; 96]);
+        map.extend_from_slice(&blob);
+        let mut list = vec![7, 2, 0, 0, 0];
+        list.extend_from_slice(&map);
+        list.extend_from_slice(&[1, 1]);
+        for raw in [&blob, &map, &list] {
+            let before = allocator.requests();
+            let value = decode(&mem, raw).unwrap();
+            let decode_cost = allocator.requests() - before;
+            let live = mem.public_usage().live_bytes;
+            for allowed in 0..decode_cost {
+                assert_eq!(
+                    allocator.with_refusal(allowed, || decode(&mem, raw)).err(),
+                    Some(Error::OutOfMemory)
+                );
+                assert_eq!(mem.public_usage().live_bytes, live);
+            }
+            drop(
+                allocator
+                    .with_refusal(decode_cost, || decode(&mem, raw))
+                    .unwrap(),
+            );
+            let encode = || {
+                let mut writer = Writer::new(&mem);
+                encode_value(&mut writer, &value)?;
+                Ok(writer.bytes)
+            };
+            let before = allocator.requests();
+            assert_eq!(encode().unwrap().as_slice(), raw.as_slice());
+            let encode_cost = allocator.requests() - before;
+            for allowed in 0..encode_cost {
+                assert_eq!(
+                    allocator.with_refusal(allowed, encode).err(),
+                    Some(Error::OutOfMemory)
+                );
+                assert_eq!(mem.public_usage().live_bytes, live);
+            }
+            assert_eq!(
+                allocator
+                    .with_refusal(encode_cost, encode)
+                    .unwrap()
+                    .as_slice(),
+                raw.as_slice()
+            );
+        }
+    }
 }

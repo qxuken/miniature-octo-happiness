@@ -25790,6 +25790,126 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "storage::codec::packed::tests::packed_cache_geometry_and_storage_modes"
+    },
+    {
+      "name": "r1-packed-open-roundtrip-tag",
+      "file": "src/storage/codec/packed.rs",
+      "old": "w.add(&[v.kind() as u8])?",
+      "new": "w.add(&[v.kind() as u8]).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::packed_nested_values_round_trip_at_the_exact_allocation_allowance",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_nested_values_round_trip_at_the_exact_allocation_allowance"
+    },
+    {
+      "name": "r1-packed-open-roundtrip-map-entries",
+      "file": "src/storage/codec/packed.rs",
+      "old": "v.map_entries_for_encoding(w.mem)?",
+      "new": "v.map_entries_for_encoding(w.mem).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::packed_nested_values_round_trip_at_the_exact_allocation_allowance",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_nested_values_round_trip_at_the_exact_allocation_allowance"
+    },
+    {
+      "name": "r1-packed-open-roundtrip-map-length",
+      "file": "src/storage/codec/packed.rs",
+      "old": "w.short(entries.len())?",
+      "new": "w.short(entries.len()).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::packed_nested_values_round_trip_at_the_exact_allocation_allowance",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_nested_values_round_trip_at_the_exact_allocation_allowance"
+    },
+    {
+      "name": "r1-packed-open-roundtrip-map-key",
+      "file": "src/storage/codec/packed.rs",
+      "old": "w.small_bytes(k)?",
+      "new": "w.small_bytes(k).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::packed_nested_values_round_trip_at_the_exact_allocation_allowance",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_nested_values_round_trip_at_the_exact_allocation_allowance"
+    },
+    {
+      "name": "r1-packed-open-roundtrip-map-child",
+      "file": "src/storage/codec/packed.rs",
+      "old": "encode_value(w, child)?",
+      "new": "encode_value(w, child).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::packed_nested_values_round_trip_at_the_exact_allocation_allowance",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_nested_values_round_trip_at_the_exact_allocation_allowance"
+    },
+    {
+      "name": "r1-packed-open-roundtrip-list-length",
+      "file": "src/storage/codec/packed.rs",
+      "old": "w.short(v.len()?)?",
+      "new": "w.short(v.len()?).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::packed_nested_values_round_trip_at_the_exact_allocation_allowance",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_nested_values_round_trip_at_the_exact_allocation_allowance"
+    },
+    {
+      "name": "r1-packed-open-roundtrip-list-child",
+      "file": "src/storage/codec/packed.rs",
+      "old": "encode_value(w, &v.list_get(i)?)?",
+      "new": "encode_value(w, &v.list_get(i)?).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::packed_nested_values_round_trip_at_the_exact_allocation_allowance",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_nested_values_round_trip_at_the_exact_allocation_allowance"
+    },
+    {
+      "name": "r1-packed-open-roundtrip-byte-length",
+      "file": "src/storage/codec/packed.rs",
+      "old": "self.short(b.len())?",
+      "new": "self.short(b.len()).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::packed_nested_values_round_trip_at_the_exact_allocation_allowance",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_nested_values_round_trip_at_the_exact_allocation_allowance"
+    },
+    {
+      "name": "r1-packed-open-roundtrip-map-set",
+      "file": "src/storage/codec/packed.rs",
+      "old": "map.set(mem, k, value(mem, c, depth + 1)?)?",
+      "new": "map.set(mem, k, value(mem, c, depth + 1)?).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::packed_nested_values_round_trip_at_the_exact_allocation_allowance",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_nested_values_round_trip_at_the_exact_allocation_allowance"
+    },
+    {
+      "name": "r1-packed-open-roundtrip-list-push",
+      "file": "src/storage/codec/packed.rs",
+      "old": "list.push(mem, value(mem, c, depth + 1)?)?",
+      "new": "list.push(mem, value(mem, c, depth + 1)?).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::packed_nested_values_round_trip_at_the_exact_allocation_allowance",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_nested_values_round_trip_at_the_exact_allocation_allowance"
     }
   ]
 }
