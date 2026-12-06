@@ -2916,3 +2916,40 @@ retained revision 2, including both 8,000-byte BLOB values. The four named
 error propagation sites.
 Rust 1.100.0 on macOS caught all four mutations in debug and release. The
 regular tests in both affected integration targets passed in both profiles.
+
+### R1 packed-tree compaction and BLOB validation
+
+The six commits based on `cb4cfe1` cover packed-tree allocations, relocation
+indexes, source and destination I/O, and three stages of BLOB validation. Each
+commit ran its affected baseline and named mutations on macOS with Rust 1.100.0
+in debug and release.
+
+| Control prefix after `r1-packed-copy-` | Mutations | Observable outcome |
+| --- | ---: | --- |
+| `nodes-` | 6 | Failure to allocate branch or leaf lists, key bounds or shared nodes propagates as `OutOfMemory`. |
+| `index-` | 4 | Pointer serialization and insertion into the leaf, branch and BLOB relocation indexes preserve allocation errors. |
+| `io-` | 9 | A failed source read or destination tail write stops the copy with `Io` at the selected call. |
+| `header-` | 8 | A malformed streamed header yields no callback. Nonzero padding is rejected before forwarding it. A final digest mismatch is detected after visiting the last chunk. |
+| `bounds-` | 7 | The descriptor tag and length, inline threshold, checked header addition, alignment and source/destination capacity errors take their specified paths. |
+| `read-` | 5 | Materialization checks object kind, payload length, stored digest, computed digest and padding independently. |
+
+The allocation sweep counts allocations in a healthy operation, opens a fresh
+source for each refusal, and includes success at the exact allowance. Each
+failure preserves source bytes and live allocator usage. A fresh destination
+retry matches the healthy copy byte for byte and returns both 8,000-byte values
+at their current and retained revisions. The I/O sweep derives its schedules
+from the healthy trace. At every selected failure the destination has issued
+zero syncs and fails to reopen after all pending writes are persisted.
+
+For the streamed header and materialized read, each five-condition OR decision
+has one clean row and five rows with exactly one predicate true. The
+materialization fixture reseals selected changes to keep the computed CRC
+valid while testing a different field. For streamed padding, nonzero payload,
+zero padding and nonzero padding independently exercise both conditions.
+The source-level tables and propagation controls are in
+[current-scope.json](decisions/current-scope.json).
+
+The runtime gap count fell from 1,499 to 1,466. The ledger also lists
+182 driver and 7,378 tooling gaps. R1 remains open. The engine library and
+three affected integration targets passed 282 tests per profile, with six
+opt-in tests skipped.

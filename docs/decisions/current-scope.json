@@ -111,7 +111,7 @@
     "src/storage/codec/catalog.rs": "572395d6dc9e9f00d07d3f447f373f4e1b9350f4d315221153cd22928a1b3663",
     "src/storage/codec/extents.rs": "7077d41d1d67d6d27413697880a2b53055c882fae5a51b4c18970d617112ec66",
     "src/storage/codec/packed.rs": "a7ee9ae18f88feb3e9ed481488fe32aa375d9155ef695b3eef722be8a3053e62",
-    "src/storage/codec/packed/blob.rs": "ca0e6618487a9ccafcdc3f25ae8dea917628f5f715173183dd407cd4d3a7e3b9",
+    "src/storage/codec/packed/blob.rs": "c6da161f55200e9ddfd0e4c617c84d08d085a9c255ed875170aa837a2891e9dc",
     "src/storage/codec/packed/write.rs": "7abdb62c5ec1340d6ee51ff7decefa5f3ce3a5eaa83c1b6560f699447a94a030",
     "src/storage/codec/paging.rs": "19524a70fea9d194fdef04ce6f4cb1818456e70334721e8465dd7ea12a5db9b1",
     "src/storage/diagnostics.rs": "1387cc634a599b19426b4fd2c83ac6b014f3fd25018cb72f37b4b74b637a89eb",
@@ -464,7 +464,7 @@
     "tests/allocation.rs": "fd3f4263220855a96d180c59a49491ca83acbaf48c329bf5647e9d6b4abc9a87",
     "tests/allocator_routing.rs": "eb9f78809734a6684708ddc06a9cf47f2589a3fa06006465758a30c44bc47f06",
     "tests/bytestore.rs": "40bf48f20083f6dca4ffa29f63284d11e5789dcb142ecc11ab2f5ff5be03a8cd",
-    "tests/compaction.rs": "938236baf26b5f02990d7d33e7548a5642617b5881ca22beddeba2832b0bdb28",
+    "tests/compaction.rs": "0782b9f41e2b904aadccccff77e4ec3fc2b2e414ea4e5485d83dec1f2f5cf2f0",
     "tests/concurrency.rs": "2455b3fc5fc857a26753d3182ebd2186f2322222a07dabcd09df8e1baffb8774",
     "tests/crdt.rs": "640453983ad46e445c360fd75a90e1cd5e81ccb3e9ba3df69c9aa305eb2e38ef",
     "tests/durability.rs": "04fc2992533035700b0f6da2c00f02b171020d92d12d311d615a2d4f5761a195",
@@ -475,7 +475,7 @@
     "tests/linux_architecture.rs": "45f6c0859c890fe3540f3f322f0d1d5d41aff762eb116066fe07ec0143a36e2e",
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
     "tests/logical.rs": "500c0a33a15e745cc671bbd47c6f22258762fec264f7724c9ec21c2fefa9fa2d",
-    "tests/packed_blobs.rs": "b4c283cf75a5b3732fa271e50d0d8b3ab63572c931be45e160b8f93f4d6a47b3",
+    "tests/packed_blobs.rs": "09f7c6d83f3e05ef76c909ccd16e020a24a75458464f14519d29094b81f28e2f",
     "tests/packed_directory.rs": "bca27a01642822f1257249c3cb413f080e2a6f309053ac2489956e1e5d8095a9",
     "tests/paging.rs": "cd86dd3e65ebf41e60b92c29869e8e8b9dfc501892eb5880c9951c775c9299e2",
     "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
@@ -505,7 +505,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "a41a90e0ac5d3d3abca17400140df3031d8162d06e581ba804ac87401c22e566",
+    "xtask/tests/mutations.json": "60d27a7368a78a23b8d38e4ac981b807dda4a4f4b16ae8afeb93dde515ab7c2d",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8"
   },
   "target_records": {
@@ -48699,6 +48699,887 @@
       ],
       "mutations": [
         "r1-page-reuse-io-branch"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-NODES-BRANCHES",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.reserve(&mut branches, tree.branches.len())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/compaction.rs",
+          "name": "packed_relocation_propagates_each_allocation_refusal"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-nodes-branches"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-NODES-LEAVES",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.reserve(&mut leaves, b.leaves.len())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/compaction.rs",
+          "name": "packed_relocation_propagates_each_allocation_refusal"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-nodes-leaves"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-NODES-FIRST-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.copy(&l.first)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/compaction.rs",
+          "name": "packed_relocation_propagates_each_allocation_refusal"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-nodes-first-key"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-NODES-LAST-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.copy(&l.last)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/compaction.rs",
+          "name": "packed_relocation_propagates_each_allocation_refusal"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-nodes-last-key"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-NODES-LEAF-OWNER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.shared(Leaf {\n                            first: mem.copy(&l.first)?,\n                            last: mem.copy(&l.last)?,\n                            offset,\n                            end,\n                            len: l.len,\n                            digest: crc(&raw),\n                            count: l.count,\n                            max_revision: l.max_revision,\n                            born: l.born,\n                        })"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/compaction.rs",
+          "name": "packed_relocation_propagates_each_allocation_refusal"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-nodes-leaf-owner"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-NODES-BRANCH-OWNER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.shared(Branch {\n                offset,\n                end,\n                born: b.born,\n                leaves,\n            })"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/compaction.rs",
+          "name": "packed_relocation_propagates_each_allocation_refusal"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-nodes-branch-owner"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-INDEX-BLOB-INDEX",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "relocate_blobs",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.relocation.blobs.insert(self.mem, blob.offset, copy)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/compaction.rs",
+          "name": "packed_relocation_propagates_each_allocation_refusal"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-index-blob-index"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-INDEX-LEAF-INDEX",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.relocation.pages.insert(\n                            mem,\n                            l.offset,\n                            VerifiedPage::Leaf(copy.clone()),\n                        )"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/compaction.rs",
+          "name": "packed_relocation_propagates_each_allocation_refusal"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-index-leaf-index"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-INDEX-POINTER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "pointers.int(copy.offset)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/compaction.rs",
+          "name": "packed_relocation_propagates_each_allocation_refusal"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-index-pointer"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-INDEX-BRANCH-INDEX",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.relocation\n                .pages\n                .insert(mem, b.offset, VerifiedPage::Branch(copy.clone()))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/compaction.rs",
+          "name": "packed_relocation_propagates_each_allocation_refusal"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-index-branch-index"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-IO-BLOB-COPY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "relocate_blobs",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "blob.relocate(src, &writer.destination, self.mem, writer.offset)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-io-blob-copy"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-IO-LEAF-READ",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "tree.source.access(|io| l.read(io, mem))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-io-leaf-read"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-IO-BLOB-PASS",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.relocate_blobs(&tree.source, &mut raw)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-io-blob-pass"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-IO-HEADER-READ",
+      "disposition": "propagation_control",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "kind": "try_propagation",
+        "conditions": [
+          "source.access(|io| read_all(io, self.offset, &mut header))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-io-header-read"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-IO-HEADER-OUTPUT",
+      "disposition": "propagation_control",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "kind": "try_propagation",
+        "conditions": [
+          "part(&header, false)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-io-header-output"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-IO-CHUNK-READ",
+      "disposition": "propagation_control",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "kind": "try_propagation",
+        "conditions": [
+          "source.access(|io| read_all(io, pos, chunk))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-io-chunk-read"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-IO-CHUNK-OUTPUT",
+      "disposition": "propagation_control",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "kind": "try_propagation",
+        "conditions": [
+          "part(chunk, in_payload)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-io-chunk-output"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-IO-DESTINATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "relocate",
+        "kind": "try_propagation",
+        "conditions": [
+          "dst.access(|io| write_all(io, pos, chunk))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-io-destination"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-IO-VISIT",
+      "disposition": "propagation_control",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "relocate",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.visit(source, mem, |chunk, _| {\n            dst.access(|io| write_all(io, pos, chunk))?;\n            pos += chunk.len() as u64;\n            Ok(())\n        })"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-io-visit"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-BLOB-HEADER",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "kind": "if",
+        "conditions": [
+          "&header[..8] != b\"WDBOBJ01\"",
+          "u32_at(&header, 8) != BLOB",
+          "u32_at(&header, 12) != VERSION",
+          "u64_at(&header, 16) != self.len",
+          "u64_at(&header, 48) != self.digest"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "visit_rejects_each_header_mismatch_before_delivering_bytes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-header-magic",
+        "r1-packed-copy-header-kind",
+        "r1-packed-copy-header-version",
+        "r1-packed-copy-header-length",
+        "r1-packed-copy-header-digest"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-COPY-BLOB-PADDING",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "kind": "if",
+        "conditions": [
+          "!in_payload",
+          "chunk.iter().any(|b| *b != 0)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "visit_distinguishes_payload_padding_and_final_digest"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-header-payload-exempt",
+        "r1-packed-copy-header-nonzero-pad"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-COPY-BLOB-FINAL-DIGEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "kind": "if",
+        "conditions": [
+          "digest != self.digest"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "visit_distinguishes_payload_padding_and_final_digest"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-header-final-digest"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-COPY-BOUNDS-TAG",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "kind": "if",
+        "conditions": [
+          "raw.first() != Some(&TAG)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "packed_descriptor_tag_and_exact_length"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-bounds-tag"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-COPY-BOUNDS-DESCRIPTOR-LEN",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "kind": "if",
+        "conditions": [
+          "raw.len() != 25"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "packed_descriptor_tag_and_exact_length"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-bounds-descriptor-len"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-COPY-BOUNDS-HEADER-ADD",
+      "disposition": "propagation_control",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "extent",
+        "kind": "try_propagation",
+        "conditions": [
+          "len.checked_add(OBJECT_HEADER as u64).ok_or(Error::Limit)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "packed_extent_bounds_and_rejection_before_io"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-bounds-header-add"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-BOUNDS-ALIGN",
+      "disposition": "propagation_control",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "extent",
+        "kind": "try_propagation",
+        "conditions": [
+          "align_to(\n            len.checked_add(OBJECT_HEADER as u64).ok_or(Error::Limit)?,\n            source.3.capacity(),\n        )"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "packed_extent_bounds_and_rejection_before_io"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-bounds-align"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-BOUNDS-MIN-LENGTH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "kind": "if",
+        "conditions": [
+          "self.len <= LEAF_BYTES as u64"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "packed_extent_bounds_and_rejection_before_io"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-bounds-min-length"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-COPY-BOUNDS-SOURCE-EXTENT",
+      "disposition": "propagation_control",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "kind": "try_propagation",
+        "conditions": [
+          "Self::extent(self.len, self.offset, source).map_err(|_| Error::Corrupt)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "packed_extent_bounds_and_rejection_before_io"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-bounds-source-extent"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-BOUNDS-DEST-EXTENT",
+      "disposition": "propagation_control",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "relocate",
+        "kind": "try_propagation",
+        "conditions": [
+          "Self::extent(self.len, offset, dst)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "packed_extent_bounds_and_rejection_before_io"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-bounds-dest-extent"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-MATERIALIZED-BLOB",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "read",
+        "kind": "if",
+        "conditions": [
+          "u32_at(&bytes, 8) != BLOB",
+          "u64_at(&bytes, 16) != self.len",
+          "u64_at(&bytes, 48) != self.digest",
+          "checksum(&bytes, 48) != self.digest",
+          "bytes[OBJECT_HEADER + len..].iter().any(|b| *b != 0)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "materialized_blob_checks_each_field_before_returning_payload"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-read-kind",
+        "r1-packed-copy-read-length",
+        "r1-packed-copy-read-stored-digest",
+        "r1-packed-copy-read-computed-digest",
+        "r1-packed-copy-read-padding"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],
