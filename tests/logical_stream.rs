@@ -443,3 +443,47 @@ fn stream_rejects_invalid_options_sources_and_destinations() {
     assert_eq!(fs::read(&path).unwrap(), b"original");
     assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
 }
+
+#[test]
+fn stream_envelope_checks_length_version_payload_and_trailer_independently() {
+    use weekend_db::Error;
+    let dir = Trial::new("envelope");
+    let path = dir.0.join("new");
+    let wire = include_bytes!("fixtures/logical-v1.bin").as_slice();
+    let opts = LogicalOptions {
+        max_stream_bytes: wire.len(),
+        ..options()
+    };
+    let check = |input: &[u8], declared, opts, error| {
+        assert_eq!(
+            storage::import_logical_stream(input, declared, &path, opts).err(),
+            Some(error)
+        );
+        assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 0);
+    };
+    check(wire, wire.len() + 1, opts, Error::Limit);
+    check(wire, 79, opts, Error::Corrupt);
+    for offset in [0, 8, wire.len() - 1] {
+        let mut modified = wire.to_vec();
+        modified[offset] ^= 1;
+        check(
+            &modified,
+            wire.len(),
+            opts,
+            if offset < 16 {
+                Error::UnsupportedFormat
+            } else {
+                Error::Corrupt
+            },
+        );
+    }
+    check(&wire[..wire.len() - 1], wire.len(), opts, Error::Corrupt);
+    let mut extra = wire.to_vec();
+    extra.push(0);
+    check(&extra, wire.len(), opts, Error::Corrupt);
+    // An extra payload byte belongs before the checksum. The parser must
+    // detect it before reading the trailer or attempting publication.
+    extra.insert(wire.len() - 8, 1);
+    check(&extra, wire.len() + 1, options(), Error::Corrupt);
+    storage::import_logical_stream(wire, wire.len(), &path, opts).unwrap();
+}

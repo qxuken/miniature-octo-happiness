@@ -78,6 +78,7 @@ fn header_and_retention_predicates_have_independent_controls() {
     b[24] ^= 1;
     assert_eq!(decoded(&b), Err(Error::Corrupt));
     assert_eq!(decoded(&base[..79]), Err(Error::Corrupt));
+    assert_eq!(decoded(&[0; 79]), Err(Error::Corrupt));
     assert_eq!(
         decoded(&stream(
             10,
@@ -102,6 +103,9 @@ fn data_revision_membership_order_and_next_collection_guards() {
             Err(Error::Corrupt),
         ),
         (vec![], vec![(6, 2), (8, 2)], Err(Error::Corrupt)),
+        // The root count permits two DATA revisions, but both current and
+        // retained point at 8. Revision 6 is well-formed and unreferenced.
+        (vec![(1, 9, 8)], vec![(6, 2), (8, 2)], Err(Error::Corrupt)),
         (vec![(1, 7, 6)], vec![(6, 2)], Err(Error::Corrupt)),
         (vec![(1, 7, 6)], vec![(8, 2)], Err(Error::Corrupt)),
         (vec![(1, 7, 6)], vec![(6, 3), (8, 2)], Err(Error::Corrupt)),
@@ -135,6 +139,15 @@ fn collection_record_and_map_order_guards() {
         };
         assert_eq!(r.read_data(None).map(|_| ()), expected);
     }
+    // Zero next ID also rejects an empty directory, where no row can mask the guard.
+    let empty = ints(&[5, 0, 0]);
+    let mut reader = Reader {
+        bytes: empty.as_slice(),
+        mem: &mem,
+        options: LogicalOptions::default(),
+        nodes: 0,
+    };
+    assert_eq!(reader.read_data(None).err(), Some(Error::Corrupt));
     let b = ints(&[5, 3, 2, 1, 4, 0, 1, 4, 0]);
     assert!(matches!(
         (Reader {
@@ -565,4 +578,53 @@ fn logical_writer_stops_at_each_output_boundary() {
             assert_eq!(result.unwrap(), wire);
         }
     }
+}
+
+#[test]
+fn invalid_bookmark_stops_before_reading_the_next_section() {
+    // Keep all other fields admissible, including data <= captured when
+    // exercising data > current. A later membership error must not mask a
+    // missing early guard.
+    let mem = Memory::new(Limits::default()).unwrap();
+    for (root, valid) in [
+        ((1, 7, 6), true),
+        ((0, 7, 6), false),
+        ((3, 7, 6), false),
+        ((1, 10, 6), false),
+        ((1, 5, 6), false),
+        ((1, 9, 9), false),
+    ] {
+        let wire = stream(10, 8, 3, &[root], &[(6, 2), (8, 2)]);
+        let mut r = Reader {
+            bytes: &wire[32..wire.len() - 8],
+            mem: &mem,
+            options: LogicalOptions::default(),
+            nodes: 0,
+        };
+        let result = parse(&mut r, [1; 16], None);
+        if valid {
+            assert_eq!(result.unwrap().retention.entries.len(), 1);
+            assert_eq!(r.bytes.remaining(), 0);
+        } else {
+            assert_eq!(result.err(), Some(Error::Corrupt));
+            assert_eq!(r.bytes, &wire[88..wire.len() - 8]);
+        }
+    }
+}
+
+#[test]
+fn impossible_root_counts_stop_before_reading_data() {
+    let mut wire = stream(10, 8, 3, &[], &[(8, 2)]);
+    wire.splice(72..72, ints(&[6, 2, 0]));
+    wire[64..72].copy_from_slice(&2_u64.to_le_bytes());
+    let mem = Memory::new(Limits::default()).unwrap();
+    let mut r = Reader {
+        bytes: &wire[32..wire.len() - 8],
+        mem: &mem,
+        options: LogicalOptions::default(),
+        nodes: 0,
+    };
+    assert_eq!(parse(&mut r, [1; 16], None).err(), Some(Error::Corrupt));
+    assert_eq!(r.bytes, &wire[72..wire.len() - 8]);
+    assert_eq!(decoded(&stream(10, 8, 3, &[], &[(8, 2)])), Ok(()));
 }
