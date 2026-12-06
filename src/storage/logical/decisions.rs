@@ -420,3 +420,149 @@ fn nested_map_iteration_charges_the_logical_writer_and_preserves_wire_order() {
         assert_eq!(allocator.live_bytes(), live);
     }
 }
+
+// One retained and one current root share a DATA revision. The row contains
+// a list inside a map so both container boundaries and the byte body are read.
+fn nested_wire() -> Vec<u8> {
+    let mut b = stream(5, 3, 2, &[(1, 4, 3)], &[(3, 2)]);
+    b.truncate(b.len() - 16); // replace the empty collection count and checksum
+    b.extend(ints(&[1, 1, 3, 1, 3]));
+    b.extend(b"row");
+    b.extend(ints(&[3]));
+    b.push(6);
+    b.extend(ints(&[1, 1]));
+    b.push(b'k');
+    b.push(7);
+    b.extend(ints(&[2]));
+    b.push(3);
+    b.extend(ints(&[42]));
+    b.push(5);
+    b.extend(ints(&[3]));
+    b.extend(b"abc");
+    b.extend(ints(&[codec::crc(&b)]));
+    b
+}
+
+#[test]
+fn logical_parser_preserves_each_input_failure() {
+    struct FaultInput<'a> {
+        rest: &'a [u8],
+        available: usize,
+        eof: bool,
+    }
+    impl std::io::Read for FaultInput<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if self.available == 0 {
+                return if self.eof {
+                    Ok(0)
+                } else {
+                    Err(std::io::Error::other("read fault"))
+                };
+            }
+            let n = buf.len().min(self.available);
+            let n = self.rest.read(&mut buf[..n])?;
+            self.available -= n;
+            Ok(n)
+        }
+    }
+    impl Input for FaultInput<'_> {
+        fn remaining(&self) -> usize {
+            self.rest.len()
+        }
+    }
+    let wire = nested_wire();
+    let body = &wire[32..wire.len() - 8];
+    let mem = Memory::new(Limits::default()).unwrap();
+    for available in 0..=body.len() {
+        for eof in [false, true] {
+            let mut reader = Reader {
+                mem: &mem,
+                options: LogicalOptions::default(),
+                nodes: 0,
+                bytes: FaultInput {
+                    rest: body,
+                    available,
+                    eof,
+                },
+            };
+            let result = parse(&mut reader, [1; 16], None);
+            if available == body.len() {
+                let image = result.unwrap();
+                assert_eq!((image.head.revision, image.retention.entries.len()), (5, 1));
+            } else {
+                assert_eq!(
+                    result.err(),
+                    Some(if eof { Error::Corrupt } else { Error::Io }),
+                    "offset {available}"
+                );
+            }
+            assert_eq!(reader.bytes.remaining(), body.len() - available);
+            assert_eq!(mem.public_usage().live_bytes, 0);
+        }
+    }
+}
+
+#[test]
+fn logical_round_trip_preserves_each_allocation_failure() {
+    use crate::{memory::test_allocator::TestAllocator, storage::SimulatedDisk};
+    use std::sync::Arc;
+    let wire = nested_wire();
+    let options = LogicalOptions::default();
+    let allocator = Arc::new(TestAllocator::default());
+    let mem = allocator.memory(options.limits);
+    let disk = SimulatedDisk::new().unwrap();
+    import_logical_on(&wire, disk.clone(), options.limits).unwrap();
+    let mut source = Storage::locked(disk, &mem).unwrap();
+    let recovered = codec::recover(&mut *source.backend, &mem).unwrap();
+    let read = || decode(&wire, &mem, options).map(|image| assert_eq!(image.head.revision, 5));
+    let write = || {
+        let mut w = Writer {
+            bytes: ChargedVec::new(),
+            nodes: 0,
+            mem: &mem,
+            options,
+        };
+        write_image(&mut w, &recovered)?;
+        w.int(codec::crc(&w.bytes))?;
+        assert_eq!(w.bytes.as_slice(), wire);
+        Ok(())
+    };
+    for operation in [&read as &dyn Fn() -> Result<()>, &write] {
+        let before = allocator.requests();
+        operation().unwrap();
+        let cost = allocator.requests() - before;
+        let live = mem.public_usage().live_bytes;
+        for allowed in 0..cost {
+            assert_eq!(
+                allocator.with_refusal(allowed, operation),
+                Err(Error::OutOfMemory),
+                "allowance {allowed}/{cost}"
+            );
+            assert_eq!(mem.public_usage().live_bytes, live);
+        }
+        allocator.with_refusal(cost, operation).unwrap();
+    }
+}
+
+#[test]
+fn logical_writer_stops_at_each_output_boundary() {
+    use crate::storage::SimulatedDisk;
+    let wire = nested_wire();
+    let disk = SimulatedDisk::new().unwrap();
+    let options = LogicalOptions::default();
+    import_logical_on(&wire, disk.clone(), options.limits).unwrap();
+    for limit in 0..=wire.len() {
+        let result = export_logical_on_with_options(
+            disk.clone(),
+            LogicalOptions {
+                max_stream_bytes: limit,
+                ..options
+            },
+        );
+        if limit < wire.len() {
+            assert_eq!(result, Err(Error::Limit), "limit {limit}");
+        } else {
+            assert_eq!(result.unwrap(), wire);
+        }
+    }
+}
