@@ -475,7 +475,7 @@
     "tests/linux_architecture.rs": "45f6c0859c890fe3540f3f322f0d1d5d41aff762eb116066fe07ec0143a36e2e",
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
     "tests/logical.rs": "500c0a33a15e745cc671bbd47c6f22258762fec264f7724c9ec21c2fefa9fa2d",
-    "tests/packed_blobs.rs": "b4c283cf75a5b3732fa271e50d0d8b3ab63572c931be45e160b8f93f4d6a47b3",
+    "tests/packed_blobs.rs": "09f7c6d83f3e05ef76c909ccd16e020a24a75458464f14519d29094b81f28e2f",
     "tests/packed_directory.rs": "bca27a01642822f1257249c3cb413f080e2a6f309053ac2489956e1e5d8095a9",
     "tests/paging.rs": "cd86dd3e65ebf41e60b92c29869e8e8b9dfc501892eb5880c9951c775c9299e2",
     "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
@@ -505,7 +505,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "1f93c6fe3196db38d5c9bd4a564a7701bbf62ad644c97aaab6d7cf8f5fca8b0d",
+    "xtask/tests/mutations.json": "7e7c79183d32c4e51dec5dde913795912d3ef10a85628b02c69716e717753149",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8"
   },
   "target_records": {
@@ -48919,6 +48919,204 @@
       ],
       "mutations": [
         "r1-packed-copy-index-branch-index"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-IO-BLOB-COPY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "relocate_blobs",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "blob.relocate(src, &writer.destination, self.mem, writer.offset)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-io-blob-copy"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-IO-LEAF-READ",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "tree.source.access(|io| l.read(io, mem))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-io-leaf-read"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-IO-BLOB-PASS",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.relocate_blobs(&tree.source, &mut raw)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-io-blob-pass"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-IO-HEADER-READ",
+      "disposition": "propagation_control",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "kind": "try_propagation",
+        "conditions": [
+          "source.access(|io| read_all(io, self.offset, &mut header))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-io-header-read"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-IO-HEADER-OUTPUT",
+      "disposition": "propagation_control",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "kind": "try_propagation",
+        "conditions": [
+          "part(&header, false)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-io-header-output"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-IO-CHUNK-READ",
+      "disposition": "propagation_control",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "kind": "try_propagation",
+        "conditions": [
+          "source.access(|io| read_all(io, pos, chunk))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-io-chunk-read"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-IO-CHUNK-OUTPUT",
+      "disposition": "propagation_control",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "kind": "try_propagation",
+        "conditions": [
+          "part(chunk, in_payload)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-io-chunk-output"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-IO-DESTINATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "relocate",
+        "kind": "try_propagation",
+        "conditions": [
+          "dst.access(|io| write_all(io, pos, chunk))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-io-destination"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-IO-VISIT",
+      "disposition": "propagation_control",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "relocate",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.visit(source, mem, |chunk, _| {\n            dst.access(|io| write_all(io, pos, chunk))?;\n            pos += chunk.len() as u64;\n            Ok(())\n        })"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-io-visit"
       ]
     }
   ],

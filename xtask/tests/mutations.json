@@ -25070,6 +25070,114 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "packed_relocation_propagates_each_allocation_refusal"
+    },
+    {
+      "name": "r1-packed-copy-io-blob-copy",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "blob.relocate(src, &writer.destination, self.mem, writer.offset)?",
+      "new": "blob.relocate(src, &writer.destination, self.mem, writer.offset).map_err(|_| Error::Invalid)?",
+      "test": "packed_blobs",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+    },
+    {
+      "name": "r1-packed-copy-io-leaf-read",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "tree.source.access(|io| l.read(io, mem))?",
+      "new": "tree.source.access(|io| l.read(io, mem)).map_err(|_| Error::Invalid)?",
+      "test": "packed_blobs",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+    },
+    {
+      "name": "r1-packed-copy-io-blob-pass",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "self.relocate_blobs(&tree.source, &mut raw)?",
+      "new": "self.relocate_blobs(&tree.source, &mut raw).map_err(|_| Error::Invalid)?",
+      "test": "packed_blobs",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+    },
+    {
+      "name": "r1-packed-copy-io-header-read",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "source.access(|io| read_all(io, self.offset, &mut header))?",
+      "new": "source.access(|io| read_all(io, self.offset, &mut header)).map_err(|_| Error::Invalid)?",
+      "test": "packed_blobs",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+    },
+    {
+      "name": "r1-packed-copy-io-header-output",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "part(&header, false)?",
+      "new": "part(&header, false).map_err(|_| Error::Invalid)?",
+      "test": "packed_blobs",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+    },
+    {
+      "name": "r1-packed-copy-io-chunk-read",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "source.access(|io| read_all(io, pos, chunk))?",
+      "new": "source.access(|io| read_all(io, pos, chunk)).map_err(|_| Error::Invalid)?",
+      "test": "packed_blobs",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+    },
+    {
+      "name": "r1-packed-copy-io-chunk-output",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "part(chunk, in_payload)?",
+      "new": "part(chunk, in_payload).map_err(|_| Error::Invalid)?",
+      "test": "packed_blobs",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+    },
+    {
+      "name": "r1-packed-copy-io-destination",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "dst.access(|io| write_all(io, pos, chunk))?",
+      "new": "dst.access(|io| write_all(io, pos, chunk)).map_err(|_| Error::Invalid)?",
+      "test": "packed_blobs",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+    },
+    {
+      "name": "r1-packed-copy-io-visit",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "self.visit(source, mem, |chunk, _| {\n            dst.access(|io| write_all(io, pos, chunk))?;\n            pos += chunk.len() as u64;\n            Ok(())\n        })?",
+      "new": "self.visit(source, mem, |chunk, _| {\n            dst.access(|io| write_all(io, pos, chunk))?;\n            pos += chunk.len() as u64;\n            Ok(())\n        }).map_err(|_| Error::Invalid)?",
+      "test": "packed_blobs",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_copy_propagates_source_reads_and_destination_tail_writes"
     }
   ]
 }

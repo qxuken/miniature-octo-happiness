@@ -419,3 +419,65 @@ fn blob_upload_batches_into_the_advertised_write_window() {
     assert_eq!(small, 68, "tight budget uses the 64 KiB buffer");
     assert!(image == small_image, "batching changed the published bytes");
 }
+
+#[test]
+fn packed_copy_propagates_source_reads_and_destination_tail_writes() {
+    use storage::{Crash, Fault, IoKind};
+    let (disk, retained) = fixture(8000, true);
+    let mut db = Database::open_on(disk.clone(), Limits::default()).unwrap();
+    let original = disk.durable_image().unwrap();
+    let clean = SimulatedDisk::new().unwrap();
+    disk.arm(usize::MAX, Fault::Error);
+    clean.arm(usize::MAX, Fault::Error);
+    db.compact_to(clean.clone()).unwrap();
+    let reads = disk.trace().unwrap();
+    let writes = clean.trace().unwrap();
+    let expected = clean.durable_image().unwrap();
+    let header = writes
+        .iter()
+        .position(|e| e.kind == IoKind::Write && e.offset == 0)
+        .unwrap();
+    for (source_fault, events, kind) in [
+        (true, reads.as_slice(), IoKind::Read),
+        (false, &writes[..header], IoKind::Write),
+    ] {
+        assert!(events.iter().any(|event| event.kind == kind));
+        for (step, _) in events.iter().enumerate().filter(|(_, e)| e.kind == kind) {
+            let destination = SimulatedDisk::new().unwrap();
+            let observed = if source_fault { &disk } else { &destination };
+            destination.arm(usize::MAX, Fault::Error);
+            observed.arm(step, Fault::Error);
+            assert_eq!(db.compact_to(destination.clone()).err(), Some(Error::Io));
+            assert_eq!(observed.trace().unwrap(), events[..=step]);
+            assert!(
+                destination
+                    .trace()
+                    .unwrap()
+                    .iter()
+                    .all(|e| e.kind != IoKind::Sync)
+            );
+            assert_eq!(disk.durable_image().unwrap(), original);
+            destination.crash(Crash::PersistAll).unwrap();
+            assert!(Database::open_on(destination, Limits::default()).is_err());
+            disk.clear_fault();
+            let retry = SimulatedDisk::new().unwrap();
+            db.compact_to(retry.clone()).unwrap();
+            assert!(retry.durable_image().unwrap() == expected);
+            let copy = Database::open_on(retry, Limits::default()).unwrap();
+            for (root, rev, byte) in [
+                (copy.snapshot(), 4, 29),
+                (copy.retained_snapshot(retained).unwrap(), 2, 23),
+            ] {
+                assert_eq!(root.revision(), rev);
+                assert_eq!(
+                    root.get(copy.collection_id(1), b"a")
+                        .unwrap()
+                        .unwrap()
+                        .as_bytes()
+                        .unwrap(),
+                    &[byte; 8000]
+                );
+            }
+        }
+    }
+}
