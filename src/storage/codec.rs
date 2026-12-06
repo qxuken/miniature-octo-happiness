@@ -4347,7 +4347,7 @@ mod tests {
             let mem = allocator.memory(Limits::default());
             let source = Source::acquire(disk.clone(), &mem).unwrap();
             let baseline = mem.public_usage().live_bytes;
-            let mut attempt =
+            let attempt =
                 || recover_with_pages(&mut source.clone(), &mem, paged.then(|| source.clone()));
             disk.arm(usize::MAX, crate::storage::Fault::Error);
             let before = allocator.requests();
@@ -4372,7 +4372,7 @@ mod tests {
             }
             disk.clear_fault();
             for allowed in 0..=requests {
-                let result = allocator.with_refusal(allowed, &mut attempt);
+                let result = allocator.with_refusal(allowed, attempt);
                 if allowed == requests {
                     let recovered = result.unwrap();
                     assert_eq!(recovered.slot.revision, current);

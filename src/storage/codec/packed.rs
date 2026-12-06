@@ -556,7 +556,7 @@ mod tests {
         let value = read(&map).unwrap();
         assert_eq!(value.kind(), Kind::Map);
         assert_eq!(value.len().unwrap(), 2);
-        for second in [b'a', b'A'] {
+        for second in *b"aA" {
             map[15] = second;
             assert_eq!(read(&map).err(), Some(Error::Corrupt));
         }

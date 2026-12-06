@@ -26222,6 +26222,138 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents"
+    },
+    {
+      "name": "r1-packed-open-catalog-catalog-object",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "self.object(offset, CATALOG, bound)?",
+      "new": "self.object(offset, CATALOG, bound).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents"
+    },
+    {
+      "name": "r1-packed-open-catalog-catalog-rows",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "self.mem.reserve(&mut rows, count)?",
+      "new": "self.mem.reserve(&mut rows, count).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents"
+    },
+    {
+      "name": "r1-packed-open-catalog-catalog-data",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "self.data(data, offset, data_revision)?",
+      "new": "self.data(data, offset, data_revision).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents"
+    },
+    {
+      "name": "r1-packed-open-catalog-catalog-head",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "self.mem.shared(Head {\n                        revision,\n                        data_revision,\n                        collections,\n                    })?",
+      "new": "self.mem.shared(Head {\n                        revision,\n                        data_revision,\n                        collections,\n                    }).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents"
+    },
+    {
+      "name": "r1-packed-open-catalog-catalog-children",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "self.mem.reserve(&mut children, count)?",
+      "new": "self.mem.reserve(&mut children, count).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents"
+    },
+    {
+      "name": "r1-packed-open-catalog-catalog-child",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "self.catalog_page(c.int()?, offset, object.born, shift, catalog)?",
+      "new": "self.catalog_page(c.int()?, offset, object.born, shift, catalog).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents"
+    },
+    {
+      "name": "r1-packed-open-catalog-verify-window",
+      "file": "src/storage/codec.rs",
+      "old": "self.mem.reserve(&mut bytes, window)?",
+      "new": "self.mem.reserve(&mut bytes, window).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents"
+    },
+    {
+      "name": "r1-packed-open-catalog-blob-chunk-read",
+      "file": "src/storage/codec.rs",
+      "old": "read_all(self.backend, offset + pos as u64, chunk)?",
+      "new": "read_all(self.backend, offset + pos as u64, chunk).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents"
+    },
+    {
+      "name": "r1-packed-open-catalog-image-header",
+      "file": "src/storage/codec.rs",
+      "old": "read_header(backend)?",
+      "new": "read_header(backend).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents"
+    },
+    {
+      "name": "r1-packed-open-catalog-extent",
+      "file": "src/storage/codec.rs",
+      "old": "self.extents.insert(self.mem, offset, end)?",
+      "new": "self.extents.insert(self.mem, offset, end).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents"
+    },
+    {
+      "name": "r1-packed-open-catalog-catalog-root",
+      "file": "src/storage/codec.rs",
+      "old": "reader.catalog_page(offset, slot.descriptor, revision, u64::BITS, &mut bounds)?",
+      "new": "reader.catalog_page(offset, slot.descriptor, revision, u64::BITS, &mut bounds).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents"
     }
   ]
 }
