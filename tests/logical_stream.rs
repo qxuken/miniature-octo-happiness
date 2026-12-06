@@ -276,3 +276,170 @@ fn version_one_fixture_and_stream_admission() {
         fs::remove_file(&target).unwrap();
     }
 }
+
+/// Refuse one I/O call, including the final flush or EOF probe. The accepted
+/// prefix lets the test distinguish a clean stop from continuing after error.
+struct FaultStream<T> {
+    inner: T,
+    calls: usize,
+    fail: Option<usize>,
+}
+impl<T> FaultStream<T> {
+    fn new(inner: T, fail: Option<usize>) -> Self {
+        Self {
+            inner,
+            calls: 0,
+            fail,
+        }
+    }
+    fn step(&mut self) -> io::Result<()> {
+        let call = self.calls;
+        self.calls += 1;
+        if self.fail == Some(call) {
+            Err(io::Error::other("injected stream failure"))
+        } else {
+            Ok(())
+        }
+    }
+}
+impl<T: Write> Write for FaultStream<T> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.step()?;
+        self.inner.write(buf)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.step()?;
+        self.inner.flush()
+    }
+}
+impl<T: Read> Read for FaultStream<T> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.step()?;
+        self.inner.read(buf)
+    }
+}
+
+#[test]
+fn stream_export_preserves_each_write_and_flush_failure() {
+    use weekend_db::Error;
+    let dir = Trial::new("export-failures");
+    let source = dir.0.join("source");
+    seed(&source, 8192);
+    let mut clean = FaultStream::new(Vec::new(), None);
+    let stats = storage::export_logical_stream(&source, &mut clean, options()).unwrap();
+    assert_eq!(stats.bytes, clean.inner.len());
+    for call in 0..clean.calls {
+        let mut output = FaultStream::new(Vec::new(), Some(call));
+        assert_eq!(
+            storage::export_logical_stream(&source, &mut output, options()).err(),
+            Some(Error::Io),
+            "call {call}"
+        );
+        assert_eq!(output.calls, call + 1);
+        assert!(clean.inner.starts_with(&output.inner));
+    }
+    // On the last call the checksum is complete but the sink refuses flush.
+    let mut last = FaultStream::new(Vec::new(), Some(clean.calls - 1));
+    assert_eq!(
+        storage::export_logical_stream(&source, &mut last, options()).err(),
+        Some(Error::Io)
+    );
+    assert_eq!(last.inner, clean.inner);
+    verify(&source, 8192);
+}
+
+#[test]
+fn stream_import_cleans_staging_on_each_read_failure() {
+    use weekend_db::Error;
+    let dir = Trial::new("import-failures");
+    let source = dir.0.join("source");
+    let destination = dir.0.join("destination");
+    seed(&source, 8192);
+    let mut wire = Vec::new();
+    storage::export_logical_stream(&source, &mut wire, options()).unwrap();
+    for format in [FileFormat::V2, options().restore_format] {
+        let options = LogicalOptions {
+            restore_format: format,
+            ..options()
+        };
+        let mut clean = FaultStream::new(wire.as_slice(), None);
+        let stats =
+            storage::import_logical_stream(&mut clean, wire.len(), &destination, options).unwrap();
+        assert_eq!(stats.bytes, wire.len());
+        fs::remove_file(&destination).unwrap();
+        for call in 0..clean.calls {
+            let mut input = FaultStream::new(wire.as_slice(), Some(call));
+            assert_eq!(
+                storage::import_logical_stream(&mut input, wire.len(), &destination, options).err(),
+                Some(Error::Io),
+                "{format:?} call {call}"
+            );
+            assert_eq!(input.calls, call + 1);
+            assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
+            assert!(source.is_file());
+        }
+        storage::import_logical_stream(&wire[..], wire.len(), &destination, options).unwrap();
+        let mut reexport = Vec::new();
+        storage::export_logical_stream(&destination, &mut reexport, options).unwrap();
+        assert_eq!(reexport, wire);
+        fs::remove_file(&destination).unwrap();
+    }
+}
+
+#[test]
+fn stream_rejects_invalid_options_sources_and_destinations() {
+    use weekend_db::{Error, storage::SimulatedDisk};
+    let dir = Trial::new("admission-errors");
+    let path = dir.0.join("file");
+    let wire = include_bytes!("fixtures/logical-v1.bin").as_slice();
+    let invalid = Limits {
+        max_depth: 0,
+        ..Limits::default()
+    };
+    let disk = SimulatedDisk::new().unwrap();
+    assert_eq!(
+        storage::import_logical_on(wire, disk.clone(), invalid),
+        Err(Error::Invalid)
+    );
+    assert_eq!(
+        storage::export_logical_on(disk.clone(), invalid),
+        Err(Error::Invalid)
+    );
+    assert!(disk.durable_image().unwrap().is_empty());
+    assert_eq!(
+        storage::import_logical_file(wire, &path, invalid),
+        Err(Error::Invalid)
+    );
+    assert_eq!(
+        storage::export_logical_file(&path, Limits::default()),
+        Err(Error::NotFound)
+    );
+    assert_eq!(
+        storage::export_logical_stream(&path, io::sink(), invalid.into()).err(),
+        Some(Error::Invalid)
+    );
+    assert_eq!(
+        storage::export_logical_stream(&path, io::sink(), options()).err(),
+        Some(Error::NotFound)
+    );
+    assert_eq!(
+        storage::import_logical_stream(wire, wire.len(), &path, invalid.into()).err(),
+        Some(Error::Invalid)
+    );
+    let destination = dir.0.join("missing").join("file");
+    assert_eq!(
+        storage::import_logical_stream(wire, wire.len(), destination, options()).err(),
+        Some(Error::Io)
+    );
+    fs::write(&path, b"original").unwrap();
+    assert_eq!(
+        storage::export_logical_stream(&path, io::sink(), options()).err(),
+        Some(Error::Corrupt)
+    );
+    assert_eq!(
+        storage::import_logical_stream(wire, wire.len(), &path, options()).err(),
+        Some(Error::Io)
+    );
+    assert_eq!(fs::read(&path).unwrap(), b"original");
+    assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
+}
