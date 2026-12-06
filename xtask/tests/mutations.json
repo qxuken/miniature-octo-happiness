@@ -25358,6 +25358,66 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "storage::codec::packed::blob::tests::packed_extent_bounds_and_rejection_before_io"
+    },
+    {
+      "name": "r1-packed-copy-read-kind",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "u32_at(&bytes, 8) != BLOB",
+      "new": "false",
+      "test": "storage::codec::packed::blob::tests::materialized_blob_checks_each_field_before_returning_payload",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::blob::tests::materialized_blob_checks_each_field_before_returning_payload"
+    },
+    {
+      "name": "r1-packed-copy-read-length",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "u64_at(&bytes, 16) != self.len",
+      "new": "false",
+      "test": "storage::codec::packed::blob::tests::materialized_blob_checks_each_field_before_returning_payload",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::blob::tests::materialized_blob_checks_each_field_before_returning_payload"
+    },
+    {
+      "name": "r1-packed-copy-read-stored-digest",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "u64_at(&bytes, 48) != self.digest",
+      "new": "false",
+      "test": "storage::codec::packed::blob::tests::materialized_blob_checks_each_field_before_returning_payload",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::blob::tests::materialized_blob_checks_each_field_before_returning_payload"
+    },
+    {
+      "name": "r1-packed-copy-read-computed-digest",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "checksum(&bytes, 48) != self.digest",
+      "new": "false",
+      "test": "storage::codec::packed::blob::tests::materialized_blob_checks_each_field_before_returning_payload",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::blob::tests::materialized_blob_checks_each_field_before_returning_payload"
+    },
+    {
+      "name": "r1-packed-copy-read-padding",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "bytes[OBJECT_HEADER + len..].iter().any(|b| *b != 0)",
+      "new": "false",
+      "test": "storage::codec::packed::blob::tests::materialized_blob_checks_each_field_before_returning_payload",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::blob::tests::materialized_blob_checks_each_field_before_returning_payload"
     }
   ]
 }

@@ -475,4 +475,50 @@ mod tests {
         ));
         assert!(disk.trace().unwrap().is_empty());
     }
+
+    #[test]
+    fn materialized_blob_checks_each_field_before_returning_payload() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let src = Source::acquire(SimulatedDisk::new().unwrap(), &mem).unwrap();
+        let payload = [37; 8000];
+        let (descriptor, end) =
+            Blob::append_stream(&mem, &src, 0, [4; 16], 7, payload.len(), &mut &payload[..])
+                .unwrap();
+        let mut clean = vec![0; end as usize];
+        src.access(|io| read_all(io, 0, &mut clean)).unwrap();
+        // Reseal kind, length and padding changes to isolate them from CRC.
+        // The stored digest is excluded from the checksum calculation.
+        for (field, reseal) in [
+            (None, false),
+            (Some(8), true),
+            (Some(16), true),
+            (Some(48), false),
+            (Some(OBJECT_HEADER), false),
+            (Some(OBJECT_HEADER + payload.len()), true),
+        ] {
+            let mut image = clean.clone();
+            let mut blob = descriptor;
+            if let Some(offset) = field {
+                image[offset] ^= 1;
+                if reseal {
+                    blob.digest = checksum(&image, 48);
+                    put64(&mut image, 48, blob.digest);
+                }
+            }
+            let mut store =
+                Source::acquire(SimulatedDisk::from_image(&image).unwrap(), &mem).unwrap();
+            let result = blob.read(&mut store, &mem);
+            if field.is_some() {
+                assert_eq!(
+                    result.err(),
+                    Some(Error::Corrupt),
+                    "changed offset {field:?}"
+                );
+            } else {
+                let (born, data) = result.unwrap();
+                assert_eq!(born, 7);
+                assert_eq!(data.as_slice(), payload);
+            }
+        }
+    }
 }
