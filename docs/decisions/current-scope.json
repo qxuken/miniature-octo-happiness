@@ -484,7 +484,7 @@
     "tests/salvage.rs": "0a73db147aa823fe8d7a20005b149896efdc318f830ca94ecddefc12403cc191",
     "tests/schema.rs": "1c560b21d176392a589dd217972438f2064556c02c0d367e40fccca9ab819e50",
     "tests/schema_decisions.rs": "ca5f9e7a26c635791848e70365c4f21be59bf38ab2d6117579ec69a954b8fb07",
-    "tests/storage_capacity.rs": "58ab4277f3afe25bde168fb1584ad3f42b1216d9509a739e042ff379b8400457",
+    "tests/storage_capacity.rs": "52c325ad01e36dcb63244a3a101f693ade9e550d78296af5861bde2c6470ba5a",
     "tests/storage_decisions.rs": "415cd1e0d799ad189d8c7797a80effcee04374d90fd077f59901779c5cec04b4",
     "tests/support/allocator.rs": "2d6f5f1cb4082252ee807d1303e35044b4dd9162df404bee73f01e49b18e0400",
     "tests/support/bytestore_contract.rs": "bf48ba939e043e05e30b6f8d0fb52eac5aa3c947126be1181512477fa7bd4d78",
@@ -505,7 +505,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "fd603c919f066a5873f5e4e588579860203fce498ac17500bf9f1f2fd13fd766",
+    "xtask/tests/mutations.json": "5163fb10048dac5be7280318f9b4d3660cfdeeeca3c3b417bd68a2a234d49599",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8"
   },
   "target_records": {
@@ -48569,6 +48569,42 @@
       ],
       "mutations": [
         "r1-compact-shared-blob-lookup"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COPY-TREE-REUSE-LEAF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "copy_tree",
+        "kind": "if",
+        "conditions": [
+          "let Some(VerifiedPage::Leaf(old)) = self.relocation.pages.get(l.offset)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/storage_capacity.rs",
+          "name": "shared_pages_are_relocated_once_across_catalogs"
+        }
+      ],
+      "mutations": [
+        "r1-page-reuse-leaf-lookup"
       ],
       "table": [
         {

@@ -24902,6 +24902,18 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "copied_shared_blob_keeps_birth_of_older_retained_row"
+    },
+    {
+      "name": "r1-page-reuse-leaf-lookup",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "let Some(VerifiedPage::Leaf(old)) = self.relocation.pages.get(l.offset)",
+      "new": "let Some(VerifiedPage::Leaf(old)) = self.relocation.pages.get(u64::MAX)",
+      "test": "storage_capacity",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "shared_pages_are_relocated_once_across_catalogs"
     }
   ]
 }

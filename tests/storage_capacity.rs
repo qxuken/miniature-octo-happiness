@@ -521,12 +521,30 @@ fn shared_pages_are_relocated_once_across_catalogs() {
         4 * 4096 // changed leaf, branch, DATA and retained-catalog leaf
     );
     let db = Database::open_file(&to, limits()).unwrap();
-    assert_eq!(
-        db.retained_snapshot(old)
-            .unwrap()
-            .count(db.collection_id(1)),
-        Ok(1152)
-    );
+    let current = db.snapshot();
+    let retained = db.retained_snapshot(old).unwrap();
+    let collection = db.collection_id(1);
+    for snapshot in [&current, &retained] {
+        assert_eq!(snapshot.count(collection), Ok(1152));
+    }
+    for k in 0..1152u32 {
+        let mut original = [41u8; 512];
+        original[..4].copy_from_slice(&k.to_le_bytes());
+        for (snapshot, expected) in [
+            (&retained, &original[..]),
+            (
+                &current,
+                if k == 550 {
+                    &b"replacement"[..]
+                } else {
+                    &original[..]
+                },
+            ),
+        ] {
+            let value = snapshot.get(collection, &k.to_be_bytes()).unwrap().unwrap();
+            assert_eq!(value.as_bytes().unwrap(), expected, "key {k}");
+        }
+    }
 }
 
 #[test]
