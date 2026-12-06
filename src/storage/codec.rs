@@ -4334,6 +4334,7 @@ mod tests {
             let transient = db.retain_snapshot(&db.snapshot()).unwrap();
             db.release_retained(transient).unwrap();
         }
+        let second_rev = db.snapshot().revision();
         let second = db.retain_snapshot(&db.snapshot()).unwrap();
         assert_eq!(second, bookmark + group);
         let current = edit(29);
@@ -4376,11 +4377,13 @@ mod tests {
                     let recovered = result.unwrap();
                     assert_eq!(recovered.slot.revision, current);
                     assert_eq!(recovered.retention.entries.len(), 2);
-                    assert!(recovered.retention.entries.get(second).is_some());
+                    let second = recovered.retention.entries.get(second).unwrap();
                     let retained = recovered.retention.entries.get(bookmark).unwrap();
-                    for (head, rev, byte) in
-                        [(&recovered.head, current, 29u8), (&retained.head, old, 23)]
-                    {
+                    for (head, rev, byte) in [
+                        (&recovered.head, current, 29u8),
+                        (&retained.head, old, 23),
+                        (&second.head, second_rev, 23),
+                    ] {
                         assert_eq!(head.revision, rev);
                         let c = head
                             .collections
