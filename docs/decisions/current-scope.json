@@ -111,7 +111,7 @@
     "src/storage/codec/catalog.rs": "572395d6dc9e9f00d07d3f447f373f4e1b9350f4d315221153cd22928a1b3663",
     "src/storage/codec/extents.rs": "7077d41d1d67d6d27413697880a2b53055c882fae5a51b4c18970d617112ec66",
     "src/storage/codec/packed.rs": "a7ee9ae18f88feb3e9ed481488fe32aa375d9155ef695b3eef722be8a3053e62",
-    "src/storage/codec/packed/blob.rs": "ca0e6618487a9ccafcdc3f25ae8dea917628f5f715173183dd407cd4d3a7e3b9",
+    "src/storage/codec/packed/blob.rs": "502974e839f6a21848cdc10300a8b985901e23706b6e77b6e6228b9d06f58bb0",
     "src/storage/codec/packed/write.rs": "7abdb62c5ec1340d6ee51ff7decefa5f3ce3a5eaa83c1b6560f699447a94a030",
     "src/storage/codec/paging.rs": "19524a70fea9d194fdef04ce6f4cb1818456e70334721e8465dd7ea12a5db9b1",
     "src/storage/diagnostics.rs": "1387cc634a599b19426b4fd2c83ac6b014f3fd25018cb72f37b4b74b637a89eb",
@@ -505,7 +505,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "7e7c79183d32c4e51dec5dde913795912d3ef10a85628b02c69716e717753149",
+    "xtask/tests/mutations.json": "940aebe9f2b164acfaf2f161ba61d16f27eb72fd468b900290a2399a032c851a",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8"
   },
   "target_records": {
@@ -49117,6 +49117,181 @@
       ],
       "mutations": [
         "r1-packed-copy-io-visit"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-BLOB-HEADER",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "kind": "if",
+        "conditions": [
+          "&header[..8] != b\"WDBOBJ01\"",
+          "u32_at(&header, 8) != BLOB",
+          "u32_at(&header, 12) != VERSION",
+          "u64_at(&header, 16) != self.len",
+          "u64_at(&header, 48) != self.digest"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "visit_rejects_each_header_mismatch_before_delivering_bytes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-header-magic",
+        "r1-packed-copy-header-kind",
+        "r1-packed-copy-header-version",
+        "r1-packed-copy-header-length",
+        "r1-packed-copy-header-digest"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-COPY-BLOB-PADDING",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "kind": "if",
+        "conditions": [
+          "!in_payload",
+          "chunk.iter().any(|b| *b != 0)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "visit_distinguishes_payload_padding_and_final_digest"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-header-payload-exempt",
+        "r1-packed-copy-header-nonzero-pad"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-COPY-BLOB-FINAL-DIGEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "kind": "if",
+        "conditions": [
+          "digest != self.digest"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "visit_distinguishes_payload_padding_and_final_digest"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-header-final-digest"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],

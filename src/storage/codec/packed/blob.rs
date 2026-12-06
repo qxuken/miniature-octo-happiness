@@ -307,3 +307,111 @@ impl Tree {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Limits, storage::SimulatedDisk};
+
+    #[test]
+    fn visit_rejects_each_header_mismatch_before_delivering_bytes() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let disk = SimulatedDisk::new().unwrap();
+        let source = Source::acquire(disk, &mem).unwrap();
+        let payload = [42; 8000];
+        let (blob, end) = Blob::append_stream(
+            &mem,
+            &source,
+            0,
+            [9; 16],
+            1,
+            payload.len(),
+            &mut &payload[..],
+        )
+        .unwrap();
+        let mut clean = vec![0; end as usize];
+        source.access(|io| read_all(io, 0, &mut clean)).unwrap();
+        for changed in [None, Some(0), Some(8), Some(12), Some(16), Some(48)] {
+            let mut image = clean.clone();
+            if let Some(field) = changed {
+                image[field] ^= 1;
+            }
+            let disk = SimulatedDisk::from_image(&image).unwrap();
+            let src = Source::acquire(disk, &mem).unwrap();
+            let mut delivered = Vec::new();
+            let mut payload_bytes = Vec::new();
+            let result = blob.visit(&src, &mem, |chunk, is_payload| {
+                delivered.extend_from_slice(chunk);
+                if is_payload {
+                    payload_bytes.extend_from_slice(chunk);
+                }
+                Ok(())
+            });
+            if changed.is_some() {
+                assert_eq!(result, Err(Error::Corrupt));
+                assert!(
+                    delivered.is_empty(),
+                    "delivered a header with changed byte {changed:?}"
+                );
+            } else {
+                result.unwrap();
+                assert_eq!(delivered, clean);
+                assert_eq!(payload_bytes, payload);
+            }
+        }
+    }
+    #[test]
+    fn visit_distinguishes_payload_padding_and_final_digest() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let source = Source::acquire(SimulatedDisk::new().unwrap(), &mem).unwrap();
+        let payload = vec![0; WINDOW + 1];
+        let (descriptor, end) = Blob::append_stream(
+            &mem,
+            &source,
+            0,
+            [4; 16],
+            1,
+            payload.len(),
+            &mut &payload[..],
+        )
+        .unwrap();
+        let mut clean = vec![0; end as usize];
+        source.access(|io| read_all(io, 0, &mut clean)).unwrap();
+        for (changed, reseal) in [
+            (None, false),
+            (Some(OBJECT_HEADER), true),
+            (Some(OBJECT_HEADER + payload.len()), true),
+            (Some(OBJECT_HEADER), false),
+        ] {
+            let mut blob = descriptor;
+            let mut image = clean.clone();
+            if let Some(offset) = changed {
+                image[offset] = 1;
+            }
+            if reseal {
+                blob.digest = checksum(&image, 48);
+                put64(&mut image, 48, blob.digest);
+            }
+            let src = Source::acquire(SimulatedDisk::from_image(&image).unwrap(), &mem).unwrap();
+            let mut delivered = 0;
+            let result = blob.visit(&src, &mem, |chunk, _| {
+                delivered += chunk.len();
+                Ok(())
+            });
+            if changed == Some(OBJECT_HEADER + payload.len()) {
+                assert_eq!(result, Err(Error::Corrupt));
+                assert_eq!(delivered, OBJECT_HEADER + payload.len());
+            } else {
+                assert_eq!(delivered, image.len());
+                assert_eq!(
+                    result,
+                    if changed.is_some() && !reseal {
+                        Err(Error::Corrupt)
+                    } else {
+                        Ok(())
+                    }
+                );
+            }
+        }
+    }
+}

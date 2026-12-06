@@ -25178,6 +25178,102 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+    },
+    {
+      "name": "r1-packed-copy-header-magic",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "&header[..8] != b\"WDBOBJ01\"",
+      "new": "false",
+      "test": "storage::codec::packed::blob::tests::visit_rejects_each_header_mismatch_before_delivering_bytes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::blob::tests::visit_rejects_each_header_mismatch_before_delivering_bytes"
+    },
+    {
+      "name": "r1-packed-copy-header-kind",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "u32_at(&header, 8) != BLOB",
+      "new": "false",
+      "test": "storage::codec::packed::blob::tests::visit_rejects_each_header_mismatch_before_delivering_bytes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::blob::tests::visit_rejects_each_header_mismatch_before_delivering_bytes"
+    },
+    {
+      "name": "r1-packed-copy-header-version",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "u32_at(&header, 12) != VERSION",
+      "new": "false",
+      "test": "storage::codec::packed::blob::tests::visit_rejects_each_header_mismatch_before_delivering_bytes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::blob::tests::visit_rejects_each_header_mismatch_before_delivering_bytes"
+    },
+    {
+      "name": "r1-packed-copy-header-length",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "u64_at(&header, 16) != self.len",
+      "new": "false",
+      "test": "storage::codec::packed::blob::tests::visit_rejects_each_header_mismatch_before_delivering_bytes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::blob::tests::visit_rejects_each_header_mismatch_before_delivering_bytes"
+    },
+    {
+      "name": "r1-packed-copy-header-digest",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "u64_at(&header, 48) != self.digest",
+      "new": "false",
+      "test": "storage::codec::packed::blob::tests::visit_rejects_each_header_mismatch_before_delivering_bytes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::blob::tests::visit_rejects_each_header_mismatch_before_delivering_bytes"
+    },
+    {
+      "name": "r1-packed-copy-header-payload-exempt",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "if !in_payload &&",
+      "new": "if true &&",
+      "test": "storage::codec::packed::blob::tests::visit_distinguishes_payload_padding_and_final_digest",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::blob::tests::visit_distinguishes_payload_padding_and_final_digest"
+    },
+    {
+      "name": "r1-packed-copy-header-nonzero-pad",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "chunk.iter().any(|b| *b != 0)",
+      "new": "false",
+      "test": "storage::codec::packed::blob::tests::visit_distinguishes_payload_padding_and_final_digest",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::blob::tests::visit_distinguishes_payload_padding_and_final_digest"
+    },
+    {
+      "name": "r1-packed-copy-header-final-digest",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "if digest != self.digest",
+      "new": "if false",
+      "test": "storage::codec::packed::blob::tests::visit_distinguishes_payload_padding_and_final_digest",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::blob::tests::visit_distinguishes_payload_padding_and_final_digest"
     }
   ]
 }
