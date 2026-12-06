@@ -107,13 +107,13 @@
     "src/replication/mod.rs": "c7f680b469a49649d7123e7dd04ee2658b0f9e232de2682436476a0e9ac73419",
     "src/replication/wire.rs": "5cf5678754772352d27f094f0920607bf07db9e39dbf56a7f44535b7acf3c693",
     "src/schema.rs": "66bb396906513bf771b53627bbfeccc9da8a719bb3667df996677398f17170b8",
-    "src/storage/codec.rs": "c681bef5d639146cea652494c16a5f17c8d675ade87252ee8f2ee33b0d194f25",
+    "src/storage/codec.rs": "2bad5be5d71033dd4e730f0ff13291db9ab4ae877290c04913a8d4af9443bf75",
     "src/storage/codec/catalog.rs": "572395d6dc9e9f00d07d3f447f373f4e1b9350f4d315221153cd22928a1b3663",
     "src/storage/codec/extents.rs": "7077d41d1d67d6d27413697880a2b53055c882fae5a51b4c18970d617112ec66",
     "src/storage/codec/packed.rs": "a7ee9ae18f88feb3e9ed481488fe32aa375d9155ef695b3eef722be8a3053e62",
     "src/storage/codec/packed/blob.rs": "ca0e6618487a9ccafcdc3f25ae8dea917628f5f715173183dd407cd4d3a7e3b9",
     "src/storage/codec/packed/write.rs": "7abdb62c5ec1340d6ee51ff7decefa5f3ce3a5eaa83c1b6560f699447a94a030",
-    "src/storage/codec/paging.rs": "90fd48f4e10d84bdf775e99388195eb3ead1aa68be91e1f9a41c7414ad9af07f",
+    "src/storage/codec/paging.rs": "19524a70fea9d194fdef04ce6f4cb1818456e70334721e8465dd7ea12a5db9b1",
     "src/storage/diagnostics.rs": "1387cc634a599b19426b4fd2c83ac6b014f3fd25018cb72f37b4b74b637a89eb",
     "src/storage/file.rs": "b07f610cd20b752cf485c3e5d0950a69d58f958373e02a04e34c0d1240499dfc",
     "src/storage/format.rs": "01f06acfd02fb04c211e76572a8cc4e69574e704d167b499df9b9e2302dcc8df",
@@ -475,7 +475,7 @@
     "tests/linux_architecture.rs": "45f6c0859c890fe3540f3f322f0d1d5d41aff762eb116066fe07ec0143a36e2e",
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
     "tests/logical.rs": "500c0a33a15e745cc671bbd47c6f22258762fec264f7724c9ec21c2fefa9fa2d",
-    "tests/packed_blobs.rs": "9f46b2b0352cbdb257dff224a102f7212f6cb9bb76d4a4c6ee604b175b43fc33",
+    "tests/packed_blobs.rs": "018c8332770892ad02a5995485c69d727927183d56b5b8a26df4f1ab9663ae8f",
     "tests/packed_directory.rs": "bca27a01642822f1257249c3cb413f080e2a6f309053ac2489956e1e5d8095a9",
     "tests/paging.rs": "cd86dd3e65ebf41e60b92c29869e8e8b9dfc501892eb5880c9951c775c9299e2",
     "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
@@ -505,7 +505,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "6c8677ccdb74fedf1720bf355826364b80282442ca4d83a81e451977864ff16a",
+    "xtask/tests/mutations.json": "fd603c919f066a5873f5e4e588579860203fce498ac17500bf9f1f2fd13fd766",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8"
   },
   "target_records": {
@@ -48334,6 +48334,241 @@
       ],
       "mutations": [
         "r1-compact-window-object"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COMPACT-WINDOW-ADMISSION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "compact",
+        "kind": "if",
+        "conditions": [
+          "window > REGION"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/paging.rs",
+          "name": "compact_backend_window_and_empty_drain"
+        }
+      ],
+      "mutations": [
+        "r1-compact-buffer-threshold",
+        "r1-compact-buffer-cap"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COMPACT-PENDING",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "flush",
+        "kind": "if",
+        "conditions": [
+          "!self.pending.is_empty()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/paging.rs",
+          "name": "compact_backend_window_and_empty_drain"
+        }
+      ],
+      "mutations": [
+        "r1-compact-buffer-drain"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COMPACT-IO-FALLBACK",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.flush()"
+        ],
+        "start_byte": 17639
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "tight_compact_budget_drains_the_prefix_and_streams_the_next_object"
+        }
+      ],
+      "mutations": [
+        "r1-compact-fallback-fallback"
+      ]
+    },
+    {
+      "name": "COMPACT-IO-ROLLOVER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.flush()"
+        ],
+        "start_byte": 17237
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "compact_rollover_and_direct_part_write_propagate_io"
+        }
+      ],
+      "mutations": [
+        "r1-compact-fallback-rollover"
+      ]
+    },
+    {
+      "name": "COMPACT-IO-DIRECT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "try_propagation",
+        "conditions": [
+          "write_all(&mut self.destination, self.offset, part)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "compact_rollover_and_direct_part_write_propagate_io"
+        }
+      ],
+      "mutations": [
+        "r1-compact-fallback-direct"
+      ]
+    },
+    {
+      "name": "COMPACT-IO-PENDING",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "flush",
+        "kind": "try_propagation",
+        "conditions": [
+          "write_all(&mut self.destination, self.offset, &self.pending)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "compact_rollover_and_direct_part_write_propagate_io"
+        }
+      ],
+      "mutations": [
+        "r1-compact-fallback-pending"
+      ]
+    },
+    {
+      "name": "COMPACT-IO-PARTS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "if",
+        "conditions": [
+          "!part.is_empty()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "compact_rollover_and_direct_part_write_propagate_io"
+        }
+      ],
+      "mutations": [
+        "r1-compact-fallback-parts"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COMPACT-SHARED-BLOB",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/write.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "relocate_blobs",
+        "kind": "if",
+        "conditions": [
+          "let Some(copy) = self.relocation.blobs.get(blob.offset)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "copied_shared_blob_keeps_birth_of_older_retained_row"
+        }
+      ],
+      "mutations": [
+        "r1-compact-shared-blob-lookup"
       ],
       "table": [
         {

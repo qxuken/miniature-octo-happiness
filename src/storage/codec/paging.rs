@@ -270,3 +270,33 @@ impl Directory {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod compact_tests {
+    use super::*;
+    use crate::{Limits, storage::SimulatedDisk};
+
+    #[test]
+    fn compact_backend_window_and_empty_drain() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let mut source = Source::acquire(SimulatedDisk::new().unwrap(), &mem).unwrap();
+        for (hint, window) in [
+            (REGION, 0),
+            (REGION + 1, REGION + 1),
+            (2 * APPEND_SEGMENT_BYTES, APPEND_SEGMENT_BYTES),
+        ] {
+            source.1.write = hint as u32;
+            let mut writer = FreshAppend::compact(source.clone(), 0);
+            assert_eq!(writer.window, window);
+            writer.flush().unwrap();
+            assert_eq!(writer.offset, 0);
+            writer.object(&mem, [&[7], &[], &[]], 1).unwrap();
+            writer.flush().unwrap();
+            assert_eq!(writer.offset, 1);
+            assert!(writer.pending.is_empty());
+            let mut byte = [0];
+            source.access(|io| read_all(io, 0, &mut byte)).unwrap();
+            assert_eq!(byte, [7]);
+        }
+    }
+}
