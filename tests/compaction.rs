@@ -1252,3 +1252,76 @@ mod linux_metadata {
         }
     }
 }
+
+#[test]
+fn packed_relocation_propagates_each_allocation_refusal() {
+    use weekend_db::{DatabaseOptions, storage::FileCapacity};
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(
+        disk.clone(),
+        ID,
+        DatabaseOptions::default().with_file_capacity(FileCapacity::MiB64),
+    )
+    .unwrap();
+    let collection = db.create_collection().unwrap();
+    let edit = |value| {
+        let mut tx = db.begin();
+        tx.put(collection, b"key", &db.bytes(&[value; 8000]).unwrap())
+            .unwrap();
+        tx.commit().unwrap()
+    };
+    let old_rev = edit(23);
+    let bookmark = db.retain_snapshot(&db.snapshot()).unwrap();
+    let new_rev = edit(29);
+    drop(db);
+
+    let source_image = disk.durable_image().unwrap();
+    let counter = Arc::new(TestAllocator::default());
+    let mut baseline = Database::open_on_with_options(disk.clone(), counter.options()).unwrap();
+    let clean = SimulatedDisk::new().unwrap();
+    let before = counter.requests();
+    baseline.compact_to(clean.clone()).unwrap();
+    let requests = counter.requests() - before;
+    assert!(requests > 0);
+    let expected = clean.durable_image().unwrap();
+    drop(baseline);
+
+    // Count a healthy copy, then refuse each allocation on a freshly opened
+    // source. Include the exact success boundary with the same allocator.
+    for allowance in 0..=requests {
+        let allocator = Arc::new(TestAllocator::default());
+        let mut source = Database::open_on_with_options(disk.clone(), allocator.options()).unwrap();
+        let live = allocator.live_bytes();
+        let dest = SimulatedDisk::new().unwrap();
+        let (result, calls) =
+            allocator.count_with_refusal(allowance, || source.compact_to(dest.clone()));
+        assert_eq!(disk.durable_image().unwrap(), source_image);
+        if allowance == requests {
+            result.unwrap();
+            assert_eq!(calls, allowance);
+            assert_eq!(dest.durable_image().unwrap(), expected);
+            break;
+        }
+        assert_eq!(result, Err(Error::OutOfMemory), "allowance {allowance}");
+        assert!(calls > allowance);
+        assert_eq!(allocator.live_bytes(), live);
+        let retry = SimulatedDisk::new().unwrap();
+        source.compact_to(retry.clone()).unwrap();
+        assert!(retry.durable_image().unwrap() == expected);
+        let copy = Database::open_on(retry, Limits::default()).unwrap();
+        for (root, rev, value) in [
+            (copy.snapshot(), new_rev, 29),
+            (copy.retained_snapshot(bookmark).unwrap(), old_rev, 23),
+        ] {
+            assert_eq!(root.revision(), rev);
+            assert_eq!(
+                root.get(copy.collection_id(1), b"key")
+                    .unwrap()
+                    .unwrap()
+                    .as_bytes()
+                    .unwrap(),
+                &[value; 8000]
+            );
+        }
+    }
+}

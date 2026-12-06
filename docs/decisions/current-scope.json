@@ -464,7 +464,7 @@
     "tests/allocation.rs": "fd3f4263220855a96d180c59a49491ca83acbaf48c329bf5647e9d6b4abc9a87",
     "tests/allocator_routing.rs": "eb9f78809734a6684708ddc06a9cf47f2589a3fa06006465758a30c44bc47f06",
     "tests/bytestore.rs": "40bf48f20083f6dca4ffa29f63284d11e5789dcb142ecc11ab2f5ff5be03a8cd",
-    "tests/compaction.rs": "938236baf26b5f02990d7d33e7548a5642617b5881ca22beddeba2832b0bdb28",
+    "tests/compaction.rs": "0782b9f41e2b904aadccccff77e4ec3fc2b2e414ea4e5485d83dec1f2f5cf2f0",
     "tests/concurrency.rs": "2455b3fc5fc857a26753d3182ebd2186f2322222a07dabcd09df8e1baffb8774",
     "tests/crdt.rs": "640453983ad46e445c360fd75a90e1cd5e81ccb3e9ba3df69c9aa305eb2e38ef",
     "tests/durability.rs": "04fc2992533035700b0f6da2c00f02b171020d92d12d311d615a2d4f5761a195",
@@ -505,7 +505,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "a41a90e0ac5d3d3abca17400140df3031d8162d06e581ba804ac87401c22e566",
+    "xtask/tests/mutations.json": "7a3a1d796f18b8e7c5308c7f50d135724b22a07935d08fcd9d3ce15f6cbeb593",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8"
   },
   "target_records": {
@@ -48699,6 +48699,138 @@
       ],
       "mutations": [
         "r1-page-reuse-io-branch"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-NODES-BRANCHES",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.reserve(&mut branches, tree.branches.len())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/compaction.rs",
+          "name": "packed_relocation_propagates_each_allocation_refusal"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-nodes-branches"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-NODES-LEAVES",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.reserve(&mut leaves, b.leaves.len())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/compaction.rs",
+          "name": "packed_relocation_propagates_each_allocation_refusal"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-nodes-leaves"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-NODES-FIRST-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.copy(&l.first)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/compaction.rs",
+          "name": "packed_relocation_propagates_each_allocation_refusal"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-nodes-first-key"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-NODES-LAST-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.copy(&l.last)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/compaction.rs",
+          "name": "packed_relocation_propagates_each_allocation_refusal"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-nodes-last-key"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-NODES-LEAF-OWNER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.shared(Leaf {\n                            first: mem.copy(&l.first)?,\n                            last: mem.copy(&l.last)?,\n                            offset,\n                            end,\n                            len: l.len,\n                            digest: crc(&raw),\n                            count: l.count,\n                            max_revision: l.max_revision,\n                            born: l.born,\n                        })"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/compaction.rs",
+          "name": "packed_relocation_propagates_each_allocation_refusal"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-nodes-leaf-owner"
+      ]
+    },
+    {
+      "name": "PACKED-COPY-NODES-BRANCH-OWNER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.shared(Branch {\n                offset,\n                end,\n                born: b.born,\n                leaves,\n            })"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/compaction.rs",
+          "name": "packed_relocation_propagates_each_allocation_refusal"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-nodes-branch-owner"
       ]
     }
   ],

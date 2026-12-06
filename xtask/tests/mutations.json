@@ -24950,6 +24950,78 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "compact_page_write_failures_stop_before_publication"
+    },
+    {
+      "name": "r1-packed-copy-nodes-branches",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "mem.reserve(&mut branches, tree.branches.len())?",
+      "new": "mem.reserve(&mut branches, tree.branches.len()).map_err(|_| Error::Invalid)?",
+      "test": "compaction",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_relocation_propagates_each_allocation_refusal"
+    },
+    {
+      "name": "r1-packed-copy-nodes-leaves",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "mem.reserve(&mut leaves, b.leaves.len())?",
+      "new": "mem.reserve(&mut leaves, b.leaves.len()).map_err(|_| Error::Invalid)?",
+      "test": "compaction",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_relocation_propagates_each_allocation_refusal"
+    },
+    {
+      "name": "r1-packed-copy-nodes-first-key",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "mem.copy(&l.first)?",
+      "new": "mem.copy(&l.first).map_err(|_| Error::Invalid)?",
+      "test": "compaction",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_relocation_propagates_each_allocation_refusal"
+    },
+    {
+      "name": "r1-packed-copy-nodes-last-key",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "mem.copy(&l.last)?",
+      "new": "mem.copy(&l.last).map_err(|_| Error::Invalid)?",
+      "test": "compaction",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_relocation_propagates_each_allocation_refusal"
+    },
+    {
+      "name": "r1-packed-copy-nodes-leaf-owner",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "mem.shared(Leaf {\n                            first: mem.copy(&l.first)?,\n                            last: mem.copy(&l.last)?,\n                            offset,\n                            end,\n                            len: l.len,\n                            digest: crc(&raw),\n                            count: l.count,\n                            max_revision: l.max_revision,\n                            born: l.born,\n                        })?",
+      "new": "mem.shared(Leaf {\n                            first: mem.copy(&l.first)?,\n                            last: mem.copy(&l.last)?,\n                            offset,\n                            end,\n                            len: l.len,\n                            digest: crc(&raw),\n                            count: l.count,\n                            max_revision: l.max_revision,\n                            born: l.born,\n                        }).map_err(|_| Error::Invalid)?",
+      "test": "compaction",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_relocation_propagates_each_allocation_refusal"
+    },
+    {
+      "name": "r1-packed-copy-nodes-branch-owner",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "mem.shared(Branch {\n                offset,\n                end,\n                born: b.born,\n                leaves,\n            })?",
+      "new": "mem.shared(Branch {\n                offset,\n                end,\n                born: b.born,\n                leaves,\n            }).map_err(|_| Error::Invalid)?",
+      "test": "compaction",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_relocation_propagates_each_allocation_refusal"
     }
   ]
 }
