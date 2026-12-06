@@ -561,4 +561,56 @@ mod tests {
             assert_eq!(read(&map).err(), Some(Error::Corrupt));
         }
     }
+
+    #[test]
+    fn packed_cache_geometry_and_storage_modes() {
+        use crate::memory::test_allocator::TestAllocator;
+        use std::sync::Arc;
+        let allocator = Arc::new(TestAllocator::default());
+        let mem = allocator.memory(Limits::default());
+        let first = APPEND_START as u64;
+        let parent = first + 2 * REGION as u64;
+        let i = APPEND_START / REGION;
+        let regions = i + 1;
+        let mut cache = PageCache::new();
+        for (offset, bound, count) in [
+            (first - REGION as u64, parent, regions),
+            (first, first, regions),
+            (first + 1, parent, regions),
+            (first, parent, i),
+        ] {
+            assert_eq!(
+                cache.index(&mem, count, offset, bound, true),
+                Err(Error::Corrupt)
+            );
+        }
+        let make_page = || {
+            VerifiedPage::Branch(
+                mem.shared(Branch {
+                    offset: first,
+                    end: parent,
+                    born: 1,
+                    leaves: ChargedVec::new(),
+                })
+                .unwrap(),
+            )
+        };
+        assert_eq!(cache.index(&mem, regions, first, parent, true), Ok(i));
+        assert!(cache.0.is_empty());
+        cache.save(&mem, i, make_page()).unwrap();
+        assert!(matches!(cache.get(i), Some(VerifiedPage::Branch(_))));
+        let mut dense = PageCache::new();
+        assert_eq!(
+            allocator.with_refusal(0, || dense.index(&mem, regions, first, parent, false)),
+            Err(Error::OutOfMemory)
+        );
+        assert_eq!(dense.index(&mem, regions, first, parent, false), Ok(i));
+        assert!(dense.get(i).is_none());
+        dense.save(&mem, i, make_page()).unwrap();
+        assert_eq!(
+            allocator.with_refusal(0, || dense.index(&mem, regions, first, parent, false)),
+            Ok(i)
+        );
+        assert!(matches!(dense.get(i), Some(VerifiedPage::Branch(_))));
+    }
 }

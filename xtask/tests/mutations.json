@@ -25682,6 +25682,114 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "storage::codec::packed::tests::packed_value_admission_boundaries"
+    },
+    {
+      "name": "r1-packed-open-cache-offset-1",
+      "file": "src/storage/codec/packed.rs",
+      "old": "off < APPEND_START as u64",
+      "new": "false",
+      "test": "storage::codec::packed::tests::packed_cache_geometry_and_storage_modes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_cache_geometry_and_storage_modes"
+    },
+    {
+      "name": "r1-packed-open-cache-offset-2",
+      "file": "src/storage/codec/packed.rs",
+      "old": "off >= parent",
+      "new": "false",
+      "test": "storage::codec::packed::tests::packed_cache_geometry_and_storage_modes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_cache_geometry_and_storage_modes"
+    },
+    {
+      "name": "r1-packed-open-cache-offset-3",
+      "file": "src/storage/codec/packed.rs",
+      "old": "!off.is_multiple_of(REGION as u64)",
+      "new": "false",
+      "test": "storage::codec::packed::tests::packed_cache_geometry_and_storage_modes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_cache_geometry_and_storage_modes"
+    },
+    {
+      "name": "r1-packed-open-cache-region",
+      "file": "src/storage/codec/packed.rs",
+      "old": "if i >= regions",
+      "new": "if i > regions",
+      "test": "storage::codec::packed::tests::packed_cache_geometry_and_storage_modes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_cache_geometry_and_storage_modes"
+    },
+    {
+      "name": "r1-packed-open-cache-initialize-1",
+      "file": "src/storage/codec/packed.rs",
+      "old": "!sparse && self.0.is_empty()",
+      "new": "self.0.is_empty()",
+      "test": "storage::codec::packed::tests::packed_cache_geometry_and_storage_modes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_cache_geometry_and_storage_modes"
+    },
+    {
+      "name": "r1-packed-open-cache-initialize-2",
+      "file": "src/storage/codec/packed.rs",
+      "old": "!sparse && self.0.is_empty()",
+      "new": "!sparse",
+      "test": "storage::codec::packed::tests::packed_cache_geometry_and_storage_modes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_cache_geometry_and_storage_modes"
+    },
+    {
+      "name": "r1-packed-open-cache-get",
+      "file": "src/storage/codec/packed.rs",
+      "old": "if self.0.is_empty()",
+      "new": "if !self.0.is_empty()",
+      "test": "storage::codec::packed::tests::packed_cache_geometry_and_storage_modes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 2,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_cache_geometry_and_storage_modes"
+    },
+    {
+      "name": "r1-packed-open-cache-save",
+      "file": "src/storage/codec/packed.rs",
+      "old": "if self.0.is_empty()",
+      "new": "if !self.0.is_empty()",
+      "test": "storage::codec::packed::tests::packed_cache_geometry_and_storage_modes",
+      "target": "--lib",
+      "occurrence": 2,
+      "matches": 2,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_cache_geometry_and_storage_modes"
+    },
+    {
+      "name": "r1-packed-open-cache-reserve",
+      "file": "src/storage/codec/packed.rs",
+      "old": "mem.reserve(&mut self.0, regions)?",
+      "new": "mem.reserve(&mut self.0, regions).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::packed_cache_geometry_and_storage_modes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_cache_geometry_and_storage_modes"
     }
   ]
 }
