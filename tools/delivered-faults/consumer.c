@@ -39,12 +39,41 @@ static wdb_value *bytes(wdb_database *db,unsigned char byte,size_t length) {
 static void put(wdb_tx *tx,const char *key,wdb_value *value) {
     OK(wdb_tx_put(tx,1,(const uint8_t*)key,strlen(key),value));
 }
-static void blob(wdb_snapshot *view,const char *key,int byte,size_t length) {
-    wdb_value *value=NULL;OK(wdb_snapshot_get(view,1,(const uint8_t*)key,strlen(key),&value));
+static void verify_bytes(wdb_value *value,int byte,size_t length) {
     uint8_t buffer[65536];size_t required=0;
     OK(wdb_value_bytes(value,buffer,sizeof buffer,&required));assert(required==length);
     for(size_t i=0;i<length;++i)assert(buffer[i]==byte);
+}
+static void blob(wdb_snapshot *view,const char *key,int byte,size_t length) {
+    wdb_value *value=NULL;OK(wdb_snapshot_get(view,1,(const uint8_t*)key,strlen(key),&value));
+    verify_bytes(value,byte,length);
     OK(wdb_value_release(value));
+}
+/* Set only in the actual APFS exhaustion processes. A 96 KiB append can
+ * fit in space reclaimed after the controller sees its first ENOSPC. */
+static int apfs_exhaustion;
+enum { PAYLOAD_CHUNKS = 128, CHUNK_BYTES = 65536 };
+static wdb_value *payload_value(wdb_database *db) {
+    if(!apfs_exhaustion)return bytes(db,0xa5,CHUNK_BYTES);
+    wdb_value *list=NULL;
+    OK(wdb_value_make(db,WDB_LIST,0,NULL,0,&list));
+    for(int i=0;i<PAYLOAD_CHUNKS;++i) {
+        wdb_value *chunk=bytes(db,(unsigned char)i,CHUNK_BYTES),*next=NULL;
+        OK(wdb_list_push(list,chunk,&next));
+        OK(wdb_value_release(chunk));OK(wdb_value_release(list));list=next;
+    }
+    return list;
+}
+static void verify_payload(wdb_snapshot *view) {
+    if(!apfs_exhaustion) {blob(view,"payload",0xa5,CHUNK_BYTES);return;}
+    wdb_value *list=NULL;
+    OK(wdb_snapshot_get(view,1,(const uint8_t*)"payload",7,&list));
+    size_t count=0;OK(wdb_value_len(list,&count));assert(count==PAYLOAD_CHUNKS);
+    for(size_t i=0;i<count;++i) {
+        wdb_value *chunk=NULL;OK(wdb_list_get(list,i,&chunk));
+        verify_bytes(chunk,(int)i,CHUNK_BYTES);OK(wdb_value_release(chunk));
+    }
+    OK(wdb_value_release(list));
 }
 static void verify_view(wdb_snapshot *view,uint64_t revision,int candidate) {
     uint64_t actual;OK(wdb_snapshot_revision(view,&actual));assert(actual==revision);
@@ -62,7 +91,7 @@ static void verify_view(wdb_snapshot *view,uint64_t revision,int candidate) {
     if(candidate) {
         uint64_t request;assert(status==WDB_OK && marker);
         OK(wdb_value_scalar(marker,&request));assert(request==42);
-        OK(wdb_value_release(marker));blob(view,"payload",0xa5,65536);
+        OK(wdb_value_release(marker));verify_payload(view);
     } else assert(status==WDB_NOT_FOUND && marker==NULL);
 }
 static void verify(wdb_database *db,uint64_t revision,int candidate) {
@@ -73,7 +102,7 @@ static void verify(wdb_database *db,uint64_t revision,int candidate) {
 }
 static void candidate(wdb_database *db,wdb_tx **tx) {
     OK(wdb_tx_begin(db,WDB_RECORDS,tx));
-    wdb_value *row=bytes(db,2,32768),*payload=bytes(db,0xa5,65536),*request=NULL;
+    wdb_value *row=bytes(db,2,32768),*payload=payload_value(db),*request=NULL;
     OK(wdb_value_make(db,WDB_UNSIGNED,42,NULL,0,&request));
     put(*tx,"row",row);put(*tx,"payload",payload);put(*tx,"request",request);
     OK(wdb_value_release(row));OK(wdb_value_release(payload));OK(wdb_value_release(request));
@@ -103,6 +132,9 @@ int main(int argc,char **argv) {
     seed_only=!recovering && !strcmp(argv[1],"seed");
 #endif
     int mode=seed_only?5:atoi(recovering?argv[4]:argv[1]);assert(mode>=0 && mode<=LAST_MODE);
+#if defined(__APPLE__)
+    apfs_exhaustion=(mode==5);
+#endif
 #if defined(__APPLE__) || defined(__linux__)
     assert(!verify_only || mode==5);
 #else
@@ -183,6 +215,9 @@ int main(int argc,char **argv) {
     assert(fault_count(1)==0 && fault_count(0)==0);
     revision=UINT64_C(0xdeadbeefcafebabe);int status=wdb_tx_commit(tx,&revision);
     int expected=mode==0?WDB_OK:(mode==1 || mode>=5?WDB_IO:WDB_OUTCOME_UNKNOWN);
+    if(status!=expected || revision!=(mode==0?4u:0u))
+        fprintf(stderr,"commit mode=%d status=%d expected=%d revision=%llu writes=%d syncs=%d roots=%d witnesses=%d native_error=%d\n",
+                mode,status,expected,(unsigned long long)revision,fault_count(4),fault_count(1),fault_count(2),fault_count(3),fault_count(5));
     assert(status==expected && revision==(mode==0?4u:0u));
     int hits=fault_count(0),syncs=fault_count(1),roots=fault_count(2),witnesses=fault_count(3),native_error=fault_count(5);
 #if defined(_WIN32)

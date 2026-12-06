@@ -458,7 +458,7 @@
     "src/replication/follower/tests.rs": "61c817d906d54e89e7c366d21e2b738141f8c8ca864f35ac7445ed3cfd4d72aa",
     "src/replication/tests.rs": "cf186681bf818dab246b21c0085c64ad609a161dd36445605df8b64f8d2a5a71",
     "src/storage/file.rs": "b07f610cd20b752cf485c3e5d0950a69d58f958373e02a04e34c0d1240499dfc",
-    "src/storage/logical/decisions.rs": "8afa9726d536424780fe21dd1445a1c6fe0053311da55b9732a84f301a85260b",
+    "src/storage/logical/decisions.rs": "3857f8110a442ff53aaafa1e46068947f599fc1c1deba72709b578d3d9127816",
     "src/storage/mod.rs": "8700906ce1af6b766bcef96e6b8055d228d92ab3b81398c62adab702a2bc204b",
     "tests/admin_decisions.rs": "52d6edddba79b65e4861177c10c1c6743b50d73c9c6c07ab29d5a4b54dc1b6e1",
     "tests/allocation.rs": "fd3f4263220855a96d180c59a49491ca83acbaf48c329bf5647e9d6b4abc9a87",
@@ -505,8 +505,9 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "6faed016fa3b7a93f6e3b9044efc815663dc46bbe5a4b15200a87200805063a1",
-    "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8"
+    "xtask/tests/mutations.json": "e047d05cd4bd962e1bf19f982af142e86fccdf1c39dc3a1cfa5ee7c391af3c91",
+    "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
+    "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -51679,6 +51680,3716 @@
       ],
       "mutations": [
         "r1-packed-open-access-visitor"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-BLOB-LENGTH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "blob",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.int(bytes.len() as u64)"
+        ],
+        "start_byte": 2079
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-blob-length"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-VALUE-TAG",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "value",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.bytes(&[value.kind() as u8])"
+        ],
+        "start_byte": 2332
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-value-tag"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-MAP-COUNT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "value",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.int(entries.len() as u64)"
+        ],
+        "start_byte": 2858
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-map-count"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-DATA-REVISION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.int(head.data_revision)"
+        ],
+        "start_byte": 3390
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-data-revision"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-NEXT-COLLECTION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.int(next)"
+        ],
+        "start_byte": 3415
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-next-collection"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-COLLECTION-COUNT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.int(collections.len() as u64)"
+        ],
+        "start_byte": 3879
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-collection-count"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-COLLECTION-ID",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.int(id)"
+        ],
+        "start_byte": 3952
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-collection-id"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-COLLECTION-REVISION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.int(collection.revision)"
+        ],
+        "start_byte": 3996
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-collection-revision"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-ROW-COUNT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.int(records.len() as u64)"
+        ],
+        "start_byte": 5750
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-row-count"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-ROW-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.blob(key)"
+        ],
+        "start_byte": 5826
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-row-key"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-ROW-REVISION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.int(record.revision)"
+        ],
+        "start_byte": 5870
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-row-revision"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-ROW-VALUE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.value(&record.value)"
+        ],
+        "start_byte": 5914
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-row-value"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-IMAGE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "export_logical_on_with_options",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "write_image(&mut writer, &recovered)"
+        ],
+        "start_byte": 6736
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-image"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-CHECKSUM",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "export_logical_on_with_options",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "writer.int(codec::crc(&writer.bytes))"
+        ],
+        "start_byte": 6780
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-checksum"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-MAGIC",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "write_image",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "writer.bytes(MAGIC)"
+        ],
+        "start_byte": 7162
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-magic"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-VERSION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "write_image",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "writer.int(VERSION)"
+        ],
+        "start_byte": 7188
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-version"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-IDENTITY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "write_image",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "writer.bytes(&recovered.identity)"
+        ],
+        "start_byte": 7228
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-identity"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-HEAD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "write_image",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "writer.int(recovered.head.revision)"
+        ],
+        "start_byte": 7270
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-head"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-HEAD-DATA",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "write_image",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "writer.int(recovered.head.data_revision)"
+        ],
+        "start_byte": 7317
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-head-data"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-NEXT-BOOKMARK",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "write_image",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "writer.int(recovered.retention.next_id)"
+        ],
+        "start_byte": 7363
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-next-bookmark"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-BOOKMARK-COUNT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "write_image",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "writer.int(recovered.retention.entries.len() as u64)"
+        ],
+        "start_byte": 7422
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-bookmark-count"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-BOOKMARK-ID",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "write_image",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "writer.int(root.id)"
+        ],
+        "start_byte": 7692
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-bookmark-id"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-BOOKMARK-REVISION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "write_image",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "writer.int(root.head.revision)"
+        ],
+        "start_byte": 7733
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-bookmark-revision"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-BOOKMARK-DATA",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "write_image",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "writer.int(root.head.data_revision)"
+        ],
+        "start_byte": 7779
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-bookmark-data"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-DATA-COUNT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "write_image",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "writer.int(data.len() as u64)"
+        ],
+        "start_byte": 7995
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-data-count"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-DATA",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "write_image",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "writer.data(head, next)"
+        ],
+        "start_byte": 8060
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-data"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-LIST-COUNT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "value",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.int(value.len()? as u64)"
+        ],
+        "start_byte": 3112
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-list-count"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-LIST-CHILD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "value",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.value(&value.list_get(index)?)"
+        ],
+        "start_byte": 3217
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_writer_stops_at_each_output_boundary"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-list-child"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-WORD-BYTES",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "word",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.fill(&mut bytes)"
+        ],
+        "start_byte": 8780
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-word-bytes"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-INTEGER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "int",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.word()"
+        ],
+        "start_byte": 8887
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-integer"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-BLOB-SIZE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "blob",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.count(self.mem.limits().max_bytes)"
+        ],
+        "start_byte": 9241
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-blob-size"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-BLOB-BODY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "raw_bytes",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.fill(&mut buf)"
+        ],
+        "start_byte": 9566
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-blob-body"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-TAG",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "value",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.word::<1>()"
+        ],
+        "start_byte": 9682
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-tag"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-SCALAR",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "tagged_value",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.int()"
+        ],
+        "start_byte": 10279
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-scalar"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-BYTES",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "tagged_value",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.blob()"
+        ],
+        "start_byte": 10600
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-bytes"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-MAP-SIZE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "tagged_value",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.count(self.mem.limits().max_entries)"
+        ],
+        "start_byte": 10752
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-map-size"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-MAP-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "tagged_value",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.blob()"
+        ],
+        "start_byte": 10935
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-map-key"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-MAP-CHILD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "tagged_value",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.value(depth + 1)"
+        ],
+        "start_byte": 11230
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-map-child"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-LIST-SIZE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "tagged_value",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.count(self.mem.limits().max_entries)"
+        ],
+        "start_byte": 11497
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-list-size"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-LIST-ITEM",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "tagged_value",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.value(depth + 1)"
+        ],
+        "start_byte": 11629
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-list-item"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-DATA-WORD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.int()"
+        ],
+        "start_byte": 11993
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-data-word"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-NEXT-ID",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.int()"
+        ],
+        "start_byte": 12025
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-next-id"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-COLLECTIONS",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.count(self.mem.limits().max_entries)"
+        ],
+        "start_byte": 12158
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-collections"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-ID",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.int()"
+        ],
+        "start_byte": 12291
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-id"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-CONTENT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.int()"
+        ],
+        "start_byte": 12330
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-content"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-ROWS",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.count(self.mem.limits().max_collection_keys)"
+        ],
+        "start_byte": 12581
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-rows"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.blob()"
+        ],
+        "start_byte": 12881
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-key"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-WRITTEN",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.int()"
+        ],
+        "start_byte": 13167
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-written"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-OWNED-VALUE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.value(1)"
+        ],
+        "start_byte": 14107
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-owned-value"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-OWNED-ROW",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "next_row(None)"
+        ],
+        "start_byte": 14774
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-owned-row"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-REVISION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "reader.int()"
+        ],
+        "start_byte": 16590
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-revision"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-CURRENT-DATA",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "reader.int()"
+        ],
+        "start_byte": 16629
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-current-data"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-NEXT-ROOT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "reader.int()"
+        ],
+        "start_byte": 16662
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-next-root"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-ROOTS",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "reader.count(reader.bytes.remaining().saturating_sub(8) / 24)"
+        ],
+        "start_byte": 16834
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-roots"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-ROOT-ID",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "reader.int()"
+        ],
+        "start_byte": 16992
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-root-id"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-CAPTURED",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "reader.int()"
+        ],
+        "start_byte": 17030
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-captured"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-ROOT-DATA",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "reader.int()"
+        ],
+        "start_byte": 17064
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-root-data"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-DATASETS",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "reader.count(reader.bytes.remaining().saturating_sub(8) / 24)"
+        ],
+        "start_byte": 17433
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-datasets"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-DATASET",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "reader.read_data(stage.as_deref_mut())"
+        ],
+        "start_byte": 17678
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-dataset"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-COUNT-WORD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "count",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.int()"
+        ],
+        "start_byte": 8998
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-count-word"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-GROW",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "append",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.reserve_geometric(self, bytes.len(), limit)"
+        ],
+        "start_byte": 1657
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-grow"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-COLLECTION-SCRATCH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.mem.reserve(&mut collections, head.collections.len())"
+        ],
+        "start_byte": 3533
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-collection-scratch"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-RECORD-SCRATCH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.mem.reserve(&mut records, collection.records.len())"
+        ],
+        "start_byte": 5503
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-record-scratch"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-ROOT-SCRATCH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "write_image",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "writer\n        .mem\n        .reserve(&mut data, recovered.retention.entries.len() + 1)"
+        ],
+        "start_byte": 7553
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-root-scratch"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-BYTE-BUFFER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "raw_bytes",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.mem.reserve(&mut buf, n)"
+        ],
+        "start_byte": 9510
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-byte-buffer"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-MAP-INSERT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "tagged_value",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "map.set(self.mem, &key, child)"
+        ],
+        "start_byte": 11289
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-map-insert"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-LIST-PUSH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "tagged_value",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "list.push(self.mem, child)"
+        ],
+        "start_byte": 11685
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-list-push"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-RECORD-INSERT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "records.set_record(\n                            self.mem,\n                            &key,\n                            Record {\n                                revision: written,\n                                value,\n                            },\n                        )"
+        ],
+        "start_byte": 14419
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-record-insert"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-COLLECTION-INSERT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "collections.set(\n                self.mem,\n                &id.to_le_bytes(),\n                Collection {\n                    base,\n                    revision: content,\n                    records,\n                },\n            )"
+        ],
+        "start_byte": 15090
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-collection-insert"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-DATA-HEAD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.mem.shared(Head {\n                revision,\n                data_revision: revision,\n                collections,\n            })"
+        ],
+        "start_byte": 15261
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-data-head"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-PARSE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "decode",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "parse(&mut reader, identity, None)"
+        ],
+        "start_byte": 16175
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-parse"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-PREFLIGHT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "decode",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "preflight(&image, mem, options)"
+        ],
+        "start_byte": 16289
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-preflight"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-ROOT-ARRAY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.reserve(&mut roots, count)"
+        ],
+        "start_byte": 16910
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-root-array"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-DATA-ARRAY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.reserve(&mut data, count)"
+        ],
+        "start_byte": 17582
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-data-array"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-REFERENCE-ARRAY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.reserve(&mut referenced, data.len())"
+        ],
+        "start_byte": 18098
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-reference-array"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-CURRENT-HEAD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.shared(Head {\n        revision,\n        data_revision,\n        collections: current.collections.clone(),\n    })"
+        ],
+        "start_byte": 18552
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-current-head"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-RETAINED-HEAD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.shared(Head {\n                    revision: captured,\n                    data_revision: revision,\n                    collections: old.collections.clone(),\n                })"
+        ],
+        "start_byte": 19282
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-retained-head"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-CATALOG-PUSH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "entries.push(\n            mem,\n            Retained {\n                id,\n                next_collection: *old_next,\n                head: mem.shared(Head {\n                    revision: captured,\n                    data_revision: revision,\n                    collections: old.collections.clone(),\n                })?,\n            },\n        )"
+        ],
+        "start_byte": 19309
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-catalog-push"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-CURRENT-MEMBERSHIP",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "data\n        .iter()\n        .find(|(head, _)| head.data_revision == data_revision)\n        .ok_or(Error::Corrupt)"
+        ],
+        "start_byte": 18296
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "data_revision_membership_order_and_next_collection_guards"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-current-membership"
+      ]
+    },
+    {
+      "name": "LOGICAL-WIRE-RETAINED-MEMBERSHIP",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "data\n            .binary_search_by_key(&revision, |(head, _)| head.data_revision)\n            .map_err(|_| Error::Corrupt)"
+        ],
+        "start_byte": 18803
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "data_revision_membership_order_and_next_collection_guards"
+        }
+      ],
+      "mutations": [
+        "r1-logical-wire-retained-membership"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-PAGED-COUNT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.int(collection.len() as u64)"
+        ],
+        "start_byte": 4099
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_export_preserves_each_write_and_flush_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-paged-count"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-PACKED-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.blob(row_key)"
+        ],
+        "start_byte": 4302
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_export_preserves_each_write_and_flush_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-packed-key"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-PACKED-REVISION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.int(revision)"
+        ],
+        "start_byte": 4347
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_export_preserves_each_write_and_flush_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-packed-revision"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-BLOB-TAG",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.bytes(&[Kind::Bytes as u8])"
+        ],
+        "start_byte": 4837
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_export_preserves_each_write_and_flush_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-blob-tag"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-BLOB-LENGTH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.int(blob.len())"
+        ],
+        "start_byte": 4892
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_export_preserves_each_write_and_flush_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-blob-length"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-PACKED-VISIT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "tree.visit_logical(self.mem, |row_key, revision, entry| {\n                        self.blob(row_key)?;\n                        self.int(revision)?;\n                        match entry {\n                            codec::packed::LogicalValue::Inline(value) => self.value(&value),\n                            codec::packed::LogicalValue::Blob(blob) => {\n                                self.nodes += 1;\n                                if self.nodes > self.options.max_nodes {\n                                    return Err(Error::Limit);\n                                }\n                                self.bytes(&[Kind::Bytes as u8])?;\n                                self.int(blob.len())?;\n                                blob.copy(self.mem, |chunk| self.bytes(chunk))\n                            }\n                        }\n                    })"
+        ],
+        "start_byte": 5052
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_export_preserves_each_write_and_flush_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-packed-visit"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-STAGED-TAG",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.word::<1>()"
+        ],
+        "start_byte": 13404
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_import_cleans_staging_on_each_read_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-staged-tag"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-STAGED-LENGTH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.count(self.mem.limits().max_bytes)"
+        ],
+        "start_byte": 13539
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_import_cleans_staging_on_each_read_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-staged-length"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-STAGED-BLOB",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "writer.blob(&key, written, n, &mut self.bytes)"
+        ],
+        "start_byte": 13881
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_import_cleans_staging_on_each_read_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-staged-blob"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-STAGE-COLLECTION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "stage.collection(mem, content, count, |w| next_row(Some(w)))"
+        ],
+        "start_byte": 14680
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_import_cleans_staging_on_each_read_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-stage-collection"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-STAGED-VALUE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.tagged_value(1, tag)"
+        ],
+        "start_byte": 13998
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_import_cleans_staging_on_each_read_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-staged-value"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-EXPORT-OPTIONS",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "export_logical_on_with_options",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "Memory::new(options.limits)"
+        ],
+        "start_byte": 6450
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_rejects_invalid_options_sources_and_destinations"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-export-options"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-IMPORT-OPTIONS",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "import_logical_on_with_options",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "Memory::new(options.limits)"
+        ],
+        "start_byte": 21601
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_rejects_invalid_options_sources_and_destinations"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-import-options"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-OPEN-READ-ONLY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "export_logical_file_with_options",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "super::FileStore::open_read_only(path)"
+        ],
+        "start_byte": 22205
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_rejects_invalid_options_sources_and_destinations"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-open-read-only"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-FILE-IMPORT-OPTIONS",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "import_logical_file_with_options",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "Memory::new(options.limits)"
+        ],
+        "start_byte": 22801
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_rejects_invalid_options_sources_and_destinations"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-file-import-options"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-STREAM-EXPORT-OPTIONS",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "export_logical_stream",
+        "file": "src/storage/logical/stream.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "Memory::new(options.limits)"
+        ],
+        "start_byte": 1210
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_rejects_invalid_options_sources_and_destinations"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-stream-export-options"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-EXPORT-RECOVERY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "export_logical_stream",
+        "file": "src/storage/logical/stream.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "codec::recover_read_only(src, &mem, false)"
+        ],
+        "start_byte": 1347
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_rejects_invalid_options_sources_and_destinations"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-export-recovery"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-STAGING-DIR",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "new",
+        "file": "src/storage/logical/stream.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "builder.create(&dir).map_err(|_| Error::Io)"
+        ],
+        "start_byte": 2809
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_rejects_invalid_options_sources_and_destinations"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-staging-dir"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-STREAM-IMPORT-OPTIONS",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "import_logical_stream",
+        "file": "src/storage/logical/stream.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "Memory::new(options.limits)"
+        ],
+        "start_byte": 5000
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_rejects_invalid_options_sources_and_destinations"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-stream-import-options"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-STAGING",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "import_logical_stream",
+        "file": "src/storage/logical/stream.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "Staging::new(parent)"
+        ],
+        "start_byte": 5863
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_rejects_invalid_options_sources_and_destinations"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-staging"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-PUBLISH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "import_logical_stream",
+        "file": "src/storage/logical/stream.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "publish(&path, destination, parent)"
+        ],
+        "start_byte": 7870
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_rejects_invalid_options_sources_and_destinations"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-publish"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-EXPORT-OPEN",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "export_logical_stream",
+        "file": "src/storage/logical/stream.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "FileStore::open_read_only(path)"
+        ],
+        "start_byte": 1274
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_rejects_invalid_options_sources_and_destinations"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-export-open"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-WRITE-ALL",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "append",
+        "file": "src/storage/logical/stream.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.out.write_all(buf).map_err(|_| Error::Io)"
+        ],
+        "start_byte": 768
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_export_preserves_each_write_and_flush_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-write-all"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-EXPORT-IMAGE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "export_logical_stream",
+        "file": "src/storage/logical/stream.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "write_image(&mut w, &recovered)"
+        ],
+        "start_byte": 1563
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_export_preserves_each_write_and_flush_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-export-image"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-TRAILER-WRITE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "export_logical_stream",
+        "file": "src/storage/logical/stream.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "w.int(w.bytes.crc)"
+        ],
+        "start_byte": 1588
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_export_preserves_each_write_and_flush_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-trailer-write"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-FLUSH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "export_logical_stream",
+        "file": "src/storage/logical/stream.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "w.bytes.out.flush().map_err(|_| Error::Io)"
+        ],
+        "start_byte": 1637
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_export_preserves_each_write_and_flush_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-flush"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-READ-IDENTITY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "import_logical_stream",
+        "file": "src/storage/logical/stream.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "r.word()"
+        ],
+        "start_byte": 5342
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_import_cleans_staging_on_each_read_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-read-identity"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-PARSE-STREAM",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "import_logical_stream",
+        "file": "src/storage/logical/stream.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "parse(&mut r, identity, stage.as_mut())"
+        ],
+        "start_byte": 6304
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_import_cleans_staging_on_each_read_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-parse-stream"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-READ-CHECKSUM",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "import_logical_stream",
+        "file": "src/storage/logical/stream.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "input.read_exact(&mut trailer).map_err(|e| {\n        if e.kind() == std::io::ErrorKind::UnexpectedEof {\n            Error::Corrupt\n        } else {\n            Error::Io\n        }\n    })"
+        ],
+        "start_byte": 6648
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_import_cleans_staging_on_each_read_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-read-checksum"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-PROBE-EOF",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "import_logical_stream",
+        "file": "src/storage/logical/stream.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "input.take(1).read(&mut [0]).map_err(|_| Error::Io)"
+        ],
+        "start_byte": 6755
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_import_cleans_staging_on_each_read_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-probe-eof"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-READ-MAGIC",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "import_logical_stream",
+        "file": "src/storage/logical/stream.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "r.word::<8>()"
+        ],
+        "start_byte": 5227
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_import_cleans_staging_on_each_read_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-read-magic"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-READ-VERSION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "import_logical_stream",
+        "file": "src/storage/logical/stream.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "r.int()"
+        ],
+        "start_byte": 5248
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_import_cleans_staging_on_each_read_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-read-version"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-PUBLISH-EXISTING",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "publish",
+        "file": "src/storage/logical/stream.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "fs::hard_link(source, destination).map_err(|_| Error::Io)"
+        ],
+        "start_byte": 3214
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_rejects_invalid_options_sources_and_destinations"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-publish-existing"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-FILE-DECODE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "import_logical_file_with_options",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "decode(bytes, &mem, options)"
+        ],
+        "start_byte": 22848
+      },
+      "tests": [
+        {
+          "file": "tests/logical.rs",
+          "name": "logical_cli_export_import_and_invalid_input_preserve_files"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-file-decode"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-CREATE-NEW",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "import_logical_file_with_options",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "super::FileStore::create(path)"
+        ],
+        "start_byte": 22917
+      },
+      "tests": [
+        {
+          "file": "tests/logical.rs",
+          "name": "logical_cli_export_import_and_invalid_input_preserve_files"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-create-new"
+      ]
+    },
+    {
+      "name": "LOGICAL-STREAM-IMPORT-DECODE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "import_logical_on_with_options",
+        "file": "src/storage/logical.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "decode(bytes, &mem, options)"
+        ],
+        "start_byte": 21648
+      },
+      "tests": [
+        {
+          "file": "tests/logical.rs",
+          "name": "malformed_logical_streams_never_touch_destination"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stream-import-decode"
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-WRITER-NODES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "value",
+        "file": "src/storage/logical.rs",
+        "kind": "if",
+        "conditions": [
+          "self.nodes > self.options.max_nodes"
+        ],
+        "start_byte": 2202
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "reader_writer_bounds_and_error_mapping"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-writer-nodes"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-WRITER-BYTES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "append",
+        "file": "src/storage/logical.rs",
+        "kind": "if",
+        "conditions": [
+          "self\n            .len()\n            .checked_add(bytes.len())\n            .is_none_or(|n| n > limit)"
+        ],
+        "start_byte": 1440
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "reader_writer_bounds_and_error_mapping"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-writer-bytes"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-COUNT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "count",
+        "file": "src/storage/logical.rs",
+        "kind": "if",
+        "conditions": [
+          "n > maximum"
+        ],
+        "start_byte": 9037
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "reader_writer_bounds_and_error_mapping"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-count"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-READER-ADMISSION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "tagged_value",
+        "file": "src/storage/logical.rs",
+        "kind": "if",
+        "conditions": [
+          "depth > self.mem.limits().max_depth",
+          "self.nodes > self.options.max_nodes"
+        ],
+        "start_byte": 9838
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "reader_writer_bounds_and_error_mapping"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-reader-admission-1",
+        "r1-logical-guards-reader-admission-2"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-SCALAR-ERROR",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "tagged_value",
+        "file": "src/storage/logical.rs",
+        "kind": "if",
+        "conditions": [
+          "e == Error::Invalid"
+        ],
+        "start_byte": 10368
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "reader_writer_bounds_and_error_mapping"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-scalar-error"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-MAP-KEY-ORDER",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "tagged_value",
+        "file": "src/storage/logical.rs",
+        "kind": "if",
+        "conditions": [
+          "previous\n                        .as_ref()\n                        .is_some_and(|old| old.as_slice() >= key.as_slice())"
+        ],
+        "start_byte": 10958
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "collection_record_and_map_order_guards"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-map-key-order"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-ROW-KEY-ORDER",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "if",
+        "conditions": [
+          "previous\n                        .as_ref()\n                        .is_some_and(|old| old.as_slice() >= key.as_slice())"
+        ],
+        "start_byte": 12904
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "collection_record_and_map_order_guards"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-row-key-order"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-COLLECTION-ADMISSION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "if",
+        "conditions": [
+          "id <= previous_id",
+          "id >= next",
+          "content == 0",
+          "content > revision"
+        ],
+        "start_byte": 12345
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "collection_record_and_map_order_guards"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-collection-admission-1",
+        "r1-logical-guards-collection-admission-2",
+        "r1-logical-guards-collection-admission-3",
+        "r1-logical-guards-collection-admission-4"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-ROW-REVISION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "if",
+        "conditions": [
+          "written == 0",
+          "written > content"
+        ],
+        "start_byte": 13190
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "collection_record_and_map_order_guards"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-row-revision-1",
+        "r1-logical-guards-row-revision-2"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-NEXT-COLLECTION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "if",
+        "conditions": [
+          "next == 0"
+        ],
+        "start_byte": 12036
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "collection_record_and_map_order_guards"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-next-collection"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-IDENTITY",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "if",
+        "conditions": [
+          "identity == [0; 16]"
+        ],
+        "start_byte": 16492
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "header_and_retention_predicates_have_independent_controls"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-identity"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-WIRE-VERSION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "decode",
+        "file": "src/storage/logical.rs",
+        "kind": "if",
+        "conditions": [
+          "&payload[..8] != MAGIC",
+          "u64::from_le_bytes(payload[8..16].try_into().unwrap()) != VERSION"
+        ],
+        "start_byte": 15707
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "header_and_retention_predicates_have_independent_controls"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-wire-version-1",
+        "r1-logical-guards-wire-version-2"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-SHORT-WIRE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "decode",
+        "file": "src/storage/logical.rs",
+        "kind": "if",
+        "conditions": [
+          "bytes.len() < 80"
+        ],
+        "start_byte": 15581
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "header_and_retention_predicates_have_independent_controls"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-short-wire"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-WIRE-CHECKSUM",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "decode",
+        "file": "src/storage/logical.rs",
+        "kind": "if",
+        "conditions": [
+          "codec::crc(payload) != u64::from_le_bytes(crc.try_into().unwrap())"
+        ],
+        "start_byte": 15860
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "header_and_retention_predicates_have_independent_controls"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-wire-checksum"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-INPUT-EOF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "fill",
+        "file": "src/storage/logical.rs",
+        "kind": "if",
+        "conditions": [
+          "e.kind() == std::io::ErrorKind::UnexpectedEof"
+        ],
+        "start_byte": 8499
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_parser_preserves_each_input_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-input-eof"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-NEXT-ID-ORDER",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "if",
+        "conditions": [
+          "old_next > next"
+        ],
+        "start_byte": 18884
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "data_revision_membership_order_and_next_collection_guards"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-next-id-order"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-UNREFERENCED-DATA",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "if",
+        "conditions": [
+          "referenced.iter().any(|r| !*r)"
+        ],
+        "start_byte": 19322
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "data_revision_membership_order_and_next_collection_guards"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-unreferenced-data"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-UNUSED-PAYLOAD",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "decode",
+        "file": "src/storage/logical.rs",
+        "kind": "if",
+        "conditions": [
+          "!reader.bytes.is_empty()"
+        ],
+        "start_byte": 16182
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "data_revision_membership_order_and_next_collection_guards"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-unused-payload"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-BOOKMARK-ADMISSION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "if",
+        "conditions": [
+          "id <= previous",
+          "id >= next_id",
+          "captured >= revision",
+          "data > captured",
+          "data > data_revision"
+        ],
+        "start_byte": 17075
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "invalid_bookmark_stops_before_reading_the_next_section"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-bookmark-admission-1",
+        "r1-logical-guards-bookmark-admission-2",
+        "r1-logical-guards-bookmark-admission-3",
+        "r1-logical-guards-bookmark-admission-4",
+        "r1-logical-guards-bookmark-admission-5"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-DATA-COUNT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "if",
+        "conditions": [
+          "count > roots.len() + 1"
+        ],
+        "start_byte": 17440
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "impossible_root_counts_stop_before_reading_data"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-data-count"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-STREAM-SIZE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "import_logical_stream",
+        "file": "src/storage/logical/stream.rs",
+        "kind": "if",
+        "conditions": [
+          "length > options.max_stream_bytes"
+        ],
+        "start_byte": 4817
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_envelope_checks_length_version_payload_and_trailer_independently"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-stream-size"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-STREAM-VERSION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "import_logical_stream",
+        "file": "src/storage/logical/stream.rs",
+        "kind": "if",
+        "conditions": [
+          "&r.word::<8>()? != MAGIC",
+          "r.int()? != VERSION"
+        ],
+        "start_byte": 5210
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_envelope_checks_length_version_payload_and_trailer_independently"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-stream-version-1",
+        "r1-logical-guards-stream-version-2"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-STREAM-CHECKSUM-AND-EOF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "import_logical_stream",
+        "file": "src/storage/logical/stream.rs",
+        "kind": "if",
+        "conditions": [
+          "crc != u64::from_le_bytes(trailer)",
+          "input.take(1).read(&mut [0]).map_err(|_| Error::Io)? != 0"
+        ],
+        "start_byte": 6655
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_envelope_checks_length_version_payload_and_trailer_independently"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-stream-checksum-and-eof-1",
+        "r1-logical-guards-stream-checksum-and-eof-2"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-TRAILER-IO",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "import_logical_stream",
+        "file": "src/storage/logical/stream.rs",
+        "kind": "if",
+        "conditions": [
+          "e.kind() == std::io::ErrorKind::UnexpectedEof"
+        ],
+        "start_byte": 6515
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_import_cleans_staging_on_each_read_failure"
+        },
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_envelope_checks_length_version_payload_and_trailer_independently"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-trailer-io"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],
