@@ -414,4 +414,65 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn packed_descriptor_tag_and_exact_length() {
+        let blob = Blob {
+            offset: 0x1020,
+            len: 8192,
+            digest: u64::MAX - 3,
+        };
+        let bytes = blob.bytes();
+        assert!(Blob::parse(&bytes).unwrap() == Some(blob));
+        for inline in [&[][..], &[TAG - 1][..]] {
+            assert!(Blob::parse(inline).unwrap().is_none());
+        }
+        for malformed in [&bytes[..24], &[TAG; 26][..]] {
+            assert!(matches!(Blob::parse(malformed), Err(Error::Corrupt)));
+        }
+    }
+
+    #[test]
+    fn packed_extent_bounds_and_rejection_before_io() {
+        use crate::storage::Fault;
+        let mem = Memory::new(Limits::default()).unwrap();
+        let disk = SimulatedDisk::new().unwrap();
+        let src = Source::acquire(disk.clone(), &mem).unwrap();
+        let dst = Source::acquire(SimulatedDisk::new().unwrap(), &mem).unwrap();
+        let capacity = dst.3.capacity();
+        let len = REGION as u64 - OBJECT_HEADER as u64;
+        let last = capacity - REGION as u64;
+        assert_eq!(Blob::extent(len, last, &dst), Ok(capacity));
+        for (n, offset) in [
+            (len, last + 1),
+            (len + 1, last),
+            (len, u64::MAX),
+            (u64::MAX, 0),
+            (capacity, 0),
+        ] {
+            assert_eq!(Blob::extent(n, offset, &dst), Err(Error::Limit));
+        }
+        disk.arm(usize::MAX, Fault::Error);
+        let mut blob = Blob {
+            len: LEAF_BYTES as u64,
+            offset: 0,
+            digest: 0,
+        };
+        assert_eq!(
+            blob.visit(&src, &mem, |_, _| panic!("invalid length delivered")),
+            Err(Error::Corrupt)
+        );
+        assert!(disk.trace().unwrap().is_empty());
+        blob.len += 1;
+        blob.offset = capacity;
+        assert_eq!(
+            blob.visit(&src, &mem, |_, _| panic!("invalid extent delivered")),
+            Err(Error::Corrupt)
+        );
+        assert!(matches!(
+            blob.relocate(&src, &dst, &mem, capacity),
+            Err(Error::Limit)
+        ));
+        assert!(disk.trace().unwrap().is_empty());
+    }
 }

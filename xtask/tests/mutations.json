@@ -25274,6 +25274,90 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "storage::codec::packed::blob::tests::visit_distinguishes_payload_padding_and_final_digest"
+    },
+    {
+      "name": "r1-packed-copy-bounds-tag",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "raw.first() != Some(&TAG)",
+      "new": "false",
+      "test": "storage::codec::packed::blob::tests::packed_descriptor_tag_and_exact_length",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::blob::tests::packed_descriptor_tag_and_exact_length"
+    },
+    {
+      "name": "r1-packed-copy-bounds-descriptor-len",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "raw.len() != 25",
+      "new": "raw.len() < 25",
+      "test": "storage::codec::packed::blob::tests::packed_descriptor_tag_and_exact_length",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::blob::tests::packed_descriptor_tag_and_exact_length"
+    },
+    {
+      "name": "r1-packed-copy-bounds-header-add",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "len.checked_add(OBJECT_HEADER as u64).ok_or(Error::Limit)?",
+      "new": "len.checked_add(OBJECT_HEADER as u64).ok_or(Error::Invalid)?",
+      "test": "storage::codec::packed::blob::tests::packed_extent_bounds_and_rejection_before_io",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::blob::tests::packed_extent_bounds_and_rejection_before_io"
+    },
+    {
+      "name": "r1-packed-copy-bounds-align",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "align_to(\n            len.checked_add(OBJECT_HEADER as u64).ok_or(Error::Limit)?,\n            source.3.capacity(),\n        )?",
+      "new": "align_to(\n            len.checked_add(OBJECT_HEADER as u64).ok_or(Error::Limit)?,\n            source.3.capacity(),\n        ).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::blob::tests::packed_extent_bounds_and_rejection_before_io",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::blob::tests::packed_extent_bounds_and_rejection_before_io"
+    },
+    {
+      "name": "r1-packed-copy-bounds-min-length",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "self.len <= LEAF_BYTES as u64",
+      "new": "self.len < LEAF_BYTES as u64",
+      "test": "storage::codec::packed::blob::tests::packed_extent_bounds_and_rejection_before_io",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::blob::tests::packed_extent_bounds_and_rejection_before_io"
+    },
+    {
+      "name": "r1-packed-copy-bounds-source-extent",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "Self::extent(self.len, self.offset, source).map_err(|_| Error::Corrupt)?",
+      "new": "Self::extent(self.len, self.offset, source).map_err(|_| Error::Corrupt).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::blob::tests::packed_extent_bounds_and_rejection_before_io",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::blob::tests::packed_extent_bounds_and_rejection_before_io"
+    },
+    {
+      "name": "r1-packed-copy-bounds-dest-extent",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "Self::extent(self.len, offset, dst)?",
+      "new": "Self::extent(self.len, offset, dst).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::blob::tests::packed_extent_bounds_and_rejection_before_io",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::blob::tests::packed_extent_bounds_and_rejection_before_io"
     }
   ]
 }
