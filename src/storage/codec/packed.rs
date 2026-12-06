@@ -486,3 +486,44 @@ impl Reader<'_> {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Limits;
+
+    #[test]
+    fn packed_value_and_entry_truncations_preserve_errors() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        // Each complete value is valid. Every proper prefix ends inside a required field.
+        for bytes in [
+            vec![0],
+            vec![1, 1],
+            vec![2, 1, 2, 3, 4, 5, 6, 7, 8],
+            vec![5, 2, 0, 0, 0, 11, 22],
+            vec![6, 1, 0, 0, 0, 1, 0, 0, 0, b'k', 1, 0],
+            vec![7, 1, 0, 0, 0, 1, 1],
+        ] {
+            decode(&mem, &bytes).unwrap();
+            for end in 0..bytes.len() {
+                assert_eq!(decode(&mem, &bytes[..end]).err(), Some(Error::Corrupt));
+            }
+            let mut trailing = bytes;
+            trailing.push(0);
+            assert_eq!(decode(&mem, &trailing).err(), Some(Error::Corrupt));
+        }
+        let mut row = vec![1, 0, 0, 0, b'k'];
+        row.extend_from_slice(&27u64.to_le_bytes());
+        row.extend_from_slice(&[2, 0, 0, 0, 1, 1]);
+        for end in 0..row.len() {
+            assert_eq!(
+                entry(&mem, &mut Cursor::new(&row[..end])).err(),
+                Some(Error::Corrupt)
+            );
+        }
+        let mut c = Cursor::new(&row);
+        let r = entry(&mem, &mut c).unwrap();
+        assert_eq!((r.key, r.revision, r.value), (&b"k"[..], 27, &[1, 1][..]));
+        c.done().unwrap();
+    }
+}
