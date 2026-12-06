@@ -225,6 +225,58 @@ fn stream_admission_checks_logical_and_transaction_limits_before_consuming_input
 }
 
 #[test]
+fn compact_page_write_failures_stop_before_publication() {
+    use storage::{Crash, Fault, IoKind, REGION};
+
+    let (source, retained) = fixture(8000, true);
+    let copy =
+        |disk: &SimulatedDisk| storage::backup_on(source.clone(), disk.clone(), Limits::default());
+    let healthy = SimulatedDisk::new().unwrap();
+    healthy.arm(usize::MAX, Fault::Error);
+    copy(&healthy).unwrap();
+    let expected = healthy.durable_image().unwrap();
+    let trace = healthy.trace().unwrap();
+    for kind in [4u32, 5] {
+        // Locate a copied leaf or branch by its on-disk header. A direct
+        // destination exposes its header write as a separate simulator event.
+        let region = expected
+            .as_chunks::<REGION>()
+            .0
+            .iter()
+            .position(|p| &p[..8] == b"WDBOBJ01" && p[8..12] == kind.to_le_bytes())
+            .unwrap();
+        let step = trace
+            .iter()
+            .position(|e| e.kind == IoKind::Write && e.offset == (region * REGION) as u64)
+            .unwrap();
+        let failed = SimulatedDisk::new().unwrap();
+        failed.arm(step, Fault::Error);
+        assert_eq!(copy(&failed).err(), Some(Error::Io));
+        assert_eq!(failed.trace().unwrap(), trace[..=step]);
+        failed.crash(Crash::PersistAll).unwrap();
+        assert!(Database::open_on(failed, Limits::default()).is_err());
+        let retry = SimulatedDisk::new().unwrap();
+        copy(&retry).unwrap();
+        assert!(retry.durable_image().unwrap() == expected);
+        let db = Database::open_on(retry, Limits::default()).unwrap();
+        for (root, revision, value) in [
+            (db.snapshot(), 4, 29),
+            (db.retained_snapshot(retained).unwrap(), 2, 23),
+        ] {
+            assert_eq!(root.revision(), revision);
+            assert_eq!(
+                root.get(db.collection_id(1), b"a")
+                    .unwrap()
+                    .unwrap()
+                    .as_bytes()
+                    .unwrap(),
+                &[value; 8000]
+            );
+        }
+    }
+}
+
+#[test]
 fn partial_compact_batch_never_publishes_and_a_fresh_retry_is_exact() {
     use storage::{Crash, Fault, IoKind, REGION};
     let (source, retained) = fixture(8000, true);

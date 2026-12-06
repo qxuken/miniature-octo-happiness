@@ -24926,6 +24926,30 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "shared_pages_are_relocated_once_across_catalogs"
+    },
+    {
+      "name": "r1-page-reuse-io-leaf",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "self.object_born(LEAF, &raw, l.born)?",
+      "new": "self.object_born(LEAF, &raw, l.born).unwrap_or((0, 0))",
+      "test": "packed_blobs",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "compact_page_write_failures_stop_before_publication"
+    },
+    {
+      "name": "r1-page-reuse-io-branch",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "self.object_born(BRANCH, &pointers.bytes, b.born)?",
+      "new": "self.object_born(BRANCH, &pointers.bytes, b.born).unwrap_or((0, 0))",
+      "test": "packed_blobs",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "compact_page_write_failures_stop_before_publication"
     }
   ]
 }
