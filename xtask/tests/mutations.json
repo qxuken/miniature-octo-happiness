@@ -26354,6 +26354,114 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents"
+    },
+    {
+      "name": "r1-packed-open-access-first-branch",
+      "file": "src/storage/codec/packed.rs",
+      "old": "if i == 0",
+      "new": "if i <= 1",
+      "test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+    },
+    {
+      "name": "r1-packed-open-access-last-leaf-key",
+      "file": "src/storage/codec/packed.rs",
+      "old": "key > leaf.last.as_slice()",
+      "new": "key >= leaf.last.as_slice()",
+      "test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+    },
+    {
+      "name": "r1-packed-open-access-leaf-read",
+      "file": "src/storage/codec/packed.rs",
+      "old": "read_all(io, self.offset + OBJECT_HEADER as u64, &mut bytes)?",
+      "new": "read_all(io, self.offset + OBJECT_HEADER as u64, &mut bytes).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+    },
+    {
+      "name": "r1-packed-open-access-blob-read",
+      "file": "src/storage/codec/packed.rs",
+      "old": "self.source.access(|io| blob.read(io, mem))?",
+      "new": "self.source.access(|io| blob.read(io, mem)).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+    },
+    {
+      "name": "r1-packed-open-access-project",
+      "file": "src/storage/codec/packed.rs",
+      "old": "self.load(mem, r.value)?",
+      "new": "self.load(mem, r.value).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 2,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+    },
+    {
+      "name": "r1-packed-open-access-point-leaf",
+      "file": "src/storage/codec/packed.rs",
+      "old": "self.source.access(|io| leaf.read(io, mem))?",
+      "new": "self.source.access(|io| leaf.read(io, mem)).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 2,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+    },
+    {
+      "name": "r1-packed-open-access-scan-leaf",
+      "file": "src/storage/codec/packed.rs",
+      "old": "self.source.access(|io| leaf.read(io, mem))?",
+      "new": "self.source.access(|io| leaf.read(io, mem)).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure",
+      "target": "--lib",
+      "occurrence": 2,
+      "matches": 2,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+    },
+    {
+      "name": "r1-packed-open-access-scan-value",
+      "file": "src/storage/codec/packed.rs",
+      "old": "self.load(mem, r.value)?",
+      "new": "self.load(mem, r.value).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure",
+      "target": "--lib",
+      "occurrence": 2,
+      "matches": 2,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+    },
+    {
+      "name": "r1-packed-open-access-visitor",
+      "file": "src/storage/codec/packed.rs",
+      "old": "f(\n                        r.key,\n                        Record {\n                            revision: r.revision,\n                            value: self.load(mem, r.value)?,\n                        },\n                    )?",
+      "new": "f(\n                        r.key,\n                        Record {\n                            revision: r.revision,\n                            value: self.load(mem, r.value)?,\n                        },\n                    ).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure"
     }
   ]
 }

@@ -110,7 +110,7 @@
     "src/storage/codec.rs": "814f8be527f5247094c1859af8bb3c8f59d75feb72722bd3c0d6d2c9835d5c02",
     "src/storage/codec/catalog.rs": "572395d6dc9e9f00d07d3f447f373f4e1b9350f4d315221153cd22928a1b3663",
     "src/storage/codec/extents.rs": "7077d41d1d67d6d27413697880a2b53055c882fae5a51b4c18970d617112ec66",
-    "src/storage/codec/packed.rs": "7e0ff714d0cda3efadf1dfcd2ec4cb75110202b09a813629af65ebb82899d639",
+    "src/storage/codec/packed.rs": "89d67f5d19d87723b8c4066fa768ce782d883044af3364adac72436cfe7a1780",
     "src/storage/codec/packed/blob.rs": "c6da161f55200e9ddfd0e4c617c84d08d085a9c255ed875170aa837a2891e9dc",
     "src/storage/codec/packed/write.rs": "7abdb62c5ec1340d6ee51ff7decefa5f3ce3a5eaa83c1b6560f699447a94a030",
     "src/storage/codec/paging.rs": "19524a70fea9d194fdef04ce6f4cb1818456e70334721e8465dd7ea12a5db9b1",
@@ -505,7 +505,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "12a670d6b4453110cf14e379f8000bbb051d2170f6abe49d6a9c16b264dc29fc",
+    "xtask/tests/mutations.json": "6faed016fa3b7a93f6e3b9044efc815663dc46bbe5a4b15200a87200805063a1",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8"
   },
   "target_records": {
@@ -49592,8 +49592,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.take(4)"
-        ],
-        "start_byte": 605
+        ]
       },
       "tests": [
         {
@@ -49615,8 +49614,7 @@
         "kind": "try_propagation",
         "conditions": [
           "c.short()"
-        ],
-        "start_byte": 738
+        ]
       },
       "tests": [
         {
@@ -49684,8 +49682,7 @@
         "kind": "try_propagation",
         "conditions": [
           "c.int()"
-        ],
-        "start_byte": 2777
+        ]
       },
       "tests": [
         {
@@ -49730,8 +49727,7 @@
         "kind": "try_propagation",
         "conditions": [
           "c.short()"
-        ],
-        "start_byte": 2926
+        ]
       },
       "tests": [
         {
@@ -49822,8 +49818,7 @@
         "kind": "try_propagation",
         "conditions": [
           "value(mem, &mut c, 1)"
-        ],
-        "start_byte": 4002
+        ]
       },
       "tests": [
         {
@@ -49845,8 +49840,7 @@
         "kind": "try_propagation",
         "conditions": [
           "c.done()"
-        ],
-        "start_byte": 4017
+        ]
       },
       "tests": [
         {
@@ -49868,8 +49862,7 @@
         "kind": "try_propagation",
         "conditions": [
           "sized(c, mem.limits().max_bytes)"
-        ],
-        "start_byte": 4228
+        ]
       },
       "tests": [
         {
@@ -49891,8 +49884,7 @@
         "kind": "try_propagation",
         "conditions": [
           "c.int()"
-        ],
-        "start_byte": 4257
+        ]
       },
       "tests": [
         {
@@ -49914,8 +49906,7 @@
         "kind": "try_propagation",
         "conditions": [
           "c.short()"
-        ],
-        "start_byte": 4286
+        ]
       },
       "tests": [
         {
@@ -49937,8 +49928,7 @@
         "kind": "try_propagation",
         "conditions": [
           "c.take(length)"
-        ],
-        "start_byte": 4364
+        ]
       },
       "tests": [
         {
@@ -49960,8 +49950,7 @@
         "kind": "if",
         "conditions": [
           "len > limit"
-        ],
-        "start_byte": 745
+        ]
       },
       "tests": [
         {
@@ -49997,8 +49986,7 @@
         "kind": "if",
         "conditions": [
           "depth > mem.limits().max_depth"
-        ],
-        "start_byte": 2113
+        ]
       },
       "tests": [
         {
@@ -50034,8 +50022,7 @@
         "kind": "if",
         "conditions": [
           "v > 1"
-        ],
-        "start_byte": 2376
+        ]
       },
       "tests": [
         {
@@ -50071,8 +50058,7 @@
         "kind": "if",
         "conditions": [
           "n > mem.limits().max_entries"
-        ],
-        "start_byte": 2945
+        ]
       },
       "tests": [
         {
@@ -50108,8 +50094,7 @@
         "kind": "if",
         "conditions": [
           "tag == 6"
-        ],
-        "start_byte": 3059
+        ]
       },
       "tests": [
         {
@@ -50145,8 +50130,7 @@
         "kind": "if",
         "conditions": [
           "prev.is_some_and(|p: &[u8]| p >= k)"
-        ],
-        "start_byte": 3287
+        ]
       },
       "tests": [
         {
@@ -50184,8 +50168,7 @@
           "off < APPEND_START as u64",
           "off >= parent",
           "!off.is_multiple_of(REGION as u64)"
-        ],
-        "start_byte": 8783
+        ]
       },
       "tests": [
         {
@@ -50243,8 +50226,7 @@
         "kind": "if",
         "conditions": [
           "i >= regions"
-        ],
-        "start_byte": 8975
+        ]
       },
       "tests": [
         {
@@ -50281,8 +50263,7 @@
         "conditions": [
           "!sparse",
           "self.0.is_empty()"
-        ],
-        "start_byte": 9051
+        ]
       },
       "tests": [
         {
@@ -50328,8 +50309,7 @@
         "kind": "if",
         "conditions": [
           "self.0.is_empty()"
-        ],
-        "start_byte": 8250
+        ]
       },
       "tests": [
         {
@@ -50365,8 +50345,7 @@
         "kind": "if",
         "conditions": [
           "self.0.is_empty()"
-        ],
-        "start_byte": 8458
+        ]
       },
       "tests": [
         {
@@ -50402,8 +50381,7 @@
         "kind": "try_propagation",
         "conditions": [
           "mem.reserve(&mut self.0, regions)"
-        ],
-        "start_byte": 9130
+        ]
       },
       "tests": [
         {
@@ -50425,8 +50403,7 @@
         "kind": "try_propagation",
         "conditions": [
           "w.add(&[v.kind() as u8])"
-        ],
-        "start_byte": 911
+        ]
       },
       "tests": [
         {
@@ -50448,8 +50425,7 @@
         "kind": "try_propagation",
         "conditions": [
           "v.map_entries_for_encoding(w.mem)"
-        ],
-        "start_byte": 1310
+        ]
       },
       "tests": [
         {
@@ -50471,8 +50447,7 @@
         "kind": "try_propagation",
         "conditions": [
           "w.short(entries.len())"
-        ],
-        "start_byte": 1347
+        ]
       },
       "tests": [
         {
@@ -50494,8 +50469,7 @@
         "kind": "try_propagation",
         "conditions": [
           "w.small_bytes(k)"
-        ],
-        "start_byte": 1422
+        ]
       },
       "tests": [
         {
@@ -50517,8 +50491,7 @@
         "kind": "try_propagation",
         "conditions": [
           "encode_value(w, child)"
-        ],
-        "start_byte": 1463
+        ]
       },
       "tests": [
         {
@@ -50540,8 +50513,7 @@
         "kind": "try_propagation",
         "conditions": [
           "w.short(v.len()?)"
-        ],
-        "start_byte": 1562
+        ]
       },
       "tests": [
         {
@@ -50563,8 +50535,7 @@
         "kind": "try_propagation",
         "conditions": [
           "encode_value(w, &v.list_get(i)?)"
-        ],
-        "start_byte": 1648
+        ]
       },
       "tests": [
         {
@@ -50586,8 +50557,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.short(b.len())"
-        ],
-        "start_byte": 1936
+        ]
       },
       "tests": [
         {
@@ -50609,8 +50579,7 @@
         "kind": "try_propagation",
         "conditions": [
           "map.set(mem, k, value(mem, c, depth + 1)?)"
-        ],
-        "start_byte": 3482
+        ]
       },
       "tests": [
         {
@@ -50632,8 +50601,7 @@
         "kind": "try_propagation",
         "conditions": [
           "list.push(mem, value(mem, c, depth + 1)?)"
-        ],
-        "start_byte": 3774
+        ]
       },
       "tests": [
         {
@@ -50655,8 +50623,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.object(off, LEAF, parent)"
-        ],
-        "start_byte": 9756
+        ]
       },
       "tests": [
         {
@@ -50678,8 +50645,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.verify_blob(blob, off, r.revision)"
-        ],
-        "start_byte": 10332
+        ]
       },
       "tests": [
         {
@@ -50701,8 +50667,7 @@
         "kind": "try_propagation",
         "conditions": [
           "decode(self.mem, r.value)"
-        ],
-        "start_byte": 10397
+        ]
       },
       "tests": [
         {
@@ -50724,8 +50689,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.mem.copy(first.ok_or(Error::Corrupt)?)"
-        ],
-        "start_byte": 10789
+        ]
       },
       "tests": [
         {
@@ -50747,8 +50711,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.mem.copy(prev.unwrap())"
-        ],
-        "start_byte": 10838
+        ]
       },
       "tests": [
         {
@@ -50770,8 +50733,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.mem.shared(Leaf {\n            first: self.mem.copy(first.ok_or(Error::Corrupt)?)?,\n            last: self.mem.copy(prev.unwrap())?,\n            offset: off,\n            end: obj.end,\n            len: obj.payload.len(),\n            digest: crc(&obj.payload),\n            count,\n            max_revision,\n            born: obj.born,\n        })"
-        ],
-        "start_byte": 11050
+        ]
       },
       "tests": [
         {
@@ -50793,8 +50755,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.page_cache\n            .save(self.mem, i, VerifiedPage::Leaf(leaf.clone()))"
-        ],
-        "start_byte": 11141
+        ]
       },
       "tests": [
         {
@@ -50816,8 +50777,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.object(off, BRANCH, parent)"
-        ],
-        "start_byte": 11742
+        ]
       },
       "tests": [
         {
@@ -50839,8 +50799,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.mem.reserve(&mut leaves, obj.payload.len() / 8)"
-        ],
-        "start_byte": 12042
+        ]
       },
       "tests": [
         {
@@ -50862,8 +50821,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.packed_leaf(c.int()?, off)"
-        ],
-        "start_byte": 12141
+        ]
       },
       "tests": [
         {
@@ -50885,8 +50843,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.mem.shared(Branch {\n            offset: off,\n            end: obj.end,\n            born: obj.born,\n            leaves,\n        })"
-        ],
-        "start_byte": 12583
+        ]
       },
       "tests": [
         {
@@ -50908,8 +50865,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.page_cache\n            .save(self.mem, i, VerifiedPage::Branch(branch.clone()))"
-        ],
-        "start_byte": 12678
+        ]
       },
       "tests": [
         {
@@ -50931,8 +50887,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.mem.reserve(&mut branches, n)"
-        ],
-        "start_byte": 13231
+        ]
       },
       "tests": [
         {
@@ -50954,8 +50909,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.packed_branch(c.int()?, offset)"
-        ],
-        "start_byte": 13384
+        ]
       },
       "tests": [
         {
@@ -50977,8 +50931,7 @@
         "kind": "try_propagation",
         "conditions": [
           "l.read(self.backend, self.mem)"
-        ],
-        "start_byte": 14047
+        ]
       },
       "tests": [
         {
@@ -51000,8 +50953,7 @@
         "kind": "try_propagation",
         "conditions": [
           "blob.read(self.backend, self.mem)"
-        ],
-        "start_byte": 14694
+        ]
       },
       "tests": [
         {
@@ -51023,8 +50975,7 @@
         "kind": "try_propagation",
         "conditions": [
           "Value::owned_bytes(\n                                        self.mem,\n                                        blob.read(self.backend, self.mem)?.1,\n                                    )"
-        ],
-        "start_byte": 14736
+        ]
       },
       "tests": [
         {
@@ -51046,8 +50997,7 @@
         "kind": "try_propagation",
         "conditions": [
           "decode(self.mem, r.value)"
-        ],
-        "start_byte": 14840
+        ]
       },
       "tests": [
         {
@@ -51069,8 +51019,7 @@
         "kind": "try_propagation",
         "conditions": [
           "records.set_record(\n                            self.mem,\n                            r.key,\n                            Record {\n                                revision: r.revision,\n                                value: if let Some(blob) = Blob::parse(r.value)? {\n                                    Value::owned_bytes(\n                                        self.mem,\n                                        blob.read(self.backend, self.mem)?.1,\n                                    )?\n                                } else {\n                                    decode(self.mem, r.value)?\n                                },\n                            },\n                        )"
-        ],
-        "start_byte": 14933
+        ]
       },
       "tests": [
         {
@@ -51092,8 +51041,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.mem.shared(Tree {\n                    source: g.source().clone(),\n                    branches,\n                })"
-        ],
-        "start_byte": 15324
+        ]
       },
       "tests": [
         {
@@ -51115,8 +51063,7 @@
         "kind": "try_propagation",
         "conditions": [
           "mem.reserve(&mut bytes, self.len)"
-        ],
-        "start_byte": 4747
+        ]
       },
       "tests": [
         {
@@ -51138,8 +51085,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.packed_collection(&mut cursor, offset, content_revision, records_count)"
-        ],
-        "start_byte": 51360
+        ]
       },
       "tests": [
         {
@@ -51161,8 +51107,7 @@
         "kind": "try_propagation",
         "conditions": [
           "collections.set(self.mem, &id.to_le_bytes(), c)"
-        ],
-        "start_byte": 51440
+        ]
       },
       "tests": [
         {
@@ -51184,8 +51129,7 @@
         "kind": "try_propagation",
         "conditions": [
           "source\n            .map(|s| mem.shared(Graph::new(s.with_format(packed))))\n            .transpose()"
-        ],
-        "start_byte": 59209
+        ]
       },
       "tests": [
         {
@@ -51207,8 +51151,7 @@
         "kind": "if",
         "conditions": [
           "self.graph.is_none()"
-        ],
-        "start_byte": 13961
+        ]
       },
       "tests": [
         {
@@ -51244,8 +51187,7 @@
         "kind": "if",
         "conditions": [
           "let Some(g) = &self.graph"
-        ],
-        "start_byte": 15127
+        ]
       },
       "tests": [
         {
@@ -51281,8 +51223,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.object(offset, CATALOG, bound)"
-        ],
-        "start_byte": 2143
+        ]
       },
       "tests": [
         {
@@ -51304,8 +51245,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.mem.reserve(&mut rows, count)"
-        ],
-        "start_byte": 2754
+        ]
       },
       "tests": [
         {
@@ -51327,8 +51267,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.data(data, offset, data_revision)"
-        ],
-        "start_byte": 3478
+        ]
       },
       "tests": [
         {
@@ -51350,8 +51289,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.mem.shared(Head {\n                        revision,\n                        data_revision,\n                        collections,\n                    })"
-        ],
-        "start_byte": 3884
+        ]
       },
       "tests": [
         {
@@ -51373,8 +51311,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.mem.reserve(&mut children, count)"
-        ],
-        "start_byte": 4152
+        ]
       },
       "tests": [
         {
@@ -51396,8 +51333,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.catalog_page(c.int()?, offset, object.born, shift, catalog)"
-        ],
-        "start_byte": 4316
+        ]
       },
       "tests": [
         {
@@ -51419,8 +51355,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.mem.reserve(&mut bytes, window)"
-        ],
-        "start_byte": 42360
+        ]
       },
       "tests": [
         {
@@ -51442,8 +51377,7 @@
         "kind": "try_propagation",
         "conditions": [
           "read_all(self.backend, offset + pos as u64, chunk)"
-        ],
-        "start_byte": 42563
+        ]
       },
       "tests": [
         {
@@ -51465,8 +51399,7 @@
         "kind": "try_propagation",
         "conditions": [
           "read_header(backend)"
-        ],
-        "start_byte": 55365
+        ]
       },
       "tests": [
         {
@@ -51488,8 +51421,7 @@
         "kind": "try_propagation",
         "conditions": [
           "self.extents.insert(self.mem, offset, end)"
-        ],
-        "start_byte": 43978
+        ]
       },
       "tests": [
         {
@@ -51511,8 +51443,7 @@
         "kind": "try_propagation",
         "conditions": [
           "reader.catalog_page(offset, slot.descriptor, revision, u64::BITS, &mut bounds)"
-        ],
-        "start_byte": 61527
+        ]
       },
       "tests": [
         {
@@ -51522,6 +51453,232 @@
       ],
       "mutations": [
         "r1-packed-open-catalog-catalog-root"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ACCESS-FIRST-BRANCH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "point",
+        "kind": "if",
+        "conditions": [
+          "i == 0"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-access-first-branch"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ACCESS-LAST-LEAF-KEY",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "point",
+        "kind": "if",
+        "conditions": [
+          "key > leaf.last.as_slice()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-access-last-leaf-key"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ACCESS-LEAF-READ",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "read",
+        "kind": "try_propagation",
+        "conditions": [
+          "read_all(io, self.offset + OBJECT_HEADER as u64, &mut bytes)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-access-leaf-read"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ACCESS-BLOB-READ",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "load",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.source.access(|io| blob.read(io, mem))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-access-blob-read"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ACCESS-PROJECT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "find",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.load(mem, r.value)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-access-project"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ACCESS-POINT-LEAF",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "point",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.source.access(|io| leaf.read(io, mem))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-access-point-leaf"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ACCESS-SCAN-LEAF",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "visit",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.source.access(|io| leaf.read(io, mem))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-access-scan-leaf"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ACCESS-SCAN-VALUE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "visit",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.load(mem, r.value)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-access-scan-value"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-ACCESS-VISITOR",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "visit",
+        "kind": "try_propagation",
+        "conditions": [
+          "f(\n                        r.key,\n                        Record {\n                            revision: r.revision,\n                            value: self.load(mem, r.value)?,\n                        },\n                    )"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-access-visitor"
       ]
     }
   ],

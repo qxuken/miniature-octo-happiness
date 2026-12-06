@@ -669,4 +669,94 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn packed_lookup_and_scan_stop_on_read_or_visitor_failure() {
+        use crate::{
+            Database, DatabaseOptions,
+            engine::Backing,
+            storage::{Fault, FileCapacity, IoKind, SimulatedDisk},
+        };
+        let disk = SimulatedDisk::new().unwrap();
+        let db = Database::create_on_with_options(
+            disk.clone(),
+            [31; 16],
+            DatabaseOptions::default().with_file_capacity(FileCapacity::MiB64),
+        )
+        .unwrap();
+        let id = db.create_collection().unwrap();
+        let mut tx = db.begin();
+        for (key, data) in [(b"b", &[2; 8000][..]), (b"d", &[4][..])] {
+            tx.put(id, key, &db.bytes(data).unwrap()).unwrap();
+        }
+        tx.commit().unwrap();
+        drop(tx);
+        drop(db);
+        let mem = Memory::new(Limits::default()).unwrap();
+        let source = Source::acquire(disk.clone(), &mem).unwrap();
+        let root = recover_with_pages(&mut source.clone(), &mem, Some(source)).unwrap();
+        let c = root
+            .head
+            .collections
+            .get(&id.as_u64().to_le_bytes())
+            .unwrap();
+        let Backing::Packed(tree) = &c.base.as_ref().unwrap().directory else {
+            panic!("expected packed tree")
+        };
+        let image = disk.durable_image().unwrap();
+        for (key, reads_leaf) in [(b"a", false), (b"c", true), (b"e", false)] {
+            disk.arm(usize::MAX, Fault::Error);
+            assert!(tree.find(&mem, key).unwrap().is_none());
+            assert_eq!(!disk.trace().unwrap().is_empty(), reads_leaf);
+        }
+        assert_eq!(
+            tree.find(&mem, b"d")
+                .unwrap()
+                .unwrap()
+                .value
+                .as_bytes()
+                .unwrap(),
+            &[4]
+        );
+        for scan in [false, true] {
+            let observe = || -> Result<()> {
+                if scan {
+                    let mut keys = Vec::new();
+                    tree.visit(&mem, |key, row| {
+                        keys.push(key.to_vec());
+                        let expected: &[u8] = if key == b"b" { &[2; 8000] } else { &[4] };
+                        assert_eq!(row.value.as_bytes()?, expected);
+                        Ok(())
+                    })?;
+                    assert_eq!(keys, [b"b", b"d"]);
+                } else {
+                    assert_eq!(
+                        tree.find(&mem, b"b")?.unwrap().value.as_bytes()?,
+                        &[2; 8000]
+                    );
+                }
+                Ok(())
+            };
+            disk.arm(usize::MAX, Fault::Error);
+            observe().unwrap();
+            let trace = disk.trace().unwrap();
+            assert!(!trace.is_empty());
+            for (step, event) in trace.iter().enumerate() {
+                assert_eq!(event.kind, IoKind::Read);
+                disk.arm(step, Fault::Error);
+                assert_eq!(observe(), Err(Error::Io));
+                assert_eq!(disk.trace().unwrap(), trace[..=step]);
+                disk.clear_fault();
+                observe().unwrap();
+            }
+        }
+        let mut visited = 0;
+        let result = tree.visit(&mem, |_, _| {
+            visited += 1;
+            Err(Error::Limit)
+        });
+        assert_eq!(result, Err(Error::Limit));
+        assert_eq!(visited, 1);
+        assert!(disk.durable_image().unwrap() == image);
+    }
 }
