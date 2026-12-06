@@ -475,7 +475,7 @@
     "tests/linux_architecture.rs": "45f6c0859c890fe3540f3f322f0d1d5d41aff762eb116066fe07ec0143a36e2e",
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
     "tests/logical.rs": "500c0a33a15e745cc671bbd47c6f22258762fec264f7724c9ec21c2fefa9fa2d",
-    "tests/packed_blobs.rs": "018c8332770892ad02a5995485c69d727927183d56b5b8a26df4f1ab9663ae8f",
+    "tests/packed_blobs.rs": "b4c283cf75a5b3732fa271e50d0d8b3ab63572c931be45e160b8f93f4d6a47b3",
     "tests/packed_directory.rs": "bca27a01642822f1257249c3cb413f080e2a6f309053ac2489956e1e5d8095a9",
     "tests/paging.rs": "cd86dd3e65ebf41e60b92c29869e8e8b9dfc501892eb5880c9951c775c9299e2",
     "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
@@ -484,7 +484,7 @@
     "tests/salvage.rs": "0a73db147aa823fe8d7a20005b149896efdc318f830ca94ecddefc12403cc191",
     "tests/schema.rs": "1c560b21d176392a589dd217972438f2064556c02c0d367e40fccca9ab819e50",
     "tests/schema_decisions.rs": "ca5f9e7a26c635791848e70365c4f21be59bf38ab2d6117579ec69a954b8fb07",
-    "tests/storage_capacity.rs": "58ab4277f3afe25bde168fb1584ad3f42b1216d9509a739e042ff379b8400457",
+    "tests/storage_capacity.rs": "b2f1fb74f2f560e5e0198365b2cb9f1408fbfb5f2885b9477f232aa94df863c3",
     "tests/storage_decisions.rs": "415cd1e0d799ad189d8c7797a80effcee04374d90fd077f59901779c5cec04b4",
     "tests/support/allocator.rs": "2d6f5f1cb4082252ee807d1303e35044b4dd9162df404bee73f01e49b18e0400",
     "tests/support/bytestore_contract.rs": "bf48ba939e043e05e30b6f8d0fb52eac5aa3c947126be1181512477fa7bd4d78",
@@ -505,7 +505,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "fd603c919f066a5873f5e4e588579860203fce498ac17500bf9f1f2fd13fd766",
+    "xtask/tests/mutations.json": "a41a90e0ac5d3d3abca17400140df3031d8162d06e581ba804ac87401c22e566",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8"
   },
   "target_records": {
@@ -48583,6 +48583,122 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "COPY-TREE-REUSE-LEAF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "copy_tree",
+        "kind": "if",
+        "conditions": [
+          "let Some(VerifiedPage::Leaf(old)) = self.relocation.pages.get(l.offset)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/storage_capacity.rs",
+          "name": "shared_pages_are_relocated_once_across_catalogs"
+        }
+      ],
+      "mutations": [
+        "r1-page-reuse-leaf-lookup"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COPY-TREE-REUSE-BRANCH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "copy_tree",
+        "kind": "if",
+        "conditions": [
+          "let Some(VerifiedPage::Branch(old)) = self.relocation.pages.get(b.offset)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/storage_capacity.rs",
+          "name": "shared_pages_are_relocated_once_across_catalogs"
+        }
+      ],
+      "mutations": [
+        "r1-page-reuse-branch-lookup"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COPY-TREE-WRITE-LEAF",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "copy_tree",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.object_born(LEAF, &raw, l.born)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "compact_page_write_failures_stop_before_publication"
+        }
+      ],
+      "mutations": [
+        "r1-page-reuse-io-leaf"
+      ]
+    },
+    {
+      "name": "COPY-TREE-WRITE-BRANCH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "copy_tree",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.object_born(BRANCH, &pointers.bytes, b.born)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "compact_page_write_failures_stop_before_publication"
+        }
+      ],
+      "mutations": [
+        "r1-page-reuse-io-branch"
       ]
     }
   ],

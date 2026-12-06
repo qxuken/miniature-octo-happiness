@@ -2895,3 +2895,24 @@ two distinct leaves referencing one source extent must produce one stored
 BLOB. Forcing every relocation lookup to miss causes backup verification to
 return `Corrupt` before the physical count is checked. The complete buffering, fallback and shared-BLOB batch has twelve
 named mutations, each checked in debug and release on macOS with Rust 1.100.0.
+
+### R1 packed leaf and branch relocation
+
+The shared-page fixture exercises a cache miss on first copying each page and a
+hit when a retained root refers to the same source offset. After one edit to
+1,152 keys, the compacted graph has exactly one additional leaf and one
+additional branch. The total image grows by four 4 KiB regions, including the
+DATA and retained-catalog pages. Reopen checks every value under both roots,
+including the old and replacement values of key 550. Independently forcing
+every leaf lookup or every branch lookup to miss makes backup return
+`Corrupt` during its own verification.
+
+A simulator fixture locates each page type from a healthy compacted image and
+injects a destination I/O error at its header write. The failed trace ends at
+that write and the persisted partial destination fails to reopen. A fresh retry
+matches the entire healthy image and reopens with current revision 4 and
+retained revision 2, including both 8,000-byte BLOB values. The four named
+`r1-page-reuse-` controls cover the two lookup decisions and the two write
+error propagation sites.
+Rust 1.100.0 on macOS caught all four mutations in debug and release. The
+regular tests in both affected integration targets passed in both profiles.

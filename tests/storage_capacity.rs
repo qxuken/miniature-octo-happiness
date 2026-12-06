@@ -516,17 +516,53 @@ fn shared_pages_are_relocated_once_across_catalogs() {
     drop(db);
     let to = d.path("after");
     storage::backup_file(&p, &to, limits()).unwrap();
+    // Confirm the fixture crosses a branch boundary and adds exactly one
+    // changed leaf and one changed branch to the compacted retained graph.
+    let pages = |path: &std::path::Path| {
+        let mut counts = [0usize; 2];
+        for region in fs::read(path).unwrap().as_chunks::<4096>().0 {
+            if &region[..8] == b"WDBOBJ01" {
+                match u32::from_le_bytes(region[8..12].try_into().unwrap()) {
+                    4 => counts[0] += 1,
+                    5 => counts[1] += 1,
+                    _ => {}
+                }
+            }
+        }
+        counts
+    };
+    let [leaves, branches] = pages(&before);
+    assert!(branches >= 2);
+    assert_eq!(pages(&to), [leaves + 1, branches + 1]);
     assert_eq!(
         fs::metadata(&to).unwrap().len() - fs::metadata(before).unwrap().len(),
         4 * 4096 // changed leaf, branch, DATA and retained-catalog leaf
     );
     let db = Database::open_file(&to, limits()).unwrap();
-    assert_eq!(
-        db.retained_snapshot(old)
-            .unwrap()
-            .count(db.collection_id(1)),
-        Ok(1152)
-    );
+    let current = db.snapshot();
+    let retained = db.retained_snapshot(old).unwrap();
+    let collection = db.collection_id(1);
+    for snapshot in [&current, &retained] {
+        assert_eq!(snapshot.count(collection), Ok(1152));
+    }
+    for k in 0..1152u32 {
+        let mut original = [41u8; 512];
+        original[..4].copy_from_slice(&k.to_le_bytes());
+        for (snapshot, expected) in [
+            (&retained, &original[..]),
+            (
+                &current,
+                if k == 550 {
+                    &b"replacement"[..]
+                } else {
+                    &original[..]
+                },
+            ),
+        ] {
+            let value = snapshot.get(collection, &k.to_be_bytes()).unwrap().unwrap();
+            assert_eq!(value.as_bytes().unwrap(), expected, "key {k}");
+        }
+    }
 }
 
 #[test]
