@@ -107,7 +107,7 @@
     "src/replication/mod.rs": "c7f680b469a49649d7123e7dd04ee2658b0f9e232de2682436476a0e9ac73419",
     "src/replication/wire.rs": "5cf5678754772352d27f094f0920607bf07db9e39dbf56a7f44535b7acf3c693",
     "src/schema.rs": "66bb396906513bf771b53627bbfeccc9da8a719bb3667df996677398f17170b8",
-    "src/storage/codec.rs": "2bad5be5d71033dd4e730f0ff13291db9ab4ae877290c04913a8d4af9443bf75",
+    "src/storage/codec.rs": "c36f8a4ad28a7e4f451ce5098df1710641bcb4aa10cc9592699b826a24947b22",
     "src/storage/codec/catalog.rs": "572395d6dc9e9f00d07d3f447f373f4e1b9350f4d315221153cd22928a1b3663",
     "src/storage/codec/extents.rs": "7077d41d1d67d6d27413697880a2b53055c882fae5a51b4c18970d617112ec66",
     "src/storage/codec/packed.rs": "f81745fd3b936b674f157bfde510183f5f76d7e48fc218e5d23e3d966758cd21",
@@ -505,7 +505,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "f538860fa319c1d932fce6ce3eb4822cf517910bb0c71b09be5214381b5f6085",
+    "xtask/tests/mutations.json": "e9ad4a66e6b483804c13d3a4bb0473b80853c2c1698977545fc5095a86276c4a",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8"
   },
   "target_records": {
@@ -50643,6 +50643,282 @@
       ],
       "mutations": [
         "r1-packed-open-roundtrip-list-push"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-LEAF-OBJECT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_leaf",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.object(off, LEAF, parent)"
+        ],
+        "start_byte": 9756
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-leaf-object"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-VERIFY-BLOB",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_leaf",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.verify_blob(blob, off, r.revision)"
+        ],
+        "start_byte": 10332
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-verify-blob"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-INLINE-VALUE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_leaf",
+        "kind": "try_propagation",
+        "conditions": [
+          "decode(self.mem, r.value)"
+        ],
+        "start_byte": 10397
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-inline-value"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-FIRST-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_leaf",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.mem.copy(first.ok_or(Error::Corrupt)?)"
+        ],
+        "start_byte": 10789
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-first-key"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-LAST-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_leaf",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.mem.copy(prev.unwrap())"
+        ],
+        "start_byte": 10838
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-last-key"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-LEAF-OWNER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_leaf",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.mem.shared(Leaf {\n            first: self.mem.copy(first.ok_or(Error::Corrupt)?)?,\n            last: self.mem.copy(prev.unwrap())?,\n            offset: off,\n            end: obj.end,\n            len: obj.payload.len(),\n            digest: crc(&obj.payload),\n            count,\n            max_revision,\n            born: obj.born,\n        })"
+        ],
+        "start_byte": 11050
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-leaf-owner"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-LEAF-CACHE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_leaf",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.page_cache\n            .save(self.mem, i, VerifiedPage::Leaf(leaf.clone()))"
+        ],
+        "start_byte": 11141
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-leaf-cache"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-BRANCH-OBJECT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_branch",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.object(off, BRANCH, parent)"
+        ],
+        "start_byte": 11742
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-branch-object"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-LEAF-LIST",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_branch",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.mem.reserve(&mut leaves, obj.payload.len() / 8)"
+        ],
+        "start_byte": 12042
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-leaf-list"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-CHILD-LEAF",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_branch",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.packed_leaf(c.int()?, off)"
+        ],
+        "start_byte": 12141
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-child-leaf"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-BRANCH-OWNER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_branch",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.mem.shared(Branch {\n            offset: off,\n            end: obj.end,\n            born: obj.born,\n            leaves,\n        })"
+        ],
+        "start_byte": 12583
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-branch-owner"
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-LEAF-BRANCH-CACHE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_branch",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.page_cache\n            .save(self.mem, i, VerifiedPage::Branch(branch.clone()))"
+        ],
+        "start_byte": 12678
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-leaf-branch-cache"
       ]
     }
   ],

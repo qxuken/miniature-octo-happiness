@@ -4307,6 +4307,113 @@ mod tests {
     }
 
     #[test]
+    fn packed_recovery_refusals_preserve_image_and_root_contents() {
+        use crate::{DatabaseOptions, storage::FileCapacity};
+        let disk = SimulatedDisk::new().unwrap();
+        let mut db = Database::create_on_with_options(
+            disk.clone(),
+            ID,
+            DatabaseOptions::default().with_file_capacity(FileCapacity::MiB64),
+        )
+        .unwrap();
+        let collection = db.create_collection().unwrap();
+        let edit = |byte| {
+            let mut tx = db.begin();
+            tx.put(collection, b"blob", &db.bytes(&[byte; 8000]).unwrap())
+                .unwrap();
+            tx.put(collection, b"inline", &db.unsigned(byte.into()).unwrap())
+                .unwrap();
+            tx.commit().unwrap()
+        };
+        let old = edit(23);
+        let bookmark = db.retain_snapshot(&db.snapshot()).unwrap();
+        // Keep only two bookmarks, with IDs in different catalog leaves.
+        // The intermediate releases exercise neither the recovery budget nor the trace.
+        let group = crate::engine::catalog::FANOUT as u64;
+        for _ in 1..group {
+            let transient = db.retain_snapshot(&db.snapshot()).unwrap();
+            db.release_retained(transient).unwrap();
+        }
+        let second = db.retain_snapshot(&db.snapshot()).unwrap();
+        assert_eq!(second, bookmark + group);
+        let current = edit(29);
+        let disk = SimulatedDisk::new().unwrap();
+        db.compact_to(disk.clone()).unwrap();
+        drop(db);
+        let image = disk.durable_image().unwrap();
+        for paged in [false, true] {
+            let allocator = Arc::new(TestAllocator::default());
+            let mem = allocator.memory(Limits::default());
+            let source = Source::acquire(disk.clone(), &mem).unwrap();
+            let baseline = mem.public_usage().live_bytes;
+            let mut attempt =
+                || recover_with_pages(&mut source.clone(), &mem, paged.then(|| source.clone()));
+            disk.arm(usize::MAX, crate::storage::Fault::Error);
+            let before = allocator.requests();
+            drop(attempt().unwrap());
+            let requests = allocator.requests() - before;
+            assert!(requests > 0);
+            let trace = disk.trace().unwrap();
+            for (step, _) in trace
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| e.kind == IoKind::Read)
+            {
+                disk.arm(step, crate::storage::Fault::Error);
+                assert_eq!(
+                    attempt().err(),
+                    Some(Error::Io),
+                    "paged={paged}, read={step}"
+                );
+                assert_eq!(disk.trace().unwrap(), trace[..=step]);
+                assert_eq!(mem.public_usage().live_bytes, baseline);
+                assert!(disk.durable_image().unwrap() == image);
+            }
+            disk.clear_fault();
+            for allowed in 0..=requests {
+                let result = allocator.with_refusal(allowed, &mut attempt);
+                if allowed == requests {
+                    let recovered = result.unwrap();
+                    assert_eq!(recovered.slot.revision, current);
+                    assert_eq!(recovered.retention.entries.len(), 2);
+                    assert!(recovered.retention.entries.get(second).is_some());
+                    let retained = recovered.retention.entries.get(bookmark).unwrap();
+                    for (head, rev, byte) in
+                        [(&recovered.head, current, 29u8), (&retained.head, old, 23)]
+                    {
+                        assert_eq!(head.revision, rev);
+                        let c = head
+                            .collections
+                            .get(&collection.as_u64().to_le_bytes())
+                            .unwrap();
+                        let lookup = |key: &[u8]| {
+                            if let Some(base) = &c.base {
+                                let crate::engine::Backing::Packed(tree) = &base.directory else {
+                                    panic!("expected packed directory");
+                                };
+                                tree.find(&mem, key).unwrap().unwrap().value
+                            } else {
+                                c.records.get(key).unwrap().value.clone()
+                            }
+                        };
+                        assert_eq!(c.base.is_some(), paged);
+                        assert_eq!(lookup(b"inline").as_u64(), Ok(byte.into()));
+                        assert_eq!(lookup(b"blob").as_bytes().unwrap(), &[byte; 8000]);
+                    }
+                } else {
+                    assert_eq!(
+                        result.err(),
+                        Some(Error::OutOfMemory),
+                        "paged={paged}, allowance={allowed}"
+                    );
+                }
+                assert_eq!(mem.public_usage().live_bytes, baseline);
+                assert!(disk.durable_image().unwrap() == image);
+            }
+        }
+    }
+
+    #[test]
     fn recovery_preserves_shared_value_identity_and_fails_allocation_safely() {
         let image = fixture();
         let mut succeeded = false;
