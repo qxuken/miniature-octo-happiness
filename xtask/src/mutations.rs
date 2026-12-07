@@ -63,6 +63,13 @@ pub struct Options {
     pub prefixes: Vec<String>,
     #[arg(long)]
     pub list: bool,
+    /// Require exactly the listed case names after applying platform and prefix filters.
+    #[arg(long)]
+    pub cases_file: Option<PathBuf>,
+    /// Select a single Windows profile (the standalone default still runs both).
+    #[cfg(windows)]
+    #[arg(long, value_enum)]
+    pub profile: Option<Profile>,
     #[arg(long)]
     pub output: Option<PathBuf>,
     #[arg(long)]
@@ -76,6 +83,31 @@ pub struct Options {
     /// Number of disjoint Unix shards; defaults to the complete selection.
     #[arg(long, default_value_t = 1)]
     pub shard_count: usize,
+}
+#[cfg(windows)]
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+pub enum Profile {
+    Debug,
+    Release,
+}
+
+fn exact_cases(cases: Vec<Case>, file: Option<&Path>) -> Result<Vec<Case>> {
+    let Some(file) = file else { return Ok(cases) };
+    let text = fs::read_to_string(file)?;
+    let mut names = BTreeSet::new();
+    for name in text.lines() {
+        ensure!(
+            !name.is_empty() && names.insert(name),
+            "empty or duplicate case in selection"
+        );
+    }
+    ensure!(!names.is_empty(), "empty case file");
+    let selected: Vec<_> = cases
+        .into_iter()
+        .filter(|c| names.remove(c.name.as_str()))
+        .collect();
+    ensure!(names.is_empty(), "unknown or ineligible cases: {names:?}");
+    Ok(selected)
 }
 fn parse_inventory(fixture: &str) -> Result<Inventory> {
     let data: Inventory = serde_json::from_str(fixture)?;
@@ -343,7 +375,10 @@ fn select_cases(cases: &[Case], prefixes: &[String], host: &str) -> Vec<Case> {
 pub fn run(run: &Run, options: Options) -> Result<()> {
     let inventory = inventory()?;
     let host = std::env::consts::OS;
-    let matching = select_cases(&inventory.cases, &options.prefixes, host);
+    let matching = exact_cases(
+        select_cases(&inventory.cases, &options.prefixes, host),
+        options.cases_file.as_deref(),
+    )?;
     ensure!(!matching.is_empty(), "no mutation cases selected");
     let selected = shard(&matching, options.shard_index, options.shard_count)?;
     if options.list {
@@ -884,6 +919,23 @@ mod tests {
             apply(&c, source).unwrap(),
             "#[cfg(test)]\nmod tests;\nfn production() { false }\n#[cfg(test)]\nmod local { guard }"
         );
+    }
+    #[test]
+    fn planned_names_are_exact_and_stale_or_duplicate_names_reject() {
+        let scratch = crate::support::Scratch::new(&std::env::temp_dir(), "exact-names").unwrap();
+        let list = scratch.path().join("cases");
+        let mut a = inventory().unwrap().cases.remove(0);
+        a.name = "r1-a".into();
+        let mut ab = a.clone();
+        ab.name = "r1-ab".into();
+        let run = |contents| {
+            fs::write(&list, contents).unwrap();
+            exact_cases(vec![a.clone(), ab.clone()], Some(&list))
+        };
+        assert_eq!(run("r1-a\n").unwrap().len(), 1);
+        assert!(run("r1-a\nr1-a\n").is_err());
+        assert!(run("absent\n").is_err());
+        assert!(run("").is_err());
     }
     #[test]
     fn every_frozen_expression_still_matches_current_production_source() {

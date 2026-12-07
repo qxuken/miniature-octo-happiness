@@ -220,3 +220,11 @@ change its inputs and for manual and release qualification. Debug and
 release controller tests exercise the source pins, assertion checks, binary
 selection and Cargo arguments on macOS. Native campaign status belongs to
 the Windows job for the tested Git revision.
+
+### Hosted R1 selection and profiles
+
+PRs reconcile the complete ledger and validate the frozen source expressions once. The planner compares the PR head to its merge base. It selects changed or added registry cases, cases targeting changed source files, and mutations bound to changed control definitions or oracle tests. Ordinary documentation changes can produce an empty selection. Changes to qualification infrastructure or unmapped non-documentation inputs select the full campaign. Main-branch pushes use the previous main commit as their comparison base.
+
+The full campaign runs weekly on Monday at 02:17 UTC, on manual dispatch, and on version tags (including release candidates). It runs every eligible R1 case on Linux and macOS and the native coordinator registry on Windows. Affected PR runs use Linux for portable controls and retain Darwin-specific and native Windows coverage.
+
+Each job takes one exact case list and one profile. The planner distributes each platform's registry across shards of at most 128 cases. A failed release shard can be retried independently of debug. The plan, reconciliation and per-profile evidence are uploaded as separate artifacts. To inspect a plan locally, run `cargo xtask r1-plan --output target/r1/plan`, optionally adding `--base <commit-sha>`.

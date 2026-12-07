@@ -1,0 +1,271 @@
+//! Plan one exact selection before dispatching native mutation workers.
+use crate::support::Run;
+use anyhow::{Context, Result, ensure};
+use clap::Args;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+const REGISTRY: &str = "xtask/tests/mutations.json";
+const LEDGER: &str = "docs/decisions/current-scope.json";
+const SHARD_SIZE: usize = 128;
+
+#[derive(Debug, Args)]
+pub struct Options {
+    /// Compare against the merge base with this commit. Omit to qualify all platforms.
+    #[arg(long)]
+    pub base: Option<String>,
+    #[arg(long)]
+    pub output: PathBuf,
+}
+
+fn git(root: &Path, args: &[&str]) -> Result<String> {
+    let out = Command::new("git").current_dir(root).args(args).output()?;
+    ensure!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    Ok(String::from_utf8(out.stdout)?)
+}
+
+#[derive(Deserialize)]
+struct Registry {
+    cases: Vec<Value>,
+}
+
+#[derive(Deserialize)]
+struct Ledger {
+    controls: Vec<Value>,
+    reference_files: BTreeMap<String, String>,
+}
+
+fn name(item: &Value) -> Result<&str> {
+    item["name"].as_str().context("missing name")
+}
+
+fn indexed(rows: &[Value]) -> Result<BTreeMap<&str, &Value>> {
+    rows.iter().map(|r| Ok((name(r)?, r))).collect()
+}
+
+fn darwin_case(c: &Value) -> bool {
+    let test = c["test"].as_str().unwrap_or_default();
+    c["os"] == "macos"
+        || (c["os"].is_null()
+            && (matches!(
+                c["file"].as_str(),
+                Some("src/storage/file.rs" | "src/storage/replacement.rs")
+            ) || test.starts_with("storage::file::")
+                || matches!(
+                    test,
+                    "ffi::tests::file_factories_forward_options_and_preserve_stage_errors"
+                        | "ffi::decision_tests::native_path_length_boundary_and_encoding_contract"
+                )
+                || c["exact_test"]
+                    .as_str()
+                    .is_some_and(|n| n.starts_with("native_"))))
+}
+
+struct Selection {
+    full: bool,
+    names: BTreeSet<String>,
+}
+
+fn affected(
+    current: &Registry,
+    ledger: &Ledger,
+    old: &Registry,
+    old_ledger: &Ledger,
+    paths: &BTreeSet<&str>,
+) -> Result<Selection> {
+    let previous = indexed(&old.cases)?;
+    let previous_controls = indexed(&old_ledger.controls)?;
+    let mut mapped = BTreeSet::from([REGISTRY, LEDGER]);
+    let mut names = BTreeSet::new();
+    for c in &current.cases {
+        let n = name(c)?;
+        let file = c["file"].as_str().context("missing mutated file")?;
+        mapped.insert(file);
+        if paths.contains(file) || previous.get(n) != Some(&c) {
+            names.insert(n.to_owned());
+        }
+    }
+    for c in &ledger.controls {
+        let mut changed = previous_controls.get(name(c)?) != Some(&c);
+        for t in c["tests"].as_array().context("missing control tests")? {
+            let file = t["file"].as_str().context("missing test file")?;
+            mapped.insert(file);
+            changed |= paths.contains(file);
+        }
+        if changed {
+            for n in c["mutations"]
+                .as_array()
+                .context("missing control mutations")?
+            {
+                names.insert(n.as_str().context("missing mutation name")?.to_owned());
+            }
+        }
+    }
+    // Shared infrastructure, unbound fixtures and unknown inputs need the full suite.
+    let full = paths.iter().any(|p| {
+        p.starts_with("xtask/src/")
+            || p.starts_with("tools/decision-inventory/")
+            || p.starts_with(".github/workflows/")
+            || (!mapped.contains(p)
+                && (!p.ends_with(".md")
+                    || ledger.reference_files.contains_key(*p)
+                    || old_ledger.reference_files.contains_key(*p)))
+    });
+    Ok(Selection { full, names })
+}
+
+#[derive(Serialize)]
+struct Job<'a> {
+    os: &'a str,
+    shard: usize,
+    profile: &'a str,
+    list: String,
+}
+
+pub fn run(run: &Run, opts: Options) -> Result<()> {
+    let root = &run.root;
+    let registry: Registry = serde_json::from_slice(&fs::read(root.join(REGISTRY))?)?;
+    let ledger: Ledger = serde_json::from_slice(&fs::read(root.join(LEDGER))?)?;
+    let sel = if let Some(base) = opts.base {
+        ensure!(
+            base.len() == 40 && base.bytes().all(|b| b.is_ascii_hexdigit()),
+            "base must be a commit SHA"
+        );
+        let ancestor = git(root, &["merge-base", &base, "HEAD"])?;
+        let ancestor = ancestor.trim();
+        let old = |path: &str| git(root, &["show", &format!("{ancestor}:{path}")]);
+        let diff = git(
+            root,
+            &[
+                "diff",
+                "--no-renames",
+                "--name-only",
+                "-z",
+                ancestor,
+                "HEAD",
+            ],
+        )?;
+        affected(
+            &registry,
+            &ledger,
+            &serde_json::from_str(&old(REGISTRY)?)?,
+            &serde_json::from_str(&old(LEDGER)?)?,
+            &diff.split_terminator('\0').collect(),
+        )?
+    } else {
+        Selection {
+            full: true,
+            names: BTreeSet::new(),
+        }
+    };
+    fs::create_dir_all(&opts.output)?;
+    let mut jobs = Vec::new();
+    for os in ["ubuntu-latest", "macos-latest", "windows-latest"] {
+        let mut names = Vec::new();
+        for case in &registry.cases {
+            let n = name(case)?;
+            if !n.starts_with("r1-") || (!sel.full && !sel.names.contains(n)) {
+                continue;
+            }
+            let eligible = match os {
+                "ubuntu-latest" => case["os"] != "macos",
+                "macos-latest" => case["os"] != "linux" && (sel.full || darwin_case(case)),
+                _ => n.starts_with("r1-coordinator-"),
+            };
+            if eligible {
+                names.push(n);
+            }
+        }
+        let count = names.len().div_ceil(SHARD_SIZE);
+        for shard in 0..count {
+            let list = format!("{os}-{shard}.txt");
+            let cases: Vec<_> = names.iter().skip(shard).step_by(count).copied().collect();
+            fs::write(opts.output.join(&list), cases.join("\n") + "\n")?;
+            for profile in ["debug", "release"] {
+                jobs.push(Job {
+                    os,
+                    shard,
+                    profile,
+                    list: list.clone(),
+                });
+            }
+        }
+    }
+    fs::write(
+        opts.output.join("matrix.json"),
+        serde_json::to_vec(&json!({"include":jobs}))?,
+    )?;
+    eprintln!("R1 full={} profile jobs={}", sel.full, jobs.len());
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn registry() -> Registry {
+        Registry {
+            cases: vec![
+                json!({"name":"r1-a","file":"src/a.rs"}),
+                json!({"name":"r1-ab","file":"src/b.rs"}),
+            ],
+        }
+    }
+    fn ledger() -> Ledger {
+        Ledger {
+            controls: vec![
+                json!({"name":"A","tests":[{"file":"tests/a.rs"}],"mutations":["r1-a"]}),
+            ],
+            reference_files: BTreeMap::new(),
+        }
+    }
+    #[test]
+    fn selection_tracks_case_content_source_and_oracles() {
+        let old = registry();
+        for path in ["src/a.rs", "tests/a.rs", "notes.md"] {
+            let selection = affected(
+                &registry(),
+                &ledger(),
+                &old,
+                &ledger(),
+                &BTreeSet::from([path]),
+            )
+            .unwrap();
+            assert!(!selection.full);
+            assert_eq!(selection.names.contains("r1-a"), path != "notes.md");
+            assert!(!selection.names.contains("r1-ab"));
+        }
+        let mut new = registry();
+        new.cases[1]["new"] = json!("alternate");
+        let mut controls = ledger();
+        controls.controls[0]["table"] = json!([]);
+        let s = affected(
+            &new,
+            &controls,
+            &old,
+            &ledger(),
+            &BTreeSet::from([REGISTRY, LEDGER]),
+        )
+        .unwrap();
+        assert!(!s.full);
+        assert_eq!(s.names, BTreeSet::from(["r1-a".into(), "r1-ab".into()]));
+        let s = affected(
+            &new,
+            &ledger(),
+            &old,
+            &ledger(),
+            &BTreeSet::from(["tests/support/oracle.rs"]),
+        )
+        .unwrap();
+        assert!(s.full);
+    }
+}

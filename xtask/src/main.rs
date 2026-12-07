@@ -66,6 +66,8 @@ mod quota_guest;
 mod quota_host;
 #[cfg(target_os = "linux")]
 mod quota_oracle;
+#[cfg(unix)]
+mod r1_plan;
 #[cfg(any(unix, windows))]
 mod replica_progress;
 #[cfg(unix)]
@@ -230,6 +232,9 @@ enum Task {
     /// Detect reviewed safe guard mutants in an isolated source checkout.
     #[cfg(any(unix, windows))]
     Mutations(mutations::Options),
+    /// Plan exact native R1 case lists for a Git comparison or a full campaign.
+    #[cfg(unix)]
+    R1Plan(r1_plan::Options),
     /// Produce independent reports for exact parent test executables.
     #[cfg(unix)]
     CoverageExecutables(coverage_executables::Options),
@@ -405,6 +410,8 @@ fn execute(cli: Cli) -> Result<()> {
         Task::Probe(options) => probe::run(&run, options),
         #[cfg(any(unix, windows))]
         Task::Mutations(options) => mutations::run(&run, options),
+        #[cfg(unix)]
+        Task::R1Plan(options) => r1_plan::run(&run, options),
         #[cfg(unix)]
         Task::CoverageExecutables(options) => coverage_executables::run(&run, options),
         #[cfg(unix)]
