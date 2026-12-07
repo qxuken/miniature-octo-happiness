@@ -4306,8 +4306,7 @@ mod tests {
         }
     }
 
-    #[test]
-    fn packed_recovery_refusals_preserve_image_and_root_contents() {
+    fn packed_catalog_fixture() -> (SimulatedDisk, [(u64, u64); 2], u64, crate::CollectionId) {
         use crate::{DatabaseOptions, storage::FileCapacity};
         let disk = SimulatedDisk::new().unwrap();
         let mut db = Database::create_on_with_options(
@@ -4341,6 +4340,59 @@ mod tests {
         let disk = SimulatedDisk::new().unwrap();
         db.compact_to(disk.clone()).unwrap();
         drop(db);
+        (
+            disk,
+            [(bookmark, old), (second, second_rev)],
+            current,
+            collection,
+        )
+    }
+
+    #[test]
+    fn packed_directory_and_catalog_reject_signed_payload_prefixes() {
+        let (disk, _, current, _) = packed_catalog_fixture();
+        let original = disk.durable_image().unwrap();
+        let mem = Memory::new(Limits::default()).unwrap();
+        let mut kinds = std::collections::BTreeSet::new();
+        for (off, size, kind) in spans(&original) {
+            // External BLOBs have raw byte payloads rather than directory fields.
+            if kind == packed::blob::BLOB {
+                continue;
+            }
+            kinds.insert(kind);
+            let length = u64_at(&original, off + 16) as usize;
+            assert_eq!(size, REGION);
+            for prefix in 0..length {
+                let mut image = original.clone();
+                put64(&mut image, off + 16, prefix as u64);
+                image[off + OBJECT_HEADER + prefix..off + size].fill(0);
+                resign(&mut image, off, size, 48);
+                let disk = SimulatedDisk::from_image(&image).unwrap();
+                let source = Source::acquire(disk.clone(), &mem).unwrap();
+                for graph in [None, Some(source.clone())] {
+                    assert_eq!(
+                        recover_with_pages(&mut source.clone(), &mem, graph).err(),
+                        Some(Error::Corrupt),
+                        "kind={kind} offset={off} prefix={prefix}/{length}"
+                    );
+                }
+                assert_eq!(disk.durable_image().unwrap(), image);
+            }
+        }
+        assert_eq!(kinds.len(), 5);
+        assert_eq!(
+            Database::open_on(disk, Limits::default())
+                .unwrap()
+                .snapshot()
+                .revision(),
+            current
+        );
+    }
+
+    #[test]
+    fn packed_recovery_refusals_preserve_image_and_root_contents() {
+        let (disk, [(bookmark, old), (second, second_rev)], current, collection) =
+            packed_catalog_fixture();
         let image = disk.durable_image().unwrap();
         for paged in [false, true] {
             let allocator = Arc::new(TestAllocator::default());
@@ -5061,6 +5113,14 @@ mod tests {
                     Some(Error::Corrupt),
                     "offset {offset}, prefix {prefix}/{len}"
                 );
+                let pages = Source::acquire(source.clone(), &mem).unwrap();
+                for graph in [None, Some(pages.clone())] {
+                    assert_eq!(
+                        recover_with_pages(&mut pages.clone(), &mem, graph).err(),
+                        Some(Error::Corrupt),
+                        "offset {offset}, prefix {prefix}/{len}"
+                    );
+                }
                 assert_eq!(source.durable_image().unwrap(), image);
                 assert!(source.trace().unwrap().iter().all(|e| !matches!(
                     e.kind,
