@@ -2980,3 +2980,21 @@ the expected values at the full allocation allowance. These counts describe
 this fixture and build. The tests derive their bounds from a healthy run.
 
 All 87 named mutations were caught in each profile. The runtime gap count fell from 1,466 to 1,380, closing 86 records. The engine library and four storage integration targets passed 296 tests per profile, and the mutation registry check passed in both. Eight opt-in capacity workloads were skipped.
+
+### R1 logical snapshot import and export
+
+| Scope | Controls | Local checks |
+| --- | ---: | --- |
+| Logical wire reader and writer | 80 | Stop the writer at each byte allowance. Interrupt a nested row at every input byte using both EOF and an I/O error. Refuse every allocation in a successful decode and encode, check the live-byte balance, and reproduce the canonical bytes at the full allowance. |
+| Streaming and file entry points | 36 | Refuse each write, checksum write and flush. Refuse each read through the final EOF probe for both V2 and extended restoration. Check staging cleanup after failure, retry the import, and compare the re-export against the original bytes, including the retained root. |
+| Admission and trailer decisions | 24 | Exercise independent collection, row, bookmark, version, checksum, EOF and resource-limit conditions. Check the parser position on early rejection and independently exercise the final DATA membership check. |
+
+The DATA membership regression supplies two valid DATA sections, at revisions 6 and 8. Both the current root and the bookmark reference revision 8. The declared count passes admission, so removing the unreferenced-DATA check admits the image and fails the test.
+
+The reconciled inventory moves from 1,380 to **1,233 open runtime records**. The 140 named controls account for 140 records directly and cover seven overlapping short-circuit records. The driver and tooling inventories still have 182 and 7,378 gaps respectively. These are source-level decision pairs and error-propagation controls. Compiler-measured MC/DC remains a separate qualification step.
+
+There are 65 open records in `src/storage/logical.rs` and 29 in `src/storage/logical/stream.rs`. They include paging and staging errors, platform-specific publication paths, and iterator and match decisions. The largest remaining groups are the physical codec (243) and packed writer (142).
+
+On macOS with Rust 1.100.0, the three code commits caught 80, 36 and 36 named mutations respectively in both debug and release. The runner required a passing exact baseline and a failing exact test for each mutation. To repeat a group, run `cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case r1-logical-wire-` and repeat with `--release`. The other two prefixes are `r1-logical-stream-` and `r1-logical-guards-`.
+
+The engine library and the logical, logical stream, compaction and packed BLOB integration targets passed 297 tests per profile. All 12 mutation-registry tests passed per profile. The native paging benchmark and greater-than-1-GiB round trip were skipped. Formatting, strict Clippy and inventory reconciliation passed.

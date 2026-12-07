@@ -256,6 +256,15 @@ from `pwrite`. The independent oracle requires error 28, zero synthetic hits,
 no root or witness write, no publication flush, `IO` and a cleared output
 revision. The exercising process still reads the acknowledged revision 3.
 
+The APFS disk-full transaction uses a list of 128 distinct 64 KiB byte values
+for its payload (8 MiB). A ballast write returning `ENOSPC` does not reserve
+that boundary for the next process. In a controlled replay with the PR #100
+CI dylib, freeing 512 KiB after filling the image let the previous transaction
+commit revision 4. The larger transaction received native error 28 before any
+publication flush with either 512 KiB or 4 MiB released. In both replays the
+full-volume observer reopened revision 3 with bookmark revision 2, and the
+retry after ballast removal verified every payload chunk at revision 4.
+
 A fresh consumer opens the database with the ballast in place and verifies
 every current and retained payload byte. The controller checks the file hash
 and kernel exhaustion before and after that open. After it removes only the
