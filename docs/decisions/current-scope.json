@@ -505,7 +505,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "075bae50c6f856bb547b6fa9afe7b081e6afcb363137368f2035ab8c1676cf11",
+    "xtask/tests/mutations.json": "2651f4f36cd26ab2fb5127de8f5c747355afb692718be0de3d06bde2b15c6457",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5"
   },
@@ -58288,6 +58288,2448 @@
       ],
       "mutations": [
         "r1-runtime-encode-write-catalog-page"
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-CRC-WORDS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "update_crc",
+        "file": "src/storage/codec.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "words"
+        ],
+        "start_byte": 2143
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "crc_words_and_incremental_tails_match_the_bit_recurrence"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-crc-words"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-CRC-TAIL",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "update_crc",
+        "file": "src/storage/codec.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "tail"
+        ],
+        "start_byte": 2690
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "crc_words_and_incremental_tails_match_the_bit_recurrence"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-crc-tail"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-CRC-TABLE-INPUTS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "crc_tables",
+        "file": "src/storage/codec.rs",
+        "kind": "while",
+        "conditions": [
+          "byte < 256"
+        ],
+        "start_byte": 1102
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "crc_words_and_incremental_tails_match_the_bit_recurrence"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-crc-table-inputs"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-CRC-TABLE-BITS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "crc_tables",
+        "file": "src/storage/codec.rs",
+        "kind": "while",
+        "conditions": [
+          "bit < 8"
+        ],
+        "start_byte": 1197
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "crc_words_and_incremental_tails_match_the_bit_recurrence"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-crc-table-bits"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-CRC-SLICES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "crc_tables",
+        "file": "src/storage/codec.rs",
+        "kind": "while",
+        "conditions": [
+          "row < tables.len()"
+        ],
+        "start_byte": 1546
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "crc_words_and_incremental_tails_match_the_bit_recurrence"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-crc-slices"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-CRC-SLICE-INPUTS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "crc_tables",
+        "file": "src/storage/codec.rs",
+        "kind": "while",
+        "conditions": [
+          "byte < 256"
+        ],
+        "start_byte": 1607
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "crc_words_and_incremental_tails_match_the_bit_recurrence"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-crc-slice-inputs"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-COLLECTIONS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/codec.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "collections"
+        ],
+        "start_byte": 27537
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "serialization_data_golden_history"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-collections"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-RECORDS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/codec.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "records"
+        ],
+        "start_byte": 29086
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "serialization_data_golden_history"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-records"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-MAP-ENTRIES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "value",
+        "file": "src/storage/codec.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "entries"
+        ],
+        "start_byte": 25107
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "serialization_identity_golden_lifecycle"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-map-entries"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-LIST-ITEMS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "value",
+        "file": "src/storage/codec.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..value.len()?"
+        ],
+        "start_byte": 25406
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "serialization_identity_golden_lifecycle"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-list-items"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-READ-MAP",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "decode_value",
+        "file": "src/storage/codec.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..count"
+        ],
+        "start_byte": 37651
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "every_reachable_payload_prefix_rejects_without_writing_or_fallback"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-read-map"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-READ-LIST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "decode_value",
+        "file": "src/storage/codec.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..count"
+        ],
+        "start_byte": 38193
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "every_reachable_payload_prefix_rejects_without_writing_or_fallback"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-read-list"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-SHAPE-CHILDREN",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "verify_shape",
+        "file": "src/storage/codec.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..count"
+        ],
+        "start_byte": 47887
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "every_reachable_payload_prefix_rejects_without_writing_or_fallback"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-shape-children"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-READ-COLLECTIONS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data_inner",
+        "file": "src/storage/codec.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..count"
+        ],
+        "start_byte": 50737
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "every_reachable_payload_prefix_rejects_without_writing_or_fallback"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-read-collections"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-READ-RECORDS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data_inner",
+        "file": "src/storage/codec.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..records_count"
+        ],
+        "start_byte": 51701
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "every_reachable_payload_prefix_rejects_without_writing_or_fallback"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-read-records"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-ROOT-SLOTS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "recover_after_header",
+        "file": "src/storage/codec.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..2"
+        ],
+        "start_byte": 57732
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "every_reachable_payload_prefix_rejects_without_writing_or_fallback"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-root-slots"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-WITNESSES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "recover_after_header",
+        "file": "src/storage/codec.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "witnesses.into_iter().flatten()"
+        ],
+        "start_byte": 58574
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "recovery_requires_witnesses_to_agree_with_the_selected_root"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-witnesses"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-READ-BOOKMARKS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "recover_after_header",
+        "file": "src/storage/codec.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..count"
+        ],
+        "start_byte": 61797
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "every_reachable_payload_prefix_rejects_without_writing_or_fallback"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-read-bookmarks"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-WRITE-BOOKMARKS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "encode_with_append",
+        "file": "src/storage/codec.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "&retention.entries"
+        ],
+        "start_byte": 33816
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "commit_encoding_preserves_retained_references_and_rolls_back"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-write-bookmarks"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-ENCODE-CATALOG-ROWS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "catalog_page",
+        "file": "src/storage/codec/catalog.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "rows"
+        ],
+        "start_byte": 675
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-encode-catalog-rows"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-ENCODE-CATALOG-CHILDREN",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "catalog_page",
+        "file": "src/storage/codec/catalog.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "children"
+        ],
+        "start_byte": 1264
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-encode-catalog-children"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-DECODE-CATALOG-ROWS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "catalog_page",
+        "file": "src/storage/codec/catalog.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..count"
+        ],
+        "start_byte": 2803
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-decode-catalog-rows"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-DECODE-CATALOG-CHILDREN",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "catalog_page",
+        "file": "src/storage/codec/catalog.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..count"
+        ],
+        "start_byte": 4204
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-decode-catalog-children"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-ENCODE-MAP",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "encode_value",
+        "file": "src/storage/codec/packed.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "entries"
+        ],
+        "start_byte": 1362
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_nested_values_round_trip_at_the_exact_allocation_allowance"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-encode-map"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-ENCODE-LIST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "encode_value",
+        "file": "src/storage/codec/packed.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..v.len()?"
+        ],
+        "start_byte": 1577
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_nested_values_round_trip_at_the_exact_allocation_allowance"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-encode-list"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-DECODE-MAP",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "decode::value",
+        "file": "src/storage/codec/packed.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..n"
+        ],
+        "start_byte": 3180
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_nested_values_round_trip_at_the_exact_allocation_allowance"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-decode-map"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-DECODE-LIST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "decode::value",
+        "file": "src/storage/codec/packed.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..n"
+        ],
+        "start_byte": 3686
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_nested_values_round_trip_at_the_exact_allocation_allowance"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-decode-list"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-SCAN-BRANCHES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "file": "src/storage/codec/packed.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "&self.branches"
+        ],
+        "start_byte": 7273
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-scan-branches"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-SCAN-LEAVES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "file": "src/storage/codec/packed.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "&branch.leaves"
+        ],
+        "start_byte": 7316
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-scan-leaves"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-FIND-LEAF-ROW",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "point",
+        "file": "src/storage/codec/packed.rs",
+        "kind": "while",
+        "conditions": [
+          "c.pos < bytes.len()"
+        ],
+        "start_byte": 6775
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-find-leaf-row"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-VISIT-LEAF-ROW",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "file": "src/storage/codec/packed.rs",
+        "kind": "while",
+        "conditions": [
+          "c.pos < bytes.len()"
+        ],
+        "start_byte": 7484
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_lookup_and_scan_stop_on_read_or_visitor_failure"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-visit-leaf-row"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-DECODE-BRANCHES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_collection",
+        "file": "src/storage/codec/packed.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..n"
+        ],
+        "start_byte": 13312
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-decode-branches"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-DECODE-LEAVES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_collection",
+        "file": "src/storage/codec/packed.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "&b.leaves"
+        ],
+        "start_byte": 13554
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-decode-leaves"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-READ-LEAF-ENTRIES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_leaf",
+        "file": "src/storage/codec/packed.rs",
+        "kind": "while",
+        "conditions": [
+          "c.pos < obj.payload.len()"
+        ],
+        "start_byte": 9934
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-read-leaf-entries"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-READ-BRANCH-LINKS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_branch",
+        "file": "src/storage/codec/packed.rs",
+        "kind": "while",
+        "conditions": [
+          "c.pos < obj.payload.len()"
+        ],
+        "start_byte": 12053
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-read-branch-links"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-MATERIALIZE-LEAF-ROWS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_collection",
+        "file": "src/storage/codec/packed.rs",
+        "kind": "while",
+        "conditions": [
+          "rows.pos < raw.len()"
+        ],
+        "start_byte": 14124
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "packed_recovery_refusals_preserve_image_and_root_contents"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-materialize-leaf-rows"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-EMIT-BRANCH-LINKS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "finish_branch",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "&self.leaves"
+        ],
+        "start_byte": 1242
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "retained_packed_rows_reopen_after_inserts_deletes_and_size_changes"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-emit-branch-links"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-PATCH-BRANCHES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "patch",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "t.branches.iter().enumerate()"
+        ],
+        "start_byte": 5769
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "retained_packed_rows_reopen_after_inserts_deletes_and_size_changes"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-patch-branches"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-PATCH-LEAVES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "patch",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "b.leaves.iter().enumerate()"
+        ],
+        "start_byte": 6181
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "retained_packed_rows_reopen_after_inserts_deletes_and_size_changes"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-patch-leaves"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-PATCH-EMPTY-TREE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "patch",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "edits"
+        ],
+        "start_byte": 6797
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "retained_packed_rows_reopen_after_inserts_deletes_and_size_changes"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-patch-empty-tree"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-EMIT-COLLECTIONS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_data",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "rows"
+        ],
+        "start_byte": 9779
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "retained_packed_rows_reopen_after_inserts_deletes_and_size_changes"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-emit-collections"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-EMIT-BRANCHES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_data",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "&tree.branches"
+        ],
+        "start_byte": 10013
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "retained_packed_rows_reopen_after_inserts_deletes_and_size_changes"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-emit-branches"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-MERGE-ROWS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "rewrite",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "while",
+        "conditions": [
+          "rows.pos < raw.len()"
+        ],
+        "start_byte": 5071
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "retained_packed_rows_reopen_after_inserts_deletes_and_size_changes"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-merge-rows"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-INITIAL-EDITS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_collection",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "edits"
+        ],
+        "start_byte": 8760
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-initial-edits"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-COPY-BRANCHES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "&tree.branches"
+        ],
+        "start_byte": 15471
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-copy-branches"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-COPY-LEAVES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "copy_tree",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "&b.leaves"
+        ],
+        "start_byte": 15836
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-copy-leaves"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-IMPORT-ROWS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "collection",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..count"
+        ],
+        "start_byte": 19890
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "canonical_round_trip"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-import-rows"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-EXPORT-BRANCHES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "visit_logical",
+        "file": "src/storage/codec/packed/blob.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "&self.branches"
+        ],
+        "start_byte": 9946
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "canonical_round_trip"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-export-branches"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-EXPORT-LEAVES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "visit_logical",
+        "file": "src/storage/codec/packed/blob.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "&branch.leaves"
+        ],
+        "start_byte": 9989
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "canonical_round_trip"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-export-leaves"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-EXPORT-ROWS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "visit_logical",
+        "file": "src/storage/codec/packed/blob.rs",
+        "kind": "while",
+        "conditions": [
+          "c.pos < bytes.len()"
+        ],
+        "start_byte": 10157
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "canonical_round_trip"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-export-rows"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-SCAN-FENCES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "file": "src/storage/codec/paging.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "&self.fences"
+        ],
+        "start_byte": 8212
+      },
+      "tests": [
+        {
+          "file": "tests/paging.rs",
+          "name": "all_kinds_and_binary_keys_survive_overlay_conflicts_compaction_and_reopen"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-scan-fences"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-FIND-DIRECTORY-ROW",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "find",
+        "file": "src/storage/codec/paging.rs",
+        "kind": "while",
+        "conditions": [
+          "c.pos < b.len()"
+        ],
+        "start_byte": 7691
+      },
+      "tests": [
+        {
+          "file": "tests/paging.rs",
+          "name": "all_kinds_and_binary_keys_survive_overlay_conflicts_compaction_and_reopen"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-find-directory-row"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-SCAN-DIRECTORY-ROW",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "file": "src/storage/codec/paging.rs",
+        "kind": "while",
+        "conditions": [
+          "c.pos < b.len()"
+        ],
+        "start_byte": 8335
+      },
+      "tests": [
+        {
+          "file": "tests/paging.rs",
+          "name": "all_kinds_and_binary_keys_survive_overlay_conflicts_compaction_and_reopen"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-scan-directory-row"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-LOGICAL-ENCODE-MAP",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "value",
+        "file": "src/storage/logical.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "entries"
+        ],
+        "start_byte": 2877
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-logical-encode-map"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-LOGICAL-ENCODE-LIST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "value",
+        "file": "src/storage/logical.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..value.len()?"
+        ],
+        "start_byte": 3131
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-logical-encode-list"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-LOGICAL-ENCODE-COLLECTIONS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/logical.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "collections"
+        ],
+        "start_byte": 3890
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-logical-encode-collections"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-LOGICAL-ENCODE-RECORDS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/logical.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "records"
+        ],
+        "start_byte": 5765
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-logical-encode-records"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-LOGICAL-ENCODE-BOOKMARKS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "write_image",
+        "file": "src/storage/logical.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "&recovered.retention.entries"
+        ],
+        "start_byte": 7622
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-logical-encode-bookmarks"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-LOGICAL-ENCODE-DATA",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "write_image",
+        "file": "src/storage/logical.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "data"
+        ],
+        "start_byte": 8002
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-logical-encode-data"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-LOGICAL-DECODE-MAP",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "tagged_value",
+        "file": "src/storage/logical.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..n"
+        ],
+        "start_byte": 10878
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-logical-decode-map"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-LOGICAL-DECODE-LIST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "tagged_value",
+        "file": "src/storage/logical.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..n"
+        ],
+        "start_byte": 11560
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-logical-decode-list"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-LOGICAL-DECODE-COLLECTIONS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..n"
+        ],
+        "start_byte": 12244
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-logical-decode-collections"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-LOGICAL-DECODE-RECORDS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..count"
+        ],
+        "start_byte": 14720
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-logical-decode-records"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-LOGICAL-DECODE-BOOKMARKS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..count"
+        ],
+        "start_byte": 16943
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-logical-decode-bookmarks"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-LOGICAL-DECODE-DATA",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..count"
+        ],
+        "start_byte": 17589
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-logical-decode-data"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-VISIT-LOGICAL-ATTACH-BOOKMARKS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "for_iteration",
+        "conditions": [
+          "roots"
+        ],
+        "start_byte": 18625
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "logical_round_trip_preserves_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-visit-logical-attach-bookmarks"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],
