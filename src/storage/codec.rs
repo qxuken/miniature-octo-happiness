@@ -4349,6 +4349,91 @@ mod tests {
     }
 
     #[test]
+    fn fresh_encoders_preserve_roots_bytes_and_each_allocation_error() {
+        use crate::storage::{FileCapacity, export_logical_on};
+        let (legacy, db) = fixture_store();
+        db.retain_snapshot(&db.snapshot()).unwrap();
+        drop(db);
+        let (packed, _, _, _) = packed_catalog_fixture();
+        for disk in [legacy, packed] {
+            let image = disk.durable_image().unwrap();
+            let logical = export_logical_on(disk.clone(), Limits::default()).unwrap();
+            let allocator = Arc::new(TestAllocator::default());
+            let mem = allocator.memory(Limits::default());
+            let source = Source::acquire(disk.clone(), &mem).unwrap();
+            for paged in [false, true] {
+                let old =
+                    recover_with_pages(&mut source.clone(), &mem, paged.then(|| source.clone()))
+                        .unwrap();
+                for format in [FileFormat::V2, FileFormat::Extended(FileCapacity::MiB64)] {
+                    let destination = Source::acquire(SimulatedDisk::new().unwrap(), &mem)
+                        .unwrap()
+                        .with_format(format);
+                    let encode = || {
+                        encode_with_append(
+                            &mem,
+                            &old.head,
+                            old.next_collection,
+                            old.identity,
+                            APPEND_START as u64,
+                            None,
+                            None,
+                            &old.retention,
+                            AppendBytes::Contiguous(ChargedVec::new()),
+                            format.extended().then(|| destination.clone()),
+                        )
+                    };
+                    let live = mem.public_usage().live_bytes;
+                    let before = allocator.requests();
+                    let candidate = encode().unwrap();
+                    let cost = allocator.requests() - before;
+                    let AppendBytes::Contiguous(ref bytes) = candidate.bytes else {
+                        unreachable!()
+                    };
+                    let expected = bytes.as_slice().to_vec();
+                    let slot = Slot {
+                        index: old.slot.index,
+                        revision: old.head.revision,
+                        descriptor: candidate.descriptor,
+                        end: candidate.end,
+                    };
+                    let mut rebuilt = vec![0; APPEND_START];
+                    rebuilt[..REGION].copy_from_slice(&file_header(old.identity, format));
+                    for (region, witness) in [(1 + slot.index, false), (3 + slot.index, true)] {
+                        rebuilt[region * REGION..(region + 1) * REGION].copy_from_slice(&metadata(
+                            old.identity,
+                            slot,
+                            witness,
+                        ));
+                    }
+                    rebuilt.extend_from_slice(&expected);
+                    drop(candidate);
+                    let copy = SimulatedDisk::from_image(&rebuilt).unwrap();
+                    assert_eq!(export_logical_on(copy, Limits::default()).unwrap(), logical);
+                    assert!(cost > 0);
+                    for allowed in 0..=cost {
+                        let retry = allocator.with_refusal(allowed, encode);
+                        if allowed < cost {
+                            assert_eq!(
+                                retry.err(),
+                                Some(Error::OutOfMemory),
+                                "{format:?} paged={paged} allowance={allowed}/{cost}"
+                            );
+                        } else {
+                            let AppendBytes::Contiguous(bytes) = retry.unwrap().bytes else {
+                                unreachable!()
+                            };
+                            assert_eq!(bytes.as_slice(), expected);
+                        }
+                        assert_eq!(mem.public_usage().live_bytes, live);
+                    }
+                    assert_eq!(disk.durable_image().unwrap(), image);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn packed_directory_and_catalog_reject_signed_payload_prefixes() {
         let (disk, _, current, _) = packed_catalog_fixture();
         let original = disk.durable_image().unwrap();

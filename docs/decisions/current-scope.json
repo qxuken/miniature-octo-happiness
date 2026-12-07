@@ -107,7 +107,7 @@
     "src/replication/mod.rs": "c7f680b469a49649d7123e7dd04ee2658b0f9e232de2682436476a0e9ac73419",
     "src/replication/wire.rs": "5cf5678754772352d27f094f0920607bf07db9e39dbf56a7f44535b7acf3c693",
     "src/schema.rs": "66bb396906513bf771b53627bbfeccc9da8a719bb3667df996677398f17170b8",
-    "src/storage/codec.rs": "153351f11461c33e0322dcb1368008ba52442d9d6657dcdf03073303cae001d7",
+    "src/storage/codec.rs": "0e161acdb2bfa96cc670495fe9ade24c371d07362c652d89ec75c9e211fc3b0f",
     "src/storage/codec/catalog.rs": "572395d6dc9e9f00d07d3f447f373f4e1b9350f4d315221153cd22928a1b3663",
     "src/storage/codec/extents.rs": "7077d41d1d67d6d27413697880a2b53055c882fae5a51b4c18970d617112ec66",
     "src/storage/codec/packed.rs": "89d67f5d19d87723b8c4066fa768ce782d883044af3364adac72436cfe7a1780",
@@ -505,7 +505,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "aacccee57bd5e7b01b78568c871369c6474ce9ad0dac61310ddee6cd444fa7ab",
+    "xtask/tests/mutations.json": "075bae50c6f856bb547b6fa9afe7b081e6afcb363137368f2035ab8c1676cf11",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5"
   },
@@ -56632,6 +56632,1662 @@
       ],
       "mutations": [
         "r1-runtime-prefix-tree-child"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-PACKED-ROW-VALUE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/codec.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.value(&r.value)"
+        ],
+        "start_byte": 28013
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-packed-row-value"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-PREPARE-CACHE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/codec.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "graph.prepare_cache(self.mem, &mut self.copied)"
+        ],
+        "start_byte": 28401
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-prepare-cache"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-LOAD-CACHED",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/codec.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "graph.load_cached(self.mem, offset, &mut self.copied)"
+        ],
+        "start_byte": 28493
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-load-cached"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-DISK-ROW-VALUE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/codec.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.value(&v)"
+        ],
+        "start_byte": 28538
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-disk-row-value"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-ROW-REVISION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/codec.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "payload.int(revision)"
+        ],
+        "start_byte": 28669
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-row-revision"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-VISIT-ROWS",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "data",
+        "file": "src/storage/codec.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "c.visit_paged(self.mem, |key, row| {\n                    let revision = row.revision();\n                    let off = match row {\n                        crate::engine::Row::Memory(r) => self.value(&r.value)?,\n                        crate::engine::Row::Packed(r) => self.value(&r.value)?,\n                        crate::engine::Row::Disk { graph, offset, .. }\n                            if graph.source_id() == self.cache.source_id =>\n                        {\n                            offset\n                        }\n                        crate::engine::Row::Disk { graph, offset, .. } => {\n                            graph.prepare_cache(self.mem, &mut self.copied)?;\n                            let v = graph.load_cached(self.mem, offset, &mut self.copied)?;\n                            self.value(&v)?\n                        }\n                    };\n                    payload.key(key)?;\n                    payload.int(revision)?;\n                    payload.int(off)\n                })"
+        ],
+        "start_byte": 28727
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-visit-rows"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-COMMIT-CATALOG",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "encode_with_append",
+        "file": "src/storage/codec.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "encoder.catalog_page(link, old_data.is_some())"
+        ],
+        "start_byte": 33417
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-commit-catalog"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-CATALOG-MARKER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "encode_with_append",
+        "file": "src/storage/codec.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "commit.int(u64::MAX)"
+        ],
+        "start_byte": 33448
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-catalog-marker"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-CATALOG-SHIFT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "catalog_page",
+        "file": "src/storage/codec/catalog.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "payload.int(u64::from(link.shift()))"
+        ],
+        "start_byte": 534
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-catalog-shift"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-CATALOG-ROW-COUNT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "catalog_page",
+        "file": "src/storage/codec/catalog.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "payload.int(rows.len() as u64)"
+        ],
+        "start_byte": 656
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-catalog-row-count"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-CATALOG-DATA",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "catalog_page",
+        "file": "src/storage/codec/catalog.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.data(&row.head, row.next_collection)"
+        ],
+        "start_byte": 765
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-catalog-data"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-CATALOG-ID",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "catalog_page",
+        "file": "src/storage/codec/catalog.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "payload.int(row.id)"
+        ],
+        "start_byte": 807
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-catalog-id"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-CATALOG-DATA-OFFSET",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "catalog_page",
+        "file": "src/storage/codec/catalog.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "payload.int(data)"
+        ],
+        "start_byte": 900
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-catalog-data-offset"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-CATALOG-CHILD-COUNT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "catalog_page",
+        "file": "src/storage/codec/catalog.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "payload.int(children.len() as u64)"
+        ],
+        "start_byte": 1127
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-catalog-child-count"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-CATALOG-CHILD-ARRAY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "catalog_page",
+        "file": "src/storage/codec/catalog.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.mem.reserve(&mut encoded, children.len())"
+        ],
+        "start_byte": 1245
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-catalog-child-array"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-ENCODE-CHILD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "catalog_page",
+        "file": "src/storage/codec/catalog.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.catalog_page(child, reuse)"
+        ],
+        "start_byte": 1351
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-encode-child"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-CATALOG-CHILD-OFFSET",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "catalog_page",
+        "file": "src/storage/codec/catalog.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "payload.int(child.offset)"
+        ],
+        "start_byte": 1399
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-catalog-child-offset"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-CATALOG-BRANCH-OWNER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "catalog_page",
+        "file": "src/storage/codec/catalog.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.mem.shared(Page::Branch {\n                    shift: *shift,\n                    children: encoded,\n                })"
+        ],
+        "start_byte": 1600
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-catalog-branch-owner"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-LEAF-OFFSET",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "finish_branch",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "payload.int(l.offset)"
+        ],
+        "start_byte": 1299
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-leaf-offset"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-BRANCH-OBJECT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "finish_branch",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self\n            .encoder\n            .object_born(BRANCH, &payload.bytes, self.born)"
+        ],
+        "start_byte": 1425
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-branch-object"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-BRANCH-OWNER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "finish_branch",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.encoder.mem.shared(Branch {\n            leaves,\n            offset,\n            end,\n            born: self.born,\n        })"
+        ],
+        "start_byte": 1650
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-branch-owner"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-BRANCH-ARRAY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "push_branch",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.encoder.mem.reserve_geometric(\n            &mut self.branches,\n            1,\n            if self.encoder.packed.as_ref().is_some_and(|s| s.3.extended()) {\n                self.encoder.mem.limits().max_collection_keys\n            } else {\n                MAX_OBJECTS\n            },\n        )"
+        ],
+        "start_byte": 2056
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-branch-array"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-LEAF-ARRAY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "push_leaf",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.encoder\n            .mem\n            .reserve_geometric(&mut self.leaves, 1, FANOUT)"
+        ],
+        "start_byte": 2355
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-leaf-array"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-LEAF-OBJECT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "finish_leaf",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.encoder.object_born(LEAF, raw, self.born)"
+        ],
+        "start_byte": 2630
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-leaf-object"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-FIRST-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "finish_leaf",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.copy(&raw[self.first.clone()])"
+        ],
+        "start_byte": 2759
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-first-key"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-LAST-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "finish_leaf",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.copy(&raw[self.last.clone()])"
+        ],
+        "start_byte": 2813
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-last-key"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-LEAF-OWNER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "finish_leaf",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.shared(Leaf {\n            first: mem.copy(&raw[self.first.clone()])?,\n            last: mem.copy(&raw[self.last.clone()])?,\n            offset,\n            end,\n            len: raw.len(),\n            digest: crc(raw),\n            count: self.count,\n            max_revision: self.max_revision,\n            born: self.born,\n        })"
+        ],
+        "start_byte": 3026
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-leaf-owner"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-KEY-SIZE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "emit",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.leaf.short(key.len())"
+        ],
+        "start_byte": 3536
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-key-size"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-KEY-BYTES",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "emit",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.leaf.add(key)"
+        ],
+        "start_byte": 3608
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-key-bytes"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-ROW-REVISION-FIELD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "emit",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.leaf.int(revision)"
+        ],
+        "start_byte": 3775
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-row-revision-field"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-ROW-VALUE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "emit",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.leaf.small_bytes(raw)"
+        ],
+        "start_byte": 3812
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-row-value"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-BLOB-OBJECT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "edit",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "Blob::write(self.encoder, r.value.as_bytes()?, r.revision)"
+        ],
+        "start_byte": 4478
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-blob-object"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-ENCODE-VALUE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "edit",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "encode_value(&mut row, &r.value)"
+        ],
+        "start_byte": 4727
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-encode-value"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-EMIT-EDIT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "edit",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.emit(key, r.revision, &row.bytes)"
+        ],
+        "start_byte": 4780
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-emit-edit"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-MATERIALIZE-ROW",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_collection",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "r.load(mem)"
+        ],
+        "start_byte": 7931
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-materialize-row"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-VISIT-DIRECTORY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_collection",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "c.visit_paged(mem, |k, r| {\n                let revision = r.revision();\n                let value = r.load(mem)?;\n                build.edit((k, Change::Record(Some(&Record { revision, value }))))\n            })"
+        ],
+        "start_byte": 8031
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-visit-directory"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-EDIT-ARRAY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_collection",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.reserve(\n                &mut edits,\n                c.records.len() + old.map_or(0, |(_, d)| d.len()),\n            )"
+        ],
+        "start_byte": 8231
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-edit-array"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-BUILD-EDIT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_collection",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "build.edit(e)"
+        ],
+        "start_byte": 8810
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-build-edit"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-FINISH-LEAF",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_collection",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "build.finish_leaf()"
+        ],
+        "start_byte": 8882
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-finish-leaf"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-FINISH-BRANCH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_collection",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "build.finish_branch()"
+        ],
+        "start_byte": 8914
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-finish-branch"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-COLLECTION-ARRAY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_data",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.reserve(&mut rows, head.collections.len())"
+        ],
+        "start_byte": 9325
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-collection-array"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-DATA-REVISION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_data",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "w.int(head.data_revision)"
+        ],
+        "start_byte": 9658
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-data-revision"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-NEXT-ID",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_data",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "w.int(next_collection)"
+        ],
+        "start_byte": 9691
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-next-id"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-COLLECTION-COUNT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_data",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "w.int(rows.len() as u64)"
+        ],
+        "start_byte": 9726
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-collection-count"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-ENCODE-COLLECTION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_data",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.packed_collection(c, &source)"
+        ],
+        "start_byte": 9858
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-encode-collection"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-COLLECTION-REVISION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_data",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "w.int(c.revision)"
+        ],
+        "start_byte": 9914
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-collection-revision"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-INSTALL-COLLECTION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_data",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "collections.set(\n                    mem,\n                    &id.to_le_bytes(),\n                    Collection {\n                        records: Map::new(),\n                        revision: c.revision,\n                        base: Some(Base::packed(tree, c.len())),\n                    },\n                )"
+        ],
+        "start_byte": 10475
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-install-collection"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-DATA-OBJECT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_data",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.object_born(DATA, &w.bytes, head.data_revision)"
+        ],
+        "start_byte": 10580
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-data-object"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-REBASED-HEAD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_data",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.shared(Head {\n                revision: head.revision,\n                data_revision: head.data_revision,\n                collections,\n            })"
+        ],
+        "start_byte": 10812
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-rebased-head"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-READ-FOREIGN-BLOB",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "relocate_blobs",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "src.access(|io| blob.read(io, self.mem))"
+        ],
+        "start_byte": 14786
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-read-foreign-blob"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-WRITE-FOREIGN-BLOB",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "relocate_blobs",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "Blob::write(self, &data, born)"
+        ],
+        "start_byte": 14847
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-write-foreign-blob"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-GRAPH-BUFFER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read",
+        "file": "src/storage/codec/paging.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.reserve(&mut bytes, n)"
+        ],
+        "start_byte": 3859
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-graph-buffer"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-GRAPH-CACHE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "prepare_cache",
+        "file": "src/storage/codec/paging.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.reserve(cache, n)"
+        ],
+        "start_byte": 4396
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-graph-cache"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-CACHED-READ",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "load_cached",
+        "file": "src/storage/codec/paging.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.read(mem, off, length)"
+        ],
+        "start_byte": 5396
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-cached-read"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-COMPOSITE-CACHE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "load_cached",
+        "file": "src/storage/codec/paging.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.reserve(cache, index.shapes.len())"
+        ],
+        "start_byte": 5648
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-composite-cache"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-DECODE-CACHED",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "load_cached",
+        "file": "src/storage/codec/paging.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "decode_value(mem, payload, |child| self.load_cached(mem, child, cache))"
+        ],
+        "start_byte": 6143
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-decode-cached"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-READ-FENCE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "page",
+        "file": "src/storage/codec/paging.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.graph.read(mem, f.offset, f.length)"
+        ],
+        "start_byte": 7255
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-read-fence"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-VISIT-FENCE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "file": "src/storage/codec/paging.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.page(mem, page)"
+        ],
+        "start_byte": 8279
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-visit-fence"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-VISIT-ROW",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "file": "src/storage/codec/paging.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "f(c.key(mem.limits().max_bytes)?, c.int()?, c.int()?)"
+        ],
+        "start_byte": 8428
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-visit-row"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-BLOB-CRC",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "write",
+        "file": "src/storage/codec/packed/blob.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "encoder.object_with_crc(BLOB, raw, born)"
+        ],
+        "start_byte": 1137
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-blob-crc"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-BLOB-BUFFER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read",
+        "file": "src/storage/codec/packed/blob.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.reserve(&mut bytes, size)"
+        ],
+        "start_byte": 1773
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "fresh_encoders_preserve_roots_bytes_and_each_allocation_error"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-blob-buffer"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-READ-EDIT-LEAF",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "rewrite",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "src.access(|io| l.read(io, mem))"
+        ],
+        "start_byte": 5018
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "allocation_refusal_while_copying_a_path_preserves_old_pages_and_retries"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-read-edit-leaf"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-REPLACE-ROW",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "rewrite",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.edit(e)"
+        ],
+        "start_byte": 5457
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "allocation_refusal_while_copying_a_path_preserves_old_pages_and_retries"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-replace-row"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-COPY-NEIGHBOR",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "rewrite",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.emit(r.key, r.revision, r.value)"
+        ],
+        "start_byte": 5564
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "allocation_refusal_while_copying_a_path_preserves_old_pages_and_retries"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-copy-neighbor"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-REUSE-LEAF",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "patch",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.push_leaf(l.clone())"
+        ],
+        "start_byte": 6573
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "allocation_refusal_while_copying_a_path_preserves_old_pages_and_retries"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-reuse-leaf"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-REWRITE-LEAF",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "patch",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.rewrite(&t.source, l, in_leaf)"
+        ],
+        "start_byte": 6656
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "allocation_refusal_while_copying_a_path_preserves_old_pages_and_retries"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-rewrite-leaf"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-FINISH-EDIT-BRANCH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "patch",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.finish_branch()"
+        ],
+        "start_byte": 6723
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "allocation_refusal_while_copying_a_path_preserves_old_pages_and_retries"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-finish-edit-branch"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-PATCH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_collection",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "build.patch(t, &edits)"
+        ],
+        "start_byte": 8720
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "allocation_refusal_while_copying_a_path_preserves_old_pages_and_retries"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-patch"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-STREAM-UPLOAD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "stage_blob",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "Blob::append_stream(mem, &source, start, self.identity, born, length, reader)"
+        ],
+        "start_byte": 12081
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "streamed_replacement_preserves_prior_revision_on_short_input"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-stream-upload"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-STAGE-BLOB",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "blob",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "Blob::append_stream(\n            e.mem,\n            &writer.destination,\n            writer.offset,\n            e.identity,\n            revision,\n            len,\n            input,\n        )"
+        ],
+        "start_byte": 19103
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_import_cleans_staging_on_each_read_failure"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-stage-blob"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-STAGE-ROW",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "collection",
+        "file": "src/storage/codec/packed/write.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "row(&mut rows)"
+        ],
+        "start_byte": 19936
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_import_cleans_staging_on_each_read_failure"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-stage-row"
+      ]
+    },
+    {
+      "name": "RUNTIME-ENCODE-WRITE-CATALOG-PAGE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "catalog_page",
+        "file": "src/storage/codec/catalog.rs",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.object(CATALOG, &payload.bytes)"
+        ],
+        "start_byte": 1689
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "packed_copy_propagates_source_reads_and_destination_tail_writes"
+        }
+      ],
+      "mutations": [
+        "r1-runtime-encode-write-catalog-page"
       ]
     }
   ],
