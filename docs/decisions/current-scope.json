@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "4ab68170e835310508112b0d39105be041e00b135ea7c0d4ed1744339e64347e",
+    "xtask/tests/mutations.json": "76d71e3714b2f4cb55dcf03c5857738adc2837c3e3307b4f6fee19d4cf1bead9",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",

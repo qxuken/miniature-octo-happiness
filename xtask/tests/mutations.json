@@ -34943,6 +34943,78 @@
       "exact_test": "engine::read_only::tests::full_check_binds_both_identity_and_slot_to_the_open_view",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-maintenance-admission-inspect-limits",
+      "file": "src/storage/inspection.rs",
+      "old": "options.limits.validate()?",
+      "new": "options.limits.validate().map_err(|_| crate::Error::Io)?",
+      "package": "weekend-db",
+      "test": "inspection",
+      "target": "--test",
+      "exact_test": "native_maintenance_validates_limits_before_accessing_missing_source",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-maintenance-admission-backup-limits",
+      "file": "src/storage/inspection.rs",
+      "old": "Memory::new(limits)?",
+      "new": "Memory::new(limits).map_err(|_| crate::Error::Io)?",
+      "package": "weekend-db",
+      "test": "inspection",
+      "target": "--test",
+      "exact_test": "native_maintenance_validates_limits_before_accessing_missing_source",
+      "occurrence": 2,
+      "matches": 3
+    },
+    {
+      "name": "r1-maintenance-admission-migration-limits",
+      "file": "src/storage/inspection.rs",
+      "old": "Memory::new(limits)?",
+      "new": "Memory::new(limits).map_err(|_| crate::Error::Io)?",
+      "package": "weekend-db",
+      "test": "inspection",
+      "target": "--test",
+      "exact_test": "native_maintenance_validates_limits_before_accessing_missing_source",
+      "occurrence": 3,
+      "matches": 3
+    },
+    {
+      "name": "r1-maintenance-admission-inspect-missing",
+      "file": "src/storage/inspection.rs",
+      "old": "super::FileStore::open_read_only_in(path, options.allocator.clone())?",
+      "new": "super::FileStore::open_read_only_in(path, options.allocator.clone()).map_err(|_| crate::Error::Invalid)?",
+      "package": "weekend-db",
+      "test": "inspection",
+      "target": "--test",
+      "exact_test": "native_maintenance_validates_limits_before_accessing_missing_source",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-maintenance-admission-backup-missing",
+      "file": "src/storage/inspection.rs",
+      "old": "super::FileStore::open_read_only(source)?",
+      "new": "super::FileStore::open_read_only(source).map_err(|_| crate::Error::Invalid)?",
+      "package": "weekend-db",
+      "test": "inspection",
+      "target": "--test",
+      "exact_test": "native_maintenance_validates_limits_before_accessing_missing_source",
+      "occurrence": 1,
+      "matches": 2
+    },
+    {
+      "name": "r1-maintenance-admission-migration-missing",
+      "file": "src/storage/inspection.rs",
+      "old": "super::FileStore::open_read_only(source)?",
+      "new": "super::FileStore::open_read_only(source).map_err(|_| crate::Error::Invalid)?",
+      "package": "weekend-db",
+      "test": "inspection",
+      "target": "--test",
+      "exact_test": "native_maintenance_validates_limits_before_accessing_missing_source",
+      "occurrence": 2,
+      "matches": 2
     }
   ]
 }
