@@ -32413,6 +32413,28 @@
       "matches": 1
     },
     {
+      "name": "r1-storage-format-v2-version",
+      "file": "src/storage/format.rs",
+      "old": "Self::V2 => 2",
+      "new": "Self::V2 => 3",
+      "test": "storage::format::tests::persisted_versions_and_capacity_codes_agree_in_both_directions",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-storage-format-extended-version",
+      "file": "src/storage/format.rs",
+      "old": "Self::Extended(_) => 4",
+      "new": "Self::Extended(_) => 3",
+      "test": "storage::format::tests::persisted_versions_and_capacity_codes_agree_in_both_directions",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
       "name": "r1-storage-format-packed-version",
       "file": "src/storage/format.rs",
       "old": "Self::Packed => 3",
