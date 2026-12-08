@@ -3126,3 +3126,19 @@ cargo +1.100.0 xtask mutations --toolchain 1.100.0 --cases-file /tmp/wdb-prefix-
 The final inventory reconciled 11,991 decisions with zero failures. The open runtime count fell from 909 to **861**, with 182 driver and 7,443 tooling gaps still open. On arm64 macOS the engine passed 273 tests per profile, including the serialization golden fixtures, and the registry passed 13 tests. The snapshot CLI passed 82 tests per profile. At `0ea03af`, Docker Linux arm64 passed 283 engine and 82 CLI tests per profile. The opt-in engine paging benchmark was skipped. These checks exercise source-level decisions and named workloads.
 
 Each of the six clean macOS commit checkouts caught every selected mutation in both profiles, for 75 detections per profile. Sixteen cases were new and 59 reused existing tests and mutations.
+
+### R1 campaign selection for historical controls
+
+Ten mutations referenced by the decision ledger predate the `r1-` name prefix. The planner found changes to those cases, then discarded them while building the job lists. Both the affected plan and full campaign now take the union of explicitly named R1 mutations and ledger-bound mutations. The original mutation names continue to work with xtask. The ten reinstated cases cover eight configuration predicates, shared refcount overflow and failure at each namespace publication barrier.
+
+The full plan at `a352431` produced 88 profile jobs. An independent comparison with the registry found exactly 2,706 Linux, 2,645 macOS and 32 Windows cases in each profile, with no repeated cases on a platform. For the registry and ledger change at `18bbc40` alone, the plan produced four jobs. Both profiles select ten Linux cases and the native namespace replacement case on macOS. Windows retains its coordinator-only mutation campaign. Changing the planner itself selects the full plan.
+
+The ten cases now pin a single test and a single production occurrence. For the six nested limit expressions, the existing allocation test starts at the inclusive limits, then varies one input at a time. The projected decision tables reuse the exact test and its existing mutations. To replay the ten cases at `18bbc40`, run the commands below and repeat the xtask command with `--release`.
+
+```sh
+jq -r '.controls[].mutations[] | select(startswith("r1-") | not)' \
+  docs/decisions/current-scope.json | sort -u > /tmp/wdb-historical-cases
+cargo +1.100.0 xtask mutations --toolchain 1.100.0 --cases-file /tmp/wdb-historical-cases
+```
+
+Rust 1.100.0 caught all ten controls in debug and release on arm64 macOS and Docker Linux at `18bbc40`. At `680d66f`, each macOS profile passed 261 xtask tests. The two opt-in APFS drills and the delivered replica-progress fixture were skipped. Formatting and strict xtask Clippy passed. The source inventory reconciled 11,998 decisions across 239 files with zero failures. Open runtime decisions fell from 861 to **855**. The seven new planner decisions are recorded under tooling, bringing that queue to 7,450. Driver gaps remain at 182.
