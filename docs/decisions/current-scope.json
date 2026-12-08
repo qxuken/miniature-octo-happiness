@@ -98,7 +98,7 @@
     "src/crdt/policy_register.rs": "ed9cc73268c0160fce60a7110eafed28a2baa740a6376fb06a1a4bf210090b30",
     "src/engine.rs": "e3f51b521df6b4419563d285e3dcf7630e81184122225e460a7965437ec4c384",
     "src/engine/catalog.rs": "b84596c248d3450ffbe38b568db1c23c0395d7c00239f8323cfcd82840269043",
-    "src/engine/pages.rs": "1a406d03d338d77596dc152e5591772e3fce3c5ccdcc37f87a0177ea0d89bcca",
+    "src/engine/pages.rs": "f59f29d26c6e987752ad6afaf84fb95c9590c8213fedf743411f38ab690e9dbd",
     "src/engine/read_only.rs": "3254062258184907f40cbfb040fdc19080563fd3fbae7dd5348f775b89229aea",
     "src/ffi.rs": "2386125ab84a81ba9414742557346910c1abb158f6c1841db741fe5b9cb691fb",
     "src/lib.rs": "caa5cdca0e123d9a8d079d258937bbeb381a720c97a23b0739d752fb134ea7df",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "5f3ff180e5113a07faf8bb237c4796fd41831e833cdf478c48a274d895e6d4bd",
+    "xtask/tests/mutations.json": "6da8d1e498584900c401a5db251f6f94e730e44fdd08054dfe9f061ef98bd6ea",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5"
   },
@@ -68954,6 +68954,209 @@
       ],
       "mutations": [
         "r1-page-materialize-external-error"
+      ]
+    },
+    {
+      "name": "PAGE-ALIAS-SOURCE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/pages.rs",
+        "owner": "visit_values",
+        "kind": "if",
+        "conditions": [
+          "self.base.is_none()"
+        ],
+        "start_byte": 6431
+      },
+      "tests": [
+        {
+          "file": "src/engine/pages.rs",
+          "name": "consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value"
+        }
+      ],
+      "mutations": [
+        "r1-page-alias-source"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PAGE-ALIAS-EAGER-ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/pages.rs",
+        "owner": "visit_values",
+        "kind": "for_iteration",
+        "conditions": [
+          "self\n                .records\n                .borrowed_entries(mem, mem.limits().max_transaction_bytes)?"
+        ],
+        "start_byte": 6468
+      },
+      "tests": [
+        {
+          "file": "src/engine/pages.rs",
+          "name": "consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value"
+        }
+      ],
+      "mutations": [
+        "r1-page-alias-eager-iteration"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PAGE-ALIAS-EAGER-BUDGET",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/pages.rs",
+        "owner": "visit_values",
+        "kind": "try_propagation",
+        "conditions": [
+          "self\n                .records\n                .borrowed_entries(mem, mem.limits().max_transaction_bytes)"
+        ],
+        "start_byte": 6586
+      },
+      "tests": [
+        {
+          "file": "src/engine/pages.rs",
+          "name": "consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value"
+        }
+      ],
+      "mutations": [
+        "r1-page-alias-eager-budget"
+      ]
+    },
+    {
+      "name": "PAGE-ALIAS-EAGER-VISIT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/pages.rs",
+        "owner": "visit_values",
+        "kind": "try_propagation",
+        "conditions": [
+          "visit(k, &r.value)"
+        ],
+        "start_byte": 6636
+      },
+      "tests": [
+        {
+          "file": "src/engine/pages.rs",
+          "name": "consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value"
+        }
+      ],
+      "mutations": [
+        "r1-page-alias-eager-visit"
+      ]
+    },
+    {
+      "name": "PAGE-ALIAS-CACHED-VALUE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/pages.rs",
+        "owner": "visit_values",
+        "kind": "pattern_test",
+        "conditions": [
+          "&last"
+        ],
+        "start_byte": 7123
+      },
+      "tests": [
+        {
+          "file": "src/engine/pages.rs",
+          "name": "consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value"
+        }
+      ],
+      "mutations": [
+        "r1-page-alias-cached-value"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PAGE-ALIAS-LOAD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/pages.rs",
+        "owner": "visit_values",
+        "kind": "try_propagation",
+        "conditions": [
+          "graph.load(mem, offset)"
+        ],
+        "start_byte": 7348
+      },
+      "tests": [
+        {
+          "file": "src/engine/pages.rs",
+          "name": "consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value"
+        }
+      ],
+      "mutations": [
+        "r1-page-alias-load"
+      ]
+    },
+    {
+      "name": "PAGE-ALIAS-DISK-VISIT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/pages.rs",
+        "owner": "visit_values",
+        "kind": "try_propagation",
+        "conditions": [
+          "visit(key, &v)"
+        ],
+        "start_byte": 7381
+      },
+      "tests": [
+        {
+          "file": "src/engine/pages.rs",
+          "name": "consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value"
+        }
+      ],
+      "mutations": [
+        "r1-page-alias-disk-visit"
       ]
     }
   ],

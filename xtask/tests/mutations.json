@@ -32939,6 +32939,90 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-page-alias-source",
+      "file": "src/engine/pages.rs",
+      "old": "if self.base.is_none() {",
+      "new": "if self.base.is_some() {",
+      "test": "engine::pages::tests::consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-page-alias-eager-iteration",
+      "file": "src/engine/pages.rs",
+      "old": ".borrowed_entries(mem, mem.limits().max_transaction_bytes)?\n            {",
+      "new": ".borrowed_entries(mem, mem.limits().max_transaction_bytes)?.into_iter().take(0)\n            {",
+      "test": "engine::pages::tests::consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-page-alias-eager-budget",
+      "file": "src/engine/pages.rs",
+      "old": ".borrowed_entries(mem, mem.limits().max_transaction_bytes)?",
+      "new": ".borrowed_entries(mem, mem.limits().max_transaction_bytes).map_err(|_| Error::Bounds)?",
+      "test": "engine::pages::tests::consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-page-alias-eager-visit",
+      "file": "src/engine/pages.rs",
+      "old": "visit(k, &r.value)?",
+      "new": "visit(k, &r.value).map_err(|_| Error::Bounds)?",
+      "test": "engine::pages::tests::consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-page-alias-cached-value",
+      "file": "src/engine/pages.rs",
+      "old": "let Some((old, v)) = &last",
+      "new": "let Some((old, v)) = last.as_ref().filter(|_| false)",
+      "test": "engine::pages::tests::consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-page-alias-load",
+      "file": "src/engine/pages.rs",
+      "old": "graph.load(mem, offset)?",
+      "new": "graph.load(mem, offset).map_err(|_| Error::Bounds)?",
+      "test": "engine::pages::tests::consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-page-alias-disk-visit",
+      "file": "src/engine/pages.rs",
+      "old": "visit(key, &v)?",
+      "new": "visit(key, &v).map_err(|_| Error::Bounds)?",
+      "test": "engine::pages::tests::consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

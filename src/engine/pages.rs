@@ -633,4 +633,101 @@ mod tests {
             assert_eq!(disk.durable_image().unwrap(), original);
         }
     }
+    #[test]
+    fn consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value() {
+        use crate::storage::{Fault, IoKind};
+        let disk = SimulatedDisk::new().unwrap();
+        let db = Database::create_on(disk.clone(), [9; 16], Limits::default()).unwrap();
+        let id = db.create_collection().unwrap();
+        let a = db.unsigned(7).unwrap();
+        let b = db.unsigned(8).unwrap();
+        let mut tx = db.begin();
+        for (key, value) in [(b'a', &a), (b'b', &a), (b'c', &b), (b'd', &a)] {
+            tx.put(id, &[key], value).unwrap();
+        }
+        tx.commit().unwrap();
+        drop(tx);
+        let snapshot = db.snapshot();
+        let eager = collection(&snapshot.head, id).unwrap();
+        let mut count = 0;
+        assert_eq!(
+            eager.visit_values(&db.mem, |_, _| {
+                count += 1;
+                Err(Error::Closed)
+            }),
+            Err(Error::Closed)
+        );
+        assert_eq!(count, 1);
+        let no_scan = Memory::new(Limits {
+            max_transaction_bytes: 0,
+            ..Limits::default()
+        })
+        .unwrap();
+        assert_eq!(
+            eager.visit_values(&no_scan, |_, _| panic!("visit after budget refusal")),
+            Err(Error::Limit)
+        );
+        drop(snapshot);
+        drop(db);
+        let db = Database::open_on_with_options(
+            disk.clone(),
+            DatabaseOptions::default().with_paged_reads(),
+        )
+        .unwrap();
+        let snapshot = db.snapshot();
+        let c = collection(&snapshot.head, db.collection_id(id.as_u64())).unwrap();
+        let offset = |key| match c.row(&db.mem, &[key]).unwrap().unwrap() {
+            Row::Disk { offset, .. } => offset,
+            _ => panic!("expected a legacy disk row"),
+        };
+        let a_offset = offset(b'a');
+        let b_offset = offset(b'c');
+        assert_ne!(a_offset, b_offset);
+        assert_eq!(offset(b'b'), a_offset);
+        assert_eq!(offset(b'd'), a_offset);
+
+        let visit = || {
+            let mut seen = Vec::new();
+            let result = c.visit_values(&db.mem, |key, value| {
+                seen.push((key[0], value.as_u64()?));
+                Ok(())
+            });
+            (result, seen)
+        };
+        disk.arm(usize::MAX, Fault::Error);
+        let expected = [(b'a', 7), (b'b', 7), (b'c', 8), (b'd', 7)];
+        assert_eq!(visit(), (Ok(()), expected.to_vec()));
+        let trace = disk.trace().unwrap();
+        let reads: Vec<_> = trace
+            .iter()
+            .enumerate()
+            .filter(|(_, event)| {
+                event.kind == IoKind::Read && [a_offset, b_offset].contains(&event.offset)
+            })
+            .collect();
+        assert_eq!(
+            reads
+                .iter()
+                .map(|(_, event)| event.offset)
+                .collect::<Vec<_>>(),
+            [a_offset, b_offset, a_offset]
+        );
+        let before = disk.durable_image().unwrap();
+        for ((step, _), prefix) in reads.into_iter().zip([0, 2, 3]) {
+            disk.arm(step, Fault::Error);
+            assert_eq!(visit(), (Err(Error::Io), expected[..prefix].to_vec()));
+            disk.clear_fault();
+        }
+        let mut seen = Vec::new();
+        assert_eq!(
+            c.visit_values(&db.mem, |key, _| {
+                seen.push(key[0]);
+                Err(Error::Closed)
+            }),
+            Err(Error::Closed)
+        );
+        assert_eq!(seen, b"a");
+        assert_eq!(visit(), (Ok(()), expected.to_vec()));
+        assert_eq!(disk.durable_image().unwrap(), before);
+    }
 }
