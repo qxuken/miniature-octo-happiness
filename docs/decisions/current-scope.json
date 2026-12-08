@@ -103,7 +103,7 @@
     "src/ffi.rs": "2386125ab84a81ba9414742557346910c1abb158f6c1841db741fe5b9cb691fb",
     "src/lib.rs": "caa5cdca0e123d9a8d079d258937bbeb381a720c97a23b0739d752fb134ea7df",
     "src/memory.rs": "bb56eb873fc0b03154a8953136b90d82527d38c95fde90c8f7ffec8e88091e61",
-    "src/replication/follower.rs": "5d268e9722b5d928b955a347cec2dfcc7f92b39ab0c6972237c2ffc783c58ce3",
+    "src/replication/follower.rs": "aea630ff77eb817034d040187f6b781a5bb9f276a7f965805146a94322a53e0b",
     "src/replication/mod.rs": "c7f680b469a49649d7123e7dd04ee2658b0f9e232de2682436476a0e9ac73419",
     "src/replication/wire.rs": "5cf5678754772352d27f094f0920607bf07db9e39dbf56a7f44535b7acf3c693",
     "src/schema.rs": "66bb396906513bf771b53627bbfeccc9da8a719bb3667df996677398f17170b8",
@@ -463,7 +463,7 @@
     "src/storage/mod.rs": "0a08934aad5813570dfb2066e5f40ad75409ca689297d198f49859dd23fcc923",
     "tests/admin_decisions.rs": "52d6edddba79b65e4861177c10c1c6743b50d73c9c6c07ab29d5a4b54dc1b6e1",
     "tests/allocation.rs": "fd3f4263220855a96d180c59a49491ca83acbaf48c329bf5647e9d6b4abc9a87",
-    "tests/allocator_routing.rs": "eb9f78809734a6684708ddc06a9cf47f2589a3fa06006465758a30c44bc47f06",
+    "tests/allocator_routing.rs": "c74ed04f50148d25810700dddba3a974d337675386de66554147155197a260b2",
     "tests/bytestore.rs": "40bf48f20083f6dca4ffa29f63284d11e5789dcb142ecc11ab2f5ff5be03a8cd",
     "tests/compaction.rs": "0782b9f41e2b904aadccccff77e4ec3fc2b2e414ea4e5485d83dec1f2f5cf2f0",
     "tests/concurrency.rs": "2455b3fc5fc857a26753d3182ebd2186f2322222a07dabcd09df8e1baffb8774",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "6aafb332c0f152852f507e2409bbd33bbd7dc6d014ff9a59aa0f61e0ad4cf4f9",
+    "xtask/tests/mutations.json": "1f3720f839649831bbd22d2f0703cba9b8f78e4a11556edae0ff5a7ba4651aab",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5"
   },
@@ -61149,7 +61149,7 @@
         "conditions": [
           "!(crate::storage::APPEND_START as u64..=super::super::MAX_TRANSFER_BYTES)\n                .contains(&bytes)"
         ],
-        "start_byte": 13150
+        "start_byte": 13195
       },
       "tests": [
         {
@@ -61262,7 +61262,7 @@
         "conditions": [
           "0..2"
         ],
-        "start_byte": 15542
+        "start_byte": 15587
       },
       "tests": [
         {
@@ -61299,7 +61299,7 @@
         "conditions": [
           "selected.is_some_and(|selected| selected.slot == slot)"
         ],
-        "start_byte": 15577
+        "start_byte": 15622
       },
       "tests": [
         {
@@ -61336,7 +61336,7 @@
         "conditions": [
           "error.kind() == io::ErrorKind::NotFound"
         ],
-        "start_byte": 15824
+        "start_byte": 15869
       },
       "tests": [
         {
@@ -61373,7 +61373,7 @@
         "conditions": [
           "!metadata.file_type().is_file()"
         ],
-        "start_byte": 15969
+        "start_byte": 16014
       },
       "tests": [
         {
@@ -61479,7 +61479,7 @@
         "conditions": [
           "enrollment.validate()"
         ],
-        "start_byte": 12610
+        "start_byte": 12655
       },
       "tests": [
         {
@@ -61502,7 +61502,7 @@
         "conditions": [
           "limits.validate()"
         ],
-        "start_byte": 12642
+        "start_byte": 12687
       },
       "tests": [
         {
@@ -61525,7 +61525,7 @@
         "conditions": [
           "Directory::new(directory.as_ref())"
         ],
-        "start_byte": 12704
+        "start_byte": 12749
       },
       "tests": [
         {
@@ -61606,9 +61606,9 @@
         "owner": "create",
         "kind": "if",
         "conditions": [
-          "fs::read_dir(&images.0)\n                .map_err(io_error)?\n                .next()\n                .transpose()\n                .map_err(io_error)?\n                .is_some()"
+          "entries.next().transpose().map_err(io_error)?.is_some()"
         ],
-        "start_byte": 11677
+        "start_byte": 11854
       },
       "tests": [
         {
@@ -61645,7 +61645,7 @@
         "conditions": [
           "Database::open_file(images.manifest(), Limits::default())"
         ],
-        "start_byte": 12791
+        "start_byte": 12836
       },
       "tests": [
         {
@@ -62698,7 +62698,7 @@
         "conditions": [
           "let Some((selected, replica)) = &self.0.installed"
         ],
-        "start_byte": 14785
+        "start_byte": 14830
       },
       "tests": [
         {
@@ -62735,7 +62735,7 @@
         "conditions": [
           "&self.0.installed"
         ],
-        "start_byte": 14788
+        "start_byte": 14833
       },
       "tests": [
         {
@@ -62772,7 +62772,7 @@
         "conditions": [
           "Receiver::<Directory>::verify(\n                    image,\n                    selected.offer,\n                    self.0.enrollment,\n                    self.0.replica_limits,\n                )"
         ],
-        "start_byte": 15480
+        "start_byte": 15525
       },
       "tests": [
         {
@@ -62841,7 +62841,7 @@
         "conditions": [
           "fs::metadata(self.0.images.manifest())\n                .map_err(io_error)"
         ],
-        "start_byte": 13748
+        "start_byte": 13793
       },
       "tests": [
         {
@@ -62864,7 +62864,7 @@
         "conditions": [
           "self.progress()"
         ],
-        "start_byte": 14685
+        "start_byte": 14730
       },
       "tests": [
         {
@@ -62887,7 +62887,7 @@
         "conditions": [
           "crate::memory::Memory::new(self.0.replica_limits)"
         ],
-        "start_byte": 14915
+        "start_byte": 14960
       },
       "tests": [
         {
@@ -62910,7 +62910,7 @@
         "conditions": [
           "s.verify_binding()"
         ],
-        "start_byte": 15067
+        "start_byte": 15112
       },
       "tests": [
         {
@@ -62933,7 +62933,7 @@
         "conditions": [
           "self.0.images.open(selected.slot)"
         ],
-        "start_byte": 15242
+        "start_byte": 15287
       },
       "tests": [
         {
@@ -62956,7 +62956,7 @@
         "conditions": [
           "crate::storage::Storage::locked(self.0.images.open(selected.slot)?, &mem)"
         ],
-        "start_byte": 15250
+        "start_byte": 15295
       },
       "tests": [
         {
@@ -62979,7 +62979,7 @@
         "conditions": [
           "self.progress()"
         ],
-        "start_byte": 16714
+        "start_byte": 16867
       },
       "tests": [
         {
@@ -63002,7 +63002,7 @@
         "conditions": [
           "Database::compact_file(manifest, Limits::default())"
         ],
-        "start_byte": 17057
+        "start_byte": 17210
       },
       "tests": [
         {
@@ -63025,7 +63025,7 @@
         "conditions": [
           "Self::open(directory, enrollment, limits)"
         ],
-        "start_byte": 17132
+        "start_byte": 17285
       },
       "tests": [
         {
@@ -63048,7 +63048,7 @@
         "conditions": [
           "requires_recovery"
         ],
-        "start_byte": 13882
+        "start_byte": 13927
       },
       "tests": [
         {
@@ -63086,7 +63086,7 @@
         "conditions": [
           "let Some(source) = &replica.1"
         ],
-        "start_byte": 14946
+        "start_byte": 14991
       },
       "tests": [
         {
@@ -63123,7 +63123,7 @@
         "conditions": [
           "&replica.1"
         ],
-        "start_byte": 14949
+        "start_byte": 14994
       },
       "tests": [
         {
@@ -63160,7 +63160,7 @@
         "conditions": [
           "fs::symlink_metadata(&path)"
         ],
-        "start_byte": 15754
+        "start_byte": 15799
       },
       "tests": [
         {
@@ -63203,7 +63203,7 @@
         "conditions": [
           "FileStore::create(images.manifest())"
         ],
-        "start_byte": 12034
+        "start_byte": 12079
       },
       "tests": [
         {
@@ -63226,7 +63226,7 @@
         "conditions": [
           "Database::create_on(\n                FileStore::create(images.manifest())?,\n                enrollment.stream_id,\n                Limits::default(),\n            )"
         ],
-        "start_byte": 12123
+        "start_byte": 12168
       },
       "tests": [
         {
@@ -63247,9 +63247,9 @@
         "owner": "create",
         "kind": "try_propagation",
         "conditions": [
-          "fs::read_dir(&images.0)\n                .map_err(io_error)"
+          "fs::read_dir(&images.0).map_err(io_error)"
         ],
-        "start_byte": 11738
+        "start_byte": 11736
       },
       "tests": [
         {
@@ -63259,6 +63259,75 @@
       ],
       "mutations": [
         "r1-follower-descriptor-read-directory"
+      ]
+    },
+    {
+      "name": "FOLLOWER-LAST-DIRECTORY-ENTRY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "create",
+        "kind": "try_propagation",
+        "conditions": [
+          "entries.next().transpose().map_err(io_error)"
+        ],
+        "start_byte": 11901
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower.rs",
+          "name": "late_directory_entry_and_unlink_failures_preserve_retry"
+        }
+      ],
+      "mutations": [
+        "r1-follower-last-directory-entry"
+      ]
+    },
+    {
+      "name": "FOLLOWER-LAST-INACTIVE-UNLINK",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "cleanup_inactive",
+        "kind": "try_propagation",
+        "conditions": [
+          "fs::remove_file(path).map_err(io_error)"
+        ],
+        "start_byte": 16279
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower.rs",
+          "name": "late_directory_entry_and_unlink_failures_preserve_retry"
+        }
+      ],
+      "mutations": [
+        "r1-follower-last-inactive-unlink"
+      ]
+    },
+    {
+      "name": "FOLLOWER-LAST-PACKED-BOX",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "cleanup_inactive",
+        "kind": "try_propagation",
+        "conditions": [
+          "crate::storage::Storage::locked(s, &mem)"
+        ],
+        "start_byte": 15175
+      },
+      "tests": [
+        {
+          "file": "tests/allocator_routing.rs",
+          "name": "packed_follower_cleanup_preserves_both_slots_on_backend_allocation_refusal"
+        }
+      ],
+      "mutations": [
+        "r1-follower-last-packed-box"
       ]
     }
   ],

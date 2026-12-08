@@ -30954,8 +30954,8 @@
     {
       "name": "r1-follower-factory-nonempty",
       "file": "src/replication/follower.rs",
-      "old": ".is_some()\n            {",
-      "new": ".is_none()\n            {",
+      "old": "entries.next().transpose().map_err(io_error)?.is_some()",
+      "new": "entries.next().transpose().map_err(io_error)?.is_none()",
       "test": "replication",
       "target": "--test",
       "occurrence": 1,
@@ -31674,14 +31674,50 @@
     {
       "name": "r1-follower-descriptor-read-directory",
       "file": "src/replication/follower.rs",
-      "old": "fs::read_dir(&images.0)\n                .map_err(io_error)?",
-      "new": "fs::read_dir(&images.0)\n                .map_err(io_error).map_err(|_| Error::UnsupportedFormat)?",
+      "old": "fs::read_dir(&images.0).map_err(io_error)?",
+      "new": "fs::read_dir(&images.0).map_err(io_error).map_err(|_| Error::UnsupportedFormat)?",
       "test": "replication",
       "target": "--test",
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "follower_enrollment_retries_after_directory_descriptor_exhaustion"
+    },
+    {
+      "name": "r1-follower-last-directory-entry",
+      "file": "src/replication/follower.rs",
+      "old": "entries.next().transpose().map_err(io_error)?",
+      "new": "entries.next().transpose().map_err(io_error).map_err(|_| Error::UnsupportedFormat)?",
+      "test": "replication::follower::native::decision_tests::late_directory_entry_and_unlink_failures_preserve_retry",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "replication::follower::native::decision_tests::late_directory_entry_and_unlink_failures_preserve_retry"
+    },
+    {
+      "name": "r1-follower-last-inactive-unlink",
+      "file": "src/replication/follower.rs",
+      "old": "fs::remove_file(path).map_err(io_error)?",
+      "new": "fs::remove_file(path).map_err(io_error).map_err(|_| Error::UnsupportedFormat)?",
+      "test": "replication::follower::native::decision_tests::late_directory_entry_and_unlink_failures_preserve_retry",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "replication::follower::native::decision_tests::late_directory_entry_and_unlink_failures_preserve_retry"
+    },
+    {
+      "name": "r1-follower-last-packed-box",
+      "file": "src/replication/follower.rs",
+      "old": "crate::storage::Storage::locked(s, &mem)?",
+      "new": "crate::storage::Storage::locked(s, &mem).map_err(|_| Error::UnsupportedFormat)?",
+      "test": "allocator_routing",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_follower_cleanup_preserves_both_slots_on_backend_allocation_refusal"
     }
   ]
 }

@@ -351,3 +351,53 @@ fn read_only_image_outputs_propagate_global_refusals_without_writes() {
     observer.lock().unwrap();
     observer.unlock();
 }
+
+#[cfg(all(feature = "replication", any(target_os = "macos", target_os = "linux")))]
+#[test]
+fn packed_follower_cleanup_preserves_both_slots_on_backend_allocation_refusal() {
+    use std::{fs, os::unix::net::UnixStream};
+    use weekend_db::replication::{Follower, Primary};
+    use weekend_db::storage::MemoryStore;
+
+    let dir = std::env::temp_dir().join(format!("wdb-packed-cleanup-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let mut db = Database::create_on_with_options(
+        MemoryStore::new().unwrap(),
+        [3; 16],
+        DatabaseOptions::default().with_packed_pages(),
+    )
+    .unwrap();
+    let mut primary = Primary::new(&db, [4; 16]).unwrap();
+    let enrollment = primary.enrollment();
+    let mut export = primary
+        .export_to(&mut db, MemoryStore::new().unwrap())
+        .unwrap();
+    let mut follower = Follower::create(&dir, enrollment, Limits::default()).unwrap();
+    let (tx, rx) = UnixStream::pair().unwrap();
+    let ack = std::thread::scope(|s| {
+        let server = s.spawn(|| follower.serve_authenticated(rx));
+        let ack = primary.ship(&mut export, tx).unwrap();
+        server.join().unwrap().unwrap();
+        ack
+    });
+    let active = dir.join("replica-0.wdb");
+    let inactive = dir.join("replica-1.wdb");
+    let before = fs::read(&active).unwrap();
+    fs::write(&inactive, b"leave on refusal").unwrap();
+    // The first request constructs the maintenance budget. The second boxes
+    // the already-bound packed source for graph verification.
+    for allowed in [0, 1] {
+        let (result, count) = global_requests(allowed, || follower.cleanup_inactive());
+        assert_eq!(result, Err(Error::OutOfMemory));
+        assert_eq!(count, allowed + 1);
+        assert_eq!(fs::read(&active).unwrap(), before);
+        assert_eq!(fs::read(&inactive).unwrap(), b"leave on refusal");
+        assert_eq!(follower.progress(), Ok(Some(ack)));
+    }
+    assert_eq!(follower.cleanup_inactive(), Ok(1));
+    drop(follower);
+    let reopened = Follower::open(&dir, enrollment, Limits::default()).unwrap();
+    assert_eq!(reopened.progress(), Ok(Some(ack)));
+    drop(reopened);
+    fs::remove_dir_all(dir).unwrap();
+}

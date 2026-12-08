@@ -331,13 +331,10 @@ mod native {
             enrollment.validate()?;
             limits.validate()?;
             let images = Directory::new(directory.as_ref())?;
-            if fs::read_dir(&images.0)
-                .map_err(io_error)?
-                .next()
-                .transpose()
-                .map_err(io_error)?
-                .is_some()
-            {
+            let mut entries = fs::read_dir(&images.0).map_err(io_error)?;
+            #[cfg(test)]
+            let mut entries = decision_tests::with_entry_fault(&mut entries);
+            if entries.next().transpose().map_err(io_error)?.is_some() {
                 return Err(Error::AlreadyExists);
             }
             let manifest = Database::create_on(
@@ -427,6 +424,8 @@ mod native {
                     Err(error) => return Err(io_error(error)),
                     Ok(metadata) if !metadata.file_type().is_file() => return Err(Error::Invalid),
                     Ok(_) => {
+                        #[cfg(test)]
+                        decision_tests::before_inactive_unlink(&path);
                         fs::remove_file(path).map_err(io_error)?;
                         removed += 1;
                     }
@@ -470,6 +469,67 @@ mod native {
         use crate::storage::{Fault, SimulatedDisk};
         use std::sync::atomic::{AtomicU64, Ordering};
         static NEXT: AtomicU64 = AtomicU64::new(0);
+        thread_local! {
+            static FAIL_ENTRY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+            static REPLACE_INACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+        }
+
+        pub(super) fn with_entry_fault(
+            entries: &mut fs::ReadDir,
+        ) -> impl Iterator<Item = io::Result<fs::DirEntry>> {
+            let fault = FAIL_ENTRY
+                .replace(false)
+                .then(|| Err(io::Error::from(io::ErrorKind::PermissionDenied)));
+            fault.into_iter().chain(entries)
+        }
+
+        pub(super) fn before_inactive_unlink(path: &Path) {
+            if REPLACE_INACTIVE.replace(false) {
+                fs::rename(path, path.with_extension("saved")).unwrap();
+                fs::create_dir(path).unwrap();
+                fs::write(path.join("keep"), b"new occupant").unwrap();
+            }
+        }
+
+        #[test]
+        fn late_directory_entry_and_unlink_failures_preserve_retry() {
+            let root =
+                std::env::temp_dir().join(format!("weekend-follower-entry-{}", std::process::id()));
+            fs::create_dir(&root).unwrap();
+            let enrollment = Enrollment {
+                stream_id: [5; 16],
+                file_identity: [6; 16],
+            };
+            let limits = Limits::default();
+            FAIL_ENTRY.set(true);
+            assert_eq!(
+                Follower::create(&root, enrollment, limits).err(),
+                Some(Error::Io)
+            );
+            assert!(!FAIL_ENTRY.get());
+            assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+            let mut follower = Follower::create(&root, enrollment, limits).unwrap();
+            let manifest = root.join("replica-manifest.wdb");
+            let manifest_bytes = fs::read(&manifest).unwrap();
+            let inactive = root.join("replica-0.wdb");
+            fs::write(&inactive, b"staging").unwrap();
+            REPLACE_INACTIVE.set(true);
+            assert_eq!(follower.cleanup_inactive(), Err(Error::Io));
+            assert!(!REPLACE_INACTIVE.get());
+            assert_eq!(fs::read(inactive.join("keep")).unwrap(), b"new occupant");
+            assert_eq!(fs::read(&manifest).unwrap(), manifest_bytes);
+            drop(follower);
+            let mut reopened = Follower::open(&root, enrollment, limits).unwrap();
+            assert_eq!(reopened.progress(), Ok(None));
+            assert_eq!(reopened.cleanup_inactive(), Err(Error::Invalid));
+            fs::remove_dir_all(&inactive).unwrap();
+            fs::rename(inactive.with_extension("saved"), &inactive).unwrap();
+            assert_eq!(fs::read(&inactive).unwrap(), b"staging");
+            assert_eq!(reopened.cleanup_inactive(), Ok(1));
+            drop(reopened);
+            fs::remove_dir_all(root).unwrap();
+        }
+
         #[test]
         fn maintenance_preserves_errors_from_native_metadata_lookups() {
             let root = std::env::temp_dir().join(format!(
