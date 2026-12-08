@@ -808,6 +808,59 @@ mod tests {
     }
 
     #[test]
+    fn packed_tags_round_trip_their_exact_wire_bytes() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let samples: &[(Kind, &[u8])] = &[
+            (Kind::None, &[0]),
+            (Kind::Boolean, &[1, 0]),
+            (Kind::Boolean, &[1, 1]),
+            (
+                Kind::Integer,
+                &[2, 0xfe, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff],
+            ),
+            (Kind::Unsigned, &[3, 1, 0, 0, 0, 0, 0, 0, 0x80]),
+            (Kind::Float, &[4, 0, 0, 0, 0, 0, 0, 0, 0x80]),
+            (Kind::Bytes, &[5, 2, 0, 0, 0, 0, 0xff]),
+            (Kind::Map, &[6, 1, 0, 0, 0, 1, 0, 0, 0, b'k', 1, 1]),
+            (Kind::List, &[7, 2, 0, 0, 0, 0, 1, 0]),
+        ];
+        for &(kind, wire) in samples {
+            let value = decode(&mem, wire).unwrap();
+            assert_eq!(value.kind(), kind);
+            match kind {
+                Kind::None => (),
+                Kind::Boolean => assert_eq!(value.as_bool(), Ok(wire[1] == 1)),
+                Kind::Integer => assert_eq!(value.as_i64(), Ok(-2)),
+                Kind::Unsigned => assert_eq!(value.as_u64(), Ok((1 << 63) + 1)),
+                Kind::Float => assert_eq!(value.as_f64().unwrap().to_bits(), 1 << 63),
+                Kind::Bytes => assert_eq!(value.as_bytes().unwrap(), [0, 0xff]),
+                Kind::Map => assert_eq!(value.map_get(b"k").unwrap().unwrap().as_bool(), Ok(true)),
+                Kind::List => {
+                    assert_eq!(value.list_get(0).unwrap().kind(), Kind::None);
+                    assert_eq!(value.list_get(1).unwrap().as_bool(), Ok(false));
+                }
+            }
+            let mut writer = Writer::new(&mem);
+            encode_value(&mut writer, &value).unwrap();
+            assert_eq!(writer.bytes.as_slice(), wire);
+        }
+        for tag in 8..=u8::MAX {
+            assert_eq!(decode(&mem, &[tag]).err(), Some(Error::Corrupt));
+        }
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn short_length_rejects_overflow_before_appending() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let mut writer = Writer::new(&mem);
+        writer.short(u32::MAX as usize).unwrap();
+        assert_eq!(writer.short(u32::MAX as usize + 1), Err(Error::Limit));
+        writer.short(1).unwrap();
+        assert_eq!(writer.bytes.as_slice(), [255, 255, 255, 255, 1, 0, 0, 0]);
+    }
+
+    #[test]
     fn packed_value_and_entry_truncations_preserve_errors() {
         let mem = Memory::new(Limits::default()).unwrap();
         // Each complete value is valid. Every proper prefix ends inside a required field.
