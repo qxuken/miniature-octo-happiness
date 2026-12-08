@@ -37550,6 +37550,102 @@
       "target": "--test",
       "test": "paging",
       "exact_test": "all_kinds_and_binary_keys_survive_overlay_conflicts_compaction_and_reopen"
+    },
+    {
+      "name": "r1-sparse-map-lookup-root",
+      "file": "src/tree.rs",
+      "old": "let mut node = self.root.as_deref()?;\n        let mut level = 0;",
+      "new": "let mut node = self.root.as_deref().unwrap();\n        let mut level = 0;",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "tree::decision_tests::sparse_map_lookup_and_visitation_cover_shared_prefixes_and_full_collisions",
+      "exact_test": "tree::decision_tests::sparse_map_lookup_and_visitation_cover_shared_prefixes_and_full_collisions"
+    },
+    {
+      "name": "r1-sparse-map-lookup-child",
+      "file": "src/tree.rs",
+      "old": "node = children[slot(hash, level)].as_deref()?;",
+      "new": "node = children[slot(hash, level)].as_deref().unwrap();",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "tree::decision_tests::sparse_map_lookup_and_visitation_cover_shared_prefixes_and_full_collisions",
+      "exact_test": "tree::decision_tests::sparse_map_lookup_and_visitation_cover_shared_prefixes_and_full_collisions"
+    },
+    {
+      "name": "r1-sparse-map-lookup-branch",
+      "file": "src/tree.rs",
+      "old": "node = children[slot(hash, level)].as_deref()?;",
+      "new": "node = children[slot(hash, level) ^ 1].as_deref()?;",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "tree::decision_tests::sparse_map_lookup_and_visitation_cover_shared_prefixes_and_full_collisions",
+      "exact_test": "tree::decision_tests::sparse_map_lookup_and_visitation_cover_shared_prefixes_and_full_collisions"
+    },
+    {
+      "name": "r1-sparse-map-lookup-leaf",
+      "file": "src/tree.rs",
+      "old": "return if *h == hash {",
+      "new": "return if *h != hash {",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "tree::decision_tests::sparse_map_lookup_and_visitation_cover_shared_prefixes_and_full_collisions",
+      "exact_test": "tree::decision_tests::sparse_map_lookup_and_visitation_cover_shared_prefixes_and_full_collisions"
+    },
+    {
+      "name": "r1-sparse-map-visit-entries",
+      "file": "src/tree.rs",
+      "old": "for (key, value) in entries {",
+      "new": "for (key, value) in entries.iter().skip(1) {",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "tree::decision_tests::sparse_map_lookup_and_visitation_cover_shared_prefixes_and_full_collisions",
+      "exact_test": "tree::decision_tests::sparse_map_lookup_and_visitation_cover_shared_prefixes_and_full_collisions"
+    },
+    {
+      "name": "r1-sparse-map-visit-children",
+      "file": "src/tree.rs",
+      "old": "for child in children.iter().flatten() {",
+      "new": "for child in children.iter().flatten().skip(1) {",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "tree::decision_tests::sparse_map_lookup_and_visitation_cover_shared_prefixes_and_full_collisions",
+      "exact_test": "tree::decision_tests::sparse_map_lookup_and_visitation_cover_shared_prefixes_and_full_collisions"
+    },
+    {
+      "name": "r1-sparse-map-visit-present",
+      "file": "src/tree.rs",
+      "old": "if let Some(root) = &self.root {",
+      "new": "if let Some(root) = self.root.as_ref().filter(|_| false) {",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "tree::decision_tests::sparse_map_lookup_and_visitation_cover_shared_prefixes_and_full_collisions",
+      "exact_test": "tree::decision_tests::sparse_map_lookup_and_visitation_cover_shared_prefixes_and_full_collisions"
+    },
+    {
+      "name": "r1-sparse-map-visit-empty",
+      "file": "src/tree.rs",
+      "old": "if let Some(root) = &self.root {",
+      "new": "if self.root.is_none() { return Err(Error::Invalid); }\n        if let Some(root) = &self.root {",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "tree::decision_tests::sparse_map_lookup_and_visitation_cover_shared_prefixes_and_full_collisions",
+      "exact_test": "tree::decision_tests::sparse_map_lookup_and_visitation_cover_shared_prefixes_and_full_collisions"
     }
   ]
 }

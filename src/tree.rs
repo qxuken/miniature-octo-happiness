@@ -841,6 +841,61 @@ mod decision_tests {
         assert_eq!(list.set(&mem, 257, 999).unwrap().get(257), Some(&999));
     }
     #[test]
+    fn sparse_map_lookup_and_visitation_cover_shared_prefixes_and_full_collisions() {
+        let mem = Memory::new(Default::default()).unwrap();
+        let mut map = Map::new();
+        let mut expected = Vec::new();
+        assert_eq!(map.get_hashed(&[0], 0), None);
+        // Force one sibling at each of the sixteen nibbles, plus two keys
+        // with the same complete hash. Save every version before extending it.
+        let hashes = [0, 0]
+            .into_iter()
+            .chain((0..16).map(|level| 1_u64 << (4 * level)));
+        let mut versions = Vec::new();
+        for (id, hash) in hashes.enumerate() {
+            versions.push(map.clone());
+            map = map.set_hashed(&mem, &[id as u8], id, hash).unwrap();
+            expected.push((id as u8, hash));
+        }
+        versions.push(map);
+        for (count, version) in versions.iter().enumerate() {
+            for &(id, hash) in &expected {
+                assert_eq!(
+                    version.get_hashed(&[id], hash).copied(),
+                    (usize::from(id) < count).then_some(usize::from(id))
+                );
+                assert_eq!(version.get_hashed(&[id], hash ^ u64::MAX), None);
+            }
+            let mut visited = Vec::new();
+            version
+                .visit(&mut |key, value| {
+                    assert_eq!(key, &[*value as u8]);
+                    visited.push(*value);
+                    Ok(())
+                })
+                .unwrap();
+            let mut sorted = visited.clone();
+            sorted.sort_unstable();
+            assert_eq!(sorted, (0..count).collect::<Vec<_>>());
+            for stop in 0..count {
+                let mut prefix = Vec::new();
+                assert_eq!(
+                    version.visit(&mut |_, value| {
+                        prefix.push(*value);
+                        if prefix.len() == stop + 1 {
+                            Err(Error::Io)
+                        } else {
+                            Ok(())
+                        }
+                    }),
+                    Err(Error::Io)
+                );
+                assert_eq!(prefix, visited[..=stop]);
+            }
+        }
+    }
+
+    #[test]
     fn visit_error_stops_before_later_items_and_empty_visit_never_calls() {
         let mem = Memory::new(Default::default()).unwrap();
         Map::<u64>::new()
