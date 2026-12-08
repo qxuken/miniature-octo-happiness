@@ -103,7 +103,7 @@
     "src/ffi.rs": "2386125ab84a81ba9414742557346910c1abb158f6c1841db741fe5b9cb691fb",
     "src/lib.rs": "caa5cdca0e123d9a8d079d258937bbeb381a720c97a23b0739d752fb134ea7df",
     "src/memory.rs": "bb56eb873fc0b03154a8953136b90d82527d38c95fde90c8f7ffec8e88091e61",
-    "src/replication/follower.rs": "aea630ff77eb817034d040187f6b781a5bb9f276a7f965805146a94322a53e0b",
+    "src/replication/follower.rs": "2fe3c1dfb103f9614360162059309ae0db6ad68199387ce2fd1b4cd7397cdca0",
     "src/replication/mod.rs": "c7f680b469a49649d7123e7dd04ee2658b0f9e232de2682436476a0e9ac73419",
     "src/replication/wire.rs": "5cf5678754772352d27f094f0920607bf07db9e39dbf56a7f44535b7acf3c693",
     "src/schema.rs": "66bb396906513bf771b53627bbfeccc9da8a719bb3667df996677398f17170b8",
@@ -249,7 +249,7 @@
     "apps/support/pinned_tls.rs": "056b374b234ba260a66cfe1916300838d5861594a61a53bc9c1b8cc0ac889e3c",
     "apps/weekend-replicate/src/native/admission.rs": "1f8a4b980720e8fa5fee5aa7325af7390597dcb0f021ed990b40691677a0ad5a",
     "apps/weekend-replicate/src/native/pin_tests.rs": "76b408cae4f5a780ecbedf28352d118893d22f60ec1c7f6cf9ba39bbd11f748c",
-    "apps/weekend-replicate/src/native/tests.rs": "5b1ddfd135e04d70521a095423ee497af6144a26b9aad97870d2bed300be25fa",
+    "apps/weekend-replicate/src/native/tests.rs": "52443c69638a9d232486247330f858992d3b3c0106dc59926f34057091a7565b",
     "apps/weekend-replicate/tests/audit_cli.rs": "273b5711541e219ca03885c66cca8addc8cd60eb0bd9031cbe90d1e7a7c5d056",
     "apps/weekend-replicate/tests/cli.rs": "0f0fb3789f066ac02c923ef77d552d9f33e85e5f8efda4eb054733bb7c03796f",
     "apps/weekend-tasks/tests/decisions.rs": "b6ce664050684e7afa3183213909029b96576b23f3a6cd522c2641f74e81a303",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "993c23835fcf30f166151f647cd85bed9a00ae3fbe8be10f153d28ab3984ac7a",
+    "xtask/tests/mutations.json": "573720043385439994459ec610498130bc814dbe9b8da0c5c03900d0fdcda95a",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5"
   },
@@ -63550,10 +63550,15 @@
         {
           "file": "apps/weekend-replicate/src/native/tests.rs",
           "name": "cli_cleanup_refusal_and_keygen_dispatch_preserve_existing_files"
+        },
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "unrecognized_verb_of_each_arity_and_malformed_transfer_fail_before_io"
         }
       ],
       "mutations": [
-        "r1-replica-command-keygen"
+        "r1-replica-command-keygen",
+        "r1-replica-verb-keygen"
       ],
       "table": [
         {
@@ -63587,10 +63592,15 @@
         {
           "file": "apps/weekend-replicate/src/native/tests.rs",
           "name": "offline_command_refusals_preserve_the_follower"
+        },
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "unrecognized_verb_of_each_arity_and_malformed_transfer_fail_before_io"
         }
       ],
       "mutations": [
-        "r1-replica-command-describe"
+        "r1-replica-command-describe",
+        "r1-replica-verb-describe"
       ],
       "table": [
         {
@@ -63624,10 +63634,15 @@
         {
           "file": "apps/weekend-replicate/src/native/tests.rs",
           "name": "offline_command_refusals_preserve_the_follower"
+        },
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "unrecognized_verb_of_each_arity_and_malformed_transfer_fail_before_io"
         }
       ],
       "mutations": [
-        "r1-replica-command-init"
+        "r1-replica-command-init",
+        "r1-replica-verb-init"
       ],
       "table": [
         {
@@ -63684,10 +63699,15 @@
         {
           "file": "apps/weekend-replicate/src/native/tests.rs",
           "name": "offline_command_refusals_preserve_the_follower"
+        },
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "unrecognized_verb_of_each_arity_and_malformed_transfer_fail_before_io"
         }
       ],
       "mutations": [
-        "r1-replica-command-status"
+        "r1-replica-command-status",
+        "r1-replica-verb-status"
       ],
       "table": [
         {
@@ -63721,10 +63741,15 @@
         {
           "file": "apps/weekend-replicate/src/native/tests.rs",
           "name": "cli_cleanup_refusal_and_keygen_dispatch_preserve_existing_files"
+        },
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "unrecognized_verb_of_each_arity_and_malformed_transfer_fail_before_io"
         }
       ],
       "mutations": [
-        "r1-replica-command-cleanup"
+        "r1-replica-command-cleanup",
+        "r1-replica-verb-cleanup"
       ],
       "table": [
         {
@@ -63781,10 +63806,15 @@
         {
           "file": "apps/weekend-replicate/src/native/tests.rs",
           "name": "offline_command_refusals_preserve_the_follower"
+        },
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "unrecognized_verb_of_each_arity_and_malformed_transfer_fail_before_io"
         }
       ],
       "mutations": [
-        "r1-replica-command-compact"
+        "r1-replica-command-compact",
+        "r1-replica-verb-compact"
       ],
       "table": [
         {
@@ -63818,10 +63848,15 @@
         {
           "file": "apps/weekend-replicate/src/native/tests.rs",
           "name": "network_commands_preserve_admission_errors"
+        },
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "unrecognized_verb_of_each_arity_and_malformed_transfer_fail_before_io"
         }
       ],
       "mutations": [
-        "r1-replica-command-serve"
+        "r1-replica-command-serve",
+        "r1-replica-verb-serve"
       ],
       "table": [
         {
@@ -63855,10 +63890,15 @@
         {
           "file": "apps/weekend-replicate/src/native/tests.rs",
           "name": "capture_command_refusals_preserve_the_source_and_existing_descriptor"
+        },
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "unrecognized_verb_of_each_arity_and_malformed_transfer_fail_before_io"
         }
       ],
       "mutations": [
-        "r1-replica-command-capture"
+        "r1-replica-command-capture",
+        "r1-replica-verb-capture"
       ],
       "table": [
         {
@@ -63892,10 +63932,15 @@
         {
           "file": "apps/weekend-replicate/src/native/tests.rs",
           "name": "network_commands_preserve_admission_errors"
+        },
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "unrecognized_verb_of_each_arity_and_malformed_transfer_fail_before_io"
         }
       ],
       "mutations": [
-        "r1-replica-command-ship"
+        "r1-replica-command-ship",
+        "r1-replica-verb-ship"
       ],
       "table": [
         {
@@ -63929,10 +63974,15 @@
         {
           "file": "apps/weekend-replicate/src/native/tests.rs",
           "name": "network_commands_preserve_admission_errors"
+        },
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "unrecognized_verb_of_each_arity_and_malformed_transfer_fail_before_io"
         }
       ],
       "mutations": [
-        "r1-replica-command-ship-saved"
+        "r1-replica-command-ship-saved",
+        "r1-replica-verb-ship-saved"
       ],
       "table": [
         {
@@ -63966,10 +64016,15 @@
         {
           "file": "apps/weekend-replicate/src/native/tests.rs",
           "name": "network_commands_preserve_admission_errors"
+        },
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "unrecognized_verb_of_each_arity_and_malformed_transfer_fail_before_io"
         }
       ],
       "mutations": [
-        "r1-replica-command-poll"
+        "r1-replica-command-poll",
+        "r1-replica-verb-poll"
       ],
       "table": [
         {
@@ -64477,6 +64532,89 @@
       ],
       "mutations": [
         "r1-replica-command-retry-count"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-SERVE-TRANSFER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "main",
+        "kind": "try_propagation",
+        "conditions": [
+          "transfer_option(options)"
+        ],
+        "start_byte": 7806
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "unrecognized_verb_of_each_arity_and_malformed_transfer_fail_before_io"
+        }
+      ],
+      "mutations": [
+        "r1-replica-verb-serve-transfer"
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-SHIP-REJECTION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "ship",
+        "kind": "try_propagation",
+        "conditions": [
+          "diagnostics::storage(Phase::Replication, || {\n                prepared.primary.ship(&mut prepared.export, channel)\n            })"
+        ],
+        "start_byte": 15735
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "authenticated_enrollment_mismatch_preserves_follower"
+        }
+      ],
+      "mutations": [
+        "r1-replica-verb-ship-rejection"
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-RETRY-RESULT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "retry_ship",
+        "kind": "match",
+        "conditions": [
+          "exchange()"
+        ],
+        "start_byte": 15950
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "retry_preserves_terminal_errors_and_tolerates_a_closed_notice_pipe"
+        }
+      ],
+      "mutations": [
+        "r1-replica-verb-retry-result"
       ],
       "table": [
         {

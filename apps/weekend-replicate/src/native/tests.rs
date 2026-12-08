@@ -2038,10 +2038,24 @@ fn transfer_options_distinguish_encoding_numeric_range_and_usage_errors() {
 fn cli_cleanup_refusal_and_keygen_dispatch_preserve_existing_files() {
     let dir = Directory::new();
     let credentials = dir.0.join("credentials");
-    main(vec!["keygen".into(), credentials.clone().into()]).unwrap();
-    let cert = fs::read(credentials.join("cert.der")).unwrap();
-    assert!(main(vec!["unknown".into(), credentials.clone().into()]).is_err());
-    assert_eq!(fs::read(credentials.join("cert.der")).unwrap(), cert);
+    let keygen = main(vec!["keygen".into(), credentials.clone().into()]);
+    #[cfg(unix)]
+    {
+        keygen.unwrap();
+        let cert = fs::read(credentials.join("cert.der")).unwrap();
+        assert!(main(vec!["unknown".into(), credentials.clone().into()]).is_err());
+        assert_eq!(fs::read(credentials.join("cert.der")).unwrap(), cert);
+    }
+    #[cfg(windows)]
+    {
+        assert!(
+            keygen
+                .unwrap_err()
+                .to_string()
+                .contains("keygen requires Unix private-file modes")
+        );
+        assert!(!credentials.exists());
+    }
     let (follower, enrollment, ack) = installed_follower(&dir);
     let status = follower.status().unwrap();
     let follower_dir = dir.0.join("follower");
@@ -2097,4 +2111,40 @@ fn receipt_lines_and_first_write_errors_preserve_the_local_follower_distinction(
             Some(io::ErrorKind::WriteZero)
         );
     }
+}
+
+#[test]
+fn unrecognized_verb_of_each_arity_and_malformed_transfer_fail_before_io() {
+    let dir = Directory::new();
+    for arity in 0..=10 {
+        let mut args = vec![dir.0.clone().into_os_string(); arity];
+        if let Some(verb) = args.first_mut() {
+            *verb = "unknown".into();
+        }
+        assert_eq!(main(args).unwrap_err().to_string(), USAGE, "arity {arity}");
+    }
+    let mut args: Vec<_> = [
+        "serve",
+        "",
+        "01010101010101010101010101010101",
+        "02020202020202020202020202020202",
+        "127.0.0.1:0",
+        "",
+        "",
+        "--max-transfer-bytes",
+        "oops",
+    ]
+    .into_iter()
+    .map(std::ffi::OsString::from)
+    .collect();
+    for index in [1, 5, 6] {
+        args[index] = dir.0.clone().into_os_string();
+    }
+    assert!(
+        main(args)
+            .unwrap_err()
+            .downcast_ref::<std::num::ParseIntError>()
+            .is_some()
+    );
+    assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 0);
 }
