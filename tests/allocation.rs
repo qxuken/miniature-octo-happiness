@@ -306,20 +306,26 @@ fn failed_collection_publication_is_atomic_and_ids_are_not_reused() {
 #[test]
 fn blob_replacement_survives_every_selected_allocator_refusal() {
     use weekend_db::storage::{Crash, FileCapacity, SimulatedDisk};
-    let seed = SimulatedDisk::new().unwrap();
-    let db = Database::create_on_with_options(
-        seed.clone(),
-        [13; 16],
-        DatabaseOptions::default().with_file_capacity(FileCapacity::MiB64),
-    )
-    .unwrap();
-    let id = db.create_collection().unwrap();
-    let saved = db.put_blob(id, b"k", 3, &b"old"[..]).unwrap();
-    let bookmark = db.retain_snapshot(&db.snapshot()).unwrap();
-    let previous = db.put_blob(id, b"k", 3, &b"now"[..]).unwrap();
-    drop(db);
-    let image = seed.durable_image().unwrap();
-    for size in [12, 8000] {
+    for (size, populated) in [(12, true), (8000, true), (8000, false)] {
+        let seed = SimulatedDisk::new().unwrap();
+        let db = Database::create_on_with_options(
+            seed.clone(),
+            [13; 16],
+            DatabaseOptions::default().with_file_capacity(FileCapacity::MiB64),
+        )
+        .unwrap();
+        let id = db.create_collection().unwrap();
+        if populated {
+            db.put_blob(id, b"k", 3, &b"old"[..]).unwrap();
+        }
+        let saved = db.snapshot().revision();
+        let bookmark = db.retain_snapshot(&db.snapshot()).unwrap();
+        if populated {
+            db.put_blob(id, b"k", 3, &b"now"[..]).unwrap();
+        }
+        let previous = db.snapshot().revision();
+        drop(db);
+        let image = seed.durable_image().unwrap();
         let payload = vec![31; size];
         let disk = SimulatedDisk::from_image(&image).unwrap();
         let allocator = Arc::new(TestAllocator::default());
@@ -328,7 +334,9 @@ fn blob_replacement_survives_every_selected_allocator_refusal() {
         db.put_blob(db.collection_id(1), b"k", size as u64, &payload[..])
             .unwrap();
         let requests = allocator.requests() - before;
-        eprintln!("streamed replacement size={size} allocator requests={requests}");
+        eprintln!(
+            "streamed replacement size={size} populated={populated} allocator requests={requests}"
+        );
         assert!(requests > 0);
         drop(db);
         assert_eq!(allocator.live(), 0);
@@ -355,15 +363,22 @@ fn blob_replacement_survives_every_selected_allocator_refusal() {
             assert_eq!(current.revision(), result.unwrap_or(previous));
             assert_eq!(retained.revision(), saved);
             for (snapshot, bytes) in [
-                (current, if result.is_ok() { &payload[..] } else { b"now" }),
-                (retained, b"old".as_slice()),
+                (
+                    current,
+                    if result.is_ok() {
+                        Some(&payload[..])
+                    } else {
+                        populated.then_some(b"now".as_slice())
+                    },
+                ),
+                (retained, populated.then_some(b"old".as_slice())),
             ] {
                 let mut actual = Vec::new();
                 assert_eq!(
                     snapshot.copy_blob(id, b"k", &mut actual),
-                    Ok(Some(bytes.len() as u64))
+                    Ok(bytes.map(|v| v.len() as u64))
                 );
-                assert_eq!(actual, bytes);
+                assert_eq!(actual, bytes.unwrap_or_default());
             }
             if result.is_err() {
                 assert_eq!(

@@ -33343,7 +33343,7 @@
       "new": "tree.revision(mem, key).map_err(|_| Error::Bounds)?",
       "test": "packed_blobs",
       "target": "--test",
-      "exact_test": "streamed_replacement_stops_at_each_io_before_the_first_write",
+      "exact_test": "streamed_replacement_stops_at_each_io_before_the_first_flush",
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
@@ -33367,7 +33367,7 @@
       "new": "self.space().map_err(|_| Error::Bounds)?",
       "test": "packed_blobs",
       "target": "--test",
-      "exact_test": "streamed_replacement_stops_at_each_io_before_the_first_write",
+      "exact_test": "streamed_replacement_stops_at_each_io_before_the_first_flush",
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"

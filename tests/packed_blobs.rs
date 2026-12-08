@@ -656,7 +656,7 @@ fn stream_format_and_collection_capacity_refusals_precede_input() {
 }
 
 #[test]
-fn streamed_replacement_stops_at_each_io_before_the_first_write() {
+fn streamed_replacement_stops_at_each_io_before_the_first_flush() {
     use storage::{Crash, Fault, IoKind};
     let (seed, retained) = fixture(8000, true);
     let image = seed.durable_image().unwrap();
@@ -675,7 +675,9 @@ fn streamed_replacement_stops_at_each_io_before_the_first_write() {
             .any(|e| e.kind == IoKind::Length)
     );
     assert!(trace[..first_write].iter().any(|e| e.kind == IoKind::Read));
-    for step in 0..first_write {
+    let first_flush = trace.iter().position(|e| e.kind == IoKind::Sync).unwrap();
+    assert!(first_write < first_flush);
+    for step in 0..first_flush {
         let disk = SimulatedDisk::from_image(&image).unwrap();
         let db = open(&disk);
         let stable = disk.durable_image().unwrap();
@@ -703,4 +705,34 @@ fn streamed_replacement_stops_at_each_io_before_the_first_write() {
             assert_eq!(out, vec![byte; 8000]);
         }
     }
+}
+
+#[test]
+fn streamed_payload_must_fit_the_remaining_persisted_extent() {
+    const CAPACITY: usize = 64 << 20;
+    let limits = Limits {
+        max_bytes: CAPACITY,
+        max_value_bytes: CAPACITY + 16,
+        max_transaction_bytes: CAPACITY + 1024,
+        ..Limits::default()
+    };
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(
+        disk.clone(),
+        [7; 16],
+        DatabaseOptions::from(limits).with_file_capacity(FileCapacity::MiB64),
+    )
+    .unwrap();
+    let id = db.create_collection().unwrap();
+    let revision = db.snapshot().revision();
+    let stable = disk.durable_image().unwrap();
+    let mut input = &b"x"[..];
+    assert_eq!(
+        db.put_blob(id, b"k", CAPACITY as u64, &mut input),
+        Err(Error::Limit)
+    );
+    assert_eq!(input, b"x");
+    assert_eq!(db.snapshot().revision(), revision);
+    assert_eq!(disk.durable_image().unwrap(), stable);
+    assert_eq!(db.put_blob(id, b"k", 1, &mut input), Ok(revision + 1));
 }

@@ -462,7 +462,7 @@
     "src/storage/logical/decisions.rs": "3857f8110a442ff53aaafa1e46068947f599fc1c1deba72709b578d3d9127816",
     "src/storage/mod.rs": "0a08934aad5813570dfb2066e5f40ad75409ca689297d198f49859dd23fcc923",
     "tests/admin_decisions.rs": "52d6edddba79b65e4861177c10c1c6743b50d73c9c6c07ab29d5a4b54dc1b6e1",
-    "tests/allocation.rs": "2d792182a967b585eb6f0a6aa0a7cf6844cf220106456449431b630ed0b6712d",
+    "tests/allocation.rs": "57bf2de9956637ce1e5a545b8e4db8efd7c3c9fc13feeca12427e323caf7bfcb",
     "tests/allocator_routing.rs": "c74ed04f50148d25810700dddba3a974d337675386de66554147155197a260b2",
     "tests/bytestore.rs": "40bf48f20083f6dca4ffa29f63284d11e5789dcb142ecc11ab2f5ff5be03a8cd",
     "tests/compaction.rs": "0782b9f41e2b904aadccccff77e4ec3fc2b2e414ea4e5485d83dec1f2f5cf2f0",
@@ -476,7 +476,7 @@
     "tests/linux_architecture.rs": "45f6c0859c890fe3540f3f322f0d1d5d41aff762eb116066fe07ec0143a36e2e",
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
     "tests/logical.rs": "500c0a33a15e745cc671bbd47c6f22258762fec264f7724c9ec21c2fefa9fa2d",
-    "tests/packed_blobs.rs": "dbf382907b4907d52d2cc5e82c0281030617dccb1a0078c89092e71723b2a04c",
+    "tests/packed_blobs.rs": "fbdbb2ba16cfcd9245ded75aa18488b5c12314c13cf4f7055dd8a3136406f548",
     "tests/packed_directory.rs": "bca27a01642822f1257249c3cb413f080e2a6f309053ac2489956e1e5d8095a9",
     "tests/paging.rs": "cd86dd3e65ebf41e60b92c29869e8e8b9dfc501892eb5880c9951c775c9299e2",
     "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "568e67e4b6dfb8bb6ec07ef1746a1e8ce5644a8a058c7b691bf398500196c916",
+    "xtask/tests/mutations.json": "62970c13a2529d2604f9a4c3ec0fce0c8c8d3a76bf38bcf9157c483e84ab3847",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79"
@@ -69862,7 +69862,7 @@
       "tests": [
         {
           "file": "tests/packed_blobs.rs",
-          "name": "streamed_replacement_stops_at_each_io_before_the_first_write"
+          "name": "streamed_replacement_stops_at_each_io_before_the_first_flush"
         }
       ],
       "mutations": [
@@ -69908,7 +69908,7 @@
       "tests": [
         {
           "file": "tests/packed_blobs.rs",
-          "name": "streamed_replacement_stops_at_each_io_before_the_first_write"
+          "name": "streamed_replacement_stops_at_each_io_before_the_first_flush"
         }
       ],
       "mutations": [
