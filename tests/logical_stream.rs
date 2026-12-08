@@ -516,6 +516,13 @@ fn export_requires_the_source_lease_before_writing_any_logical_bytes() {
     );
     assert!(out.is_empty());
     drop(db);
+    let mut limited = options();
+    limited.limits.max_live_bytes = 0;
+    assert_eq!(
+        storage::export_logical_stream(&path, &mut out, limited).err(),
+        Some(weekend_db::Error::Limit)
+    );
+    assert!(out.is_empty());
     storage::export_logical_stream(&path, &mut out, options()).unwrap();
     assert_eq!(out, wire);
 }
