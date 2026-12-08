@@ -249,7 +249,7 @@
     "apps/support/pinned_tls.rs": "056b374b234ba260a66cfe1916300838d5861594a61a53bc9c1b8cc0ac889e3c",
     "apps/weekend-replicate/src/native/admission.rs": "1f8a4b980720e8fa5fee5aa7325af7390597dcb0f021ed990b40691677a0ad5a",
     "apps/weekend-replicate/src/native/pin_tests.rs": "76b408cae4f5a780ecbedf28352d118893d22f60ec1c7f6cf9ba39bbd11f748c",
-    "apps/weekend-replicate/src/native/tests.rs": "52443c69638a9d232486247330f858992d3b3c0106dc59926f34057091a7565b",
+    "apps/weekend-replicate/src/native/tests.rs": "8b6030868ee47e6ba1fea9508ab4f278332d589faafe94a103fa915d3f10d887",
     "apps/weekend-replicate/tests/audit_cli.rs": "273b5711541e219ca03885c66cca8addc8cd60eb0bd9031cbe90d1e7a7c5d056",
     "apps/weekend-replicate/tests/cli.rs": "0f0fb3789f066ac02c923ef77d552d9f33e85e5f8efda4eb054733bb7c03796f",
     "apps/weekend-tasks/tests/decisions.rs": "b6ce664050684e7afa3183213909029b96576b23f3a6cd522c2641f74e81a303",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "573720043385439994459ec610498130bc814dbe9b8da0c5c03900d0fdcda95a",
+    "xtask/tests/mutations.json": "bdee334e8e674a75a3f6d7987c972d4401d45f8ce09e170abd761da8dc739012",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5"
   },
@@ -64615,6 +64615,43 @@
       ],
       "mutations": [
         "r1-replica-verb-retry-result"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REPLICA-BOUNDARY-DISPATCH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "main",
+        "kind": "match",
+        "conditions": [
+          "args.as_slice()"
+        ],
+        "start_byte": 4689
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "unrecognized_verb_of_each_arity_and_malformed_transfer_fail_before_io"
+        }
+      ],
+      "mutations": [
+        "r1-replica-boundary-dispatch"
       ],
       "table": [
         {

@@ -32354,6 +32354,42 @@
       "matches": 1,
       "package": "weekend-replicate",
       "exact_test": "native::tests::retry_preserves_terminal_errors_and_tolerates_a_closed_notice_pipe"
+    },
+    {
+      "name": "r1-replica-boundary-dispatch",
+      "file": "apps/weekend-replicate/src/native.rs",
+      "old": "match args.as_slice() {",
+      "new": "match args.get(1..).unwrap_or_default() {",
+      "package": "weekend-replicate",
+      "target": "--bin",
+      "test": "weekend-replicate",
+      "exact_test": "native::tests::unrecognized_verb_of_each_arity_and_malformed_transfer_fail_before_io",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-replica-boundary-identity-radix",
+      "file": "apps/weekend-replicate/src/native.rs",
+      "old": "u128::from_str_radix(s, 16)?",
+      "new": "u128::from_str_radix(s, 15)?",
+      "package": "weekend-replicate",
+      "target": "--bin",
+      "test": "weekend-replicate",
+      "exact_test": "native::tests::identity_decodes_every_ascii_digit_at_every_nibble_position",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-replica-boundary-serve-limit",
+      "file": "apps/weekend-replicate/src/native.rs",
+      "old": "follower.set_max_transfer_bytes(bytes)?",
+      "new": "follower.set_max_transfer_bytes(bytes.max(weekend_db::storage::MAX_IMAGE_BYTES as u64))?",
+      "package": "weekend-replicate",
+      "target": "--test",
+      "test": "cli",
+      "exact_test": "native_cli_enrollment_ship_restart_poll_and_bounded_server_lifetime",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

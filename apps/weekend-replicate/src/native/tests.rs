@@ -2148,3 +2148,77 @@ fn unrecognized_verb_of_each_arity_and_malformed_transfer_fail_before_io() {
     );
     assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 0);
 }
+
+#[test]
+fn identity_decodes_every_ascii_digit_at_every_nibble_position() {
+    for position in 0..32 {
+        for byte in 0..=127 {
+            let mut input = [b'1'; 32];
+            input[position] = byte;
+            let input = std::str::from_utf8(&input).unwrap();
+            let actual = identity(OsStr::new(input));
+            let digit = match byte {
+                b'0'..=b'9' => byte - b'0',
+                b'a'..=b'f' => byte - b'a' + 10,
+                b'A'..=b'F' => byte - b'A' + 10,
+                _ => {
+                    assert_eq!(
+                        actual.unwrap_err().to_string(),
+                        "identity must be 32 hexadecimal digits",
+                        "position {position}, byte {byte}"
+                    );
+                    continue;
+                }
+            };
+            let mut expected = [0x11; 16];
+            expected[position / 2] = if position % 2 == 0 {
+                digit << 4 | 1
+            } else {
+                0x10 | digit
+            };
+            assert_eq!(
+                actual.unwrap(),
+                expected,
+                "position {position}, byte {byte}"
+            );
+        }
+    }
+}
+
+#[test]
+fn cli_transfer_range_agrees_with_the_native_follower_at_both_edges() {
+    let dir = Directory::new();
+    let enrollment = Enrollment {
+        stream_id: [1; 16],
+        file_identity: [2; 16],
+    };
+    let mut follower = follower(&dir, enrollment);
+    let minimum = weekend_db::storage::APPEND_START as u64;
+    let maximum = weekend_db::replication::MAX_TRANSFER_BYTES;
+    for (bytes, accepted) in [
+        (0, false),
+        (minimum - 1, false),
+        (minimum, true),
+        (minimum + 1, true),
+        (64 << 20, true),
+        (maximum - 1, true),
+        (maximum, true),
+        (maximum + 1, false),
+        (u64::MAX, false),
+    ] {
+        let args = ["--max-transfer-bytes".into(), bytes.to_string().into()];
+        let parsed = transfer_option(&args);
+        let applied = follower.set_max_transfer_bytes(bytes);
+        if accepted {
+            assert_eq!(parsed.unwrap(), (&args[2..], bytes));
+            assert_eq!(applied, Ok(()));
+        } else {
+            assert_eq!(parsed.unwrap_err().to_string(), "option outside bounds");
+            assert_eq!(applied, Err(Error::Invalid));
+        }
+    }
+    assert_eq!(follower.progress().unwrap(), None);
+    drop(follower);
+    let reopened = Follower::open(dir.0.join("follower"), enrollment, Limits::default()).unwrap();
+    assert_eq!(reopened.progress().unwrap(), None);
+}
