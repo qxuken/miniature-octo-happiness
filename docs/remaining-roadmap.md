@@ -3037,3 +3037,22 @@ cargo +1.100.0 xtask mutations --toolchain 1.100.0 --cases-file target/r1/follow
 cargo +1.100.0 xtask mutations --toolchain 1.100.0 --cases-file target/r1/follower-cases.txt --release --output target/r1/follower-release
 cargo +1.100.0 test --release --offline --locked --all-features -p weekend-db --test replication native_manifest_growth_and_reseed_preserve_receipts -- --ignored --exact --nocapture
 ```
+
+### R1 follower installation, enrollment and staging recovery
+
+The reconciled inventory at `fc154d5` has **973 open runtime decisions**, down from 1,013. Of those, 22 remain in the native follower adapter. They cover directory enumeration and manifest creation, headroom and status queries, cleanup of owned and paged images, and manifest compaction and reopen. The driver and tooling queues remain at 182 and 7,443.
+
+| Code commit | Mutation prefix | Named mutations caught per profile | Evidence |
+| --- | --- | ---: | --- |
+| `65c8a5b` | `r1-follower-install-` | 24 | Record a healthy installation with a retained root, then fail each staged image operation in turn. The trace ends at the injected failure, the manifest receives no I/O, and reopening recovers the previous receipt, current value and bookmark. Retrying with fresh staging installs the expected revision. Separate cases distinguish missing, invalid-budget and busy image acquisition. |
+| `53997fe` | `r1-follower-enroll-` | 6 | A manifest I/O error, a 31-byte value limit or a zero-write limit stops enrollment. After simulated interruption each incomplete manifest rejects reopen. Healthy enrollment reopens with empty progress. An incomplete selected record rejects reopen. |
+| `fc154d5` | `r1-follower-slot-` | 9 | A nonempty directory at the reserved staging path survives a refused installation, and progress is still empty after reopen. A subsequent attempt can replace a stale regular file and recover the new durable receipt. Existing cleanup and headroom cases distinguish both physical slots and preserve the selected image. |
+
+Each code commit passed its named mutations in debug and release on macOS arm64 with Rust 1.100.0. At the final code commit each profile passed 268 library tests, 13 replication integration tests and 13 mutation-registry tests. The optional paging benchmark and manifest-growth drill were skipped in these suites. Formatting, strict Clippy and inventory reconciliation passed. These results qualify the named source decisions and simulated failures.
+
+To repeat one row, check out its code commit and run the command below with its prefix in both profiles:
+
+```sh
+cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case r1-follower-install-
+cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case r1-follower-install- --release
+```
