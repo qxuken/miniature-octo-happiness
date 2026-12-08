@@ -123,6 +123,30 @@ fn native_transfer_windows_preserve_the_durable_receipt() {
     assert_eq!(chunks, expected);
 
     let mut follower = Follower::create(&replica_dir, export.enrollment, limits).unwrap();
+    let minimum = crate::storage::APPEND_START as u64;
+    let maximum = crate::replication::MAX_TRANSFER_BYTES;
+    assert_eq!(follower.set_max_transfer_bytes(minimum), Ok(()));
+    assert_eq!(follower.set_max_transfer_bytes(maximum), Ok(()));
+    follower
+        .set_max_transfer_bytes(export.offer.length - 1)
+        .unwrap();
+    for invalid in [minimum - 1, maximum + 1] {
+        assert_eq!(
+            follower.set_max_transfer_bytes(invalid),
+            Err(Error::Invalid)
+        );
+    }
+    let mut refused = Exchange::request(export.enrollment, Some(export.offer));
+    assert_eq!(
+        follower.serve_authenticated(&mut refused),
+        Err(Error::Limit)
+    );
+    assert_eq!(refused.terminal_reply(), Err(Error::Limit));
+    assert_eq!(follower.progress(), Ok(None));
+    assert!(!replica_dir.join("replica-0.wdb").exists());
+    follower
+        .set_max_transfer_bytes(export.offer.length)
+        .unwrap();
     let mut exchange = Exchange::offer(&mut export);
     follower.serve_authenticated(&mut exchange).unwrap();
     assert_eq!(exchange.largest_read, receive_window);
@@ -868,6 +892,12 @@ fn installed_record_length_slot_and_offer_guards() {
     let mut bytes = [0; 49];
     bytes[9..17].copy_from_slice(&(crate::storage::APPEND_START as u64).to_le_bytes());
     assert!(Installed::decode(&bytes).is_ok());
+    // Keep the slot and offer valid so only the record width differs.
+    for width in [48, 50] {
+        let mut resized = bytes.to_vec();
+        resized.resize(width, 0);
+        assert!(matches!(Installed::decode(&resized), Err(Error::Corrupt)));
+    }
     bytes[0] = 1;
     assert!(Installed::decode(&bytes).is_ok());
     bytes[0] = 2;

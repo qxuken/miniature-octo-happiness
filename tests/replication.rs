@@ -1123,3 +1123,65 @@ fn live_capture_rejects_unusable_sources_before_writing_the_destination() {
     assert_eq!(source.snapshot().revision(), revision);
     assert_eq!(source.retained_ids().unwrap(), [retained]);
 }
+
+#[test]
+fn native_follower_factories_preserve_admission_errors_before_publication() {
+    use weekend_db::replication::Enrollment;
+
+    let root = Directory::new();
+    let missing = root.0.join("missing");
+    let regular = root.0.join("sentinel");
+    fs::write(&regular, b"keep").unwrap();
+    let enrollment = Enrollment {
+        stream_id: [1; 16],
+        file_identity: [2; 16],
+    };
+    let limits = Limits::default();
+    for (path, enrollment, limits, expected) in [
+        (
+            &missing,
+            Enrollment {
+                file_identity: [0; 16],
+                ..enrollment
+            },
+            limits,
+            Error::Invalid,
+        ),
+        (
+            &missing,
+            enrollment,
+            Limits {
+                max_depth: 0,
+                ..limits
+            },
+            Error::Invalid,
+        ),
+        (&missing, enrollment, limits, Error::NotFound),
+        (&regular, enrollment, limits, Error::Invalid),
+    ] {
+        assert_eq!(
+            Follower::create(path, enrollment, limits).err(),
+            Some(expected)
+        );
+        assert_eq!(
+            Follower::open(path, enrollment, limits).err(),
+            Some(expected)
+        );
+    }
+    assert_eq!(
+        Follower::create(&root.0, enrollment, limits).err(),
+        Some(Error::AlreadyExists)
+    );
+    assert_eq!(fs::read(&regular).unwrap(), b"keep");
+    assert!(!root.0.join("replica-manifest.wdb").exists());
+    fs::remove_file(regular).unwrap();
+    assert_eq!(
+        Follower::open(&root.0, enrollment, limits).err(),
+        Some(Error::NotFound)
+    );
+    let follower = Follower::create(&root.0, enrollment, limits).unwrap();
+    assert_eq!(follower.progress(), Ok(None));
+    drop(follower);
+    let reopened = Follower::open(&root.0, enrollment, limits).unwrap();
+    assert_eq!(reopened.progress(), Ok(None));
+}
