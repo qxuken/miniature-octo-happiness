@@ -3295,3 +3295,9 @@ A fresh RustSec scan of all fourteen locks at `c8cd173` found three advisories f
 To reproduce, check out that database revision and run `cargo audit --db "$db" --no-fetch --json --deny warnings --file "$lock"` for every path in `git ls-files '*Cargo.lock'`. With cargo-audit 0.22.2, all fourteen updated reports recorded 1,629 advisories scanned, zero vulnerability findings and zero warnings. Registry yank status can change after this check.
 
 On macOS arm64, both debug and release passed 270 xtask tests (three ignored) and 35 decision-inventory tests. The SQLite comparator ran 16 commits in each profile and restored four history points with matching oracle digest 13124110062413060252. The Loom ownership, budget and FFI campaign passed its positive and fail-required controls. The final private release still needs a fresh dependency scan and delivered-notice review.
+
+On Docker Linux arm64, clean dependency-update commit `02485ae` passed 302 xtask tests (one ignored), 35 decision-inventory tests and four SQLite comparator tests per profile in debug and release. The offline build used vendored locked dependencies and tmpfs because the Docker disk was full.
+
+### R1 snapshot digest length ceiling
+
+At `a4845eb`, the new boundary test passes the exact transfer ceiling and one byte above it to the snapshot digest function with a locked, empty backend. At the ceiling, the request reaches the backend length check and returns `Corrupt`. Above the ceiling, it returns `Limit`. This exercises the admission boundary without creating a maximum-size file. On arm64 macOS and Docker Linux, debug and release caught both mutations (excluding the ceiling and bypassing the guard). To repeat, run `cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case r1-snapshot-digest-ceiling` and repeat with `--release`. Reconciliation found zero failures and 685 open runtime decisions, down from 686.
