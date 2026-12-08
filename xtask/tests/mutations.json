@@ -33851,6 +33851,78 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-invalid-row-leaf",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "self.source.access(|io| leaf.read(io, mem))?",
+      "new": "self.source.access(|io| leaf.read(io, mem)).map_err(|_| Error::Bounds)?",
+      "test": "storage::codec::packed::blob::tests::packed_copy_and_logical_visit_stop_at_the_first_invalid_row",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::packed_copy_and_logical_visit_stop_at_the_first_invalid_row",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-invalid-row-entry",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "entry(mem, &mut c)?",
+      "new": "entry(mem, &mut c).map_err(|_| Error::Bounds)?",
+      "test": "storage::codec::packed::blob::tests::packed_copy_and_logical_visit_stop_at_the_first_invalid_row",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::packed_copy_and_logical_visit_stop_at_the_first_invalid_row",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-invalid-row-descriptor",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "Blob::parse(r.value)?",
+      "new": "Blob::parse(r.value).map_err(|_| Error::Bounds)?",
+      "test": "storage::codec::packed::blob::tests::packed_copy_and_logical_visit_stop_at_the_first_invalid_row",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::packed_copy_and_logical_visit_stop_at_the_first_invalid_row",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-invalid-row-decode",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "decode(mem, r.value)?",
+      "new": "decode(mem, r.value).map_err(|_| Error::Bounds)?",
+      "test": "storage::codec::packed::blob::tests::packed_copy_and_logical_visit_stop_at_the_first_invalid_row",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::packed_copy_and_logical_visit_stop_at_the_first_invalid_row",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-invalid-row-point-descriptor",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "Blob::parse(entry.value)?",
+      "new": "Blob::parse(entry.value).map_err(|_| Error::Bounds)?",
+      "test": "storage::codec::packed::blob::tests::packed_copy_and_logical_visit_stop_at_the_first_invalid_row",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::packed_copy_and_logical_visit_stop_at_the_first_invalid_row",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-invalid-row-point-decode",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "decode(mem, entry.value)?",
+      "new": "decode(mem, entry.value).map_err(|_| Error::Bounds)?",
+      "test": "storage::codec::packed::blob::tests::packed_copy_and_logical_visit_stop_at_the_first_invalid_row",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::packed_copy_and_logical_visit_stop_at_the_first_invalid_row",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

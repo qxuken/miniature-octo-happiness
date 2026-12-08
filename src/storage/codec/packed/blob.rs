@@ -589,6 +589,92 @@ mod tests {
     }
 
     #[test]
+    fn packed_copy_and_logical_visit_stop_at_the_first_invalid_row() {
+        use crate::storage::Fault;
+        fn row(key: u8, raw: &[u8]) -> Vec<u8> {
+            let mut bytes = vec![1, 0, 0, 0, key];
+            bytes.extend_from_slice(&7u64.to_le_bytes());
+            bytes.extend_from_slice(&(raw.len() as u32).to_le_bytes());
+            bytes.extend_from_slice(raw);
+            bytes
+        }
+        let mem = Memory::new(Limits::default()).unwrap();
+        let valid = row(b'a', &[5, 1, 0, 0, 0, 42]);
+        for (second, expected) in [
+            (row(b'b', &[5, 1, 0, 0, 0, 43]), Ok(())),
+            (vec![1, 0, 0], Err(Error::Corrupt)),
+            (row(b'b', &[TAG]), Err(Error::Corrupt)),
+            (row(b'b', &[1, 2]), Err(Error::Corrupt)),
+        ] {
+            // Seal the leaf payload so malformed rows reach the row decoder.
+            let payload = [valid.as_slice(), second.as_slice()].concat();
+            let mut image = vec![0; OBJECT_HEADER];
+            image.extend_from_slice(&payload);
+            let disk = SimulatedDisk::from_image(&image).unwrap();
+            let source = Source::acquire(disk.clone(), &mem).unwrap();
+            let end = image.len() as u64;
+            let leaf = mem
+                .shared(Leaf {
+                    first: mem.copy(b"a").unwrap(),
+                    last: mem.copy(b"b").unwrap(),
+                    offset: 0,
+                    end,
+                    len: payload.len(),
+                    digest: crc(&payload),
+                    count: 2,
+                    max_revision: 7,
+                    born: 7,
+                })
+                .unwrap();
+            let mut leaves = ChargedVec::new();
+            mem.reserve(&mut leaves, 1).unwrap();
+            leaves.push(leaf);
+            let mut branches = ChargedVec::new();
+            mem.reserve(&mut branches, 1).unwrap();
+            branches.push(
+                mem.shared(Branch {
+                    offset: end,
+                    end,
+                    born: 7,
+                    leaves,
+                })
+                .unwrap(),
+            );
+            let tree = Tree { source, branches };
+            let mut rows = Vec::new();
+            disk.arm(0, Fault::Error);
+            assert_eq!(
+                tree.visit_logical(&mem, |_, _, _| panic!("failed leaf delivered")),
+                Err(Error::Io)
+            );
+            disk.clear_fault();
+            let result = tree.visit_logical(&mem, |key, revision, value| {
+                let LogicalValue::Inline(value) = value else {
+                    panic!("unexpected BLOB")
+                };
+                rows.push((key.to_vec(), revision, value.as_bytes()?.to_vec()));
+                Ok(())
+            });
+            assert_eq!(result, expected);
+            let mut wanted = vec![(b"a".to_vec(), 7, vec![42])];
+            if expected.is_ok() {
+                wanted.push((b"b".to_vec(), 7, vec![43]));
+            }
+            assert_eq!(rows, wanted);
+            let mut out = vec![17];
+            assert_eq!(
+                tree.copy_blob(&mem, b"b", &mut out),
+                expected.map(|()| Some(1))
+            );
+            if expected.is_ok() {
+                assert_eq!(out, [17, 43]);
+            } else {
+                assert_eq!(out, [17]);
+            }
+        }
+    }
+
+    #[test]
     fn packed_descriptor_tag_and_exact_length() {
         let blob = Blob {
             offset: 0x1020,
