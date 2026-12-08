@@ -648,3 +648,73 @@ mod arithmetic_decision_tests {
         assert_eq!(Value::from_list(&mem, list), Err(Error::Limit));
     }
 }
+
+#[cfg(test)]
+mod container_decision_tests {
+    use super::*;
+
+    #[test]
+    fn map_and_list_operations_check_the_receiver_kind() {
+        let mem = Memory::new(crate::Limits::default()).unwrap();
+        let map = Value::scalar(&mem, Kind::Map, 0).unwrap();
+        let list = Value::scalar(&mem, Kind::List, 0).unwrap();
+        let child = Value::scalar(&mem, Kind::Unsigned, 7).unwrap();
+
+        assert_eq!(list.map_get(b"k"), Err(Error::Type));
+        assert_eq!(list.map_set(b"k", &child), Err(Error::Type));
+        assert_eq!(list.map_remove(b"k"), Err(Error::Type));
+        assert_eq!(list.map_entries().err(), Some(Error::Type));
+        assert_eq!(list.map_entries_owned().err(), Some(Error::Type));
+        assert_eq!(list.map_entries_for_encoding(&mem).err(), Some(Error::Type));
+        let populated = map.map_set(b"k", &child).unwrap();
+        assert_eq!(populated.map_get(b"k"), Ok(Some(child.clone())));
+        assert_eq!(
+            populated.map_entries().unwrap(),
+            [(b"k".to_vec(), child.clone())]
+        );
+        assert!(populated.map_entries_owned().is_ok());
+        assert!(populated.map_entries_for_encoding(&mem).is_ok());
+        assert_eq!(populated.map_remove(b"k"), Ok(map.clone()));
+
+        assert_eq!(map.list_get(0), Err(Error::Type));
+        assert_eq!(map.list_set(0, &child), Err(Error::Type));
+        assert_eq!(map.list_push(&child), Err(Error::Type));
+        assert_eq!(map.list_insert(0, &child), Err(Error::Type));
+        assert_eq!(map.list_remove(0), Err(Error::Type));
+        let populated = list.list_push(&child).unwrap();
+        assert_eq!(populated.list_get(0), Ok(child.clone()));
+        assert_eq!(populated.list_set(0, &child), Ok(populated.clone()));
+        assert_eq!(list.list_insert(0, &child), Ok(populated.clone()));
+        assert_eq!(populated.list_remove(0), Ok(list));
+    }
+
+    #[test]
+    fn positional_edits_match_vec_across_tree_boundaries_and_preserve_the_source() {
+        let mem = Memory::new(crate::Limits::default()).unwrap();
+        let original: Vec<_> = (0..33).collect();
+        let mut list = Value::scalar(&mem, Kind::List, 0).unwrap();
+        for n in &original {
+            list = list
+                .list_push(&Value::scalar(&mem, Kind::Unsigned, *n).unwrap())
+                .unwrap();
+        }
+        let read = |v: &Value| -> Vec<u64> {
+            (0..v.len().unwrap())
+                .map(|i| v.list_get(i).unwrap().as_u64().unwrap())
+                .collect()
+        };
+        let inserted = Value::scalar(&mem, Kind::Unsigned, 99).unwrap();
+        for index in 0..=original.len() {
+            let mut expected = original.clone();
+            expected.insert(index, 99);
+            let edited = list.list_insert(index, &inserted).unwrap();
+            assert_eq!(read(&edited), expected);
+            if index < original.len() {
+                let mut expected = original.clone();
+                expected.remove(index);
+                assert_eq!(read(&list.list_remove(index).unwrap()), expected);
+            }
+            assert_eq!(read(&list), original);
+        }
+    }
+}
