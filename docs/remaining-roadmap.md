@@ -3413,3 +3413,9 @@ At `a6f6f3d`, ten existing mutations cover all eight VALUE payload kinds and ind
 ### R1 packed transaction reads and saved replica recovery
 
 At `5eec742`, a failed packed record observation returns the underlying I/O error. A concurrent edit to that key leaves the draft's earlier write committable. A second draft that retries the read successfully observes the key and conflicts with that same concurrent edit. Both committed values are checked. The saved-export controls force the wrong error during header read, graph recovery and propagation to the replica caller. The existing read-failure sweep checks exact I/O prefixes, unchanged source bytes, the sender's revision bound, and the absence of a new follower receipt. All 16 mutant runs reached the expected assertions on macOS and Docker Linux in debug and release. The inventory at this source has 631 runtime gaps.
+
+### R1 reconciliation runtime
+
+The checker previously parsed a Rust file for each referenced test. At `a674efa`, the same 2,538 test references span 82 files. Reconciliation parses each referenced file once per invocation, checks test names within that file and uses the source bytes validated against the manifest. A regression checks repeated references, a same-named test in a different file, duplicate names and stale pins across invocations.
+
+Running the old and new debug checkers consecutively on the same clean macOS checkout took 112.65 and 33.47 seconds (93.37 and 31.80 seconds of user CPU). These are single development-host measurements. Both reports contained the same 12,014 decisions, 239 source files, 5,180 blind spots, zero discovery failures and identical per-decision reconciliations. Only the checker identity and resulting report hashes differed. All 37 checker tests passed in debug and release on macOS and Docker Linux. The mutation registry tests and strict checker Clippy also passed on macOS.
