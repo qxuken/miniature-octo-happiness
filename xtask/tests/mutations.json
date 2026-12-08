@@ -36602,6 +36602,102 @@
       "target": "--test",
       "test": "inspection",
       "exact_test": "native_backup_restore_and_check_run_in_independent_processes"
+    },
+    {
+      "name": "r1-inspection-options-output-reserve",
+      "file": "src/storage/inspection.rs",
+      "old": "mem.reserve_external(&mut retained, recovered.retention.entries.len())?",
+      "new": "mem.reserve_external(&mut retained, recovered.retention.entries.len()).map_err(|_| crate::Error::Busy)?",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "allocator_routing",
+      "exact_test": "read_only_image_outputs_propagate_global_refusals_without_writes"
+    },
+    {
+      "name": "r1-inspection-options-output-rows",
+      "file": "src/storage/inspection.rs",
+      "old": "for entry in &recovered.retention.entries {",
+      "new": "for entry in recovered.retention.entries.iter().take(1) {",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "allocator_routing",
+      "exact_test": "inspection_releases_the_page_source_on_every_allocation_refusal"
+    },
+    {
+      "name": "r1-inspection-options-memory",
+      "file": "src/storage/inspection.rs",
+      "old": "Memory::with_allocator(options.limits, options.allocator)?",
+      "new": "Memory::with_allocator(options.limits, options.allocator).map_err(|_| crate::Error::Busy)?",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "allocator_routing",
+      "exact_test": "inspection_releases_the_page_source_on_every_allocation_refusal"
+    },
+    {
+      "name": "r1-inspection-options-paged",
+      "file": "src/storage/inspection.rs",
+      "old": "if options.paged_reads {",
+      "new": "if !options.paged_reads {",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "allocator_routing",
+      "exact_test": "inspection_releases_the_page_source_on_every_allocation_refusal"
+    },
+    {
+      "name": "r1-inspection-options-source",
+      "file": "src/storage/inspection.rs",
+      "old": "codec::paging::Source::acquire(backend, &mem)?",
+      "new": "codec::paging::Source::acquire(backend, &mem).map_err(|_| crate::Error::Busy)?",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "allocator_routing",
+      "exact_test": "inspection_releases_the_page_source_on_every_allocation_refusal"
+    },
+    {
+      "name": "r1-inspection-options-source-lock",
+      "file": "src/storage/inspection.rs",
+      "old": "Storage::locked(page_source.clone(), &mem)?",
+      "new": "Storage::locked(page_source.clone(), &mem).map_err(|_| crate::Error::Busy)?",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "allocator_routing",
+      "exact_test": "inspection_releases_the_page_source_on_every_allocation_refusal"
+    },
+    {
+      "name": "r1-inspection-options-source-verify",
+      "file": "src/storage/inspection.rs",
+      "old": "codec::recover_with_pages(&mut *source.backend, &mem, Some(page_source))?",
+      "new": "codec::recover_with_pages(&mut *source.backend, &mem, Some(page_source)).map_err(|_| crate::Error::Busy)?",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "allocator_routing",
+      "exact_test": "inspection_releases_the_page_source_on_every_allocation_refusal"
+    },
+    {
+      "name": "r1-inspection-options-backup-memory",
+      "file": "src/storage/inspection.rs",
+      "old": "let mem = Memory::new(limits)?;\n    let (mut source, recovered, _) = Storage::locked(source, &mem)?.read_locked(&mem, None)?;",
+      "new": "let mem = Memory::new(limits).map_err(|_| crate::Error::Busy)?;\n    let (mut source, recovered, _) = Storage::locked(source, &mem)?.read_locked(&mem, None)?;",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "allocator_routing",
+      "exact_test": "inspection_releases_the_page_source_on_every_allocation_refusal"
     }
   ]
 }

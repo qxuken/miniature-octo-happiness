@@ -457,3 +457,84 @@ fn native_copy_refusals_before_graph_validation_preserve_source_and_destination(
     }
     fs::remove_dir_all(directory).unwrap();
 }
+
+#[test]
+fn inspection_releases_the_page_source_on_every_allocation_refusal() {
+    use weekend_db::storage::{backup_on, inspect_on_with_options};
+
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on(disk.clone(), [5; 16], Limits::default()).unwrap();
+    let first = db.retain_snapshot(&db.snapshot()).unwrap();
+    let second = db.retain_snapshot(&db.snapshot()).unwrap();
+    drop(db);
+    let image = disk.durable_image().unwrap();
+    let expected = inspect_on(disk.clone(), Limits::default()).unwrap();
+    assert_eq!(
+        expected
+            .retained
+            .iter()
+            .map(|row| (row.id, row.revision))
+            .collect::<Vec<_>>(),
+        [(first, 0), (second, 1)]
+    );
+
+    let allocator = Arc::new(TestAllocator::default());
+    let handle = allocator.handle();
+    let baseline_bytes = allocator.live_bytes();
+    for paged in [false, true] {
+        let inspect = || {
+            let options = DatabaseOptions::default().with_allocator(handle.clone());
+            let options = if paged {
+                options.with_paged_reads()
+            } else {
+                options
+            };
+            inspect_on_with_options(disk.clone(), options)
+        };
+        let (result, requests) = allocator.count_with_refusal(usize::MAX / 2, inspect);
+        assert_eq!(result, Ok(expected.clone()));
+        for allowed in 0..requests {
+            assert_eq!(
+                allocator.with_refusal(allowed, inspect),
+                Err(Error::OutOfMemory)
+            );
+            assert_eq!(allocator.live_bytes(), baseline_bytes);
+            let mut observer = disk.clone();
+            observer.lock().unwrap();
+            observer.unlock();
+        }
+        assert_eq!(inspect(), Ok(expected.clone()));
+    }
+
+    let mut damaged = image.clone();
+    damaged[0] ^= 1;
+    let broken = SimulatedDisk::from_image(&damaged).unwrap();
+    let limits = Limits {
+        max_live_bytes: 0,
+        ..Limits::default()
+    };
+    assert_eq!(
+        inspect_on(broken.clone(), limits),
+        Err(Error::UnsupportedFormat)
+    );
+    assert_eq!(
+        inspect_on_with_options(
+            broken.clone(),
+            DatabaseOptions::from(limits).with_paged_reads()
+        ),
+        Err(Error::Limit)
+    );
+    assert_eq!(broken.durable_image().unwrap(), damaged);
+
+    let invalid = Limits {
+        max_depth: 0,
+        ..Limits::default()
+    };
+    let destination = SimulatedDisk::new().unwrap();
+    assert_eq!(
+        backup_on(disk.clone(), destination.clone(), invalid),
+        Err(Error::Invalid)
+    );
+    assert!(destination.durable_image().unwrap().is_empty());
+    assert_eq!(disk.durable_image().unwrap(), image);
+}
