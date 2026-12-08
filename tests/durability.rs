@@ -2000,6 +2000,48 @@ fn retained_catalog_data_revision_fits_both_bookmark_and_current_head() {
 }
 
 #[test]
+fn retained_catalog_reuses_only_persisted_pages_and_relocates_both_leaf_groups() {
+    fn pages(image: &[u8]) -> [usize; 3] {
+        let commit = image.len() - REGION;
+        let root = image_u64(image, commit + OBJECT_HEADER_BYTES + 48) as usize;
+        let left = image_u64(image, root + OBJECT_HEADER_BYTES + 16) as usize;
+        let right = image_u64(image, root + OBJECT_HEADER_BYTES + 24) as usize;
+        [root, left, right]
+    }
+
+    let original = two_leaf_retained_catalog_image();
+    let disk = SimulatedDisk::from_image(&original).unwrap();
+    let mut db = open(&disk);
+    let old = pages(&original);
+
+    assert_eq!(db.begin().commit(), Ok(35));
+    let unchanged = disk.durable_image().unwrap();
+    assert_eq!(pages(&unchanged), old);
+
+    assert_eq!(db.retain_snapshot(&db.snapshot()), Ok(35));
+    let edited = disk.durable_image().unwrap();
+    let [root, left, right] = pages(&edited);
+    assert_eq!(left, old[1]);
+    assert_eq!(&edited[left..left + REGION], &original[left..left + REGION]);
+    assert!(right >= unchanged.len() && root > right);
+
+    let target = SimulatedDisk::new().unwrap();
+    db.compact_to(target.clone()).unwrap();
+    assert_eq!(disk.durable_image().unwrap(), edited);
+    let compacted = target.durable_image().unwrap();
+    assert!(compacted.len() < edited.len());
+    let [root, left, right] = pages(&compacted);
+    assert!(left < root && right < root && root < compacted.len() - REGION);
+    let copy = open(&target);
+    assert_eq!(copy.snapshot().revision(), 36);
+    assert_eq!(copy.retained_ids().unwrap(), (1..=35).collect::<Vec<_>>());
+    for id in 1..=34 {
+        assert_eq!(copy.retained_snapshot(id).unwrap().revision(), 0);
+    }
+    assert_eq!(copy.retained_snapshot(35).unwrap().revision(), 35);
+}
+
+#[test]
 fn retained_catalog_branch_requires_ordered_groups_with_one_parent_prefix() {
     let valid = two_leaf_retained_catalog_image();
     let commit = valid.len() - REGION;

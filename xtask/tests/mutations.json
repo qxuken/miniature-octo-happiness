@@ -35870,6 +35870,66 @@
       "target": "--test",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-retained-write-relocation",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "reuse && link.offset != 0",
+      "new": "link.offset != 0",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_reuses_only_persisted_pages_and_relocates_both_leaf_groups",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-retained-write-unwritten",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "reuse && link.offset != 0",
+      "new": "reuse",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_reuses_only_persisted_pages_and_relocates_both_leaf_groups",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-retained-write-reused",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "reuse && link.offset != 0",
+      "new": "false",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_reuses_only_persisted_pages_and_relocates_both_leaf_groups",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-retained-write-leaf-count",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "payload.int(rows.len() as u64)?",
+      "new": "payload.int(rows.len() as u64 + 1)?",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_reuses_only_persisted_pages_and_relocates_both_leaf_groups",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-retained-write-branch-count",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "payload.int(children.len() as u64)?",
+      "new": "payload.int(children.len() as u64 + 1)?",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_reuses_only_persisted_pages_and_relocates_both_leaf_groups",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }
