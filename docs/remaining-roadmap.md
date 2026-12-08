@@ -3493,3 +3493,9 @@ The 12 maintenance campaigns exercised 24 operations across block and inode quot
 ### Hosted Windows mutation evidence at `e27e376`
 
 Both Windows coordinator shards in [run 48103813667](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48103813667) completed their exact 32 selected controls. An independent archive check matched both GitHub digests, the PR commit/tree, each selected case name and all 128 baseline/mutant executable hashes. In both profiles, each baseline transcript contained the exact named passing test and each mutant transcript contained the exact failing test and one occurrence of its registered assertion. The command records matched the transcript hashes, recorded the expected exit (0 or 101) and confirmed process cleanup. This closes the Windows portion of this particular 96-job campaign.
+
+### Recovered COMMIT extent and birth revision
+
+At `5b7d052`, recovery uses the already validated slot and object bounds to establish the COMMIT extent. Slot admission requires checked `descriptor + 4096 == slot.end`. An object with a 64-byte header occupies at least one whole region, and its checked end must be at or below the supplied slot end. Therefore a successful COMMIT read ends exactly at the slot end. Z3 found no counterexample over integer offsets and positive region counts. Removing either the slot equality or the read bound admitted a counterexample. The separate birth-revision check remains necessary: a valid revision-3 root opens, while changing only its birth revision to 2 and repairing the checksum returns corruption before DATA is read.
+
+The 26 durability tests per profile passed in debug and release on macOS and Docker Linux. The three serialization tests passed in both macOS profiles. All 16 runs of the four controls for slot end, object bound, read error propagation and birth revision detected the mutation. The inventory reconciled 12,011 decisions and records 615 open runtime decisions.
