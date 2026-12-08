@@ -32161,6 +32161,30 @@
       "exact_test": "native::tests::receipt_lines_and_first_write_errors_preserve_the_local_follower_distinction"
     },
     {
+      "name": "r1-replica-command-count-explicit",
+      "file": "apps/weekend-replicate/src/native.rs",
+      "old": "                Ok(n)\n            }\n        }\n        _ => Err(USAGE.into()),",
+      "new": "                Ok(default)\n            }\n        }\n        _ => Err(USAGE.into()),",
+      "test": "weekend-replicate",
+      "target": "--bin",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-replicate",
+      "exact_test": "native::tests::transfer_options_distinguish_encoding_numeric_range_and_usage_errors"
+    },
+    {
+      "name": "r1-replica-command-count-usage",
+      "file": "apps/weekend-replicate/src/native.rs",
+      "old": "_ => Err(USAGE.into()),\n    }\n}\nfn transfer_option",
+      "new": "_ => Err(\"option outside bounds\".into()),\n    }\n}\nfn transfer_option",
+      "test": "weekend-replicate",
+      "target": "--bin",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-replicate",
+      "exact_test": "native::tests::transfer_options_distinguish_encoding_numeric_range_and_usage_errors"
+    },
+    {
       "name": "r1-replica-command-count-default",
       "file": "apps/weekend-replicate/src/native.rs",
       "old": "[] => Ok(default)",
@@ -32171,6 +32195,30 @@
       "matches": 1,
       "package": "weekend-replicate",
       "exact_test": "native::tests::transfer_options_distinguish_encoding_numeric_range_and_usage_errors"
+    },
+    {
+      "name": "r1-replica-command-transfer-prefix",
+      "file": "apps/weekend-replicate/src/native.rs",
+      "old": "[flag, value, rest @ ..] if flag == \"--max-transfer-bytes\" => (rest, value)",
+      "new": "[flag, value, rest @ ..] if flag == \"--max-transfer-bytes\" => (args, value)",
+      "test": "weekend-replicate",
+      "target": "--bin",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-replicate",
+      "exact_test": "native::tests::transfer_ceiling_composes_with_exchange_count"
+    },
+    {
+      "name": "r1-replica-command-transfer-suffix",
+      "file": "apps/weekend-replicate/src/native.rs",
+      "old": "[rest @ .., flag, value] if flag == \"--max-transfer-bytes\" => (rest, value)",
+      "new": "[rest @ .., flag, value] if flag == \"--max-transfer-bytes\" => (args, value)",
+      "test": "weekend-replicate",
+      "target": "--bin",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-replicate",
+      "exact_test": "native::tests::transfer_ceiling_composes_with_exchange_count"
     },
     {
       "name": "r1-replica-command-transfer-default",

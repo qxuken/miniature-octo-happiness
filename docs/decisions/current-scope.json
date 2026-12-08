@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "4114a47594bbad27f5a060830817b7431522ff230f6210c3c29b4fa5da3a82cd",
+    "xtask/tests/mutations.json": "b1988d6fdd0b4e68c153250176e84bd3cb240de25a1774ea00c43aeed023bf1a",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -64777,7 +64777,7 @@
     },
     {
       "name": "REPLICA-COMMAND-COUNT-DEFAULT",
-      "disposition": "directed_source_pair",
+      "disposition": "match_arm_control",
       "selector": {
         "target": "weekend-replicate::weekend-replicate",
         "file": "apps/weekend-replicate/src/native.rs",
@@ -64795,26 +64795,19 @@
         }
       ],
       "mutations": [
-        "r1-replica-command-count-default"
+        "r1-replica-command-count-default",
+        "r1-replica-command-count-explicit",
+        "r1-replica-command-count-usage"
       ],
-      "table": [
-        {
-          "conditions": [
-            false
-          ],
-          "outcome": false
-        },
-        {
-          "conditions": [
-            true
-          ],
-          "outcome": true
-        }
+      "arms": [
+        "[]",
+        "[flag , value]",
+        "_"
       ]
     },
     {
       "name": "REPLICA-COMMAND-TRANSFER-DEFAULT",
-      "disposition": "directed_source_pair",
+      "disposition": "match_arm_control",
       "selector": {
         "target": "weekend-replicate::weekend-replicate",
         "file": "apps/weekend-replicate/src/native.rs",
@@ -64832,21 +64825,14 @@
         }
       ],
       "mutations": [
+        "r1-replica-command-transfer-prefix",
+        "r1-replica-command-transfer-suffix",
         "r1-replica-command-transfer-default"
       ],
-      "table": [
-        {
-          "conditions": [
-            false
-          ],
-          "outcome": false
-        },
-        {
-          "conditions": [
-            true
-          ],
-          "outcome": true
-        }
+      "arms": [
+        "[flag , value , rest @ ..]",
+        "[rest @ .. , flag , value]",
+        "_"
       ]
     },
     {
