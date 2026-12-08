@@ -38200,6 +38200,54 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-io-input-error",
+      "file": "src/storage/logical/stream.rs",
+      "old": "self.input.read(&mut buf[..n])?",
+      "new": "self.input.read(&mut buf[..n]).map_err(|_| std::io::ErrorKind::Other)?",
+      "test": "storage::logical::stream::boundary_tests::payload_preserves_remaining_bytes_and_crc_across_reader_failures",
+      "exact_test": "storage::logical::stream::boundary_tests::payload_preserves_remaining_bytes_and_crc_across_reader_failures",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-io-reported-count",
+      "file": "src/storage/logical/stream.rs",
+      "old": "if read > n {",
+      "new": "if read >= n {",
+      "test": "storage::logical::stream::boundary_tests::payload_preserves_remaining_bytes_and_crc_across_reader_failures",
+      "exact_test": "storage::logical::stream::boundary_tests::payload_preserves_remaining_bytes_and_crc_across_reader_failures",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-io-output-length",
+      "file": "src/storage/logical/stream.rs",
+      "old": "self\n            .bytes\n            .checked_add(buf.len())\n            .filter(|n| *n <= limit)\n            .ok_or(Error::Limit)?",
+      "new": "self\n            .bytes\n            .checked_add(buf.len())\n            .filter(|n| *n <= limit)\n            .ok_or(Error::Invalid)?",
+      "test": "storage::logical::stream::boundary_tests::sink_checks_encoded_length_before_writing_or_advancing_crc",
+      "exact_test": "storage::logical::stream::boundary_tests::sink_checks_encoded_length_before_writing_or_advancing_crc",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-io-minimum-frame",
+      "file": "src/storage/logical/stream.rs",
+      "old": "if length < 80 {",
+      "new": "if length <= 80 {",
+      "test": "storage::logical::stream::boundary_tests::short_stream_rejects_before_reading_the_header",
+      "exact_test": "storage::logical::stream::boundary_tests::short_stream_rejects_before_reading_the_header",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

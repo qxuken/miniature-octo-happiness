@@ -261,3 +261,85 @@ pub fn import_logical_stream(
         peak_engine_bytes: mem.public_usage().peak_bytes,
     })
 }
+
+#[cfg(test)]
+mod boundary_tests {
+    use super::*;
+    use std::io;
+
+    #[test]
+    fn payload_preserves_remaining_bytes_and_crc_across_reader_failures() {
+        struct Script(usize);
+        impl Read for Script {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                self.0 += 1;
+                match self.0 {
+                    1 => {
+                        assert_eq!(buf.len(), 3);
+                        buf[0] = b'a';
+                        Ok(1)
+                    }
+                    2 => Err(io::ErrorKind::BrokenPipe.into()),
+                    3 => Ok(buf.len() + 1),
+                    4 => {
+                        buf.copy_from_slice(b"bc");
+                        Ok(2)
+                    }
+                    _ => {
+                        assert!(buf.is_empty());
+                        Ok(0)
+                    }
+                }
+            }
+        }
+        let mut payload = Payload {
+            input: Script(0),
+            left: 3,
+            crc: 0,
+        };
+        let mut buf = [0; 8];
+        assert_eq!(payload.read(&mut buf).unwrap(), 1);
+        for expected in [io::ErrorKind::BrokenPipe, io::ErrorKind::InvalidData] {
+            assert_eq!(payload.read(&mut buf).unwrap_err().kind(), expected);
+            assert_eq!((payload.remaining(), payload.crc), (2, codec::crc(b"a")));
+        }
+        assert_eq!(payload.read(&mut buf).unwrap(), 2);
+        assert_eq!(payload.read(&mut buf).unwrap(), 0);
+        assert_eq!((payload.remaining(), payload.crc), (0, codec::crc(b"abc")));
+    }
+
+    #[test]
+    fn sink_checks_encoded_length_before_writing_or_advancing_crc() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let mut sink = Sink {
+            out: Vec::new(),
+            bytes: 0,
+            crc: 0,
+        };
+        sink.append(&mem, 2, b"ab").unwrap();
+        assert_eq!(sink.append(&mem, 2, b"c"), Err(Error::Limit));
+        assert_eq!(sink.bytes, 2);
+        // Model a stream that has already emitted usize::MAX bytes.
+        sink.bytes = usize::MAX;
+        assert_eq!(sink.append(&mem, usize::MAX, b"c"), Err(Error::Limit));
+        assert_eq!(sink.bytes, usize::MAX);
+        assert_eq!(sink.crc, codec::crc(b"ab"));
+        assert_eq!(sink.out, b"ab");
+    }
+
+    #[test]
+    fn short_stream_rejects_before_reading_the_header() {
+        for length in [0, 79, 80] {
+            let bytes = [0; 80];
+            let mut input = &bytes[..];
+            let result = import_logical_stream(&mut input, length, ".", LogicalOptions::default());
+            if length < 80 {
+                assert_eq!(result.err(), Some(Error::Corrupt));
+                assert_eq!(input.len(), bytes.len());
+            } else {
+                assert_eq!(result.err(), Some(Error::UnsupportedFormat));
+                assert_eq!(input.len(), bytes.len() - 8);
+            }
+        }
+    }
+}

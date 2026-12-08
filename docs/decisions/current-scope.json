@@ -120,7 +120,7 @@
     "src/storage/inspection.rs": "26bb931059f0a6a548571ba91e3074c5042d0c41a69dd9a6ee29e232d2fcd2de",
     "src/storage/linux.rs": "c249101d7898c220c59449c007890968b8032b33ea9892e7882b534e42efb989",
     "src/storage/logical.rs": "44a8b20c412870678b7da21f6a63cd9e28f892263a114dc75995561b3e6ccb03",
-    "src/storage/logical/stream.rs": "996b39f1005299f107c0b293d94977002f3350619fa302492499d4489c18bb96",
+    "src/storage/logical/stream.rs": "c27e2899651cb77aa718067e211d7760af7be14247d90385c925d3c5de5743da",
     "src/storage/macos.rs": "da5c860e2e339f78e53b9d63e993c96c89aeee62f40e22c4c06c15952c6700e2",
     "src/storage/mod.rs": "bd413224bf22d138e6ec857770ad6375d30a9ba59aec90aae18812b46aa5822c",
     "src/storage/replacement.rs": "758de2d4ff064a05b11d046097206602d2f2504f9748d2d0e99ec3693b12ebdf",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "ad355e7adcd203d4c5d643b82d17b587c9337ec1a4c5d195ea8879b061833065",
+    "xtask/tests/mutations.json": "e6cd53be44795b55121519a5783e3cdb389c35a9af0934e32001e0c555356357",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -81865,6 +81865,122 @@
       ],
       "mutations": [
         "r1-linux-primitive-target-name-loop"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-IO-INPUT-ERROR",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/logical/stream.rs",
+        "owner": "read",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.input.read(&mut buf[..n])"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/stream.rs",
+          "name": "payload_preserves_remaining_bytes_and_crc_across_reader_failures"
+        }
+      ],
+      "mutations": [
+        "r1-logical-io-input-error"
+      ]
+    },
+    {
+      "name": "LOGICAL-IO-REPORTED-COUNT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/logical/stream.rs",
+        "owner": "read",
+        "kind": "if",
+        "conditions": [
+          "read > n"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/stream.rs",
+          "name": "payload_preserves_remaining_bytes_and_crc_across_reader_failures"
+        }
+      ],
+      "mutations": [
+        "r1-logical-io-reported-count"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-IO-OUTPUT-LENGTH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/logical/stream.rs",
+        "owner": "append",
+        "kind": "try_propagation",
+        "conditions": [
+          "self\n            .bytes\n            .checked_add(buf.len())\n            .filter(|n| *n <= limit)\n            .ok_or(Error::Limit)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/stream.rs",
+          "name": "sink_checks_encoded_length_before_writing_or_advancing_crc"
+        }
+      ],
+      "mutations": [
+        "r1-logical-io-output-length"
+      ]
+    },
+    {
+      "name": "LOGICAL-IO-MINIMUM-FRAME",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/logical/stream.rs",
+        "owner": "import_logical_stream",
+        "kind": "if",
+        "conditions": [
+          "length < 80"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/stream.rs",
+          "name": "short_stream_rejects_before_reading_the_header"
+        }
+      ],
+      "mutations": [
+        "r1-logical-io-minimum-frame"
       ],
       "table": [
         {
