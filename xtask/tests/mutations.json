@@ -10,8 +10,9 @@
       "test": "allocation",
       "target": "--test",
       "occurrence": 1,
-      "matches": null,
-      "package": "weekend-db"
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "allocation_limits_reject_each_independent_invalid_configuration"
     },
     {
       "name": "memory-depth-upper",
@@ -21,8 +22,9 @@
       "test": "allocation",
       "target": "--test",
       "occurrence": 1,
-      "matches": null,
-      "package": "weekend-db"
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "allocation_limits_reject_each_independent_invalid_configuration"
     },
     {
       "name": "memory-entries",
@@ -32,8 +34,9 @@
       "test": "allocation",
       "target": "--test",
       "occurrence": 1,
-      "matches": null,
-      "package": "weekend-db"
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "allocation_limits_reject_each_independent_invalid_configuration"
     },
     {
       "name": "memory-writes",
@@ -43,8 +46,9 @@
       "test": "allocation",
       "target": "--test",
       "occurrence": 1,
-      "matches": null,
-      "package": "weekend-db"
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "allocation_limits_reject_each_independent_invalid_configuration"
     },
     {
       "name": "memory-observations",
@@ -54,8 +58,9 @@
       "test": "allocation",
       "target": "--test",
       "occurrence": 1,
-      "matches": null,
-      "package": "weekend-db"
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "allocation_limits_reject_each_independent_invalid_configuration"
     },
     {
       "name": "memory-bytes",
@@ -65,8 +70,9 @@
       "test": "allocation",
       "target": "--test",
       "occurrence": 1,
-      "matches": null,
-      "package": "weekend-db"
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "allocation_limits_reject_each_independent_invalid_configuration"
     },
     {
       "name": "memory-value-bytes",
@@ -76,8 +82,9 @@
       "test": "allocation",
       "target": "--test",
       "occurrence": 1,
-      "matches": null,
-      "package": "weekend-db"
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "allocation_limits_reject_each_independent_invalid_configuration"
     },
     {
       "name": "memory-transaction-bytes",
@@ -87,8 +94,9 @@
       "test": "allocation",
       "target": "--test",
       "occurrence": 1,
-      "matches": null,
-      "package": "weekend-db"
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "allocation_limits_reject_each_independent_invalid_configuration"
     },
     {
       "name": "memory-reservation-count-overflow",
@@ -106,11 +114,12 @@
       "file": "src/memory.rs",
       "old": ">= isize::MAX as usize",
       "new": "> isize::MAX as usize",
-      "test": "memory::tests::shared_clone_aborts",
+      "test": "memory::tests::shared_clone_aborts_at_the_refcount_threshold_in_a_subprocess",
       "target": "--lib",
       "occurrence": 1,
-      "matches": null,
-      "package": "weekend-db"
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "memory::tests::shared_clone_aborts_at_the_refcount_threshold_in_a_subprocess"
     },
     {
       "name": "live-budget-equality",
@@ -304,11 +313,12 @@
       "file": "src/storage/replacement.rs",
       "old": "apply(step)?;",
       "new": "let _ = apply(step);",
-      "test": "namespace_publication_stops",
+      "test": "storage::replacement::tests::namespace_publication_stops_at_each_failed_barrier",
       "target": "--lib",
       "occurrence": 1,
-      "matches": null,
-      "package": "weekend-db"
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::replacement::tests::namespace_publication_stops_at_each_failed_barrier"
     },
     {
       "name": "simulator-mask-boundary",

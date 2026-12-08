@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "960c095a7d28588a5b8a4693edb4bb73088888c65b79d4f78b52f099d23aa257",
+    "xtask/tests/mutations.json": "36fe631fa6637f228534dd36c672c1eadee66903299661133eab112b64dabf87",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5"
   },
@@ -67279,6 +67279,529 @@
         },
         {
           "conditions": [
+            false,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "MEMORY-CONFIG-BOUNDS-PREFIX-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/memory.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "validate",
+        "kind": "short_circuit_or",
+        "start_byte": 9348,
+        "conditions": [
+          "self.max_depth == 0",
+          "self.max_depth > 64"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/allocation.rs",
+          "name": "allocation_limits_reject_each_independent_invalid_configuration"
+        }
+      ],
+      "mutations": [
+        "memory-depth-zero",
+        "memory-depth-upper"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "MEMORY-CONFIG-BOUNDS-PREFIX-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/memory.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "validate",
+        "kind": "short_circuit_or",
+        "start_byte": 9348,
+        "conditions": [
+          "self.max_depth == 0",
+          "self.max_depth > 64",
+          "self.max_entries > 1_000_000"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/allocation.rs",
+          "name": "allocation_limits_reject_each_independent_invalid_configuration"
+        }
+      ],
+      "mutations": [
+        "memory-depth-zero",
+        "memory-depth-upper",
+        "memory-entries"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "MEMORY-CONFIG-BOUNDS-PREFIX-4",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/memory.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "validate",
+        "kind": "short_circuit_or",
+        "start_byte": 9348,
+        "conditions": [
+          "self.max_depth == 0",
+          "self.max_depth > 64",
+          "self.max_entries > 1_000_000",
+          "self.max_writes > 1_000_000"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/allocation.rs",
+          "name": "allocation_limits_reject_each_independent_invalid_configuration"
+        }
+      ],
+      "mutations": [
+        "memory-depth-zero",
+        "memory-depth-upper",
+        "memory-entries",
+        "memory-writes"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "MEMORY-CONFIG-BOUNDS-PREFIX-5",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/memory.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "validate",
+        "kind": "short_circuit_or",
+        "start_byte": 9348,
+        "conditions": [
+          "self.max_depth == 0",
+          "self.max_depth > 64",
+          "self.max_entries > 1_000_000",
+          "self.max_writes > 1_000_000",
+          "self.max_observations > 1_000_000"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/allocation.rs",
+          "name": "allocation_limits_reject_each_independent_invalid_configuration"
+        }
+      ],
+      "mutations": [
+        "memory-depth-zero",
+        "memory-depth-upper",
+        "memory-entries",
+        "memory-writes",
+        "memory-observations"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "MEMORY-CONFIG-BOUNDS-PREFIX-6",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/memory.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "validate",
+        "kind": "short_circuit_or",
+        "start_byte": 9348,
+        "conditions": [
+          "self.max_depth == 0",
+          "self.max_depth > 64",
+          "self.max_entries > 1_000_000",
+          "self.max_writes > 1_000_000",
+          "self.max_observations > 1_000_000",
+          "self.max_bytes > isize::MAX as usize"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/allocation.rs",
+          "name": "allocation_limits_reject_each_independent_invalid_configuration"
+        }
+      ],
+      "mutations": [
+        "memory-depth-zero",
+        "memory-depth-upper",
+        "memory-entries",
+        "memory-writes",
+        "memory-observations",
+        "memory-bytes"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "MEMORY-CONFIG-BOUNDS-PREFIX-7",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/memory.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "validate",
+        "kind": "short_circuit_or",
+        "start_byte": 9348,
+        "conditions": [
+          "self.max_depth == 0",
+          "self.max_depth > 64",
+          "self.max_entries > 1_000_000",
+          "self.max_writes > 1_000_000",
+          "self.max_observations > 1_000_000",
+          "self.max_bytes > isize::MAX as usize",
+          "self.max_value_bytes > isize::MAX as usize"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/allocation.rs",
+          "name": "allocation_limits_reject_each_independent_invalid_configuration"
+        }
+      ],
+      "mutations": [
+        "memory-depth-zero",
+        "memory-depth-upper",
+        "memory-entries",
+        "memory-writes",
+        "memory-observations",
+        "memory-bytes",
+        "memory-value-bytes"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
             false,
             false,
             false,
