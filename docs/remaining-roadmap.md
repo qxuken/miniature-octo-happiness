@@ -3617,3 +3617,7 @@ At `acf4b69`, a sparse map places siblings at all sixteen hash nibbles and store
 At `17acd40`, the map capacity, full-hash collision, path sharing and allocation-refusal tests caught all seven selected insertion and removal controls in the same four profiles. Six reuse existing registry cases. Both batches together produced 60 caught mutations and 232 supervised commands with verified cleanup.
 
 At `c101e92`, the list test checks every slot in saved versions of lengths 16, 17, 256, 257, 4096 and 4097 after replacement, tail removal and append. It compares edited, shortened and restored versions independently. The older clear-path test inspects the underlying tail to detect a stale slot even when ordinary lookup would reject its index. All eight `r1-list-shape-` controls were caught on macOS ARM64 and Docker Linux ARM64 in debug and release.
+
+### External reservation arithmetic
+
+At `c90100a`, a one-byte vector with spare capacity accepted three more bytes without allocating. An injected refusal on a larger, representable request returned `OutOfMemory`. Adding `usize::MAX` to the existing length returned `Limit` and preserved the original byte and capacity. The exact test caught `memory-reservation-count-overflow` in debug and release on macOS ARM64 and Docker Linux ARM64.
