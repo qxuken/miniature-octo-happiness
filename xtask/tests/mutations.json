@@ -6126,10 +6126,10 @@
       "exact_test": "publication_failures_reopen_the_revision_that_survived"
     },
     {
-      "name": "r1-bytestore-persist-short-length",
+      "name": "r1-append-offset-space-error",
       "file": "src/storage/mod.rs",
-      "old": "if length < self.end || length > self.format.capacity() {",
-      "new": "if length > self.format.capacity() {",
+      "old": "self.next_append_offset(physical_bytes)?",
+      "new": "self.next_append_offset(physical_bytes).map_err(|_| Error::Io)?",
       "test": "storage_decisions",
       "target": "--test",
       "occurrence": 1,
@@ -6138,10 +6138,10 @@
       "exact_test": "source_length_guards_distinguish_short_over_cap_and_valid_images"
     },
     {
-      "name": "r1-bytestore-persist-long-length",
+      "name": "r1-append-offset-commit-error",
       "file": "src/storage/mod.rs",
-      "old": "if length < self.end || length > self.format.capacity() {",
-      "new": "if length < self.end {",
+      "old": "self.next_append_offset(length)?",
+      "new": "self.next_append_offset(length).map_err(|_| Error::Io)?",
       "test": "storage_decisions",
       "target": "--test",
       "occurrence": 1,
@@ -35594,6 +35594,18 @@
       "target": "--test",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-append-offset-rounding",
+      "file": "src/storage/mod.rs",
+      "old": "Ok(physical_bytes.next_multiple_of(REGION as u64))",
+      "new": "Ok(physical_bytes)",
+      "package": "weekend-db",
+      "test": "storage_decisions",
+      "exact_test": "append_headroom_and_commit_agree_at_each_format_ceiling",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1
     }
   ]
 }

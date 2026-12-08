@@ -122,7 +122,7 @@
     "src/storage/logical.rs": "44a8b20c412870678b7da21f6a63cd9e28f892263a114dc75995561b3e6ccb03",
     "src/storage/logical/stream.rs": "996b39f1005299f107c0b293d94977002f3350619fa302492499d4489c18bb96",
     "src/storage/macos.rs": "da5c860e2e339f78e53b9d63e993c96c89aeee62f40e22c4c06c15952c6700e2",
-    "src/storage/mod.rs": "0a08934aad5813570dfb2066e5f40ad75409ca689297d198f49859dd23fcc923",
+    "src/storage/mod.rs": "2def60f8108dd2a4a9b047559a87c89c38e7cd6db856449b3770dc902256a9f1",
     "src/storage/replacement.rs": "758de2d4ff064a05b11d046097206602d2f2504f9748d2d0e99ec3693b12ebdf",
     "src/storage/salvage.rs": "3492fa11bebcafd5d720be77fb9f10d17bc66c3666ad92686ece4121eabcaec7",
     "src/storage/simulator.rs": "f52d26ee5547b04e900282b05095eee6d9d01e3faf9fe5955f22bc466206ab50",
@@ -486,7 +486,7 @@
     "tests/schema.rs": "1c560b21d176392a589dd217972438f2064556c02c0d367e40fccca9ab819e50",
     "tests/schema_decisions.rs": "ca5f9e7a26c635791848e70365c4f21be59bf38ab2d6117579ec69a954b8fb07",
     "tests/storage_capacity.rs": "4f8d4171cafb306df49094ad60d0e6297d12cfea0cab6cf869f89cb095dd775f",
-    "tests/storage_decisions.rs": "415cd1e0d799ad189d8c7797a80effcee04374d90fd077f59901779c5cec04b4",
+    "tests/storage_decisions.rs": "2d64d154500b97ad26c7966fc4c554dae2cab7fe8743c8a6b8399d59b7cf6394",
     "tests/support/allocator.rs": "2d6f5f1cb4082252ee807d1303e35044b4dd9162df404bee73f01e49b18e0400",
     "tests/support/bytestore_contract.rs": "bf48ba939e043e05e30b6f8d0fb52eac5aa3c947126be1181512477fa7bd4d78",
     "tests/support/descriptor_limit.rs": "4e0810a10a9658351bdb92fdb60535bfe1268d74db8b9897e7b41b71030e72d7",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "f8ea80a2a29c1fa05ca690a8e7ae32d257e7a404c4ea6711f09d10096239d6b8",
+    "xtask/tests/mutations.json": "3d885f1048bfa42e120965d32ac1b4b348df239579fecb5772d99be5560072d7",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -565,7 +565,7 @@
     "weekend-db::study_progress": 31,
     "weekend-db::typed": 186,
     "weekend-db::weekend-admin": 55,
-    "weekend-db::weekend_db": 2627,
+    "weekend-db::weekend_db": 2625,
     "weekend-decision-inventory::weekend-decision-inventory": 429,
     "weekend-native-soak::weekend-native-soak": 17,
     "weekend-probe::weekend_probe": 46,
@@ -11365,53 +11365,6 @@
       ]
     },
     {
-      "name": "BYTESTORE-PERSIST-SHORT-LENGTH",
-      "disposition": "directed_source_pair",
-      "selector": {
-        "target": "weekend-db::weekend_db",
-        "file": "src/storage/mod.rs",
-        "owner": "persist",
-        "kind": "if",
-        "conditions": [
-          "length < self.end",
-          "length > self.format.capacity()"
-        ]
-      },
-      "tests": [
-        {
-          "file": "tests/storage_decisions.rs",
-          "name": "source_length_guards_distinguish_short_over_cap_and_valid_images"
-        }
-      ],
-      "mutations": [
-        "r1-bytestore-persist-short-length",
-        "r1-bytestore-persist-long-length"
-      ],
-      "table": [
-        {
-          "conditions": [
-            false,
-            false
-          ],
-          "outcome": false
-        },
-        {
-          "conditions": [
-            true,
-            false
-          ],
-          "outcome": true
-        },
-        {
-          "conditions": [
-            false,
-            true
-          ],
-          "outcome": true
-        }
-      ]
-    },
-    {
       "name": "BYTESTORE-APPEND-SYNC",
       "disposition": "propagation_control",
       "selector": {
@@ -12233,12 +12186,12 @@
       ]
     },
     {
-      "name": "COMPACT-COPY-SPACE-LOWER",
+      "name": "PUBLICATION-APPEND-OFFSET-BOUNDS",
       "disposition": "directed_source_pair",
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/storage/mod.rs",
-        "owner": "space",
+        "owner": "next_append_offset",
         "kind": "if",
         "conditions": [
           "physical_bytes < self.end",
@@ -28170,7 +28123,7 @@
         "target": "weekend-db::weekend_db",
         "kind": "if",
         "owner": "verified_replica",
-        "start_byte": 14155,
+        "start_byte": 14447,
         "conditions": [
           "recovered.identity != identity",
           "recovered.slot.revision != revision",
@@ -66583,7 +66536,7 @@
           "verified.identity != self.identity",
           "verified.slot.revision != self.revision"
         ],
-        "start_byte": 9929
+        "start_byte": 10221
       },
       "tests": [
         {
@@ -66632,7 +66585,7 @@
           "verified.slot.revision != self.revision",
           "verified.slot.end != self.end"
         ],
-        "start_byte": 9929
+        "start_byte": 10221
       },
       "tests": [
         {
@@ -66736,7 +66689,7 @@
         "target": "weekend-db::weekend_db",
         "kind": "short_circuit_or",
         "owner": "verified_replica",
-        "start_byte": 14158,
+        "start_byte": 14450,
         "conditions": [
           "recovered.identity != identity",
           "recovered.slot.revision != revision"
@@ -66784,7 +66737,7 @@
         "target": "weekend-db::weekend_db",
         "kind": "short_circuit_or",
         "owner": "verified_replica",
-        "start_byte": 14158,
+        "start_byte": 14450,
         "conditions": [
           "recovered.identity != identity",
           "recovered.slot.revision != revision",
@@ -74953,7 +74906,7 @@
         "conditions": [
           "self.read_locked(mem, None)"
         ],
-        "start_byte": 14144
+        "start_byte": 14436
       },
       "tests": [
         {
@@ -74976,7 +74929,7 @@
         "conditions": [
           "codec::read_header(&mut *self.backend)"
         ],
-        "start_byte": 15117
+        "start_byte": 15409
       },
       "tests": [
         {
@@ -74999,7 +74952,7 @@
         "conditions": [
           "codec::recover_after_header(&mut *self.backend, mem, source, false, header)"
         ],
-        "start_byte": 15708
+        "start_byte": 16000
       },
       "tests": [
         {
@@ -75086,7 +75039,7 @@
         "conditions": [
           "codec::paging::Source::acquire(LockedStorage(self), mem)"
         ],
-        "start_byte": 11330
+        "start_byte": 11622
       },
       "tests": [
         {
@@ -75109,7 +75062,7 @@
         "conditions": [
           "Self::locked(source.clone(), mem)"
         ],
-        "start_byte": 11378
+        "start_byte": 11670
       },
       "tests": [
         {
@@ -75132,7 +75085,7 @@
         "conditions": [
           "storage.share(mem)"
         ],
-        "start_byte": 12134
+        "start_byte": 12426
       },
       "tests": [
         {
@@ -75155,7 +75108,7 @@
         "conditions": [
           "codec::encode_with_append(\n                mem,\n                head,\n                next_collection,\n                identity,\n                APPEND_START as u64,\n                None,\n                None,\n                retention,\n                append,\n                Some(source),\n            )"
         ],
-        "start_byte": 13087
+        "start_byte": 13379
       },
       "tests": [
         {
@@ -75178,7 +75131,7 @@
         "conditions": [
           "Self::finish_creation(&mut storage, identity, packed, candidate, head)"
         ],
-        "start_byte": 13277
+        "start_byte": 13569
       },
       "tests": [
         {
@@ -75201,7 +75154,7 @@
         "conditions": [
           "1..5"
         ],
-        "start_byte": 13681
+        "start_byte": 13973
       },
       "tests": [
         {
@@ -75238,7 +75191,7 @@
         "conditions": [
           "self.backend.length()"
         ],
-        "start_byte": 17971
+        "start_byte": 18263
       },
       "tests": [
         {
@@ -75270,7 +75223,7 @@
         "conditions": [
           "codec::encode_with_append(\n                mem,\n                head,\n                next_collection,\n                self.identity,\n                start,\n                self.cache.as_ref(),\n                self.data_cache.as_ref(),\n                retention,\n                codec::AppendBytes::Segmented(crate::memory::ChargedVec::new()),\n                Some(s.clone()),\n            )"
         ],
-        "start_byte": 18829
+        "start_byte": 18955
       },
       "tests": [
         {
@@ -75280,6 +75233,50 @@
       ],
       "mutations": [
         "r1-publication-encode-packed-candidate"
+      ]
+    },
+    {
+      "name": "APPEND-OFFSET-SPACE-ERROR",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/mod.rs",
+        "owner": "space",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.next_append_offset(physical_bytes)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/storage_decisions.rs",
+          "name": "source_length_guards_distinguish_short_over_cap_and_valid_images"
+        }
+      ],
+      "mutations": [
+        "r1-append-offset-space-error"
+      ]
+    },
+    {
+      "name": "APPEND-OFFSET-COMMIT-ERROR",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/mod.rs",
+        "owner": "persist",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.next_append_offset(length)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/storage_decisions.rs",
+          "name": "source_length_guards_distinguish_short_over_cap_and_valid_images"
+        }
+      ],
+      "mutations": [
+        "r1-append-offset-commit-error"
       ]
     }
   ],

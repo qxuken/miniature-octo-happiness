@@ -193,11 +193,7 @@ impl Storage {
     pub(crate) fn space(&mut self) -> Result<StorageSpace> {
         self.guard()?;
         let physical_bytes = self.backend.length()?;
-        if physical_bytes < self.end || physical_bytes > self.format.capacity() {
-            self.poisoned = true;
-            return Err(Error::Corrupt);
-        }
-        let next_append_offset = codec::align_to(physical_bytes, self.format.capacity())?;
+        let next_append_offset = self.next_append_offset(physical_bytes)?;
         Ok(StorageSpace {
             revision: self.revision,
             physical_bytes,
@@ -207,6 +203,16 @@ impl Storage {
             remaining_append_bytes: self.format.capacity() - next_append_offset,
         })
     }
+    fn next_append_offset(&mut self, physical_bytes: u64) -> Result<u64> {
+        if physical_bytes < self.end || physical_bytes > self.format.capacity() {
+            self.poisoned = true;
+            return Err(Error::Corrupt);
+        }
+        // Every file capacity is region-aligned and fits in a signed file offset.
+        // Rounding an admitted length up therefore fits both the capacity and u64.
+        Ok(physical_bytes.next_multiple_of(REGION as u64))
+    }
+
     pub(crate) fn identity(&self) -> [u8; 16] {
         self.identity
     }
@@ -528,11 +534,7 @@ impl Storage {
                 return Err(Error::Io);
             }
         };
-        if length < self.end || length > self.format.capacity() {
-            self.poisoned = true;
-            return Err(Error::Corrupt);
-        }
-        let start = codec::align_to(length, self.format.capacity())?;
+        let start = self.next_append_offset(length)?;
         let candidate = if let Some(s) = &self.packed {
             codec::encode_with_append(
                 mem,
