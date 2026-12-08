@@ -492,6 +492,100 @@ mod tests {
     use super::*;
     use crate::Limits;
 
+    pub(super) fn strict_page_reader<'a>(
+        mem: &'a Memory,
+        src: &'a mut Source,
+        identity: [u8; 16],
+        end: u64,
+    ) -> Reader<'a> {
+        Reader {
+            packed: src.3,
+            page_cache: PageCache::new(),
+            extents: extents::Offsets::new(),
+            blobs: extents::Offsets::new(),
+            defer_blobs: false,
+            graph: None,
+            shapes: ChargedVec::new(),
+            scratch: ChargedVec::new(),
+            backend: src,
+            mem,
+            identity,
+            revision: 8,
+            cache: ChargedVec::new(),
+            regions: ChargedVec::new(),
+            region_count: (end / REGION as u64) as usize,
+            objects: 0,
+            work: 0,
+            data_cache: ChargedVec::new(),
+        }
+    }
+
+    const PAGE_IDENTITY: [u8; 16] = [93; 16];
+
+    fn append_test_page(image: &mut Vec<u8>, kind: u32, born: u64, payload: &[u8]) -> u64 {
+        let start = image.len();
+        let size = (OBJECT_HEADER + payload.len()).next_multiple_of(REGION);
+        image.resize(start + size, 0);
+        let object = &mut image[start..];
+        object[..8].copy_from_slice(b"WDBOBJ01");
+        put32(object, 8, kind);
+        put32(object, 12, VERSION);
+        put64(object, 16, payload.len() as u64);
+        put64(object, 24, born);
+        object[32..48].copy_from_slice(&PAGE_IDENTITY);
+        object[OBJECT_HEADER..OBJECT_HEADER + payload.len()].copy_from_slice(payload);
+        let digest = checksum(object, 48);
+        put64(object, 48, digest);
+        start as u64
+    }
+
+    fn test_row(key: u8, revision: u64, byte_count: usize) -> Vec<u8> {
+        let mut row = vec![1, 0, 0, 0, key];
+        row.extend_from_slice(&revision.to_le_bytes());
+        row.extend_from_slice(&(5 + byte_count as u32).to_le_bytes());
+        row.push(5); // Inline byte value.
+        row.extend_from_slice(&(byte_count as u32).to_le_bytes());
+        row.resize(row.len() + byte_count, key);
+        row
+    }
+
+    #[test]
+    fn sealed_leaf_checks_key_order_revision_and_multirow_size() {
+        use crate::storage::SimulatedDisk;
+        let mem = Memory::new(Limits::default()).unwrap();
+        let first = test_row(b'a', 1, 0);
+        let overhead = first.len();
+        let at_limit = LEAF_BYTES - 2 * overhead;
+        for (key, revision, length, two_rows, valid) in [
+            (b'b', 7, at_limit, true, true),
+            (b'a', 7, at_limit, true, false),
+            (b'b', 0, at_limit, true, false),
+            (b'b', 8, at_limit, true, false),
+            (b'b', 7, at_limit + 1, true, false),
+            (b'b', 7, LEAF_BYTES + 1 - overhead, false, true),
+        ] {
+            let mut payload = if two_rows { first.clone() } else { Vec::new() };
+            payload.extend(test_row(key, revision, length));
+            let mut image = vec![0; APPEND_START];
+            let offset = append_test_page(&mut image, LEAF, 7, &payload);
+            let end = image.len() as u64;
+            let mut source =
+                Source::acquire(SimulatedDisk::from_image(&image).unwrap(), &mem).unwrap();
+            let mut reader = strict_page_reader(&mem, &mut source, PAGE_IDENTITY, end);
+            let result = reader.packed_leaf(offset, end);
+            if valid {
+                let leaf = result.unwrap();
+                assert_eq!(leaf.count, if two_rows { 2 } else { 1 });
+                assert_eq!((leaf.len, leaf.max_revision), (payload.len(), revision));
+                assert_eq!(leaf.first.as_slice(), &[if two_rows { b'a' } else { key }]);
+                assert_eq!(leaf.last.as_slice(), &[key]);
+            } else {
+                assert_eq!(result.err(), Some(Error::Corrupt));
+                assert!(reader.page_cache.get(offset as usize / REGION).is_none());
+            }
+        }
+    }
+
     #[test]
     fn packed_value_and_entry_truncations_preserve_errors() {
         let mem = Memory::new(Limits::default()).unwrap();

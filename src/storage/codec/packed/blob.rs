@@ -490,34 +490,6 @@ mod tests {
         );
     }
 
-    fn strict_blob_reader<'a>(
-        mem: &'a Memory,
-        src: &'a mut Source,
-        identity: [u8; 16],
-        end: u64,
-    ) -> Reader<'a> {
-        Reader {
-            packed: src.3,
-            page_cache: PageCache::new(),
-            extents: extents::Offsets::new(),
-            blobs: extents::Offsets::new(),
-            defer_blobs: false,
-            graph: None,
-            shapes: ChargedVec::new(),
-            scratch: ChargedVec::new(),
-            backend: src,
-            mem,
-            identity,
-            revision: 8,
-            cache: ChargedVec::new(),
-            regions: ChargedVec::new(),
-            region_count: (end / REGION as u64) as usize,
-            objects: 0,
-            work: 0,
-            data_cache: ChargedVec::new(),
-        }
-    }
-
     #[test]
     fn verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits() {
         use crate::storage::{Fault, FileCapacity};
@@ -539,7 +511,7 @@ mod tests {
             &mut &payload[..],
         )
         .unwrap();
-        let mut reader = strict_blob_reader(&mem, &mut src, identity, end);
+        let mut reader = super::super::tests::strict_page_reader(&mem, &mut src, identity, end);
 
         disk.arm(0, Fault::Error);
         assert_eq!(reader.verify_blob(blob, end, 7), Err(Error::Io));
@@ -621,14 +593,14 @@ mod tests {
         .unwrap();
         let live = mem.public_usage().live_bytes;
         let requests = {
-            let mut reader = strict_blob_reader(&mem, &mut src, identity, end);
+            let mut reader = super::super::tests::strict_page_reader(&mem, &mut src, identity, end);
             let before = allocator.requests();
             reader.verify_blob(blob, end, 7).unwrap();
             allocator.requests() - before
         };
         assert!(requests > 0);
         for allowed in 0..=requests {
-            let mut reader = strict_blob_reader(&mem, &mut src, identity, end);
+            let mut reader = super::super::tests::strict_page_reader(&mem, &mut src, identity, end);
             let result = allocator.with_refusal(allowed, || reader.verify_blob(blob, end, 7));
             if allowed == requests {
                 assert_eq!(result, Ok(()));

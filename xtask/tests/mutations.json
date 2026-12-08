@@ -34103,6 +34103,66 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-leaf-admission-keys",
+      "file": "src/storage/codec/packed.rs",
+      "old": "old >= r.key",
+      "new": "old > r.key",
+      "test": "storage::codec::packed::tests::sealed_leaf_checks_key_order_revision_and_multirow_size",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::tests::sealed_leaf_checks_key_order_revision_and_multirow_size",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-leaf-admission-zero",
+      "file": "src/storage/codec/packed.rs",
+      "old": "r.revision == 0",
+      "new": "false",
+      "test": "storage::codec::packed::tests::sealed_leaf_checks_key_order_revision_and_multirow_size",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::tests::sealed_leaf_checks_key_order_revision_and_multirow_size",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-leaf-admission-future",
+      "file": "src/storage/codec/packed.rs",
+      "old": "r.revision > obj.born",
+      "new": "false",
+      "test": "storage::codec::packed::tests::sealed_leaf_checks_key_order_revision_and_multirow_size",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::tests::sealed_leaf_checks_key_order_revision_and_multirow_size",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-leaf-admission-rows",
+      "file": "src/storage/codec/packed.rs",
+      "old": "if count != 1 &&",
+      "new": "if true &&",
+      "test": "storage::codec::packed::tests::sealed_leaf_checks_key_order_revision_and_multirow_size",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::tests::sealed_leaf_checks_key_order_revision_and_multirow_size",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-leaf-admission-limit",
+      "file": "src/storage/codec/packed.rs",
+      "old": "obj.payload.len() > LEAF_BYTES",
+      "new": "obj.payload.len() >= LEAF_BYTES",
+      "test": "storage::codec::packed::tests::sealed_leaf_checks_key_order_revision_and_multirow_size",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::tests::sealed_leaf_checks_key_order_revision_and_multirow_size",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
