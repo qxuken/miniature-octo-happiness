@@ -249,7 +249,7 @@
     "apps/support/pinned_tls.rs": "056b374b234ba260a66cfe1916300838d5861594a61a53bc9c1b8cc0ac889e3c",
     "apps/weekend-replicate/src/native/admission.rs": "1f8a4b980720e8fa5fee5aa7325af7390597dcb0f021ed990b40691677a0ad5a",
     "apps/weekend-replicate/src/native/pin_tests.rs": "76b408cae4f5a780ecbedf28352d118893d22f60ec1c7f6cf9ba39bbd11f748c",
-    "apps/weekend-replicate/src/native/tests.rs": "094d80bc14596373f5c2428df2bf3389db753eb775daba00193056121afac1c1",
+    "apps/weekend-replicate/src/native/tests.rs": "5b1ddfd135e04d70521a095423ee497af6144a26b9aad97870d2bed300be25fa",
     "apps/weekend-replicate/tests/audit_cli.rs": "273b5711541e219ca03885c66cca8addc8cd60eb0bd9031cbe90d1e7a7c5d056",
     "apps/weekend-replicate/tests/cli.rs": "0f0fb3789f066ac02c923ef77d552d9f33e85e5f8efda4eb054733bb7c03796f",
     "apps/weekend-tasks/tests/decisions.rs": "b6ce664050684e7afa3183213909029b96576b23f3a6cd522c2641f74e81a303",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "1f3720f839649831bbd22d2f0703cba9b8f78e4a11556edae0ff5a7ba4651aab",
+    "xtask/tests/mutations.json": "993c23835fcf30f166151f647cd85bed9a00ae3fbe8be10f153d28ab3984ac7a",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5"
   },
@@ -63328,6 +63328,1169 @@
       ],
       "mutations": [
         "r1-follower-last-packed-box"
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-COUNT-FLAG",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "option",
+        "kind": "match_guard",
+        "conditions": [
+          "flag == name"
+        ],
+        "start_byte": 3719
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "transfer_options_distinguish_encoding_numeric_range_and_usage_errors"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-count-flag"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-COUNT-ENCODING",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "option",
+        "kind": "try_propagation",
+        "conditions": [
+          "text(value)"
+        ],
+        "start_byte": 3768
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "transfer_options_distinguish_encoding_numeric_range_and_usage_errors"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-count-encoding"
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-COUNT-SYNTAX",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "option",
+        "kind": "try_propagation",
+        "conditions": [
+          "text(value)?.parse::<usize>()"
+        ],
+        "start_byte": 3786
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "transfer_options_distinguish_encoding_numeric_range_and_usage_errors"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-count-syntax"
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-TRANSFER-PREFIX",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "transfer_option",
+        "kind": "match_guard",
+        "conditions": [
+          "flag == \"--max-transfer-bytes\""
+        ],
+        "start_byte": 4153
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "transfer_ceiling_composes_with_exchange_count"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-transfer-prefix"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-TRANSFER-SUFFIX",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "transfer_option",
+        "kind": "match_guard",
+        "conditions": [
+          "flag == \"--max-transfer-bytes\""
+        ],
+        "start_byte": 4238
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "transfer_ceiling_composes_with_exchange_count"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-transfer-suffix"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-TRANSFER-ENCODING",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "transfer_option",
+        "kind": "try_propagation",
+        "conditions": [
+          "text(value)"
+        ],
+        "start_byte": 4394
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "transfer_options_distinguish_encoding_numeric_range_and_usage_errors"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-transfer-encoding"
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-TRANSFER-SYNTAX",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "transfer_option",
+        "kind": "try_propagation",
+        "conditions": [
+          "text(value)?.parse::<u64>()"
+        ],
+        "start_byte": 4410
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "transfer_options_distinguish_encoding_numeric_range_and_usage_errors"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-transfer-syntax"
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-KEYGEN",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "main",
+        "kind": "match_guard",
+        "conditions": [
+          "c == \"keygen\""
+        ],
+        "start_byte": 4817
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "cli_cleanup_refusal_and_keygen_dispatch_preserve_existing_files"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-keygen"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-DESCRIBE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "main",
+        "kind": "match_guard",
+        "conditions": [
+          "c == \"describe\""
+        ],
+        "start_byte": 4970
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "offline_command_refusals_preserve_the_follower"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-describe"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-INIT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "main",
+        "kind": "match_guard",
+        "conditions": [
+          "c == \"follower-init\""
+        ],
+        "start_byte": 5584
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "offline_command_refusals_preserve_the_follower"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-init"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-INIT-ERROR",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "main",
+        "kind": "try_propagation",
+        "conditions": [
+          "diagnostics::storage(Phase::StorageCreate, || {\n                Follower::create(dir, e, Limits::default())\n            })"
+        ],
+        "start_byte": 5799
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "offline_command_refusals_preserve_the_follower"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-init-error"
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-STATUS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "main",
+        "kind": "match_guard",
+        "conditions": [
+          "c == \"status\""
+        ],
+        "start_byte": 5916
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "offline_command_refusals_preserve_the_follower"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-status"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-CLEANUP",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "main",
+        "kind": "match_guard",
+        "conditions": [
+          "c == \"cleanup-inactive\""
+        ],
+        "start_byte": 6232
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "cli_cleanup_refusal_and_keygen_dispatch_preserve_existing_files"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-cleanup"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-CLEANUP-ERROR",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "main",
+        "kind": "try_propagation",
+        "conditions": [
+          "diagnostics::storage(Phase::Maintenance, || f.cleanup_inactive())"
+        ],
+        "start_byte": 6544
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "cli_cleanup_refusal_and_keygen_dispatch_preserve_existing_files"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-cleanup-error"
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-COMPACT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "main",
+        "kind": "match_guard",
+        "conditions": [
+          "c == \"compact-manifest\""
+        ],
+        "start_byte": 6747
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "offline_command_refusals_preserve_the_follower"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-compact"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-SERVE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "main",
+        "kind": "match_guard",
+        "conditions": [
+          "c == \"serve\""
+        ],
+        "start_byte": 7631
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "network_commands_preserve_admission_errors"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-serve"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-CAPTURE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "main",
+        "kind": "match_guard",
+        "conditions": [
+          "c == \"capture\""
+        ],
+        "start_byte": 8258
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "capture_command_refusals_preserve_the_source_and_existing_descriptor"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-capture"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-SHIP",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "main",
+        "kind": "match_guard",
+        "conditions": [
+          "c == \"ship\""
+        ],
+        "start_byte": 8786
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "network_commands_preserve_admission_errors"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-ship"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-SHIP-SAVED",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "main",
+        "kind": "match_guard",
+        "conditions": [
+          "c == \"ship-captured\""
+        ],
+        "start_byte": 9584
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "network_commands_preserve_admission_errors"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-ship-saved"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-POLL",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "main",
+        "kind": "match_guard",
+        "conditions": [
+          "c == \"poll\""
+        ],
+        "start_byte": 10321
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "network_commands_preserve_admission_errors"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-poll"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-ANNOUNCEMENT-WRITE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "announce",
+        "kind": "try_propagation",
+        "conditions": [
+          "writeln!(\n        output,\n        \"local captured_revision={} stream={} file_identity={}\",\n        prepared.export.revision(),\n        hex(&e.stream_id),\n        hex(&e.file_identity),\n    )"
+        ],
+        "start_byte": 13095
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "receipt_lines_and_first_write_errors_preserve_the_local_follower_distinction"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-announcement-write"
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-ANNOUNCEMENT-FLUSH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "announce",
+        "kind": "try_propagation",
+        "conditions": [
+          "output.flush()"
+        ],
+        "start_byte": 13116
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "capture_output_and_durable_acknowledgment_fail_independently"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-announcement-flush"
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-REPORT-WRITE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "write_report",
+        "kind": "try_propagation",
+        "conditions": [
+          "writeln!(output, \"{args}\")"
+        ],
+        "start_byte": 3114
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "receipt_lines_and_first_write_errors_preserve_the_local_follower_distinction"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-report-write"
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-CAPTURE-OPEN",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "prepare",
+        "kind": "try_propagation",
+        "conditions": [
+          "diagnostics::storage(Phase::StorageOpen, || {\n        Database::open_file(source, Limits::default())\n    })"
+        ],
+        "start_byte": 13741
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "export_preparation_reports_the_first_error_and_preserves_existing_files"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-capture-open"
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-CAPTURE-PRIMARY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "prepare",
+        "kind": "try_propagation",
+        "conditions": [
+          "diagnostics::storage(Phase::Replication, || Primary::new(&db, stream))"
+        ],
+        "start_byte": 13836
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "export_preparation_reports_the_first_error_and_preserves_existing_files"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-capture-primary"
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-CAPTURE-EXPORT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "prepare",
+        "kind": "try_propagation",
+        "conditions": [
+          "diagnostics::storage(Phase::Export, || primary.export_file(&mut db, destination))"
+        ],
+        "start_byte": 13937
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "export_preparation_reports_the_first_error_and_preserves_existing_files"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-capture-export"
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-DESCRIPTOR-LOAD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "prepare_saved",
+        "kind": "try_propagation",
+        "conditions": [
+          "capture_record::load(record)"
+        ],
+        "start_byte": 14209
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "export_preparation_reports_the_first_error_and_preserves_existing_files"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-descriptor-load"
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-DESCRIPTOR-PHASE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "prepare_saved",
+        "kind": "try_propagation",
+        "conditions": [
+          "diagnostics::at(Phase::StorageVerify, || Ok(capture_record::load(record)?))"
+        ],
+        "start_byte": 14212
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "export_preparation_reports_the_first_error_and_preserves_existing_files"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-descriptor-phase"
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-SAVED-OPEN",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "prepare_saved",
+        "kind": "try_propagation",
+        "conditions": [
+          "diagnostics::storage(Phase::StorageOpen, || {\n        Database::open_file(source, Limits::default())\n    })"
+        ],
+        "start_byte": 14335
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "export_preparation_reports_the_first_error_and_preserves_existing_files"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-saved-open"
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-SAVED-PRIMARY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "prepare_saved",
+        "kind": "try_propagation",
+        "conditions": [
+          "diagnostics::storage(Phase::Replication, || Primary::new(&db, stream))"
+        ],
+        "start_byte": 14426
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "export_preparation_reports_the_first_error_and_preserves_existing_files"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-saved-primary"
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-SAVED-EXPORT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "prepare_saved",
+        "kind": "try_propagation",
+        "conditions": [
+          "diagnostics::storage(Phase::StorageVerify, || {\n        primary.reopen_export_file(image, descriptor, Limits::default())\n    })"
+        ],
+        "start_byte": 14587
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "export_preparation_reports_the_first_error_and_preserves_existing_files"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-saved-export"
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-DELIVERY-ANNOUNCE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "deliver",
+        "kind": "try_propagation",
+        "conditions": [
+          "diagnostics::at(Phase::LocalCommand, || announce(&prepared, output))"
+        ],
+        "start_byte": 14871
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "capture_output_and_durable_acknowledgment_fail_independently"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-delivery-announce"
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-DELIVERY-WRITE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "deliver",
+        "kind": "try_propagation",
+        "conditions": [
+          "writeln!(output, \"{}\", ack_line(Some(ack)))"
+        ],
+        "start_byte": 15276
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "capture_output_and_durable_acknowledgment_fail_independently"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-delivery-write"
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-DELIVERY-FLUSH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "deliver",
+        "kind": "try_propagation",
+        "conditions": [
+          "output.flush()"
+        ],
+        "start_byte": 15301
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "capture_output_and_durable_acknowledgment_fail_independently"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-delivery-flush"
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-RECEIPT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "ack_line",
+        "kind": "match",
+        "conditions": [
+          "ack"
+        ],
+        "start_byte": 2580
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "receipt_lines_and_first_write_errors_preserve_the_local_follower_distinction"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-receipt"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-COUNT-DEFAULT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "option",
+        "kind": "match",
+        "conditions": [
+          "args"
+        ],
+        "start_byte": 3654
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "transfer_options_distinguish_encoding_numeric_range_and_usage_errors"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-count-default"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-TRANSFER-DEFAULT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "transfer_option",
+        "kind": "match",
+        "conditions": [
+          "args"
+        ],
+        "start_byte": 4104
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "transfer_ceiling_composes_with_exchange_count"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-transfer-default"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-TRANSFER-LIMIT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "transfer_option",
+        "kind": "if",
+        "conditions": [
+          "!(weekend_db::storage::APPEND_START as u64..=weekend_db::replication::MAX_TRANSFER_BYTES)\n        .contains(&n)"
+        ],
+        "start_byte": 4417
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "transfer_ceiling_composes_with_exchange_count"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-transfer-limit"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REPLICA-COMMAND-RETRY-COUNT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "retry_ship",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..attempts"
+        ],
+        "start_byte": 15913
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "interrupted_authenticated_exchange_retries_the_same_export"
+        }
+      ],
+      "mutations": [
+        "r1-replica-command-retry-count"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],

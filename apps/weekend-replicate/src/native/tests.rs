@@ -1993,3 +1993,108 @@ fn transfer_ceiling_composes_with_exchange_count() {
         assert_eq!(actual.ok(), expected);
     }
 }
+
+#[test]
+fn transfer_options_distinguish_encoding_numeric_range_and_usage_errors() {
+    use std::{ffi::OsString, num::ParseIntError};
+    let transfer = OsString::from("--max-transfer-bytes");
+    let attempts = OsString::from("--attempts");
+    for value in [
+        invalid_native_argument(),
+        "no-number".into(),
+        "18446744073709551616".into(),
+    ] {
+        let args = [transfer.clone(), value.clone()];
+        let transfer_error = transfer_option(&args).unwrap_err();
+        let count_error =
+            option(&[attempts.clone(), value.clone()], "--attempts", 2, 3).unwrap_err();
+        for error in [transfer_error, count_error] {
+            if value.to_str().is_some() {
+                assert!(error.downcast_ref::<ParseIntError>().is_some());
+            } else {
+                assert_eq!(error.to_string(), "expected UTF-8 argument");
+            }
+        }
+    }
+    assert_eq!(option(&[], "--attempts", 2, 3).unwrap(), 2);
+    assert_eq!(
+        option(&[attempts, "3".into()], "--attempts", 2, 3).unwrap(),
+        3
+    );
+    assert_eq!(
+        option(&["--other".into(), "3".into()], "--attempts", 2, 3)
+            .unwrap_err()
+            .to_string(),
+        USAGE
+    );
+    let maximum = weekend_db::replication::MAX_TRANSFER_BYTES;
+    for n in [weekend_db::storage::APPEND_START as u64, maximum] {
+        let args = [transfer.clone(), n.to_string().into()];
+        assert_eq!(transfer_option(&args).unwrap(), (&args[2..], n));
+    }
+}
+
+#[test]
+fn cli_cleanup_refusal_and_keygen_dispatch_preserve_existing_files() {
+    let dir = Directory::new();
+    let credentials = dir.0.join("credentials");
+    main(vec!["keygen".into(), credentials.clone().into()]).unwrap();
+    let cert = fs::read(credentials.join("cert.der")).unwrap();
+    assert!(main(vec!["unknown".into(), credentials.clone().into()]).is_err());
+    assert_eq!(fs::read(credentials.join("cert.der")).unwrap(), cert);
+    let (follower, enrollment, ack) = installed_follower(&dir);
+    let status = follower.status().unwrap();
+    let follower_dir = dir.0.join("follower");
+    let inactive = follower_dir.join(format!("replica-{}.wdb", 1 - status.selected_slot.unwrap()));
+    drop(follower);
+    if inactive.exists() {
+        fs::remove_file(&inactive).unwrap();
+    }
+    fs::create_dir(&inactive).unwrap();
+    let cleanup = || {
+        main(vec![
+            "cleanup-inactive".into(),
+            follower_dir.clone().into(),
+            hex(&enrollment.stream_id).into(),
+            hex(&enrollment.file_identity).into(),
+        ])
+    };
+    assert_eq!(
+        cleanup().unwrap_err().downcast_ref::<Error>(),
+        Some(&Error::Invalid)
+    );
+    assert!(inactive.is_dir());
+    fs::remove_dir(&inactive).unwrap();
+    cleanup().unwrap();
+    let reopened = Follower::open(&follower_dir, enrollment, Limits::default()).unwrap();
+    assert_eq!(reopened.progress(), Ok(Some(ack)));
+}
+
+#[test]
+fn receipt_lines_and_first_write_errors_preserve_the_local_follower_distinction() {
+    assert_eq!(ack_line(None), "follower empty");
+    let ack = DurableAck {
+        stream_id: [10; 16],
+        revision: 17,
+        digest: [255; 32],
+    };
+    assert_eq!(
+        ack_line(Some(ack)),
+        format!(
+            "follower durable_revision=17 stream={} digest={}",
+            "0a".repeat(16),
+            "ff".repeat(32)
+        )
+    );
+    let dir = Directory::new();
+    let prepared = prepare(&source(&dir), [1; 16], &dir.0.join("export")).unwrap();
+    for error in [
+        announce(&prepared, &mut [].as_mut_slice()).unwrap_err(),
+        write_report(&mut [].as_mut_slice(), format_args!("status")).unwrap_err(),
+    ] {
+        assert_eq!(
+            error.downcast_ref::<io::Error>().map(io::Error::kind),
+            Some(io::ErrorKind::WriteZero)
+        );
+    }
+}
