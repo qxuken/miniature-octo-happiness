@@ -36540,8 +36540,8 @@
       "matches": 1,
       "occurrence": 1,
       "target": "--test",
-      "test": "inspection",
-      "exact_test": "native_backup_restore_and_check_run_in_independent_processes"
+      "test": "allocator_routing",
+      "exact_test": "native_copy_refusals_before_graph_validation_preserve_source_and_destination"
     },
     {
       "name": "r1-native-inspection-backup-read",
@@ -36576,8 +36576,8 @@
       "matches": 1,
       "occurrence": 1,
       "target": "--test",
-      "test": "inspection",
-      "exact_test": "native_backup_restore_and_check_run_in_independent_processes"
+      "test": "allocator_routing",
+      "exact_test": "native_copy_refusals_before_graph_validation_preserve_source_and_destination"
     },
     {
       "name": "r1-native-inspection-migrate-read",

@@ -401,3 +401,59 @@ fn packed_follower_cleanup_preserves_both_slots_on_backend_allocation_refusal() 
     drop(reopened);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
+#[test]
+fn native_copy_refusals_before_graph_validation_preserve_source_and_destination() {
+    use std::fs;
+    use weekend_db::storage::{FileFormat, backup_file, migrate_file_to};
+
+    let directory = std::env::temp_dir().join(format!("wdb-copy-refusal-{}", std::process::id()));
+    fs::create_dir(&directory).unwrap();
+    let source = directory.join("source");
+    let destination = directory.join("destination");
+    let limits = Limits::default();
+    drop(Database::create_file(&source, limits).unwrap());
+    let mut image = fs::read(&source).unwrap();
+    image[0] ^= 1;
+    fs::write(&source, &image).unwrap();
+
+    for migrate in [false, true] {
+        let copy = || {
+            if migrate {
+                // Stop at the first charged page-source allocation, before
+                // the platform mutex is initialized on its first read.
+                migrate_file_to(
+                    &source,
+                    &destination,
+                    FileFormat::Packed,
+                    Limits {
+                        max_live_bytes: 0,
+                        ..limits
+                    },
+                )
+            } else {
+                backup_file(&source, &destination, limits)
+            }
+        };
+        let (baseline, requests) = global_requests(usize::MAX, copy);
+        assert_eq!(
+            baseline,
+            Err(if migrate {
+                Error::Limit
+            } else {
+                Error::UnsupportedFormat
+            })
+        );
+        assert!(requests > 0);
+        for allowance in 0..requests {
+            let (result, _) = global_requests(allowance, copy);
+            assert_eq!(result, Err(Error::OutOfMemory), "allowance {allowance}");
+            assert!(!destination.exists());
+        }
+        assert_eq!(copy(), baseline);
+        assert_eq!(fs::read(&source).unwrap(), image);
+        assert!(!destination.exists());
+    }
+    fs::remove_dir_all(directory).unwrap();
+}
