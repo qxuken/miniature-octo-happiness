@@ -3781,6 +3781,80 @@ mod tests {
     }
 
     #[test]
+    fn retained_bytes_obey_open_limits_before_deferred_payload_verification() {
+        let disk = SimulatedDisk::new().unwrap();
+        let db = Database::create_on(disk.clone(), ID, Limits::default()).unwrap();
+        let collection = db.create_collection().unwrap();
+        let payload = vec![0xa5; 2 * REGION];
+        let mut insert = db.begin();
+        insert
+            .put(collection, b"k", &db.bytes(&payload).unwrap())
+            .unwrap();
+        assert_eq!(insert.commit(), Ok(2));
+        let bookmark = db.retain_snapshot(&db.snapshot()).unwrap();
+        let mut remove = db.begin();
+        remove.delete(collection, b"k").unwrap();
+        assert_eq!(remove.commit(), Ok(4));
+        let clean = disk.durable_image().unwrap();
+        let (offset, size, _) = spans(&clean)
+            .into_iter()
+            .find(|&(_, size, kind)| size > REGION && kind == VALUE)
+            .unwrap();
+        let open = |image: &[u8], max_bytes| {
+            let disk = SimulatedDisk::from_image(image).unwrap();
+            let limits = Limits {
+                max_bytes,
+                ..Limits::default()
+            };
+            crate::ReadOnlyDatabase::open_on(disk, limits.into())
+        };
+        for witnessed in [false, true] {
+            let mut image = clean.clone();
+            if !witnessed {
+                image[3 * REGION..4 * REGION].fill(0);
+            }
+            assert_eq!(open(&image, payload.len() - 1).err(), Some(Error::Limit));
+            let view = open(&image, payload.len()).unwrap();
+            let id = view.collection_id(1);
+            assert!(view.snapshot().get(id, b"k").unwrap().is_none());
+            let old = view.retained_snapshot(bookmark).unwrap();
+            assert_eq!(old.revision(), 2);
+            assert_eq!(
+                old.get(id, b"k").unwrap().unwrap().as_bytes(),
+                Ok(payload.as_slice())
+            );
+            assert_eq!(view.check(), Ok(()));
+
+            image[offset + OBJECT_HEADER + 16] ^= 1;
+            if witnessed {
+                let view = open(&image, payload.len()).unwrap();
+                let id = view.collection_id(1);
+                assert_eq!(view.check(), Err(Error::Corrupt));
+                assert_eq!(
+                    view.retained_snapshot(bookmark)
+                        .unwrap()
+                        .get(id, b"k")
+                        .err(),
+                    Some(Error::Corrupt)
+                );
+            } else {
+                assert_eq!(open(&image, payload.len()).err(), Some(Error::Corrupt));
+            }
+        }
+        let mut wrong_length = clean.clone();
+        put64(
+            &mut wrong_length,
+            offset + OBJECT_HEADER + 8,
+            payload.len() as u64 - 1,
+        );
+        resign(&mut wrong_length, offset, size, 48);
+        assert_eq!(
+            open(&wrong_length, payload.len()).err(),
+            Some(Error::Corrupt)
+        );
+    }
+
+    #[test]
     fn scalar_payload_rules_agree_in_eager_and_paged_recovery() {
         let (disk, db) = fixture_store();
         let previous_end = disk.durable_image().unwrap().len();

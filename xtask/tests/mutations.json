@@ -38116,6 +38116,42 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-shape-retained-bytes-prefix",
+      "file": "src/storage/codec.rs",
+      "old": "if u64_at(&prefix, 8) != (payload_len - 16) as u64 {",
+      "new": "if false {",
+      "test": "storage::codec::tests::retained_bytes_obey_open_limits_before_deferred_payload_verification",
+      "exact_test": "storage::codec::tests::retained_bytes_obey_open_limits_before_deferred_payload_verification",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-shape-retained-bytes-mode",
+      "file": "src/storage/codec.rs",
+      "old": "let len = if obj.deferred_blob {",
+      "new": "let len = if !obj.deferred_blob {",
+      "test": "storage::codec::tests::retained_bytes_obey_open_limits_before_deferred_payload_verification",
+      "exact_test": "storage::codec::tests::retained_bytes_obey_open_limits_before_deferred_payload_verification",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-shape-retained-bytes-limit",
+      "file": "src/storage/codec.rs",
+      "old": "c.count(limits.max_bytes)?",
+      "new": "c.count(limits.max_bytes).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::tests::retained_bytes_obey_open_limits_before_deferred_payload_verification",
+      "exact_test": "storage::codec::tests::retained_bytes_obey_open_limits_before_deferred_payload_verification",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

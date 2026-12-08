@@ -107,7 +107,7 @@
     "src/replication/mod.rs": "c7f680b469a49649d7123e7dd04ee2658b0f9e232de2682436476a0e9ac73419",
     "src/replication/wire.rs": "5cf5678754772352d27f094f0920607bf07db9e39dbf56a7f44535b7acf3c693",
     "src/schema.rs": "66bb396906513bf771b53627bbfeccc9da8a719bb3667df996677398f17170b8",
-    "src/storage/codec.rs": "df6a71a03a2ebd5c4a82c53ea94c9789757cdb453638d2993291f550a7c7ba06",
+    "src/storage/codec.rs": "293c9f3989de9b54c9733f1ea1ab75d7887b6e399ae7c93dc1650a537c657c3f",
     "src/storage/codec/catalog.rs": "438ca0d59dbd851b5f605fb728c5c40877378e069d27bc092fdc95444dc2fbc0",
     "src/storage/codec/extents.rs": "cfb17b5b2fe53383b8419b1411ff5d8e0d9a4b6a6521e0306e87e38fe3163b99",
     "src/storage/codec/packed.rs": "a36deaa92575c22a3ddc080377ee39e56af00bdd4cc5c82fa0628bb6ebcc8d34",
@@ -506,12 +506,12 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "b0576fe3014067fc884ff549c6228c87aa24a150a23b0f38c9f33ad94f4244bd",
+    "xtask/tests/mutations.json": "bbff4252ac1ece78b162601d0af3f0bf05b5bcebab3f09d9c3b16455c6491a21",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
     "src/storage/salvage/decisions.rs": "86dd9aaa3669c28fa2cd4098f6adc2caacf850a6ab8d13d02f151a567e21e009",
-    "src/storage/codec.rs": "df6a71a03a2ebd5c4a82c53ea94c9789757cdb453638d2993291f550a7c7ba06",
+    "src/storage/codec.rs": "293c9f3989de9b54c9733f1ea1ab75d7887b6e399ae7c93dc1650a537c657c3f",
     "src/engine/catalog/tests.rs": "ffed105c348e1aee3be570ca68d8752e551cd0d00a769003e0fdcbbb15027af0"
   },
   "target_records": {
@@ -81431,6 +81431,100 @@
           ],
           "outcome": false
         }
+      ]
+    },
+    {
+      "name": "SHAPE-RETAINED-BYTES-PREFIX",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "if",
+        "conditions": [
+          "u64_at(&prefix, 8) != (payload_len - 16) as u64"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "retained_bytes_obey_open_limits_before_deferred_payload_verification"
+        }
+      ],
+      "mutations": [
+        "r1-shape-retained-bytes-prefix"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SHAPE-RETAINED-BYTES-MODE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "verify_shape",
+        "kind": "if",
+        "conditions": [
+          "obj.deferred_blob"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "retained_bytes_obey_open_limits_before_deferred_payload_verification"
+        }
+      ],
+      "mutations": [
+        "r1-shape-retained-bytes-mode"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SHAPE-RETAINED-BYTES-LIMIT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "verify_shape",
+        "kind": "try_propagation",
+        "conditions": [
+          "c.count(limits.max_bytes)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "retained_bytes_obey_open_limits_before_deferred_payload_verification"
+        }
+      ],
+      "mutations": [
+        "r1-shape-retained-bytes-limit"
       ]
     }
   ],
