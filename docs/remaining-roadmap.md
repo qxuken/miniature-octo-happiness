@@ -3657,3 +3657,5 @@ At `b7c4c9f`, the current ledger binds the five reopened Linux decisions directl
 ### Logical stream I/O boundaries
 
 At `c7ac332`, the logical payload reader preserved its remaining length and CRC when a reader returned an error or reported more bytes than requested. A successful retry completed the CRC for the original sequence. The output sink rejected excess and overflowing counts before writing or changing its CRC. Declared lengths below 80 consumed no input, while an 80-byte frame with the wrong magic stopped after its first word. All four controls were caught in debug and release on macOS ARM64 and Docker Linux ARM64.
+
+At `a5276b3`, an occupied source returned `Busy` before export wrote any bytes. After closing the writer, zero live-byte allowance reached source acquisition and returned `Limit` with empty output. Retrying with the normal budget reproduced the golden logical stream exactly. In both legacy and extended import, an extra payload byte remained unread together with the checksum and the staging directory was removed. Both mutations were caught in debug and release on macOS ARM64 and Docker Linux ARM64.
