@@ -361,30 +361,36 @@ mod tests {
     use super::*;
     use crate::storage::SimulatedDisk;
 
+    fn reopened_rows(options: DatabaseOptions) -> (SimulatedDisk, Database, CollectionId, u64) {
+        let disk = SimulatedDisk::new().unwrap();
+        let db = Database::create_on_with_options(disk.clone(), [3; 16], options).unwrap();
+        let id = db.create_collection().unwrap();
+        let mut tx = db.begin();
+        for (key, value) in [(b'b', 2), (b'd', 4), (b'f', 6), (b'h', 8)] {
+            tx.put(id, &[key], &db.unsigned(value).unwrap()).unwrap();
+        }
+        let original = tx.commit().unwrap();
+        drop(tx);
+        drop(db);
+
+        let db = Database::open_on_with_options(
+            disk.clone(),
+            DatabaseOptions::default().with_paged_reads(),
+        )
+        .unwrap();
+        let id = db.collection_id(id.as_u64());
+        (disk, db, id, original)
+    }
+
     #[test]
     fn merged_rows_stop_at_each_visitor_error_and_preserve_the_backing() {
         for options in [
             DatabaseOptions::default().with_paged_reads(),
             DatabaseOptions::default().with_packed_pages(),
         ] {
-            let disk = SimulatedDisk::new().unwrap();
-            let db = Database::create_on_with_options(disk.clone(), [3; 16], options).unwrap();
-            let id = db.create_collection().unwrap();
-            let mut tx = db.begin();
-            for (key, value) in [(b'b', 2), (b'd', 4), (b'f', 6), (b'h', 8)] {
-                tx.put(id, &[key], &db.unsigned(value).unwrap()).unwrap();
-            }
-            let original = tx.commit().unwrap();
-            drop(tx);
-            drop(db);
-
-            let db = Database::open_on_with_options(
-                disk.clone(),
-                DatabaseOptions::default().with_paged_reads(),
-            )
-            .unwrap();
+            let (disk, db, id, original) = reopened_rows(options);
             let snapshot = db.snapshot();
-            let base = collection(&snapshot.head, db.collection_id(id.as_u64())).unwrap();
+            let base = collection(&snapshot.head, id).unwrap();
             let mut draft = base.clone();
             let revision = original + 1;
             for (key, value) in [(b'z', 26), (b'd', 40), (b'a', 1), (b'e', 5)] {
@@ -449,6 +455,99 @@ mod tests {
             assert_eq!(base.len(), 4);
             assert_eq!(base.lookup(&db.mem, b"f").unwrap().unwrap().as_u64(), Ok(6));
             assert_eq!(disk.durable_image().unwrap(), before);
+        }
+    }
+    #[test]
+    fn edits_at_capacity_preserve_cardinality_values_and_record_revisions() {
+        use std::collections::BTreeMap;
+        let mem = Memory::new(Limits::default()).unwrap();
+        let empty = Collection {
+            records: Map::new(),
+            base: None,
+            revision: 1,
+        };
+        assert_eq!(empty.record_revision(&mem, b"a"), Ok(None));
+        assert!(empty.lookup(&mem, b"a").unwrap().is_none());
+        for options in [
+            DatabaseOptions::default().with_paged_reads(),
+            DatabaseOptions::default().with_packed_pages(),
+        ] {
+            let (disk, db, id, original) = reopened_rows(options);
+            let snapshot = db.snapshot();
+            let base = collection(&snapshot.head, id).unwrap();
+            let mut draft = base.clone();
+            let mem = Memory::new(Limits {
+                max_collection_keys: 4,
+                ..Limits::default()
+            })
+            .unwrap();
+            let bytes = disk.durable_image().unwrap();
+            let mut expected = BTreeMap::from([
+                (b'b', (2, original)),
+                (b'd', (4, original)),
+                (b'f', (6, original)),
+                (b'h', (8, original)),
+            ]);
+            for (n, (key, value)) in [
+                (b'a', Some(1)),
+                (b'b', Some(20)),
+                (b'b', Some(21)),
+                (b'b', None),
+                (b'b', None),
+                (b'b', Some(22)),
+                (b'b', None),
+                (b'x', None),
+                (b'a', Some(1)),
+                (b'a', Some(2)),
+                (b'a', None),
+                (b'z', Some(26)),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let revision = original + n as u64 + 1;
+                let v = value.map(|v| db.unsigned(v).unwrap());
+                let actual = draft.edit(&mem, &[key], v.as_ref(), revision);
+                if let Some(v) = value {
+                    if expected.len() == 4 && !expected.contains_key(&key) {
+                        assert_eq!(actual, Err(Error::Limit));
+                    } else {
+                        actual.unwrap();
+                        expected.insert(key, (v, revision));
+                    }
+                } else {
+                    actual.unwrap();
+                    expected.remove(&key);
+                }
+                assert_eq!(draft.len(), expected.len());
+                for key in b"abdfhxz" {
+                    let wanted = expected.get(key);
+                    assert_eq!(
+                        draft.record_revision(&mem, &[*key]).unwrap(),
+                        wanted.map(|r| r.1)
+                    );
+                    assert_eq!(
+                        draft
+                            .lookup(&mem, &[*key])
+                            .unwrap()
+                            .map(|v| v.as_u64().unwrap()),
+                        wanted.map(|r| r.0)
+                    );
+                }
+                let mut visited = Vec::new();
+                draft
+                    .visit_paged(&mem, |key, row| {
+                        visited.push((key[0], (row.load(&mem)?.as_u64()?, row.revision())));
+                        Ok(())
+                    })
+                    .unwrap();
+                assert_eq!(
+                    visited,
+                    expected.iter().map(|(&k, &v)| (k, v)).collect::<Vec<_>>()
+                );
+            }
+            assert_eq!(disk.durable_image().unwrap(), bytes);
+            assert_eq!(base.lookup(&db.mem, b"b").unwrap().unwrap().as_u64(), Ok(2));
         }
     }
 }
