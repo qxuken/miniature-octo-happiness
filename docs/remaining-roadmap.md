@@ -3523,3 +3523,9 @@ After 81 installations, the capped Windows manifest occupied 1,044,480 bytes. Fr
 ### Local Darwin ThreadSanitizer at `e27e376`
 
 The hosted macOS ThreadSanitizer job was cancelled before runner acquisition. The local macOS ARM64 run built the workflow's pinned runtime and used nightly-2026-11-12 with instrumented std. Errno reuse exited cleanly; both deliberate race cases produced ThreadSanitizer data-race reports. The clean PR-head workspace, including xtask, then passed 1,245 tests with 19 ignored across 73 result summaries and no sanitizer warning. All eight supervised commands verified cleanup. Runtime SHA-256 was `76318c98e02db32dd62889ce3b1aff11434f3f210bd7cc7f16d05c957838f568`; evidence SHA-256 was `6d3a3724a6c0c3140c15e1a9788ef7212305cdf21ade5c39bc2856c459ccf3fc`. Hosted rerun status is tracked separately on the PR.
+
+### Recovery of cached DATA referenced by a retained catalog page
+
+At `54580c4`, the current root and a retained catalog leaf can share a DATA object when its end precedes or equals the referring page and its revision matches. One regression copies DATA beyond the catalog leaf but before COMMIT, points both references at the copy, and recomputes all affected checksums. The current root successfully reads the copy. Recovery then rejects the retained reference with `Corrupt` before any write or sync, preserving the image. Clearing only the invalid newest slot reopens the intact revision 0. A separate existing case keeps the extent valid and changes the expected revision to isolate the second rejection condition.
+
+All 27 durability tests passed per profile in debug and release on macOS and Docker Linux. All 16 runs of the cache-hit, miss, parent-bound and revision controls detected their mutations. Removing the parent bound specifically caused the corrupted database to open in all four runs. The inventory now has 612 open runtime decisions.
