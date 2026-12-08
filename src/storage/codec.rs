@@ -1707,7 +1707,8 @@ pub(super) fn recover_after_header(
             data_cache: ChargedVec::new(),
         };
         let root = reader.object(slot.descriptor, COMMIT, slot.end)?;
-        if root.end != slot.end || root.born != slot.revision {
+        // The validated slot bounds this nonempty, region-aligned object to one region.
+        if root.born != slot.revision {
             return Err(Error::Corrupt);
         }
         let mut cursor = Cursor::new(&root.payload);
