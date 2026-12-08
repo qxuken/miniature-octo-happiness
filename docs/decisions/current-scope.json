@@ -132,7 +132,7 @@
     "src/storage/windows_open.rs": "a0ce130f6509e1acff24be7a4e926c5a37068364ded03cfe4f5f0ce9f69c3a51",
     "src/storage/windows_path.rs": "74eab9df1d4c9aa0314f79e75bd68986429d7863079af68df3795a5b2e35f9fe",
     "src/storage/windows_rng.rs": "80fe6d4649e03e6c54ca8e2049800a7733b87cbdcb560b4412a23cdeb8e883d6",
-    "src/tree.rs": "13ae75ddaeea3ec28461083296918ebc8742f25f7e4d364dc3c004dd656def4d",
+    "src/tree.rs": "9992c8ca12d6cd5a10cff2522e87ece0538cad5c9ca0511053ebabf77af7bdd8",
     "src/value.rs": "4477b09ef3c95ff68afcf5be12724e614199899c13785a5f178e48b08b444b11",
     "src/version.rs": "5006fbd7ced8252c579cb6695cd0ecbf1c6ab15491a7fc43f8a999539cb2fcf3",
     "tests/support/allocator.rs": "2d6f5f1cb4082252ee807d1303e35044b4dd9162df404bee73f01e49b18e0400",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "017e3ffb7ba74f5623ecdfa55971bc402550c64e67c4f68f9fad5bf4ea392d4d",
+    "xtask/tests/mutations.json": "90cd63115b262be6d4ad487bc29204c1b6bccf65bde74f0015bb1474a312fa7c",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -80258,6 +80258,118 @@
       "arms": [
         "MapNode :: Leaf { entries , .. }",
         "MapNode :: Branch (children)"
+      ]
+    },
+    {
+      "name": "LIST-SHAPE-READ",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/tree.rs",
+        "owner": "get",
+        "kind": "match",
+        "conditions": [
+          "node"
+        ],
+        "start_byte": 10733
+      },
+      "tests": [
+        {
+          "file": "src/tree.rs",
+          "name": "list_edits_preserve_every_slot_at_three_radix_boundaries"
+        }
+      ],
+      "arms": [
+        "ListNode :: Leaf (items)",
+        "ListNode :: Branch (children)"
+      ],
+      "mutations": [
+        "r1-list-shape-read-leaf",
+        "r1-list-shape-read-branch"
+      ]
+    },
+    {
+      "name": "LIST-SHAPE-SET-LEAF",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/tree.rs",
+        "owner": "list_set",
+        "kind": "match",
+        "conditions": [
+          "node.map(|n| &**n)"
+        ],
+        "start_byte": 13175
+      },
+      "tests": [
+        {
+          "file": "src/tree.rs",
+          "name": "list_edits_preserve_every_slot_at_three_radix_boundaries"
+        }
+      ],
+      "arms": [
+        "Some (ListNode :: Leaf (items))",
+        "_"
+      ],
+      "mutations": [
+        "r1-list-shape-copy-leaf",
+        "r1-list-shape-new-leaf"
+      ]
+    },
+    {
+      "name": "LIST-SHAPE-SET-BRANCH",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/tree.rs",
+        "owner": "list_set",
+        "kind": "match",
+        "conditions": [
+          "node.map(|n| &**n)"
+        ],
+        "start_byte": 13442
+      },
+      "tests": [
+        {
+          "file": "src/tree.rs",
+          "name": "list_edits_preserve_every_slot_at_three_radix_boundaries"
+        }
+      ],
+      "arms": [
+        "Some (ListNode :: Branch (children))",
+        "_"
+      ],
+      "mutations": [
+        "r1-list-shape-copy-branch",
+        "r1-list-shape-new-branch"
+      ]
+    },
+    {
+      "name": "LIST-SHAPE-CLEAR",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/tree.rs",
+        "owner": "list_clear",
+        "kind": "match",
+        "conditions": [
+          "&**node"
+        ],
+        "start_byte": 14018
+      },
+      "tests": [
+        {
+          "file": "src/tree.rs",
+          "name": "list_capacity_shrink_bounds_and_tail_clear_have_controls"
+        }
+      ],
+      "arms": [
+        "ListNode :: Leaf (items)",
+        "ListNode :: Branch (children)"
+      ],
+      "mutations": [
+        "r1-list-shape-clear-leaf",
+        "r1-list-shape-clear-branch"
       ]
     }
   ],

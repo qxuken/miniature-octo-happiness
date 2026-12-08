@@ -841,6 +841,43 @@ mod decision_tests {
         assert_eq!(list.set(&mem, 257, 999).unwrap().get(257), Some(&999));
     }
     #[test]
+    fn list_edits_preserve_every_slot_at_three_radix_boundaries() {
+        let mem = Memory::new(crate::Limits {
+            max_entries: 4097,
+            ..Default::default()
+        })
+        .unwrap();
+        let mut list = List::new();
+        let mut saved = Vec::new();
+        for i in 0..4097 {
+            list = list.push(&mem, i).unwrap();
+            if [16, 17, 256, 257, 4096, 4097].contains(&list.len()) {
+                saved.push(list.clone());
+            }
+        }
+        for version in saved {
+            let last = version.len() - 1;
+            let mut edited = version.clone();
+            let positions = [0, 15, 16, 255, 256, 4095, last];
+            for i in positions.into_iter().filter(|i| *i <= last) {
+                edited = edited.set(&mem, i, i + 8192).unwrap();
+            }
+            let shorter = edited.pop(&mem).unwrap();
+            let restored = shorter.push(&mem, last).unwrap();
+            for i in 0..version.len() {
+                let expected = if positions.contains(&i) { i + 8192 } else { i };
+                assert_eq!(version.get(i), Some(&i));
+                assert_eq!(edited.get(i), Some(&expected));
+                assert_eq!(shorter.get(i), (i < last).then_some(&expected));
+                assert_eq!(
+                    restored.get(i),
+                    Some(if i == last { &last } else { &expected })
+                );
+            }
+        }
+    }
+
+    #[test]
     fn sparse_map_lookup_and_visitation_cover_shared_prefixes_and_full_collisions() {
         let mem = Memory::new(Default::default()).unwrap();
         let mut map = Map::new();

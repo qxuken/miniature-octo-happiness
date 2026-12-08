@@ -37658,6 +37658,102 @@
       "target": "--lib",
       "test": "tree::tests::map_capacity_and_collision_lookup_have_independent_controls",
       "exact_test": "tree::tests::map_capacity_and_collision_lookup_have_independent_controls"
+    },
+    {
+      "name": "r1-list-shape-read-leaf",
+      "file": "src/tree.rs",
+      "old": "return items[index & 15].as_ref()",
+      "new": "return items[(index & 15) ^ 1].as_ref()",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "tree::decision_tests::list_edits_preserve_every_slot_at_three_radix_boundaries",
+      "exact_test": "tree::decision_tests::list_edits_preserve_every_slot_at_three_radix_boundaries"
+    },
+    {
+      "name": "r1-list-shape-read-branch",
+      "file": "src/tree.rs",
+      "old": "node = children[(index >> (height * 4)) & 15].as_deref()?",
+      "new": "node = children[((index >> (height * 4)) & 15) ^ 1].as_deref()?",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "tree::decision_tests::list_edits_preserve_every_slot_at_three_radix_boundaries",
+      "exact_test": "tree::decision_tests::list_edits_preserve_every_slot_at_three_radix_boundaries"
+    },
+    {
+      "name": "r1-list-shape-copy-leaf",
+      "file": "src/tree.rs",
+      "old": "Some(ListNode::Leaf(items)) => items.clone(),",
+      "new": "Some(ListNode::Leaf(items)) => std::array::from_fn(|_| None),",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "tree::decision_tests::list_edits_preserve_every_slot_at_three_radix_boundaries",
+      "exact_test": "tree::decision_tests::list_edits_preserve_every_slot_at_three_radix_boundaries"
+    },
+    {
+      "name": "r1-list-shape-new-leaf",
+      "file": "src/tree.rs",
+      "old": "Some(ListNode::Leaf(items)) => items.clone(),\n            _ => std::array::from_fn(|_| None),",
+      "new": "Some(ListNode::Leaf(items)) => items.clone(),\n            _ => return Err(Error::Invalid),",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "tree::decision_tests::list_edits_preserve_every_slot_at_three_radix_boundaries",
+      "exact_test": "tree::decision_tests::list_edits_preserve_every_slot_at_three_radix_boundaries"
+    },
+    {
+      "name": "r1-list-shape-copy-branch",
+      "file": "src/tree.rs",
+      "old": "Some(ListNode::Branch(children)) => children.clone(),",
+      "new": "Some(ListNode::Branch(children)) => std::array::from_fn(|_| None),",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "tree::decision_tests::list_edits_preserve_every_slot_at_three_radix_boundaries",
+      "exact_test": "tree::decision_tests::list_edits_preserve_every_slot_at_three_radix_boundaries"
+    },
+    {
+      "name": "r1-list-shape-new-branch",
+      "file": "src/tree.rs",
+      "old": "Some(ListNode::Branch(children)) => children.clone(),\n            _ => std::array::from_fn(|_| None),",
+      "new": "Some(ListNode::Branch(children)) => children.clone(),\n            _ => return Err(Error::Invalid),",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "tree::decision_tests::list_edits_preserve_every_slot_at_three_radix_boundaries",
+      "exact_test": "tree::decision_tests::list_edits_preserve_every_slot_at_three_radix_boundaries"
+    },
+    {
+      "name": "r1-list-shape-clear-leaf",
+      "file": "src/tree.rs",
+      "old": "items[index & 15] = None;",
+      "new": "items[(index & 15) ^ 1] = None;",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "tree::decision_tests::list_capacity_shrink_bounds_and_tail_clear_have_controls",
+      "exact_test": "tree::decision_tests::list_capacity_shrink_bounds_and_tail_clear_have_controls"
+    },
+    {
+      "name": "r1-list-shape-clear-branch",
+      "file": "src/tree.rs",
+      "old": "children[slot] = None;",
+      "new": "children[slot ^ 1] = None;",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "tree::decision_tests::list_capacity_shrink_bounds_and_tail_clear_have_controls",
+      "exact_test": "tree::decision_tests::list_capacity_shrink_bounds_and_tail_clear_have_controls"
     }
   ]
 }
