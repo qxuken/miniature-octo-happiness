@@ -3220,3 +3220,32 @@ Run `cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case PREFIX` at the li
 All 30 mutations were caught in both profiles on clean arm64 macOS checkouts with Rust 1.100.0. At `7d903d1`, each macOS profile passed 281 engine, six allocation, 25 durability, 14 packed BLOB and 13 mutation-registry tests. Docker Linux arm64 passed 291 engine tests and the same three storage integration suites per profile. At `938cc51` the seven default logical-stream tests passed in both profiles on both platforms. These runs skipped the opt-in paging benchmark and the native greater-than-1-GiB logical round trip. Formatting and strict engine Clippy passed.
 
 At `938cc51` the inventory reconciled 11,998 decisions across 239 files with zero failures. The runtime gap count fell from 775 to **743**, with 13 still open in the packed BLOB module. These include length conversions, cache insertion and malformed row decoding. The driver and tooling queues remain 182 and 7,450. The local PR plan against `762eb14` selected 95 cases for each Linux profile.
+
+### R1 offset-index insertion failures and packed row decoding
+
+Refusing an allocation during the first insertion into an empty offset index exposed a panic. The index had published an empty block before reserving space for its first entry. A subsequent lookup indexed the nonexistent first element. The fix constructs the populated block privately and links it only when the directory has space. If either allocation fails, the empty index can immediately be searched and retried.
+
+The regression refuses every allocation on first insertion, ordinary growth, and insertion into either half of a full 128-entry block. After refusal it checks every prior entry and the candidate's absence, retries on the same index, and checks duplicate and overlap rejection. A separate sweep verifies that a cold BLOB read never caches an incompletely verified object and that destroying the reader releases its allocation charges. A warm hit needs no allocation.
+
+A two-row leaf with a valid payload checksum isolates row decoding from leaf checksum validation. Logical traversal returns the first row and stops on a truncated entry, an undersized BLOB descriptor or a malformed inline value. Point copy preserves the original sink on each failure. A separate I/O failure rejects the leaf before delivering a row.
+
+On 64-bit hosts the materialized read test passes the largest BLOB payload whose aligned extent fits the signed file-offset ceiling to a refusing allocator. The allocator sees exactly one request. One more payload byte returns `Limit` before any allocation or I/O.
+
+| Code commit | Mutation prefix | Cases per profile |
+| --- | --- | ---: |
+| `3133b14` | `r1-packed-invalid-row-` | 6 |
+| `58cf36b` | `r1-packed-cold-cache-`, `r1-offset-insert-` | 10 |
+| `f74dce6` | `r1-packed-read-extent-` | 1 |
+| `7bd791e` | `r1-offset-early-publication` | 1 |
+
+Run `cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case PREFIX` at the listed commit and repeat with `--release`. The last control restores the original first-insertion code.
+
+Five packed BLOB error exits still lack runtime pairs. On the qualified 64-bit hosts, every `u64` fits in `usize`, so three descriptor-length conversions succeed for every input. The aligned extent also fits in `usize` because its ceiling is `i64::MAX`. The remaining checked addition of a 64-byte header follows the value-weight check, which has already established that payload length plus 16 fits the configured signed-size limit. These bounds explain why the failure outcomes cannot be exercised on those hosts. The ledger keeps the five records open for a reviewed static disposition.
+
+At `73bbd03` a public strict reopen of a database with two 8,000-byte BLOB revisions made 61 selected-allocator requests. Refusing each in turn returned `OutOfMemory`, released the lease and all provider allocations, and allowed immediate reopen of the same disk. The fixture checked the current and bookmarked revisions and payload bytes after each retry, and verified that the durable image still matched the starting image. The sweep passed in debug and release on arm64 macOS and Docker Linux.
+
+At `f74dce6` both profiles passed 285 engine tests on macOS and 295 on Docker Linux. Each also passed six allocation, 25 durability, seven logical-stream, 14 packed BLOB and seven storage-capacity tests, including both serialization golden fixtures in the engine suite. One paging benchmark, the greater-than-1-GiB logical round trip and five opt-in native capacity workloads were skipped per profile. Each platform subsequently passed all seven allocation tests with the public reopen sweep.
+
+The separate native macOS release run of `dense_over_four_gib_with_bounded_reader` passed at `73bbd03`. Its 4,328,771,584-byte file opened in 3.89 ms and fully checked in 2.77 s. Peak engine memory was 1,068,181 bytes under the 64 MiB limit. It verified all 4,096 records were counted in the bookmark, sampled four retained values including the replaced key, checked the current replacement, and rejected migration to a 64 MiB file. These timings are from one run.
+
+All 18 named mutations were caught in both profiles on clean macOS checkouts. Docker Linux also caught the mutation restoring the original panic in both profiles. The inventory at `73bbd03` reconciled 11,999 source decisions across 239 files with zero failures. The extra decision accounts for reserving storage for the first block before publication. Open runtime decisions fell from 743 to **727**. The driver and tooling queues remain 182 and 7,450. The affected plan selects 123 cases for each Linux profile.
