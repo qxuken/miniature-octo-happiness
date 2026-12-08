@@ -1877,6 +1877,94 @@ fn retained_catalog_rejects_resealed_invalid_pages_and_root_counts() {
     let root = image_u64(&valid, commit + 64 + 48) as usize;
     let left = image_u64(&valid, root + 64 + 16) as usize;
     let right = image_u64(&valid, root + 64 + 24) as usize;
+    // The root branches between IDs 1..31 and three IDs in a second leaf.
+    // Move that second group to exercise every legal nonzero radix shift.
+    for shift in (5..=60).step_by(5) {
+        let mut image = valid.clone();
+        let first = 1_u64 << shift;
+        let mut field = |page: usize, position: usize, word: u64| {
+            let at = page + OBJECT_HEADER_BYTES + position;
+            image[at..at + 8].copy_from_slice(&word.to_le_bytes());
+        };
+        field(root, 0, shift);
+        field(commit, 24, first + 3);
+        for i in 0..3 {
+            field(right, 16 + 32 * i, first + i as u64);
+        }
+        for page in [commit, root, right] {
+            resign_object(&mut image[page..page + REGION]);
+        }
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        let reopened = open(&disk);
+        assert_eq!(reopened.snapshot().revision(), 34);
+        assert_eq!(
+            reopened.retained_ids().unwrap(),
+            (1..32).chain(first..first + 3).collect::<Vec<_>>()
+        );
+        for id in [1, 31, first, first + 2] {
+            assert_eq!(reopened.retained_snapshot(id).unwrap().revision(), 0);
+        }
+    }
+    for shift in [
+        6_u64,
+        59,
+        61,
+        62,
+        63,
+        64,
+        65,
+        u32::MAX as u64,
+        u32::MAX as u64 + 1,
+    ] {
+        let mut image = valid.clone();
+        let start = root + OBJECT_HEADER_BYTES;
+        image[start..start + 8].copy_from_slice(&shift.to_le_bytes());
+        resign_object(&mut image[root..root + REGION]);
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        assert_eq!(
+            Database::open_on(disk.clone(), Limits::default()).err(),
+            Some(Error::Corrupt),
+            "shift {shift}"
+        );
+        assert!(
+            disk.trace().unwrap().iter().all(|e| match e.kind {
+                IoKind::Length => true,
+                IoKind::Read => ![left as u64, right as u64].contains(&e.offset),
+                _ => false,
+            }),
+            "shift {shift} reached a child or changed the image"
+        );
+        assert_eq!(disk.durable_image().unwrap(), image);
+    }
+    for empty_leaf in [true, false] {
+        let mut image = valid.clone();
+        if empty_leaf {
+            image[left + 16..left + 24].copy_from_slice(&16_u64.to_le_bytes());
+            image[left + OBJECT_HEADER_BYTES + 8..left + REGION].fill(0);
+            resign_object(&mut image[left..left + REGION]);
+        } else {
+            // Both children are newer than the resealed parent.
+            image[root + 24..root + 32].copy_from_slice(&1_u64.to_le_bytes());
+            resign_object(&mut image[root..root + REGION]);
+        }
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        assert_eq!(
+            Database::open_on(disk.clone(), Limits::default()).err(),
+            Some(Error::Corrupt)
+        );
+        let trace = disk.trace().unwrap();
+        assert!(
+            trace
+                .iter()
+                .any(|e| e.kind == IoKind::Read && e.offset == left as u64)
+        );
+        assert!(
+            !trace
+                .iter()
+                .any(|e| e.kind == IoKind::Read && e.offset == right as u64)
+        );
+        assert_eq!(disk.durable_image().unwrap(), image);
+    }
     for (page, field, value) in [
         (commit, 40, 33),
         (commit, 40, 35),

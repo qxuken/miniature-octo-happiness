@@ -35642,6 +35642,66 @@
       "target": "--test",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-catalog-page-nonempty",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "count == 0",
+      "new": "false",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_rejects_resealed_invalid_pages_and_root_counts",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-catalog-page-parent-shift",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "shift >= parent_shift",
+      "new": "false",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_rejects_resealed_invalid_pages_and_root_counts",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-catalog-page-radix-shift",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "!shift.is_multiple_of(5)",
+      "new": "false",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_rejects_resealed_invalid_pages_and_root_counts",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-catalog-page-parent-birth",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "object.born > parent_born",
+      "new": "false",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_rejects_resealed_invalid_pages_and_root_counts",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-catalog-page-shift-width",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "u32::try_from(c.int()?).map_err(|_| Error::Corrupt)",
+      "new": "u32::try_from(c.int()?).map_err(|_| Error::Invalid)",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_rejects_resealed_invalid_pages_and_root_counts",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }
