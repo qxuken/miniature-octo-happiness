@@ -34655,6 +34655,30 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-snapshot-digest-ceiling-exclusive",
+      "file": "src/replication/mod.rs",
+      "old": "if length > MAX_TRANSFER_BYTES {",
+      "new": "if length >= MAX_TRANSFER_BYTES {",
+      "test": "replication::tests::image_digest_accepts_the_transfer_ceiling_and_rejects_one_more_byte",
+      "exact_test": "replication::tests::image_digest_accepts_the_transfer_ceiling_and_rejects_one_more_byte",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-snapshot-digest-ceiling-bypass",
+      "file": "src/replication/mod.rs",
+      "old": "if length > MAX_TRANSFER_BYTES {",
+      "new": "if false {",
+      "test": "replication::tests::image_digest_accepts_the_transfer_ceiling_and_rejects_one_more_byte",
+      "exact_test": "replication::tests::image_digest_accepts_the_transfer_ceiling_and_rejects_one_more_byte",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

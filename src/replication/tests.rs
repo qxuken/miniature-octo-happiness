@@ -1377,3 +1377,19 @@ fn visit_image_length_and_callback_errors_stop_before_more_chunks() {
     );
     assert_eq!(calls, 1);
 }
+
+#[test]
+fn image_digest_accepts_the_transfer_ceiling_and_rejects_one_more_byte() {
+    let mut store = MemoryStore::new().unwrap();
+    store.lock().unwrap();
+    // At the ceiling the image length is checked against the empty backend.
+    // One byte above it the transfer limit rejects the request first.
+    assert_eq!(
+        image_digest(&mut store, MAX_TRANSFER_BYTES),
+        Err(Error::Corrupt)
+    );
+    assert_eq!(
+        image_digest(&mut store, MAX_TRANSFER_BYTES + 1),
+        Err(Error::Limit)
+    );
+}
