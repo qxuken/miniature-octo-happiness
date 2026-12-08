@@ -3643,3 +3643,9 @@ At `9871685`, revision 4 retained a two-region byte value reachable only from re
 At `3e23a7a`, the kernel lock test runs in an isolated test subprocess. It holds a duplicate of the locked file description, closes the original, checks that a second open still gets `Busy`, and then acquires the lock immediately after the duplicate closes. This avoids the interval in which an unrelated test's subprocess can inherit a descriptor before exec. On Docker Linux ARM64 the parallel library and allocation suites passed nine consecutive times per profile (342 tests passed and one benchmark ignored per run).
 
 The changed Linux test file invalidated the whole-file match for five historical runtime records. The current ledger therefore reopens the errno match, identity retry iteration, UID/GID comparison prefix, and the source and destination xattr loops. Their historical test results remain available in the Linux primitives and metadata ledgers.
+
+The `3e23a7a` Linux run also caught the lock mutation and all seven scalar and retained-byte recovery mutations in each profile. The two reports cover 62 supervised commands with verified cleanup.
+
+### Shared value limits during recovery
+
+At `7b34ad0`, the first directory row introduced a list and the next row referenced the same list as a nested child. Paged recovery and full check admitted revision 2 at exactly 48 logical bytes and depth 3. Lowering only the byte limit to 47 or only the depth limit to 2 returned `Limit` and preserved the image. All three cache reuse, weight and depth mutations were caught in debug and release on macOS ARM64 and Docker Linux ARM64.
