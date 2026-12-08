@@ -3662,6 +3662,17 @@ mod tests {
         let reopened =
             Database::open_on(disk.clone(), Limits::default()).map(|db| db.snapshot().revision());
         assert_eq!(reopened, expected, "{case}");
+        let paged_revision = |image: &[u8]| {
+            let pages = SimulatedDisk::from_image(image).unwrap();
+            let options = crate::DatabaseOptions::default().with_paged_reads();
+            let revision = Database::open_on_with_options(pages.clone(), options)
+                .map(|db| db.snapshot().revision());
+            if revision.is_err() {
+                assert_eq!(pages.durable_image().unwrap(), image, "{case}");
+            }
+            revision
+        };
+        assert_eq!(paged_revision(&image), expected, "paged: {case}");
         let trace = disk.trace().unwrap();
         if expected.is_err() {
             assert_eq!(disk.durable_image().unwrap(), image, "{case}");
@@ -3674,6 +3685,7 @@ mod tests {
             // The same damaged object bytes still allow the older root to
             // open when the newest slot itself is absent.
             image[(1 + index) * REGION..(2 + index) * REGION].fill(0);
+            assert_eq!(paged_revision(&image), Ok(newest - 1), "paged: {case}");
             let older = SimulatedDisk::from_image(&image).unwrap();
             let db = Database::open_on(older, Limits::default()).unwrap();
             assert_eq!(db.snapshot().revision(), newest - 1, "{case}");

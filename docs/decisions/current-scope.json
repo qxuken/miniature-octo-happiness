@@ -107,7 +107,7 @@
     "src/replication/mod.rs": "c7f680b469a49649d7123e7dd04ee2658b0f9e232de2682436476a0e9ac73419",
     "src/replication/wire.rs": "5cf5678754772352d27f094f0920607bf07db9e39dbf56a7f44535b7acf3c693",
     "src/schema.rs": "66bb396906513bf771b53627bbfeccc9da8a719bb3667df996677398f17170b8",
-    "src/storage/codec.rs": "59591eccb2fe63b2d039b799fcfcf8ce065d512f02e21733af7089da9f9c8a86",
+    "src/storage/codec.rs": "a909ec9ded2f9145030420c3361764025f4f918f8c7cceb80481a5e20521a927",
     "src/storage/codec/catalog.rs": "438ca0d59dbd851b5f605fb728c5c40877378e069d27bc092fdc95444dc2fbc0",
     "src/storage/codec/extents.rs": "cfb17b5b2fe53383b8419b1411ff5d8e0d9a4b6a6521e0306e87e38fe3163b99",
     "src/storage/codec/packed.rs": "a36deaa92575c22a3ddc080377ee39e56af00bdd4cc5c82fa0628bb6ebcc8d34",
@@ -506,12 +506,12 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "fda671d85bfbc0c05de591a127740ae6200c5581b4796464d87f694ace37dc65",
+    "xtask/tests/mutations.json": "24925c659dbbe0d04eb7be39425c007a959c999d90c9f0adaf4e664313abb0c2",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
     "src/storage/salvage/decisions.rs": "86dd9aaa3669c28fa2cd4098f6adc2caacf850a6ab8d13d02f151a567e21e009",
-    "src/storage/codec.rs": "59591eccb2fe63b2d039b799fcfcf8ce065d512f02e21733af7089da9f9c8a86",
+    "src/storage/codec.rs": "a909ec9ded2f9145030420c3361764025f4f918f8c7cceb80481a5e20521a927",
     "src/engine/catalog/tests.rs": "ffed105c348e1aee3be570ca68d8752e551cd0d00a769003e0fdcbbb15027af0"
   },
   "target_records": {
@@ -81068,6 +81068,100 @@
       ],
       "mutations": [
         "r1-codec-align-overflow"
+      ]
+    },
+    {
+      "name": "SHAPE-TRAVERSAL-MAP-KEY",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "verify_shape",
+        "kind": "if",
+        "conditions": [
+          "tag == 6"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "graph_traversal_checks_offsets_lengths_order_and_payload_shape"
+        }
+      ],
+      "mutations": [
+        "r1-shape-traversal-map-key"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SHAPE-TRAVERSAL-KEY-ORDER",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "verify_shape",
+        "kind": "if",
+        "conditions": [
+          "previous.is_some_and(|old: &[u8]| old >= k)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "graph_traversal_checks_offsets_lengths_order_and_payload_shape"
+        }
+      ],
+      "mutations": [
+        "r1-shape-traversal-key-order"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SHAPE-TRAVERSAL-PAYLOAD-END",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "verify_shape",
+        "kind": "try_propagation",
+        "conditions": [
+          "c.done()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "graph_traversal_checks_offsets_lengths_order_and_payload_shape"
+        }
+      ],
+      "mutations": [
+        "r1-shape-traversal-payload-end"
       ]
     }
   ],
