@@ -66200,6 +66200,1093 @@
           "outcome": true
         }
       ]
+    },
+    {
+      "name": "COMPACT-COPY-VERIFIED-IDENTITY-PREFIX-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/mod.rs",
+        "owner": "verify",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "verified.identity != self.identity",
+          "verified.slot.revision != self.revision"
+        ],
+        "start_byte": 9929
+      },
+      "tests": [
+        {
+          "file": "src/storage/mod.rs",
+          "name": "verification_envelope_predicates_have_independent_controls"
+        }
+      ],
+      "mutations": [
+        "r1-compact-copy-verified-identity",
+        "r1-compact-copy-verified-revision"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COMPACT-COPY-VERIFIED-IDENTITY-PREFIX-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/mod.rs",
+        "owner": "verify",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "verified.identity != self.identity",
+          "verified.slot.revision != self.revision",
+          "verified.slot.end != self.end"
+        ],
+        "start_byte": 9929
+      },
+      "tests": [
+        {
+          "file": "src/storage/mod.rs",
+          "name": "verification_envelope_predicates_have_independent_controls"
+        }
+      ],
+      "mutations": [
+        "r1-compact-copy-verified-identity",
+        "r1-compact-copy-verified-revision",
+        "r1-compact-copy-verified-end"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "UNIX-PATH-NAME-EMPTY-PREFIX-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/file.rs",
+        "owner": "new_in",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "name.is_empty()",
+          "name == b\".\""
+        ],
+        "start_byte": 6935
+      },
+      "tests": [
+        {
+          "file": "src/storage/file.rs",
+          "name": "invalid_names_stop_before_the_selected_allocator"
+        }
+      ],
+      "mutations": [
+        "r1-unix-path-name-empty",
+        "r1-unix-path-name-dot"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RECOVER-REPLICA-ENVELOPE-PREFIX-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/mod.rs",
+        "target": "weekend-db::weekend_db",
+        "kind": "short_circuit_or",
+        "owner": "verified_replica",
+        "start_byte": 14158,
+        "conditions": [
+          "recovered.identity != identity",
+          "recovered.slot.revision != revision"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/mod.rs",
+          "name": "verification_envelope_predicates_have_independent_controls"
+        }
+      ],
+      "mutations": [
+        "r1-recover-replica-identity",
+        "r1-recover-replica-revision"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RECOVER-REPLICA-ENVELOPE-PREFIX-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/mod.rs",
+        "target": "weekend-db::weekend_db",
+        "kind": "short_circuit_or",
+        "owner": "verified_replica",
+        "start_byte": 14158,
+        "conditions": [
+          "recovered.identity != identity",
+          "recovered.slot.revision != revision",
+          "recovered.slot.end != length"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/mod.rs",
+          "name": "verification_envelope_predicates_have_independent_controls"
+        }
+      ],
+      "mutations": [
+        "r1-recover-replica-identity",
+        "r1-recover-replica-revision",
+        "r1-recover-replica-length"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CAPACITY-BLOB-DESCRIPTOR-PREFIX-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "verify_blob",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "obj.payload_len != len",
+          "obj.digest != blob.digest"
+        ],
+        "start_byte": 3044
+      },
+      "tests": [
+        {
+          "file": "tests/storage_capacity.rs",
+          "name": "resealed_blob_descriptors_reject_bad_bounds_digest_length_and_revision"
+        }
+      ],
+      "mutations": [
+        "r1-capacity-blob-len",
+        "r1-capacity-blob-digest"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CAPACITY-BLOB-DESCRIPTOR-PREFIX-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "verify_blob",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "obj.payload_len != len",
+          "obj.digest != blob.digest",
+          "obj.born == 0"
+        ],
+        "start_byte": 3044
+      },
+      "tests": [
+        {
+          "file": "tests/storage_capacity.rs",
+          "name": "resealed_blob_descriptors_reject_bad_bounds_digest_length_and_revision"
+        }
+      ],
+      "mutations": [
+        "r1-capacity-blob-len",
+        "r1-capacity-blob-digest",
+        "r1-capacity-blob-born-zero"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-COPY-BLOB-HEADER-PREFIX-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "&header[..8] != b\"WDBOBJ01\"",
+          "u32_at(&header, 8) != BLOB"
+        ],
+        "start_byte": 6857
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "visit_rejects_each_header_mismatch_before_delivering_bytes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-header-magic",
+        "r1-packed-copy-header-kind"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-COPY-BLOB-HEADER-PREFIX-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "&header[..8] != b\"WDBOBJ01\"",
+          "u32_at(&header, 8) != BLOB",
+          "u32_at(&header, 12) != VERSION"
+        ],
+        "start_byte": 6857
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "visit_rejects_each_header_mismatch_before_delivering_bytes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-header-magic",
+        "r1-packed-copy-header-kind",
+        "r1-packed-copy-header-version"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-COPY-BLOB-HEADER-PREFIX-4",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "visit",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "&header[..8] != b\"WDBOBJ01\"",
+          "u32_at(&header, 8) != BLOB",
+          "u32_at(&header, 12) != VERSION",
+          "u64_at(&header, 16) != self.len"
+        ],
+        "start_byte": 6857
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "visit_rejects_each_header_mismatch_before_delivering_bytes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-header-magic",
+        "r1-packed-copy-header-kind",
+        "r1-packed-copy-header-version",
+        "r1-packed-copy-header-length"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-COPY-MATERIALIZED-BLOB-PREFIX-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "read",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "u32_at(&bytes, 8) != BLOB",
+          "u64_at(&bytes, 16) != self.len"
+        ],
+        "start_byte": 1866
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "materialized_blob_checks_each_field_before_returning_payload"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-read-kind",
+        "r1-packed-copy-read-length"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-COPY-MATERIALIZED-BLOB-PREFIX-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "read",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "u32_at(&bytes, 8) != BLOB",
+          "u64_at(&bytes, 16) != self.len",
+          "u64_at(&bytes, 48) != self.digest"
+        ],
+        "start_byte": 1866
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "materialized_blob_checks_each_field_before_returning_payload"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-read-kind",
+        "r1-packed-copy-read-length",
+        "r1-packed-copy-read-stored-digest"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-COPY-MATERIALIZED-BLOB-PREFIX-4",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/blob.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "read",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "u32_at(&bytes, 8) != BLOB",
+          "u64_at(&bytes, 16) != self.len",
+          "u64_at(&bytes, 48) != self.digest",
+          "checksum(&bytes, 48) != self.digest"
+        ],
+        "start_byte": 1866
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "materialized_blob_checks_each_field_before_returning_payload"
+        }
+      ],
+      "mutations": [
+        "r1-packed-copy-read-kind",
+        "r1-packed-copy-read-length",
+        "r1-packed-copy-read-stored-digest",
+        "r1-packed-copy-read-computed-digest"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-OPEN-CACHE-OFFSET-PREFIX-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "index",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "off < APPEND_START as u64",
+          "off >= parent"
+        ],
+        "start_byte": 8786
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "packed_cache_geometry_and_storage_modes"
+        }
+      ],
+      "mutations": [
+        "r1-packed-open-cache-offset-1",
+        "r1-packed-open-cache-offset-2"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-COLLECTION-ADMISSION-PREFIX-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "id <= previous_id",
+          "id >= next"
+        ],
+        "start_byte": 12348
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "collection_record_and_map_order_guards"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-collection-admission-1",
+        "r1-logical-guards-collection-admission-2"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-COLLECTION-ADMISSION-PREFIX-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "read_data",
+        "file": "src/storage/logical.rs",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "id <= previous_id",
+          "id >= next",
+          "content == 0"
+        ],
+        "start_byte": 12348
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "collection_record_and_map_order_guards"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-collection-admission-1",
+        "r1-logical-guards-collection-admission-2",
+        "r1-logical-guards-collection-admission-3"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-BOOKMARK-ADMISSION-PREFIX-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "id <= previous",
+          "id >= next_id"
+        ],
+        "start_byte": 17078
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "invalid_bookmark_stops_before_reading_the_next_section"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-bookmark-admission-1",
+        "r1-logical-guards-bookmark-admission-2"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-BOOKMARK-ADMISSION-PREFIX-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "id <= previous",
+          "id >= next_id",
+          "captured >= revision"
+        ],
+        "start_byte": 17078
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "invalid_bookmark_stops_before_reading_the_next_section"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-bookmark-admission-1",
+        "r1-logical-guards-bookmark-admission-2",
+        "r1-logical-guards-bookmark-admission-3"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-GUARDS-BOOKMARK-ADMISSION-PREFIX-4",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "owner": "parse",
+        "file": "src/storage/logical.rs",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "id <= previous",
+          "id >= next_id",
+          "captured >= revision",
+          "data > captured"
+        ],
+        "start_byte": 17078
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "invalid_bookmark_stops_before_reading_the_next_section"
+        }
+      ],
+      "mutations": [
+        "r1-logical-guards-bookmark-admission-1",
+        "r1-logical-guards-bookmark-admission-2",
+        "r1-logical-guards-bookmark-admission-3",
+        "r1-logical-guards-bookmark-admission-4"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
     }
   ],
   "cargo_scope": {
