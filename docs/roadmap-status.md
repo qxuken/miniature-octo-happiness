@@ -5,12 +5,9 @@ The [v2 paged reader](paged-reads.md) supports existing files. The [v3 packed di
 Release scope includes the local store, typed Rust, snapshot replication,
 CRDT peers and coordinator, as requested on 2026-11-09. The project uses
 `MIT OR Apache-2.0`. Cargo packages stay private with `publish = false`.
-The [immutable `e2d2268` qualification](candidate-qualification-e2d2268.md)
-records the latest same-source package, CI/sanitizer, fuzz and benchmark
-checkpoint. The [remaining-work handoff](remaining-roadmap.md) lists unfinished
-release gates. Recovery and distributed rehearsals retain their historical
-[7ec2cb5 checkpoint](candidate-qualification-7ec2cb5.md); they were not rerun
-for e2d2268. Older entries below retain their historical source and scope.
+[PR #112](https://github.com/qxuken/miniature-octo-happiness/pull/112) consolidates the current qualification work. The [remaining-work handoff](remaining-roadmap.md#follow-up-implementation-and-qualification) tracks the seven release gates. Its recent measurements cover [20,000 distinct retained revisions](remaining-roadmap.md#retained-capacity-after-root-metadata-simplification), [follower reseed and coordinator restore](remaining-roadmap.md#extended-follower-and-coordinator-maintenance-replay), and [R1 dispatch controls](remaining-roadmap.md#r1-multiway-dispatch-evidence).
+
+The [immutable `e2d2268` qualification](candidate-qualification-e2d2268.md) records package, CI/sanitizer, fuzz and benchmark evidence at that source. The [`7ec2cb5` rehearsal](candidate-qualification-7ec2cb5.md) records its own recovery and distributed workloads.
 The project name is provisional. Baseline `1e883c8` checkpoints the prior
 decision tests and first four fuzz targets.
 
