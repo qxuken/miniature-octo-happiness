@@ -153,102 +153,10 @@ jobs:
             target/coordinator-package-roundtrip/**
             !target/coordinator-package-roundtrip/cargo-target/**
   decision-inventory:
-    name: Source decision reconciliation and R1 controls (${{ matrix.os }}, ${{ matrix.mode == 'darwin' && 'Darwin controls' || format('shard {0}', matrix.shard) }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON((github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && '["macos-latest","ubuntu-latest","windows-latest"]' || '["ubuntu-latest","windows-latest"]') }}
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8]
-        mode: [full]
-        include: ${{ fromJSON((github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && '[]' || '[{"os":"macos-latest","shard":0,"mode":"darwin"}]') }}
-        exclude:
-          - os: windows-latest
-            shard: 1
-          - os: windows-latest
-            shard: 2
-          - os: windows-latest
-            shard: 3
-          - os: windows-latest
-            shard: 4
-          - os: windows-latest
-            shard: 5
-          - os: windows-latest
-            shard: 6
-          - os: windows-latest
-            shard: 7
-          - os: windows-latest
-            shard: 8
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.mode == 'darwin' && 120 || 90 }}
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Preserve committed file bytes
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
-      - name: Install the pinned compiler and cache locked inputs
-        run: |
-          rustup toolchain install 1.100.0 --profile minimal --component clippy
-          cargo +1.100.0 fetch --locked
-          cargo +1.100.0 fetch --locked --manifest-path tools/decision-inventory/Cargo.toml
-      - name: Test the inventory and reconciliation contracts in both profiles
-        run: |
-          cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml
-          cargo +1.100.0 test --offline --locked --release --manifest-path tools/decision-inventory/Cargo.toml
-          cargo +1.100.0 clippy --offline --locked --manifest-path tools/decision-inventory/Cargo.toml --all-targets -- -D warnings
-      - name: Reject stale source, reference, decision and control bindings
-        run: cargo +1.100.0 run --offline --locked --manifest-path tools/decision-inventory/Cargo.toml -- . target/r1/review --review docs/decisions/current-scope.json
-      - name: Detect the R1 controls in debug and release
-        if: runner.os != 'Windows' && matrix.mode == 'full'
-        run: |
-          cargo +1.100.0 fetch --locked --manifest-path fuzz/Cargo.toml
-          cargo +1.100.0 xtask mutations --case r1- --shard-index ${{ matrix.shard }} --shard-count 9 --toolchain 1.100.0 --output target/r1/mutations-debug
-          cargo +1.100.0 xtask mutations --case r1- --shard-index ${{ matrix.shard }} --shard-count 9 --release --toolchain 1.100.0 --output target/r1/mutations-release
-      - name: Detect Darwin-specific R1 controls in debug and release
-        if: matrix.mode == 'darwin'
-        run: |
-          jq -er '
-            .cases[]
-            | select(.name | startswith("r1-"))
-            | select(.os == "macos" or (.os == null and (
-                .file == "src/storage/file.rs"
-                or .file == "src/storage/replacement.rs"
-                or (.test | startswith("storage::file::"))
-                or .test == "ffi::tests::file_factories_forward_options_and_preserve_stage_errors"
-                or .test == "ffi::decision_tests::native_path_length_boundary_and_encoding_contract"
-                or ((.exact_test // "") | startswith("native_"))
-              )))
-            | .name
-          ' xtask/tests/mutations.json > target/r1/darwin-cases.txt
-          cases=()
-          while IFS= read -r name; do cases+=(--case "$name"); done < target/r1/darwin-cases.txt
-          cargo +1.100.0 xtask mutations --list "${cases[@]}" > target/r1/darwin-selected.txt
-          cmp target/r1/darwin-cases.txt target/r1/darwin-selected.txt
-          cargo +1.100.0 xtask mutations "${cases[@]}" --toolchain 1.100.0 --output target/r1/mutations-debug
-          cargo +1.100.0 xtask mutations "${cases[@]}" --release --toolchain 1.100.0 --output target/r1/mutations-release
-      - name: Check exact coordinator mutations on native Windows
-        if: runner.os == 'Windows' && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag')
-        run: |
-          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            git diff --name-only HEAD^1 HEAD -- apps/write-coordinator xtask/src/mutations.rs xtask/src/mutations_windows.rs xtask/tests/mutations.json xtask/tests/coordinator-windows-oracle.json > target/r1/coordinator-input-changes.txt
-            [[ -s target/r1/coordinator-input-changes.txt ]] || exit 0
-          fi
-          cargo +1.100.0 xtask mutations --case r1-coordinator- --toolchain 1.100.0 --output target/r1/mutations-coordinator
-      - name: Retain the source-bound reconciliation and mutation evidence
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: source-decisions-r1-${{ runner.os }}-${{ runner.arch }}-${{ matrix.mode == 'darwin' && 'darwin' || format('shard-{0}', matrix.shard) }}
-          if-no-files-found: warn
-          path: |
-            target/r1/review/**
-            target/r1/darwin-*.txt
-            target/r1/mutations-*/**
-            !target/r1/mutations-*/build/**
-            !target/r1/mutations-*/source/**
+    uses: ./.github/workflows/r1.yml
+    with:
+      revision: ${{ github.event.pull_request.head.sha || github.sha }}
+      base: ${{ github.event.pull_request.base.sha || (github.event_name == 'push' && github.ref_type == 'branch' && github.event.before) || '' }}
   native:
     strategy:
       fail-fast: false

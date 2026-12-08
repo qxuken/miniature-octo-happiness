@@ -2998,3 +2998,19 @@ There are 65 open records in `src/storage/logical.rs` and 29 in `src/storage/log
 On macOS with Rust 1.100.0, the three code commits caught 80, 36 and 36 named mutations respectively in both debug and release. The runner required a passing exact baseline and a failing exact test for each mutation. To repeat a group, run `cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case r1-logical-wire-` and repeat with `--release`. The other two prefixes are `r1-logical-stream-` and `r1-logical-guards-`.
 
 The engine library and the logical, logical stream, compaction and packed BLOB integration targets passed 297 tests per profile. All 12 mutation-registry tests passed per profile. The native paging benchmark and greater-than-1-GiB round trip were skipped. Formatting, strict Clippy and inventory reconciliation passed.
+
+### R1 physical recovery, serialization and traversal
+
+| Group | Named controls | Evidence |
+| --- | ---: | --- |
+| Physical recovery | 54 | Shorten each reachable one-region V2 VALUE, DATA and COMMIT payload at every byte, clear its padding and repair its checksum. Repeat for packed leaves, branches, DATA, catalog pages and COMMIT. Both materialized and paged recovery reject the images. A separate checksum test exercises an error reading the underlying value object. |
+| Serialization and page copying | 72 | Encode current and retained roots into fresh V2 and extended images. For each source format, use both owned and paged recovery. Refuse each allocation, require the original error and live-byte count, then retry at the full allowance. Verify identical append bytes and reopen the rebuilt database for a canonical logical export. Path-copy, staged import and BLOB tests cover additional read and write errors. |
+| Traversal | 66 | Suppress individual loops over checksum words and tails, rows, pages, catalog children and logical values. Golden bytes, point reads, scans, retained roots and mismatched witnesses distinguish a complete traversal from skipped work. |
+
+The fixtures exercised 335 V2 payload prefixes and 480 packed payload prefixes. The eight healthy cross-format encode paths requested 41–78 allocations each, giving 464 individual allocation refusals and eight exact-allowance retries. The tests derive their bounds from each healthy run.
+
+The batch closes **192 runtime records**, reducing the open inventory from **1,233 to 1,041**. These comprise 126 error-propagation sites, 53 iterator decisions and 13 while-loop decisions. Driver and tooling gaps remain at 182 and 7,378. Compiler-measured MC/DC remains a separate qualification step.
+
+On macOS with Rust 1.100.0, all 192 named mutations produced the intended test failure in debug and release at their respective code commits. The engine library and six integration targets passed 313 tests per profile, and all 12 mutation-registry tests passed in each profile. Four opt-in capacity benchmarks were skipped. Formatting, strict Clippy and decision reconciliation passed.
+
+To repeat the mutation groups, run `cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case r1-runtime-prefix-` and repeat with `--release`. The other prefixes are `r1-runtime-encode-` and `r1-runtime-visit-`. The largest remaining runtime groups are the physical codec (174), engine pages (95), follower (90) and packed writer (88).

@@ -273,20 +273,23 @@ pub(super) fn run(run: &Run, options: Options) -> Result<()> {
     } else {
         windows_cases()?
     };
-    let selected = data
-        .cases
-        .iter()
-        .filter(|case| {
-            options.prefixes.is_empty()
-                || options
-                    .prefixes
-                    .iter()
-                    .any(|prefix| case.name.starts_with(prefix))
-        })
-        .collect::<Vec<_>>();
+    let selected = exact_cases(
+        data.cases
+            .iter()
+            .filter(|case| {
+                options.prefixes.is_empty()
+                    || options
+                        .prefixes
+                        .iter()
+                        .any(|prefix| case.name.starts_with(prefix))
+            })
+            .cloned()
+            .collect(),
+        options.cases_file.as_deref(),
+    )?;
     ensure!(!selected.is_empty(), "no mutation cases selected");
     if options.list {
-        for case in selected {
+        for case in &selected {
             println!("{}", case.name);
         }
         return Ok(());
@@ -309,7 +312,18 @@ pub(super) fn run(run: &Run, options: Options) -> Result<()> {
     let output = crate::trace_process::admission(&run.root, &output)?;
     fs::create_dir_all(output.parent().context("output parent")?)?;
     fs::create_dir(&output)?;
-    let mut proof = json!({"passed":false,"native_windows_verified":false,"scope":"Selected native Windows RNG guard mutations; exact nonempty baseline and genuine test failure required in debug/release","selected":selected.iter().map(|case|&case.name).collect::<Vec<_>>(),"commands":[],"results":[],"fixture_sha256":format!("{:x}",sha2::Sha256::digest(include_bytes!("../tests/mutations-windows.json"))),"fixture_provenance":{"source_commit":data.source_commit,"source_sha256":data.source_sha256},"runner_sha256":sha(&std::env::current_exe()?)?,"controlled_environment":{"CARGO_INCREMENTAL":"0","CARGO_ENCODED_RUSTFLAGS":"","CARGO_ENCODED_RUSTDOCFLAGS":"","CARGO_TERM_COLOR":"never","CARGO_BUILD_TARGET":"removed for test commands"}});
+    let profiles: &[bool] = match options.profile {
+        Some(Profile::Debug) => &[false],
+        Some(Profile::Release) => &[true],
+        None => &[false, true],
+    };
+    let mut proof = json!({"passed":false,"native_windows_verified":false,"scope":"Selected native Windows mutations; exact nonempty baseline and genuine test failure required in each selected profile","selected":selected.iter().map(|case|&case.name).collect::<Vec<_>>(),"commands":[],"results":[],"fixture_sha256":format!("{:x}",sha2::Sha256::digest(include_bytes!("../tests/mutations-windows.json"))),"fixture_provenance":{"source_commit":data.source_commit,"source_sha256":data.source_sha256},"runner_sha256":sha(&std::env::current_exe()?)?,"controlled_environment":{"CARGO_INCREMENTAL":"0","CARGO_ENCODED_RUSTFLAGS":"","CARGO_ENCODED_RUSTDOCFLAGS":"","CARGO_TERM_COLOR":"never","CARGO_BUILD_TARGET":"removed for test commands"}});
+    proof["profiles"] = json!(
+        profiles
+            .iter()
+            .map(|r| if *r { "release" } else { "debug" })
+            .collect::<Vec<_>>()
+    );
     if coordinator {
         proof["scope"] = json!(
             "Native Windows coordinator controls with exact tests and assertion diagnostics in debug and release"
@@ -393,7 +407,7 @@ pub(super) fn run(run: &Run, options: Options) -> Result<()> {
         let checkout = output.join("source");
         fs::create_dir(output.join("binaries"))?;
         fs::create_dir(output.join("patches"))?;
-        for case in selected {
+        for case in &selected {
             let file = checkout.join(&case.file);
             let original = fs::read(&file)?;
             pinned_source(&data, case, std::str::from_utf8(&original)?)?;
@@ -415,7 +429,7 @@ pub(super) fn run(run: &Run, options: Options) -> Result<()> {
                 &changed,
             )?;
             let outcome: Result<()> = (|| {
-                for release in [false, true] {
+                for &release in profiles {
                     let profile = if release { "release" } else { "debug" };
                     for mutant in [false, true] {
                         let label = format!(
