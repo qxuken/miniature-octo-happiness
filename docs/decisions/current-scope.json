@@ -468,7 +468,7 @@
     "tests/compaction.rs": "0782b9f41e2b904aadccccff77e4ec3fc2b2e414ea4e5485d83dec1f2f5cf2f0",
     "tests/concurrency.rs": "2455b3fc5fc857a26753d3182ebd2186f2322222a07dabcd09df8e1baffb8774",
     "tests/crdt.rs": "640453983ad46e445c360fd75a90e1cd5e81ccb3e9ba3df69c9aa305eb2e38ef",
-    "tests/durability.rs": "04fc2992533035700b0f6da2c00f02b171020d92d12d311d615a2d4f5761a195",
+    "tests/durability.rs": "6d5ba2d459a6c0a743ae8a66f840de3bb124e6029bb2a781fde84cda2aa2f525",
     "tests/engine_decisions.rs": "dfaa1d765a79717e1d18c8b644e3ff0e126bf913ef57525915f5b07b860ea3cd",
     "tests/files.rs": "43eb35eab3e6c0dca33eb7d7c32c4f217ffa637b2dbdc0bf42d8a00ff1c08e37",
     "tests/headroom.rs": "4dea2b456d23b13ee03dda1f942c9c695e7c3ee0c3177455de0bd37652ebab15",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "f0a7259039fa617fec082a81c2d73bd35471989aa591ef4598b6c580bf64d005",
+    "xtask/tests/mutations.json": "f8ea80a2a29c1fa05ca690a8e7ae32d257e7a404c4ea6711f09d10096239d6b8",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -75073,6 +75073,213 @@
         "Ok (Ok (()))",
         "Ok (Err (e))",
         "Err (_)"
+      ]
+    },
+    {
+      "name": "PUBLICATION-ACQUIRE-SHARED-SOURCE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/mod.rs",
+        "owner": "share",
+        "kind": "try_propagation",
+        "conditions": [
+          "codec::paging::Source::acquire(LockedStorage(self), mem)"
+        ],
+        "start_byte": 11330
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "creation_allocation_failures_precede_writes_and_release_the_lease"
+        }
+      ],
+      "mutations": [
+        "r1-publication-acquire-shared-source"
+      ]
+    },
+    {
+      "name": "PUBLICATION-WRAP-SHARED-SOURCE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/mod.rs",
+        "owner": "share",
+        "kind": "try_propagation",
+        "conditions": [
+          "Self::locked(source.clone(), mem)"
+        ],
+        "start_byte": 11378
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "creation_allocation_failures_precede_writes_and_release_the_lease"
+        }
+      ],
+      "mutations": [
+        "r1-publication-wrap-shared-source"
+      ]
+    },
+    {
+      "name": "PUBLICATION-SHARE-EMPTY-SOURCE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/mod.rs",
+        "owner": "create_format",
+        "kind": "try_propagation",
+        "conditions": [
+          "storage.share(mem)"
+        ],
+        "start_byte": 12134
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "creation_allocation_failures_precede_writes_and_release_the_lease"
+        }
+      ],
+      "mutations": [
+        "r1-publication-share-empty-source"
+      ]
+    },
+    {
+      "name": "PUBLICATION-ENCODE-EMPTY-PACKED",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/mod.rs",
+        "owner": "create_format",
+        "kind": "try_propagation",
+        "conditions": [
+          "codec::encode_with_append(\n                mem,\n                head,\n                next_collection,\n                identity,\n                APPEND_START as u64,\n                None,\n                None,\n                retention,\n                append,\n                Some(source),\n            )"
+        ],
+        "start_byte": 13087
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "creation_allocation_failures_precede_writes_and_release_the_lease"
+        }
+      ],
+      "mutations": [
+        "r1-publication-encode-empty-packed"
+      ]
+    },
+    {
+      "name": "PUBLICATION-FINISH-CREATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/mod.rs",
+        "owner": "create_format",
+        "kind": "try_propagation",
+        "conditions": [
+          "Self::finish_creation(&mut storage, identity, packed, candidate, head)"
+        ],
+        "start_byte": 13277
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "interrupted_initial_creation_has_no_prior_acknowledged_state"
+        }
+      ],
+      "mutations": [
+        "r1-publication-finish-creation"
+      ]
+    },
+    {
+      "name": "PUBLICATION-INITIALIZE-PROTECTED-REGIONS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/mod.rs",
+        "owner": "finish_creation",
+        "kind": "for_iteration",
+        "conditions": [
+          "1..5"
+        ],
+        "start_byte": 13681
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "interrupted_initial_creation_has_no_prior_acknowledged_state"
+        }
+      ],
+      "mutations": [
+        "r1-publication-initialize-protected-regions"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PUBLICATION-PHYSICAL-APPEND-START",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/mod.rs",
+        "owner": "persist",
+        "kind": "match",
+        "conditions": [
+          "self.backend.length()"
+        ],
+        "start_byte": 17971
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "commit_appends_after_an_unaligned_unpublished_tail_in_both_formats"
+        },
+        {
+          "file": "tests/durability.rs",
+          "name": "publication_failures_reopen_the_revision_that_survived"
+        }
+      ],
+      "mutations": [
+        "r1-publication-physical-append-start",
+        "r1-bytestore-persist-length-error"
+      ],
+      "arms": [
+        "Ok (n)",
+        "Err (_)"
+      ]
+    },
+    {
+      "name": "PUBLICATION-ENCODE-PACKED-CANDIDATE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/mod.rs",
+        "owner": "persist",
+        "kind": "try_propagation",
+        "conditions": [
+          "codec::encode_with_append(\n                mem,\n                head,\n                next_collection,\n                self.identity,\n                start,\n                self.cache.as_ref(),\n                self.data_cache.as_ref(),\n                retention,\n                codec::AppendBytes::Segmented(crate::memory::ChargedVec::new()),\n                Some(s.clone()),\n            )"
+        ],
+        "start_byte": 18829
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "allocation_refusal_while_copying_a_path_preserves_old_pages_and_retries"
+        }
+      ],
+      "mutations": [
+        "r1-publication-encode-packed-candidate"
       ]
     }
   ],

@@ -1209,11 +1209,16 @@ fn interrupted_initial_creation_has_no_prior_acknowledged_state() {
 
 #[test]
 fn creation_allocation_failures_precede_writes_and_release_the_lease() {
+    check_creation_refusals(std::convert::identity);
+    check_creation_refusals(DatabaseOptions::with_packed_pages);
+}
+
+fn check_creation_refusals(configure: fn(DatabaseOptions) -> DatabaseOptions) {
     let mut refused_during_preparation = false;
     for allowance in 0..64 {
         let disk = SimulatedDisk::new().unwrap();
         let allocator = Arc::new(TestAllocator::default());
-        let options = allocator.options();
+        let options = configure(allocator.options());
         disk.arm(usize::MAX, Fault::Error);
         let result = allocator.with_refusal(allowance, || {
             Database::create_on_with_options(disk.clone(), ID, options)
@@ -1894,6 +1899,67 @@ fn retained_catalog_rejects_resealed_invalid_pages_and_root_counts() {
             Database::open_on(disk, Limits::default()).err(),
             Some(Error::Corrupt),
             "page={page} field={field} value={value}"
+        );
+    }
+}
+
+#[test]
+fn commit_appends_after_an_unaligned_unpublished_tail_in_both_formats() {
+    for options in [
+        DatabaseOptions::default(),
+        DatabaseOptions::default().with_packed_pages(),
+    ] {
+        let disk = SimulatedDisk::new().unwrap();
+        let db = Database::create_on_with_options(disk.clone(), ID, options).unwrap();
+        let collection = db.create_collection().unwrap();
+        let mut tx = db.begin();
+        tx.put(collection, b"k", &db.unsigned(10).unwrap()).unwrap();
+        tx.commit().unwrap();
+        drop(tx);
+        let bookmark = db.retain_snapshot(&db.snapshot()).unwrap();
+        drop(db);
+
+        let mut image = disk.durable_image().unwrap();
+        let old_end = image.len();
+        image.extend_from_slice(&[0xa5; 37]);
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        let db = open(&disk);
+        let collection = db.collection_id(1);
+        let mut tx = db.begin();
+        tx.put(collection, b"k", &db.unsigned(20).unwrap()).unwrap();
+        disk.arm(usize::MAX, Fault::Error);
+        let revision = tx.commit().unwrap();
+        let trace = disk.trace().unwrap();
+        let [first_sync, _, _] = commit_barriers(&trace);
+        let first_append = trace[..first_sync]
+            .iter()
+            .find(|event| event.kind == IoKind::Write)
+            .unwrap();
+        assert_eq!(
+            first_append.offset,
+            image.len().next_multiple_of(REGION) as u64
+        );
+        assert_eq!(
+            &disk.durable_image().unwrap()[old_end..image.len()],
+            &image[old_end..]
+        );
+        drop(tx);
+        drop(db);
+        let db = open(&disk);
+        let c = db.collection_id(1);
+        assert_eq!(db.snapshot().revision(), revision);
+        assert_eq!(
+            db.snapshot().get(c, b"k").unwrap().unwrap().as_u64(),
+            Ok(20)
+        );
+        assert_eq!(
+            db.retained_snapshot(bookmark)
+                .unwrap()
+                .get(c, b"k")
+                .unwrap()
+                .unwrap()
+                .as_u64(),
+            Ok(10)
         );
     }
 }

@@ -35498,6 +35498,102 @@
       "target": "--lib",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-publication-acquire-shared-source",
+      "file": "src/storage/mod.rs",
+      "old": "codec::paging::Source::acquire(LockedStorage(self), mem)?",
+      "new": "codec::paging::Source::acquire(LockedStorage(self), mem).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "creation_allocation_failures_precede_writes_and_release_the_lease",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-publication-wrap-shared-source",
+      "file": "src/storage/mod.rs",
+      "old": "Self::locked(source.clone(), mem)?",
+      "new": "Self::locked(source.clone(), mem).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "creation_allocation_failures_precede_writes_and_release_the_lease",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-publication-share-empty-source",
+      "file": "src/storage/mod.rs",
+      "old": "storage.share(mem)?",
+      "new": "storage.share(mem).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "creation_allocation_failures_precede_writes_and_release_the_lease",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-publication-encode-empty-packed",
+      "file": "src/storage/mod.rs",
+      "old": "codec::encode_with_append(\n                mem,\n                head,\n                next_collection,\n                identity,\n                APPEND_START as u64,\n                None,\n                None,\n                retention,\n                append,\n                Some(source),\n            )?",
+      "new": "codec::encode_with_append(\n                mem,\n                head,\n                next_collection,\n                identity,\n                APPEND_START as u64,\n                None,\n                None,\n                retention,\n                append,\n                Some(source),\n            ).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "creation_allocation_failures_precede_writes_and_release_the_lease",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-publication-finish-creation",
+      "file": "src/storage/mod.rs",
+      "old": "Self::finish_creation(&mut storage, identity, packed, candidate, head)?",
+      "new": "Self::finish_creation(&mut storage, identity, packed, candidate, head).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "interrupted_initial_creation_has_no_prior_acknowledged_state",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-publication-initialize-protected-regions",
+      "file": "src/storage/mod.rs",
+      "old": "for i in 1..5 {",
+      "new": "for i in 1..4 {",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "interrupted_initial_creation_has_no_prior_acknowledged_state",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-publication-physical-append-start",
+      "file": "src/storage/mod.rs",
+      "old": "let length = match self.backend.length() {\n            Ok(n) => n,",
+      "new": "let length = match self.backend.length() {\n            Ok(_) => self.end,",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "commit_appends_after_an_unaligned_unpublished_tail_in_both_formats",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-publication-encode-packed-candidate",
+      "file": "src/storage/mod.rs",
+      "old": "codec::encode_with_append(\n                mem,\n                head,\n                next_collection,\n                self.identity,\n                start,\n                self.cache.as_ref(),\n                self.data_cache.as_ref(),\n                retention,\n                codec::AppendBytes::Segmented(crate::memory::ChargedVec::new()),\n                Some(s.clone()),\n            )?",
+      "new": "codec::encode_with_append(\n                mem,\n                head,\n                next_collection,\n                self.identity,\n                start,\n                self.cache.as_ref(),\n                self.data_cache.as_ref(),\n                retention,\n                codec::AppendBytes::Segmented(crate::memory::ChargedVec::new()),\n                Some(s.clone()),\n            ).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "test": "packed_directory",
+      "exact_test": "allocation_refusal_while_copying_a_path_preserves_old_pages_and_retries",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }
