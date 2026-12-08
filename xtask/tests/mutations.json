@@ -32197,7 +32197,7 @@
       "exact_test": "native::tests::transfer_options_distinguish_encoding_numeric_range_and_usage_errors"
     },
     {
-      "name": "r1-replica-command-transfer-prefix",
+      "name": "r1-replica-command-transfer-prefix-rest",
       "file": "apps/weekend-replicate/src/native.rs",
       "old": "[flag, value, rest @ ..] if flag == \"--max-transfer-bytes\" => (rest, value)",
       "new": "[flag, value, rest @ ..] if flag == \"--max-transfer-bytes\" => (args, value)",
@@ -32209,7 +32209,7 @@
       "exact_test": "native::tests::transfer_ceiling_composes_with_exchange_count"
     },
     {
-      "name": "r1-replica-command-transfer-suffix",
+      "name": "r1-replica-command-transfer-suffix-rest",
       "file": "apps/weekend-replicate/src/native.rs",
       "old": "[rest @ .., flag, value] if flag == \"--max-transfer-bytes\" => (rest, value)",
       "new": "[rest @ .., flag, value] if flag == \"--max-transfer-bytes\" => (args, value)",
