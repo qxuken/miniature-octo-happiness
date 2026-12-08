@@ -35246,6 +35246,66 @@
       "exact_test": "native_maintenance_validates_limits_before_accessing_missing_source",
       "occurrence": 2,
       "matches": 2
+    },
+    {
+      "name": "r1-snapshot-reply-poll-installed",
+      "file": "src/replication/mod.rs",
+      "old": "self.observe(ack).map(Some)",
+      "new": "Ok(Some(ack))",
+      "test": "replication::tests::primary_poll_rejects_invalid_progress_without_losing_its_last_ack",
+      "exact_test": "replication::tests::primary_poll_rejects_invalid_progress_without_losing_its_last_ack",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-snapshot-reply-poll-fallback",
+      "file": "src/replication/mod.rs",
+      "old": "=> Ok(None),\n            _ => Err(Error::Conflict),\n        }",
+      "new": "=> Ok(None),\n            _ => Ok(None),\n        }",
+      "test": "replication::tests::sender_reply_failures_preserve_last_receipt_before_and_after_upload",
+      "exact_test": "replication::tests::sender_reply_failures_preserve_last_receipt_before_and_after_upload",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-snapshot-reply-initial-ready",
+      "file": "src/replication/mod.rs",
+      "old": "wire::Reply::Ready => {",
+      "new": "wire::Reply::Ready if false => {",
+      "test": "replication::tests::primary_ship_accepts_newer_progress_only_before_uploading",
+      "exact_test": "replication::tests::primary_ship_accepts_newer_progress_only_before_uploading",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-snapshot-reply-initial-fallback",
+      "file": "src/replication/mod.rs",
+      "old": "                }\n            }\n            _ => Err(Error::Conflict),\n        }",
+      "new": "                }\n            }\n            _ => Ok(expected),\n        }",
+      "test": "replication::tests::sender_reply_failures_preserve_last_receipt_before_and_after_upload",
+      "exact_test": "replication::tests::sender_reply_failures_preserve_last_receipt_before_and_after_upload",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-snapshot-reply-terminal-fallback",
+      "file": "src/replication/mod.rs",
+      "old": "=> self.observe(ack),\n                    _ => Err(Error::Conflict),",
+      "new": "=> self.observe(ack),\n                    _ => Ok(expected),",
+      "test": "replication::tests::sender_reply_failures_preserve_last_receipt_before_and_after_upload",
+      "exact_test": "replication::tests::sender_reply_failures_preserve_last_receipt_before_and_after_upload",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

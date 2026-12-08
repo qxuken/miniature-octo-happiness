@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "a68adb82247e4c4da58be86469ce12dff787bcbb325dd1ae1d66802137199509",
+    "xtask/tests/mutations.json": "b591cca89aa768e50b1f2f5c183fbfe29cd56cdc265a03be7e5b085547897a7f",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -74407,6 +74407,106 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "SNAPSHOT-REPLY-POLL",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/mod.rs",
+        "owner": "poll",
+        "kind": "match",
+        "conditions": [
+          "wire::read_reply(&mut channel)?"
+        ],
+        "start_byte": 10572
+      },
+      "tests": [
+        {
+          "file": "src/replication/tests.rs",
+          "name": "primary_poll_rejects_invalid_progress_without_losing_its_last_ack"
+        },
+        {
+          "file": "src/replication/tests.rs",
+          "name": "sender_reply_failures_preserve_last_receipt_before_and_after_upload"
+        }
+      ],
+      "mutations": [
+        "r1-snapshot-reply-poll-installed",
+        "r1-snapshot-ack-poll-empty",
+        "r1-snapshot-reply-poll-fallback"
+      ],
+      "arms": [
+        "wire :: Reply :: Installed (ack)",
+        "wire :: Reply :: Empty",
+        "_"
+      ]
+    },
+    {
+      "name": "SNAPSHOT-REPLY-INITIAL",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/mod.rs",
+        "owner": "ship",
+        "kind": "match",
+        "conditions": [
+          "wire::read_reply(&mut channel)?"
+        ],
+        "start_byte": 12045
+      },
+      "tests": [
+        {
+          "file": "src/replication/tests.rs",
+          "name": "primary_ship_accepts_newer_progress_only_before_uploading"
+        },
+        {
+          "file": "src/replication/tests.rs",
+          "name": "sender_reply_failures_preserve_last_receipt_before_and_after_upload"
+        }
+      ],
+      "mutations": [
+        "r1-snapshot-ack-ship-immediate-newer",
+        "r1-snapshot-reply-initial-ready",
+        "r1-snapshot-reply-initial-fallback"
+      ],
+      "arms": [
+        "wire :: Reply :: Installed (ack)",
+        "wire :: Reply :: Ready",
+        "_"
+      ]
+    },
+    {
+      "name": "SNAPSHOT-REPLY-TERMINAL",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/mod.rs",
+        "owner": "ship",
+        "kind": "match",
+        "conditions": [
+          "wire::read_reply(&mut channel)?"
+        ],
+        "start_byte": 12513
+      },
+      "tests": [
+        {
+          "file": "src/replication/tests.rs",
+          "name": "primary_ship_accepts_newer_progress_only_before_uploading"
+        },
+        {
+          "file": "src/replication/tests.rs",
+          "name": "sender_reply_failures_preserve_last_receipt_before_and_after_upload"
+        }
+      ],
+      "mutations": [
+        "r1-snapshot-ack-ship-post-upload-exact",
+        "r1-snapshot-reply-terminal-fallback"
+      ],
+      "arms": [
+        "wire :: Reply :: Installed (ack)",
+        "_"
       ]
     }
   ],
