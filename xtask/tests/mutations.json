@@ -37130,6 +37130,138 @@
       "target": "--test",
       "test": "value_decisions",
       "exact_test": "scalar_accessors_and_container_type_errors_are_explicit"
+    },
+    {
+      "name": "r1-value-constructor-none",
+      "file": "src/value.rs",
+      "old": "Kind::None if bits == 0 => Data::None,",
+      "new": "Kind::None if bits == 0 => Data::List(List::new()),",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "value::decision_tests::constructor_depth_weight_or_and_scalar_bits_have_controls",
+      "exact_test": "value::decision_tests::constructor_depth_weight_or_and_scalar_bits_have_controls"
+    },
+    {
+      "name": "r1-value-constructor-bool",
+      "file": "src/value.rs",
+      "old": "Kind::Boolean if bits <= 1 => Data::Boolean(bits != 0),",
+      "new": "Kind::Boolean if bits <= 1 => Data::Boolean(bits == 0),",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "value::decision_tests::constructor_depth_weight_or_and_scalar_bits_have_controls",
+      "exact_test": "value::decision_tests::constructor_depth_weight_or_and_scalar_bits_have_controls"
+    },
+    {
+      "name": "r1-value-constructor-integer",
+      "file": "src/value.rs",
+      "old": "Kind::Integer => Data::Integer(bits as i64),",
+      "new": "Kind::Integer => Data::Integer(0),",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "value::decision_tests::constructor_depth_weight_or_and_scalar_bits_have_controls",
+      "exact_test": "value::decision_tests::constructor_depth_weight_or_and_scalar_bits_have_controls"
+    },
+    {
+      "name": "r1-value-constructor-unsigned",
+      "file": "src/value.rs",
+      "old": "Kind::Unsigned => Data::Unsigned(bits),",
+      "new": "Kind::Unsigned => Data::Unsigned(0),",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "value::decision_tests::constructor_depth_weight_or_and_scalar_bits_have_controls",
+      "exact_test": "value::decision_tests::constructor_depth_weight_or_and_scalar_bits_have_controls"
+    },
+    {
+      "name": "r1-value-constructor-float",
+      "file": "src/value.rs",
+      "old": "Kind::Float => Data::Float(bits),",
+      "new": "Kind::Float => Data::Float(0),",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "value::decision_tests::constructor_depth_weight_or_and_scalar_bits_have_controls",
+      "exact_test": "value::decision_tests::constructor_depth_weight_or_and_scalar_bits_have_controls"
+    },
+    {
+      "name": "r1-value-constructor-map",
+      "file": "src/value.rs",
+      "old": "Kind::Map if bits == 0 => Data::Map(Map::new()),",
+      "new": "Kind::Map if bits == 0 => Data::None,",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "value::decision_tests::constructor_depth_weight_or_and_scalar_bits_have_controls",
+      "exact_test": "value::decision_tests::constructor_depth_weight_or_and_scalar_bits_have_controls"
+    },
+    {
+      "name": "r1-value-constructor-list",
+      "file": "src/value.rs",
+      "old": "Kind::List if bits == 0 => Data::List(List::new()),",
+      "new": "Kind::List if bits == 0 => Data::None,",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "value::decision_tests::constructor_depth_weight_or_and_scalar_bits_have_controls",
+      "exact_test": "value::decision_tests::constructor_depth_weight_or_and_scalar_bits_have_controls"
+    },
+    {
+      "name": "r1-value-constructor-invalid",
+      "file": "src/value.rs",
+      "old": "_ => return Err(Error::Invalid),",
+      "new": "_ => return Err(Error::Type),",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "value::decision_tests::constructor_depth_weight_or_and_scalar_bits_have_controls",
+      "exact_test": "value::decision_tests::constructor_depth_weight_or_and_scalar_bits_have_controls"
+    },
+    {
+      "name": "r1-value-constructor-bytes-new",
+      "file": "src/value.rs",
+      "old": "Self::bytes_weight(mem, bytes.len())?",
+      "new": "Self::bytes_weight(mem, bytes.len()).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "matches": 2,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "value::container_decision_tests::owned_and_copied_bytes_agree_at_the_weight_limit_and_release_refused_input",
+      "exact_test": "value::container_decision_tests::owned_and_copied_bytes_agree_at_the_weight_limit_and_release_refused_input"
+    },
+    {
+      "name": "r1-value-constructor-owned-bytes",
+      "file": "src/value.rs",
+      "old": "Self::bytes_weight(mem, bytes.len())?",
+      "new": "Self::bytes_weight(mem, bytes.len()).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "matches": 2,
+      "occurrence": 2,
+      "target": "--lib",
+      "test": "value::container_decision_tests::owned_and_copied_bytes_agree_at_the_weight_limit_and_release_refused_input",
+      "exact_test": "value::container_decision_tests::owned_and_copied_bytes_agree_at_the_weight_limit_and_release_refused_input"
+    },
+    {
+      "name": "r1-value-constructor-list-items",
+      "file": "src/value.rs",
+      "old": "for i in 0..list.len() {",
+      "new": "for i in 1..list.len() {",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "value::decision_tests::constructor_depth_weight_or_and_scalar_bits_have_controls",
+      "exact_test": "value::decision_tests::constructor_depth_weight_or_and_scalar_bits_have_controls"
     }
   ]
 }

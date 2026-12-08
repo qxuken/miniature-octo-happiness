@@ -573,17 +573,36 @@ mod decision_tests {
             }
         }
         for kind in [Kind::None, Kind::Map, Kind::List] {
-            assert!(Value::scalar(&mem, kind, 0).is_ok());
+            assert_eq!(Value::scalar(&mem, kind, 0).unwrap().kind(), kind);
             assert_eq!(Value::scalar(&mem, kind, 1), Err(Error::Invalid));
         }
         for bits in [0, 1] {
-            assert!(Value::scalar(&mem, Kind::Boolean, bits).is_ok());
+            assert_eq!(
+                Value::scalar(&mem, Kind::Boolean, bits).unwrap().as_bool(),
+                Ok(bits != 0)
+            );
         }
         assert_eq!(Value::scalar(&mem, Kind::Boolean, 2), Err(Error::Invalid));
         assert_eq!(Value::scalar(&mem, Kind::Bytes, 0), Err(Error::Invalid));
-        for kind in [Kind::Integer, Kind::Unsigned, Kind::Float] {
-            assert!(Value::scalar(&mem, kind, u64::MAX).is_ok());
-        }
+        assert_eq!(
+            Value::scalar(&mem, Kind::Integer, u64::MAX)
+                .unwrap()
+                .as_i64(),
+            Ok(-1)
+        );
+        assert_eq!(
+            Value::scalar(&mem, Kind::Unsigned, u64::MAX)
+                .unwrap()
+                .as_u64(),
+            Ok(u64::MAX)
+        );
+        assert_eq!(
+            Value::scalar(&mem, Kind::Float, u64::MAX)
+                .unwrap()
+                .as_f64()
+                .map(f64::to_bits),
+            Ok(u64::MAX)
+        );
     }
 }
 
@@ -652,6 +671,30 @@ mod arithmetic_decision_tests {
 #[cfg(test)]
 mod container_decision_tests {
     use super::*;
+
+    #[test]
+    fn owned_and_copied_bytes_agree_at_the_weight_limit_and_release_refused_input() {
+        let mem = Memory::new(crate::Limits {
+            max_bytes: 3,
+            max_value_bytes: 18,
+            ..Default::default()
+        })
+        .unwrap();
+        let before = mem.public_usage().live_bytes;
+        for bytes in [b"".as_slice(), b"ab", b"abc", b"abcd"] {
+            let owned = Value::owned_bytes(&mem, mem.copy(bytes).unwrap());
+            let copied = Value::bytes_new(&mem, bytes);
+            if bytes.len() <= 2 {
+                assert_eq!(owned.as_ref().unwrap().as_bytes(), Ok(bytes));
+                assert_eq!(owned, copied);
+            } else {
+                assert_eq!(owned, Err(Error::Limit));
+                assert_eq!(copied, Err(Error::Limit));
+            }
+            drop((owned, copied));
+            assert_eq!(mem.public_usage().live_bytes, before);
+        }
+    }
 
     #[test]
     fn map_and_list_operations_check_the_receiver_kind() {
