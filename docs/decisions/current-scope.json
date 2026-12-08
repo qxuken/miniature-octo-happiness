@@ -133,7 +133,7 @@
     "src/storage/windows_path.rs": "74eab9df1d4c9aa0314f79e75bd68986429d7863079af68df3795a5b2e35f9fe",
     "src/storage/windows_rng.rs": "80fe6d4649e03e6c54ca8e2049800a7733b87cbdcb560b4412a23cdeb8e883d6",
     "src/tree.rs": "ceb3761f7db4b3f9d34abbf920156aef7a45d9d406b5a77ce1603f55d4e7e958",
-    "src/value.rs": "8aa4dbf2b41767d31d3f91e8fb6e9e3b652bf7cdba28ce389e2aa1ee6c8d0ae5",
+    "src/value.rs": "651ecc62f056bb0b76e96a677064949edd07aa800c5ab008d51f68deadded9c1",
     "src/version.rs": "5006fbd7ced8252c579cb6695cd0ecbf1c6ab15491a7fc43f8a999539cb2fcf3",
     "tests/support/allocator.rs": "2d6f5f1cb4082252ee807d1303e35044b4dd9162df404bee73f01e49b18e0400",
     "tests/support/mod.rs": "007e7da58df3c8818418cb4460436e7b15e18026a32b5b0b742ebc78c89a7ab4",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "9a79ed5a547b5408209880b383cbbd8b0a98f2779bf85dce92489af681a4b2a0",
+    "xtask/tests/mutations.json": "2fc7e92086bc2dab9664c44810ad0f4fb54448fe07c45dac5467792c1c886191",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -10044,7 +10044,7 @@
         "conditions": [
           "bits == 0"
         ],
-        "start_byte": 3673
+        "start_byte": 3625
       },
       "tests": [
         {
@@ -10117,7 +10117,7 @@
         "conditions": [
           "bits == 0"
         ],
-        "start_byte": 3946
+        "start_byte": 3898
       },
       "tests": [
         {
@@ -10154,7 +10154,7 @@
         "conditions": [
           "bits == 0"
         ],
-        "start_byte": 4008
+        "start_byte": 3960
       },
       "tests": [
         {
@@ -79466,6 +79466,177 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "VALUE-IDENTITY-OFFSET-IN",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/value.rs",
+        "owner": "offset_in",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "source != 0",
+          "self.node.disk_source == source"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/value.rs",
+          "name": "node_identity_distinguishes_shared_handles_from_file_origins_and_hash_collisions"
+        }
+      ],
+      "mutations": [
+        "r1-value-offset-zero",
+        "r1-value-offset-source"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "VALUE-IDENTITY-SAME-NODE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/value.rs",
+        "owner": "same_node",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "self.node.ptr_eq(&other.node)",
+          "self.offset_in(other.node.disk_source) == Some(other.node.disk_offset)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/value.rs",
+          "name": "node_identity_distinguishes_shared_handles_from_file_origins_and_hash_collisions"
+        }
+      ],
+      "mutations": [
+        "r1-value-same-pointer",
+        "r1-value-same-origin"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "VALUE-IDENTITY-NODE-IDENTITY",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/value.rs",
+        "owner": "node_identity",
+        "kind": "if",
+        "conditions": [
+          "self.node.disk_source == 0"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/value.rs",
+          "name": "node_identity_distinguishes_shared_handles_from_file_origins_and_hash_collisions"
+        }
+      ],
+      "mutations": [
+        "r1-value-origin-hash"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "VALUE-IDENTITY-EQ",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/value.rs",
+        "owner": "eq",
+        "kind": "match",
+        "conditions": [
+          "(&self.node.data, &other.node.data)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/value_decisions.rs",
+          "name": "equality_distinguishes_pointer_kind_lengths_keys_and_contents"
+        }
+      ],
+      "mutations": [
+        "r1-value-equal-none",
+        "r1-value-equal-boolean",
+        "r1-value-equal-integer",
+        "r1-value-equal-unsigned",
+        "r1-value-equal-float",
+        "r1-value-equal-bytes",
+        "r1-value-equal-different",
+        "r1-owned-value-equality-list-values",
+        "r1-owned-value-equality-map-values"
+      ],
+      "arms": [
+        "(Data :: None , Data :: None)",
+        "(Data :: Boolean (a) , Data :: Boolean (b))",
+        "(Data :: Integer (a) , Data :: Integer (b))",
+        "(Data :: Unsigned (a) , Data :: Unsigned (b))",
+        "(Data :: Float (a) , Data :: Float (b))",
+        "(Data :: Bytes (a) , Data :: Bytes (b))",
+        "(Data :: List (a) , Data :: List (b))",
+        "(Data :: Map (a) , Data :: Map (b))",
+        "_"
       ]
     }
   ],

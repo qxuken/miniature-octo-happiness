@@ -62,8 +62,7 @@ impl Value {
     }
     pub(crate) fn same_node(&self, other: &Self) -> bool {
         self.node.ptr_eq(&other.node)
-            || (self.node.disk_source != 0
-                && self.offset_in(other.node.disk_source) == Some(other.node.disk_offset))
+            || self.offset_in(other.node.disk_source) == Some(other.node.disk_offset)
     }
     pub(crate) fn node_identity(&self) -> usize {
         if self.node.disk_source == 0 {
@@ -671,6 +670,36 @@ mod arithmetic_decision_tests {
 #[cfg(test)]
 mod container_decision_tests {
     use super::*;
+
+    #[test]
+    fn node_identity_distinguishes_shared_handles_from_file_origins_and_hash_collisions() {
+        let mem = Memory::new(crate::Limits::default()).unwrap();
+        let fresh = || Value::scalar(&mem, Kind::Unsigned, 17).unwrap();
+        let original = fresh();
+        assert_eq!(original.offset_in(0), None);
+        assert_eq!(original.offset_in(1), None);
+        assert_eq!(original.node_identity(), original.node.identity());
+        assert!(original.same_node(&original.clone()));
+        assert!(!original.same_node(&fresh()));
+
+        let disk = fresh().with_disk_origin(1, 4096);
+        let reread = fresh().with_disk_origin(1, 4096);
+        assert_eq!(disk.offset_in(0), None);
+        assert_eq!(disk.offset_in(2), None);
+        assert_eq!(disk.offset_in(1), Some(4096));
+        assert!(disk.same_node(&reread));
+        assert_eq!(disk.node_identity(), reread.node_identity());
+        assert!(!disk.same_node(&fresh().with_disk_origin(1, 8192)));
+        assert!(!disk.same_node(&fresh().with_disk_origin(2, 4096)));
+
+        // Both aligned offsets produce the same hash with these distinct source IDs.
+        let collision = fresh().with_disk_origin(12289, 8192);
+        assert_eq!(disk.node_identity(), collision.node_identity());
+        assert!(!disk.same_node(&collision));
+        assert!(!collision.same_node(&disk));
+        assert!(!original.same_node(&disk));
+        assert!(!disk.same_node(&original));
+    }
 
     #[test]
     fn owned_and_copied_bytes_agree_at_the_weight_limit_and_release_refused_input() {
