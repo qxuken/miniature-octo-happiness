@@ -32435,6 +32435,72 @@
       "package": "weekend-db"
     },
     {
+      "name": "r1-storage-format-base-cap",
+      "file": "src/storage/format.rs",
+      "old": "=> MAX_IMAGE_BYTES as u64,",
+      "new": "=> MAX_IMAGE_BYTES as u64 - 1,",
+      "test": "storage::format::tests::persisted_versions_and_capacity_codes_agree_in_both_directions",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-storage-format-v2-decode",
+      "file": "src/storage/format.rs",
+      "old": "2 => Self::V2",
+      "new": "2 => Self::Packed",
+      "test": "storage::format::tests::persisted_versions_and_capacity_codes_agree_in_both_directions",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-storage-format-extended-decode",
+      "file": "src/storage/format.rs",
+      "old": "4 => Self::Extended(match cap {",
+      "new": "400 => Self::Extended(match cap {",
+      "test": "storage::format::tests::persisted_versions_and_capacity_codes_agree_in_both_directions",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-storage-format-small-decode",
+      "file": "src/storage/format.rs",
+      "old": "67108864 => FileCapacity::MiB64",
+      "new": "67108864 => FileCapacity::MiB256",
+      "test": "storage::format::tests::persisted_versions_and_capacity_codes_agree_in_both_directions",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-storage-format-large-decode",
+      "file": "src/storage/format.rs",
+      "old": "1073741824 => FileCapacity::GiB1",
+      "new": "1073741824 => FileCapacity::MiB256",
+      "test": "storage::format::tests::persisted_versions_and_capacity_codes_agree_in_both_directions",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-storage-format-unbounded-decode",
+      "file": "src/storage/format.rs",
+      "old": "                    FileCapacity::Unbounded\n",
+      "new": "                    FileCapacity::GiB1\n",
+      "test": "storage::format::tests::persisted_versions_and_capacity_codes_agree_in_both_directions",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
       "name": "r1-storage-format-packed-version",
       "file": "src/storage/format.rs",
       "old": "Self::Packed => 3",
