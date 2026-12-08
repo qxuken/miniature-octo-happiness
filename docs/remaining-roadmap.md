@@ -3301,3 +3301,9 @@ On Docker Linux arm64, clean dependency-update commit `02485ae` passed 302 xtask
 ### R1 snapshot digest length ceiling
 
 At `a4845eb`, the new boundary test passes the exact transfer ceiling and one byte above it to the snapshot digest function with a locked, empty backend. At the ceiling, the request reaches the backend length check and returns `Corrupt`. Above the ceiling, it returns `Limit`. This exercises the admission boundary without creating a maximum-size file. On arm64 macOS and Docker Linux, debug and release caught both mutations (excluding the ceiling and bypassing the guard). To repeat, run `cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case r1-snapshot-digest-ceiling` and repeat with `--release`. Reconciliation found zero failures and 685 open runtime decisions, down from 686.
+
+### R1 explicit salvage
+
+At `364bc68`, 13 mutation controls cover 12 decisions in explicit salvage. The read cases cover backend errors, overreported byte counts, offset overflow and the intersection used to mask the unselected root and witnesses. The recovery cases exercise admission, source leasing and sizing, choosing between two verified roots in either revision order, rejecting an image without a verified root, and errors during destination creation, copying and final verification. The final-read regression derives its fault position from a successful copy and checks that it occurs after the last destination sync.
+
+Run `cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case r1-salvage-` and repeat with `--release`. Both macOS arm64 and Docker Linux arm64 caught all 13 controls in each profile. Reconciliation reports zero failures across 11,999 decisions and 673 open runtime decisions. The salvage module still has four open records covering two loops, recovery result dispatch and opening the native source file.
