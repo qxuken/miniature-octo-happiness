@@ -32437,6 +32437,18 @@
       "matches": 1
     },
     {
+      "name": "r1-replica-command-unknown-usage",
+      "file": "apps/weekend-replicate/src/native.rs",
+      "old": "_ => Err(USAGE.into()),\n    }\n}\nfn report_follower_status",
+      "new": "_ => Ok(()),\n    }\n}\nfn report_follower_status",
+      "package": "weekend-replicate",
+      "target": "--bin",
+      "test": "weekend-replicate",
+      "exact_test": "native::tests::unrecognized_verb_of_each_arity_and_malformed_transfer_fail_before_io",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
       "name": "r1-replica-boundary-identity-radix",
       "file": "apps/weekend-replicate/src/native.rs",
       "old": "u128::from_str_radix(s, 16)?",

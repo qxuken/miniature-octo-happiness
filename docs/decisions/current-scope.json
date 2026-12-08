@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "87932e6f1b8456725be149e86a79fcfb5980aedd7b00b209347d796cc00434fc",
+    "xtask/tests/mutations.json": "a68adb82247e4c4da58be86469ce12dff787bcbb325dd1ae1d66802137199509",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -64994,7 +64994,7 @@
     },
     {
       "name": "REPLICA-BOUNDARY-DISPATCH",
-      "disposition": "directed_source_pair",
+      "disposition": "match_arm_control",
       "selector": {
         "target": "weekend-replicate::weekend-replicate",
         "file": "apps/weekend-replicate/src/native.rs",
@@ -65009,24 +65009,57 @@
         {
           "file": "apps/weekend-replicate/src/native/tests.rs",
           "name": "unrecognized_verb_of_each_arity_and_malformed_transfer_fail_before_io"
+        },
+        {
+          "file": "apps/weekend-replicate/tests/audit_cli.rs",
+          "name": "cli_help_and_wrong_dispatch_shapes_have_controls"
+        },
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "cli_cleanup_refusal_and_keygen_dispatch_preserve_existing_files"
+        },
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "offline_command_refusals_preserve_the_follower"
+        },
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "network_commands_preserve_admission_errors"
+        },
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "capture_command_refusals_preserve_the_source_and_existing_descriptor"
         }
       ],
       "mutations": [
-        "r1-replica-boundary-dispatch"
+        "r1-snapshot-dispatch-help-long",
+        "r1-replica-command-keygen",
+        "r1-replica-command-describe",
+        "r1-replica-command-init",
+        "r1-replica-command-status",
+        "r1-replica-command-cleanup",
+        "r1-replica-command-compact",
+        "r1-replica-command-serve",
+        "r1-replica-command-capture",
+        "r1-replica-command-ship",
+        "r1-replica-command-ship-saved",
+        "r1-replica-command-poll",
+        "r1-replica-command-unknown-usage"
       ],
-      "table": [
-        {
-          "conditions": [
-            false
-          ],
-          "outcome": false
-        },
-        {
-          "conditions": [
-            true
-          ],
-          "outcome": true
-        }
+      "arms": [
+        "[c]",
+        "[c , dir]",
+        "[c , source , stream]",
+        "[c , dir , stream , file]",
+        "[c , dir , stream , file]",
+        "[c , dir , stream , file]",
+        "[c , dir , stream , file]",
+        "[c , dir , stream , file , address , credentials , pin , options @ .. ,]",
+        "[c , source , stream , export , descriptor]",
+        "[c , source , stream , export , address , credentials , pin , options @ .. ,]",
+        "[c , source , stream , export , descriptor , address , credentials , pin , options @ .. ,]",
+        "[c , source , stream , address , credentials , pin]",
+        "_"
       ]
     },
     {
