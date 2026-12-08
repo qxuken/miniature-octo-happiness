@@ -133,7 +133,7 @@
     "src/storage/windows_path.rs": "74eab9df1d4c9aa0314f79e75bd68986429d7863079af68df3795a5b2e35f9fe",
     "src/storage/windows_rng.rs": "80fe6d4649e03e6c54ca8e2049800a7733b87cbdcb560b4412a23cdeb8e883d6",
     "src/tree.rs": "ceb3761f7db4b3f9d34abbf920156aef7a45d9d406b5a77ce1603f55d4e7e958",
-    "src/value.rs": "651ecc62f056bb0b76e96a677064949edd07aa800c5ab008d51f68deadded9c1",
+    "src/value.rs": "4477b09ef3c95ff68afcf5be12724e614199899c13785a5f178e48b08b444b11",
     "src/version.rs": "5006fbd7ced8252c579cb6695cd0ecbf1c6ab15491a7fc43f8a999539cb2fcf3",
     "tests/support/allocator.rs": "2d6f5f1cb4082252ee807d1303e35044b4dd9162df404bee73f01e49b18e0400",
     "tests/support/mod.rs": "007e7da58df3c8818418cb4460436e7b15e18026a32b5b0b742ebc78c89a7ab4",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "2fc7e92086bc2dab9664c44810ad0f4fb54448fe07c45dac5467792c1c886191",
+    "xtask/tests/mutations.json": "9e8a442b8b3222d5c4aaac8da167fa37d49a462e478adfec9c19564daba07af7",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -567,7 +567,7 @@
     "weekend-db::study_progress": 31,
     "weekend-db::typed": 186,
     "weekend-db::weekend-admin": 55,
-    "weekend-db::weekend_db": 2622,
+    "weekend-db::weekend_db": 2618,
     "weekend-decision-inventory::weekend-decision-inventory": 429,
     "weekend-native-soak::weekend-native-soak": 17,
     "weekend-probe::weekend_probe": 46,
@@ -10232,10 +10232,15 @@
         {
           "file": "tests/value_decisions.rs",
           "name": "bytes_length_and_total_weight_guards_precede_allocation"
+        },
+        {
+          "file": "src/value.rs",
+          "name": "shared_children_make_aggregate_overflow_feasible_without_large_allocations"
         }
       ],
       "mutations": [
-        "r1-owned-value-bytes-weight"
+        "r1-owned-value-bytes-weight",
+        "r1-value-weight-byte-header"
       ],
       "table": [
         {
@@ -10702,11 +10707,16 @@
         {
           "file": "tests/values.rs",
           "name": "value_edit_weight_and_child_depth_have_independent_boundaries"
+        },
+        {
+          "file": "src/value.rs",
+          "name": "shared_children_make_aggregate_overflow_feasible_without_large_allocations"
         }
       ],
       "mutations": [
         "r1-owned-value-list-set-weight",
-        "r1-owned-value-list-set-depth"
+        "r1-owned-value-list-set-depth",
+        "r1-value-weight-set-child"
       ],
       "table": [
         {
@@ -10793,11 +10803,16 @@
         {
           "file": "tests/values.rs",
           "name": "value_edit_weight_and_child_depth_have_independent_boundaries"
+        },
+        {
+          "file": "src/value.rs",
+          "name": "shared_children_make_aggregate_overflow_feasible_without_large_allocations"
         }
       ],
       "mutations": [
         "r1-owned-value-list-push-weight",
-        "r1-owned-value-list-push-depth"
+        "r1-owned-value-list-push-depth",
+        "r1-value-weight-push-child"
       ],
       "table": [
         {
@@ -10956,11 +10971,16 @@
         {
           "file": "tests/values.rs",
           "name": "value_edit_weight_and_child_depth_have_independent_boundaries"
+        },
+        {
+          "file": "src/value.rs",
+          "name": "shared_children_make_aggregate_overflow_feasible_without_large_allocations"
         }
       ],
       "mutations": [
         "r1-owned-value-list-insert-weight",
-        "r1-owned-value-list-insert-depth"
+        "r1-owned-value-list-insert-depth",
+        "r1-value-weight-insert-child"
       ],
       "table": [
         {

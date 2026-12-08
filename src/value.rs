@@ -134,7 +134,9 @@ impl Value {
         if len > mem.limits().max_bytes {
             return Err(Error::Limit);
         }
-        let weight = len.checked_add(16).ok_or(Error::Limit)?;
+        // Validated value limits are at most isize::MAX, so a saturated
+        // weight always exceeds the limit.
+        let weight = len.saturating_add(16);
         if weight > mem.limits().max_value_bytes {
             return Err(Error::Limit);
         }
@@ -295,9 +297,7 @@ impl Value {
             return Err(Error::Type);
         };
         let old = list.get(index).ok_or(Error::Bounds)?;
-        let weight = (self.weight() - old.weight())
-            .checked_add(value.weight())
-            .ok_or(Error::Limit)?;
+        let weight = (self.weight() - old.weight()).saturating_add(value.weight());
         if weight > self.mem.limits().max_value_bytes
             || value.node.depth >= self.mem.limits().max_depth
         {
@@ -312,10 +312,7 @@ impl Value {
         let Data::List(list) = &self.node.data else {
             return Err(Error::Type);
         };
-        let weight = self
-            .weight()
-            .checked_add(value.weight())
-            .ok_or(Error::Limit)?;
+        let weight = self.weight().saturating_add(value.weight());
         if weight > self.mem.limits().max_value_bytes
             || value.node.depth >= self.mem.limits().max_depth
         {
@@ -341,10 +338,7 @@ impl Value {
         if index == list.len() {
             return self.list_push(value);
         }
-        let weight = self
-            .weight()
-            .checked_add(value.weight())
-            .ok_or(Error::Limit)?;
+        let weight = self.weight().saturating_add(value.weight());
         if weight > self.mem.limits().max_value_bytes
             || value.node.depth >= self.mem.limits().max_depth
         {
@@ -640,6 +634,23 @@ mod arithmetic_decision_tests {
             child = Value::from_list(&mem, pair).unwrap();
         }
         assert_eq!(child.weight(), isize::MAX as usize - 15);
+        // The DAG has near-maximum logical weight but small physical size.
+        // Every edit crosses the value cap before copying a list path.
+        let live = mem.public_usage().live_bytes;
+        assert_eq!(child.list_push(&child), Err(Error::Limit));
+        assert_eq!(child.list_insert(0, &child), Err(Error::Limit));
+        assert_eq!(child.list_set(0, &child), Err(Error::Limit));
+        assert_eq!(mem.public_usage().live_bytes, live);
+        let cap = isize::MAX as usize;
+        let byte_mem = Memory::new(crate::Limits {
+            max_bytes: cap,
+            max_value_bytes: cap,
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(Value::bytes_weight(&byte_mem, cap - 16), Ok(cap));
+        assert_eq!(Value::bytes_weight(&byte_mem, cap - 15), Err(Error::Limit));
+        assert_eq!(Value::bytes_weight(&byte_mem, cap), Err(Error::Limit));
         let map = Map::new()
             .set(&mem, b"", previous.clone())
             .unwrap()

@@ -37406,6 +37406,54 @@
       "target": "--test",
       "test": "value_decisions",
       "exact_test": "equality_distinguishes_pointer_kind_lengths_keys_and_contents"
+    },
+    {
+      "name": "r1-value-weight-byte-header",
+      "file": "src/value.rs",
+      "old": "len.saturating_add(16)",
+      "new": "len",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "value::arithmetic_decision_tests::shared_children_make_aggregate_overflow_feasible_without_large_allocations",
+      "exact_test": "value::arithmetic_decision_tests::shared_children_make_aggregate_overflow_feasible_without_large_allocations"
+    },
+    {
+      "name": "r1-value-weight-set-child",
+      "file": "src/value.rs",
+      "old": "(self.weight() - old.weight()).saturating_add(value.weight())",
+      "new": "self.weight() - old.weight()",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "value::arithmetic_decision_tests::shared_children_make_aggregate_overflow_feasible_without_large_allocations",
+      "exact_test": "value::arithmetic_decision_tests::shared_children_make_aggregate_overflow_feasible_without_large_allocations"
+    },
+    {
+      "name": "r1-value-weight-push-child",
+      "file": "src/value.rs",
+      "old": "self.weight().saturating_add(value.weight())",
+      "new": "self.weight()",
+      "package": "weekend-db",
+      "matches": 2,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "value::arithmetic_decision_tests::shared_children_make_aggregate_overflow_feasible_without_large_allocations",
+      "exact_test": "value::arithmetic_decision_tests::shared_children_make_aggregate_overflow_feasible_without_large_allocations"
+    },
+    {
+      "name": "r1-value-weight-insert-child",
+      "file": "src/value.rs",
+      "old": "self.weight().saturating_add(value.weight())",
+      "new": "self.weight()",
+      "package": "weekend-db",
+      "matches": 2,
+      "occurrence": 2,
+      "target": "--lib",
+      "test": "value::arithmetic_decision_tests::shared_children_make_aggregate_overflow_feasible_without_large_allocations",
+      "exact_test": "value::arithmetic_decision_tests::shared_children_make_aggregate_overflow_feasible_without_large_allocations"
     }
   ]
 }
