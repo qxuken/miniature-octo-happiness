@@ -38308,6 +38308,42 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-header-future-data",
+      "file": "src/storage/logical.rs",
+      "old": "if data_revision > revision || next_id == 0 {",
+      "new": "if next_id == 0 {",
+      "test": "storage::logical::decisions::invalid_head_revision_or_bookmark_counter_stops_before_root_count",
+      "exact_test": "storage::logical::decisions::invalid_head_revision_or_bookmark_counter_stops_before_root_count",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-header-zero-counter",
+      "file": "src/storage/logical.rs",
+      "old": "if data_revision > revision || next_id == 0 {",
+      "new": "if data_revision > revision {",
+      "test": "storage::logical::decisions::invalid_head_revision_or_bookmark_counter_stops_before_root_count",
+      "exact_test": "storage::logical::decisions::invalid_head_revision_or_bookmark_counter_stops_before_root_count",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-header-encoded-limit",
+      "file": "src/storage/logical.rs",
+      "old": "if bytes.len() > options.max_stream_bytes {",
+      "new": "if bytes.len() >= options.max_stream_bytes {",
+      "test": "storage::logical::decisions::decode_checks_the_complete_stream_budget_before_validation",
+      "exact_test": "storage::logical::decisions::decode_checks_the_complete_stream_budget_before_validation",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

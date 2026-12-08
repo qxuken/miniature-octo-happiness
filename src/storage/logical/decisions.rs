@@ -628,3 +628,48 @@ fn impossible_root_counts_stop_before_reading_data() {
     assert_eq!(r.bytes, &wire[72..wire.len() - 8]);
     assert_eq!(decoded(&stream(10, 8, 3, &[], &[(8, 2)])), Ok(()));
 }
+
+#[test]
+fn invalid_head_revision_or_bookmark_counter_stops_before_root_count() {
+    let mem = Memory::new(Limits::default()).unwrap();
+    for (revision, next_id, valid) in [(8, 1, true), (7, 1, false), (8, 0, false)] {
+        let wire = stream(revision, 8, next_id, &[], &[(8, 2)]);
+        let mut reader = Reader {
+            bytes: &wire[32..wire.len() - 8],
+            mem: &mem,
+            options: LogicalOptions::default(),
+            nodes: 0,
+        };
+        let result = parse(&mut reader, [1; 16], None);
+        if valid {
+            assert_eq!(result.unwrap().head.revision, revision);
+            assert!(reader.bytes.is_empty());
+        } else {
+            assert_eq!(result.err(), Some(Error::Corrupt));
+            assert_eq!(reader.bytes, &wire[56..wire.len() - 8]);
+        }
+    }
+}
+
+#[test]
+fn decode_checks_the_complete_stream_budget_before_validation() {
+    let mem = Memory::new(Limits::default()).unwrap();
+    let wire = stream(8, 8, 1, &[], &[(8, 2)]);
+    let options = LogicalOptions {
+        max_stream_bytes: wire.len(),
+        ..LogicalOptions::default()
+    };
+    assert_eq!(decode(&wire, &mem, options).unwrap().head.revision, 8);
+    let smaller = LogicalOptions {
+        max_stream_bytes: wire.len() - 1,
+        ..options
+    };
+    assert_eq!(decode(&wire, &mem, smaller).err(), Some(Error::Limit));
+    let mut damaged = wire;
+    damaged[0] ^= 1;
+    assert_eq!(decode(&damaged, &mem, smaller).err(), Some(Error::Limit));
+    assert_eq!(
+        decode(&damaged, &mem, options).err(),
+        Some(Error::UnsupportedFormat)
+    );
+}
