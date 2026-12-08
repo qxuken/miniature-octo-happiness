@@ -1231,3 +1231,10 @@ mod decision_tests {
         }
     }
 }
+
+#[cfg(all(
+    test,
+    feature = "replication",
+    any(target_os = "macos", target_os = "linux")
+))]
+pub(crate) use file::metadata_decisions::probing as probe_native_metadata;

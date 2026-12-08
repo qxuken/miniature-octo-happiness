@@ -103,7 +103,7 @@
     "src/ffi.rs": "2386125ab84a81ba9414742557346910c1abb158f6c1841db741fe5b9cb691fb",
     "src/lib.rs": "caa5cdca0e123d9a8d079d258937bbeb381a720c97a23b0739d752fb134ea7df",
     "src/memory.rs": "bb56eb873fc0b03154a8953136b90d82527d38c95fde90c8f7ffec8e88091e61",
-    "src/replication/follower.rs": "eb90c82ca748d2aef53b35c0675a885da0c794965c9413e2b4eb99607cdc60fd",
+    "src/replication/follower.rs": "5d268e9722b5d928b955a347cec2dfcc7f92b39ab0c6972237c2ffc783c58ce3",
     "src/replication/mod.rs": "c7f680b469a49649d7123e7dd04ee2658b0f9e232de2682436476a0e9ac73419",
     "src/replication/wire.rs": "5cf5678754772352d27f094f0920607bf07db9e39dbf56a7f44535b7acf3c693",
     "src/schema.rs": "66bb396906513bf771b53627bbfeccc9da8a719bb3667df996677398f17170b8",
@@ -115,14 +115,14 @@
     "src/storage/codec/packed/write.rs": "7abdb62c5ec1340d6ee51ff7decefa5f3ce3a5eaa83c1b6560f699447a94a030",
     "src/storage/codec/paging.rs": "19524a70fea9d194fdef04ce6f4cb1818456e70334721e8465dd7ea12a5db9b1",
     "src/storage/diagnostics.rs": "1387cc634a599b19426b4fd2c83ac6b014f3fd25018cb72f37b4b74b637a89eb",
-    "src/storage/file.rs": "b07f610cd20b752cf485c3e5d0950a69d58f958373e02a04e34c0d1240499dfc",
+    "src/storage/file.rs": "cdd258ff78fe988260577017ad4ba8cfc88b0fe0873e23579448b2bd86552dcf",
     "src/storage/format.rs": "01f06acfd02fb04c211e76572a8cc4e69574e704d167b499df9b9e2302dcc8df",
     "src/storage/inspection.rs": "26bb931059f0a6a548571ba91e3074c5042d0c41a69dd9a6ee29e232d2fcd2de",
     "src/storage/linux.rs": "512931ec540b580a4cf83706878f73aeae4358e74fefd1e0b15fd74a3fcf0220",
     "src/storage/logical.rs": "44a8b20c412870678b7da21f6a63cd9e28f892263a114dc75995561b3e6ccb03",
     "src/storage/logical/stream.rs": "996b39f1005299f107c0b293d94977002f3350619fa302492499d4489c18bb96",
     "src/storage/macos.rs": "da5c860e2e339f78e53b9d63e993c96c89aeee62f40e22c4c06c15952c6700e2",
-    "src/storage/mod.rs": "8700906ce1af6b766bcef96e6b8055d228d92ab3b81398c62adab702a2bc204b",
+    "src/storage/mod.rs": "0a08934aad5813570dfb2066e5f40ad75409ca689297d198f49859dd23fcc923",
     "src/storage/replacement.rs": "758de2d4ff064a05b11d046097206602d2f2504f9748d2d0e99ec3693b12ebdf",
     "src/storage/salvage.rs": "3492fa11bebcafd5d720be77fb9f10d17bc66c3666ad92686ece4121eabcaec7",
     "src/storage/simulator.rs": "f52d26ee5547b04e900282b05095eee6d9d01e3faf9fe5955f22bc466206ab50",
@@ -456,11 +456,11 @@
     "include/weekend_db.h": "d1a79d4668cebe5fe1cfcb12c06069f9b1661aff1a5afe3e1a639d13bc9d7438",
     "src/crdt/decisions.rs": "99a5086427a05fc2cf9cb7e257a9dbfa7c84c83b13e18d8539995dad761fd489",
     "src/memory/test_allocator.rs": "82ae341c680760f0d6980cf367e4c247f8cdd756635de7a399eb820d78924029",
-    "src/replication/follower/tests.rs": "ce38627313a74044b21598b5f2317648d7c987256e6e5c23e16122a40b4afac3",
+    "src/replication/follower/tests.rs": "10e5eef85102ee7f088894a76aadfa08f1d521a02133020bbeddc5811f9e10b7",
     "src/replication/tests.rs": "cf186681bf818dab246b21c0085c64ad609a161dd36445605df8b64f8d2a5a71",
-    "src/storage/file.rs": "b07f610cd20b752cf485c3e5d0950a69d58f958373e02a04e34c0d1240499dfc",
+    "src/storage/file.rs": "cdd258ff78fe988260577017ad4ba8cfc88b0fe0873e23579448b2bd86552dcf",
     "src/storage/logical/decisions.rs": "3857f8110a442ff53aaafa1e46068947f599fc1c1deba72709b578d3d9127816",
-    "src/storage/mod.rs": "8700906ce1af6b766bcef96e6b8055d228d92ab3b81398c62adab702a2bc204b",
+    "src/storage/mod.rs": "0a08934aad5813570dfb2066e5f40ad75409ca689297d198f49859dd23fcc923",
     "tests/admin_decisions.rs": "52d6edddba79b65e4861177c10c1c6743b50d73c9c6c07ab29d5a4b54dc1b6e1",
     "tests/allocation.rs": "fd3f4263220855a96d180c59a49491ca83acbaf48c329bf5647e9d6b4abc9a87",
     "tests/allocator_routing.rs": "eb9f78809734a6684708ddc06a9cf47f2589a3fa06006465758a30c44bc47f06",
@@ -480,7 +480,7 @@
     "tests/packed_directory.rs": "bca27a01642822f1257249c3cb413f080e2a6f309053ac2489956e1e5d8095a9",
     "tests/paging.rs": "cd86dd3e65ebf41e60b92c29869e8e8b9dfc501892eb5880c9951c775c9299e2",
     "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
-    "tests/replication.rs": "fa7c4f4c1ac9fd81d8ed437931ff7cd65615b77b1de7a4d4ac9a4e03830f9100",
+    "tests/replication.rs": "a9f9a7fea1778d9643e774740b5056b13c485c25b1ddbfd7cfd0c86c5b83d4c5",
     "tests/retention.rs": "11c115957acdf8988ac377fbf9765a73fcdfb8815d0eef2f0292a62f8d95752a",
     "tests/salvage.rs": "0a73db147aa823fe8d7a20005b149896efdc318f830ca94ecddefc12403cc191",
     "tests/schema.rs": "1c560b21d176392a589dd217972438f2064556c02c0d367e40fccca9ab819e50",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "76bb072702306035bdc1d05be122872ec134fd27e99ba6ed8f6cfbd1d679c3bd",
+    "xtask/tests/mutations.json": "7ff0347e719cbcb3646154494f4883e7cda8d5c3941611bc4b6701c0c16de239",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5"
   },
@@ -563,7 +563,7 @@
     "weekend-db::study_progress": 31,
     "weekend-db::typed": 186,
     "weekend-db::weekend-admin": 55,
-    "weekend-db::weekend_db": 2629,
+    "weekend-db::weekend_db": 2627,
     "weekend-decision-inventory::weekend-decision-inventory": 413,
     "weekend-native-soak::weekend-native-soak": 17,
     "weekend-probe::weekend_probe": 46,
@@ -20967,7 +20967,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "handle",
         "kind": "if",
-        "start_byte": 6362,
+        "start_byte": 6442,
         "conditions": [
           "offer.revision < prior.offer.revision",
           "offer == prior.offer"
@@ -21015,7 +21015,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "handle",
         "kind": "if",
-        "start_byte": 6540,
+        "start_byte": 6620,
         "conditions": [
           "offer.revision == prior.offer.revision"
         ]
@@ -21052,7 +21052,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "handle",
         "kind": "try_propagation",
-        "start_byte": 7294,
+        "start_byte": 7374,
         "conditions": [
           "wire::reply(channel, Ok(wire::Reply::Ready))"
         ]
@@ -21075,7 +21075,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "handle",
         "kind": "try_propagation",
-        "start_byte": 7859,
+        "start_byte": 7939,
         "conditions": [
           "image.image_bytes().sync()"
         ]
@@ -21098,7 +21098,7 @@
         "target": "weekend-db::weekend_db",
         "owner": "handle",
         "kind": "try_propagation",
-        "start_byte": 7986,
+        "start_byte": 8066,
         "conditions": [
           "self.select(Some(selected))"
         ]
@@ -61149,7 +61149,7 @@
         "conditions": [
           "!(crate::storage::APPEND_START as u64..=super::super::MAX_TRANSFER_BYTES)\n                .contains(&bytes)"
         ],
-        "start_byte": 13070
+        "start_byte": 13150
       },
       "tests": [
         {
@@ -61187,7 +61187,7 @@
         "conditions": [
           "offer.length > self.max_transfer_bytes"
         ],
-        "start_byte": 6661
+        "start_byte": 6741
       },
       "tests": [
         {
@@ -61225,7 +61225,7 @@
         "conditions": [
           "length > MANIFEST_LIMIT_BYTES - 4 * REGION as u64"
         ],
-        "start_byte": 10100
+        "start_byte": 10180
       },
       "tests": [
         {
@@ -61262,7 +61262,7 @@
         "conditions": [
           "0..2"
         ],
-        "start_byte": 15453
+        "start_byte": 15542
       },
       "tests": [
         {
@@ -61299,7 +61299,7 @@
         "conditions": [
           "selected.is_some_and(|selected| selected.slot == slot)"
         ],
-        "start_byte": 15488
+        "start_byte": 15577
       },
       "tests": [
         {
@@ -61336,7 +61336,7 @@
         "conditions": [
           "error.kind() == io::ErrorKind::NotFound"
         ],
-        "start_byte": 15735
+        "start_byte": 15824
       },
       "tests": [
         {
@@ -61373,7 +61373,7 @@
         "conditions": [
           "!metadata.file_type().is_file()"
         ],
-        "start_byte": 15880
+        "start_byte": 15969
       },
       "tests": [
         {
@@ -61410,7 +61410,7 @@
         "conditions": [
           "enrollment.validate()"
         ],
-        "start_byte": 11488
+        "start_byte": 11568
       },
       "tests": [
         {
@@ -61433,7 +61433,7 @@
         "conditions": [
           "limits.validate()"
         ],
-        "start_byte": 11520
+        "start_byte": 11600
       },
       "tests": [
         {
@@ -61456,7 +61456,7 @@
         "conditions": [
           "Directory::new(directory.as_ref())"
         ],
-        "start_byte": 11582
+        "start_byte": 11662
       },
       "tests": [
         {
@@ -61479,7 +61479,7 @@
         "conditions": [
           "enrollment.validate()"
         ],
-        "start_byte": 12530
+        "start_byte": 12610
       },
       "tests": [
         {
@@ -61502,7 +61502,7 @@
         "conditions": [
           "limits.validate()"
         ],
-        "start_byte": 12562
+        "start_byte": 12642
       },
       "tests": [
         {
@@ -61525,7 +61525,7 @@
         "conditions": [
           "Directory::new(directory.as_ref())"
         ],
-        "start_byte": 12624
+        "start_byte": 12704
       },
       "tests": [
         {
@@ -61548,7 +61548,7 @@
         "conditions": [
           "path.canonicalize().map_err(io_error)"
         ],
-        "start_byte": 8810
+        "start_byte": 8890
       },
       "tests": [
         {
@@ -61571,7 +61571,7 @@
         "conditions": [
           "!path.is_dir()"
         ],
-        "start_byte": 8825
+        "start_byte": 8905
       },
       "tests": [
         {
@@ -61608,7 +61608,7 @@
         "conditions": [
           "fs::read_dir(&images.0)\n                .map_err(io_error)?\n                .next()\n                .transpose()\n                .map_err(io_error)?\n                .is_some()"
         ],
-        "start_byte": 11597
+        "start_byte": 11677
       },
       "tests": [
         {
@@ -61645,7 +61645,7 @@
         "conditions": [
           "Database::open_file(images.manifest(), Limits::default())"
         ],
-        "start_byte": 12711
+        "start_byte": 12791
       },
       "tests": [
         {
@@ -61852,7 +61852,7 @@
         "conditions": [
           "self.progress()"
         ],
-        "start_byte": 6121
+        "start_byte": 6201
       },
       "tests": [
         {
@@ -61875,7 +61875,7 @@
         "conditions": [
           "self.images.create(slot)"
         ],
-        "start_byte": 7066
+        "start_byte": 7146
       },
       "tests": [
         {
@@ -61898,7 +61898,7 @@
         "conditions": [
           "crate::memory::Memory::new(self.replica_limits)"
         ],
-        "start_byte": 7129
+        "start_byte": 7209
       },
       "tests": [
         {
@@ -61921,7 +61921,7 @@
         "conditions": [
           "crate::storage::Storage::locked(\n            self.images.create(slot)?,\n            &crate::memory::Memory::new(self.replica_limits)?,\n        )"
         ],
-        "start_byte": 7141
+        "start_byte": 7221
       },
       "tests": [
         {
@@ -61944,7 +61944,7 @@
         "conditions": [
           "image.image_bytes().length()"
         ],
-        "start_byte": 7183
+        "start_byte": 7263
       },
       "tests": [
         {
@@ -61967,7 +61967,7 @@
         "conditions": [
           "channel.read_exact(chunk).map_err(|_| Error::Io)"
         ],
-        "start_byte": 7710
+        "start_byte": 7790
       },
       "tests": [
         {
@@ -61990,7 +61990,7 @@
         "conditions": [
           "write_all(image.image_bytes(), offset, chunk)"
         ],
-        "start_byte": 7770
+        "start_byte": 7850
       },
       "tests": [
         {
@@ -62013,7 +62013,7 @@
         "conditions": [
           "Self::verify(image, offer, self.enrollment, self.replica_limits)"
         ],
-        "start_byte": 7948
+        "start_byte": 8028
       },
       "tests": [
         {
@@ -62036,7 +62036,7 @@
         "conditions": [
           "result"
         ],
-        "start_byte": 8298
+        "start_byte": 8378
       },
       "tests": [
         {
@@ -62059,7 +62059,7 @@
         "conditions": [
           "wire::read_request(channel, self.enrollment)"
         ],
-        "start_byte": 6194
+        "start_byte": 6274
       },
       "tests": [
         {
@@ -62156,7 +62156,7 @@
         "conditions": [
           "wire::read_request(channel, self.enrollment)?"
         ],
-        "start_byte": 6132
+        "start_byte": 6212
       },
       "tests": [
         {
@@ -62193,7 +62193,7 @@
         "conditions": [
           "let Some((prior, _)) = &self.installed"
         ],
-        "start_byte": 6306
+        "start_byte": 6386
       },
       "tests": [
         {
@@ -62230,7 +62230,7 @@
         "conditions": [
           "&self.installed"
         ],
-        "start_byte": 6309
+        "start_byte": 6389
       },
       "tests": [
         {
@@ -62267,7 +62267,7 @@
         "conditions": [
           "image.image_bytes().length()? != 0"
         ],
-        "start_byte": 7152
+        "start_byte": 7232
       },
       "tests": [
         {
@@ -62304,7 +62304,7 @@
         "conditions": [
           "offset < offer.length"
         ],
-        "start_byte": 7528
+        "start_byte": 7608
       },
       "tests": [
         {
@@ -62530,7 +62530,7 @@
         "conditions": [
           "error.kind()"
         ],
-        "start_byte": 9292
+        "start_byte": 9372
       },
       "tests": [
         {
@@ -62572,7 +62572,7 @@
         "conditions": [
           "fs::remove_file(&path)"
         ],
-        "start_byte": 9593
+        "start_byte": 9673
       },
       "tests": [
         {
@@ -62615,7 +62615,7 @@
         "conditions": [
           "e.kind() == io::ErrorKind::NotFound"
         ],
-        "start_byte": 9679
+        "start_byte": 9759
       },
       "tests": [
         {
@@ -62657,7 +62657,7 @@
         "conditions": [
           "slot == 0"
         ],
-        "start_byte": 9108
+        "start_byte": 9188
       },
       "tests": [
         {
@@ -62698,7 +62698,7 @@
         "conditions": [
           "let Some((selected, replica)) = &self.0.installed"
         ],
-        "start_byte": 14696
+        "start_byte": 14785
       },
       "tests": [
         {
@@ -62735,7 +62735,7 @@
         "conditions": [
           "&self.0.installed"
         ],
-        "start_byte": 14699
+        "start_byte": 14788
       },
       "tests": [
         {
@@ -62772,7 +62772,7 @@
         "conditions": [
           "Receiver::<Directory>::verify(\n                    image,\n                    selected.offer,\n                    self.0.enrollment,\n                    self.0.replica_limits,\n                )"
         ],
-        "start_byte": 15391
+        "start_byte": 15480
       },
       "tests": [
         {
@@ -62795,7 +62795,7 @@
         "conditions": [
           "self.images.check_manifest_headroom()"
         ],
-        "start_byte": 6920
+        "start_byte": 7000
       },
       "tests": [
         {
@@ -62805,6 +62805,437 @@
       ],
       "mutations": [
         "r1-follower-slot-headroom-error"
+      ]
+    },
+    {
+      "name": "FOLLOWER-MAINTENANCE-HEADROOM-PATH-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "check_manifest_headroom",
+        "kind": "try_propagation",
+        "conditions": [
+          "fs::metadata(self.manifest()).map_err(io_error)"
+        ],
+        "start_byte": 10159
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower.rs",
+          "name": "maintenance_preserves_errors_from_native_metadata_lookups"
+        }
+      ],
+      "mutations": [
+        "r1-follower-maintenance-headroom-path"
+      ]
+    },
+    {
+      "name": "FOLLOWER-MAINTENANCE-STATUS-PATH-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "status",
+        "kind": "try_propagation",
+        "conditions": [
+          "fs::metadata(self.0.images.manifest())\n                .map_err(io_error)"
+        ],
+        "start_byte": 13748
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower.rs",
+          "name": "maintenance_preserves_errors_from_native_metadata_lookups"
+        }
+      ],
+      "mutations": [
+        "r1-follower-maintenance-status-path"
+      ]
+    },
+    {
+      "name": "FOLLOWER-MAINTENANCE-CLEANUP-HEALTH-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "cleanup_inactive",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.progress()"
+        ],
+        "start_byte": 14685
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower.rs",
+          "name": "native_admission_and_defensive_status_decisions"
+        }
+      ],
+      "mutations": [
+        "r1-follower-maintenance-cleanup-health"
+      ]
+    },
+    {
+      "name": "FOLLOWER-MAINTENANCE-CLEANUP-BUDGET-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "cleanup_inactive",
+        "kind": "try_propagation",
+        "conditions": [
+          "crate::memory::Memory::new(self.0.replica_limits)"
+        ],
+        "start_byte": 14915
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower.rs",
+          "name": "native_admission_and_defensive_status_decisions"
+        }
+      ],
+      "mutations": [
+        "r1-follower-maintenance-cleanup-budget"
+      ]
+    },
+    {
+      "name": "FOLLOWER-MAINTENANCE-PACKED-BINDING-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "cleanup_inactive",
+        "kind": "try_propagation",
+        "conditions": [
+          "s.verify_binding()"
+        ],
+        "start_byte": 15067
+      },
+      "tests": [
+        {
+          "file": "tests/replication.rs",
+          "name": "follower_cleanup_checks_selected_path_and_lease_before_unlinking"
+        }
+      ],
+      "mutations": [
+        "r1-follower-maintenance-packed-binding"
+      ]
+    },
+    {
+      "name": "FOLLOWER-MAINTENANCE-OWNED-OPEN-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "cleanup_inactive",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.0.images.open(selected.slot)"
+        ],
+        "start_byte": 15242
+      },
+      "tests": [
+        {
+          "file": "tests/replication.rs",
+          "name": "follower_cleanup_checks_selected_path_and_lease_before_unlinking"
+        }
+      ],
+      "mutations": [
+        "r1-follower-maintenance-owned-open"
+      ]
+    },
+    {
+      "name": "FOLLOWER-MAINTENANCE-OWNED-LEASE-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "cleanup_inactive",
+        "kind": "try_propagation",
+        "conditions": [
+          "crate::storage::Storage::locked(self.0.images.open(selected.slot)?, &mem)"
+        ],
+        "start_byte": 15250
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "native_metadata_refusals_during_enrollment_and_cleanup_preserve_recovery"
+        }
+      ],
+      "mutations": [
+        "r1-follower-maintenance-owned-lease"
+      ]
+    },
+    {
+      "name": "FOLLOWER-MAINTENANCE-COMPACT-HEALTH-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "compact_manifest",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.progress()"
+        ],
+        "start_byte": 16714
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower.rs",
+          "name": "native_admission_and_defensive_status_decisions"
+        }
+      ],
+      "mutations": [
+        "r1-follower-maintenance-compact-health"
+      ]
+    },
+    {
+      "name": "FOLLOWER-MAINTENANCE-COMPACT-FILE-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "compact_manifest",
+        "kind": "try_propagation",
+        "conditions": [
+          "Database::compact_file(manifest, Limits::default())"
+        ],
+        "start_byte": 17057
+      },
+      "tests": [
+        {
+          "file": "tests/replication.rs",
+          "name": "follower_manifest_compaction_preserves_admission_and_surfaces_reopen_errors"
+        }
+      ],
+      "mutations": [
+        "r1-follower-maintenance-compact-file"
+      ]
+    },
+    {
+      "name": "FOLLOWER-MAINTENANCE-COMPACT-REOPEN-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "compact_manifest",
+        "kind": "try_propagation",
+        "conditions": [
+          "Self::open(directory, enrollment, limits)"
+        ],
+        "start_byte": 17132
+      },
+      "tests": [
+        {
+          "file": "tests/replication.rs",
+          "name": "follower_manifest_compaction_preserves_admission_and_surfaces_reopen_errors"
+        }
+      ],
+      "mutations": [
+        "r1-follower-maintenance-compact-reopen"
+      ]
+    },
+    {
+      "name": "FOLLOWER-MAINTENANCE-STATUS-HEALTH-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "status",
+        "kind": "if",
+        "conditions": [
+          "requires_recovery"
+        ],
+        "start_byte": 13882
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower.rs",
+          "name": "native_admission_and_defensive_status_decisions"
+        }
+      ],
+      "mutations": [
+        "r1-follower-maintenance-status-health",
+        "r1-follower-maintained-healthy-receipt"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "FOLLOWER-MAINTENANCE-SELECTED-SOURCE-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "cleanup_inactive",
+        "kind": "if",
+        "conditions": [
+          "let Some(source) = &replica.1"
+        ],
+        "start_byte": 14946
+      },
+      "tests": [
+        {
+          "file": "tests/replication.rs",
+          "name": "follower_cleanup_checks_selected_path_and_lease_before_unlinking"
+        }
+      ],
+      "mutations": [
+        "r1-follower-maintenance-packed-path"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "FOLLOWER-MAINTENANCE-SELECTED-SOURCE-PATTERN_TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "cleanup_inactive",
+        "kind": "pattern_test",
+        "conditions": [
+          "&replica.1"
+        ],
+        "start_byte": 14949
+      },
+      "tests": [
+        {
+          "file": "tests/replication.rs",
+          "name": "follower_cleanup_checks_selected_path_and_lease_before_unlinking"
+        }
+      ],
+      "mutations": [
+        "r1-follower-maintenance-packed-path"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "FOLLOWER-MAINTENANCE-SLOT-METADATA-MATCH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "cleanup_inactive",
+        "kind": "match",
+        "conditions": [
+          "fs::symlink_metadata(&path)"
+        ],
+        "start_byte": 15754
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower.rs",
+          "name": "maintenance_preserves_errors_from_native_metadata_lookups"
+        },
+        {
+          "file": "tests/replication.rs",
+          "name": "follower_cleanup_checks_selected_path_and_lease_before_unlinking"
+        }
+      ],
+      "mutations": [
+        "r1-follower-maintenance-slot-metadata-error",
+        "r1-follower-maintenance-slot-metadata-absent",
+        "r1-follower-maintenance-slot-metadata-file"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "FOLLOWER-MAINTENANCE-CREATE-MANIFEST",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "create",
+        "kind": "try_propagation",
+        "conditions": [
+          "FileStore::create(images.manifest())"
+        ],
+        "start_byte": 12034
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "native_metadata_refusals_during_enrollment_and_cleanup_preserve_recovery"
+        }
+      ],
+      "mutations": [
+        "r1-follower-maintenance-create-manifest"
+      ]
+    },
+    {
+      "name": "FOLLOWER-MAINTENANCE-INITIALIZE-MANIFEST",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "create",
+        "kind": "try_propagation",
+        "conditions": [
+          "Database::create_on(\n                FileStore::create(images.manifest())?,\n                enrollment.stream_id,\n                Limits::default(),\n            )"
+        ],
+        "start_byte": 12123
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "native_metadata_refusals_during_enrollment_and_cleanup_preserve_recovery"
+        }
+      ],
+      "mutations": [
+        "r1-follower-maintenance-initialize-manifest"
       ]
     }
   ],

@@ -1187,3 +1187,61 @@ fn enrollment_failures_never_expose_an_empty_receipt_as_durable() {
         }
     }
 }
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn native_metadata_refusals_during_enrollment_and_cleanup_preserve_recovery() {
+    use crate::storage::probe_native_metadata;
+    let root = std::env::temp_dir().join(format!(
+        "wdb-follower-metadata-refusals-{}",
+        std::process::id()
+    ));
+    std::fs::create_dir(&root).unwrap();
+    let mut fixture = Fixture::new();
+    let limits = Limits::default();
+    let enroll = fixture.enrollment;
+    // Opening the manifest checks the file and both inode identities. Claiming it checks
+    // the identities again. A subsequent fresh enrollment must be able to acquire its lease.
+    for index in 0..5 {
+        let dir = root.join(index.to_string());
+        std::fs::create_dir(&dir).unwrap();
+        let (result, calls) =
+            probe_native_metadata(Some((index, 5)), || Follower::create(&dir, enroll, limits));
+        assert_eq!(
+            result.err(),
+            Some(Error::Io),
+            "enrollment metadata index {index}"
+        );
+        assert_eq!(calls, index + 1);
+        assert!(Follower::open(&dir, enroll, limits).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::create_dir(&dir).unwrap();
+        assert_eq!(
+            Follower::create(&dir, enroll, limits).unwrap().progress(),
+            Ok(None)
+        );
+    }
+    let dir = root.join("installed");
+    std::fs::create_dir(&dir).unwrap();
+    let mut follower = Follower::create(&dir, enroll, limits).unwrap();
+    let mut transfer = Exchange::offer(&mut fixture.first);
+    follower.serve_authenticated(&mut transfer).unwrap();
+    let expected = Ok(Some(fixture.first_ack));
+    assert_eq!(transfer.terminal_reply(), expected);
+    let inactive = dir.join("replica-1.wdb");
+    std::fs::write(&inactive, b"keep").unwrap();
+    for index in 0..5 {
+        let (result, calls) =
+            probe_native_metadata(Some((index, 5)), || follower.cleanup_inactive());
+        assert_eq!(result, Err(Error::Io), "cleanup metadata index {index}");
+        assert_eq!(calls, index + 1);
+        assert_eq!(std::fs::read(&inactive).unwrap(), b"keep");
+        assert_eq!(follower.progress(), expected);
+    }
+    assert_eq!(follower.cleanup_inactive(), Ok(1));
+    drop(follower);
+    let reopened = Follower::open(&dir, enroll, limits).unwrap();
+    assert_eq!(reopened.progress(), expected);
+    drop(reopened);
+    std::fs::remove_dir_all(root).unwrap();
+}

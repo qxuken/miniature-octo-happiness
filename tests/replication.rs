@@ -1225,3 +1225,100 @@ fn native_slot_replacement_preserves_a_refused_directory_and_installs_on_retry()
     let reopened = Follower::open(&dir.0, enrollment, Limits::default()).unwrap();
     assert_eq!(reopened.progress(), Ok(Some(receipt)));
 }
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn follower_manifest_compaction_preserves_admission_and_surfaces_reopen_errors() {
+    use weekend_db::storage::{APPEND_START, MemoryStore};
+
+    let dir = Directory::new();
+    let mut db =
+        Database::create_on(MemoryStore::new().unwrap(), [5; 16], Limits::default()).unwrap();
+    let mut primary = Primary::new(&db, [6; 16]).unwrap();
+    let enrollment = primary.enrollment();
+    let limits = Limits::default();
+    let mut follower = Follower::create(&dir.0, enrollment, limits).unwrap();
+    let mut image = primary
+        .export_to(&mut db, MemoryStore::new().unwrap())
+        .unwrap();
+    let (receipt, served) = exchange(&mut follower, |socket| primary.ship(&mut image, socket));
+    served.unwrap();
+    let receipt = receipt.unwrap();
+    follower
+        .set_max_transfer_bytes(APPEND_START as u64)
+        .unwrap();
+    let mut follower = follower.compact_manifest().unwrap();
+    db.create_collection().unwrap();
+    let mut next = primary
+        .export_to(&mut db, MemoryStore::new().unwrap())
+        .unwrap();
+    assert_eq!(
+        exchange(&mut follower, |socket| primary.ship(&mut next, socket)),
+        (Err(Error::Limit), Err(Error::Limit))
+    );
+    assert_eq!(follower.progress(), Ok(Some(receipt)));
+
+    let selected = dir.0.join("replica-0.wdb");
+    let saved = dir.0.join("saved-image");
+    fs::rename(&selected, &saved).unwrap();
+    assert_eq!(follower.compact_manifest().err(), Some(Error::Corrupt));
+    fs::rename(&saved, &selected).unwrap();
+    let reopened = Follower::open(&dir.0, enrollment, limits).unwrap();
+    assert_eq!(reopened.progress(), Ok(Some(receipt)));
+
+    let manifest = dir.0.join("replica-manifest.wdb");
+    let saved = dir.0.join("saved-manifest");
+    fs::rename(&manifest, &saved).unwrap();
+    assert_eq!(reopened.compact_manifest().err(), Some(Error::NotFound));
+    fs::rename(&saved, &manifest).unwrap();
+    let reopened = Follower::open(&dir.0, enrollment, limits).unwrap();
+    assert_eq!(reopened.progress(), Ok(Some(receipt)));
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn follower_cleanup_checks_selected_path_and_lease_before_unlinking() {
+    use weekend_db::{DatabaseOptions, storage::MemoryStore};
+    for packed in [false, true] {
+        let dir = Directory::new();
+        let opts = DatabaseOptions::default();
+        let opts = if packed {
+            opts.with_packed_pages()
+        } else {
+            opts
+        };
+        let mut db =
+            Database::create_on_with_options(MemoryStore::new().unwrap(), [3; 16], opts).unwrap();
+        let mut primary = Primary::new(&db, [4; 16]).unwrap();
+        let mut image = primary
+            .export_to(&mut db, MemoryStore::new().unwrap())
+            .unwrap();
+        let limits = Limits::default();
+        let enrollment = primary.enrollment();
+        let mut follower = Follower::create(&dir.0, enrollment, limits).unwrap();
+        let (receipt, served) = exchange(&mut follower, |socket| primary.ship(&mut image, socket));
+        served.unwrap();
+        let receipt = receipt.unwrap();
+        let active = dir.0.join("replica-0.wdb");
+        let inactive = dir.0.join("replica-1.wdb");
+        let saved = dir.0.join("selected-backup");
+        fs::write(&inactive, b"preserve until verified").unwrap();
+        if !packed {
+            let lease = Database::open_file(&active, limits).unwrap();
+            assert_eq!(follower.cleanup_inactive(), Err(Error::Busy));
+            drop(lease);
+        }
+        fs::rename(&active, &saved).unwrap();
+        assert_eq!(
+            follower.cleanup_inactive(),
+            Err(if packed { Error::Busy } else { Error::NotFound })
+        );
+        assert_eq!(fs::read(&inactive).unwrap(), b"preserve until verified");
+        fs::rename(&saved, &active).unwrap();
+        assert_eq!(follower.cleanup_inactive(), Ok(1));
+        assert!(!inactive.exists());
+        drop(follower);
+        let reopened = Follower::open(&dir.0, enrollment, limits).unwrap();
+        assert_eq!(reopened.progress(), Ok(Some(receipt)));
+    }
+}
