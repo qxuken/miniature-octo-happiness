@@ -35786,6 +35786,54 @@
       "target": "--test",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-retained-branch-cardinality",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "count < 2",
+      "new": "count < 1",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_branch_requires_two_children_and_exact_payloads",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-retained-branch-order",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "old >= group",
+      "new": "old > group",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_branch_requires_ordered_groups_with_one_parent_prefix",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-retained-branch-prefix",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "old >> 5 != group >> 5",
+      "new": "false",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_branch_requires_ordered_groups_with_one_parent_prefix",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-retained-branch-payload",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "c.done()?;",
+      "new": "let _ = c.done();",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_branch_requires_two_children_and_exact_payloads",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

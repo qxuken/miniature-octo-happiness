@@ -566,6 +566,10 @@ fn image_u64(bytes: &[u8], at: usize) -> u64 {
     u64::from_le_bytes(bytes[at..at + 8].try_into().unwrap())
 }
 
+fn set_image_u64(bytes: &mut [u8], at: usize, value: u64) {
+    bytes[at..at + 8].copy_from_slice(&value.to_le_bytes());
+}
+
 fn image_crc64(bytes: &[u8]) -> u64 {
     let mut crc = 0_u64;
     for &byte in bytes {
@@ -1993,6 +1997,95 @@ fn retained_catalog_data_revision_fits_both_bookmark_and_current_head() {
         );
         assert_eq!(disk.durable_image().unwrap(), image);
     }
+}
+
+#[test]
+fn retained_catalog_branch_requires_ordered_groups_with_one_parent_prefix() {
+    let valid = two_leaf_retained_catalog_image();
+    let commit = valid.len() - REGION;
+    let branch = image_u64(&valid, commit + OBJECT_HEADER_BYTES + 48) as usize;
+    let second = image_u64(&valid, branch + OBJECT_HEADER_BYTES + 24) as usize;
+    // With shift 5, groups 0 and 31 still share a parent. Group 32 starts another.
+    for (first_id, accepted) in [(32_u64, true), (992, true), (4, false), (1024, false)] {
+        let mut image = valid.clone();
+        for i in 0..3 {
+            set_image_u64(
+                &mut image,
+                second + OBJECT_HEADER_BYTES + 16 + 32 * i,
+                first_id + i as u64,
+            );
+        }
+        set_image_u64(
+            &mut image,
+            commit + OBJECT_HEADER_BYTES + 24,
+            35.max(first_id + 3),
+        );
+        for page in [commit, second] {
+            resign_object(&mut image[page..page + REGION]);
+        }
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        let result = Database::open_on(disk.clone(), Limits::default());
+        if accepted {
+            let db = result.unwrap();
+            assert_eq!(db.snapshot().revision(), 34);
+            assert_eq!(
+                db.retained_ids().unwrap(),
+                (1..32).chain(first_id..first_id + 3).collect::<Vec<_>>()
+            );
+            for id in [1, 31, first_id, first_id + 2] {
+                assert_eq!(db.retained_snapshot(id).unwrap().revision(), 0);
+            }
+        } else {
+            assert_eq!(
+                result.err(),
+                Some(Error::Corrupt),
+                "second leaf starts at {first_id}"
+            );
+        }
+        assert_eq!(disk.durable_image().unwrap(), image);
+    }
+}
+
+#[test]
+fn retained_catalog_branch_requires_two_children_and_exact_payloads() {
+    let valid = two_leaf_retained_catalog_image();
+    let commit = valid.len() - REGION;
+    let branch = image_u64(&valid, commit + OBJECT_HEADER_BYTES + 48) as usize;
+    let leaf = image_u64(&valid, branch + OBJECT_HEADER_BYTES + 16) as usize;
+    for page in [branch, leaf] {
+        let mut image = valid.clone();
+        let len = image_u64(&image, page + 16);
+        set_image_u64(&mut image, page + 16, len + 1);
+        resign_object(&mut image[page..page + REGION]);
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        assert_eq!(
+            Database::open_on(disk.clone(), Limits::default()).err(),
+            Some(Error::Corrupt)
+        );
+        assert_eq!(disk.durable_image().unwrap(), image);
+    }
+
+    // Keep the root count and payload length consistent with the sole surviving child.
+    let mut image = valid.clone();
+    set_image_u64(&mut image, commit + OBJECT_HEADER_BYTES + 40, 31);
+    set_image_u64(&mut image, branch + 16, 24);
+    set_image_u64(&mut image, branch + OBJECT_HEADER_BYTES + 8, 1);
+    set_image_u64(&mut image, branch + OBJECT_HEADER_BYTES + 24, 0);
+    for page in [commit, branch] {
+        resign_object(&mut image[page..page + REGION]);
+    }
+    let disk = SimulatedDisk::from_image(&image).unwrap();
+    assert_eq!(
+        Database::open_on(disk.clone(), Limits::default()).err(),
+        Some(Error::Corrupt)
+    );
+    assert!(
+        disk.trace()
+            .unwrap()
+            .iter()
+            .all(|e| e.kind != IoKind::Read || e.offset != leaf as u64)
+    );
+    assert_eq!(disk.durable_image().unwrap(), image);
 }
 
 #[test]
