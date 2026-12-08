@@ -3618,10 +3618,14 @@ At `17acd40`, the map capacity, full-hash collision, path sharing and allocation
 
 At `c101e92`, the list test checks every slot in saved versions of lengths 16, 17, 256, 257, 4096 and 4097 after replacement, tail removal and append. It compares edited, shortened and restored versions independently. The older clear-path test inspects the underlying tail to detect a stale slot even when ordinary lookup would reject its index. All eight `r1-list-shape-` controls were caught on macOS ARM64 and Docker Linux ARM64 in debug and release.
 
-### External reservation arithmetic
+### Allocator and scan-budget boundaries
+
+At `f58298f`, all 24 controls for exact and geometric growth, fallback, provider and budget ownership, and output transfer were caught in debug and release on macOS ARM64 and Docker Linux ARM64. Each profile passed the library, allocation and allocator-routing suites with 329 tests on macOS and 339 on Linux. Each skipped one benchmark. The refusal tests checked the original contents and live charge after failed growth.
 
 At `c90100a`, a one-byte vector with spare capacity accepted three more bytes without allocating. An injected refusal on a larger, representable request returned `OutOfMemory`. Adding `usize::MAX` to the existing length returned `Limit` and preserved the original byte and capacity. The exact test caught `memory-reservation-count-overflow` in debug and release on macOS ARM64 and Docker Linux ARM64.
 
 At `e78923b`, the row-budget arithmetic test modeled the cached row count and visited a real key. It admitted a total of exactly `usize::MAX` bytes, then rejected both an extra header and an extra key byte with `Limit`. Debug and release on macOS ARM64 and Docker Linux ARM64 caught both error-mapping mutations. This exercises arithmetic at the word boundary without constructing a database of that size.
+
+### File region alignment
 
 At `17595ec`, alignment succeeded at the final representable region and for the byte immediately before it. It returned `Limit` for a capacity one byte below that region and when rounding up would overflow `u64`. The existing alignment-overflow mutation was caught in debug and release on macOS ARM64 and Docker Linux ARM64.
