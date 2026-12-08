@@ -3167,3 +3167,32 @@ The full hosted plan for the preceding planner correction at `5d014eb` was compa
 All 40 selected mutations were caught in debug and release on clean arm64 macOS checkouts. At `a5bd4f8` the inventory reconciled 11,998 decisions with zero failures. The open runtime queue fell from 855 to **814** and the page module from 95 to **54**. The driver and tooling counts remain 182 and 7,450. Remaining page decisions include streaming BLOB operations, allocation and I/O residuals, and compound edit and alias conditions.
 
 At that same commit each macOS profile passed 277 engine, six paging, seven storage-capacity and 13 mutation-registry tests. Each Docker Linux arm64 profile passed 287 engine, six paging and seven storage-capacity tests. Both platforms skipped the opt-in native paging benchmark and five native capacity workloads. Formatting and strict engine Clippy passed.
+
+### R1 streaming BLOB admission and publication
+
+The public BLOB tests exercise the 4,032-byte inline boundary, disk-backed reads, short input, partial output, file-format selection, collection capacity and the remaining persisted extent. A declared 64 MiB payload cannot fit in a nonempty 64 MiB file. That refusal preserves the input cursor, durable image and current revision. A smaller retry succeeds.
+
+The simulator interrupts each of the three flushes during replacement of an 8,000-byte value. The original handle still shows its previous revision and requires recovery. After reopening, the tests compare the current and bookmarked values byte for byte and retry from the recovered revision.
+
+| Failed flush | Caller receives | Pending writes dropped | Pending writes persisted |
+| --- | --- | --- | --- |
+| Appended objects | Io | Previous revision | Previous revision |
+| Root slot | OutcomeUnknown | Previous revision | Replacement revision |
+| Witness | OutcomeUnknown | Replacement revision | Replacement revision |
+
+The retained root survives all six outcomes. A separate sweep fails each I/O operation before the first flush and checks that the trace stops at the failed operation.
+
+The selected allocator makes 60 requests to replace a 12-byte inline value, 47 to replace an 8,000-byte value and 42 to insert the first 8,000-byte value into an empty collection. Each sweep refuses allocation from one request onward, verifies the returned error and previous data after reopen, and retries successfully. The provider has zero live allocations after the handles are dropped. Two initial staging mutants survived the populated-collection sweep because patching an existing tree had already finished its leaf and branch. First insertion exercises both outstanding page writes.
+
+At `9f5536d` each arm64 macOS profile passed 279 engine, six allocation, 25 durability and 13 packed BLOB tests. Each Docker Linux arm64 profile passed 289 engine tests and the same three integration suites. Both profiles skipped the opt-in paging benchmark on each platform.
+
+| Code commit | Mutation prefix | Caught per profile on arm64 macOS |
+| --- | --- | ---: |
+| `7b5750a` | `r1-snapshot-blob-` | 18 |
+| `9f5536d` | `r1-blob-allocator-` | 6 |
+| `9f5536d` | `r1-blob-stage-` | 9 |
+| `cf4f4a9` | `r1-blob-append-` | 6 |
+
+At each listed commit, run `cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case PREFIX` and repeat with `--release`. All 39 controls were caught in both profiles on clean checkouts. The local affected plan against `a7b5920` also selected earlier controls sharing modified fixtures, for 118 cases in each of the two Linux profile jobs.
+
+The source inventory at `cf4f4a9` reconciled 11,998 decisions in 239 files with zero failures. Open runtime decisions fell from 814 to **775**. The driver queue remains at 182 and the tooling queue at 7,450. The inventory separately reports 5,179 blind spots. Compiler-measured MC/DC remains open.
