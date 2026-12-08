@@ -35414,6 +35414,90 @@
       "target": "--lib",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-ffi-capacity-unbounded",
+      "file": "src/ffi.rs",
+      "old": "0 => Ok(FileCapacity::Unbounded),",
+      "new": "0 => Ok(FileCapacity::MiB64),",
+      "package": "weekend-db",
+      "test": "ffi::tests::capacity_factories_persist_the_requested_ceiling_and_reject_unknown_codes",
+      "exact_test": "ffi::tests::capacity_factories_persist_the_requested_ceiling_and_reject_unknown_codes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-ffi-capacity-mib64",
+      "file": "src/ffi.rs",
+      "old": "67_108_864 => Ok(FileCapacity::MiB64),",
+      "new": "67_108_864 => Ok(FileCapacity::MiB256),",
+      "package": "weekend-db",
+      "test": "ffi::tests::capacity_factories_persist_the_requested_ceiling_and_reject_unknown_codes",
+      "exact_test": "ffi::tests::capacity_factories_persist_the_requested_ceiling_and_reject_unknown_codes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-ffi-capacity-mib256",
+      "file": "src/ffi.rs",
+      "old": "268_435_456 => Ok(FileCapacity::MiB256),",
+      "new": "268_435_456 => Ok(FileCapacity::GiB1),",
+      "package": "weekend-db",
+      "test": "ffi::tests::capacity_factories_persist_the_requested_ceiling_and_reject_unknown_codes",
+      "exact_test": "ffi::tests::capacity_factories_persist_the_requested_ceiling_and_reject_unknown_codes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-ffi-capacity-gib1",
+      "file": "src/ffi.rs",
+      "old": "1_073_741_824 => Ok(FileCapacity::GiB1),",
+      "new": "1_073_741_824 => Ok(FileCapacity::MiB256),",
+      "package": "weekend-db",
+      "test": "ffi::tests::capacity_factories_persist_the_requested_ceiling_and_reject_unknown_codes",
+      "exact_test": "ffi::tests::capacity_factories_persist_the_requested_ceiling_and_reject_unknown_codes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-ffi-capacity-unknown",
+      "file": "src/ffi.rs",
+      "old": "1_073_741_824 => Ok(FileCapacity::GiB1),\n        _ => Err(Error::Invalid),",
+      "new": "1_073_741_824 => Ok(FileCapacity::GiB1),\n        _ => Ok(FileCapacity::Unbounded),",
+      "package": "weekend-db",
+      "test": "ffi::tests::capacity_factories_persist_the_requested_ceiling_and_reject_unknown_codes",
+      "exact_test": "ffi::tests::capacity_factories_persist_the_requested_ceiling_and_reject_unknown_codes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-ffi-boundary-success-status",
+      "file": "src/ffi.rs",
+      "old": "Ok(Ok(())) => 0,",
+      "new": "Ok(Ok(())) => Error::Invalid as i32,",
+      "package": "weekend-db",
+      "test": "ffi::tests::exported_commit_contains_adapter_panic_and_requires_recovery",
+      "exact_test": "ffi::tests::exported_commit_contains_adapter_panic_and_requires_recovery",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-ffi-boundary-error-status",
+      "file": "src/ffi.rs",
+      "old": "Ok(Err(e)) => e as i32,",
+      "new": "Ok(Err(_)) => Error::Invalid as i32,",
+      "package": "weekend-db",
+      "test": "ffi::tests::exported_commit_contains_adapter_panic_and_requires_recovery",
+      "exact_test": "ffi::tests::exported_commit_contains_adapter_panic_and_requires_recovery",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }
