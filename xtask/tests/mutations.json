@@ -2361,12 +2361,12 @@
     {
       "name": "r1-value-aligned-cache-offset",
       "file": "src/storage/codec.rs",
-      "old": ".is_multiple_of(REGION as u64)",
-      "new": ".is_multiple_of(1)",
+      "old": "let cached = offset\n            .is_multiple_of(REGION as u64)",
+      "new": "let cached = offset\n            .is_multiple_of(1)",
       "test": "storage::codec::tests::unaligned_reference_cannot_reuse_a_cached_value_region",
       "target": "--lib",
-      "occurrence": 5,
-      "matches": 6,
+      "occurrence": 1,
+      "matches": 1,
       "package": "weekend-db"
     },
     {
