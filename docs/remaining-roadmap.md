@@ -3621,3 +3621,5 @@ At `c101e92`, the list test checks every slot in saved versions of lengths 16, 1
 ### External reservation arithmetic
 
 At `c90100a`, a one-byte vector with spare capacity accepted three more bytes without allocating. An injected refusal on a larger, representable request returned `OutOfMemory`. Adding `usize::MAX` to the existing length returned `Limit` and preserved the original byte and capacity. The exact test caught `memory-reservation-count-overflow` in debug and release on macOS ARM64 and Docker Linux ARM64.
+
+At `e78923b`, the row-budget arithmetic test modeled the cached row count and visited a real key. It admitted a total of exactly `usize::MAX` bytes, then rejected both an extra header and an extra key byte with `Limit`. Debug and release on macOS ARM64 and Docker Linux ARM64 caught both error-mapping mutations. This exercises arithmetic at the word boundary without constructing a database of that size.
