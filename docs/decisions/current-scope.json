@@ -102,7 +102,7 @@
     "src/engine/read_only.rs": "df44341401c6e1be84ec8cba14422d872e154c8f8ca3da191aa7065f7ed06396",
     "src/ffi.rs": "19a6c1c6638dbe50020c85fe9a5edf47ba036727c91d4bef61566151e286b02a",
     "src/lib.rs": "caa5cdca0e123d9a8d079d258937bbeb381a720c97a23b0739d752fb134ea7df",
-    "src/memory.rs": "bb56eb873fc0b03154a8953136b90d82527d38c95fde90c8f7ffec8e88091e61",
+    "src/memory.rs": "9345c141e8261cd4652c4a1eda5cac7a82efabda324eab482f917db458df16ce",
     "src/replication/follower.rs": "2fe3c1dfb103f9614360162059309ae0db6ad68199387ce2fd1b4cd7397cdca0",
     "src/replication/mod.rs": "c7f680b469a49649d7123e7dd04ee2658b0f9e232de2682436476a0e9ac73419",
     "src/replication/wire.rs": "5cf5678754772352d27f094f0920607bf07db9e39dbf56a7f44535b7acf3c693",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "90cd63115b262be6d4ad487bc29204c1b6bccf65bde74f0015bb1474a312fa7c",
+    "xtask/tests/mutations.json": "c66f5eb77755bbd58e45f4893450343f6cdd83a7ea05f42586d87685d8fdf8da",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -80370,6 +80370,329 @@
       "mutations": [
         "r1-list-shape-clear-leaf",
         "r1-list-shape-clear-branch"
+      ]
+    },
+    {
+      "name": "CHARGED-RESERVE-RESERVE-COUNT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/memory.rs",
+        "owner": "reserve",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.vec.len().checked_add(extra).ok_or(Error::Limit)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/memory.rs",
+          "name": "exact_and_geometric_reservation_keep_existing_storage_at_the_live_cap"
+        }
+      ],
+      "mutations": [
+        "r1-charged-reserve-reserve-count"
+      ]
+    },
+    {
+      "name": "CHARGED-RESERVE-RESERVE-CAPACITY",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/memory.rs",
+        "owner": "reserve",
+        "kind": "if",
+        "conditions": [
+          "needed <= self.vec.capacity()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/memory.rs",
+          "name": "exact_and_geometric_reservation_keep_existing_storage_at_the_live_cap"
+        }
+      ],
+      "mutations": [
+        "r1-charged-reserve-reserve-capacity"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CHARGED-RESERVE-RESERVE_GEOMETRIC-COUNT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/memory.rs",
+        "owner": "reserve_geometric",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.vec.len().checked_add(extra).ok_or(Error::Limit)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/memory.rs",
+          "name": "exact_and_geometric_reservation_keep_existing_storage_at_the_live_cap"
+        }
+      ],
+      "mutations": [
+        "r1-charged-reserve-reserve_geometric-count"
+      ]
+    },
+    {
+      "name": "CHARGED-RESERVE-RESERVE_GEOMETRIC-CAPACITY",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/memory.rs",
+        "owner": "reserve_geometric",
+        "kind": "if",
+        "conditions": [
+          "needed <= self.vec.capacity()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/memory.rs",
+          "name": "exact_and_geometric_reservation_keep_existing_storage_at_the_live_cap"
+        }
+      ],
+      "mutations": [
+        "r1-charged-reserve-reserve_geometric-capacity"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CHARGED-RESERVE-LAYOUT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/memory.rs",
+        "owner": "reserve",
+        "kind": "try_propagation",
+        "conditions": [
+          "Layout::array::<T>(needed).map_err(|_| Error::Limit)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/memory.rs",
+          "name": "charged_reserve_capacity_count_and_layout_decision_pairs"
+        }
+      ],
+      "mutations": [
+        "r1-charged-reserve-layout"
+      ]
+    },
+    {
+      "name": "CHARGED-RESERVE-ADMIT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/memory.rs",
+        "owner": "reserve",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.admit(layout.size())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/memory.rs",
+          "name": "growth_reserves_both_buffers_and_rolls_back_failures"
+        }
+      ],
+      "mutations": [
+        "r1-charged-reserve-admit"
+      ]
+    },
+    {
+      "name": "CHARGED-RESERVE-PROVIDER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/memory.rs",
+        "owner": "reserve",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.vec\n            .try_reserve_exact(extra)\n            .map_err(|_| Error::OutOfMemory)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/memory.rs",
+          "name": "growth_reserves_both_buffers_and_rolls_back_failures"
+        }
+      ],
+      "mutations": [
+        "r1-charged-reserve-provider"
+      ]
+    },
+    {
+      "name": "CHARGED-RESERVE-INSTALL-PROVIDER",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/memory.rs",
+        "owner": "reserve",
+        "kind": "if",
+        "conditions": [
+          "self.vec.capacity() == 0"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/memory.rs",
+          "name": "charged_reserve_capacity_count_and_layout_decision_pairs"
+        },
+        {
+          "file": "src/memory.rs",
+          "name": "growth_reserves_both_buffers_and_rolls_back_failures"
+        }
+      ],
+      "mutations": [
+        "r1-charged-reserve-install-provider",
+        "r1-charged-reserve-keep-provider"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CHARGED-RESERVE-FALLBACK",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/memory.rs",
+        "owner": "reserve_geometric",
+        "kind": "match",
+        "conditions": [
+          "self.reserve(mem, capacity - self.vec.len())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/memory.rs",
+          "name": "geometric_growth_exact_fallback_preserves_budget_and_failure_atomicity"
+        }
+      ],
+      "mutations": [
+        "r1-memory-growth-fallback",
+        "r1-memory-growth-provider-refusal",
+        "r1-memory-growth-exact-size"
+      ],
+      "arms": [
+        "Err (Error :: Limit)",
+        "result"
+      ]
+    },
+    {
+      "name": "CHARGED-RESERVE-ROUNDED",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/memory.rs",
+        "owner": "reserve_geometric",
+        "kind": "match_guard",
+        "conditions": [
+          "capacity != needed"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/memory.rs",
+          "name": "geometric_growth_exact_fallback_preserves_budget_and_failure_atomicity"
+        }
+      ],
+      "mutations": [
+        "r1-memory-growth-fallback"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CHARGED-RESERVE-EXTEND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/memory.rs",
+        "owner": "extend",
+        "kind": "for_iteration",
+        "conditions": [
+          "values"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/memory.rs",
+          "name": "exact_and_geometric_reservation_keep_existing_storage_at_the_live_cap"
+        }
+      ],
+      "mutations": [
+        "r1-charged-reserve-items"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],

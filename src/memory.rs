@@ -1177,6 +1177,48 @@ mod live_budget_tests {
         assert_eq!(mem.usage(), (0, 0));
     }
     #[test]
+    fn exact_and_geometric_reservation_keep_existing_storage_at_the_live_cap() {
+        let allocator = Arc::new(test_allocator::TestAllocator::default());
+        let mem = allocator.memory(Limits {
+            max_live_bytes: 8,
+            ..Limits::default()
+        });
+        let mut bytes = ChargedVec::new();
+        mem.reserve(&mut bytes, 8).unwrap();
+        let address = bytes.as_ptr();
+        bytes.extend(0u8..3);
+        for geometric in [false, true] {
+            let reserve = |bytes: &mut ChargedVec<u8>, extra| {
+                if geometric {
+                    mem.reserve_geometric(bytes, extra, usize::MAX)
+                } else {
+                    mem.reserve(bytes, extra)
+                }
+            };
+            for extra in [0, 4, 5] {
+                let (result, requests) =
+                    allocator.count_with_refusal(0, || reserve(&mut bytes, extra));
+                assert_eq!((result, requests), (Ok(()), 0));
+            }
+            for extra in [6, usize::MAX] {
+                let (result, requests) =
+                    allocator.count_with_refusal(0, || reserve(&mut bytes, extra));
+                assert_eq!((result, requests), (Err(Error::Limit), 0));
+            }
+            assert_eq!(&*bytes, &[0, 1, 2]);
+            assert_eq!(bytes.as_ptr(), address);
+            assert_eq!(mem.usage(), (8, 8));
+        }
+        bytes.clear();
+        bytes.extend(std::iter::empty());
+        bytes.extend(10..18);
+        assert_eq!(&*bytes, &[10, 11, 12, 13, 14, 15, 16, 17]);
+        assert_eq!(bytes.as_ptr(), address);
+        drop(bytes);
+        assert_eq!(mem.usage(), (0, 8));
+    }
+
+    #[test]
     fn charged_reserve_capacity_count_and_layout_decision_pairs() {
         let allocator = Arc::new(test_allocator::TestAllocator::default());
         let mem = allocator.memory(Limits {

@@ -37754,6 +37754,126 @@
       "target": "--lib",
       "test": "tree::decision_tests::list_capacity_shrink_bounds_and_tail_clear_have_controls",
       "exact_test": "tree::decision_tests::list_capacity_shrink_bounds_and_tail_clear_have_controls"
+    },
+    {
+      "name": "r1-charged-reserve-reserve-count",
+      "file": "src/memory.rs",
+      "old": "self.vec.len().checked_add(extra).ok_or(Error::Limit)?",
+      "new": "self.vec.len().checked_add(extra).ok_or(Error::Invalid)?",
+      "package": "weekend-db",
+      "target": "--lib",
+      "test": "memory::live_budget_tests::exact_and_geometric_reservation_keep_existing_storage_at_the_live_cap",
+      "exact_test": "memory::live_budget_tests::exact_and_geometric_reservation_keep_existing_storage_at_the_live_cap",
+      "matches": 2,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-charged-reserve-reserve-capacity",
+      "file": "src/memory.rs",
+      "old": "if needed <= self.vec.capacity() {\n            return Ok(());",
+      "new": "if needed <= self.vec.capacity() {\n            return Err(Error::Invalid);",
+      "package": "weekend-db",
+      "target": "--lib",
+      "test": "memory::live_budget_tests::exact_and_geometric_reservation_keep_existing_storage_at_the_live_cap",
+      "exact_test": "memory::live_budget_tests::exact_and_geometric_reservation_keep_existing_storage_at_the_live_cap",
+      "matches": 2,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-charged-reserve-reserve_geometric-count",
+      "file": "src/memory.rs",
+      "old": "self.vec.len().checked_add(extra).ok_or(Error::Limit)?",
+      "new": "self.vec.len().checked_add(extra).ok_or(Error::Invalid)?",
+      "package": "weekend-db",
+      "target": "--lib",
+      "test": "memory::live_budget_tests::exact_and_geometric_reservation_keep_existing_storage_at_the_live_cap",
+      "exact_test": "memory::live_budget_tests::exact_and_geometric_reservation_keep_existing_storage_at_the_live_cap",
+      "matches": 2,
+      "occurrence": 2
+    },
+    {
+      "name": "r1-charged-reserve-reserve_geometric-capacity",
+      "file": "src/memory.rs",
+      "old": "if needed <= self.vec.capacity() {\n            return Ok(());",
+      "new": "if needed <= self.vec.capacity() {\n            return Err(Error::Invalid);",
+      "package": "weekend-db",
+      "target": "--lib",
+      "test": "memory::live_budget_tests::exact_and_geometric_reservation_keep_existing_storage_at_the_live_cap",
+      "exact_test": "memory::live_budget_tests::exact_and_geometric_reservation_keep_existing_storage_at_the_live_cap",
+      "matches": 2,
+      "occurrence": 2
+    },
+    {
+      "name": "r1-charged-reserve-layout",
+      "file": "src/memory.rs",
+      "old": "Layout::array::<T>(needed).map_err(|_| Error::Limit)?",
+      "new": "Layout::array::<T>(needed).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "target": "--lib",
+      "test": "memory::live_budget_tests::charged_reserve_capacity_count_and_layout_decision_pairs",
+      "exact_test": "memory::live_budget_tests::charged_reserve_capacity_count_and_layout_decision_pairs",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-charged-reserve-admit",
+      "file": "src/memory.rs",
+      "old": "let charge = mem.admit(layout.size())?",
+      "new": "let charge = mem.admit(layout.size()).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "target": "--lib",
+      "test": "memory::live_budget_tests::growth_reserves_both_buffers_and_rolls_back_failures",
+      "exact_test": "memory::live_budget_tests::growth_reserves_both_buffers_and_rolls_back_failures",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-charged-reserve-provider",
+      "file": "src/memory.rs",
+      "old": "self.vec\n            .try_reserve_exact(extra)\n            .map_err(|_| Error::OutOfMemory)?",
+      "new": "self.vec\n            .try_reserve_exact(extra)\n            .map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "target": "--lib",
+      "test": "memory::live_budget_tests::growth_reserves_both_buffers_and_rolls_back_failures",
+      "exact_test": "memory::live_budget_tests::growth_reserves_both_buffers_and_rolls_back_failures",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-charged-reserve-install-provider",
+      "file": "src/memory.rs",
+      "old": "if self.vec.capacity() == 0 {",
+      "new": "if false {",
+      "package": "weekend-db",
+      "target": "--lib",
+      "test": "memory::live_budget_tests::charged_reserve_capacity_count_and_layout_decision_pairs",
+      "exact_test": "memory::live_budget_tests::charged_reserve_capacity_count_and_layout_decision_pairs",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-charged-reserve-keep-provider",
+      "file": "src/memory.rs",
+      "old": "if self.vec.capacity() == 0 {",
+      "new": "if true {",
+      "package": "weekend-db",
+      "target": "--lib",
+      "test": "memory::live_budget_tests::growth_reserves_both_buffers_and_rolls_back_failures",
+      "exact_test": "memory::live_budget_tests::growth_reserves_both_buffers_and_rolls_back_failures",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-charged-reserve-items",
+      "file": "src/memory.rs",
+      "old": "for value in values {",
+      "new": "for value in values.into_iter().skip(1) {",
+      "package": "weekend-db",
+      "target": "--lib",
+      "test": "memory::live_budget_tests::exact_and_geometric_reservation_keep_existing_storage_at_the_live_cap",
+      "exact_test": "memory::live_budget_tests::exact_and_geometric_reservation_keep_existing_storage_at_the_live_cap",
+      "matches": 1,
+      "occurrence": 1
     }
   ]
 }
