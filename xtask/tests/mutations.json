@@ -33311,6 +33311,114 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-stage-base",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "return Err(Error::UnsupportedFormat);",
+      "new": "return Err(Error::Invalid);",
+      "test": "packed_blobs",
+      "target": "--test",
+      "exact_test": "stream_format_and_collection_capacity_refusals_precede_input",
+      "occurrence": 1,
+      "matches": 2,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-stage-format",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if !source.3.extended() {",
+      "new": "if source.3.extended() {",
+      "test": "packed_blobs",
+      "target": "--test",
+      "exact_test": "stream_format_and_collection_capacity_refusals_precede_input",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-stage-lookup",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "tree.revision(mem, key)?",
+      "new": "tree.revision(mem, key).map_err(|_| Error::Bounds)?",
+      "test": "packed_blobs",
+      "target": "--test",
+      "exact_test": "streamed_replacement_stops_at_each_io_before_the_first_write",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-stage-count",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "collection\n            .len()\n            .checked_add(usize::from(!exists))\n            .filter(|&n| n <= mem.limits().max_collection_keys)\n            .ok_or(Error::Limit)?",
+      "new": "collection\n            .len()\n            .checked_add(usize::from(!exists))\n            .filter(|&n| n <= mem.limits().max_collection_keys)\n            .ok_or(Error::Limit).map_err(|_| Error::Bounds)?",
+      "test": "packed_blobs",
+      "target": "--test",
+      "exact_test": "stream_format_and_collection_capacity_refusals_precede_input",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-stage-space",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "self.space()?",
+      "new": "self.space().map_err(|_| Error::Bounds)?",
+      "test": "packed_blobs",
+      "target": "--test",
+      "exact_test": "streamed_replacement_stops_at_each_io_before_the_first_write",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-stage-patch",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "builder.patch(tree, &[(key, Change::Blob(blob))])?",
+      "new": "builder.patch(tree, &[(key, Change::Blob(blob))]).map_err(|_| Error::Bounds)?",
+      "test": "allocation",
+      "target": "--test",
+      "exact_test": "blob_replacement_survives_every_selected_allocator_refusal",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-stage-leaf",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "builder.finish_leaf()?",
+      "new": "builder.finish_leaf().map_err(|_| Error::Bounds)?",
+      "test": "allocation",
+      "target": "--test",
+      "exact_test": "blob_replacement_survives_every_selected_allocator_refusal",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-stage-branch",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "builder.finish_branch()?",
+      "new": "builder.finish_branch().map_err(|_| Error::Bounds)?",
+      "test": "allocation",
+      "target": "--test",
+      "exact_test": "blob_replacement_survives_every_selected_allocator_refusal",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-stage-tree",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "mem.shared(Tree {\n            source,\n            branches: builder.branches,\n        })?",
+      "new": "mem.shared(Tree {\n            source,\n            branches: builder.branches,\n        }).map_err(|_| Error::Bounds)?",
+      "test": "allocation",
+      "target": "--test",
+      "exact_test": "blob_replacement_survives_every_selected_allocator_refusal",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

@@ -586,3 +586,121 @@ fn snapshot_blob_copy_uses_the_backing_and_preserves_source_read_errors() {
     assert_eq!(s.copy_blob(id, b"a", &mut out), Ok(Some(2)));
     assert_eq!(out, b"\x01ok");
 }
+
+#[test]
+fn stream_format_and_collection_capacity_refusals_precede_input() {
+    let limits = Limits {
+        max_collection_keys: 1,
+        ..Limits::default()
+    };
+    for (options, extended) in [
+        (DatabaseOptions::from(limits), false),
+        (DatabaseOptions::from(limits).with_packed_pages(), false),
+        (
+            DatabaseOptions::from(limits).with_file_capacity(FileCapacity::MiB64),
+            true,
+        ),
+    ] {
+        let disk = SimulatedDisk::new().unwrap();
+        let db = Database::create_on_with_options(disk.clone(), [17; 16], options).unwrap();
+        let id = db.create_collection().unwrap();
+        let original = db.put_blob(id, b"old", 1, &b"x"[..]).unwrap();
+        let bookmark = db.retain_snapshot(&db.snapshot()).unwrap();
+        drop(db);
+        let db = Database::open_on_with_options(
+            disk.clone(),
+            DatabaseOptions::from(limits).with_paged_reads(),
+        )
+        .unwrap();
+        let id = db.collection_id(1);
+        let before = disk.durable_image().unwrap();
+        let rev = db.snapshot().revision();
+        let payload = vec![42; 8000];
+        let mut input = payload.as_slice();
+        let error = if extended {
+            Error::Limit
+        } else {
+            Error::UnsupportedFormat
+        };
+        assert_eq!(db.put_blob(id, b"new", 8000, &mut input), Err(error));
+        assert_eq!(input, payload);
+        assert_eq!(disk.durable_image().unwrap(), before);
+        assert_eq!(db.snapshot().revision(), rev);
+        if extended {
+            assert_eq!(db.put_blob(id, b"old", 8000, &mut input), Ok(rev + 1));
+            assert!(input.is_empty());
+        } else {
+            assert_eq!(
+                db.put_blob(id, b"old", 8000, &mut input),
+                Err(Error::UnsupportedFormat)
+            );
+            assert_eq!(input, payload);
+        }
+        drop(db);
+        let db = Database::open_on(disk, limits).unwrap();
+        let id = db.collection_id(1);
+        assert_eq!(db.snapshot().scan(id).unwrap().len(), 1);
+        let mut out = Vec::new();
+        let current = if extended { payload.as_slice() } else { b"x" };
+        assert_eq!(
+            db.snapshot().copy_blob(id, b"old", &mut out),
+            Ok(Some(current.len() as u64))
+        );
+        assert_eq!(out, current);
+        let retained = db.retained_snapshot(bookmark).unwrap();
+        assert_eq!(retained.revision(), original);
+        out.clear();
+        assert_eq!(retained.copy_blob(id, b"old", &mut out), Ok(Some(1)));
+        assert_eq!(out, b"x");
+    }
+}
+
+#[test]
+fn streamed_replacement_stops_at_each_io_before_the_first_write() {
+    use storage::{Crash, Fault, IoKind};
+    let (seed, retained) = fixture(8000, true);
+    let image = seed.durable_image().unwrap();
+    let open = |disk: &SimulatedDisk| Database::open_on(disk.clone(), Limits::default()).unwrap();
+    let baseline = SimulatedDisk::from_image(&image).unwrap();
+    let db = open(&baseline);
+    let rev = db.snapshot().revision();
+    baseline.arm(usize::MAX, Fault::Error);
+    db.put_blob(db.collection_id(1), b"a", 8000, std::io::repeat(1))
+        .unwrap();
+    let trace = baseline.trace().unwrap();
+    let first_write = trace.iter().position(|e| e.kind == IoKind::Write).unwrap();
+    assert!(
+        trace[..first_write]
+            .iter()
+            .any(|e| e.kind == IoKind::Length)
+    );
+    assert!(trace[..first_write].iter().any(|e| e.kind == IoKind::Read));
+    for step in 0..first_write {
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        let db = open(&disk);
+        let stable = disk.durable_image().unwrap();
+        disk.arm(step, Fault::Error);
+        assert_eq!(
+            db.put_blob(db.collection_id(1), b"a", 8000, std::io::repeat(1)),
+            Err(Error::Io),
+            "step {step}"
+        );
+        assert_eq!(disk.trace().unwrap(), trace[..=step]);
+        assert_eq!(disk.durable_image().unwrap(), stable);
+        drop(db);
+        disk.crash(Crash::DropAll).unwrap();
+        let db = open(&disk);
+        assert_eq!(db.snapshot().revision(), rev);
+        for (s, byte) in [
+            (db.snapshot(), 29),
+            (db.retained_snapshot(retained).unwrap(), 23),
+        ] {
+            let mut out = Vec::new();
+            assert_eq!(
+                s.copy_blob(db.collection_id(1), b"a", &mut out),
+                Ok(Some(8000))
+            );
+            assert_eq!(out, vec![byte; 8000]);
+        }
+    }
+}
