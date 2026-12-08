@@ -5217,7 +5217,7 @@
         "conditions": [
           "payload.int(offset)"
         ],
-        "start_byte": 25276
+        "start_byte": 25295
       },
       "tests": [
         {
@@ -5284,7 +5284,7 @@
         "conditions": [
           "payload.int(offset)"
         ],
-        "start_byte": 25539
+        "start_byte": 25558
       },
       "tests": [
         {
@@ -5687,7 +5687,7 @@
         "conditions": [
           "self.value(&r.value)"
         ],
-        "start_byte": 29161
+        "start_byte": 29180
       },
       "tests": [
         {
@@ -5710,7 +5710,7 @@
         "conditions": [
           "payload.key(key)"
         ],
-        "start_byte": 29196
+        "start_byte": 29215
       },
       "tests": [
         {
@@ -5985,7 +5985,7 @@
         "conditions": [
           "commit.int(retention.entries.len() as u64)"
         ],
-        "start_byte": 33805
+        "start_byte": 33824
       },
       "tests": [
         {
@@ -6424,7 +6424,7 @@
         "conditions": [
           "entries > MAX_OBJECTS"
         ],
-        "start_byte": 8177
+        "start_byte": 8196
       },
       "tests": [
         {
@@ -6577,7 +6577,7 @@
         "conditions": [
           "entries > MAX_DATA_ENTRIES"
         ],
-        "start_byte": 10636
+        "start_byte": 10655
       },
       "tests": [
         {
@@ -6730,7 +6730,7 @@
         "conditions": [
           "fork_vec(mem, &self.entries, MAX_OBJECTS)"
         ],
-        "start_byte": 12359
+        "start_byte": 12378
       },
       "tests": [
         {
@@ -6797,7 +6797,7 @@
         "conditions": [
           "fork_vec(mem, &self.entries, MAX_DATA_ENTRIES)"
         ],
-        "start_byte": 13125
+        "start_byte": 13144
       },
       "tests": [
         {
@@ -48716,7 +48716,7 @@
         "conditions": [
           "self.flush()"
         ],
-        "start_byte": 17639
+        "start_byte": 17658
       },
       "tests": [
         {
@@ -48739,7 +48739,7 @@
         "conditions": [
           "self.flush()"
         ],
-        "start_byte": 17237
+        "start_byte": 17256
       },
       "tests": [
         {
@@ -55684,7 +55684,7 @@
         "conditions": [
           "self\n            .pos\n            .checked_add(n)\n            .filter(|n| *n <= self.bytes.len())\n            .ok_or(Error::Corrupt)"
         ],
-        "start_byte": 34972
+        "start_byte": 34991
       },
       "tests": [
         {
@@ -55707,7 +55707,7 @@
         "conditions": [
           "self.take(8)"
         ],
-        "start_byte": 35148
+        "start_byte": 35167
       },
       "tests": [
         {
@@ -55730,7 +55730,7 @@
         "conditions": [
           "self.int()"
         ],
-        "start_byte": 35279
+        "start_byte": 35298
       },
       "tests": [
         {
@@ -55753,7 +55753,7 @@
         "conditions": [
           "self.count(maximum)"
         ],
-        "start_byte": 35513
+        "start_byte": 35532
       },
       "tests": [
         {
@@ -55776,7 +55776,7 @@
         "conditions": [
           "cursor.int()"
         ],
-        "start_byte": 36857
+        "start_byte": 36876
       },
       "tests": [
         {
@@ -55799,7 +55799,7 @@
         "conditions": [
           "cursor.int()"
         ],
-        "start_byte": 36942
+        "start_byte": 36961
       },
       "tests": [
         {
@@ -55822,7 +55822,7 @@
         "conditions": [
           "cursor.key(mem.limits().max_bytes)"
         ],
-        "start_byte": 37464
+        "start_byte": 37483
       },
       "tests": [
         {
@@ -55845,7 +55845,7 @@
         "conditions": [
           "cursor.count(mem.limits().max_entries)"
         ],
-        "start_byte": 37546
+        "start_byte": 37565
       },
       "tests": [
         {
@@ -55868,7 +55868,7 @@
         "conditions": [
           "cursor.key(mem.limits().max_bytes)"
         ],
-        "start_byte": 37731
+        "start_byte": 37750
       },
       "tests": [
         {
@@ -55891,7 +55891,7 @@
         "conditions": [
           "cursor.int()"
         ],
-        "start_byte": 37944
+        "start_byte": 37963
       },
       "tests": [
         {
@@ -55914,7 +55914,7 @@
         "conditions": [
           "child(cursor.int()?)"
         ],
-        "start_byte": 37946
+        "start_byte": 37965
       },
       "tests": [
         {
@@ -55937,7 +55937,7 @@
         "conditions": [
           "cursor.count(mem.limits().max_entries)"
         ],
-        "start_byte": 38138
+        "start_byte": 38157
       },
       "tests": [
         {
@@ -55960,7 +55960,7 @@
         "conditions": [
           "cursor.int()"
         ],
-        "start_byte": 38259
+        "start_byte": 38278
       },
       "tests": [
         {
@@ -55983,7 +55983,7 @@
         "conditions": [
           "child(cursor.int()?)"
         ],
-        "start_byte": 38261
+        "start_byte": 38280
       },
       "tests": [
         {
@@ -56006,7 +56006,7 @@
         "conditions": [
           "decode_value(self.mem, &object.payload, |child| {\n            self.value(child, offset, depth + 1)\n        })"
         ],
-        "start_byte": 45756
+        "start_byte": 45775
       },
       "tests": [
         {
@@ -56029,7 +56029,7 @@
         "conditions": [
           "self.object(offset, VALUE, parent)"
         ],
-        "start_byte": 46948
+        "start_byte": 46967
       },
       "tests": [
         {
@@ -56052,7 +56052,7 @@
         "conditions": [
           "c.int()"
         ],
-        "start_byte": 47075
+        "start_byte": 47094
       },
       "tests": [
         {
@@ -56075,7 +56075,7 @@
         "conditions": [
           "c.int()"
         ],
-        "start_byte": 47237
+        "start_byte": 47256
       },
       "tests": [
         {
@@ -56098,7 +56098,7 @@
         "conditions": [
           "c.key(limits.max_bytes)"
         ],
-        "start_byte": 47610
+        "start_byte": 47629
       },
       "tests": [
         {
@@ -56121,7 +56121,7 @@
         "conditions": [
           "c.count(limits.max_entries)"
         ],
-        "start_byte": 47819
+        "start_byte": 47838
       },
       "tests": [
         {
@@ -56144,7 +56144,7 @@
         "conditions": [
           "c.key(limits.max_bytes)"
         ],
-        "start_byte": 48004
+        "start_byte": 48023
       },
       "tests": [
         {
@@ -56167,7 +56167,7 @@
         "conditions": [
           "c.int()"
         ],
-        "start_byte": 48396
+        "start_byte": 48415
       },
       "tests": [
         {
@@ -56190,7 +56190,7 @@
         "conditions": [
           "self.verify_shape(c.int()?, offset, depth + 1)"
         ],
-        "start_byte": 48417
+        "start_byte": 48436
       },
       "tests": [
         {
@@ -56213,7 +56213,7 @@
         "conditions": [
           "cursor.int()"
         ],
-        "start_byte": 50396
+        "start_byte": 50415
       },
       "tests": [
         {
@@ -56236,7 +56236,7 @@
         "conditions": [
           "cursor.int()"
         ],
-        "start_byte": 50441
+        "start_byte": 50460
       },
       "tests": [
         {
@@ -56259,7 +56259,7 @@
         "conditions": [
           "cursor.count(self.mem.limits().max_entries)"
         ],
-        "start_byte": 50651
+        "start_byte": 50670
       },
       "tests": [
         {
@@ -56282,7 +56282,7 @@
         "conditions": [
           "cursor.int()"
         ],
-        "start_byte": 50790
+        "start_byte": 50809
       },
       "tests": [
         {
@@ -56305,7 +56305,7 @@
         "conditions": [
           "cursor.int()"
         ],
-        "start_byte": 50840
+        "start_byte": 50859
       },
       "tests": [
         {
@@ -56328,7 +56328,7 @@
         "conditions": [
           "cursor.count(self.mem.limits().max_collection_keys)"
         ],
-        "start_byte": 51190
+        "start_byte": 51209
       },
       "tests": [
         {
@@ -56351,7 +56351,7 @@
         "conditions": [
           "cursor.int()"
         ],
-        "start_byte": 52054
+        "start_byte": 52073
       },
       "tests": [
         {
@@ -56374,7 +56374,7 @@
         "conditions": [
           "cursor.int()"
         ],
-        "start_byte": 52248
+        "start_byte": 52267
       },
       "tests": [
         {
@@ -56397,7 +56397,7 @@
         "conditions": [
           "self.verify_shape(value_offset, offset, 1)"
         ],
-        "start_byte": 52369
+        "start_byte": 52388
       },
       "tests": [
         {
@@ -56420,7 +56420,7 @@
         "conditions": [
           "cursor.int()"
         ],
-        "start_byte": 60205
+        "start_byte": 60224
       },
       "tests": [
         {
@@ -56443,7 +56443,7 @@
         "conditions": [
           "cursor.int()"
         ],
-        "start_byte": 60243
+        "start_byte": 60262
       },
       "tests": [
         {
@@ -56466,7 +56466,7 @@
         "conditions": [
           "cursor.int()"
         ],
-        "start_byte": 60286
+        "start_byte": 60305
       },
       "tests": [
         {
@@ -56489,7 +56489,7 @@
         "conditions": [
           "cursor.int()"
         ],
-        "start_byte": 60440
+        "start_byte": 60459
       },
       "tests": [
         {
@@ -56512,7 +56512,7 @@
         "conditions": [
           "cursor.int()"
         ],
-        "start_byte": 61854
+        "start_byte": 61873
       },
       "tests": [
         {
@@ -56535,7 +56535,7 @@
         "conditions": [
           "cursor.int()"
         ],
-        "start_byte": 61909
+        "start_byte": 61928
       },
       "tests": [
         {
@@ -56558,7 +56558,7 @@
         "conditions": [
           "cursor.int()"
         ],
-        "start_byte": 61953
+        "start_byte": 61972
       },
       "tests": [
         {
@@ -56581,7 +56581,7 @@
         "conditions": [
           "cursor.int()"
         ],
-        "start_byte": 62013
+        "start_byte": 62032
       },
       "tests": [
         {
@@ -56604,7 +56604,7 @@
         "conditions": [
           "cursor.int()"
         ],
-        "start_byte": 60716
+        "start_byte": 60735
       },
       "tests": [
         {
@@ -56627,7 +56627,7 @@
         "conditions": [
           "cursor.int()"
         ],
-        "start_byte": 61208
+        "start_byte": 61227
       },
       "tests": [
         {
@@ -56926,7 +56926,7 @@
         "conditions": [
           "self.value(&r.value)"
         ],
-        "start_byte": 28013
+        "start_byte": 28032
       },
       "tests": [
         {
@@ -56949,7 +56949,7 @@
         "conditions": [
           "graph.prepare_cache(self.mem, &mut self.copied)"
         ],
-        "start_byte": 28401
+        "start_byte": 28420
       },
       "tests": [
         {
@@ -56972,7 +56972,7 @@
         "conditions": [
           "graph.load_cached(self.mem, offset, &mut self.copied)"
         ],
-        "start_byte": 28493
+        "start_byte": 28512
       },
       "tests": [
         {
@@ -56995,7 +56995,7 @@
         "conditions": [
           "self.value(&v)"
         ],
-        "start_byte": 28538
+        "start_byte": 28557
       },
       "tests": [
         {
@@ -57018,7 +57018,7 @@
         "conditions": [
           "payload.int(revision)"
         ],
-        "start_byte": 28669
+        "start_byte": 28688
       },
       "tests": [
         {
@@ -57041,7 +57041,7 @@
         "conditions": [
           "c.visit_paged(self.mem, |key, row| {\n                    let revision = row.revision();\n                    let off = match row {\n                        crate::engine::Row::Memory(r) => self.value(&r.value)?,\n                        crate::engine::Row::Packed(r) => self.value(&r.value)?,\n                        crate::engine::Row::Disk { graph, offset, .. }\n                            if graph.source_id() == self.cache.source_id =>\n                        {\n                            offset\n                        }\n                        crate::engine::Row::Disk { graph, offset, .. } => {\n                            graph.prepare_cache(self.mem, &mut self.copied)?;\n                            let v = graph.load_cached(self.mem, offset, &mut self.copied)?;\n                            self.value(&v)?\n                        }\n                    };\n                    payload.key(key)?;\n                    payload.int(revision)?;\n                    payload.int(off)\n                })"
         ],
-        "start_byte": 28727
+        "start_byte": 28746
       },
       "tests": [
         {
@@ -57064,7 +57064,7 @@
         "conditions": [
           "encoder.catalog_page(link, old_data.is_some())"
         ],
-        "start_byte": 33417
+        "start_byte": 33436
       },
       "tests": [
         {
@@ -57087,7 +57087,7 @@
         "conditions": [
           "commit.int(u64::MAX)"
         ],
-        "start_byte": 33448
+        "start_byte": 33467
       },
       "tests": [
         {
@@ -58804,7 +58804,7 @@
         "conditions": [
           "collections"
         ],
-        "start_byte": 27537
+        "start_byte": 27556
       },
       "tests": [
         {
@@ -58841,7 +58841,7 @@
         "conditions": [
           "records"
         ],
-        "start_byte": 29086
+        "start_byte": 29105
       },
       "tests": [
         {
@@ -58878,7 +58878,7 @@
         "conditions": [
           "entries"
         ],
-        "start_byte": 25107
+        "start_byte": 25126
       },
       "tests": [
         {
@@ -58915,7 +58915,7 @@
         "conditions": [
           "0..value.len()?"
         ],
-        "start_byte": 25406
+        "start_byte": 25425
       },
       "tests": [
         {
@@ -58952,7 +58952,7 @@
         "conditions": [
           "0..count"
         ],
-        "start_byte": 37651
+        "start_byte": 37670
       },
       "tests": [
         {
@@ -58989,7 +58989,7 @@
         "conditions": [
           "0..count"
         ],
-        "start_byte": 38193
+        "start_byte": 38212
       },
       "tests": [
         {
@@ -59026,7 +59026,7 @@
         "conditions": [
           "0..count"
         ],
-        "start_byte": 47887
+        "start_byte": 47906
       },
       "tests": [
         {
@@ -59063,7 +59063,7 @@
         "conditions": [
           "0..count"
         ],
-        "start_byte": 50737
+        "start_byte": 50756
       },
       "tests": [
         {
@@ -59100,7 +59100,7 @@
         "conditions": [
           "0..records_count"
         ],
-        "start_byte": 51701
+        "start_byte": 51720
       },
       "tests": [
         {
@@ -59137,7 +59137,7 @@
         "conditions": [
           "0..2"
         ],
-        "start_byte": 57732
+        "start_byte": 57751
       },
       "tests": [
         {
@@ -59174,7 +59174,7 @@
         "conditions": [
           "witnesses.into_iter().flatten()"
         ],
-        "start_byte": 58574
+        "start_byte": 58593
       },
       "tests": [
         {
@@ -59211,7 +59211,7 @@
         "conditions": [
           "0..count"
         ],
-        "start_byte": 61797
+        "start_byte": 61816
       },
       "tests": [
         {
@@ -59248,7 +59248,7 @@
         "conditions": [
           "&retention.entries"
         ],
-        "start_byte": 33816
+        "start_byte": 33835
       },
       "tests": [
         {
@@ -65149,7 +65149,7 @@
           "checksum(&header, 64) != u64_at(&header, 64)",
           "u32_at(&header, 12) != 0"
         ],
-        "start_byte": 56595
+        "start_byte": 56614
       },
       "tests": [
         {
@@ -65198,7 +65198,7 @@
           "u32_at(&header, 12) != 0",
           "u64_at(&header, 16) != REGION as u64"
         ],
-        "start_byte": 56595
+        "start_byte": 56614
       },
       "tests": [
         {
@@ -65260,7 +65260,7 @@
           "u64_at(&header, 16) != REGION as u64",
           "u64_at(&header, 24) != APPEND_START as u64"
         ],
-        "start_byte": 56595
+        "start_byte": 56614
       },
       "tests": [
         {
@@ -65337,7 +65337,7 @@
           "u64_at(&header, 24) != APPEND_START as u64",
           "u64_at(&header, 48) != format.capacity()"
         ],
-        "start_byte": 56595
+        "start_byte": 56614
       },
       "tests": [
         {
@@ -65431,7 +65431,7 @@
           "u64_at(&header, 48) != format.capacity()",
           "u64_at(&header, 56)\n                != if format.extended() {\n                    0\n                } else {\n                    MAX_OBJECTS as u64\n                }"
         ],
-        "start_byte": 56595
+        "start_byte": 56614
       },
       "tests": [
         {
@@ -65575,7 +65575,7 @@
         "conditions": [
           "FileFormat::from_supported_header(u32_at(&header, 8), u64_at(&header, 48))"
         ],
-        "start_byte": 56491
+        "start_byte": 56510
       },
       "tests": [
         {
@@ -65598,7 +65598,7 @@
         "conditions": [
           "length > format.capacity()"
         ],
-        "start_byte": 56502
+        "start_byte": 56521
       },
       "tests": [
         {
@@ -65635,7 +65635,7 @@
         "conditions": [
           "format.extended()"
         ],
-        "start_byte": 56900
+        "start_byte": 56919
       },
       "tests": [
         {
@@ -65858,7 +65858,7 @@
           "offset < APPEND_START as u64",
           "!offset.is_multiple_of(REGION as u64)"
         ],
-        "start_byte": 38570
+        "start_byte": 38589
       },
       "tests": [
         {
@@ -65910,7 +65910,7 @@
           "&header[..8] != b\"WDBOBJ01\"",
           "u32_at(&header, 8) != kind"
         ],
-        "start_byte": 38942
+        "start_byte": 38961
       },
       "tests": [
         {
@@ -65959,7 +65959,7 @@
           "u32_at(&header, 8) != kind",
           "u32_at(&header, 12) != VERSION"
         ],
-        "start_byte": 38942
+        "start_byte": 38961
       },
       "tests": [
         {
@@ -66021,7 +66021,7 @@
           "u32_at(&header, 12) != VERSION",
           "header[32..48] != self.identity"
         ],
-        "start_byte": 38942
+        "start_byte": 38961
       },
       "tests": [
         {
@@ -66095,7 +66095,7 @@
           "bytes[..OBJECT_HEADER] != header",
           "checksum(&bytes, 48) != u64_at(&bytes, 48)"
         ],
-        "start_byte": 43277
+        "start_byte": 43296
       },
       "tests": [
         {
@@ -66147,7 +66147,7 @@
           "id <= previous_id",
           "id >= next_id"
         ],
-        "start_byte": 62035
+        "start_byte": 62054
       },
       "tests": [
         {
@@ -66196,7 +66196,7 @@
           "id >= next_id",
           "snapshot_revision >= revision"
         ],
-        "start_byte": 62035
+        "start_byte": 62054
       },
       "tests": [
         {
@@ -66258,7 +66258,7 @@
           "snapshot_revision >= revision",
           "snapshot_data_revision > snapshot_revision"
         ],
-        "start_byte": 62035
+        "start_byte": 62054
       },
       "tests": [
         {
@@ -66332,7 +66332,7 @@
           "revision != expected_revision",
           "object.born != revision"
         ],
-        "start_byte": 50455
+        "start_byte": 50474
       },
       "tests": [
         {
@@ -66384,7 +66384,7 @@
           "id <= previous_id",
           "id >= next_collection"
         ],
-        "start_byte": 50858
+        "start_byte": 50877
       },
       "tests": [
         {
@@ -66433,7 +66433,7 @@
           "id >= next_collection",
           "content_revision == 0"
         ],
-        "start_byte": 50858
+        "start_byte": 50877
       },
       "tests": [
         {
