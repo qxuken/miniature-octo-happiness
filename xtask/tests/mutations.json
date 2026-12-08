@@ -103,11 +103,12 @@
       "file": "src/memory.rs",
       "old": "vec.len().checked_add(extra).ok_or(Error::Limit)?;\n        vec.try_reserve_exact(extra).map_err(|_| Error::OutOfMemory)",
       "new": "vec.len().checked_add(extra).ok_or(Error::OutOfMemory)?;\n        vec.try_reserve_exact(extra).map_err(|_| Error::OutOfMemory)",
-      "test": "memory::tests::reservation_checks",
+      "test": "memory::tests::reservation_checks_capacity_overflow_and_budget_independently",
       "target": "--lib",
       "occurrence": 1,
-      "matches": null,
-      "package": "weekend-db"
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "memory::tests::reservation_checks_capacity_overflow_and_budget_independently"
     },
     {
       "name": "memory-abort-threshold",
