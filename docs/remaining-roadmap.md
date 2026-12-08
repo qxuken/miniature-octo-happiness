@@ -3357,3 +3357,9 @@ The full workspace run caught a stale mutation selector after removal of the red
 ### R1 witness comparison during root selection
 
 At `5eedf70` the existing four recovery cases also qualify the outer OR and inner AND separately. An older witness or an exact match reopens revision 2. A newer witness or a witness with the selected revision but different descriptor and end returns `Corrupt` and preserves the image. The same three mutation cases ran on macOS and Docker Linux in debug and release. All 12 reached the expected assertions. Reusing these controls adds no cases to the CI matrix. The inventory reports 651 remaining runtime gaps and zero inventory failures.
+
+### Extended follower and coordinator maintenance replay
+
+At `5eedf70` three opt-in release tests passed on arm64 macOS and Docker Linux. After 81 installs the old follower manifest occupied 1,044,480 bytes against its 1,048,576-byte limit. Reopen, poll and duplicate delivery returned its durable receipt for revision 84. The primary committed revision 85 locally, and the capped follower refused it without changing its files. The reseeded follower then returned its own durable receipt for revision 85 with a 73,728-byte manifest. Both platforms verified the selected image digest and retained revision 2.
+
+Both coordinator workloads reached revision 1,155 after 1,152 writes and nine maintenance cycles. Restoring the coordinator and its two client journals preserved receipts and duplicate retry behavior. In the ninth cycle the verified coordinator copy shrank from 2,142,208 to 45,056 bytes and each journal from 1,605,632 to 32,768 bytes. Journal write latency including the client process had p50/p95 of 38.172/43.823 ms on macOS and 4.336/9.451 ms on Docker Linux. These measurements describe the development host and its Linux VM. Native Windows and deployment-account qualification remain open.
