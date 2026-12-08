@@ -33815,6 +33815,42 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-logical-payload",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "|chunk, payload| if payload",
+      "new": "|chunk, payload| if true",
+      "test": "logical_stream",
+      "target": "--test",
+      "exact_test": "canonical_round_trip",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-logical-descriptor",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "match Blob::parse(r.value)?",
+      "new": "match Blob::parse(r.value)?.filter(|_| false)",
+      "test": "logical_stream",
+      "target": "--test",
+      "exact_test": "canonical_round_trip",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-logical-row-error",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "f(r.key, r.revision, value)?",
+      "new": "f(r.key, r.revision, value).map_err(|_| Error::Bounds)?",
+      "test": "logical_stream",
+      "target": "--test",
+      "exact_test": "stream_export_preserves_each_write_and_flush_failure",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
