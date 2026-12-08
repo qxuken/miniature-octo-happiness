@@ -719,6 +719,67 @@ mod tests {
         thread,
     };
     #[test]
+    fn budget_bootstrap_and_charged_outputs_release_the_selected_provider() {
+        let allocator = Arc::new(test_allocator::TestAllocator::default());
+        let handle = allocator.handle();
+        let limits = Limits {
+            max_live_bytes: 8,
+            ..Default::default()
+        };
+        let create = |limits| Memory::with_allocator(limits, handle.clone());
+        let baseline = allocator.live_bytes();
+        let (invalid, requests) = allocator.count_with_refusal(0, || {
+            create(Limits {
+                max_depth: 0,
+                ..limits
+            })
+        });
+        assert_eq!((invalid.err(), requests), (Some(Error::Invalid), 0));
+        let (denied, requests) = allocator.count_with_refusal(0, || create(limits));
+        assert_eq!((denied.err(), requests), (Some(Error::OutOfMemory), 1));
+        assert_eq!(allocator.live_bytes(), baseline);
+        let mem = create(limits).unwrap();
+        assert_eq!(mem.usage(), (0, 0));
+        for empty in [true, false] {
+            let mut bytes = mem.copy(b"12345678").unwrap();
+            let address = bytes.as_ptr().addr();
+            let (too_large, requests) = allocator.count_with_refusal(0, || mem.copy(b"x"));
+            assert_eq!((too_large.err(), requests), (Some(Error::Limit), 0));
+            if empty {
+                bytes.clear();
+            }
+            let output = bytes.into_external().unwrap();
+            assert_eq!(mem.usage(), (0, 8));
+            if empty {
+                assert_eq!(output.capacity(), 0);
+            } else {
+                assert_eq!(output, b"12345678");
+                assert_ne!(output.as_ptr().addr(), address);
+            }
+        }
+        assert_eq!(mem.shared(7u64).err(), Some(Error::Limit));
+        drop(mem);
+        assert_eq!(allocator.live_bytes(), baseline);
+        drop(handle);
+        assert_eq!(allocator.live_bytes(), 0);
+    }
+
+    #[test]
+    fn mutable_shared_access_requires_the_last_handle() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let mut original = mem.shared(1u64).unwrap();
+        *original.get_mut().unwrap() = 2;
+        let mut other = original.clone();
+        assert!(original.get_mut().is_none());
+        assert!(other.get_mut().is_none());
+        drop(original);
+        *other.get_mut().unwrap() = 3;
+        assert_eq!(*other, 3);
+        drop(other);
+        assert_eq!(mem.usage().0, 0);
+    }
+
+    #[test]
     fn null_system_allocation_drops_inputs_and_allows_retry() {
         struct Probe(Arc<AtomicUsize>);
         impl Drop for Probe {

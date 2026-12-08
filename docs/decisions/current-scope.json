@@ -102,7 +102,7 @@
     "src/engine/read_only.rs": "df44341401c6e1be84ec8cba14422d872e154c8f8ca3da191aa7065f7ed06396",
     "src/ffi.rs": "19a6c1c6638dbe50020c85fe9a5edf47ba036727c91d4bef61566151e286b02a",
     "src/lib.rs": "caa5cdca0e123d9a8d079d258937bbeb381a720c97a23b0739d752fb134ea7df",
-    "src/memory.rs": "9345c141e8261cd4652c4a1eda5cac7a82efabda324eab482f917db458df16ce",
+    "src/memory.rs": "b2e1aa960a4d82734fa69152883861eacf4978d7905cfdc864532b1cc70d511f",
     "src/replication/follower.rs": "2fe3c1dfb103f9614360162059309ae0db6ad68199387ce2fd1b4cd7397cdca0",
     "src/replication/mod.rs": "c7f680b469a49649d7123e7dd04ee2658b0f9e232de2682436476a0e9ac73419",
     "src/replication/wire.rs": "5cf5678754772352d27f094f0920607bf07db9e39dbf56a7f44535b7acf3c693",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "c66f5eb77755bbd58e45f4893450343f6cdd83a7ea05f42586d87685d8fdf8da",
+    "xtask/tests/mutations.json": "4929ad624fc777f9d6636f532c855dd587e52c8f72a066d83093e26390234a45",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -80449,7 +80449,7 @@
         }
       ],
       "mutations": [
-        "r1-charged-reserve-reserve_geometric-count"
+        "r1-charged-reserve-geometric-count"
       ]
     },
     {
@@ -80471,7 +80471,7 @@
         }
       ],
       "mutations": [
-        "r1-charged-reserve-reserve_geometric-capacity"
+        "r1-charged-reserve-geometric-capacity"
       ],
       "table": [
         {
@@ -80614,9 +80614,8 @@
         }
       ],
       "mutations": [
-        "r1-memory-growth-fallback",
-        "r1-memory-growth-provider-refusal",
-        "r1-memory-growth-exact-size"
+        "r1-memory-growth-exact-size",
+        "r1-memory-growth-provider-refusal"
       ],
       "arms": [
         "Err (Error :: Limit)",
@@ -80693,6 +80692,294 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "BUDGET-OUTPUT-UNIQUE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/memory.rs",
+        "owner": "get_mut",
+        "kind": "if",
+        "conditions": [
+          "unsafe { self.ptr.as_ref().refs.load(Ordering::Acquire) } == 1"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/memory.rs",
+          "name": "mutable_shared_access_requires_the_last_handle"
+        }
+      ],
+      "mutations": [
+        "r1-budget-output-unique"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BUDGET-OUTPUT-VALIDATE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/memory.rs",
+        "owner": "new",
+        "kind": "try_propagation",
+        "conditions": [
+          "limits.validate()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/memory.rs",
+          "name": "budget_bootstrap_and_charged_outputs_release_the_selected_provider"
+        }
+      ],
+      "mutations": [
+        "r1-budget-output-validate"
+      ]
+    },
+    {
+      "name": "BUDGET-OUTPUT-BUDGET-BLOCK",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/memory.rs",
+        "owner": "new",
+        "kind": "try_propagation",
+        "conditions": [
+          "Shared::allocate(\n            BudgetState {\n                limits: limits.validate()?,\n                used: AtomicUsize::new(0),\n                peak: AtomicUsize::new(0),\n            },\n            allocator.clone(),\n            None,\n        )"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/memory.rs",
+          "name": "budget_bootstrap_and_charged_outputs_release_the_selected_provider"
+        }
+      ],
+      "mutations": [
+        "r1-budget-output-budget-block"
+      ]
+    },
+    {
+      "name": "BUDGET-OUTPUT-ADMIT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/memory.rs",
+        "owner": "admit",
+        "kind": "try_propagation",
+        "conditions": [
+          "self\n            .0\n            .used\n            .try_update(Ordering::AcqRel, Ordering::Relaxed, |used| {\n                used.checked_add(bytes)\n                    .filter(|n| *n <= self.0.limits.max_live_bytes)\n            })\n            .map_err(|_| Error::Limit)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/memory.rs",
+          "name": "budget_bootstrap_and_charged_outputs_release_the_selected_provider"
+        }
+      ],
+      "mutations": [
+        "r1-budget-output-admit"
+      ]
+    },
+    {
+      "name": "BUDGET-OUTPUT-SHARED-CHARGE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/memory.rs",
+        "owner": "shared",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.admit(Layout::new::<SharedBox<T>>().size())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/memory.rs",
+          "name": "budget_bootstrap_and_charged_outputs_release_the_selected_provider"
+        }
+      ],
+      "mutations": [
+        "r1-budget-output-shared-charge"
+      ]
+    },
+    {
+      "name": "BUDGET-OUTPUT-COPY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/memory.rs",
+        "owner": "copy",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.reserve(&mut vec, bytes.len())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/memory.rs",
+          "name": "budget_bootstrap_and_charged_outputs_release_the_selected_provider"
+        }
+      ],
+      "mutations": [
+        "r1-budget-output-copy"
+      ]
+    },
+    {
+      "name": "BUDGET-OUTPUT-RAW",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/memory.rs",
+        "owner": "raw",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.boxed(value)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/memory.rs",
+          "name": "null_system_allocation_drops_inputs_and_allows_retry"
+        }
+      ],
+      "mutations": [
+        "r1-budget-output-raw"
+      ]
+    },
+    {
+      "name": "BUDGET-OUTPUT-TRANSFER",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/memory.rs",
+        "owner": "into_external",
+        "kind": "if",
+        "conditions": [
+          "self.vec.allocator().0.is_some()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/memory.rs",
+          "name": "zero_sized_elements_and_output_transfer"
+        },
+        {
+          "file": "src/memory.rs",
+          "name": "budget_bootstrap_and_charged_outputs_release_the_selected_provider"
+        }
+      ],
+      "mutations": [
+        "r1-budget-output-transfer"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BUDGET-OUTPUT-EMPTY-OUTPUT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/memory.rs",
+        "owner": "into_external",
+        "kind": "if",
+        "conditions": [
+          "self.vec.is_empty()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/memory.rs",
+          "name": "budget_bootstrap_and_charged_outputs_release_the_selected_provider"
+        }
+      ],
+      "mutations": [
+        "r1-budget-output-empty-output"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BUDGET-OUTPUT-OUTPUT-REFUSAL",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/memory.rs",
+        "owner": "into_external",
+        "kind": "try_propagation",
+        "conditions": [
+          "output\n                .try_reserve_exact(self.vec.len())\n                .map_err(|_| Error::OutOfMemory)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/allocator_routing.rs",
+          "name": "rust_outputs_propagate_real_global_refusals_and_preserve_roots"
+        }
+      ],
+      "mutations": [
+        "r1-budget-output-output-refusal"
+      ]
+    },
+    {
+      "name": "BUDGET-OUTPUT-EXTERNAL-COPY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/memory.rs",
+        "owner": "copy_external",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.reserve_external(&mut vec, bytes.len())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/allocator_routing.rs",
+          "name": "simulator_output_refusal_preserves_images_trace_and_lease"
+        }
+      ],
+      "mutations": [
+        "r1-budget-output-external-copy"
       ]
     }
   ],

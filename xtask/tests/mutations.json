@@ -37780,7 +37780,7 @@
       "occurrence": 1
     },
     {
-      "name": "r1-charged-reserve-reserve_geometric-count",
+      "name": "r1-charged-reserve-geometric-count",
       "file": "src/memory.rs",
       "old": "self.vec.len().checked_add(extra).ok_or(Error::Limit)?",
       "new": "self.vec.len().checked_add(extra).ok_or(Error::Invalid)?",
@@ -37792,7 +37792,7 @@
       "occurrence": 2
     },
     {
-      "name": "r1-charged-reserve-reserve_geometric-capacity",
+      "name": "r1-charged-reserve-geometric-capacity",
       "file": "src/memory.rs",
       "old": "if needed <= self.vec.capacity() {\n            return Ok(());",
       "new": "if needed <= self.vec.capacity() {\n            return Err(Error::Invalid);",
@@ -37872,6 +37872,138 @@
       "target": "--lib",
       "test": "memory::live_budget_tests::exact_and_geometric_reservation_keep_existing_storage_at_the_live_cap",
       "exact_test": "memory::live_budget_tests::exact_and_geometric_reservation_keep_existing_storage_at_the_live_cap",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-budget-output-unique",
+      "file": "src/memory.rs",
+      "old": "refs.load(Ordering::Acquire) } == 1",
+      "new": "refs.load(Ordering::Acquire) } == 0",
+      "package": "weekend-db",
+      "target": "--lib",
+      "test": "memory::tests::mutable_shared_access_requires_the_last_handle",
+      "exact_test": "memory::tests::mutable_shared_access_requires_the_last_handle",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-budget-output-validate",
+      "file": "src/memory.rs",
+      "old": "limits: limits.validate()?",
+      "new": "limits: limits.validate().map_err(|_| Error::Busy)?",
+      "package": "weekend-db",
+      "target": "--lib",
+      "test": "memory::tests::budget_bootstrap_and_charged_outputs_release_the_selected_provider",
+      "exact_test": "memory::tests::budget_bootstrap_and_charged_outputs_release_the_selected_provider",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-budget-output-budget-block",
+      "file": "src/memory.rs",
+      "old": "allocator.clone(),\n            None,\n        )?))",
+      "new": "allocator.clone(),\n            None,\n        ).map_err(|_| Error::Busy)?))",
+      "package": "weekend-db",
+      "target": "--lib",
+      "test": "memory::tests::budget_bootstrap_and_charged_outputs_release_the_selected_provider",
+      "exact_test": "memory::tests::budget_bootstrap_and_charged_outputs_release_the_selected_provider",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-budget-output-admit",
+      "file": "src/memory.rs",
+      "old": ".map_err(|_| Error::Limit)?;\n        self.0.peak",
+      "new": ".map_err(|_| Error::Busy)?;\n        self.0.peak",
+      "package": "weekend-db",
+      "target": "--lib",
+      "test": "memory::tests::budget_bootstrap_and_charged_outputs_release_the_selected_provider",
+      "exact_test": "memory::tests::budget_bootstrap_and_charged_outputs_release_the_selected_provider",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-budget-output-shared-charge",
+      "file": "src/memory.rs",
+      "old": "self.admit(Layout::new::<SharedBox<T>>().size())?",
+      "new": "self.admit(Layout::new::<SharedBox<T>>().size()).map_err(|_| Error::Busy)?",
+      "package": "weekend-db",
+      "target": "--lib",
+      "test": "memory::tests::budget_bootstrap_and_charged_outputs_release_the_selected_provider",
+      "exact_test": "memory::tests::budget_bootstrap_and_charged_outputs_release_the_selected_provider",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-budget-output-copy",
+      "file": "src/memory.rs",
+      "old": "self.reserve(&mut vec, bytes.len())?",
+      "new": "self.reserve(&mut vec, bytes.len()).map_err(|_| Error::Busy)?",
+      "package": "weekend-db",
+      "target": "--lib",
+      "test": "memory::tests::budget_bootstrap_and_charged_outputs_release_the_selected_provider",
+      "exact_test": "memory::tests::budget_bootstrap_and_charged_outputs_release_the_selected_provider",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-budget-output-raw",
+      "file": "src/memory.rs",
+      "old": "Box::into_raw_with_allocator(self.boxed(value)?)",
+      "new": "Box::into_raw_with_allocator(self.boxed(value).map_err(|_| Error::Busy)?)",
+      "package": "weekend-db",
+      "target": "--lib",
+      "test": "memory::tests::null_system_allocation_drops_inputs_and_allows_retry",
+      "exact_test": "memory::tests::null_system_allocation_drops_inputs_and_allows_retry",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-budget-output-transfer",
+      "file": "src/memory.rs",
+      "old": "if self.vec.allocator().0.is_some() {",
+      "new": "if true {",
+      "package": "weekend-db",
+      "target": "--lib",
+      "test": "memory::live_budget_tests::zero_sized_elements_and_output_transfer",
+      "exact_test": "memory::live_budget_tests::zero_sized_elements_and_output_transfer",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-budget-output-empty-output",
+      "file": "src/memory.rs",
+      "old": "if self.vec.is_empty() {\n                return Ok(Vec::new());",
+      "new": "if self.vec.is_empty() {\n                return Err(Error::Invalid);",
+      "package": "weekend-db",
+      "target": "--lib",
+      "test": "memory::tests::budget_bootstrap_and_charged_outputs_release_the_selected_provider",
+      "exact_test": "memory::tests::budget_bootstrap_and_charged_outputs_release_the_selected_provider",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-budget-output-output-refusal",
+      "file": "src/memory.rs",
+      "old": "output\n                .try_reserve_exact(self.vec.len())\n                .map_err(|_| Error::OutOfMemory)?",
+      "new": "output\n                .try_reserve_exact(self.vec.len())\n                .map_err(|_| Error::Busy)?",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "allocator_routing",
+      "exact_test": "rust_outputs_propagate_real_global_refusals_and_preserve_roots",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-budget-output-external-copy",
+      "file": "src/memory.rs",
+      "old": "self.reserve_external(&mut vec, bytes.len())?",
+      "new": "self.reserve_external(&mut vec, bytes.len()).map_err(|_| Error::Busy)?",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "allocator_routing",
+      "exact_test": "simulator_output_refusal_preserves_images_trace_and_lease",
       "matches": 1,
       "occurrence": 1
     }
