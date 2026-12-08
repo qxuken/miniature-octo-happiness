@@ -550,4 +550,87 @@ mod tests {
             assert_eq!(base.lookup(&db.mem, b"b").unwrap().unwrap().as_u64(), Ok(2));
         }
     }
+    #[test]
+    fn materialization_checks_the_total_before_copy_and_preserves_key_errors() {
+        use std::cell::Cell;
+
+        for options in [
+            DatabaseOptions::default().with_paged_reads(),
+            DatabaseOptions::default().with_packed_pages(),
+        ] {
+            let (disk, db, id, revision) = reopened_rows(options);
+            let snapshot = db.snapshot();
+            let base = collection(&snapshot.head, id).unwrap();
+            let original = disk.durable_image().unwrap();
+            let row_bytes = 4 * std::mem::size_of::<(Vec<u8>, Value)>();
+            let budget = |max_transaction_bytes| {
+                Memory::new(Limits {
+                    max_transaction_bytes,
+                    ..Limits::default()
+                })
+                .unwrap()
+            };
+            for limit in [row_bytes - 1, row_bytes, row_bytes + 3] {
+                let mem = budget(limit);
+                assert!(matches!(
+                    base.paged_rows::<u8>(&mem, |_| panic!("copied before checking all keys")),
+                    Err(Error::Limit)
+                ));
+                assert!(matches!(base.rows(&mem), Err(Error::Limit)));
+                assert!(matches!(base.rows_owned(&mem), Err(Error::Limit)));
+                assert_eq!(mem.usage().0, 0);
+            }
+            let mem = budget(row_bytes + 4);
+            for rejected in 0..4 {
+                let copied = Cell::new(0);
+                let result = base.paged_rows(&mem, |k| {
+                    let i = copied.get();
+                    assert_eq!(k, &b"bdfh"[i..i + 1]);
+                    copied.set(i + 1);
+                    if i == rejected {
+                        Err(Error::Closed)
+                    } else {
+                        Ok(k[0])
+                    }
+                });
+                assert!(matches!(result, Err(Error::Closed)));
+                assert_eq!(copied.get(), rejected + 1);
+                assert_eq!(mem.usage().0, 0);
+            }
+            let expected = [(b'b', 2), (b'd', 4), (b'f', 6), (b'h', 8)];
+            let owned = base.rows_owned(&mem).unwrap();
+            let external = base.rows(&mem).unwrap();
+            assert_eq!(owned.len(), expected.len());
+            assert_eq!(external.len(), expected.len());
+            for (((owned_key, owned_value), (key, value)), (k, v)) in
+                owned.as_slice().iter().zip(&external).zip(expected)
+            {
+                assert_eq!(owned_key.as_slice(), &[k]);
+                assert_eq!(key, &[k]);
+                assert_eq!(owned_value.as_u64(), Ok(v));
+                assert_eq!(value.as_u64(), Ok(v));
+            }
+            let mut plain = Collection {
+                base: None,
+                records: Map::new(),
+                revision,
+            };
+            plain
+                .edit(&db.mem, b"p", Some(&db.unsigned(17).unwrap()), revision)
+                .unwrap();
+            let plain_owned = plain.rows_owned(&db.mem).unwrap();
+            let plain_external = plain.rows(&db.mem).unwrap();
+            assert_eq!(plain_owned.len(), 1);
+            assert_eq!(plain_owned[0].0.as_slice(), b"p");
+            assert_eq!(plain_owned[0].1.as_u64(), Ok(17));
+            assert_eq!(plain_external[0].0, b"p");
+            assert_eq!(plain_external[0].1.as_u64(), Ok(17));
+            let mut empty = base.clone();
+            for key in b"bdfh" {
+                empty.edit(&db.mem, &[*key], None, revision + 1).unwrap();
+            }
+            assert!(empty.rows(&budget(0)).unwrap().is_empty());
+            assert_eq!(disk.durable_image().unwrap(), original);
+        }
+    }
 }

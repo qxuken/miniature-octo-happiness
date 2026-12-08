@@ -32843,6 +32843,102 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-page-materialize-row-bytes",
+      "file": "src/engine/pages.rs",
+      "old": "if used > limit {",
+      "new": "if used >= limit {",
+      "test": "engine::pages::tests::materialization_checks_the_total_before_copy_and_preserves_key_errors",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::materialization_checks_the_total_before_copy_and_preserves_key_errors",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-page-materialize-key-bytes",
+      "file": "src/engine/pages.rs",
+      "old": ".filter(|n| *n <= limit)\n                .ok_or(Error::Limit)?",
+      "new": ".filter(|n| *n <= limit)\n                .ok_or(Error::Bounds)?",
+      "test": "engine::pages::tests::materialization_checks_the_total_before_copy_and_preserves_key_errors",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::materialization_checks_the_total_before_copy_and_preserves_key_errors",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-page-materialize-size-pass",
+      "file": "src/engine/pages.rs",
+      "old": "        })?;\n        let mut out = ChargedVec::new();",
+      "new": "        }).map_err(|_| Error::Bounds)?;\n        let mut out = ChargedVec::new();",
+      "test": "engine::pages::tests::materialization_checks_the_total_before_copy_and_preserves_key_errors",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::materialization_checks_the_total_before_copy_and_preserves_key_errors",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-page-materialize-copy-key",
+      "file": "src/engine/pages.rs",
+      "old": "copy(k)?",
+      "new": "copy(k).map_err(|_| Error::Invalid)?",
+      "test": "engine::pages::tests::materialization_checks_the_total_before_copy_and_preserves_key_errors",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::materialization_checks_the_total_before_copy_and_preserves_key_errors",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-page-materialize-copy-pass",
+      "file": "src/engine/pages.rs",
+      "old": "        })?;\n        Ok(out)",
+      "new": "        }).map_err(|_| Error::Invalid)?;\n        Ok(out)",
+      "test": "engine::pages::tests::materialization_checks_the_total_before_copy_and_preserves_key_errors",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::materialization_checks_the_total_before_copy_and_preserves_key_errors",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-page-materialize-owned-source",
+      "file": "src/engine/pages.rs",
+      "old": "if self.base.is_some() {",
+      "new": "if self.base.is_none() {",
+      "test": "engine::pages::tests::materialization_checks_the_total_before_copy_and_preserves_key_errors",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::materialization_checks_the_total_before_copy_and_preserves_key_errors",
+      "occurrence": 1,
+      "matches": 2,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-page-materialize-external-source",
+      "file": "src/engine/pages.rs",
+      "old": "if self.base.is_some() {",
+      "new": "if self.base.is_none() {",
+      "test": "engine::pages::tests::materialization_checks_the_total_before_copy_and_preserves_key_errors",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::materialization_checks_the_total_before_copy_and_preserves_key_errors",
+      "occurrence": 2,
+      "matches": 2,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-page-materialize-external-error",
+      "file": "src/engine/pages.rs",
+      "old": "self.paged_rows(mem, |k| mem.copy_external(k))?",
+      "new": "self.paged_rows(mem, |k| mem.copy_external(k)).map_err(|_| Error::Invalid)?",
+      "test": "engine::pages::tests::materialization_checks_the_total_before_copy_and_preserves_key_errors",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::materialization_checks_the_total_before_copy_and_preserves_key_errors",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
