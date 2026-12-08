@@ -5,8 +5,15 @@ Consumers pin source or verified private artifacts. Project name and
 0.1 version remain provisional. Disk, wire, C ABI and Rust APIs have
 independent compatibility boundaries.
 
-Runtime queries expose package version, format 2, ABI 1, source ID and
-feature flags through `weekend_db::version` and the C header. Ordinary
+The first deployment has no predecessor release to upgrade. Private
+development snapshots and archived fixtures remain regression inputs. A
+mixed-version deployment needs its own qualified version pair.
+
+Runtime queries expose package version, baseline format 2, ABI 1, source ID and
+feature flags through `weekend_db::version` and the C header. The C function
+`wdb_format_version()` takes no database handle. To identify an individual
+image, use the verified inspection report's `format_version`. It reports 2
+for V2, 3 for packed directories and 4 for extended capacity. Ordinary
 builds report unknown source. Artifact tooling embeds the revision and
 marks development builds dirty.
 
