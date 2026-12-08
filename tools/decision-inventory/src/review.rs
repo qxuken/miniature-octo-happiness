@@ -72,6 +72,21 @@ fn location(loc: &Value, sources: &BTreeMap<String, Vec<u8>>) -> Result<()> {
         "source range text/hash mismatch",
     )
 }
+/// Mutation names correspond positionally to the source arm labels.
+fn match_arms(control: &Value, decision: &Value) -> Result<()> {
+    ensure(decision["kind"] == "match", "arm control requires a match")?;
+    let arms = strings(&control["arms"])?;
+    ensure(
+        !arms.is_empty() && arms == strings(&decision["alternatives"])?,
+        "arm labels must match all source alternatives in order",
+    )?;
+    let mutations = strings(&control["mutations"])?;
+    ensure(
+        mutations.len() == arms.len()
+            && mutations.iter().collect::<BTreeSet<_>>().len() == arms.len(),
+        "one distinct mutation required for each arm",
+    )
+}
 fn table(control: &Value, width: usize) -> Result<()> {
     let rows = control["table"]
         .as_array()
@@ -501,6 +516,7 @@ pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result
         let d = selected[0];
         match c["disposition"].as_str() {
             Some("directed_source_pair") => table(c, d["conditions"].as_array().unwrap().len())?,
+            Some("match_arm_control") => match_arms(c, d)?,
             Some("propagation_control") => ensure(
                 d["kind"] == "try_propagation",
                 "propagation control must select a residual",
@@ -543,6 +559,11 @@ pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result
         c["execution"] = json!("not inferred from source references; see recorded campaigns");
         controls.push(c);
     }
+    let arm_decisions: BTreeSet<_> = controls
+        .iter()
+        .filter(|control| control["disposition"] == "match_arm_control")
+        .filter_map(|control| control["decision_id"].as_str())
+        .collect();
     let mut counts = BTreeMap::<String, usize>::new();
     let mut reused = BTreeMap::<String, usize>::new();
     let mut gaps = BTreeMap::<String, usize>::new();
@@ -571,8 +592,14 @@ pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result
                 atoms.first().is_some_and(|a| a["start_byte"] == d["location"]["start_byte"]) && atoms.last().is_some_and(|a| a["end_byte"] == d["location"]["end_byte"])
             }).map(|c| c["name"].clone()).collect::<Vec<_>>()
         } else { Vec::new() };
-        let disposition = if !direct.is_empty() { "named_source_control" } else if related.len() == 1 { "C" } else if historical.iter().any(|row| row["status"] != "G") { "historical_scoped_disposition" } else { "G" };
-        let reason = if disposition == "G" {
+        let partial_match = !direct.is_empty() && d["kind"] == "match"
+            && d["alternatives"].as_array().is_some_and(|arms| arms.len() > 2)
+            && !arm_decisions.contains(d["id"].as_str().unwrap());
+        let disposition = if partial_match { "G" } else if !direct.is_empty() { "named_source_control" } else if related.len() == 1 { "C" } else if historical.iter().any(|row| row["status"] != "G") { "historical_scoped_disposition" } else { "G" };
+        let reason = if partial_match {
+            *gaps.entry(scope.into()).or_default() += 1;
+            Some(format!("Named controls lack an explicit mapping for all match arms: {}", d["alternatives"]))
+        } else if disposition == "G" {
             *gaps.entry(scope.into()).or_default() += 1;
             Some(format!("Current {} in {}::{} has no qualifying per-decision evidence or reviewed non-gap disposition; review conditions {} and alternatives {} using the pinned group references. This is an individual reconciliation gap, not predicate or propagation coverage.",d["kind"].as_str().unwrap(),d["target"].as_str().unwrap(),d["owner"].as_str().unwrap(),condition_sources,d["alternatives"]))
         } else { None };
@@ -908,6 +935,51 @@ mod tests {
             "not inferred from source references; see recorded campaigns"
         );
     }
+    #[test]
+    fn multiway_match_keeps_the_gap_until_every_arm_has_a_control() {
+        let mut f = Fixture::from_source(
+            "fn check(a:bool,b:bool,v:u8) { if a || b {} match v { 0 => (), 1 => (), _ => () } }\n#[test] fn pair() {}\n",
+        );
+        let mut control = f.manifest["controls"][0].clone();
+        control["name"] = json!("dispatch");
+        control["selector"]["kind"] = json!("match");
+        control["selector"]["conditions"] = json!(["v"]);
+        control["table"] = json!([
+            {"conditions":[false],"outcome":false},{"conditions":[true],"outcome":true}
+        ]);
+        f.manifest["controls"].as_array_mut().unwrap().push(control);
+        let partial = f.review().unwrap();
+        assert_eq!(partial["individual_gap_counts"]["runtime"], 1);
+        let row = partial["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"].as_str().unwrap().ends_with(":match"))
+            .unwrap();
+        assert_eq!(row["controls"], json!(["dispatch"]));
+        assert_eq!(row["disposition"], "G");
+
+        let path = "xtask/tests/mutations.json";
+        let registry = br#"{"cases":[{"name":"a","file":"lib.rs"},{"name":"b","file":"lib.rs"},{"name":"c","file":"lib.rs"}]}"#;
+        fs::write(f.root.join(path), registry).unwrap();
+        f.manifest["reference_files"][path] = json!(hash(registry));
+        f.manifest["controls"][1]["disposition"] = json!("match_arm_control");
+        f.manifest["controls"][1]["arms"] = json!(["0", "1", "_"]);
+        f.manifest["controls"][1]["mutations"] = json!(["a", "b", "c"]);
+        let covered = f.review().unwrap();
+        assert!(covered["individual_gap_counts"]["runtime"].is_null());
+        for (arms, mutations) in [
+            (json!(["0", "1"]), json!(["a", "b"])),
+            (json!(["1", "0", "_"]), json!(["a", "b", "c"])),
+            (json!(["0", "1", "_"]), json!(["a", "b", "a"])),
+            (json!(["0", "1", "_"]), json!(["a", "b"])),
+        ] {
+            f.manifest["controls"][1]["arms"] = arms;
+            f.manifest["controls"][1]["mutations"] = mutations;
+            assert!(f.review().is_err());
+        }
+    }
+
     #[test]
     fn repeated_conditions_require_an_exact_control_start_byte() {
         let mut f = Fixture::from_source(
