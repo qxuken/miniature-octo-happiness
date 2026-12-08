@@ -3461,3 +3461,9 @@ Six Linux x64 and Windows x64 recovery archives from [run 48103813667](https://g
 All 32 coordinator observations matched the expected results across two platforms, debug/release, before/after download and four interruption schedules. With prefix 0, both forwarding schedules recovered revision 5, value 42 and receipt sequence 1. With prefix 1, both recovered revision 6, value 99 and sequence 2. Losing the second reply and replaying locally preserved two retained roots and the originals.
 
 The four operator rehearsals exercised frozen engine binaries from `2bc8e79` with the current consumer. Physical recovery returned revision 4/value 21 and retained revision 2/value 11. Coordinated handoff rejected a stale server and mixed journals. Local acknowledgments 6 and 7 survived and the recovered value reached 111. Running this operator rehearsal against the final release binaries on all three native platforms remains a release gate.
+
+### PR-head operator recovery on ARM64
+
+Both the engine binaries and the operator consumer were built from `e27e376` on native macOS ARM64 and Docker Linux ARM64. The Linux database and journals ran on an ext4 volume. All 85 observations per rehearsal passed in debug and release, including intentional refusals and service interruptions. Each of the four evidence records matched 286 artifact hashes, including the selected admin, coordinator and consumer binaries.
+
+Physical restore recovered revision 4/value 21 and retained revision 2/value 11. The coordinated handoff restored writer slots 0 and 1023 at revision 5, preserved both local acknowledgments through revision 7/value 111, and rejected a mixed journal set, a stale server and the retired credential. The Linux container ran as root, so its read-only checks establish byte preservation only. Intended-account acceptance, native Windows execution with these engine binaries and final release qualification remain open.
