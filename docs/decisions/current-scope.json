@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "62970c13a2529d2604f9a4c3ec0fce0c8c8d3a76bf38bcf9157c483e84ab3847",
+    "xtask/tests/mutations.json": "19fc76758ea92ea5995dc2192ce8ea51535944a99490ab9939dbb7cc7780491b",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79"
@@ -70005,6 +70005,144 @@
       ],
       "mutations": [
         "r1-blob-stage-tree"
+      ]
+    },
+    {
+      "name": "BLOB-APPEND-EXTENT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "append_stream",
+        "kind": "try_propagation",
+        "conditions": [
+          "Self::extent(len, offset, dst)"
+        ],
+        "start_byte": 4315
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "streamed_payload_must_fit_the_remaining_persisted_extent"
+        }
+      ],
+      "mutations": [
+        "r1-blob-append-extent"
+      ]
+    },
+    {
+      "name": "BLOB-APPEND-BUFFER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "append_stream",
+        "kind": "try_propagation",
+        "conditions": [
+          "other"
+        ],
+        "start_byte": 5083
+      },
+      "tests": [
+        {
+          "file": "tests/allocation.rs",
+          "name": "blob_replacement_survives_every_selected_allocator_refusal"
+        }
+      ],
+      "mutations": [
+        "r1-blob-append-buffer"
+      ]
+    },
+    {
+      "name": "BLOB-APPEND-INPUT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "append_stream",
+        "kind": "try_propagation",
+        "conditions": [
+          "input.read_exact(&mut bytes[..n]).map_err(|_| Error::Io)"
+        ],
+        "start_byte": 5542
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "streamed_replacement_preserves_prior_revision_on_short_input"
+        }
+      ],
+      "mutations": [
+        "r1-blob-append-input"
+      ]
+    },
+    {
+      "name": "BLOB-APPEND-PAYLOAD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "append_stream",
+        "kind": "try_propagation",
+        "conditions": [
+          "dst.access(|io| write_all(io, pos, &bytes[..n]))"
+        ],
+        "start_byte": 5659
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "streamed_replacement_stops_at_each_io_before_the_first_flush"
+        }
+      ],
+      "mutations": [
+        "r1-blob-append-payload"
+      ]
+    },
+    {
+      "name": "BLOB-APPEND-PADDING",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "append_stream",
+        "kind": "try_propagation",
+        "conditions": [
+          "write_all(io, pos, padding)"
+        ],
+        "start_byte": 5912
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "streamed_replacement_stops_at_each_io_before_the_first_flush"
+        }
+      ],
+      "mutations": [
+        "r1-blob-append-padding"
+      ]
+    },
+    {
+      "name": "BLOB-APPEND-HEADER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "append_stream",
+        "kind": "try_propagation",
+        "conditions": [
+          "dst.access(|io| {\n            write_all(io, pos, padding)?;\n            write_all(io, offset, &header)\n        })"
+        ],
+        "start_byte": 5968
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "streamed_replacement_stops_at_each_io_before_the_first_flush"
+        }
+      ],
+      "mutations": [
+        "r1-blob-append-header"
       ]
     }
   ],

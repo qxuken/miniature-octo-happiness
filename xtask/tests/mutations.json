@@ -33419,6 +33419,78 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-append-extent",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "Self::extent(len, offset, dst)?",
+      "new": "Self::extent(len, offset, dst).map_err(|_| Error::Bounds)?",
+      "test": "packed_blobs",
+      "target": "--test",
+      "exact_test": "streamed_payload_must_fit_the_remaining_persisted_extent",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-append-buffer",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "other?",
+      "new": "other.map_err(|_| Error::Bounds)?",
+      "test": "allocation",
+      "target": "--test",
+      "exact_test": "blob_replacement_survives_every_selected_allocator_refusal",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-append-input",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "input.read_exact(&mut bytes[..n]).map_err(|_| Error::Io)?",
+      "new": "input.read_exact(&mut bytes[..n]).map_err(|_| Error::Io).map_err(|_| Error::Bounds)?",
+      "test": "packed_blobs",
+      "target": "--test",
+      "exact_test": "streamed_replacement_preserves_prior_revision_on_short_input",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-append-payload",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "dst.access(|io| write_all(io, pos, &bytes[..n]))?",
+      "new": "dst.access(|io| write_all(io, pos, &bytes[..n])).map_err(|_| Error::Bounds)?",
+      "test": "packed_blobs",
+      "target": "--test",
+      "exact_test": "streamed_replacement_stops_at_each_io_before_the_first_flush",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-append-padding",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "write_all(io, pos, padding)?",
+      "new": "write_all(io, pos, padding).map_err(|_| Error::Bounds)?",
+      "test": "packed_blobs",
+      "target": "--test",
+      "exact_test": "streamed_replacement_stops_at_each_io_before_the_first_flush",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-append-header",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "dst.access(|io| {\n            write_all(io, pos, padding)?;\n            write_all(io, offset, &header)\n        })?",
+      "new": "dst.access(|io| {\n            write_all(io, pos, padding)?;\n            write_all(io, offset, &header)\n        }).map_err(|_| Error::Bounds)?",
+      "test": "packed_blobs",
+      "target": "--test",
+      "exact_test": "streamed_replacement_stops_at_each_io_before_the_first_flush",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
