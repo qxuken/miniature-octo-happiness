@@ -3249,3 +3249,41 @@ At `f74dce6` both profiles passed 285 engine tests on macOS and 295 on Docker Li
 The separate native macOS release run of `dense_over_four_gib_with_bounded_reader` passed at `73bbd03`. Its 4,328,771,584-byte file opened in 3.89 ms and fully checked in 2.77 s. Peak engine memory was 1,068,181 bytes under the 64 MiB limit. It verified all 4,096 records were counted in the bookmark, sampled four retained values including the replaced key, checked the current replacement, and rejected migration to a 64 MiB file. These timings are from one run.
 
 All 18 named mutations were caught in both profiles on clean macOS checkouts. Docker Linux also caught the mutation restoring the original panic in both profiles. The inventory at `73bbd03` reconciled 11,999 source decisions across 239 files with zero failures. The extra decision accounts for reserving storage for the first block before publication. Open runtime decisions fell from 743 to **727**. The driver and tooling queues remain 182 and 7,450. The affected plan selects 123 cases for each Linux profile.
+
+### R1 packed directory verification and offset lookups
+
+An independent sorted interval list checks every queried offset around 385 disjoint extents inserted out of order. Four query lengths exercise gaps, exact endpoints, overlap with a predecessor and overlap across block boundaries. The empty index accepts the full free range.
+
+The packed-page fixtures use complete checksummed objects. A leaf rejects duplicate keys, zero revisions and revisions newer than its birth. A two-row payload fits at 4,032 bytes and rejects at 4,033. A single row of 4,033 bytes remains valid. A branch accepts its 128th child and rejects its 129th, an empty child list, overlapping child key ranges and a child born after the branch. Dense and sparse verification caches both reject a wrong page type or a parent bound one byte too small without another storage read.
+
+The collection fixture uses two branches with three rows. Both the owned and page-backed reader validate the row sum, branch ordering and branch birth, and the test checks which representation contains the records. Format 3 and format 4 apply their respective branch-count limits before consuming an offset. Point reads, scans and logical visits reject a modified leaf before delivering its first otherwise-valid row. A malformed second row preserves the prefix already delivered to scan visitors.
+
+Explicit byte fixtures cover every inline value tag, including a negative integer, a high-bit unsigned value, negative floating-point zero, a map and a list. Unknown inline tags are rejected. Encoding each decoded value reproduces the original bytes. The four-byte length writer accepts its maximum and rejects the next length without modifying its output.
+
+| Code commit | Mutation prefixes | Cases per profile |
+| --- | --- | ---: |
+| `3a5fc2f` | `r1-offset-search-` | 3 |
+| `70e2129` | `r1-leaf-admission-` | 5 |
+| `f11fcbf` | `r1-branch-admission-`, `r1-branch-cache-validation-`, `r1-leaf-cache-validation-` | 12 |
+| `55f37ab` | `r1-packed-directory-count-`, `r1-packed-directory-{revision,range,accumulate,total,graph}` | 7 |
+| `5659adc` | `r1-packed-row-read-`, `r1-packed-load-format-` | 7 |
+| `f823c9c` | `r1-packed-wire-` | 15 |
+
+For each row, run `cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case PREFIX` at the listed commit and repeat with `--release`. The five directory suffixes in braces are separate case names. The local affected plan against `5c55456` selects 233 cases, split into Linux shards of 117 and 116 cases in each profile.
+
+The hosted selection artifacts for [PR #108](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48065108148) and [PR #109](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48067680064) matched the local matrices and case lists byte for byte, with 44 and 118 cases per profile respectively.
+
+A separate LLVM condition campaign on clean `f823c9c` used `cargo +1.100.0 xtask coverage --mode condition --scope library --toolchain nightly-2026-11-25` on arm64 macOS. The partial, branch-complete and complete calibration fixtures passed. The all-feature core run passed 294 unit tests with one opt-in benchmark skipped. LLVM 23.1.6 reported the following totals, including in-source unit tests.
+
+| Measured scope | Branch outcomes | Lines |
+| --- | ---: | ---: |
+| Core library | 2,021 / 2,349 | 21,813 / 23,540 |
+| `codec/extents.rs` | 22 / 22 | 158 / 158 |
+| `codec/packed.rs` | 115 / 118 | 902 / 904 |
+| `codec/packed/blob.rs` | 88 / 104 | 719 / 752 |
+
+In `packed.rs` the three unobserved outcomes were the natural loop exit in point lookup, the rejection of a leaf whose maximum row revision exceeds the collection revision, and the failure arm of a unit-test fixture's packed-backing assertion. For a verified nonempty leaf, point lookup either finds the key or encounters a greater key by the last row. The verifier bounds each row by the leaf birth, the leaf by the branch birth and the branch by the collection revision. These observations identify candidates for static review. LLVM's condition export reported zero MC/DC entries.
+
+On macOS, all 49 controls were caught in debug and release on the clean code commits above. At `f823c9c` both profiles passed 294 core tests on macOS and 304 on Docker Linux. Both platforms also passed seven allocation, 25 durability, seven logical-stream, 14 packed BLOB and seven storage-capacity tests per profile; the opt-in paging, large logical-stream and native capacity workloads were skipped. Formatting and strict Clippy passed. Reconciliation at `fd25a49` selects the nested decoder by its qualified owner and reports zero failures across 11,999 decisions. Runtime gaps fell from 727 to **686**, with no open source decisions in the offset index. Driver and tooling gaps remain 182 and 7,450.
+
+The consolidated review branch contains the original commits from PRs #102 through #111 and this batch. Against main `6a4824b`, the planner selects one full 94-job R1 campaign because the combined changes include the planner itself.
