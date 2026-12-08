@@ -34043,6 +34043,18 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-read-extent-align",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "align_to(\n            self.len\n                .checked_add(OBJECT_HEADER as u64)\n                .ok_or(Error::Corrupt)?,\n            i64::MAX as u64,\n        )?",
+      "new": "align_to(\n            self.len\n                .checked_add(OBJECT_HEADER as u64)\n                .ok_or(Error::Corrupt)?,\n            i64::MAX as u64,\n        ).map_err(|_| Error::Bounds)?",
+      "test": "storage::codec::packed::blob::tests::materialized_blob_checks_signed_extent_before_allocation",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::materialized_blob_checks_signed_extent_before_allocation",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

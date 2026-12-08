@@ -732,6 +732,40 @@ mod tests {
         }
     }
 
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn materialized_blob_checks_signed_extent_before_allocation() {
+        use crate::memory::test_allocator::TestAllocator;
+        use crate::storage::Fault;
+        use std::sync::Arc;
+        let allocator = Arc::new(TestAllocator::default());
+        let mem = allocator.memory(Limits {
+            max_bytes: isize::MAX as usize,
+            max_value_bytes: isize::MAX as usize,
+            ..Limits::default()
+        });
+        let disk = SimulatedDisk::new().unwrap();
+        let mut src = Source::acquire(disk.clone(), &mem).unwrap();
+        disk.arm(0, Fault::Error);
+        let last = (i64::MAX as u64 / REGION as u64) * REGION as u64;
+        for (len, error, requests) in [
+            (last - OBJECT_HEADER as u64, Error::OutOfMemory, 1),
+            (last - OBJECT_HEADER as u64 + 1, Error::Limit, 0),
+            (u64::MAX, Error::Limit, 0),
+        ] {
+            let descriptor = Blob {
+                offset: 0,
+                len,
+                digest: 0,
+            };
+            let (result, attempts) =
+                allocator.count_with_refusal(0, || descriptor.read(&mut src, &mem));
+            assert_eq!(result.err(), Some(error));
+            assert_eq!(attempts, requests);
+            assert!(disk.trace().unwrap().is_empty());
+        }
+    }
+
     #[test]
     fn packed_descriptor_tag_and_exact_length() {
         let blob = Blob {
