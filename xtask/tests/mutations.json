@@ -34564,6 +34564,42 @@
       "package": "weekend-db"
     },
     {
+      "name": "r1-packed-point-equal",
+      "file": "src/storage/codec/packed.rs",
+      "old": "return project(row).map(Some);",
+      "new": "return Ok(None);",
+      "test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-point-greater",
+      "file": "src/storage/codec/packed.rs",
+      "old": "std::cmp::Ordering::Greater => break,",
+      "new": "std::cmp::Ordering::Greater => return project(row).map(Some),",
+      "test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-point-less",
+      "file": "src/storage/codec/packed.rs",
+      "old": "std::cmp::Ordering::Greater => break,\n                _ => (),",
+      "new": "std::cmp::Ordering::Greater => break,\n                _ => break,",
+      "test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::tests::packed_lookup_and_scan_stop_on_read_or_visitor_failure",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
       "name": "r1-packed-row-read-comparison",
       "file": "src/storage/codec/packed.rs",
       "old": "match row.key.cmp(key) {",
