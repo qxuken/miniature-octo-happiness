@@ -34055,6 +34055,18 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-offset-early-publication",
+      "file": "src/storage/codec/extents.rs",
+      "old": "            let mut first = ChargedVec::new();\n            mem.reserve_geometric(&mut first, 1, BLOCK)?;\n            first.push((off, v));\n            mem.reserve_geometric(&mut self.0, 1, usize::MAX)?;\n            self.0.push(first);\n            return Ok(());",
+      "new": "            mem.reserve_geometric(&mut self.0, 1, usize::MAX)?;\n            self.0.push(ChargedVec::new());",
+      "test": "storage::codec::extents::tests::allocation_refusal_leaves_offset_index_searchable_and_retryable",
+      "target": "--lib",
+      "exact_test": "storage::codec::extents::tests::allocation_refusal_leaves_offset_index_searchable_and_retryable",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
