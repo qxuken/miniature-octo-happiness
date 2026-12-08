@@ -3395,3 +3395,7 @@ At `6314953`, the replication CLI dispatch maps help, eleven command verbs and t
 ### R1 follower replies before and after upload
 
 At `6103c53`, eight arm controls cover the three reply decisions in `Primary::poll` and `Primary::ship`. A poll can report an empty follower before any progress. An installed receipt goes through the sender's identity, revision and previous-receipt checks. Before upload, an exact or newer verified receipt may finish the exchange immediately. A ready reply starts the transfer. After upload, only the exact expected receipt succeeds. The tests compare bytes sent, rejected replies and the last accepted follower receipt. Five new controls and three existing controls reached their expected test assertions in all 32 debug/release runs on macOS and Docker Linux. The reviewed inventory at this source has 648 runtime gaps.
+
+### R1 explicit salvage candidate selection
+
+At `9f20050`, six controls exercise the last three open source decisions in `src/storage/salvage.rs`. Removing the final witness mask or extending it into the following region changes the bytes returned by the candidate view. Ending the slot scan early loses the later verified revision. The result-dispatch tests check both reported revisions, recover the other complete root after corruption, and reject an unsupported image without creating a usable destination. All 24 debug/release mutant runs reached their expected assertions on macOS and Docker Linux. At this source, the inventory has zero open runtime records in this file and 645 across the project.
