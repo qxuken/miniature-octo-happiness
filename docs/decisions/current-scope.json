@@ -111,7 +111,7 @@
     "src/storage/codec/catalog.rs": "572395d6dc9e9f00d07d3f447f373f4e1b9350f4d315221153cd22928a1b3663",
     "src/storage/codec/extents.rs": "7077d41d1d67d6d27413697880a2b53055c882fae5a51b4c18970d617112ec66",
     "src/storage/codec/packed.rs": "89d67f5d19d87723b8c4066fa768ce782d883044af3364adac72436cfe7a1780",
-    "src/storage/codec/packed/blob.rs": "c6da161f55200e9ddfd0e4c617c84d08d085a9c255ed875170aa837a2891e9dc",
+    "src/storage/codec/packed/blob.rs": "b67a9b62665b646cebaeda48dee2b22b8508967566b548bddafcaff76ac47871",
     "src/storage/codec/packed/write.rs": "7abdb62c5ec1340d6ee51ff7decefa5f3ce3a5eaa83c1b6560f699447a94a030",
     "src/storage/codec/paging.rs": "19524a70fea9d194fdef04ce6f4cb1818456e70334721e8465dd7ea12a5db9b1",
     "src/storage/diagnostics.rs": "1387cc634a599b19426b4fd2c83ac6b014f3fd25018cb72f37b4b74b637a89eb",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "7a454e9fe629bfca847801309dcb601ee49cab3a6ac71792350553a8b07567f8",
+    "xtask/tests/mutations.json": "3c3a3b773b665c844a6f3e8e8ce0691aef64f7601bc5bd9a011713b7a5457a91",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79"
@@ -70300,6 +70300,195 @@
       ],
       "mutations": [
         "r1-blob-window-alignment"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BLOB-READER-MATERIALIZED-WEIGHT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "read",
+        "kind": "try_propagation",
+        "conditions": [
+          "Value::bytes_weight(mem, len)"
+        ],
+        "start_byte": 1454
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "blob_read_limits_and_io_preserve_error_and_delivery_order"
+        }
+      ],
+      "mutations": [
+        "r1-blob-reader-materialized-weight"
+      ]
+    },
+    {
+      "name": "BLOB-READER-MATERIALIZED-IO",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "read",
+        "kind": "try_propagation",
+        "conditions": [
+          "read_all(io, self.offset, &mut bytes)"
+        ],
+        "start_byte": 1852
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "blob_read_limits_and_io_preserve_error_and_delivery_order"
+        }
+      ],
+      "mutations": [
+        "r1-blob-reader-materialized-io"
+      ]
+    },
+    {
+      "name": "BLOB-READER-BUFFER-RESERVE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "buffer",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.reserve(&mut bytes, len)"
+        ],
+        "start_byte": 3938
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "blob_read_limits_and_io_preserve_error_and_delivery_order"
+        }
+      ],
+      "mutations": [
+        "r1-blob-reader-buffer-reserve"
+      ]
+    },
+    {
+      "name": "BLOB-READER-VISIT-WEIGHT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "visit",
+        "kind": "try_propagation",
+        "conditions": [
+          "Value::bytes_weight(mem, length)"
+        ],
+        "start_byte": 6729
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "blob_read_limits_and_io_preserve_error_and_delivery_order"
+        }
+      ],
+      "mutations": [
+        "r1-blob-reader-visit-weight"
+      ]
+    },
+    {
+      "name": "BLOB-READER-VISIT-BUFFER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "visit",
+        "kind": "try_propagation",
+        "conditions": [
+          "Self::buffer(mem, length.min(WINDOW))"
+        ],
+        "start_byte": 7368
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "blob_read_limits_and_io_preserve_error_and_delivery_order"
+        }
+      ],
+      "mutations": [
+        "r1-blob-reader-visit-buffer"
+      ]
+    },
+    {
+      "name": "BLOB-READER-VISIT-PADDING",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "visit",
+        "kind": "while",
+        "conditions": [
+          "pos < end"
+        ],
+        "start_byte": 7379
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "blob_read_limits_and_io_preserve_error_and_delivery_order"
+        }
+      ],
+      "mutations": [
+        "r1-blob-reader-visit-padding"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BLOB-READER-VISIT-BOUND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "visit",
+        "kind": "if",
+        "conditions": [
+          "in_payload"
+        ],
+        "start_byte": 7469
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "blob_read_limits_and_io_preserve_error_and_delivery_order"
+        }
+      ],
+      "mutations": [
+        "r1-blob-reader-visit-bound"
       ],
       "table": [
         {

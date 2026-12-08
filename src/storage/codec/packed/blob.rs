@@ -416,6 +416,81 @@ mod tests {
     }
 
     #[test]
+    fn blob_read_limits_and_io_preserve_error_and_delivery_order() {
+        use crate::storage::Fault;
+        let writer = Memory::new(Limits::default()).unwrap();
+        let disk = SimulatedDisk::new().unwrap();
+        let mut src = Source::acquire(disk.clone(), &writer).unwrap();
+        let payload = vec![7; WINDOW + 1];
+        let (blob, end) = Blob::append_stream(
+            &writer,
+            &src,
+            0,
+            [4; 16],
+            7,
+            payload.len(),
+            &mut &payload[..],
+        )
+        .unwrap();
+
+        let limited = |max_bytes, max_live_bytes| {
+            Memory::new(Limits {
+                max_bytes,
+                max_live_bytes,
+                ..Limits::default()
+            })
+            .unwrap()
+        };
+        let too_long = limited(WINDOW, usize::MAX);
+        disk.arm(usize::MAX, Fault::Error);
+        assert_eq!(blob.read(&mut src, &too_long).err(), Some(Error::Limit));
+        assert_eq!(
+            blob.visit(&src, &too_long, |_, _| panic!("oversized value delivered")),
+            Err(Error::Limit)
+        );
+        assert!(disk.trace().unwrap().is_empty());
+
+        let too_little = limited(payload.len(), WINDOW - 1);
+        let mut chunks = Vec::new();
+        assert_eq!(
+            blob.visit(&src, &too_little, |data, is_payload| {
+                chunks.push((data.len(), is_payload));
+                Ok(())
+            }),
+            Err(Error::Limit)
+        );
+        assert_eq!(chunks, [(OBJECT_HEADER, false)]);
+        assert_eq!(disk.trace().unwrap().len(), 1);
+
+        disk.arm(0, Fault::Error);
+        assert_eq!(blob.read(&mut src, &writer).err(), Some(Error::Io));
+        disk.clear_fault();
+        let (born, actual) = blob.read(&mut src, &writer).unwrap();
+        assert_eq!(born, 7);
+        assert_eq!(actual.as_slice(), payload);
+
+        chunks.clear();
+        let exact = limited(payload.len(), WINDOW);
+        blob.visit(&src, &exact, |data, is_payload| {
+            chunks.push((data.len(), is_payload));
+            if is_payload {
+                assert!(data.iter().all(|&byte| byte == 7));
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(
+            chunks,
+            [
+                (OBJECT_HEADER, false),
+                (WINDOW, true),
+                (1, true),
+                (end as usize - OBJECT_HEADER - payload.len(), false)
+            ]
+        );
+    }
+
+    #[test]
     fn packed_descriptor_tag_and_exact_length() {
         let blob = Blob {
             offset: 0x1020,

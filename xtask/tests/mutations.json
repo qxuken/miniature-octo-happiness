@@ -33551,6 +33551,90 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-reader-materialized-weight",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "Value::bytes_weight(mem, len)?",
+      "new": "Value::bytes_weight(mem, len).map_err(|_| Error::Bounds)?",
+      "test": "storage::codec::packed::blob::tests::blob_read_limits_and_io_preserve_error_and_delivery_order",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::blob_read_limits_and_io_preserve_error_and_delivery_order",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-reader-materialized-io",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "read_all(io, self.offset, &mut bytes)?",
+      "new": "read_all(io, self.offset, &mut bytes).map_err(|_| Error::Bounds)?",
+      "test": "storage::codec::packed::blob::tests::blob_read_limits_and_io_preserve_error_and_delivery_order",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::blob_read_limits_and_io_preserve_error_and_delivery_order",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-reader-buffer-reserve",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "mem.reserve(&mut bytes, len)?",
+      "new": "mem.reserve(&mut bytes, len).map_err(|_| Error::Bounds)?",
+      "test": "storage::codec::packed::blob::tests::blob_read_limits_and_io_preserve_error_and_delivery_order",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::blob_read_limits_and_io_preserve_error_and_delivery_order",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-reader-visit-weight",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "Value::bytes_weight(mem, length)?",
+      "new": "Value::bytes_weight(mem, length).map_err(|_| Error::Bounds)?",
+      "test": "storage::codec::packed::blob::tests::blob_read_limits_and_io_preserve_error_and_delivery_order",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::blob_read_limits_and_io_preserve_error_and_delivery_order",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-reader-visit-buffer",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "Self::buffer(mem, length.min(WINDOW))?",
+      "new": "Self::buffer(mem, length.min(WINDOW)).map_err(|_| Error::Bounds)?",
+      "test": "storage::codec::packed::blob::tests::blob_read_limits_and_io_preserve_error_and_delivery_order",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::blob_read_limits_and_io_preserve_error_and_delivery_order",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-reader-visit-padding",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "while pos < end",
+      "new": "while pos < payload_end",
+      "test": "storage::codec::packed::blob::tests::blob_read_limits_and_io_preserve_error_and_delivery_order",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::blob_read_limits_and_io_preserve_error_and_delivery_order",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-reader-visit-bound",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "if in_payload { payload_end }",
+      "new": "if false { payload_end }",
+      "test": "storage::codec::packed::blob::tests::blob_read_limits_and_io_preserve_error_and_delivery_order",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::blob_read_limits_and_io_preserve_error_and_delivery_order",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
