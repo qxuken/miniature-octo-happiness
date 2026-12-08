@@ -413,3 +413,27 @@ fn paged_reads_open_and_visit_distinct_blobs_below_the_eager_budget() {
     assert_eq!(count, 8);
     assert!(view.memory_usage().peak_bytes <= limits.max_live_bytes);
 }
+
+#[test]
+fn read_only_open_validates_options_before_acquiring_the_source() {
+    use weekend_db::ReadOnlyDatabase;
+    let disk = SimulatedDisk::new().unwrap();
+    let writer = Database::create_on(disk.clone(), [83; 16], Limits::default()).unwrap();
+    let invalid = Limits {
+        max_depth: 0,
+        ..Limits::default()
+    };
+    assert_eq!(
+        ReadOnlyDatabase::open_on(disk.clone(), invalid.into()).err(),
+        Some(Error::Invalid)
+    );
+    assert_eq!(
+        ReadOnlyDatabase::open_on(disk.clone(), paged()).err(),
+        Some(Error::Busy)
+    );
+    drop(writer);
+    assert_eq!(
+        ReadOnlyDatabase::open_on(disk, paged()).unwrap().check(),
+        Ok(())
+    );
+}

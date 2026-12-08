@@ -34847,6 +34847,102 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-read-only-options",
+      "file": "src/engine/read_only.rs",
+      "old": "Database::with_options(options)?",
+      "new": "Database::with_options(options).map_err(|_| crate::Error::Bounds)?",
+      "package": "weekend-db",
+      "test": "paging",
+      "target": "--test",
+      "exact_test": "read_only_open_validates_options_before_acquiring_the_source",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-read-only-lease",
+      "file": "src/engine/read_only.rs",
+      "old": "Source::acquire(backend, &db.mem)?",
+      "new": "Source::acquire(backend, &db.mem).map_err(|_| crate::Error::Bounds)?",
+      "package": "weekend-db",
+      "test": "paging",
+      "target": "--test",
+      "exact_test": "read_only_open_validates_options_before_acquiring_the_source",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-read-only-recover",
+      "file": "src/engine/read_only.rs",
+      "old": "codec::recover_read_only(source.clone(), &db.mem, true)?",
+      "new": "codec::recover_read_only(source.clone(), &db.mem, true).map_err(|_| crate::Error::Bounds)?",
+      "package": "weekend-db",
+      "test": "paging",
+      "target": "--test",
+      "exact_test": "witnessed_read_only_open_defers_big_blobs_and_check_visits_retained_only_data",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-read-only-file-limits",
+      "file": "src/engine/read_only.rs",
+      "old": "options.limits.validate()?",
+      "new": "options.limits.validate().map_err(|_| crate::Error::Bounds)?",
+      "package": "weekend-db",
+      "test": "storage_capacity",
+      "target": "--test",
+      "exact_test": "read_only_file_validates_limits_before_opening_the_path",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-read-only-file-open",
+      "file": "src/engine/read_only.rs",
+      "old": "crate::storage::FileStore::open_read_only_in(path, options.allocator.clone())?",
+      "new": "crate::storage::FileStore::open_read_only_in(path, options.allocator.clone()).map_err(|_| crate::Error::Bounds)?",
+      "package": "weekend-db",
+      "test": "storage_capacity",
+      "target": "--test",
+      "exact_test": "read_only_file_validates_limits_before_opening_the_path",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-read-only-verify",
+      "file": "src/engine/read_only.rs",
+      "old": "codec::recover_read_only(self.source.clone(), &self.db.mem, false)?",
+      "new": "codec::recover_read_only(self.source.clone(), &self.db.mem, false).map_err(|_| crate::Error::Bounds)?",
+      "package": "weekend-db",
+      "test": "paging",
+      "target": "--test",
+      "exact_test": "witnessed_read_only_open_defers_big_blobs_and_check_visits_retained_only_data",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-read-only-identity",
+      "file": "src/engine/read_only.rs",
+      "old": "checked.identity != self.identity",
+      "new": "false",
+      "package": "weekend-db",
+      "test": "engine::read_only::tests::full_check_binds_both_identity_and_slot_to_the_open_view",
+      "target": "--lib",
+      "exact_test": "engine::read_only::tests::full_check_binds_both_identity_and_slot_to_the_open_view",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-read-only-slot",
+      "file": "src/engine/read_only.rs",
+      "old": "checked.slot != self.slot",
+      "new": "false",
+      "package": "weekend-db",
+      "test": "engine::read_only::tests::full_check_binds_both_identity_and_slot_to_the_open_view",
+      "target": "--lib",
+      "exact_test": "engine::read_only::tests::full_check_binds_both_identity_and_slot_to_the_open_view",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }
