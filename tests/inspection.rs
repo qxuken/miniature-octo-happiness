@@ -174,6 +174,9 @@ fn native_backup_restore_and_check_run_in_independent_processes() {
     let restored = directory.0.join("restored.wdb");
     let image = fixture();
     fs::write(&source, &image).unwrap();
+    let info = storage::inspect_file_with_options(&source, Limits::default().into()).unwrap();
+    assert_eq!(info.revision, 4);
+    assert_eq!(info.retained[0].revision, 2);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
