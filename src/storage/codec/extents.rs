@@ -83,6 +83,44 @@ impl Offsets<u64> {
 mod tests {
     use super::*;
     #[test]
+    fn lookup_and_free_ranges_match_an_independent_interval_list() {
+        let mem = Memory::new(crate::Limits::default()).unwrap();
+        let mut index = Offsets::new();
+        assert_eq!(index.get(0), None);
+        assert_eq!(index.check_free(0, u64::MAX), Ok(()));
+
+        // Insertion order crosses block boundaries in both directions.
+        let count = 3 * BLOCK + 1;
+        let ranges: Vec<_> = (0..count as u64)
+            .map(|n| {
+                let start = 3 + 8 * n;
+                (start, start + 1 + n % 4)
+            })
+            .collect();
+        for i in 0..count {
+            let (start, end) = ranges[i * 193 % count];
+            index.insert(&mem, start, end).unwrap();
+        }
+        for start in 0..ranges.last().unwrap().1 + 2 {
+            let expected = ranges.iter().find(|r| r.0 == start).map(|r| &r.1);
+            assert_eq!(index.get(start), expected, "lookup at {start}");
+            for length in [1, 2, 7, 17] {
+                let end = start + length;
+                let occupied = ranges.iter().any(|r| r.0 < end && start < r.1);
+                assert_eq!(
+                    index.check_free(start, end),
+                    if occupied {
+                        Err(Error::Corrupt)
+                    } else {
+                        Ok(())
+                    },
+                    "range [{start}, {end})"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn allocation_refusal_leaves_offset_index_searchable_and_retryable() {
         use crate::memory::test_allocator::TestAllocator;
         use std::sync::Arc;

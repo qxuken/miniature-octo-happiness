@@ -34067,6 +34067,42 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-offset-search-empty",
+      "file": "src/storage/codec/extents.rs",
+      "old": ".get(b)?",
+      "new": ".get(b).unwrap()",
+      "test": "storage::codec::extents::tests::lookup_and_free_ranges_match_an_independent_interval_list",
+      "target": "--lib",
+      "exact_test": "storage::codec::extents::tests::lookup_and_free_ranges_match_an_independent_interval_list",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-offset-search-missing",
+      "file": "src/storage/codec/extents.rs",
+      "old": "let Some(block) = self.0.get(b) else {\n            return Ok(());",
+      "new": "let Some(block) = self.0.get(b) else {\n            return Err(Error::Corrupt);",
+      "test": "storage::codec::extents::tests::lookup_and_free_ranges_match_an_independent_interval_list",
+      "target": "--lib",
+      "exact_test": "storage::codec::extents::tests::lookup_and_free_ranges_match_an_independent_interval_list",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-offset-search-predecessor",
+      "file": "src/storage/codec/extents.rs",
+      "old": "if i > 0",
+      "new": "if i > 1",
+      "test": "storage::codec::extents::tests::lookup_and_free_ranges_match_an_independent_interval_list",
+      "target": "--lib",
+      "exact_test": "storage::codec::extents::tests::lookup_and_free_ranges_match_an_independent_interval_list",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
