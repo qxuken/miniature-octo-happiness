@@ -3781,6 +3781,57 @@ mod tests {
     }
 
     #[test]
+    fn shared_child_shape_obeys_independent_weight_and_depth_limits() {
+        let disk = SimulatedDisk::new().unwrap();
+        let db = Database::create_on(disk.clone(), ID, Limits::default()).unwrap();
+        let id = db.create_collection().unwrap();
+        let child = db
+            .list()
+            .unwrap()
+            .list_push(&db.integer(7).unwrap())
+            .unwrap();
+        let parent = db.list().unwrap().list_push(&child).unwrap();
+        let mut edit = db.begin();
+        // Binary key order visits and caches the child before its parent.
+        edit.put(id, b"a", &child).unwrap();
+        edit.put(id, b"b", &parent).unwrap();
+        assert_eq!(edit.commit(), Ok(2));
+        let image = disk.durable_image().unwrap();
+        for (weight, depth, expected) in [
+            (48, 3, Ok(2)),
+            (47, 3, Err(Error::Limit)),
+            (48, 2, Err(Error::Limit)),
+        ] {
+            let limits = Limits {
+                max_value_bytes: weight,
+                max_depth: depth,
+                ..Limits::default()
+            };
+            let store = SimulatedDisk::from_image(&image).unwrap();
+            let view = crate::ReadOnlyDatabase::open_on(store.clone(), limits.into());
+            assert_eq!(
+                view.as_ref()
+                    .map(|r| r.snapshot().revision())
+                    .map_err(|e| *e),
+                expected
+            );
+            if let Ok(view) = view {
+                assert_eq!(view.check(), Ok(()));
+                let value = view
+                    .snapshot()
+                    .get(view.collection_id(1), b"b")
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(
+                    value.list_get(0).unwrap().list_get(0).unwrap().as_i64(),
+                    Ok(7)
+                );
+            }
+            assert_eq!(store.durable_image().unwrap(), image);
+        }
+    }
+
+    #[test]
     fn retained_bytes_obey_open_limits_before_deferred_payload_verification() {
         let disk = SimulatedDisk::new().unwrap();
         let db = Database::create_on(disk.clone(), ID, Limits::default()).unwrap();

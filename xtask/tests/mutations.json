@@ -38152,6 +38152,42 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-shape-shared-weight",
+      "file": "src/storage/codec.rs",
+      "old": "if weight > limits.max_value_bytes || height > limits.max_depth {",
+      "new": "if height > limits.max_depth {",
+      "test": "storage::codec::tests::shared_child_shape_obeys_independent_weight_and_depth_limits",
+      "exact_test": "storage::codec::tests::shared_child_shape_obeys_independent_weight_and_depth_limits",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-shape-shared-depth",
+      "file": "src/storage/codec.rs",
+      "old": "if weight > limits.max_value_bytes || height > limits.max_depth {",
+      "new": "if weight > limits.max_value_bytes {",
+      "test": "storage::codec::tests::shared_child_shape_obeys_independent_weight_and_depth_limits",
+      "exact_test": "storage::codec::tests::shared_child_shape_obeys_independent_weight_and_depth_limits",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-shape-shared-cache",
+      "file": "src/storage/codec.rs",
+      "old": "self.regions.get(region).and_then(|s| s.checked_sub(2))",
+      "new": "self.regions.get(region).and_then(|s| s.checked_sub(2)).filter(|_| false)",
+      "test": "storage::codec::tests::shared_child_shape_obeys_independent_weight_and_depth_limits",
+      "exact_test": "storage::codec::tests::shared_child_shape_obeys_independent_weight_and_depth_limits",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
