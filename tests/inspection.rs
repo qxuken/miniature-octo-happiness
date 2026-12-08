@@ -268,3 +268,37 @@ fn backup_verification_read_failure_returns_no_receipt_for_a_durable_copy() {
     verify_rows(retry);
     unchanged(&source, &image);
 }
+
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
+#[test]
+fn native_maintenance_validates_limits_before_accessing_missing_source() {
+    let directory =
+        std::env::temp_dir().join(format!("weekend-inspection-limits-{}", std::process::id()));
+    std::fs::create_dir(&directory).unwrap();
+    let source = directory.join("missing");
+    let destination = directory.join("output");
+    let invalid = Limits {
+        max_depth: 0,
+        ..Limits::default()
+    };
+    for (limits, expected) in [
+        (invalid, Error::Invalid),
+        (Limits::default(), Error::NotFound),
+    ] {
+        assert_eq!(
+            storage::inspect_file_with_options(&source, limits.into()).err(),
+            Some(expected)
+        );
+        assert_eq!(
+            storage::backup_file(&source, &destination, limits).err(),
+            Some(expected)
+        );
+        assert_eq!(
+            storage::migrate_file_to(&source, &destination, storage::FileFormat::Packed, limits)
+                .err(),
+            Some(expected)
+        );
+        assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 0);
+    }
+    std::fs::remove_dir(directory).unwrap();
+}
