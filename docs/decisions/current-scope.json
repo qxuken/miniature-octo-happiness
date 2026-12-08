@@ -462,7 +462,7 @@
     "src/storage/logical/decisions.rs": "3857f8110a442ff53aaafa1e46068947f599fc1c1deba72709b578d3d9127816",
     "src/storage/mod.rs": "2def60f8108dd2a4a9b047559a87c89c38e7cd6db856449b3770dc902256a9f1",
     "tests/admin_decisions.rs": "52d6edddba79b65e4861177c10c1c6743b50d73c9c6c07ab29d5a4b54dc1b6e1",
-    "tests/allocation.rs": "05e75b33944dcb03e192aa07771becb38611685a23c1bef1ff4d30e3d38a4e12",
+    "tests/allocation.rs": "7de50c7d03e792e65e7ee71250ddc25bc28432bfd6d18aa5e160a26c87855ff5",
     "tests/allocator_routing.rs": "c74ed04f50148d25810700dddba3a974d337675386de66554147155197a260b2",
     "tests/bytestore.rs": "40bf48f20083f6dca4ffa29f63284d11e5789dcb142ecc11ab2f5ff5be03a8cd",
     "tests/compaction.rs": "0782b9f41e2b904aadccccff77e4ec3fc2b2e414ea4e5485d83dec1f2f5cf2f0",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "3d885f1048bfa42e120965d32ac1b4b348df239579fecb5772d99be5560072d7",
+    "xtask/tests/mutations.json": "011e3a0501911bd85284602ac920d44e4d83d4b0aa53590c6e68d3cb6d059dc7",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -75277,6 +75277,52 @@
       ],
       "mutations": [
         "r1-append-offset-commit-error"
+      ]
+    },
+    {
+      "name": "STORAGE-REOPEN-PAGED-SOURCE-ACQUIRE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/mod.rs",
+        "owner": "open_paged",
+        "kind": "try_propagation",
+        "conditions": [
+          "codec::paging::Source::acquire(backend, mem)"
+        ],
+        "start_byte": 15124
+      },
+      "tests": [
+        {
+          "file": "tests/allocation.rs",
+          "name": "refused_packed_reopen_releases_lease_and_recovers_both_blob_revisions"
+        }
+      ],
+      "mutations": [
+        "r1-reopen-paged-source-acquire"
+      ]
+    },
+    {
+      "name": "STORAGE-REOPEN-PACKED-SOURCE-SHARE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/mod.rs",
+        "owner": "read_locked",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.share(mem)"
+        ],
+        "start_byte": 15535
+      },
+      "tests": [
+        {
+          "file": "tests/allocation.rs",
+          "name": "refused_packed_reopen_releases_lease_and_recovers_both_blob_revisions"
+        }
+      ],
+      "mutations": [
+        "r1-reopen-packed-source-share"
       ]
     }
   ],

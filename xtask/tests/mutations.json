@@ -35606,6 +35606,30 @@
       "target": "--test",
       "matches": 1,
       "occurrence": 1
+    },
+    {
+      "name": "r1-reopen-paged-source-acquire",
+      "file": "src/storage/mod.rs",
+      "old": "codec::paging::Source::acquire(backend, mem)?",
+      "new": "codec::paging::Source::acquire(backend, mem).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "test": "allocation",
+      "exact_test": "refused_packed_reopen_releases_lease_and_recovers_both_blob_revisions",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-reopen-packed-source-share",
+      "file": "src/storage/mod.rs",
+      "old": "self.share(mem)?",
+      "new": "self.share(mem).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "test": "allocation",
+      "exact_test": "refused_packed_reopen_releases_lease_and_recovers_both_blob_revisions",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1
     }
   ]
 }

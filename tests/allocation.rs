@@ -409,37 +409,46 @@ fn refused_packed_reopen_releases_lease_and_recovers_both_blob_revisions() {
     drop(db);
     let original = disk.durable_image().unwrap();
     let allocator = Arc::new(TestAllocator::default());
-    let options = allocator.options();
-    let before = allocator.requests();
-    let db = Database::open_on_with_options(disk.clone(), options).unwrap();
-    let requests = allocator.requests() - before;
-    assert!(requests > 0);
-    drop(db);
-    for allowed in 0..=requests {
-        let options = allocator.options();
-        let result = allocator.with_refusal(allowed, || {
-            Database::open_on_with_options(disk.clone(), options)
-        });
-        let db = if allowed < requests {
-            assert_eq!(result.err(), Some(Error::OutOfMemory));
-            assert_eq!(allocator.live(), 0);
-            Database::open_on_with_options(disk.clone(), allocator.options()).unwrap()
-        } else {
-            result.unwrap()
+    for paged in [false, true] {
+        let options = || {
+            let options = allocator.options();
+            if paged {
+                options.with_paged_reads()
+            } else {
+                options
+            }
         };
-        let id = db.collection_id(1);
-        for (snapshot, revision, byte) in [
-            (db.snapshot(), current, 47),
-            (db.retained_snapshot(bookmark).unwrap(), old, 11),
-        ] {
-            let mut out = Vec::new();
-            assert_eq!(snapshot.revision(), revision);
-            assert_eq!(snapshot.copy_blob(id, b"k", &mut out), Ok(Some(8000)));
-            assert_eq!(out, vec![byte; 8000]);
-        }
+        let open = |options| Database::open_on_with_options(disk.clone(), options);
+        let selected = options();
+        let before = allocator.requests();
+        let db = open(selected).unwrap();
+        let requests = allocator.requests() - before;
+        assert!(requests > 0);
         drop(db);
-        assert_eq!(disk.durable_image().unwrap(), original);
-        assert_eq!(allocator.live(), 0);
+        for allowed in 0..=requests {
+            let selected = options();
+            let result = allocator.with_refusal(allowed, || open(selected));
+            let db = if allowed < requests {
+                assert_eq!(result.err(), Some(Error::OutOfMemory));
+                assert_eq!(allocator.live(), 0);
+                open(options()).unwrap()
+            } else {
+                result.unwrap()
+            };
+            let id = db.collection_id(1);
+            for (snapshot, revision, byte) in [
+                (db.snapshot(), current, 47),
+                (db.retained_snapshot(bookmark).unwrap(), old, 11),
+            ] {
+                let mut out = Vec::new();
+                assert_eq!(snapshot.revision(), revision);
+                assert_eq!(snapshot.copy_blob(id, b"k", &mut out), Ok(Some(8000)));
+                assert_eq!(out, vec![byte; 8000]);
+            }
+            drop(db);
+            assert_eq!(disk.durable_image().unwrap(), original);
+            assert_eq!(allocator.live(), 0);
+        }
+        eprintln!("strict packed reopen paged={paged} allocator requests={requests}");
     }
-    eprintln!("strict packed reopen allocator requests={requests}");
 }
