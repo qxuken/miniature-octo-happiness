@@ -3094,3 +3094,35 @@ The CLI tests cover command dispatch, configuration, error propagation and recei
 At `0f2e68d`, macOS arm64 passed 271 engine tests, seven allocator-routing tests, 16 replication tests, 80 replica CLI tests and 13 registry tests in each profile. The opt-in paging benchmark and manifest-growth drill were skipped. These results cover the named decisions and failure cases. Compiler-generated branches and deployment qualification remain separate roadmap items.
 
 A clean Docker Linux arm64 checkout of the same commit passed 281 engine, seven allocator-routing, 16 replication and 80 CLI tests per profile, and caught the successful-retry mutation in both profiles. Build and runtime files used tmpfs. Strict Clippy and formatting passed on macOS.
+
+### R1 snapshot arguments, file capacity and storage rejection paths
+
+The snapshot CLI test checks all 128 ASCII bytes at each of 32 positions against independently constructed identity bytes or the exact validation error. A separate test compares CLI and follower admission immediately below, at and above each transfer boundary, then reopens and confirms that the follower has no durable receipt. The process-level test rejects an oversized transfer before staging and permits it under the default limit. The CLI dispatch record has a directed control. The fallible conversion after hex validation, primary construction during poll and the setter after range validation remain open residuals.
+
+The format test checks both directions against literal wire versions and byte ceilings, including the largest aligned signed file offset. Unknown versions and the neighbors of each extended capacity code reject. The header reader test provides only the first region and advertises a logical length. It accepts the exact persisted ceiling, rejects one byte beyond it, distinguishes malformed extended capacity from an unsupported version, and checks each format's object-count field after recomputing the checksum. This tests admission without allocating a capacity-sized image.
+
+For the nested storage expressions, the existing fixtures already vary one field at a time. Each new table selects the original all-valid row and the rows for its own terms, with all later terms held false. The tests and mutations are shared with the enclosing decision. Counting the additional source records does not add independent executions to the evidence.
+
+| Commit | Debug and release mutation selection | Cases per profile |
+| --- | --- | ---: |
+| `8648301` | `--case r1-replica-boundary-` | 3 |
+| `3821dbc` | `--case r1-storage-format-` | 9 |
+| `7b63351` | `--case r1-metadata-header-` | 10 |
+| `b824aa2` | `--case r1-header-profile-` | 4 |
+| `4b4b33d` | New ledger rows for metadata, graph, catalog and collection checks | 21 |
+| `0ea03af` | New ledger rows for compaction, paths, replica verification, packed reads and logical import | 28 |
+
+For either ledger-only selection in the last two rows, check out the indicated commit. The following command extracts the exact case list from the newly bound rows. Repeat the xtask command with `--release`.
+
+```sh
+git show HEAD^:docs/decisions/current-scope.json > /tmp/wdb-previous-ledger.json
+jq -r --slurpfile prev /tmp/wdb-previous-ledger.json '
+  ($prev[0].controls | map(.name) | INDEX(.)) as $old |
+  [.controls[] | select($old[.name] == null) | .mutations[]] | unique[]
+' docs/decisions/current-scope.json > /tmp/wdb-prefix-cases
+cargo +1.100.0 xtask mutations --toolchain 1.100.0 --cases-file /tmp/wdb-prefix-cases
+```
+
+The final inventory reconciled 11,991 decisions with zero failures. The open runtime count fell from 909 to **861**, with 182 driver and 7,443 tooling gaps still open. On arm64 macOS the engine passed 273 tests per profile, including the serialization golden fixtures, and the registry passed 13 tests. The snapshot CLI passed 82 tests per profile. At `0ea03af`, Docker Linux arm64 passed 283 engine and 82 CLI tests per profile. The opt-in engine paging benchmark was skipped. These checks exercise source-level decisions and named workloads.
+
+Each of the six clean macOS commit checkouts caught every selected mutation in both profiles, for 75 detections per profile. Sixteen cases were new and 59 reused existing tests and mutations.
