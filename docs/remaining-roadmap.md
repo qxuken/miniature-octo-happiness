@@ -3329,3 +3329,9 @@ The macOS combined-feature package at `a0484ab` also passed the maintained `--ru
 At `bbc165b`, read-only open preserves errors from invalid options, lease contention, missing paths and damaged images. Existing current/retained BLOB corruption tests cover propagation from full verification. An additional full-check fixture substitutes independently verified sources with the same identity and slot, a different identity only, and a different slot only. Only the first passes. Both macOS arm64 and Docker Linux arm64 caught all eight `r1-read-only-` mutations in debug and release. Reconciliation found zero failures and 664 open runtime decisions, with no open source decision in `src/engine/read_only.rs`.
 
 Compared with the hosted plan at `c8cd173`, the local full campaign at `bbc165b` retains every original case and adds the 24 snapshot, salvage and read-only controls on Linux and macOS. Each profile selects 2,906 Linux, 2,845 macOS and 32 Windows cases across the same 94 jobs.
+
+### R6 dependency notices in restored arm64 packages
+
+For the eight restored packages built at `a0484ab`, each dependency manifest and notice was compared byte-for-byte or by SHA-256 with its source. For registry dependencies, the check opened the original 14 distinct Cargo archives after matching their checksums against both Cargo.lock and the delivered inventories. Local manifests and notices were checked against the frozen checkout or the delivered Rust source tree, according to the inventory scope.
+
+On each of macOS and Linux the base, replication, CRDT and combined profiles accounted for 2, 22, 13 and 57 notice files respectively. All 188 comparisons passed, including file lengths and recorded digests. These counts include the separate Rust-source inventory in the combined package. Windows packages, toolchain attribution and release-owner legal review remain separate R6 gates.
