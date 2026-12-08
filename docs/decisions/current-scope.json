@@ -506,13 +506,13 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "9169a54bfb82f31c512610b6c38b31fa96b6f9b96ed5b6496c9a47611018a9dd",
+    "xtask/tests/mutations.json": "db85f37e7c27d79a5f5fb69a4dfc8da49fe7b1f3b0167484d28318319269659b",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
     "src/storage/salvage/decisions.rs": "86dd9aaa3669c28fa2cd4098f6adc2caacf850a6ab8d13d02f151a567e21e009",
     "src/storage/codec.rs": "01dd2636c6a5cd2798d9df3fd41c23e600a985715355b854aec2069b17d2ea0e",
-    "src/engine/catalog/tests.rs": "53c4e66d4b4ddc6fe3d10d2a3d6f1a95a872fb0120312d77a69b2e6da702aa2c"
+    "src/engine/catalog/tests.rs": "ffed105c348e1aee3be570ca68d8752e551cd0d00a769003e0fdcbbb15027af0"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -77316,6 +77316,691 @@
       ],
       "mutations": [
         "r1-bookmark-tree-remove-root"
+      ]
+    },
+    {
+      "name": "BOOKMARK-TREE-FIRST-MATCH-FIRST-LEAF",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/catalog.rs",
+        "owner": "first",
+        "kind": "match",
+        "conditions": [
+          "&*self.page"
+        ],
+        "start_byte": 1133
+      },
+      "tests": [
+        {
+          "file": "src/engine/catalog/tests.rs",
+          "name": "sparse_bookmarks_survive_path_copy_refusals_and_branch_collapse"
+        }
+      ],
+      "mutations": [
+        "r1-bookmark-tree-first-leaf",
+        "r1-bookmark-tree-first-branch"
+      ],
+      "arms": [
+        "Page :: Leaf (rows)",
+        "Page :: Branch { children , .. }"
+      ]
+    },
+    {
+      "name": "BOOKMARK-TREE-SHIFT-MATCH-SHIFT-LEAF",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/catalog.rs",
+        "owner": "shift",
+        "kind": "match",
+        "conditions": [
+          "&*self.page"
+        ],
+        "start_byte": 1320
+      },
+      "tests": [
+        {
+          "file": "src/engine/catalog/tests.rs",
+          "name": "sparse_bookmarks_survive_path_copy_refusals_and_branch_collapse"
+        }
+      ],
+      "mutations": [
+        "r1-bookmark-tree-shift-leaf",
+        "r1-bookmark-tree-shift-branch"
+      ],
+      "arms": [
+        "Page :: Leaf (_)",
+        "Page :: Branch { shift , .. }"
+      ]
+    },
+    {
+      "name": "BOOKMARK-TREE-APPEND-MATCH-APPEND-ROW",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/catalog.rs",
+        "owner": "append",
+        "kind": "match",
+        "conditions": [
+          "&*self.page"
+        ],
+        "start_byte": 2091
+      },
+      "tests": [
+        {
+          "file": "src/engine/catalog/tests.rs",
+          "name": "sparse_bookmarks_survive_path_copy_refusals_and_branch_collapse"
+        }
+      ],
+      "mutations": [
+        "r1-bookmark-tree-append-row",
+        "r1-bookmark-tree-append-group"
+      ],
+      "arms": [
+        "Page :: Leaf (old)",
+        "Page :: Branch { shift , children }"
+      ]
+    },
+    {
+      "name": "BOOKMARK-TREE-APPEND-IF-APPEND-GROUP",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/catalog.rs",
+        "owner": "append",
+        "kind": "if",
+        "conditions": [
+          "same"
+        ],
+        "start_byte": 2547
+      },
+      "tests": [
+        {
+          "file": "src/engine/catalog/tests.rs",
+          "name": "sparse_bookmarks_survive_path_copy_refusals_and_branch_collapse"
+        }
+      ],
+      "mutations": [
+        "r1-bookmark-tree-append-group"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BOOKMARK-TREE-REMOVE-MATCH-REMOVE-SINGLETON",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/catalog.rs",
+        "owner": "remove",
+        "kind": "match",
+        "conditions": [
+          "&*self.page"
+        ],
+        "start_byte": 3214
+      },
+      "tests": [
+        {
+          "file": "src/engine/catalog/tests.rs",
+          "name": "sparse_bookmarks_survive_path_copy_refusals_and_branch_collapse"
+        }
+      ],
+      "mutations": [
+        "r1-bookmark-tree-remove-singleton",
+        "r1-bookmark-tree-collapse-empty"
+      ],
+      "arms": [
+        "Page :: Leaf (old)",
+        "Page :: Branch { shift , children }"
+      ]
+    },
+    {
+      "name": "BOOKMARK-TREE-REMOVE-IF-REMOVE-SINGLETON",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/catalog.rs",
+        "owner": "remove",
+        "kind": "if",
+        "conditions": [
+          "old.len() == 1"
+        ],
+        "start_byte": 3420
+      },
+      "tests": [
+        {
+          "file": "src/engine/catalog/tests.rs",
+          "name": "sparse_bookmarks_survive_path_copy_refusals_and_branch_collapse"
+        }
+      ],
+      "mutations": [
+        "r1-bookmark-tree-remove-singleton"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BOOKMARK-TREE-REMOVE-IF-COLLAPSE-EMPTY",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/catalog.rs",
+        "owner": "remove",
+        "kind": "if",
+        "conditions": [
+          "child.is_none()",
+          "children.len() == 2"
+        ],
+        "start_byte": 3815
+      },
+      "tests": [
+        {
+          "file": "src/engine/catalog/tests.rs",
+          "name": "sparse_bookmarks_survive_path_copy_refusals_and_branch_collapse"
+        }
+      ],
+      "mutations": [
+        "r1-bookmark-tree-collapse-empty",
+        "r1-bookmark-tree-collapse-pair"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BOOKMARK-TREE-REMOVE-SHORT-CIRCUIT-AND-COLLAPSE-EMPTY",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/catalog.rs",
+        "owner": "remove",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "child.is_none()",
+          "children.len() == 2"
+        ],
+        "start_byte": 3818
+      },
+      "tests": [
+        {
+          "file": "src/engine/catalog/tests.rs",
+          "name": "sparse_bookmarks_survive_path_copy_refusals_and_branch_collapse"
+        }
+      ],
+      "mutations": [
+        "r1-bookmark-tree-collapse-empty",
+        "r1-bookmark-tree-collapse-pair"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BOOKMARK-TREE-REMOVE-MATCH-REPLACE-CHILD",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/catalog.rs",
+        "owner": "remove",
+        "kind": "match",
+        "conditions": [
+          "child"
+        ],
+        "start_byte": 4017
+      },
+      "tests": [
+        {
+          "file": "src/engine/catalog/tests.rs",
+          "name": "sparse_bookmarks_survive_path_copy_refusals_and_branch_collapse"
+        }
+      ],
+      "mutations": [
+        "r1-bookmark-tree-replace-child",
+        "r1-bookmark-tree-drop-child"
+      ],
+      "arms": [
+        "Some (c)",
+        "None"
+      ]
+    },
+    {
+      "name": "BOOKMARK-TREE-GET-TRY-PROPAGATION-LOOKUP-EMPTY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/catalog.rs",
+        "owner": "get",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.root.as_ref()"
+        ],
+        "start_byte": 4549
+      },
+      "tests": [
+        {
+          "file": "src/engine/catalog/tests.rs",
+          "name": "sparse_bookmarks_survive_path_copy_refusals_and_branch_collapse"
+        }
+      ],
+      "mutations": [
+        "r1-bookmark-tree-lookup-empty"
+      ]
+    },
+    {
+      "name": "BOOKMARK-TREE-GET-MATCH-LOOKUP-ROW",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/catalog.rs",
+        "owner": "get",
+        "kind": "match",
+        "conditions": [
+          "&*link.page"
+        ],
+        "start_byte": 4579
+      },
+      "tests": [
+        {
+          "file": "src/engine/catalog/tests.rs",
+          "name": "sparse_bookmarks_survive_path_copy_refusals_and_branch_collapse"
+        }
+      ],
+      "mutations": [
+        "r1-bookmark-tree-lookup-row",
+        "r1-bookmark-tree-lookup-child"
+      ],
+      "arms": [
+        "Page :: Leaf (rows)",
+        "Page :: Branch { shift , children }"
+      ]
+    },
+    {
+      "name": "BOOKMARK-TREE-GET-TRY-PROPAGATION-LOOKUP-MISSING-GROUP",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/catalog.rs",
+        "owner": "get",
+        "kind": "try_propagation",
+        "conditions": [
+          "Link::child(children, *shift, id).ok()"
+        ],
+        "start_byte": 4951
+      },
+      "tests": [
+        {
+          "file": "src/engine/catalog/tests.rs",
+          "name": "sparse_bookmarks_survive_path_copy_refusals_and_branch_collapse"
+        }
+      ],
+      "mutations": [
+        "r1-bookmark-tree-lookup-missing-group"
+      ]
+    },
+    {
+      "name": "BOOKMARK-TREE-PUSH-MATCH-PUSH-EMPTY",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/catalog.rs",
+        "owner": "push",
+        "kind": "match",
+        "conditions": [
+          "&self.root"
+        ],
+        "start_byte": 5093
+      },
+      "tests": [
+        {
+          "file": "src/engine/catalog/tests.rs",
+          "name": "sparse_bookmarks_survive_path_copy_refusals_and_branch_collapse"
+        }
+      ],
+      "mutations": [
+        "r1-bookmark-tree-push-empty",
+        "r1-bookmark-tree-push-populated"
+      ],
+      "arms": [
+        "None",
+        "Some (root)"
+      ]
+    },
+    {
+      "name": "BOOKMARK-TREE-DESCEND-MATCH-DESCEND-LEAF",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/catalog.rs",
+        "owner": "descend",
+        "kind": "match",
+        "conditions": [
+          "&*link.page"
+        ],
+        "start_byte": 5798
+      },
+      "tests": [
+        {
+          "file": "src/engine/catalog/tests.rs",
+          "name": "sparse_bookmarks_survive_path_copy_refusals_and_branch_collapse"
+        }
+      ],
+      "mutations": [
+        "r1-bookmark-tree-descend-leaf",
+        "r1-bookmark-tree-descend-branch"
+      ],
+      "arms": [
+        "Page :: Leaf (rows)",
+        "Page :: Branch { children , .. }"
+      ]
+    },
+    {
+      "name": "BOOKMARK-TREE-NEXT-IF-NEXT-ROW",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/catalog.rs",
+        "owner": "next",
+        "kind": "if",
+        "conditions": [
+          "let Some(row) = self.rows.next()"
+        ],
+        "start_byte": 6333
+      },
+      "tests": [
+        {
+          "file": "src/engine/catalog/tests.rs",
+          "name": "sparse_bookmarks_survive_path_copy_refusals_and_branch_collapse"
+        }
+      ],
+      "mutations": [
+        "r1-bookmark-tree-next-row"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BOOKMARK-TREE-NEXT-PATTERN-TEST-NEXT-ROW",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/catalog.rs",
+        "owner": "next",
+        "kind": "pattern_test",
+        "conditions": [
+          "self.rows.next()"
+        ],
+        "start_byte": 6336
+      },
+      "tests": [
+        {
+          "file": "src/engine/catalog/tests.rs",
+          "name": "sparse_bookmarks_survive_path_copy_refusals_and_branch_collapse"
+        }
+      ],
+      "mutations": [
+        "r1-bookmark-tree-next-row"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BOOKMARK-TREE-NEXT-TRY-PROPAGATION-NEXT-EMPTY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/catalog.rs",
+        "owner": "next",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.depth.checked_sub(1)"
+        ],
+        "start_byte": 6464
+      },
+      "tests": [
+        {
+          "file": "src/engine/catalog/tests.rs",
+          "name": "sparse_bookmarks_survive_path_copy_refusals_and_branch_collapse"
+        }
+      ],
+      "mutations": [
+        "r1-bookmark-tree-next-empty"
+      ]
+    },
+    {
+      "name": "BOOKMARK-TREE-NEXT-IF-NEXT-SIBLING",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/catalog.rs",
+        "owner": "next",
+        "kind": "if",
+        "conditions": [
+          "let Some(link) = self.branches[i].next()"
+        ],
+        "start_byte": 6479
+      },
+      "tests": [
+        {
+          "file": "src/engine/catalog/tests.rs",
+          "name": "sparse_bookmarks_survive_path_copy_refusals_and_branch_collapse"
+        }
+      ],
+      "mutations": [
+        "r1-bookmark-tree-next-sibling"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BOOKMARK-TREE-NEXT-PATTERN-TEST-NEXT-SIBLING",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/catalog.rs",
+        "owner": "next",
+        "kind": "pattern_test",
+        "conditions": [
+          "self.branches[i].next()"
+        ],
+        "start_byte": 6482
+      },
+      "tests": [
+        {
+          "file": "src/engine/catalog/tests.rs",
+          "name": "sparse_bookmarks_survive_path_copy_refusals_and_branch_collapse"
+        }
+      ],
+      "mutations": [
+        "r1-bookmark-tree-next-sibling"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BOOKMARK-TREE-INTO_ITER-IF-ITER-ROOT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/catalog.rs",
+        "owner": "into_iter",
+        "kind": "if",
+        "conditions": [
+          "let Some(root) = &self.root"
+        ],
+        "start_byte": 6939
+      },
+      "tests": [
+        {
+          "file": "src/engine/catalog/tests.rs",
+          "name": "sparse_bookmarks_survive_path_copy_refusals_and_branch_collapse"
+        }
+      ],
+      "mutations": [
+        "r1-bookmark-tree-iter-root"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BOOKMARK-TREE-INTO_ITER-PATTERN-TEST-ITER-ROOT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/catalog.rs",
+        "owner": "into_iter",
+        "kind": "pattern_test",
+        "conditions": [
+          "&self.root"
+        ],
+        "start_byte": 6942
+      },
+      "tests": [
+        {
+          "file": "src/engine/catalog/tests.rs",
+          "name": "sparse_bookmarks_survive_path_copy_refusals_and_branch_collapse"
+        }
+      ],
+      "mutations": [
+        "r1-bookmark-tree-iter-root"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
       ]
     }
   ],

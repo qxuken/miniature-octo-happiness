@@ -2,8 +2,39 @@ use super::*;
 use crate::memory::test_allocator::TestAllocator;
 use std::{collections::BTreeMap, sync::Arc};
 
+// Reconstruct the radix shape from the sorted model, independently of insertion order.
+fn check_page(link: &Link, ids: &[u64]) {
+    let first = ids[0];
+    let last = ids[ids.len() - 1];
+    let shift = (1..=12)
+        .rev()
+        .map(|level| 5 * level)
+        .find(|shift| first >> shift != last >> shift)
+        .unwrap_or(0);
+    assert_eq!(link.first(), first);
+    assert_eq!(link.shift(), shift);
+    match &*link.page {
+        Page::Leaf(rows) => {
+            assert_eq!(shift, 0);
+            assert!(rows.iter().map(|row| row.id).eq(ids.iter().copied()));
+        }
+        Page::Branch { children, .. } => {
+            assert_ne!(shift, 0);
+            let mut groups = ids.chunk_by(|a, b| a >> shift == b >> shift);
+            for child in children {
+                check_page(child, groups.next().expect("extra child in radix branch"));
+            }
+            assert!(groups.next().is_none());
+        }
+    }
+}
+
 fn check(catalog: &Catalog, expected: &BTreeMap<u64, u64>) {
     assert_eq!(catalog.len(), expected.len());
+    assert_eq!(catalog.root.is_none(), expected.is_empty());
+    if let Some(root) = &catalog.root {
+        check_page(root, &expected.keys().copied().collect::<Vec<_>>());
+    }
     let mut actual = catalog.iter();
     for (&id, &revision) in expected {
         let row = actual.next().expect("missing bookmark in traversal");
