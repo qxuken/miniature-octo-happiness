@@ -490,6 +490,34 @@ mod tests {
         );
     }
 
+    fn strict_blob_reader<'a>(
+        mem: &'a Memory,
+        src: &'a mut Source,
+        identity: [u8; 16],
+        end: u64,
+    ) -> Reader<'a> {
+        Reader {
+            packed: src.3,
+            page_cache: PageCache::new(),
+            extents: extents::Offsets::new(),
+            blobs: extents::Offsets::new(),
+            defer_blobs: false,
+            graph: None,
+            shapes: ChargedVec::new(),
+            scratch: ChargedVec::new(),
+            backend: src,
+            mem,
+            identity,
+            revision: 8,
+            cache: ChargedVec::new(),
+            regions: ChargedVec::new(),
+            region_count: (end / REGION as u64) as usize,
+            objects: 0,
+            work: 0,
+            data_cache: ChargedVec::new(),
+        }
+    }
+
     #[test]
     fn verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits() {
         use crate::storage::{Fault, FileCapacity};
@@ -511,26 +539,7 @@ mod tests {
             &mut &payload[..],
         )
         .unwrap();
-        let mut reader = Reader {
-            packed: format,
-            page_cache: PageCache::new(),
-            extents: extents::Offsets::new(),
-            blobs: extents::Offsets::new(),
-            defer_blobs: false,
-            graph: None,
-            shapes: ChargedVec::new(),
-            scratch: ChargedVec::new(),
-            backend: &mut src,
-            mem: &mem,
-            identity,
-            revision: 8,
-            cache: ChargedVec::new(),
-            regions: ChargedVec::new(),
-            region_count: (end / REGION as u64) as usize,
-            objects: 0,
-            work: 0,
-            data_cache: ChargedVec::new(),
-        };
+        let mut reader = strict_blob_reader(&mem, &mut src, identity, end);
 
         disk.arm(0, Fault::Error);
         assert_eq!(reader.verify_blob(blob, end, 7), Err(Error::Io));
@@ -586,6 +595,55 @@ mod tests {
         );
         assert_eq!(reader.verify_blob(blob, end, 7), Err(Error::Limit));
         assert!(disk.trace().unwrap().is_empty());
+    }
+
+    #[test]
+    fn cold_blob_cache_releases_each_refused_allocation() {
+        use crate::memory::test_allocator::TestAllocator;
+        use crate::storage::FileCapacity;
+        use std::sync::Arc;
+        let allocator = Arc::new(TestAllocator::default());
+        let mem = allocator.memory(Limits::default());
+        let mut src = Source::acquire(SimulatedDisk::new().unwrap(), &mem)
+            .unwrap()
+            .with_format(FileFormat::Extended(FileCapacity::MiB64));
+        let identity = [11; 16];
+        let payload = [61; 8000];
+        let (blob, end) = Blob::append_stream(
+            &mem,
+            &src,
+            APPEND_START as u64,
+            identity,
+            7,
+            payload.len(),
+            &mut &payload[..],
+        )
+        .unwrap();
+        let live = mem.public_usage().live_bytes;
+        let requests = {
+            let mut reader = strict_blob_reader(&mem, &mut src, identity, end);
+            let before = allocator.requests();
+            reader.verify_blob(blob, end, 7).unwrap();
+            allocator.requests() - before
+        };
+        assert!(requests > 0);
+        for allowed in 0..=requests {
+            let mut reader = strict_blob_reader(&mem, &mut src, identity, end);
+            let result = allocator.with_refusal(allowed, || reader.verify_blob(blob, end, 7));
+            if allowed == requests {
+                assert_eq!(result, Ok(()));
+                assert!(reader.blobs.get(blob.offset).is_some());
+                assert_eq!(
+                    allocator.with_refusal(0, || reader.verify_blob(blob, end, 7)),
+                    Ok(())
+                );
+            } else {
+                assert_eq!(result, Err(Error::OutOfMemory));
+                assert!(reader.blobs.get(blob.offset).is_none());
+            }
+            drop(reader);
+            assert_eq!(mem.public_usage().live_bytes, live);
+        }
     }
 
     #[test]

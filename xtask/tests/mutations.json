@@ -33923,6 +33923,126 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-cold-cache-insert",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "self.blobs\n            .insert(self.mem, blob.offset, (blob, obj.end, obj.born))?",
+      "new": "self.blobs\n            .insert(self.mem, blob.offset, (blob, obj.end, obj.born)).map_err(|_| Error::Bounds)?",
+      "test": "storage::codec::packed::blob::tests::cold_blob_cache_releases_each_refused_allocation",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::cold_blob_cache_releases_each_refused_allocation",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-offset-insert-first",
+      "file": "src/storage/codec/extents.rs",
+      "old": "mem.reserve_geometric(&mut first, 1, BLOCK)?",
+      "new": "mem.reserve_geometric(&mut first, 1, BLOCK).map_err(|_| Error::Bounds)?",
+      "test": "storage::codec::extents::tests::allocation_refusal_leaves_offset_index_searchable_and_retryable",
+      "target": "--lib",
+      "exact_test": "storage::codec::extents::tests::allocation_refusal_leaves_offset_index_searchable_and_retryable",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-offset-insert-publish",
+      "file": "src/storage/codec/extents.rs",
+      "old": "mem.reserve_geometric(&mut self.0, 1, usize::MAX)?",
+      "new": "mem.reserve_geometric(&mut self.0, 1, usize::MAX).map_err(|_| Error::Bounds)?",
+      "test": "storage::codec::extents::tests::allocation_refusal_leaves_offset_index_searchable_and_retryable",
+      "target": "--lib",
+      "exact_test": "storage::codec::extents::tests::allocation_refusal_leaves_offset_index_searchable_and_retryable",
+      "occurrence": 1,
+      "matches": 2,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-offset-insert-split",
+      "file": "src/storage/codec/extents.rs",
+      "old": "mem.reserve(&mut next, half + 1)?",
+      "new": "mem.reserve(&mut next, half + 1).map_err(|_| Error::Bounds)?",
+      "test": "storage::codec::extents::tests::allocation_refusal_leaves_offset_index_searchable_and_retryable",
+      "target": "--lib",
+      "exact_test": "storage::codec::extents::tests::allocation_refusal_leaves_offset_index_searchable_and_retryable",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-offset-insert-split-directory",
+      "file": "src/storage/codec/extents.rs",
+      "old": "mem.reserve_geometric(&mut self.0, 1, usize::MAX)?",
+      "new": "mem.reserve_geometric(&mut self.0, 1, usize::MAX).map_err(|_| Error::Bounds)?",
+      "test": "storage::codec::extents::tests::allocation_refusal_leaves_offset_index_searchable_and_retryable",
+      "target": "--lib",
+      "exact_test": "storage::codec::extents::tests::allocation_refusal_leaves_offset_index_searchable_and_retryable",
+      "occurrence": 2,
+      "matches": 2,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-offset-insert-grow",
+      "file": "src/storage/codec/extents.rs",
+      "old": "mem.reserve_geometric(block, 1, BLOCK)?",
+      "new": "mem.reserve_geometric(block, 1, BLOCK).map_err(|_| Error::Bounds)?",
+      "test": "storage::codec::extents::tests::allocation_refusal_leaves_offset_index_searchable_and_retryable",
+      "target": "--lib",
+      "exact_test": "storage::codec::extents::tests::allocation_refusal_leaves_offset_index_searchable_and_retryable",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-offset-insert-empty",
+      "file": "src/storage/codec/extents.rs",
+      "old": "if self.0.is_empty() {",
+      "new": "if false {",
+      "test": "storage::codec::extents::tests::allocation_refusal_leaves_offset_index_searchable_and_retryable",
+      "target": "--lib",
+      "exact_test": "storage::codec::extents::tests::allocation_refusal_leaves_offset_index_searchable_and_retryable",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-offset-insert-duplicate",
+      "file": "src/storage/codec/extents.rs",
+      "old": "if self.0[b].get(i).is_some_and(|x| x.0 == off) {",
+      "new": "if false {",
+      "test": "storage::codec::extents::tests::allocation_refusal_leaves_offset_index_searchable_and_retryable",
+      "target": "--lib",
+      "exact_test": "storage::codec::extents::tests::allocation_refusal_leaves_offset_index_searchable_and_retryable",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-offset-insert-full",
+      "file": "src/storage/codec/extents.rs",
+      "old": "if self.0[b].len() == BLOCK {",
+      "new": "if false {",
+      "test": "storage::codec::extents::tests::allocation_refusal_leaves_offset_index_searchable_and_retryable",
+      "target": "--lib",
+      "exact_test": "storage::codec::extents::tests::allocation_refusal_leaves_offset_index_searchable_and_retryable",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-offset-insert-half",
+      "file": "src/storage/codec/extents.rs",
+      "old": "if i >= half {",
+      "new": "if false {",
+      "test": "storage::codec::extents::tests::allocation_refusal_leaves_offset_index_searchable_and_retryable",
+      "target": "--lib",
+      "exact_test": "storage::codec::extents::tests::allocation_refusal_leaves_offset_index_searchable_and_retryable",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
