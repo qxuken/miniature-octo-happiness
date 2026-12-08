@@ -472,7 +472,7 @@
     "tests/engine_decisions.rs": "dfaa1d765a79717e1d18c8b644e3ff0e126bf913ef57525915f5b07b860ea3cd",
     "tests/files.rs": "43eb35eab3e6c0dca33eb7d7c32c4f217ffa637b2dbdc0bf42d8a00ff1c08e37",
     "tests/headroom.rs": "4dea2b456d23b13ee03dda1f942c9c695e7c3ee0c3177455de0bd37652ebab15",
-    "tests/inspection.rs": "4d40438d30b19c8e5e6240ad68d715b248e068dea2aaaf4410598073f0bbc81c",
+    "tests/inspection.rs": "804db5d31e280637a7413b7e684e8a14676ea1b10e7274b773d3f0a350df2251",
     "tests/linux_architecture.rs": "45f6c0859c890fe3540f3f322f0d1d5d41aff762eb116066fe07ec0143a36e2e",
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
     "tests/logical.rs": "500c0a33a15e745cc671bbd47c6f22258762fec264f7724c9ec21c2fefa9fa2d",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "f07e66568de07843c55198fe976927b8dcadee8dee4e5b6a5a74763949611ef3",
+    "xtask/tests/mutations.json": "d72842dc7e37089771f2be4aea0c117f99ffbbf21b650cbc545fbdeb39230509",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -78282,6 +78282,160 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "NATIVE-INSPECTION-INSPECT-OPEN",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/inspection.rs",
+        "owner": "inspect_file",
+        "kind": "try_propagation",
+        "conditions": [
+          "super::FileStore::open_read_only(path)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/inspection.rs",
+          "name": "native_backup_restore_and_check_run_in_independent_processes"
+        }
+      ],
+      "mutations": [
+        "r1-native-inspection-inspect-open"
+      ]
+    },
+    {
+      "name": "NATIVE-INSPECTION-BACKUP-LEASE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/inspection.rs",
+        "owner": "backup_file",
+        "kind": "try_propagation",
+        "conditions": [
+          "Storage::locked(super::FileStore::open_read_only(source)?, &mem)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/inspection.rs",
+          "name": "native_backup_restore_and_check_run_in_independent_processes"
+        }
+      ],
+      "mutations": [
+        "r1-native-inspection-backup-lease"
+      ]
+    },
+    {
+      "name": "NATIVE-INSPECTION-BACKUP-READ",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/inspection.rs",
+        "owner": "backup_file",
+        "kind": "try_propagation",
+        "conditions": [
+          "Storage::locked(super::FileStore::open_read_only(source)?, &mem)?\n            .read_locked(&mem, None)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/inspection.rs",
+          "name": "native_backup_restore_and_check_run_in_independent_processes"
+        }
+      ],
+      "mutations": [
+        "r1-native-inspection-backup-read"
+      ]
+    },
+    {
+      "name": "NATIVE-INSPECTION-BACKUP-CREATE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/inspection.rs",
+        "owner": "backup_file",
+        "kind": "try_propagation",
+        "conditions": [
+          "super::FileStore::create(destination)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/inspection.rs",
+          "name": "native_backup_restore_and_check_run_in_independent_processes"
+        }
+      ],
+      "mutations": [
+        "r1-native-inspection-backup-create"
+      ]
+    },
+    {
+      "name": "NATIVE-INSPECTION-MIGRATE-ACQUIRE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/inspection.rs",
+        "owner": "migrate_file_to",
+        "kind": "try_propagation",
+        "conditions": [
+          "codec::paging::Source::acquire(file, &mem)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/inspection.rs",
+          "name": "native_backup_restore_and_check_run_in_independent_processes"
+        }
+      ],
+      "mutations": [
+        "r1-native-inspection-migrate-acquire"
+      ]
+    },
+    {
+      "name": "NATIVE-INSPECTION-MIGRATE-READ",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/inspection.rs",
+        "owner": "migrate_file_to",
+        "kind": "try_propagation",
+        "conditions": [
+          "Storage::locked(pages.clone(), &mem)?.read_locked(&mem, Some(pages))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/inspection.rs",
+          "name": "native_backup_restore_and_check_run_in_independent_processes"
+        }
+      ],
+      "mutations": [
+        "r1-native-inspection-migrate-read"
+      ]
+    },
+    {
+      "name": "NATIVE-INSPECTION-MIGRATE-CREATE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/inspection.rs",
+        "owner": "migrate_file_to",
+        "kind": "try_propagation",
+        "conditions": [
+          "super::FileStore::create(destination)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/inspection.rs",
+          "name": "native_backup_restore_and_check_run_in_independent_processes"
+        }
+      ],
+      "mutations": [
+        "r1-native-inspection-migrate-create"
       ]
     }
   ],

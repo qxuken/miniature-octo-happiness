@@ -220,12 +220,48 @@ fn native_backup_restore_and_check_run_in_independent_processes() {
         storage::inspect_file(&restored, Limits::default()),
         Err(Error::Busy)
     );
-    drop(db);
-    let broken = directory.0.join("broken.wdb");
     let absent = directory.0.join("must-not-exist.wdb");
-    fs::write(&broken, b"corrupt").unwrap();
-    assert!(storage::restore_file(&broken, &absent, Limits::default()).is_err());
+    let limits = Limits::default();
+    let format = storage::FileFormat::Packed;
+    assert_eq!(storage::inspect_file(&absent, limits), Err(Error::NotFound));
+    assert_eq!(
+        storage::backup_file(&restored, &absent, limits),
+        Err(Error::Busy)
+    );
+    assert_eq!(
+        storage::migrate_file_to(&restored, &absent, format, limits),
+        Err(Error::Busy)
+    );
     assert!(!absent.exists());
+    drop(db);
+
+    let broken = directory.0.join("broken.wdb");
+    let mut damaged = image.clone();
+    damaged[0] ^= 1;
+    fs::write(&broken, &damaged).unwrap();
+    assert_eq!(
+        storage::restore_file(&broken, &absent, limits),
+        Err(Error::UnsupportedFormat)
+    );
+    assert_eq!(
+        storage::migrate_file_to(&broken, &absent, format, limits),
+        Err(Error::UnsupportedFormat)
+    );
+    assert!(!absent.exists());
+    assert_eq!(fs::read(&broken).unwrap(), damaged);
+
+    let before = fs::read(&backup).unwrap();
+    assert_eq!(
+        storage::migrate_file_to(&source, &backup, format, limits),
+        Err(Error::AlreadyExists)
+    );
+    assert_eq!(fs::read(&backup).unwrap(), before);
+    storage::migrate_file_to(&source, &absent, format, limits).unwrap();
+    let migrated = storage::inspect_file(&absent, limits).unwrap();
+    assert_eq!(migrated.identity, info.identity);
+    assert_eq!(migrated.revision, info.revision);
+    assert_eq!(migrated.retained, info.retained);
+    assert_eq!(fs::read(&source).unwrap(), image);
 }
 
 #[test]

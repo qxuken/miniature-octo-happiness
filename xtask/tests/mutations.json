@@ -36518,6 +36518,90 @@
       "target": "--lib",
       "matches": 1,
       "occurrence": 1
+    },
+    {
+      "name": "r1-native-inspection-inspect-open",
+      "file": "src/storage/inspection.rs",
+      "old": "super::FileStore::open_read_only(path)?",
+      "new": "super::FileStore::open_read_only(path).map_err(|_| crate::Error::Invalid)?",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "inspection",
+      "exact_test": "native_backup_restore_and_check_run_in_independent_processes"
+    },
+    {
+      "name": "r1-native-inspection-backup-lease",
+      "file": "src/storage/inspection.rs",
+      "old": "Storage::locked(super::FileStore::open_read_only(source)?, &mem)?",
+      "new": "Storage::locked(super::FileStore::open_read_only(source)?, &mem).map_err(|_| crate::Error::Invalid)?",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "inspection",
+      "exact_test": "native_backup_restore_and_check_run_in_independent_processes"
+    },
+    {
+      "name": "r1-native-inspection-backup-read",
+      "file": "src/storage/inspection.rs",
+      "old": "Storage::locked(super::FileStore::open_read_only(source)?, &mem)?\n            .read_locked(&mem, None)?",
+      "new": "Storage::locked(super::FileStore::open_read_only(source)?, &mem)?\n            .read_locked(&mem, None).map_err(|_| crate::Error::Invalid)?",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "inspection",
+      "exact_test": "native_backup_restore_and_check_run_in_independent_processes"
+    },
+    {
+      "name": "r1-native-inspection-backup-create",
+      "file": "src/storage/inspection.rs",
+      "old": "let destination = super::FileStore::create(destination)?",
+      "new": "let destination = super::FileStore::create(destination).map_err(|_| crate::Error::Invalid)?",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "inspection",
+      "exact_test": "native_backup_restore_and_check_run_in_independent_processes"
+    },
+    {
+      "name": "r1-native-inspection-migrate-acquire",
+      "file": "src/storage/inspection.rs",
+      "old": "codec::paging::Source::acquire(file, &mem)?",
+      "new": "codec::paging::Source::acquire(file, &mem).map_err(|_| crate::Error::Invalid)?",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "inspection",
+      "exact_test": "native_backup_restore_and_check_run_in_independent_processes"
+    },
+    {
+      "name": "r1-native-inspection-migrate-read",
+      "file": "src/storage/inspection.rs",
+      "old": "Storage::locked(pages.clone(), &mem)?.read_locked(&mem, Some(pages))?",
+      "new": "Storage::locked(pages.clone(), &mem)?.read_locked(&mem, Some(pages)).map_err(|_| crate::Error::Invalid)?",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "inspection",
+      "exact_test": "native_backup_restore_and_check_run_in_independent_processes"
+    },
+    {
+      "name": "r1-native-inspection-migrate-create",
+      "file": "src/storage/inspection.rs",
+      "old": "let dest = super::FileStore::create(destination)?",
+      "new": "let dest = super::FileStore::create(destination).map_err(|_| crate::Error::Invalid)?",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "inspection",
+      "exact_test": "native_backup_restore_and_check_run_in_independent_processes"
     }
   ]
 }
