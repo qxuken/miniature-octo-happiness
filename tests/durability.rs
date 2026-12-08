@@ -2089,6 +2089,43 @@ fn retained_catalog_branch_requires_two_children_and_exact_payloads() {
 }
 
 #[test]
+fn retained_catalog_collection_ceiling_cannot_exceed_the_current_ceiling() {
+    use weekend_db::storage::FileCapacity;
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(
+        disk.clone(),
+        ID,
+        DatabaseOptions::default().with_file_capacity(FileCapacity::MiB64),
+    )
+    .unwrap();
+    assert_eq!(db.retain_snapshot(&db.snapshot()), Ok(1));
+    db.create_collection().unwrap();
+    drop(db);
+    let valid = disk.durable_image().unwrap();
+    let commit = valid.len() - REGION;
+    let current = image_u64(&valid, commit + OBJECT_HEADER_BYTES + 8) as usize;
+    let leaf = image_u64(&valid, commit + OBJECT_HEADER_BYTES + 48) as usize;
+    let retained = image_u64(&valid, leaf + OBJECT_HEADER_BYTES + 32) as usize;
+    assert_eq!(image_u64(&valid, current + OBJECT_HEADER_BYTES + 8), 2);
+    assert_eq!(image_u64(&valid, retained + OBJECT_HEADER_BYTES + 8), 1);
+    for ceiling in [1_u64, 2, 3] {
+        let mut image = valid.clone();
+        set_image_u64(&mut image, retained + OBJECT_HEADER_BYTES + 8, ceiling);
+        resign_object(&mut image[retained..retained + REGION]);
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        let result = Database::open_on(disk.clone(), Limits::default());
+        if ceiling <= 2 {
+            let reopened = result.unwrap();
+            assert_eq!(reopened.snapshot().revision(), 2);
+            assert_eq!(reopened.retained_snapshot(1).unwrap().revision(), 0);
+        } else {
+            assert_eq!(result.err(), Some(Error::Corrupt));
+        }
+        assert_eq!(disk.durable_image().unwrap(), image);
+    }
+}
+
+#[test]
 fn retained_catalog_rejects_resealed_invalid_pages_and_root_counts() {
     let valid = two_leaf_retained_catalog_image();
     let commit = valid.len() - REGION;

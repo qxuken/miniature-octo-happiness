@@ -468,7 +468,7 @@
     "tests/compaction.rs": "0782b9f41e2b904aadccccff77e4ec3fc2b2e414ea4e5485d83dec1f2f5cf2f0",
     "tests/concurrency.rs": "2455b3fc5fc857a26753d3182ebd2186f2322222a07dabcd09df8e1baffb8774",
     "tests/crdt.rs": "640453983ad46e445c360fd75a90e1cd5e81ccb3e9ba3df69c9aa305eb2e38ef",
-    "tests/durability.rs": "e872a4653f86f84c30b83ecd7c957a65f7b5db20ab3c2148dc2e54919a940c7a",
+    "tests/durability.rs": "deaf1d3753faa0e66b32115139cd12545b4ecbb3687e1f82497981f93db6c404",
     "tests/engine_decisions.rs": "dfaa1d765a79717e1d18c8b644e3ff0e126bf913ef57525915f5b07b860ea3cd",
     "tests/files.rs": "43eb35eab3e6c0dca33eb7d7c32c4f217ffa637b2dbdc0bf42d8a00ff1c08e37",
     "tests/headroom.rs": "4dea2b456d23b13ee03dda1f942c9c695e7c3ee0c3177455de0bd37652ebab15",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "56cc90d967db356039c314d7d6862f16d4c8d43750579ac6a8a3d8c1da04e1df",
+    "xtask/tests/mutations.json": "3998f078002008562418f0bf954dd8339f10f8e7d21b0d7711be16208d317db7",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -76631,6 +76631,103 @@
       ],
       "mutations": [
         "r1-retained-branch-payload"
+      ]
+    },
+    {
+      "name": "CATALOG-PAGE-LEAF-OR-BRANCH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/catalog.rs",
+        "owner": "catalog_page",
+        "kind": "if",
+        "conditions": [
+          "shift == 0"
+        ],
+        "start_byte": 2527
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "retained_catalog_rejects_resealed_invalid_pages_and_root_counts"
+        }
+      ],
+      "mutations": [
+        "r1-retained-page-leaf-or-branch"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CATALOG-PAGE-LEAF-REMAINING",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/catalog.rs",
+        "owner": "catalog_page",
+        "kind": "try_propagation",
+        "conditions": [
+          "catalog.remaining.checked_sub(count).ok_or(Error::Corrupt)"
+        ],
+        "start_byte": 2633
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "retained_catalog_rejects_resealed_invalid_pages_and_root_counts"
+        }
+      ],
+      "mutations": [
+        "r1-retained-page-leaf-remaining"
+      ]
+    },
+    {
+      "name": "CATALOG-PAGE-COLLECTION-CEILING",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/catalog.rs",
+        "owner": "catalog_page",
+        "kind": "if",
+        "conditions": [
+          "next > catalog.next_collection"
+        ],
+        "start_byte": 3471
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "retained_catalog_collection_ceiling_cannot_exceed_the_current_ceiling"
+        }
+      ],
+      "mutations": [
+        "r1-retained-page-collection-ceiling"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],

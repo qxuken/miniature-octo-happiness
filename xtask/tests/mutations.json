@@ -35834,6 +35834,42 @@
       "target": "--test",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-retained-page-leaf-or-branch",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "if shift == 0",
+      "new": "if shift != 0",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_rejects_resealed_invalid_pages_and_root_counts",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-retained-page-leaf-remaining",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "catalog.remaining.checked_sub(count).ok_or(Error::Corrupt)",
+      "new": "catalog.remaining.checked_sub(count).ok_or(Error::Limit)",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_rejects_resealed_invalid_pages_and_root_counts",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-retained-page-collection-ceiling",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "next > catalog.next_collection",
+      "new": "false",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_collection_ceiling_cannot_exceed_the_current_ceiling",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }
