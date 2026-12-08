@@ -3196,3 +3196,27 @@ At `9f5536d` each arm64 macOS profile passed 279 engine, six allocation, 25 dura
 At each listed commit, run `cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case PREFIX` and repeat with `--release`. All 39 controls were caught in both profiles on clean checkouts. The local affected plan against `a7b5920` also selected earlier controls sharing modified fixtures, for 118 cases in each of the two Linux profile jobs.
 
 The source inventory at `cf4f4a9` reconciled 11,998 decisions in 239 files with zero failures. Open runtime decisions fell from 814 to **775**. The driver queue remains at 182 and the tooling queue at 7,450. The inventory separately reports 5,179 blind spots. Compiler-measured MC/DC remains open.
+
+### R1 BLOB transfer windows and cached object verification
+
+With a store that advertises 1 MiB writes, a 4 MiB upload takes five payload writes under a 64 MiB engine budget and 68 under a 128 KiB budget. The two durable images match byte for byte. With only 32 KiB available, both a 64 KiB upload and the 4 MiB upload return `Limit` before reading their input or writing to the store. The same open handle can immediately commit a small value.
+
+On reads, a 65,537-byte payload and a 64 KiB buffer produce a header, 65,536 payload bytes, one more payload byte, then padding. Reducing the live budget by one byte allows the header callback but refuses the buffer before any payload callback. Reducing the declared value limit rejects both streamed and materialized reads before any storage I/O. A materialized read also preserves a backend I/O error and succeeds on retry.
+
+The verification fixture first fails a cold object read. It checks that the failure leaves the cache empty, then reads the object successfully. On subsequent cache hits the descriptor digest, parent extent and row revision must each match their independent bounds. Each mismatch rejects without reading the object again. Separate rows cover format, offset and minimum BLOB length using a restricted value budget so the order of the admission checks is observable.
+
+On a reopened reader, a sink ending three bytes into the second transfer window receives precisely that prefix of the current or retained value. Both copies retry successfully. The inline row is also tested with a partial sink. Integer and missing rows leave the sink untouched. Logical export reuses the canonical round trip and per-call sink-failure sweep to verify payload-only delivery and error propagation.
+
+| Code commit | Mutation prefix | Controls |
+| --- | --- | ---: |
+| `e4982f7` | `r1-blob-window-` | 5 |
+| `2d4e871` | `r1-blob-reader-` | 7 |
+| `8884232` | `r1-blob-verify-` | 9 |
+| `7d903d1` | `r1-blob-copy-` | 6 |
+| `938cc51` | `r1-blob-logical-` | 3 |
+
+Run `cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case PREFIX` at the listed commit and repeat with `--release`. The cache admission and reuse controls also bind the nested short-circuit decisions to the same independent condition pairs.
+
+All 30 mutations were caught in both profiles on clean arm64 macOS checkouts with Rust 1.100.0. At `7d903d1`, each macOS profile passed 281 engine, six allocation, 25 durability, 14 packed BLOB and 13 mutation-registry tests. Docker Linux arm64 passed 291 engine tests and the same three storage integration suites per profile. At `938cc51` the seven default logical-stream tests passed in both profiles on both platforms. These runs skipped the opt-in paging benchmark and the native greater-than-1-GiB logical round trip. Formatting and strict engine Clippy passed.
+
+At `938cc51` the inventory reconciled 11,998 decisions across 239 files with zero failures. The runtime gap count fell from 775 to **743**, with 13 still open in the packed BLOB module. These include length conversions, cache insertion and malformed row decoding. The driver and tooling queues remain 182 and 7,450. The local PR plan against `762eb14` selected 95 cases for each Linux profile.
