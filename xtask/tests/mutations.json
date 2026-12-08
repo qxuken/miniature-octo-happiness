@@ -37646,6 +37646,18 @@
       "target": "--lib",
       "test": "tree::decision_tests::sparse_map_lookup_and_visitation_cover_shared_prefixes_and_full_collisions",
       "exact_test": "tree::decision_tests::sparse_map_lookup_and_visitation_cover_shared_prefixes_and_full_collisions"
+    },
+    {
+      "name": "r1-sparse-map-insert-absent",
+      "file": "src/tree.rs",
+      "old": "return leaf(mem, key, value, hash);",
+      "new": "return Err(Error::Invalid);",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--lib",
+      "test": "tree::tests::map_capacity_and_collision_lookup_have_independent_controls",
+      "exact_test": "tree::tests::map_capacity_and_collision_lookup_have_independent_controls"
     }
   ]
 }
