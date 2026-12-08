@@ -34684,6 +34684,42 @@
       "package": "weekend-db"
     },
     {
+      "name": "r1-packed-wire-decode-none",
+      "file": "src/storage/codec/packed.rs",
+      "old": "0 => Value::scalar(mem, Kind::None, 0)",
+      "new": "0 => Value::scalar(mem, Kind::Boolean, 0)",
+      "test": "storage::codec::packed::tests::packed_tags_round_trip_their_exact_wire_bytes",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::tests::packed_tags_round_trip_their_exact_wire_bytes",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-wire-decode-number",
+      "file": "src/storage/codec/packed.rs",
+      "old": "                c.int()?,\n            ),",
+      "new": "                c.int()? ^ 1,\n            ),",
+      "test": "storage::codec::packed::tests::packed_tags_round_trip_their_exact_wire_bytes",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::tests::packed_tags_round_trip_their_exact_wire_bytes",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-wire-decode-bytes",
+      "file": "src/storage/codec/packed.rs",
+      "old": "5 => Value::bytes_new(mem, sized(c, mem.limits().max_bytes)?)",
+      "new": "5 => Value::bytes_new(mem, &sized(c, mem.limits().max_bytes)?[..0])",
+      "test": "storage::codec::packed::tests::packed_tags_round_trip_their_exact_wire_bytes",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::tests::packed_tags_round_trip_their_exact_wire_bytes",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
       "name": "r1-packed-wire-decode-boolean",
       "file": "src/storage/codec/packed.rs",
       "old": "u64::from(v))",
