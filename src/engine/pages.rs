@@ -355,3 +355,100 @@ impl Snapshot<'_> {
             .transpose()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::SimulatedDisk;
+
+    #[test]
+    fn merged_rows_stop_at_each_visitor_error_and_preserve_the_backing() {
+        for options in [
+            DatabaseOptions::default().with_paged_reads(),
+            DatabaseOptions::default().with_packed_pages(),
+        ] {
+            let disk = SimulatedDisk::new().unwrap();
+            let db = Database::create_on_with_options(disk.clone(), [3; 16], options).unwrap();
+            let id = db.create_collection().unwrap();
+            let mut tx = db.begin();
+            for (key, value) in [(b'b', 2), (b'd', 4), (b'f', 6), (b'h', 8)] {
+                tx.put(id, &[key], &db.unsigned(value).unwrap()).unwrap();
+            }
+            let original = tx.commit().unwrap();
+            drop(tx);
+            drop(db);
+
+            let db = Database::open_on_with_options(
+                disk.clone(),
+                DatabaseOptions::default().with_paged_reads(),
+            )
+            .unwrap();
+            let snapshot = db.snapshot();
+            let base = collection(&snapshot.head, db.collection_id(id.as_u64())).unwrap();
+            let mut draft = base.clone();
+            let revision = original + 1;
+            for (key, value) in [(b'z', 26), (b'd', 40), (b'a', 1), (b'e', 5)] {
+                draft
+                    .edit(
+                        &db.mem,
+                        &[key],
+                        Some(&db.unsigned(value).unwrap()),
+                        revision,
+                    )
+                    .unwrap();
+            }
+            draft.edit(&db.mem, b"f", None, revision).unwrap();
+            let expected = [
+                (b'a', 1, revision),
+                (b'b', 2, original),
+                (b'd', 40, revision),
+                (b'e', 5, revision),
+                (b'h', 8, original),
+                (b'z', 26, revision),
+            ];
+            assert_eq!(draft.len(), expected.len());
+            let before = disk.durable_image().unwrap();
+            let no_scratch = Memory::new(Limits {
+                max_live_bytes: 0,
+                ..Limits::default()
+            })
+            .unwrap();
+            assert_eq!(
+                draft.visit_paged(&no_scratch, |_, _| panic!("unexpected visit")),
+                Err(Error::Limit)
+            );
+            let empty = Collection {
+                base: None,
+                records: Map::new(),
+                revision: original,
+            };
+            assert_eq!(
+                empty.visit_paged(&db.mem, |_, _| panic!("unexpected visit")),
+                Err(Error::Invalid)
+            );
+            for stop in 1..=expected.len() + 1 {
+                let mut seen = Vec::new();
+                let outcome = draft.visit_paged(&db.mem, |key, row| {
+                    assert_eq!(key.len(), 1);
+                    seen.push((key[0], row.load(&db.mem)?.as_u64()?, row.revision()));
+                    if seen.len() == stop {
+                        return Err(Error::Conflict);
+                    }
+                    Ok(())
+                });
+                assert_eq!(seen, expected[..stop.min(expected.len())]);
+                assert_eq!(
+                    outcome,
+                    if stop <= expected.len() {
+                        Err(Error::Conflict)
+                    } else {
+                        Ok(())
+                    }
+                );
+            }
+            assert_eq!(base.len(), 4);
+            assert_eq!(base.lookup(&db.mem, b"f").unwrap().unwrap().as_u64(), Ok(6));
+            assert_eq!(disk.durable_image().unwrap(), before);
+        }
+    }
+}

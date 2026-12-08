@@ -32543,6 +32543,138 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-merge-base",
+      "file": "src/engine/pages.rs",
+      "old": "self.base.as_ref().ok_or(Error::Invalid)?",
+      "new": "self.base.as_ref().ok_or(Error::Invalid).map_err(|_| Error::Bounds)?",
+      "test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-merge-scratch",
+      "file": "src/engine/pages.rs",
+      "old": "mem.reserve(&mut edits, self.records.len())?",
+      "new": "mem.reserve(&mut edits, self.records.len()).map_err(|_| Error::Bounds)?",
+      "test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-merge-before",
+      "file": "src/engine/pages.rs",
+      "old": "*k < key",
+      "new": "*k > key",
+      "test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-merge-before-error",
+      "file": "src/engine/pages.rs",
+      "old": "visit(k, Row::Memory(v))?",
+      "new": "visit(k, Row::Memory(v)).map_err(|_| Error::Bounds)?",
+      "test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "occurrence": 1,
+      "matches": 2,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-merge-substitute",
+      "file": "src/engine/pages.rs",
+      "old": "*k == key",
+      "new": "*k != key",
+      "test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-merge-substitute-error",
+      "file": "src/engine/pages.rs",
+      "old": "visit(key, Row::Memory(v))?",
+      "new": "visit(key, Row::Memory(v)).map_err(|_| Error::Bounds)?",
+      "test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-merge-tombstone",
+      "file": "src/engine/pages.rs",
+      "old": "} else if b.deleted.get(key).is_none() {",
+      "new": "} else if b.deleted.get(key).is_some() {",
+      "test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-merge-backing-error",
+      "file": "src/engine/pages.rs",
+      "old": "visit(key, row)?",
+      "new": "visit(key, row).map_err(|_| Error::Bounds)?",
+      "test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-merge-traversal-error",
+      "file": "src/engine/pages.rs",
+      "old": "            Ok(())\n        })?;\n        for (k, v) in edits",
+      "new": "            Ok(())\n        }).map_err(|_| Error::Invalid)?;\n        for (k, v) in edits",
+      "test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-merge-tail",
+      "file": "src/engine/pages.rs",
+      "old": "for (k, v) in edits {",
+      "new": "for (k, v) in edits.take(0) {",
+      "test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-merge-tail-error",
+      "file": "src/engine/pages.rs",
+      "old": "visit(k, Row::Memory(v))?",
+      "new": "visit(k, Row::Memory(v)).map_err(|_| Error::Bounds)?",
+      "test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "target": "--lib",
+      "exact_test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "occurrence": 2,
+      "matches": 2,
+      "package": "weekend-db"
     }
   ]
 }
