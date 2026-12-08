@@ -483,7 +483,39 @@ fn stream_envelope_checks_length_version_payload_and_trailer_independently() {
     check(&extra, wire.len(), opts, Error::Corrupt);
     // An extra payload byte belongs before the checksum. The parser must
     // detect it before reading the trailer or attempting publication.
-    extra.insert(wire.len() - 8, 1);
-    check(&extra, wire.len() + 1, options(), Error::Corrupt);
+    let payload_end = wire.len() - 8;
+    let mut framed = wire.to_vec();
+    framed.insert(payload_end, 1);
+    for format in [FileFormat::V2, options().restore_format] {
+        let mut input = framed.as_slice();
+        let options = LogicalOptions {
+            restore_format: format,
+            ..options()
+        };
+        assert_eq!(
+            storage::import_logical_stream(&mut input, framed.len(), &path, options).err(),
+            Some(Error::Corrupt)
+        );
+        assert_eq!(input, &framed[payload_end..]);
+        assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 0);
+    }
     storage::import_logical_stream(wire, wire.len(), &path, opts).unwrap();
+}
+
+#[test]
+fn export_requires_the_source_lease_before_writing_any_logical_bytes() {
+    let dir = Trial::new("export-lease");
+    let path = dir.0.join("source");
+    let wire = include_bytes!("fixtures/logical-v1.bin").as_slice();
+    storage::import_logical_stream(wire, wire.len(), &path, options()).unwrap();
+    let db = Database::open_file(&path, Limits::default()).unwrap();
+    let mut out = Vec::new();
+    assert_eq!(
+        storage::export_logical_stream(&path, &mut out, options()).err(),
+        Some(weekend_db::Error::Busy)
+    );
+    assert!(out.is_empty());
+    drop(db);
+    storage::export_logical_stream(&path, &mut out, options()).unwrap();
+    assert_eq!(out, wire);
 }

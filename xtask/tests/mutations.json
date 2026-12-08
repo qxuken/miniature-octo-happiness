@@ -38248,6 +38248,30 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-envelope-lease",
+      "file": "src/storage/logical/stream.rs",
+      "old": "Source::acquire(FileStore::open_read_only(path)?, &mem)?",
+      "new": "Source::acquire(FileStore::open_read_only(path)?, &mem).map_err(|_| Error::Invalid)?",
+      "test": "logical_stream",
+      "exact_test": "export_requires_the_source_lease_before_writing_any_logical_bytes",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-envelope-payload-left",
+      "file": "src/storage/logical/stream.rs",
+      "old": "if r.bytes.left != 0 {",
+      "new": "if false {",
+      "test": "logical_stream",
+      "exact_test": "stream_envelope_checks_length_version_payload_and_trailer_independently",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

@@ -506,9 +506,9 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "e6cd53be44795b55121519a5783e3cdb389c35a9af0934e32001e0c555356357",
+    "xtask/tests/mutations.json": "5f520654288f10f919243b1b83adedc6883ca5f74b67c54b7a084b4ff405f061",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
-    "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
+    "tests/logical_stream.rs": "517817706d23ef9fdbeb4633473fc5d14348291922d3e683fec1d04fa0ed3368",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
     "src/storage/salvage/decisions.rs": "86dd9aaa3669c28fa2cd4098f6adc2caacf850a6ab8d13d02f151a567e21e009",
     "src/storage/codec.rs": "866623332533b779cafbb794fc6cf892db87aa97d4e4e154b64b1601b5617809",
@@ -81981,6 +81981,64 @@
       ],
       "mutations": [
         "r1-logical-io-minimum-frame"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LOGICAL-ENVELOPE-LEASE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/logical/stream.rs",
+        "owner": "export_logical_stream",
+        "kind": "try_propagation",
+        "conditions": [
+          "Source::acquire(FileStore::open_read_only(path)?, &mem)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "export_requires_the_source_lease_before_writing_any_logical_bytes"
+        }
+      ],
+      "mutations": [
+        "r1-logical-envelope-lease"
+      ]
+    },
+    {
+      "name": "LOGICAL-ENVELOPE-PAYLOAD-LEFT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/logical/stream.rs",
+        "owner": "import_logical_stream",
+        "kind": "if",
+        "conditions": [
+          "r.bytes.left != 0"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "stream_envelope_checks_length_version_payload_and_trailer_independently"
+        }
+      ],
+      "mutations": [
+        "r1-logical-envelope-payload-left"
       ],
       "table": [
         {
