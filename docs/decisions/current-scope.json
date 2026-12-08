@@ -506,10 +506,11 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "cc7d745d24696dbdec7c5e807f12a96bb474a3bbb6b711fb660ee85bd16f6b1c",
+    "xtask/tests/mutations.json": "cf14555e42c17de40898d8fa7ba2aa002c231ec5aa60816377339104d1e9a8e2",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
-    "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79"
+    "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
+    "src/storage/salvage/decisions.rs": "86dd9aaa3669c28fa2cd4098f6adc2caacf850a6ab8d13d02f151a567e21e009"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -73356,6 +73357,317 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "SALVAGE-READ-ERROR",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/salvage.rs",
+        "owner": "read",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.source.read(offset, out)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/salvage/decisions.rs",
+          "name": "candidate_view_forwards_source_read_errors"
+        }
+      ],
+      "mutations": [
+        "r1-salvage-read-error"
+      ]
+    },
+    {
+      "name": "SALVAGE-READ-COUNT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/salvage.rs",
+        "owner": "read",
+        "kind": "if",
+        "conditions": [
+          "count > out.len()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/salvage/decisions.rs",
+          "name": "candidate_view_masks_only_unselected_root_and_witness_intersections"
+        }
+      ],
+      "mutations": [
+        "r1-salvage-read-count"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SALVAGE-READ-OVERFLOW",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/salvage.rs",
+        "owner": "read",
+        "kind": "try_propagation",
+        "conditions": [
+          "offset.checked_add(count as u64).ok_or(Error::Corrupt)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/salvage/decisions.rs",
+          "name": "candidate_view_masks_only_unselected_root_and_witness_intersections"
+        }
+      ],
+      "mutations": [
+        "r1-salvage-read-overflow"
+      ]
+    },
+    {
+      "name": "SALVAGE-MASK-OVERLAP",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/salvage.rs",
+        "owner": "read",
+        "kind": "if",
+        "conditions": [
+          "low < high"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/salvage/decisions.rs",
+          "name": "candidate_view_masks_only_unselected_root_and_witness_intersections"
+        }
+      ],
+      "mutations": [
+        "r1-salvage-mask-overlap"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SALVAGE-LIMITS",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/salvage.rs",
+        "owner": "salvage",
+        "kind": "try_propagation",
+        "conditions": [
+          "Memory::new(limits)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/salvage/decisions.rs",
+          "name": "salvage_admission_errors_precede_destination_creation"
+        }
+      ],
+      "mutations": [
+        "r1-salvage-limits"
+      ]
+    },
+    {
+      "name": "SALVAGE-SOURCE-LEASE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/salvage.rs",
+        "owner": "salvage",
+        "kind": "try_propagation",
+        "conditions": [
+          "Storage::locked(source, &mem)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/salvage/decisions.rs",
+          "name": "salvage_admission_errors_precede_destination_creation"
+        }
+      ],
+      "mutations": [
+        "r1-salvage-source-lease"
+      ]
+    },
+    {
+      "name": "SALVAGE-SOURCE-LENGTH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/salvage.rs",
+        "owner": "salvage",
+        "kind": "try_propagation",
+        "conditions": [
+          "source.backend.length()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/salvage/decisions.rs",
+          "name": "salvage_admission_errors_precede_destination_creation"
+        }
+      ],
+      "mutations": [
+        "r1-salvage-source-length"
+      ]
+    },
+    {
+      "name": "SALVAGE-OLDER-CANDIDATE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/salvage.rs",
+        "owner": "salvage",
+        "kind": "if",
+        "conditions": [
+          "selected\n                    .as_ref()\n                    .is_none_or(|(_, prior)| candidate.head.revision > prior.head.revision)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/salvage.rs",
+          "name": "salvage_selects_highest_complete_graph_without_changing_strict_recovery"
+        },
+        {
+          "file": "src/storage/salvage/decisions.rs",
+          "name": "salvage_later_candidate_and_resource_rejection_preserve_source"
+        }
+      ],
+      "mutations": [
+        "r1-salvage-older-candidate",
+        "r1-salvage-newer-candidate"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SALVAGE-NO-CANDIDATE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/salvage.rs",
+        "owner": "salvage",
+        "kind": "try_propagation",
+        "conditions": [
+          "selected.ok_or(Error::Corrupt)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/salvage.rs",
+          "name": "salvage_requires_verified_graph_and_never_treats_io_failure_as_damage"
+        }
+      ],
+      "mutations": [
+        "r1-salvage-no-candidate"
+      ]
+    },
+    {
+      "name": "SALVAGE-DESTINATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/salvage.rs",
+        "owner": "salvage",
+        "kind": "try_propagation",
+        "conditions": [
+          "destination()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/salvage/decisions.rs",
+          "name": "salvage_admission_errors_precede_destination_creation"
+        }
+      ],
+      "mutations": [
+        "r1-salvage-destination"
+      ]
+    },
+    {
+      "name": "SALVAGE-COPY-ERROR",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/salvage.rs",
+        "owner": "salvage",
+        "kind": "try_propagation",
+        "conditions": [
+          "Storage::create_format(\n        destination()?,\n        &mem,\n        &recovered.head,\n        recovered.next_collection,\n        recovered.identity,\n        &recovered.retention,\n        recovered.packed,\n    )"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/salvage.rs",
+          "name": "salvage_requires_verified_graph_and_never_treats_io_failure_as_damage"
+        }
+      ],
+      "mutations": [
+        "r1-salvage-copy-error"
+      ]
+    },
+    {
+      "name": "SALVAGE-COPY-VERIFICATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/salvage.rs",
+        "owner": "salvage",
+        "kind": "try_propagation",
+        "conditions": [
+          "copy.verify(&mem)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/salvage/decisions.rs",
+          "name": "salvage_returns_the_final_destination_verification_error"
+        }
+      ],
+      "mutations": [
+        "r1-salvage-copy-verification"
       ]
     }
   ],
