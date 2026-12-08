@@ -110,7 +110,7 @@
     "src/storage/codec.rs": "64853fe57b55471b2117281d87c414d7c4e151135afb83dac1101f6aa77a1acf",
     "src/storage/codec/catalog.rs": "572395d6dc9e9f00d07d3f447f373f4e1b9350f4d315221153cd22928a1b3663",
     "src/storage/codec/extents.rs": "cfb17b5b2fe53383b8419b1411ff5d8e0d9a4b6a6521e0306e87e38fe3163b99",
-    "src/storage/codec/packed.rs": "da9317d2de59feb41f2a76987be4dafa311c15ce98eec7b85bfc448e87f2ccc2",
+    "src/storage/codec/packed.rs": "892345012f48b6ca58e1dae9da73320ee27615c3839ffd890014144d9a9deda9",
     "src/storage/codec/packed/blob.rs": "dd2079acefd51a6472e4e8fe8adac30a1b2e03a93bb629fbbf789bc70ebcaffd",
     "src/storage/codec/packed/write.rs": "7abdb62c5ec1340d6ee51ff7decefa5f3ce3a5eaa83c1b6560f699447a94a030",
     "src/storage/codec/paging.rs": "19524a70fea9d194fdef04ce6f4cb1818456e70334721e8465dd7ea12a5db9b1",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "303ce4d21a46023f3c4550a8b6010ed0cd0a49f7b72cb50344de22038a0a3b3f",
+    "xtask/tests/mutations.json": "3f3df36862cfb4d6779a74a3f2ed026876dd6a9700ee65c4bdd4935d77fe6407",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79"
@@ -72077,6 +72077,540 @@
             false
           ],
           "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BRANCH-ADMISSION-11753-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_branch",
+        "kind": "if",
+        "conditions": [
+          "obj.payload.is_empty()",
+          "obj.payload.len() > 8 * FANOUT"
+        ],
+        "start_byte": 11753
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "sealed_branch_checks_fanout_child_birth_and_key_order"
+        }
+      ],
+      "mutations": [
+        "r1-branch-admission-empty",
+        "r1-branch-admission-fanout"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BRANCH-ADMISSION-11756-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_branch",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "obj.payload.is_empty()",
+          "obj.payload.len() > 8 * FANOUT"
+        ],
+        "start_byte": 11756
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "sealed_branch_checks_fanout_child_birth_and_key_order"
+        }
+      ],
+      "mutations": [
+        "r1-branch-admission-empty",
+        "r1-branch-admission-fanout"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BRANCH-ADMISSION-12156-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_branch",
+        "kind": "if",
+        "conditions": [
+          "leaf.born > obj.born",
+          "leaves\n                    .last()\n                    .is_some_and(|l| l.last.as_slice() >= leaf.first.as_slice())"
+        ],
+        "start_byte": 12156
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "sealed_branch_checks_fanout_child_birth_and_key_order"
+        }
+      ],
+      "mutations": [
+        "r1-branch-admission-birth",
+        "r1-branch-admission-ordering"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BRANCH-ADMISSION-12159-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_branch",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "leaf.born > obj.born",
+          "leaves\n                    .last()\n                    .is_some_and(|l| l.last.as_slice() >= leaf.first.as_slice())"
+        ],
+        "start_byte": 12159
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "sealed_branch_checks_fanout_child_birth_and_key_order"
+        }
+      ],
+      "mutations": [
+        "r1-branch-admission-birth",
+        "r1-branch-admission-ordering"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LEAF-CACHE-VALIDATION-9478-1",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_leaf",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.page_cache.index(\n            self.mem,\n            self.region_count,\n            off,\n            parent,\n            self.packed.extended(),\n        )"
+        ],
+        "start_byte": 9478
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "cached_pages_check_type_and_parent_without_rereading"
+        }
+      ],
+      "mutations": [
+        "r1-leaf-cache-validation-index"
+      ]
+    },
+    {
+      "name": "LEAF-CACHE-VALIDATION-9489-1",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_leaf",
+        "kind": "if",
+        "conditions": [
+          "let Some(page) = self.page_cache.get(i)"
+        ],
+        "start_byte": 9489
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "cached_pages_check_type_and_parent_without_rereading"
+        }
+      ],
+      "mutations": [
+        "r1-leaf-cache-validation-reuse"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LEAF-CACHE-VALIDATION-9492-1",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_leaf",
+        "kind": "pattern_test",
+        "conditions": [
+          "self.page_cache.get(i)"
+        ],
+        "start_byte": 9492
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "cached_pages_check_type_and_parent_without_rereading"
+        }
+      ],
+      "mutations": [
+        "r1-leaf-cache-validation-reuse"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LEAF-CACHE-VALIDATION-9553-1",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_leaf",
+        "kind": "match",
+        "conditions": [
+          "page"
+        ],
+        "start_byte": 9553
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "cached_pages_check_type_and_parent_without_rereading"
+        }
+      ],
+      "mutations": [
+        "r1-leaf-cache-validation-kind"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LEAF-CACHE-VALIDATION-9607-1",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_leaf",
+        "kind": "match_guard",
+        "conditions": [
+          "l.end <= parent"
+        ],
+        "start_byte": 9607
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "cached_pages_check_type_and_parent_without_rereading"
+        }
+      ],
+      "mutations": [
+        "r1-leaf-cache-validation-parent"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BRANCH-CACHE-VALIDATION-11460-1",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_branch",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.page_cache.index(\n            self.mem,\n            self.region_count,\n            off,\n            parent,\n            self.packed.extended(),\n        )"
+        ],
+        "start_byte": 11460
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "cached_pages_check_type_and_parent_without_rereading"
+        }
+      ],
+      "mutations": [
+        "r1-branch-cache-validation-index"
+      ]
+    },
+    {
+      "name": "BRANCH-CACHE-VALIDATION-11471-1",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_branch",
+        "kind": "if",
+        "conditions": [
+          "let Some(page) = self.page_cache.get(i)"
+        ],
+        "start_byte": 11471
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "cached_pages_check_type_and_parent_without_rereading"
+        }
+      ],
+      "mutations": [
+        "r1-branch-cache-validation-reuse"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BRANCH-CACHE-VALIDATION-11474-1",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_branch",
+        "kind": "pattern_test",
+        "conditions": [
+          "self.page_cache.get(i)"
+        ],
+        "start_byte": 11474
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "cached_pages_check_type_and_parent_without_rereading"
+        }
+      ],
+      "mutations": [
+        "r1-branch-cache-validation-reuse"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BRANCH-CACHE-VALIDATION-11535-1",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_branch",
+        "kind": "match",
+        "conditions": [
+          "page"
+        ],
+        "start_byte": 11535
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "cached_pages_check_type_and_parent_without_rereading"
+        }
+      ],
+      "mutations": [
+        "r1-branch-cache-validation-kind"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BRANCH-CACHE-VALIDATION-11591-1",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_branch",
+        "kind": "match_guard",
+        "conditions": [
+          "b.end <= parent"
+        ],
+        "start_byte": 11591
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "cached_pages_check_type_and_parent_without_rereading"
+        }
+      ],
+      "mutations": [
+        "r1-branch-cache-validation-parent"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
         }
       ]
     }

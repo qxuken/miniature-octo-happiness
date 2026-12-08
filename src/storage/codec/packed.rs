@@ -571,6 +571,7 @@ mod tests {
             let end = image.len() as u64;
             let mut source =
                 Source::acquire(SimulatedDisk::from_image(&image).unwrap(), &mem).unwrap();
+            source = source.with_format(FileFormat::Packed);
             let mut reader = strict_page_reader(&mem, &mut source, PAGE_IDENTITY, end);
             let result = reader.packed_leaf(offset, end);
             if valid {
@@ -583,6 +584,90 @@ mod tests {
                 assert_eq!(result.err(), Some(Error::Corrupt));
                 assert!(reader.page_cache.get(offset as usize / REGION).is_none());
             }
+        }
+    }
+
+    #[test]
+    fn sealed_branch_checks_fanout_child_birth_and_key_order() {
+        use crate::storage::SimulatedDisk;
+        let mem = Memory::new(Limits::default()).unwrap();
+        for (count, last_key, last_born, valid) in [
+            (0, 0, 7, false),
+            (FANOUT, 127, 7, true),
+            (FANOUT + 1, 128, 7, false),
+            (2, 1, 7, true),
+            (2, 0, 7, false),
+            (2, 1, 8, false),
+        ] {
+            let mut image = vec![0; APPEND_START];
+            let mut payload = Vec::new();
+            for n in 0..count {
+                let (key, born) = if n + 1 == count {
+                    (last_key, last_born)
+                } else {
+                    (n as u8, 7)
+                };
+                let offset = append_test_page(&mut image, LEAF, born, &test_row(key, born, 1));
+                payload.extend_from_slice(&offset.to_le_bytes());
+            }
+            let off = append_test_page(&mut image, BRANCH, 7, &payload);
+            let end = image.len() as u64;
+            let mut source = Source::acquire(SimulatedDisk::from_image(&image).unwrap(), &mem)
+                .unwrap()
+                .with_format(FileFormat::Packed);
+            let mut reader = strict_page_reader(&mem, &mut source, PAGE_IDENTITY, end);
+            let result = reader.packed_branch(off, end);
+            if valid {
+                let branch = result.unwrap();
+                assert_eq!(branch.leaves.len(), count);
+                assert_eq!((branch.first(), branch.last()), (&[0][..], &[last_key][..]));
+            } else {
+                assert_eq!(result.err(), Some(Error::Corrupt));
+                assert!(reader.page_cache.get(off as usize / REGION).is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn cached_pages_check_type_and_parent_without_rereading() {
+        use crate::storage::{Fault, FileCapacity, SimulatedDisk};
+        let mem = Memory::new(Limits::default()).unwrap();
+        let mut image = vec![0; APPEND_START];
+        let leaf = append_test_page(&mut image, LEAF, 7, &test_row(b'k', 7, 1));
+        let branch = append_test_page(&mut image, BRANCH, 7, &leaf.to_le_bytes());
+        let end = image.len() as u64;
+
+        for format in [
+            FileFormat::Packed,
+            FileFormat::Extended(FileCapacity::MiB64),
+        ] {
+            let disk = SimulatedDisk::from_image(&image).unwrap();
+            let mut source = Source::acquire(disk.clone(), &mem)
+                .unwrap()
+                .with_format(format);
+            let mut reader = strict_page_reader(&mem, &mut source, PAGE_IDENTITY, end);
+            disk.arm(0, Fault::Error);
+            assert_eq!(reader.packed_leaf(0, end).err(), Some(Error::Corrupt));
+            assert_eq!(reader.packed_branch(0, end).err(), Some(Error::Corrupt));
+            assert!(disk.trace().unwrap().is_empty());
+            disk.arm(usize::MAX, Fault::Error);
+            assert_eq!(reader.packed_branch(branch, end).unwrap().leaves.len(), 1);
+            assert!(!disk.trace().unwrap().is_empty());
+
+            disk.arm(0, Fault::Error);
+            assert_eq!(reader.packed_leaf(leaf, branch).unwrap().count, 1);
+            assert_eq!(reader.packed_branch(branch, end).unwrap().first(), b"k");
+            assert_eq!(
+                reader.packed_leaf(leaf, branch - 1).err(),
+                Some(Error::Corrupt)
+            );
+            assert_eq!(
+                reader.packed_branch(branch, end - 1).err(),
+                Some(Error::Corrupt)
+            );
+            assert_eq!(reader.packed_leaf(branch, end).err(), Some(Error::Corrupt));
+            assert_eq!(reader.packed_branch(leaf, end).err(), Some(Error::Corrupt));
+            assert!(disk.trace().unwrap().is_empty());
         }
     }
 
