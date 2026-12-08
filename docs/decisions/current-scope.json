@@ -74621,6 +74621,185 @@
         "Err (Error :: Corrupt)",
         "Err (error)"
       ]
+    },
+    {
+      "name": "NATIVE-COMPACT-SETUP-POISON",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/file.rs",
+        "owner": "event",
+        "kind": "try_propagation",
+        "conditions": [
+          "hook.lock().map_err(|_| Error::Panic)"
+        ],
+        "start_byte": 13822
+      },
+      "tests": [
+        {
+          "file": "src/storage/file.rs",
+          "name": "poisoned_compaction_observer_prevents_the_next_operation"
+        },
+        {
+          "file": "src/storage/file.rs",
+          "name": "compaction_setup_errors_leave_the_image_and_allocator_unchanged"
+        }
+      ],
+      "mutations": [
+        "r1-native-compact-setup-poison"
+      ]
+    },
+    {
+      "name": "NATIVE-COMPACT-SETUP-DEFAULT-BUDGET",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/file.rs",
+        "owner": "compact_file",
+        "kind": "try_propagation",
+        "conditions": [
+          "Memory::new(limits)"
+        ],
+        "start_byte": 15759
+      },
+      "tests": [
+        {
+          "file": "src/storage/file.rs",
+          "name": "compaction_setup_errors_leave_the_image_and_allocator_unchanged"
+        }
+      ],
+      "mutations": [
+        "r1-native-compact-setup-default-budget"
+      ]
+    },
+    {
+      "name": "NATIVE-COMPACT-SETUP-OBSERVER-BUDGET",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/file.rs",
+        "owner": "compact_file_with_hook_on",
+        "kind": "try_propagation",
+        "conditions": [
+          "Memory::with_allocator(limits, allocator.clone())"
+        ],
+        "start_byte": 16391
+      },
+      "tests": [
+        {
+          "file": "src/storage/file.rs",
+          "name": "compaction_setup_errors_leave_the_image_and_allocator_unchanged"
+        }
+      ],
+      "mutations": [
+        "r1-native-compact-setup-observer-budget"
+      ]
+    },
+    {
+      "name": "NATIVE-COMPACT-SETUP-BOX",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/file.rs",
+        "owner": "compact_file_with_hook_on",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.boxed(hook)"
+        ],
+        "start_byte": 16430
+      },
+      "tests": [
+        {
+          "file": "src/storage/file.rs",
+          "name": "compaction_setup_errors_leave_the_image_and_allocator_unchanged"
+        }
+      ],
+      "mutations": [
+        "r1-native-compact-setup-box"
+      ]
+    },
+    {
+      "name": "NATIVE-COMPACT-SETUP-SHARED",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/file.rs",
+        "owner": "compact_file_with_hook_on",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.shared(std::sync::Mutex::new(hook))"
+        ],
+        "start_byte": 16521
+      },
+      "tests": [
+        {
+          "file": "src/storage/file.rs",
+          "name": "compaction_setup_errors_leave_the_image_and_allocator_unchanged"
+        }
+      ],
+      "mutations": [
+        "r1-native-compact-setup-shared"
+      ]
+    },
+    {
+      "name": "NATIVE-COMPACT-SETUP-COPY-BUDGET",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/file.rs",
+        "owner": "compact_file_with_hook_on",
+        "kind": "try_propagation",
+        "conditions": [
+          "Memory::with_allocator(limits, allocator)"
+        ],
+        "start_byte": 16672
+      },
+      "tests": [
+        {
+          "file": "src/storage/file.rs",
+          "name": "compaction_setup_errors_leave_the_image_and_allocator_unchanged"
+        }
+      ],
+      "mutations": [
+        "r1-native-compact-setup-copy-budget"
+      ]
+    },
+    {
+      "name": "CODEC-CRC-HIGH-BIT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "crc_tables",
+        "kind": "if",
+        "conditions": [
+          "crc & (1 << 63) != 0"
+        ],
+        "start_byte": 1231
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "crc_words_and_incremental_tails_match_the_bit_recurrence"
+        }
+      ],
+      "mutations": [
+        "r1-codec-crc-high-bit"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
     }
   ],
   "cargo_scope": {
