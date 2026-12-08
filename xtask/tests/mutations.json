@@ -31334,6 +31334,114 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "replication::follower::tests::lost_ack_is_recovered_and_a_delayed_offer_never_rolls_back_progress"
+    },
+    {
+      "name": "r1-follower-slot-ordinary-error",
+      "file": "src/replication/follower.rs",
+      "old": "_ => Error::Io,",
+      "new": "_ => Error::Invalid,",
+      "test": "replication",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "native_slot_replacement_preserves_a_refused_directory_and_installs_on_retry"
+    },
+    {
+      "name": "r1-follower-slot-not-found",
+      "file": "src/replication/follower.rs",
+      "old": "io::ErrorKind::NotFound => Error::NotFound",
+      "new": "io::ErrorKind::NotFound => Error::Invalid",
+      "test": "replication",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "native_follower_factories_preserve_admission_errors_before_publication"
+    },
+    {
+      "name": "r1-follower-slot-stale-file",
+      "file": "src/replication/follower.rs",
+      "old": "match fs::remove_file(&path) {\n                Ok(()) => {}",
+      "new": "match fs::remove_file(&path) {\n                Ok(()) => return Err(Error::Busy),",
+      "test": "replication",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "native_slot_replacement_preserves_a_refused_directory_and_installs_on_retry"
+    },
+    {
+      "name": "r1-follower-slot-absent-file",
+      "file": "src/replication/follower.rs",
+      "old": "Err(e) if e.kind() == io::ErrorKind::NotFound => {}",
+      "new": "Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(Error::Busy),",
+      "test": "replication",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "manifest_headroom_checkpoint_and_fresh_directory_reseed_preserve_ack"
+    },
+    {
+      "name": "r1-follower-slot-non-file",
+      "file": "src/replication/follower.rs",
+      "old": "Err(e) => return Err(io_error(e)),",
+      "new": "Err(_) => return Err(Error::Invalid),",
+      "test": "replication",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "native_slot_replacement_preserves_a_refused_directory_and_installs_on_retry"
+    },
+    {
+      "name": "r1-follower-slot-physical-name",
+      "file": "src/replication/follower.rs",
+      "old": "if slot == 0 {",
+      "new": "if slot != 0 {",
+      "test": "replication",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "native_slot_replacement_preserves_a_refused_directory_and_installs_on_retry"
+    },
+    {
+      "name": "r1-follower-slot-verify-selected",
+      "file": "src/replication/follower.rs",
+      "old": "if let Some((selected, replica)) = &self.0.installed",
+      "new": "if let Some((selected, replica)) = self.0.installed.as_ref().filter(|_| false)",
+      "test": "replication",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "cleanup_only_removes_reserved_unselected_regular_files"
+    },
+    {
+      "name": "r1-follower-slot-verify-error",
+      "file": "src/replication/follower.rs",
+      "old": "Receiver::<Directory>::verify(\n                    image,\n                    selected.offer,\n                    self.0.enrollment,\n                    self.0.replica_limits,\n                )?",
+      "new": "Receiver::<Directory>::verify(\n                    image,\n                    selected.offer,\n                    self.0.enrollment,\n                    self.0.replica_limits,\n                ).map_err(|_| Error::Busy)?",
+      "test": "replication",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "cleanup_only_removes_reserved_unselected_regular_files"
+    },
+    {
+      "name": "r1-follower-slot-headroom-error",
+      "file": "src/replication/follower.rs",
+      "old": "self.images.check_manifest_headroom()?",
+      "new": "self.images.check_manifest_headroom().map_err(|_| Error::Busy)?",
+      "test": "replication",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "manifest_headroom_checkpoint_and_fresh_directory_reseed_preserve_ack"
     }
   ]
 }

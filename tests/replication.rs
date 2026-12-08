@@ -1185,3 +1185,43 @@ fn native_follower_factories_preserve_admission_errors_before_publication() {
     let reopened = Follower::open(&root.0, enrollment, limits).unwrap();
     assert_eq!(reopened.progress(), Ok(None));
 }
+
+#[test]
+fn native_slot_replacement_preserves_a_refused_directory_and_installs_on_retry() {
+    use weekend_db::storage::MemoryStore;
+
+    let dir = Directory::new();
+    let mut db =
+        Database::create_on(MemoryStore::new().unwrap(), [3; 16], Limits::default()).unwrap();
+    let mut primary = Primary::new(&db, [4; 16]).unwrap();
+    let enrollment = primary.enrollment();
+    let mut follower = Follower::create(&dir.0, enrollment, Limits::default()).unwrap();
+    let mut image = primary
+        .export_to(&mut db, MemoryStore::new().unwrap())
+        .unwrap();
+
+    let slot = dir.0.join("replica-0.wdb");
+    fs::create_dir(&slot).unwrap();
+    fs::write(slot.join("keep"), b"untouched").unwrap();
+    assert_eq!(
+        exchange(&mut follower, |socket| primary.ship(&mut image, socket)),
+        (Err(Error::Io), Err(Error::Io))
+    );
+    assert_eq!(follower.progress(), Ok(None));
+    assert_eq!(fs::read(slot.join("keep")).unwrap(), b"untouched");
+    drop(follower);
+    let mut follower = Follower::open(&dir.0, enrollment, Limits::default()).unwrap();
+    assert_eq!(follower.progress(), Ok(None));
+
+    fs::remove_file(slot.join("keep")).unwrap();
+    fs::remove_dir(&slot).unwrap();
+    fs::write(&slot, b"partial staging file").unwrap();
+    let (receipt, served) = exchange(&mut follower, |socket| primary.ship(&mut image, socket));
+    served.unwrap();
+    let receipt = receipt.unwrap();
+    assert_eq!(receipt.revision, image.revision());
+    assert_eq!(follower.status().unwrap().selected_slot, Some(0));
+    drop(follower);
+    let reopened = Follower::open(&dir.0, enrollment, Limits::default()).unwrap();
+    assert_eq!(reopened.progress(), Ok(Some(receipt)));
+}
