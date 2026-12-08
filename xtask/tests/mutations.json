@@ -36446,6 +36446,78 @@
       "target": "--lib",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-storage-format-create",
+      "file": "src/storage/mod.rs",
+      "old": "if packed != FileFormat::V2 {",
+      "new": "if packed == FileFormat::V2 {",
+      "package": "weekend-db",
+      "test": "storage::decision_tests::creation_selects_the_format_and_streams_only_offline_packed_copies",
+      "exact_test": "storage::decision_tests::creation_selects_the_format_and_streams_only_offline_packed_copies",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-storage-format-stream",
+      "file": "src/storage/mod.rs",
+      "old": "if head.revision != 0 {",
+      "new": "if head.revision == 0 {",
+      "package": "weekend-db",
+      "test": "storage::decision_tests::creation_selects_the_format_and_streams_only_offline_packed_copies",
+      "exact_test": "storage::decision_tests::creation_selects_the_format_and_streams_only_offline_packed_copies",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-storage-format-open-format",
+      "file": "src/storage/mod.rs",
+      "old": "header.packed != FileFormat::V2 && source.is_none()",
+      "new": "source.is_none()",
+      "package": "weekend-db",
+      "test": "storage::decision_tests::reopen_preserves_supplied_source_identity_and_selects_the_matching_writer",
+      "exact_test": "storage::decision_tests::reopen_preserves_supplied_source_identity_and_selects_the_matching_writer",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-storage-format-open-source",
+      "file": "src/storage/mod.rs",
+      "old": "header.packed != FileFormat::V2 && source.is_none()",
+      "new": "header.packed != FileFormat::V2",
+      "package": "weekend-db",
+      "test": "storage::decision_tests::reopen_preserves_supplied_source_identity_and_selects_the_matching_writer",
+      "exact_test": "storage::decision_tests::reopen_preserves_supplied_source_identity_and_selects_the_matching_writer",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-storage-format-retain-source",
+      "file": "src/storage/mod.rs",
+      "old": "if header.packed != FileFormat::V2 {",
+      "new": "if header.packed == FileFormat::V2 {",
+      "package": "weekend-db",
+      "test": "storage::decision_tests::reopen_preserves_supplied_source_identity_and_selects_the_matching_writer",
+      "exact_test": "storage::decision_tests::reopen_preserves_supplied_source_identity_and_selects_the_matching_writer",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-storage-format-persist",
+      "file": "src/storage/mod.rs",
+      "old": "let candidate = if let Some(s) = &self.packed {",
+      "new": "let candidate = if let Some(s) = self.packed.as_ref().filter(|_| false) {",
+      "package": "weekend-db",
+      "test": "storage::decision_tests::reopen_preserves_supplied_source_identity_and_selects_the_matching_writer",
+      "exact_test": "storage::decision_tests::reopen_preserves_supplied_source_identity_and_selects_the_matching_writer",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1
     }
   ]
 }

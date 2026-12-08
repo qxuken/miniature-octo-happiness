@@ -122,7 +122,7 @@
     "src/storage/logical.rs": "44a8b20c412870678b7da21f6a63cd9e28f892263a114dc75995561b3e6ccb03",
     "src/storage/logical/stream.rs": "996b39f1005299f107c0b293d94977002f3350619fa302492499d4489c18bb96",
     "src/storage/macos.rs": "da5c860e2e339f78e53b9d63e993c96c89aeee62f40e22c4c06c15952c6700e2",
-    "src/storage/mod.rs": "2def60f8108dd2a4a9b047559a87c89c38e7cd6db856449b3770dc902256a9f1",
+    "src/storage/mod.rs": "bd413224bf22d138e6ec857770ad6375d30a9ba59aec90aae18812b46aa5822c",
     "src/storage/replacement.rs": "758de2d4ff064a05b11d046097206602d2f2504f9748d2d0e99ec3693b12ebdf",
     "src/storage/salvage.rs": "3492fa11bebcafd5d720be77fb9f10d17bc66c3666ad92686ece4121eabcaec7",
     "src/storage/simulator.rs": "f52d26ee5547b04e900282b05095eee6d9d01e3faf9fe5955f22bc466206ab50",
@@ -460,7 +460,7 @@
     "src/replication/tests.rs": "488f539e6bfec06b58445ffa935e6ace6274c84de6e8075350faa38963bcdc8b",
     "src/storage/file.rs": "cdd258ff78fe988260577017ad4ba8cfc88b0fe0873e23579448b2bd86552dcf",
     "src/storage/logical/decisions.rs": "3857f8110a442ff53aaafa1e46068947f599fc1c1deba72709b578d3d9127816",
-    "src/storage/mod.rs": "2def60f8108dd2a4a9b047559a87c89c38e7cd6db856449b3770dc902256a9f1",
+    "src/storage/mod.rs": "bd413224bf22d138e6ec857770ad6375d30a9ba59aec90aae18812b46aa5822c",
     "tests/admin_decisions.rs": "52d6edddba79b65e4861177c10c1c6743b50d73c9c6c07ab29d5a4b54dc1b6e1",
     "tests/allocation.rs": "7de50c7d03e792e65e7ee71250ddc25bc28432bfd6d18aa5e160a26c87855ff5",
     "tests/allocator_routing.rs": "c74ed04f50148d25810700dddba3a974d337675386de66554147155197a260b2",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "db85f37e7c27d79a5f5fb69a4dfc8da49fe7b1f3b0167484d28318319269659b",
+    "xtask/tests/mutations.json": "f07e66568de07843c55198fe976927b8dcadee8dee4e5b6a5a74763949611ef3",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -78000,6 +78000,287 @@
             false
           ],
           "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "STORAGE-FORMAT-CREATE-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/mod.rs",
+        "owner": "create_format",
+        "kind": "if",
+        "conditions": [
+          "packed != FileFormat::V2"
+        ],
+        "start_byte": 12322
+      },
+      "tests": [
+        {
+          "file": "src/storage/mod.rs",
+          "name": "creation_selects_the_format_and_streams_only_offline_packed_copies"
+        }
+      ],
+      "mutations": [
+        "r1-storage-format-create"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "STORAGE-FORMAT-STREAM-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/mod.rs",
+        "owner": "create_format",
+        "kind": "if",
+        "conditions": [
+          "head.revision != 0"
+        ],
+        "start_byte": 12752
+      },
+      "tests": [
+        {
+          "file": "src/storage/mod.rs",
+          "name": "creation_selects_the_format_and_streams_only_offline_packed_copies"
+        }
+      ],
+      "mutations": [
+        "r1-storage-format-stream"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "STORAGE-FORMAT-OPEN-FORMAT-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/mod.rs",
+        "owner": "read_locked",
+        "kind": "if",
+        "conditions": [
+          "header.packed != FileFormat::V2",
+          "source.is_none()"
+        ],
+        "start_byte": 15433
+      },
+      "tests": [
+        {
+          "file": "src/storage/mod.rs",
+          "name": "reopen_preserves_supplied_source_identity_and_selects_the_matching_writer"
+        }
+      ],
+      "mutations": [
+        "r1-storage-format-open-format",
+        "r1-storage-format-open-source"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "STORAGE-FORMAT-OPEN-FORMAT-SHORT-CIRCUIT-AND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/mod.rs",
+        "owner": "read_locked",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "header.packed != FileFormat::V2",
+          "source.is_none()"
+        ],
+        "start_byte": 15436
+      },
+      "tests": [
+        {
+          "file": "src/storage/mod.rs",
+          "name": "reopen_preserves_supplied_source_identity_and_selects_the_matching_writer"
+        }
+      ],
+      "mutations": [
+        "r1-storage-format-open-format",
+        "r1-storage-format-open-source"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "STORAGE-FORMAT-RETAIN-SOURCE-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/mod.rs",
+        "owner": "read_locked",
+        "kind": "if",
+        "conditions": [
+          "header.packed != FileFormat::V2"
+        ],
+        "start_byte": 15744
+      },
+      "tests": [
+        {
+          "file": "src/storage/mod.rs",
+          "name": "reopen_preserves_supplied_source_identity_and_selects_the_matching_writer"
+        }
+      ],
+      "mutations": [
+        "r1-storage-format-retain-source"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "STORAGE-FORMAT-PERSIST-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/mod.rs",
+        "owner": "persist",
+        "kind": "if",
+        "conditions": [
+          "let Some(s) = &self.packed"
+        ],
+        "start_byte": 18521
+      },
+      "tests": [
+        {
+          "file": "src/storage/mod.rs",
+          "name": "reopen_preserves_supplied_source_identity_and_selects_the_matching_writer"
+        }
+      ],
+      "mutations": [
+        "r1-storage-format-persist"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "STORAGE-FORMAT-PERSIST-PATTERN-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/mod.rs",
+        "owner": "persist",
+        "kind": "pattern_test",
+        "conditions": [
+          "&self.packed"
+        ],
+        "start_byte": 18524
+      },
+      "tests": [
+        {
+          "file": "src/storage/mod.rs",
+          "name": "reopen_preserves_supplied_source_identity_and_selects_the_matching_writer"
+        }
+      ],
+      "mutations": [
+        "r1-storage-format-persist"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
         }
       ]
     }
