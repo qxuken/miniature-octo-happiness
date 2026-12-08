@@ -569,3 +569,45 @@ fn collection_cardinality_and_value_breadth_are_independent() {
     tx.put(c, b"x", &value).unwrap();
     assert_eq!(tx.commit(), Err(Error::Limit));
 }
+
+#[test]
+fn failed_packed_observation_keeps_prior_edits_and_adds_no_dependency() {
+    use weekend_db::{Validation, storage::Fault};
+
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(disk.clone(), [37; 16], options()).unwrap();
+    fill(&db, 2);
+    drop(db);
+
+    let db = Database::open_on(disk.clone(), limits()).unwrap();
+    let c = db.collection_id(1);
+    let staged = 0u32.to_be_bytes();
+    let observed = 1u32.to_be_bytes();
+    let mut draft = db.begin_with_validation(Validation::Records);
+    draft.put(c, &staged, &db.unsigned(20).unwrap()).unwrap();
+    disk.arm(0, Fault::Error);
+    assert_eq!(draft.get(c, &observed), Err(Error::Io));
+    disk.clear_fault();
+
+    let mut retry = db.begin_with_validation(Validation::Records);
+    disk.arm(0, Fault::Error);
+    assert_eq!(retry.get(c, &observed), Err(Error::Io));
+    disk.clear_fault();
+    assert_eq!(
+        retry.get(c, &observed).unwrap().unwrap().as_bytes(),
+        Ok(payload(1).as_slice())
+    );
+    let mut concurrent = db.begin();
+    concurrent
+        .put(c, &observed, &db.unsigned(21).unwrap())
+        .unwrap();
+    concurrent.commit().unwrap();
+    assert_eq!(retry.commit(), Err(Error::Conflict));
+    draft.commit().unwrap();
+    for (key, value) in [(staged, 20), (observed, 21)] {
+        assert_eq!(
+            db.snapshot().get(c, &key).unwrap().unwrap().as_u64(),
+            Ok(value)
+        );
+    }
+}

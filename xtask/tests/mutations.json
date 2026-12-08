@@ -35378,6 +35378,42 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-observe-packed-revision",
+      "file": "src/engine.rs",
+      "old": "collection(&self.base, id)?.record_revision(&self.db.mem, k)?",
+      "new": "collection(&self.base, id)?.record_revision(&self.db.mem, k).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "test": "packed_directory",
+      "exact_test": "failed_packed_observation_keeps_prior_edits_and_adds_no_dependency",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-recover-locked-header-io",
+      "file": "src/storage/mod.rs",
+      "old": "codec::read_header(&mut *self.backend)?",
+      "new": "codec::read_header(&mut *self.backend).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "test": "replication::tests::reopened_exports_require_the_saved_identity_and_keep_the_original_bytes",
+      "exact_test": "replication::tests::reopened_exports_require_the_saved_identity_and_keep_the_original_bytes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-recover-locked-graph-io",
+      "file": "src/storage/mod.rs",
+      "old": "codec::recover_after_header(&mut *self.backend, mem, source, false, header)?",
+      "new": "codec::recover_after_header(&mut *self.backend, mem, source, false, header).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "test": "replication::tests::reopened_exports_require_the_saved_identity_and_keep_the_original_bytes",
+      "exact_test": "replication::tests::reopened_exports_require_the_saved_identity_and_keep_the_original_bytes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }
