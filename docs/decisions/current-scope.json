@@ -116,7 +116,7 @@
     "src/storage/codec/paging.rs": "19524a70fea9d194fdef04ce6f4cb1818456e70334721e8465dd7ea12a5db9b1",
     "src/storage/diagnostics.rs": "1387cc634a599b19426b4fd2c83ac6b014f3fd25018cb72f37b4b74b637a89eb",
     "src/storage/file.rs": "cdd258ff78fe988260577017ad4ba8cfc88b0fe0873e23579448b2bd86552dcf",
-    "src/storage/format.rs": "01f06acfd02fb04c211e76572a8cc4e69574e704d167b499df9b9e2302dcc8df",
+    "src/storage/format.rs": "191b6c08c36ba851507870d723712c01e8705191de8fe0b018c3d4ec5a164528",
     "src/storage/inspection.rs": "26bb931059f0a6a548571ba91e3074c5042d0c41a69dd9a6ee29e232d2fcd2de",
     "src/storage/linux.rs": "512931ec540b580a4cf83706878f73aeae4358e74fefd1e0b15fd74a3fcf0220",
     "src/storage/logical.rs": "44a8b20c412870678b7da21f6a63cd9e28f892263a114dc75995561b3e6ccb03",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "bdee334e8e674a75a3f6d7987c972d4401d45f8ce09e170abd761da8dc739012",
+    "xtask/tests/mutations.json": "f891659bbe5d44968a1138997d923aba15a448a4d50d9bd594762ebf54c3b38b",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5"
   },
@@ -64652,6 +64652,195 @@
       ],
       "mutations": [
         "r1-replica-boundary-dispatch"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "STORAGE-FORMAT-PACKED-VERSION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/format.rs",
+        "owner": "version",
+        "kind": "match",
+        "conditions": [
+          "self"
+        ],
+        "start_byte": 574
+      },
+      "tests": [
+        {
+          "file": "src/storage/format.rs",
+          "name": "persisted_versions_and_capacity_codes_agree_in_both_directions"
+        }
+      ],
+      "mutations": [
+        "r1-storage-format-packed-version"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "STORAGE-FORMAT-MEDIUM-CAP",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/format.rs",
+        "owner": "capacity",
+        "kind": "match",
+        "conditions": [
+          "self"
+        ],
+        "start_byte": 740
+      },
+      "tests": [
+        {
+          "file": "src/storage/format.rs",
+          "name": "persisted_versions_and_capacity_codes_agree_in_both_directions"
+        }
+      ],
+      "mutations": [
+        "r1-storage-format-medium-cap",
+        "r1-storage-format-large-cap",
+        "r1-storage-format-host-cap"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "STORAGE-FORMAT-PACKED-DECODE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/format.rs",
+        "owner": "from_supported_header",
+        "kind": "match",
+        "conditions": [
+          "version"
+        ],
+        "start_byte": 1396
+      },
+      "tests": [
+        {
+          "file": "src/storage/format.rs",
+          "name": "persisted_versions_and_capacity_codes_agree_in_both_directions"
+        }
+      ],
+      "mutations": [
+        "r1-storage-format-packed-decode",
+        "r1-storage-format-unknown-version"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "STORAGE-FORMAT-MEDIUM-DECODE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/format.rs",
+        "owner": "from_supported_header",
+        "kind": "match",
+        "conditions": [
+          "cap"
+        ],
+        "start_byte": 1502
+      },
+      "tests": [
+        {
+          "file": "src/storage/format.rs",
+          "name": "persisted_versions_and_capacity_codes_agree_in_both_directions"
+        }
+      ],
+      "mutations": [
+        "r1-storage-format-medium-decode",
+        "r1-storage-format-unknown-cap"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "STORAGE-FORMAT-UNBOUNDED-CODE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/format.rs",
+        "owner": "from_supported_header",
+        "kind": "match_guard",
+        "conditions": [
+          "n == Self::Extended(FileCapacity::Unbounded).capacity()"
+        ],
+        "start_byte": 1685
+      },
+      "tests": [
+        {
+          "file": "src/storage/format.rs",
+          "name": "persisted_versions_and_capacity_codes_agree_in_both_directions"
+        }
+      ],
+      "mutations": [
+        "r1-storage-format-unbounded-code"
       ],
       "table": [
         {

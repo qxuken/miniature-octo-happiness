@@ -32390,6 +32390,105 @@
       "exact_test": "native_cli_enrollment_ship_restart_poll_and_bounded_server_lifetime",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-storage-format-packed-version",
+      "file": "src/storage/format.rs",
+      "old": "Self::Packed => 3",
+      "new": "Self::Packed => 2",
+      "test": "storage::format::tests::persisted_versions_and_capacity_codes_agree_in_both_directions",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-storage-format-medium-cap",
+      "file": "src/storage/format.rs",
+      "old": "=> 256 << 20",
+      "new": "=> 255 << 20",
+      "test": "storage::format::tests::persisted_versions_and_capacity_codes_agree_in_both_directions",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-storage-format-large-cap",
+      "file": "src/storage/format.rs",
+      "old": "=> 1 << 30",
+      "new": "=> 1 << 29",
+      "test": "storage::format::tests::persisted_versions_and_capacity_codes_agree_in_both_directions",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-storage-format-host-cap",
+      "file": "src/storage/format.rs",
+      "old": "(i64::MAX as u64 / REGION as u64) * REGION as u64",
+      "new": "i64::MAX as u64",
+      "test": "storage::format::tests::persisted_versions_and_capacity_codes_agree_in_both_directions",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-storage-format-packed-decode",
+      "file": "src/storage/format.rs",
+      "old": "3 => Self::Packed",
+      "new": "3 => Self::V2",
+      "test": "storage::format::tests::persisted_versions_and_capacity_codes_agree_in_both_directions",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-storage-format-unknown-version",
+      "file": "src/storage/format.rs",
+      "old": "_ => return Err(Error::Corrupt),\n        })",
+      "new": "_ => Self::V2,\n        })",
+      "test": "storage::format::tests::persisted_versions_and_capacity_codes_agree_in_both_directions",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-storage-format-medium-decode",
+      "file": "src/storage/format.rs",
+      "old": "268435456 => FileCapacity::MiB256",
+      "new": "268435456 => FileCapacity::GiB1",
+      "test": "storage::format::tests::persisted_versions_and_capacity_codes_agree_in_both_directions",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-storage-format-unknown-cap",
+      "file": "src/storage/format.rs",
+      "old": "_ => return Err(Error::Corrupt),\n            })",
+      "new": "_ => FileCapacity::MiB64,\n            })",
+      "test": "storage::format::tests::persisted_versions_and_capacity_codes_agree_in_both_directions",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-storage-format-unbounded-code",
+      "file": "src/storage/format.rs",
+      "old": "n == Self::Extended(FileCapacity::Unbounded).capacity()",
+      "new": "n >= Self::Extended(FileCapacity::Unbounded).capacity()",
+      "test": "storage::format::tests::persisted_versions_and_capacity_codes_agree_in_both_directions",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
