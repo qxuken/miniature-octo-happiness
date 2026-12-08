@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "b591cca89aa768e50b1f2f5c183fbfe29cd56cdc265a03be7e5b085547897a7f",
+    "xtask/tests/mutations.json": "9fb84ae0bdc7b5751829d77b6f492854e96147f46ab4bc96c722aa1d69819934",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -74507,6 +74507,119 @@
       "arms": [
         "wire :: Reply :: Installed (ack)",
         "_"
+      ]
+    },
+    {
+      "name": "SALVAGE-MASK-REGIONS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/salvage.rs",
+        "owner": "read",
+        "kind": "for_iteration",
+        "conditions": [
+          "[2 - self.slot, 3, 4]"
+        ],
+        "start_byte": 1178
+      },
+      "tests": [
+        {
+          "file": "src/storage/salvage/decisions.rs",
+          "name": "candidate_view_masks_only_unselected_root_and_witness_intersections"
+        }
+      ],
+      "mutations": [
+        "r1-salvage-mask-last-witness",
+        "r1-salvage-mask-extra-region"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SALVAGE-SCAN-SLOTS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/salvage.rs",
+        "owner": "salvage",
+        "kind": "for_iteration",
+        "conditions": [
+          "verified.iter_mut().enumerate()"
+        ],
+        "start_byte": 2101
+      },
+      "tests": [
+        {
+          "file": "src/storage/salvage/decisions.rs",
+          "name": "salvage_later_candidate_and_resource_rejection_preserve_source"
+        }
+      ],
+      "mutations": [
+        "r1-salvage-verify-both-slots"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SALVAGE-CANDIDATE-RESULT",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/salvage.rs",
+        "owner": "salvage",
+        "kind": "match",
+        "conditions": [
+          "codec::recover(&mut view, &mem)"
+        ],
+        "start_byte": 2277
+      },
+      "tests": [
+        {
+          "file": "src/storage/salvage/decisions.rs",
+          "name": "salvage_later_candidate_and_resource_rejection_preserve_source"
+        },
+        {
+          "file": "tests/salvage.rs",
+          "name": "salvage_selects_highest_complete_graph_without_changing_strict_recovery"
+        },
+        {
+          "file": "tests/salvage.rs",
+          "name": "salvage_requires_verified_graph_and_never_treats_io_failure_as_damage"
+        }
+      ],
+      "mutations": [
+        "r1-salvage-report-verified-revision",
+        "r1-salvage-skip-corrupt-candidate",
+        "r1-salvage-preserve-candidate-error"
+      ],
+      "arms": [
+        "Ok (candidate)",
+        "Err (Error :: Corrupt)",
+        "Err (error)"
       ]
     }
   ],

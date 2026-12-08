@@ -35306,6 +35306,78 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-salvage-mask-last-witness",
+      "file": "src/storage/salvage.rs",
+      "old": "[2 - self.slot, 3, 4]",
+      "new": "[2 - self.slot, 3]",
+      "test": "storage::salvage::decisions::candidate_view_masks_only_unselected_root_and_witness_intersections",
+      "exact_test": "storage::salvage::decisions::candidate_view_masks_only_unselected_root_and_witness_intersections",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-salvage-mask-extra-region",
+      "file": "src/storage/salvage.rs",
+      "old": "[2 - self.slot, 3, 4]",
+      "new": "[2 - self.slot, 3, 4, 5]",
+      "test": "storage::salvage::decisions::candidate_view_masks_only_unselected_root_and_witness_intersections",
+      "exact_test": "storage::salvage::decisions::candidate_view_masks_only_unselected_root_and_witness_intersections",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-salvage-verify-both-slots",
+      "file": "src/storage/salvage.rs",
+      "old": "verified.iter_mut().enumerate()",
+      "new": "verified.iter_mut().take(1).enumerate()",
+      "test": "storage::salvage::decisions::salvage_later_candidate_and_resource_rejection_preserve_source",
+      "exact_test": "storage::salvage::decisions::salvage_later_candidate_and_resource_rejection_preserve_source",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-salvage-report-verified-revision",
+      "file": "src/storage/salvage.rs",
+      "old": "*revision = Some(candidate.head.revision);",
+      "new": "*revision = None;",
+      "test": "storage::salvage::decisions::salvage_later_candidate_and_resource_rejection_preserve_source",
+      "exact_test": "storage::salvage::decisions::salvage_later_candidate_and_resource_rejection_preserve_source",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-salvage-skip-corrupt-candidate",
+      "file": "src/storage/salvage.rs",
+      "old": "Err(Error::Corrupt) => super::diagnostics::clear_verification(),",
+      "new": "Err(Error::Corrupt) => return Err(Error::Corrupt),",
+      "test": "salvage",
+      "exact_test": "salvage_selects_highest_complete_graph_without_changing_strict_recovery",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-salvage-preserve-candidate-error",
+      "file": "src/storage/salvage.rs",
+      "old": "Err(error) => return Err(error),",
+      "new": "Err(_) => continue,",
+      "test": "salvage",
+      "exact_test": "salvage_requires_verified_graph_and_never_treats_io_failure_as_damage",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
