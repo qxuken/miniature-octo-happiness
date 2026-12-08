@@ -98,7 +98,7 @@
     "src/crdt/policy_register.rs": "ed9cc73268c0160fce60a7110eafed28a2baa740a6376fb06a1a4bf210090b30",
     "src/engine.rs": "e3f51b521df6b4419563d285e3dcf7630e81184122225e460a7965437ec4c384",
     "src/engine/catalog.rs": "b84596c248d3450ffbe38b568db1c23c0395d7c00239f8323cfcd82840269043",
-    "src/engine/pages.rs": "f59f29d26c6e987752ad6afaf84fb95c9590c8213fedf743411f38ab690e9dbd",
+    "src/engine/pages.rs": "852430396a605ed5d982743baa191fac95016f2be117f30ae7dde1b8bdd1998b",
     "src/engine/read_only.rs": "3254062258184907f40cbfb040fdc19080563fd3fbae7dd5348f775b89229aea",
     "src/ffi.rs": "2386125ab84a81ba9414742557346910c1abb158f6c1841db741fe5b9cb691fb",
     "src/lib.rs": "caa5cdca0e123d9a8d079d258937bbeb381a720c97a23b0739d752fb134ea7df",
@@ -508,7 +508,8 @@
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
     "xtask/tests/mutations.json": "6da8d1e498584900c401a5db251f6f94e730e44fdd08054dfe9f061ef98bd6ea",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
-    "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5"
+    "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
+    "src/engine/pages/tests.rs": "b09b99985c8842d07ccefb2917dc1832e9fa954bdf228610c86b4927fb083262"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -67826,7 +67827,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "merged_rows_stop_at_each_visitor_error_and_preserve_the_backing"
         }
       ],
@@ -67849,7 +67850,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "merged_rows_stop_at_each_visitor_error_and_preserve_the_backing"
         }
       ],
@@ -67872,7 +67873,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "merged_rows_stop_at_each_visitor_error_and_preserve_the_backing"
         }
       ],
@@ -67909,7 +67910,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "merged_rows_stop_at_each_visitor_error_and_preserve_the_backing"
         }
       ],
@@ -67932,7 +67933,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "merged_rows_stop_at_each_visitor_error_and_preserve_the_backing"
         }
       ],
@@ -67969,7 +67970,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "merged_rows_stop_at_each_visitor_error_and_preserve_the_backing"
         }
       ],
@@ -67992,7 +67993,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "merged_rows_stop_at_each_visitor_error_and_preserve_the_backing"
         }
       ],
@@ -68029,7 +68030,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "merged_rows_stop_at_each_visitor_error_and_preserve_the_backing"
         }
       ],
@@ -68052,7 +68053,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "merged_rows_stop_at_each_visitor_error_and_preserve_the_backing"
         }
       ],
@@ -68075,7 +68076,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "merged_rows_stop_at_each_visitor_error_and_preserve_the_backing"
         }
       ],
@@ -68112,7 +68113,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "merged_rows_stop_at_each_visitor_error_and_preserve_the_backing"
         }
       ],
@@ -68135,7 +68136,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "edits_at_capacity_preserve_cardinality_values_and_record_revisions"
         }
       ],
@@ -68172,7 +68173,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "edits_at_capacity_preserve_cardinality_values_and_record_revisions"
         }
       ],
@@ -68209,7 +68210,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "edits_at_capacity_preserve_cardinality_values_and_record_revisions"
         }
       ],
@@ -68246,7 +68247,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "edits_at_capacity_preserve_cardinality_values_and_record_revisions"
         }
       ],
@@ -68283,7 +68284,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "edits_at_capacity_preserve_cardinality_values_and_record_revisions"
         }
       ],
@@ -68320,7 +68321,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "edits_at_capacity_preserve_cardinality_values_and_record_revisions"
         }
       ],
@@ -68358,7 +68359,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "edits_at_capacity_preserve_cardinality_values_and_record_revisions"
         }
       ],
@@ -68406,7 +68407,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "edits_at_capacity_preserve_cardinality_values_and_record_revisions"
         }
       ],
@@ -68454,7 +68455,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "edits_at_capacity_preserve_cardinality_values_and_record_revisions"
         }
       ],
@@ -68501,7 +68502,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "edits_at_capacity_preserve_cardinality_values_and_record_revisions"
         }
       ],
@@ -68539,7 +68540,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "edits_at_capacity_preserve_cardinality_values_and_record_revisions"
         }
       ],
@@ -68587,7 +68588,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "edits_at_capacity_preserve_cardinality_values_and_record_revisions"
         }
       ],
@@ -68634,7 +68635,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "edits_at_capacity_preserve_cardinality_values_and_record_revisions"
         }
       ],
@@ -68671,7 +68672,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "edits_at_capacity_preserve_cardinality_values_and_record_revisions"
         }
       ],
@@ -68708,7 +68709,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "edits_at_capacity_preserve_cardinality_values_and_record_revisions"
         }
       ],
@@ -68745,7 +68746,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "materialization_checks_the_total_before_copy_and_preserves_key_errors"
         }
       ],
@@ -68782,7 +68783,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "materialization_checks_the_total_before_copy_and_preserves_key_errors"
         }
       ],
@@ -68805,7 +68806,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "materialization_checks_the_total_before_copy_and_preserves_key_errors"
         }
       ],
@@ -68828,7 +68829,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "materialization_checks_the_total_before_copy_and_preserves_key_errors"
         }
       ],
@@ -68851,7 +68852,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "materialization_checks_the_total_before_copy_and_preserves_key_errors"
         }
       ],
@@ -68874,7 +68875,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "materialization_checks_the_total_before_copy_and_preserves_key_errors"
         }
       ],
@@ -68911,7 +68912,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "materialization_checks_the_total_before_copy_and_preserves_key_errors"
         }
       ],
@@ -68948,7 +68949,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "materialization_checks_the_total_before_copy_and_preserves_key_errors"
         }
       ],
@@ -68971,7 +68972,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value"
         }
       ],
@@ -69008,7 +69009,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value"
         }
       ],
@@ -69045,7 +69046,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value"
         }
       ],
@@ -69068,7 +69069,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value"
         }
       ],
@@ -69091,7 +69092,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value"
         }
       ],
@@ -69128,7 +69129,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value"
         }
       ],
@@ -69151,7 +69152,7 @@
       },
       "tests": [
         {
-          "file": "src/engine/pages.rs",
+          "file": "src/engine/pages/tests.rs",
           "name": "consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value"
         }
       ],
