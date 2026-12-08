@@ -35762,6 +35762,30 @@
       "target": "--test",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-catalog-row-bookmark-data-revision",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "data_revision > revision",
+      "new": "false",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_data_revision_fits_both_bookmark_and_current_head",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-catalog-row-current-data-revision",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "data_revision > catalog.current_data",
+      "new": "false",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_data_revision_fits_both_bookmark_and_current_head",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

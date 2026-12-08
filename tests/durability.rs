@@ -1924,6 +1924,78 @@ fn retained_catalog_leaf_checks_ids_and_revision_at_the_row_boundary() {
 }
 
 #[test]
+fn retained_catalog_data_revision_fits_both_bookmark_and_current_head() {
+    use weekend_db::storage::FileCapacity;
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(
+        disk.clone(),
+        ID,
+        DatabaseOptions::default().with_file_capacity(FileCapacity::MiB64),
+    )
+    .unwrap();
+    let c = db.create_collection().unwrap();
+    let before_put = disk.durable_image().unwrap();
+    let older_data = image_u64(
+        &before_put,
+        before_put.len() - REGION + OBJECT_HEADER_BYTES + 8,
+    );
+    let mut tx = db.begin();
+    tx.put(c, b"k", &db.unsigned(42).unwrap()).unwrap();
+    assert_eq!(tx.commit(), Ok(2));
+    drop(tx);
+    assert_eq!(db.retain_snapshot(&db.snapshot()), Ok(1));
+    drop(db);
+
+    let valid = disk.durable_image().unwrap();
+    let commit = valid.len() - REGION;
+    let leaf = image_u64(&valid, commit + OBJECT_HEADER_BYTES + 48) as usize;
+    let bookmark_revision = leaf + OBJECT_HEADER_BYTES + 24;
+    let current_ref = commit + OBJECT_HEADER_BYTES + 8;
+    let data_revision = current_ref + 8;
+    assert_eq!(image_u64(&valid, bookmark_revision), 2);
+    assert_eq!(image_u64(&valid, data_revision), 2);
+    assert_eq!(image_u64(&valid, bookmark_revision + 16), 2);
+
+    let baseline = open(&SimulatedDisk::from_image(&valid).unwrap());
+    assert_eq!(baseline.snapshot().revision(), 3);
+    let held = baseline.retained_snapshot(1).unwrap();
+    assert_eq!(held.revision(), 2);
+    assert_eq!(
+        held.get(baseline.collection_id(1), b"k")
+            .unwrap()
+            .unwrap()
+            .as_u64(),
+        Ok(42)
+    );
+
+    for lower_current in [false, true] {
+        let mut image = valid.clone();
+        let changed_page = if lower_current {
+            // Select a real earlier DATA image with the same collection ID limit.
+            image[current_ref..current_ref + 8].copy_from_slice(&older_data.to_le_bytes());
+            image[data_revision..data_revision + 8].copy_from_slice(&1_u64.to_le_bytes());
+            commit
+        } else {
+            image[bookmark_revision..bookmark_revision + 8].copy_from_slice(&1_u64.to_le_bytes());
+            leaf
+        };
+        resign_object(&mut image[changed_page..changed_page + REGION]);
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        assert_eq!(
+            Database::open_on(disk.clone(), Limits::default()).err(),
+            Some(Error::Corrupt)
+        );
+        assert!(
+            disk.trace()
+                .unwrap()
+                .iter()
+                .any(|e| e.kind == IoKind::Read && e.offset == leaf as u64)
+        );
+        assert_eq!(disk.durable_image().unwrap(), image);
+    }
+}
+
+#[test]
 fn retained_catalog_rejects_resealed_invalid_pages_and_root_counts() {
     let valid = two_leaf_retained_catalog_image();
     let commit = valid.len() - REGION;

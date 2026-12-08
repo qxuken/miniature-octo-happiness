@@ -468,7 +468,7 @@
     "tests/compaction.rs": "0782b9f41e2b904aadccccff77e4ec3fc2b2e414ea4e5485d83dec1f2f5cf2f0",
     "tests/concurrency.rs": "2455b3fc5fc857a26753d3182ebd2186f2322222a07dabcd09df8e1baffb8774",
     "tests/crdt.rs": "640453983ad46e445c360fd75a90e1cd5e81ccb3e9ba3df69c9aa305eb2e38ef",
-    "tests/durability.rs": "446018d0622744cec5df57e9b7d0e39544aed544605eab29796e0e482beee4b2",
+    "tests/durability.rs": "7fafcb818f32779c5079cfe3afddcec62d515254a961e56be1dd50faa1e7041f",
     "tests/engine_decisions.rs": "dfaa1d765a79717e1d18c8b644e3ff0e126bf913ef57525915f5b07b860ea3cd",
     "tests/files.rs": "43eb35eab3e6c0dca33eb7d7c32c4f217ffa637b2dbdc0bf42d8a00ff1c08e37",
     "tests/headroom.rs": "4dea2b456d23b13ee03dda1f942c9c695e7c3ee0c3177455de0bd37652ebab15",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "ac5592c26ebd84e360e888157c411759e7b356075b2732d1a782d94a05d550c0",
+    "xtask/tests/mutations.json": "d81ae5b61d0b179e791117aaa6eabebc009164c04e73853c607d6740c5b81a79",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -76047,6 +76047,431 @@
             false,
             false,
             true,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CATALOG-ROW-BOOKMARK-DATA",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/catalog.rs",
+        "owner": "catalog_page",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "id <= previous",
+          "id >= catalog.next_id",
+          "previous != 0",
+          "previous >> 5 != id >> 5",
+          "revision >= object.born",
+          "data_revision > revision"
+        ],
+        "start_byte": 2975
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "retained_catalog_leaf_checks_ids_and_revision_at_the_row_boundary"
+        },
+        {
+          "file": "tests/durability.rs",
+          "name": "retained_catalog_data_revision_fits_both_bookmark_and_current_head"
+        }
+      ],
+      "mutations": [
+        "r1-catalog-row-ascending",
+        "r1-catalog-row-exclusive-next-id",
+        "r1-catalog-row-first-radix-group",
+        "r1-catalog-row-same-radix-group",
+        "r1-catalog-row-retained-birth",
+        "r1-catalog-row-bookmark-data-revision"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CATALOG-ROW-CURRENT-DATA",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/catalog.rs",
+        "owner": "catalog_page",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "id <= previous",
+          "id >= catalog.next_id",
+          "previous != 0",
+          "previous >> 5 != id >> 5",
+          "revision >= object.born",
+          "data_revision > revision",
+          "data_revision > catalog.current_data"
+        ],
+        "start_byte": 2975
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "retained_catalog_leaf_checks_ids_and_revision_at_the_row_boundary"
+        },
+        {
+          "file": "tests/durability.rs",
+          "name": "retained_catalog_data_revision_fits_both_bookmark_and_current_head"
+        }
+      ],
+      "mutations": [
+        "r1-catalog-row-ascending",
+        "r1-catalog-row-exclusive-next-id",
+        "r1-catalog-row-first-radix-group",
+        "r1-catalog-row-same-radix-group",
+        "r1-catalog-row-retained-birth",
+        "r1-catalog-row-bookmark-data-revision",
+        "r1-catalog-row-current-data-revision"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CATALOG-ROW-LEAF-ADMISSION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/catalog.rs",
+        "owner": "catalog_page",
+        "kind": "if",
+        "conditions": [
+          "id <= previous",
+          "id >= catalog.next_id",
+          "previous != 0",
+          "previous >> 5 != id >> 5",
+          "revision >= object.born",
+          "data_revision > revision",
+          "data_revision > catalog.current_data"
+        ],
+        "start_byte": 2972
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "retained_catalog_leaf_checks_ids_and_revision_at_the_row_boundary"
+        },
+        {
+          "file": "tests/durability.rs",
+          "name": "retained_catalog_data_revision_fits_both_bookmark_and_current_head"
+        }
+      ],
+      "mutations": [
+        "r1-catalog-row-ascending",
+        "r1-catalog-row-exclusive-next-id",
+        "r1-catalog-row-first-radix-group",
+        "r1-catalog-row-same-radix-group",
+        "r1-catalog-row-retained-birth",
+        "r1-catalog-row-bookmark-data-revision",
+        "r1-catalog-row-current-data-revision"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            false,
             false,
             true
           ],
