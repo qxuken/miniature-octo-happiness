@@ -64856,6 +64856,396 @@
           "outcome": true
         }
       ]
+    },
+    {
+      "name": "CODEC-REC-HEADER-PREFIX-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "read_header",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "checksum(&header, 64) != u64_at(&header, 64)",
+          "u32_at(&header, 12) != 0"
+        ],
+        "start_byte": 56595
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "recovery_rejects_each_invalid_header_field_before_reading_slots"
+        }
+      ],
+      "mutations": [
+        "r1-metadata-header-checksum",
+        "r1-metadata-header-reserved"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CODEC-REC-HEADER-PREFIX-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "read_header",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "checksum(&header, 64) != u64_at(&header, 64)",
+          "u32_at(&header, 12) != 0",
+          "u64_at(&header, 16) != REGION as u64"
+        ],
+        "start_byte": 56595
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "recovery_rejects_each_invalid_header_field_before_reading_slots"
+        }
+      ],
+      "mutations": [
+        "r1-metadata-header-checksum",
+        "r1-metadata-header-reserved",
+        "r1-metadata-header-region"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CODEC-REC-HEADER-PREFIX-4",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "read_header",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "checksum(&header, 64) != u64_at(&header, 64)",
+          "u32_at(&header, 12) != 0",
+          "u64_at(&header, 16) != REGION as u64",
+          "u64_at(&header, 24) != APPEND_START as u64"
+        ],
+        "start_byte": 56595
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "recovery_rejects_each_invalid_header_field_before_reading_slots"
+        }
+      ],
+      "mutations": [
+        "r1-metadata-header-checksum",
+        "r1-metadata-header-reserved",
+        "r1-metadata-header-region",
+        "r1-metadata-header-append"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CODEC-REC-HEADER-PREFIX-5",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "read_header",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "checksum(&header, 64) != u64_at(&header, 64)",
+          "u32_at(&header, 12) != 0",
+          "u64_at(&header, 16) != REGION as u64",
+          "u64_at(&header, 24) != APPEND_START as u64",
+          "u64_at(&header, 48) != format.capacity()"
+        ],
+        "start_byte": 56595
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "recovery_rejects_each_invalid_header_field_before_reading_slots"
+        }
+      ],
+      "mutations": [
+        "r1-metadata-header-checksum",
+        "r1-metadata-header-reserved",
+        "r1-metadata-header-region",
+        "r1-metadata-header-append",
+        "r1-metadata-header-cap"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CODEC-REC-HEADER-PREFIX-6",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "read_header",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "checksum(&header, 64) != u64_at(&header, 64)",
+          "u32_at(&header, 12) != 0",
+          "u64_at(&header, 16) != REGION as u64",
+          "u64_at(&header, 24) != APPEND_START as u64",
+          "u64_at(&header, 48) != format.capacity()",
+          "u64_at(&header, 56)\n                != if format.extended() {\n                    0\n                } else {\n                    MAX_OBJECTS as u64\n                }"
+        ],
+        "start_byte": 56595
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "recovery_rejects_each_invalid_header_field_before_reading_slots"
+        }
+      ],
+      "mutations": [
+        "r1-metadata-header-checksum",
+        "r1-metadata-header-reserved",
+        "r1-metadata-header-region",
+        "r1-metadata-header-append",
+        "r1-metadata-header-cap",
+        "r1-metadata-header-objects"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
     }
   ],
   "cargo_scope": {
