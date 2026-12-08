@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "0fec1c00b356de6e8c1a96e016ae3b71c6f50053aae79e472daf4bf665d256e0",
+    "xtask/tests/mutations.json": "ad355e7adcd203d4c5d643b82d17b587c9337ec1a4c5d195ea8879b061833065",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -81677,6 +81677,194 @@
       ],
       "mutations": [
         "r1-shape-shared-cache"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LINUX-REQUALIFY-ERRNO",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/linux.rs",
+        "owner": "os_error",
+        "kind": "match",
+        "conditions": [
+          "error.raw_os_error()"
+        ]
+      },
+      "tests": [
+        {
+          "name": "native_error_mapping_preserves_raw_code_and_operation",
+          "file": "src/storage/linux.rs"
+        }
+      ],
+      "mutations": [
+        "r1-linux-primitive-errno-2",
+        "r1-linux-primitive-errno-17",
+        "r1-linux-primitive-errno-11",
+        "r1-linux-primitive-errno-20",
+        "r1-linux-primitive-errno-default"
+      ],
+      "arms": [
+        "Some (2)",
+        "Some (17)",
+        "Some (11)",
+        "Some (20 | 21 | 40)",
+        "_"
+      ]
+    },
+    {
+      "name": "LINUX-REQUALIFY-IDENTITY-ATTEMPTS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/linux.rs",
+        "owner": "identity_with",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..3"
+        ]
+      },
+      "tests": [
+        {
+          "name": "identity_accepts_first_or_third_final_byte_and_rejects_exactly_three_zeros",
+          "file": "src/storage/linux.rs"
+        }
+      ],
+      "mutations": [
+        "r1-linux-primitive-entropy-attempts"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LINUX-REQUALIFY-COPIED-OWNER",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/linux.rs",
+        "owner": "copy_metadata_with",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "copied.uid != metadata.uid",
+          "copied.gid != metadata.gid"
+        ]
+      },
+      "tests": [
+        {
+          "name": "ownership_change_and_copied_attributes_have_independent_controls",
+          "file": "src/storage/linux.rs"
+        }
+      ],
+      "mutations": [
+        "r1-linux-metadata-copied-uid",
+        "r1-linux-metadata-copied-gid"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LINUX-REQUALIFY-SOURCE-ATTRIBUTES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/linux.rs",
+        "owner": "copy_xattrs",
+        "kind": "for_iteration",
+        "conditions": [
+          "source_names.iter()"
+        ]
+      },
+      "tests": [
+        {
+          "name": "metadata_copy_retries_selected_allocations_and_replaces_only_metadata",
+          "file": "src/storage/linux.rs"
+        }
+      ],
+      "mutations": [
+        "r1-linux-primitive-source-name-loop"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "LINUX-REQUALIFY-TARGET-ATTRIBUTES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/linux.rs",
+        "owner": "copy_xattrs",
+        "kind": "for_iteration",
+        "conditions": [
+          "target_names.iter()"
+        ]
+      },
+      "tests": [
+        {
+          "name": "metadata_copy_retries_selected_allocations_and_replaces_only_metadata",
+          "file": "src/storage/linux.rs"
+        }
+      ],
+      "mutations": [
+        "r1-linux-primitive-target-name-loop"
       ],
       "table": [
         {
