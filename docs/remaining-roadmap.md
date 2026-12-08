@@ -3142,3 +3142,28 @@ cargo +1.100.0 xtask mutations --toolchain 1.100.0 --cases-file /tmp/wdb-histori
 ```
 
 Rust 1.100.0 caught all ten controls in debug and release on arm64 macOS and Docker Linux at `18bbc40`. At `680d66f`, each macOS profile passed 261 xtask tests. The two opt-in APFS drills and the delivered replica-progress fixture were skipped. Formatting and strict xtask Clippy passed. The source inventory reconciled 11,998 decisions across 239 files with zero failures. Open runtime decisions fell from 861 to **855**. The seven new planner decisions are recorded under tooling, bringing that queue to 7,450. Driver gaps remain at 182.
+
+### R1 paged collection overlays and scan budgets
+
+The test fixtures reopen real simulated images in both the legacy paged reader and the packed reader. One fixture edits a private copy of the reopened collection. It inserts keys before, between and after backing keys, overwrites one backing value, and deletes another. Stopping the visitor at each key must return the original error, expose precisely the expected prefix and leave the durable image and original snapshot intact.
+
+At the four-key limit an independent ordered map supplies expected keys, values and per-record revisions after each edit. Overwriting a present key succeeds. Adding a fifth key rejects. Deleting, deleting again, reinserting and finally removing a disk-backed key exercises the difference between a deleted backing row and a new in-memory row.
+
+Materializing four one-byte keys succeeds at the exact scan budget. At one byte less, both row APIs fail before copying any keys. A caller-supplied key copy can fail at any of the four positions. The caller sees its original error, copying stops there and the scratch charge returns to zero. An empty logical collection with a backing directory succeeds at a zero transaction-byte budget.
+
+A separate legacy image has values A, A, B, A at four successive keys. The simulator records exactly three value-object reads at offsets A, B, A. Failing each read separately yields zero, two and three delivered keys respectively. Clearing the fault restores the complete scan with identical durable bytes. This exercises the one-value scan cache and records which I/O errors reach the caller.
+
+| Code commit | Mutation prefix | Cases per profile |
+| --- | --- | ---: |
+| `0f5c069` | `r1-paged-merge-` | 11 |
+| `158fe2c` | `r1-page-edit-` | 14 |
+| `f781e6d` | `r1-page-materialize-` | 8 |
+| `634e3e5` | `r1-page-alias-` | 7 |
+
+To reproduce a row, check out its commit and run `cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case PREFIX` in debug and again with `--release`. The final test module is at `src/engine/pages/tests.rs`.
+
+The full hosted plan for the preceding planner correction at `5d014eb` was compared with the local plan. The matrix and all shard case lists matched byte for byte across the 88 profile jobs. This comparison covers the selection artifact. Execution results belong to the [hosted engine checks](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48063321261).
+
+All 40 selected mutations were caught in debug and release on clean arm64 macOS checkouts. At `a5bd4f8` the inventory reconciled 11,998 decisions with zero failures. The open runtime queue fell from 855 to **814** and the page module from 95 to **54**. The driver and tooling counts remain 182 and 7,450. Remaining page decisions include streaming BLOB operations, allocation and I/O residuals, and compound edit and alias conditions.
+
+At that same commit each macOS profile passed 277 engine, six paging, seven storage-capacity and 13 mutation-registry tests. Each Docker Linux arm64 profile passed 287 engine, six paging and seven storage-capacity tests. Both platforms skipped the opt-in native paging benchmark and five native capacity workloads. Formatting and strict engine Clippy passed.
