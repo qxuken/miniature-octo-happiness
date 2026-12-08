@@ -31670,6 +31670,18 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "replication::follower::tests::native_metadata_refusals_during_enrollment_and_cleanup_preserve_recovery"
+    },
+    {
+      "name": "r1-follower-descriptor-read-directory",
+      "file": "src/replication/follower.rs",
+      "old": "fs::read_dir(&images.0)\n                .map_err(io_error)?",
+      "new": "fs::read_dir(&images.0)\n                .map_err(io_error).map_err(|_| Error::UnsupportedFormat)?",
+      "test": "replication",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "follower_enrollment_retries_after_directory_descriptor_exhaustion"
     }
   ]
 }

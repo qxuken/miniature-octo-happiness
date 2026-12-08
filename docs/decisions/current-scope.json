@@ -480,7 +480,7 @@
     "tests/packed_directory.rs": "bca27a01642822f1257249c3cb413f080e2a6f309053ac2489956e1e5d8095a9",
     "tests/paging.rs": "cd86dd3e65ebf41e60b92c29869e8e8b9dfc501892eb5880c9951c775c9299e2",
     "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
-    "tests/replication.rs": "a9f9a7fea1778d9643e774740b5056b13c485c25b1ddbfd7cfd0c86c5b83d4c5",
+    "tests/replication.rs": "f63e0752a54dc5b2cf3618071fa1a050852f76065b776cd379db2eeb18e7df23",
     "tests/retention.rs": "11c115957acdf8988ac377fbf9765a73fcdfb8815d0eef2f0292a62f8d95752a",
     "tests/salvage.rs": "0a73db147aa823fe8d7a20005b149896efdc318f830ca94ecddefc12403cc191",
     "tests/schema.rs": "1c560b21d176392a589dd217972438f2064556c02c0d367e40fccca9ab819e50",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "7ff0347e719cbcb3646154494f4883e7cda8d5c3941611bc4b6701c0c16de239",
+    "xtask/tests/mutations.json": "6aafb332c0f152852f507e2409bbd33bbd7dc6d014ff9a59aa0f61e0ad4cf4f9",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5"
   },
@@ -63236,6 +63236,29 @@
       ],
       "mutations": [
         "r1-follower-maintenance-initialize-manifest"
+      ]
+    },
+    {
+      "name": "FOLLOWER-ENROLLMENT-DIRECTORY-DESCRIPTOR",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "create",
+        "kind": "try_propagation",
+        "conditions": [
+          "fs::read_dir(&images.0)\n                .map_err(io_error)"
+        ],
+        "start_byte": 11738
+      },
+      "tests": [
+        {
+          "file": "tests/replication.rs",
+          "name": "follower_enrollment_retries_after_directory_descriptor_exhaustion"
+        }
+      ],
+      "mutations": [
+        "r1-follower-descriptor-read-directory"
       ]
     }
   ],

@@ -1322,3 +1322,38 @@ fn follower_cleanup_checks_selected_path_and_lease_before_unlinking() {
         assert_eq!(reopened.progress(), Ok(Some(receipt)));
     }
 }
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[path = "support/descriptor_limit.rs"]
+mod descriptor_limit;
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn follower_enrollment_retries_after_directory_descriptor_exhaustion() {
+    use weekend_db::replication::Enrollment;
+    const CHILD: &str = "WDB_TEST_FOLLOWER_DIRECTORY_DESCRIPTORS";
+    const TEST: &str = "follower_enrollment_retries_after_directory_descriptor_exhaustion";
+    const RECEIPT: &str = "enrollment recovered after descriptor exhaustion";
+    if std::env::var_os(CHILD).is_none() {
+        let dir = Directory::new();
+        descriptor_limit::run_worker(TEST, (CHILD, "1"), &dir.0, RECEIPT);
+        return;
+    }
+    let dir = std::env::current_dir().unwrap();
+    let enrollment = Enrollment {
+        stream_id: [1; 16],
+        file_identity: [2; 16],
+    };
+    let limits = Limits::default();
+    let descriptors = descriptor_limit::fill_table();
+    let failed = Follower::create(&dir, enrollment, limits);
+    drop(descriptors);
+    assert_eq!(failed.err(), Some(Error::Io));
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+    drop(Follower::create(&dir, enrollment, limits).unwrap());
+    assert_eq!(
+        Follower::open(&dir, enrollment, limits).unwrap().progress(),
+        Ok(None)
+    );
+    println!("{RECEIPT}");
+}
