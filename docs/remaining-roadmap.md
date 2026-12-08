@@ -3423,3 +3423,9 @@ Running the old and new debug checkers consecutively on the same clean macOS che
 An independent Docker Linux build at `a674efa` produced byte-identical inventory and review JSON to the macOS build at that source. Their SHA-256 hashes are `8d605118e960dc77f6d0746075beeeb401de2e14a86ee22023ad50d840a783fd` (inventory) and `f9106c57a5e802e56545dd04a66d3a0ce7fcdc11baf6731416e284ee78c8b3ae` (review).
 
 At the clean integrated source `1084944`, the full workspace with all features passed in debug and release. Each macOS arm64 run passed 1,242 tests and each Docker Linux arm64 run passed 1,289, with 19 ignored in each profile. The Linux runs used ext4 for runtime files. Workspace formatting and strict all-target, all-feature Clippy passed on macOS. This checkpoint includes the packed observation retry regression and the cached inventory checker. The later FFI changes have a separate test scope.
+
+### R1 C capacity selection and status translation
+
+At `655bc90`, both C creation functions persisted the requested capacity for all four valid codes. Zero selected the signed-offset ceiling aligned to 4 KiB. Tests closed each handle, checked the literal version and capacity bytes, and independently reopened and verified revision zero. Unsupported capacity codes returned `Invalid`, cleared the output handle and left the path absent. Separate exported transaction calls returned success, contained an adapter panic, and preserved the subsequent recovery-required status.
+
+All 32 mutation runs reached the expected header or status assertions in debug and release on macOS and Docker Linux. The Windows MSVC target compiled the engine library and tests; native execution of these new tests remains pending. The inventory has 629 open runtime decisions, including Windows UTF-8 path error propagation. The full planner now emits 96 profile jobs.
