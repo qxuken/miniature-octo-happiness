@@ -1206,6 +1206,17 @@
       "package": "weekend-db"
     },
     {
+      "name": "r1-metadata-descriptor-alignment",
+      "file": "src/storage/codec.rs",
+      "old": "!slot.descriptor.is_multiple_of(REGION as u64)",
+      "new": "false",
+      "test": "storage::codec::tests::checksummed_slot_and_witness_metadata_must_have_valid_fields",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
       "name": "r1-metadata-descriptor-end",
       "file": "src/storage/codec.rs",
       "old": "slot.descriptor.checked_add(REGION as u64) != Some(slot.end)",

@@ -189,9 +189,9 @@ fn parse_metadata(
     if slot.index != (slot.revision & 1) as usize
         || u64_at(bytes, 56) != slot.revision.saturating_sub(1)
         || slot.end > length
-        || !slot.end.is_multiple_of(REGION as u64)
         || slot.descriptor < APPEND_START as u64
         || !slot.descriptor.is_multiple_of(REGION as u64)
+        // An aligned descriptor plus one region also aligns the end.
         || slot.descriptor.checked_add(REGION as u64) != Some(slot.end)
     {
         return Err(Error::Corrupt);
@@ -3579,6 +3579,7 @@ mod tests {
             UnalignedEnd,
             BeforeAppend,
             UnalignedDescriptor,
+            UnalignedPair,
             DescriptorEnd,
         }
         use Change::*;
@@ -3599,6 +3600,7 @@ mod tests {
                 ("unaligned end", UnalignedEnd),
                 ("descriptor before append start", BeforeAppend),
                 ("unaligned descriptor", UnalignedDescriptor),
+                ("unaligned descriptor and matching end", UnalignedPair),
                 ("descriptor/end relation", DescriptorEnd),
             ] {
                 let mut image = original.clone();
@@ -3625,6 +3627,10 @@ mod tests {
                         put64(bytes, 48, APPEND_START as u64);
                     }
                     UnalignedDescriptor => put64(bytes, 40, descriptor + 1),
+                    UnalignedPair => {
+                        put64(bytes, 40, descriptor - 1);
+                        put64(bytes, 48, end - 1);
+                    }
                     DescriptorEnd => put64(bytes, 48, end - REGION as u64),
                     Byte(field) => bytes[field] ^= 1,
                 }
