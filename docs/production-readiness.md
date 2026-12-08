@@ -465,6 +465,12 @@ leases, short transfers, copy and fresh recovery through the public API.
 | Performance and scale | Set budgets for one real checkpoint-heavy application before release. Measure p50/p95/p99 commit and reopen, RSS and stack, bytes per edit, history growth, conflict/retry rate, compaction pause and space, backup/restore time, and follower lag if shipped. Include worst-case parser work and compare SQLite under matched durability and retained-history semantics |
 | Support and release | Independently review durability assumptions and all unsafe boundaries. Resolve reproduced data-loss, UB, or resource-exhaustion findings in the shipped profile. Replay the corpus and verify support, incident response, upgrade, backup, restore and rollback instructions with a fresh consumer. Track exceptions with an owner and a bounded support claim |
 
+The Windows write-through profile covers process interruption and the
+external ledger's detection of lost acknowledged commits and damaged retained data.
+Physical power loss on Windows remains untested. The reproducible hosted run
+and the optional hardware procedure are recorded in the
+[Windows harness calibration](windows-power-cut.md).
+
 Recovery must preserve each acknowledged commit under the declared
 storage model and return a whole allowed revision for interrupted
 commits. A readable older graph does not justify reporting it when the

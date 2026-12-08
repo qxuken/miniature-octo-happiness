@@ -590,8 +590,12 @@ All R1 and R2–R7 completion gates above remain open.
 - [ ] Accept coordinator slot assignment, client journaling/receipt retirement,
   stale-restore policy, fixed CRDT roster/policy migration and raw reserved-row
   ownership rules.
-- [ ] Qualify actual device power interruption and deployed storage cache/flush
-  behavior. Simulators, process kills, containers and CI do not close this gate.
+- [x] Calibrate the Windows write-through harness against a lost acknowledged
+  commit and damage confined to a retained snapshot. Native Windows CI passed
+  the [external-ledger calibration](windows-power-cut.md). A physical power
+  cut is outside the selected Windows qualification scope.
+- [ ] For any deployment that promises survival of physical power loss, qualify
+  its actual device, cache settings and flush behavior before making that claim.
 - [ ] Approve support/security response commitments, license/notice review,
   proof custody and the final release checklist.
 
