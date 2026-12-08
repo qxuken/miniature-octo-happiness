@@ -3056,3 +3056,23 @@ To repeat one row, check out its code commit and run the command below with its 
 cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case r1-follower-install-
 cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case r1-follower-install- --release
 ```
+
+### R1 native follower maintenance
+
+On `da95f9d` the runtime queue fell from 973 to **954**. Seventeen additional decisions have mutation controls. Two error paths were removed: status now samples manifest health once, and compaction transfers the previously validated admission ceiling when reopening the same follower. The range check at the public setter still applies. Driver and tooling gaps remain at 182 and 7,443.
+
+Cleanup checks differ for packed images, which hold a source lease, and owned images, which reopen the selected slot. Tests remove the selected pathname, contend on the owned file, and inject metadata errors during open and subsequent lease claim. They verify that the inactive bytes survive each refusal, restore the selected path, retry cleanup and reopen with the original receipt. The original contention test missed the lease-claim mutation because file open rejected first. The revised test fails metadata reads at each stage independently.
+
+Enrollment now has a child-process test that exhausts a 64-descriptor table. It checks the exact error, verifies that the enrollment directory is empty, releases the descriptors, enrolls again and reopens. The compaction test verifies that an oversized new offer still rejects after compaction, a missing selected image fails reopen, and a missing manifest fails the compaction itself. Restoring the files recovers the prior receipt.
+
+Rust 1.100.0 on arm64 macOS caught all 20 selected mutations at `ea4f57b` and the descriptor mutation at `da95f9d`, in both debug and release. At the latter commit, each profile passed 270 engine, 16 replication and 13 mutation-registry tests. Docker Linux arm64 passed 280 engine and 16 replication tests per profile. It also caught the four directory-descriptor, owned-lease, manifest-create and manifest-initialize mutations in both profiles. Docker's writable disk filled during the initial build, so the successful Linux runs used tmpfs for build and runtime files. The opt-in paging and manifest-growth benchmarks were skipped. Formatting, strict Clippy and inventory reconciliation passed on macOS.
+
+To reproduce the macOS mutation selections together at `da95f9d`, run the following and repeat with `--release`:
+
+```sh
+cargo +1.100.0 xtask mutations --toolchain 1.100.0 \
+  --case r1-follower-maintenance- --case r1-follower-maintained- \
+  --case r1-follower-install-recovery-required --case r1-follower-descriptor-
+```
+
+Three native follower decisions remain open: an error returned while iterating an already opened directory, allocation of the backend box for a verified packed source, and failure to unlink a regular inactive slot after metadata inspection. Opening a directory, verifying the packed binding and rejecting an inactive directory have separate evidence.
