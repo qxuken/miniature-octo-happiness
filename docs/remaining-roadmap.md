@@ -3014,3 +3014,26 @@ The batch closes **192 runtime records**, reducing the open inventory from **1,2
 On macOS with Rust 1.100.0, all 192 named mutations produced the intended test failure in debug and release at their respective code commits. The engine library and six integration targets passed 313 tests per profile, and all 12 mutation-registry tests passed in each profile. Four opt-in capacity benchmarks were skipped. Formatting, strict Clippy and decision reconciliation passed.
 
 To repeat the mutation groups, run `cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case r1-runtime-prefix-` and repeat with `--release`. The other prefixes are `r1-runtime-encode-` and `r1-runtime-visit-`. The largest remaining runtime groups are the physical codec (174), engine pages (95), follower (90) and packed writer (88).
+
+### R1 follower manifest recovery and native admission
+
+At `9cd9d5c`, 32 named mutations cover 28 previously open decisions in the follower. The reconciled runtime queue falls from 1,041 to **1,013**, including 62 in the follower. The inventory still has 182 driver gaps and 7,443 tooling gaps. These counts describe source-level controls. Compiler-measured MC/DC and release qualification remain open.
+
+| Boundary | Observed result |
+| --- | --- |
+| Recover the manifest | The active record accepts either valid slot in exactly 49 bytes. A malformed offer, width or slot yields `Corrupt`. Changing either enrollment identity yields `ForeignStore`. A missing selected image yields `Corrupt`, while an unavailable image preserves its underlying error. |
+| Create or reopen a follower | Invalid enrollment and invalid limits reject before filesystem access. A missing directory, a regular file, a missing manifest and a nonempty enrollment directory produce their specified errors. A pre-existing sentinel survives refusal. |
+| Admit a transfer | The setter accepts both endpoints. Rejected settings preserve the prior limit. A valid offer one byte over that limit returns `Limit` before creating a slot or issuing a receipt. At the exact limit it installs, and the receipt survives reopen. |
+| Maintain the follower | Exact reserved manifest headroom admits the next selection. Cleanup verifies the selected image before removing inactive regular files, accepts an absent slot, and rejects an inactive directory. |
+
+On macOS arm64 with Rust 1.100.0, all 32 mutations were caught in both debug and release on the clean code commit. Each profile also passed 265 engine tests, 12 replication integration tests and 13 mutation-registry tests. The opt-in release manifest-growth drill completed 81 installations: the capped follower reopened at revision 84 (1,044,480 manifest bytes), and the reseeded follower reopened at revision 85 (73,728 manifest bytes). The drill verified both retained roots. The optional paging benchmark was skipped. Formatting, strict Clippy and source reconciliation passed.
+
+To reproduce the exact mutation selection in a clean checkout of the code commit:
+
+```sh
+mkdir -p target/r1
+jq -r '.cases[].name | select(test("^r1-follower-(manifest|native|factory)-"))' xtask/tests/mutations.json > target/r1/follower-cases.txt
+cargo +1.100.0 xtask mutations --toolchain 1.100.0 --cases-file target/r1/follower-cases.txt --output target/r1/follower-debug
+cargo +1.100.0 xtask mutations --toolchain 1.100.0 --cases-file target/r1/follower-cases.txt --release --output target/r1/follower-release
+cargo +1.100.0 test --release --offline --locked --all-features -p weekend-db --test replication native_manifest_growth_and_reseed_preserve_receipts -- --ignored --exact --nocapture
+```
