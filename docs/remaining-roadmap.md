@@ -3609,3 +3609,9 @@ At `f316da0`, byte and list edits enforce their existing validated weight cap af
 ### Retained descriptor recovery
 
 At `15c2b23`, revision 34 reopened with all 34 bookmarks. Clearing only its slot and witness selected revision 33 with its 33 bookmarks. Keeping the newest slot in place and truncating its resealed descriptor at each payload length from 32 through 55 bytes returned `Corrupt` in both read modes, with the durable image unchanged. All eight `r1-recovery-catalog-` controls were caught in macOS ARM64 and Docker Linux ARM64 debug and release. They cover root-selection error propagation, inline and paged counts and rows, the remaining row count, and initialization of the paged recovery graph.
+
+### Hash-tree lookup and edits
+
+At `acf4b69`, a sparse map places siblings at all sixteen hash nibbles and stores two distinct keys with the same complete hash. Each saved version returns exactly its keys. Traversal visits every key once and propagates an error at every possible stopping position without calling the visitor again. The eight lookup and traversal controls were caught on macOS ARM64 and Docker Linux ARM64 in debug and release.
+
+At `17acd40`, the map capacity, full-hash collision, path sharing and allocation-refusal tests caught all seven selected insertion and removal controls in the same four profiles. Six reuse existing registry cases. Both batches together produced 60 caught mutations and 232 supervised commands with verified cleanup.
