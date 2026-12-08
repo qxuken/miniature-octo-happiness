@@ -111,7 +111,7 @@
     "src/storage/codec/catalog.rs": "572395d6dc9e9f00d07d3f447f373f4e1b9350f4d315221153cd22928a1b3663",
     "src/storage/codec/extents.rs": "7077d41d1d67d6d27413697880a2b53055c882fae5a51b4c18970d617112ec66",
     "src/storage/codec/packed.rs": "89d67f5d19d87723b8c4066fa768ce782d883044af3364adac72436cfe7a1780",
-    "src/storage/codec/packed/blob.rs": "b67a9b62665b646cebaeda48dee2b22b8508967566b548bddafcaff76ac47871",
+    "src/storage/codec/packed/blob.rs": "cc684db87037d0f54769947ab030c36fde2a6b34df173a99b9f166c1ebf2dfc2",
     "src/storage/codec/packed/write.rs": "7abdb62c5ec1340d6ee51ff7decefa5f3ce3a5eaa83c1b6560f699447a94a030",
     "src/storage/codec/paging.rs": "19524a70fea9d194fdef04ce6f4cb1818456e70334721e8465dd7ea12a5db9b1",
     "src/storage/diagnostics.rs": "1387cc634a599b19426b4fd2c83ac6b014f3fd25018cb72f37b4b74b637a89eb",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "3c3a3b773b665c844a6f3e8e8ce0691aef64f7601bc5bd9a011713b7a5457a91",
+    "xtask/tests/mutations.json": "f60e2f5f9287023b938c21861afb1353001cfc10318b04e587898f7e5162e013",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79"
@@ -70503,6 +70503,466 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "BLOB-VERIFY-2461-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "verify_blob",
+        "kind": "if",
+        "conditions": [
+          "!self.packed.extended()",
+          "blob.offset >= parent",
+          "blob.len <= LEAF_BYTES as u64"
+        ],
+        "start_byte": 2461
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits"
+        }
+      ],
+      "mutations": [
+        "r1-blob-verify-format",
+        "r1-blob-verify-offset",
+        "r1-blob-verify-size"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BLOB-VERIFY-2464-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "verify_blob",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "!self.packed.extended()",
+          "blob.offset >= parent"
+        ],
+        "start_byte": 2464
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits"
+        }
+      ],
+      "mutations": [
+        "r1-blob-verify-format",
+        "r1-blob-verify-offset"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BLOB-VERIFY-2464-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "verify_blob",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "!self.packed.extended()",
+          "blob.offset >= parent",
+          "blob.len <= LEAF_BYTES as u64"
+        ],
+        "start_byte": 2464
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits"
+        }
+      ],
+      "mutations": [
+        "r1-blob-verify-format",
+        "r1-blob-verify-offset",
+        "r1-blob-verify-size"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BLOB-VERIFY-2712-1",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "verify_blob",
+        "kind": "try_propagation",
+        "conditions": [
+          "Value::bytes_weight(self.mem, len)"
+        ],
+        "start_byte": 2712
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits"
+        }
+      ],
+      "mutations": [
+        "r1-blob-verify-weight"
+      ]
+    },
+    {
+      "name": "BLOB-VERIFY-2723-1",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "verify_blob",
+        "kind": "if",
+        "conditions": [
+          "let Some((known, end, born)) = self.blobs.get(blob.offset)"
+        ],
+        "start_byte": 2723
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits"
+        }
+      ],
+      "mutations": [
+        "r1-blob-verify-cached"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BLOB-VERIFY-2726-1",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "verify_blob",
+        "kind": "pattern_test",
+        "conditions": [
+          "self.blobs.get(blob.offset)"
+        ],
+        "start_byte": 2726
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits"
+        }
+      ],
+      "mutations": [
+        "r1-blob-verify-cached"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BLOB-VERIFY-2806-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "verify_blob",
+        "kind": "if",
+        "conditions": [
+          "*known == blob",
+          "*end <= parent",
+          "*born <= row_revision"
+        ],
+        "start_byte": 2806
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits"
+        }
+      ],
+      "mutations": [
+        "r1-blob-verify-descriptor",
+        "r1-blob-verify-extent",
+        "r1-blob-verify-born"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BLOB-VERIFY-2809-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "verify_blob",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "*known == blob",
+          "*end <= parent"
+        ],
+        "start_byte": 2809
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits"
+        }
+      ],
+      "mutations": [
+        "r1-blob-verify-descriptor",
+        "r1-blob-verify-extent"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BLOB-VERIFY-2809-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "verify_blob",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "*known == blob",
+          "*end <= parent",
+          "*born <= row_revision"
+        ],
+        "start_byte": 2809
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits"
+        }
+      ],
+      "mutations": [
+        "r1-blob-verify-descriptor",
+        "r1-blob-verify-extent",
+        "r1-blob-verify-born"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BLOB-VERIFY-3030-1",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "verify_blob",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.object(blob.offset, BLOB, parent)"
+        ],
+        "start_byte": 3030
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed/blob.rs",
+          "name": "verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits"
+        }
+      ],
+      "mutations": [
+        "r1-blob-verify-cold-read"
       ]
     }
   ],

@@ -33635,6 +33635,114 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-verify-format",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "!self.packed.extended() || blob.offset",
+      "new": "false || blob.offset",
+      "test": "storage::codec::packed::blob::tests::verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-verify-offset",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "blob.offset >= parent",
+      "new": "blob.offset > parent",
+      "test": "storage::codec::packed::blob::tests::verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-verify-size",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "blob.len <= LEAF_BYTES as u64",
+      "new": "blob.len < LEAF_BYTES as u64",
+      "test": "storage::codec::packed::blob::tests::verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-verify-weight",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "Value::bytes_weight(self.mem, len)?",
+      "new": "Value::bytes_weight(self.mem, len).map_err(|_| Error::Bounds)?",
+      "test": "storage::codec::packed::blob::tests::verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-verify-cached",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "self.blobs.get(blob.offset) {",
+      "new": "self.blobs.get(blob.offset).filter(|_| false) {",
+      "test": "storage::codec::packed::blob::tests::verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-verify-descriptor",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "*known == blob &&",
+      "new": "true &&",
+      "test": "storage::codec::packed::blob::tests::verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-verify-extent",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "*end <= parent &&",
+      "new": "true &&",
+      "test": "storage::codec::packed::blob::tests::verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-verify-born",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "*born <= row_revision {",
+      "new": "true {",
+      "test": "storage::codec::packed::blob::tests::verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-verify-cold-read",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "self.object(blob.offset, BLOB, parent)?",
+      "new": "self.object(blob.offset, BLOB, parent).map_err(|_| Error::Bounds)?",
+      "test": "storage::codec::packed::blob::tests::verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::blob::tests::verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

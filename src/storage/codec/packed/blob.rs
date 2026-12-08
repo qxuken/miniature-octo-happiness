@@ -491,6 +491,104 @@ mod tests {
     }
 
     #[test]
+    fn verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits() {
+        use crate::storage::{Fault, FileCapacity};
+        let mem = Memory::new(Limits::default()).unwrap();
+        let disk = SimulatedDisk::new().unwrap();
+        let format = FileFormat::Extended(FileCapacity::MiB64);
+        let mut src = Source::acquire(disk.clone(), &mem)
+            .unwrap()
+            .with_format(format);
+        let payload = [31; 8000];
+        let identity = [6; 16];
+        let (blob, end) = Blob::append_stream(
+            &mem,
+            &src,
+            APPEND_START as u64,
+            identity,
+            7,
+            payload.len(),
+            &mut &payload[..],
+        )
+        .unwrap();
+        let mut reader = Reader {
+            packed: format,
+            page_cache: PageCache::new(),
+            extents: extents::Offsets::new(),
+            blobs: extents::Offsets::new(),
+            defer_blobs: false,
+            graph: None,
+            shapes: ChargedVec::new(),
+            scratch: ChargedVec::new(),
+            backend: &mut src,
+            mem: &mem,
+            identity,
+            revision: 8,
+            cache: ChargedVec::new(),
+            regions: ChargedVec::new(),
+            region_count: (end / REGION as u64) as usize,
+            objects: 0,
+            work: 0,
+            data_cache: ChargedVec::new(),
+        };
+
+        disk.arm(0, Fault::Error);
+        assert_eq!(reader.verify_blob(blob, end, 7), Err(Error::Io));
+        assert!(reader.blobs.get(blob.offset).is_none());
+        disk.arm(usize::MAX, Fault::Error);
+        assert_eq!(reader.verify_blob(blob, end, 7), Ok(()));
+        assert!(!disk.trace().unwrap().is_empty());
+
+        disk.arm(0, Fault::Error);
+        for (candidate, parent, revision, expected) in [
+            (blob, end, 7, Ok(())),
+            (
+                Blob {
+                    digest: blob.digest ^ 1,
+                    ..blob
+                },
+                end,
+                7,
+                Err(Error::Corrupt),
+            ),
+            (blob, end - 1, 7, Err(Error::Corrupt)),
+            (blob, end, 6, Err(Error::Corrupt)),
+            (blob, end, 8, Ok(())),
+        ] {
+            assert_eq!(reader.verify_blob(candidate, parent, revision), expected);
+            assert!(disk.trace().unwrap().is_empty());
+        }
+
+        // All three admission checks must run before charging the declared size.
+        let tight = Memory::new(Limits {
+            max_bytes: LEAF_BYTES - 1,
+            ..Limits::default()
+        })
+        .unwrap();
+        reader.mem = &tight;
+        reader.packed = FileFormat::Packed;
+        assert_eq!(reader.verify_blob(blob, end, 7), Err(Error::Corrupt));
+        reader.packed = format;
+        assert_eq!(
+            reader.verify_blob(blob, blob.offset, 7),
+            Err(Error::Corrupt)
+        );
+        assert_eq!(
+            reader.verify_blob(
+                Blob {
+                    len: LEAF_BYTES as u64,
+                    ..blob
+                },
+                end,
+                7
+            ),
+            Err(Error::Corrupt)
+        );
+        assert_eq!(reader.verify_blob(blob, end, 7), Err(Error::Limit));
+        assert!(disk.trace().unwrap().is_empty());
+    }
+
+    #[test]
     fn packed_descriptor_tag_and_exact_length() {
         let blob = Blob {
             offset: 0x1020,
