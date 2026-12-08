@@ -691,6 +691,22 @@ mod tests {
                 wanted.push((b"b".to_vec(), 7, vec![43]));
             }
             assert_eq!(rows, wanted);
+            rows.clear();
+            let result = tree.visit(&mem, |key, record| {
+                rows.push((
+                    key.to_vec(),
+                    record.revision,
+                    record.value.as_bytes()?.to_vec(),
+                ));
+                Ok(())
+            });
+            assert_eq!(result, expected);
+            assert_eq!(rows, wanted);
+            let found = tree.find(&mem, b"b").map(|row| {
+                let value = row.unwrap().value;
+                value.as_bytes().unwrap().to_vec()
+            });
+            assert_eq!(found, expected.map(|()| vec![43]));
             let mut out = vec![17];
             assert_eq!(
                 tree.copy_blob(&mem, b"b", &mut out),
@@ -701,6 +717,15 @@ mod tests {
             } else {
                 assert_eq!(out, [17]);
             }
+            // A changed leaf must be rejected before even its first valid row is exposed.
+            tree.source
+                .access(|io| write_all(io, (OBJECT_HEADER + valid.len() - 1) as u64, &[43]))
+                .unwrap();
+            assert_eq!(tree.find(&mem, b"a").err(), Some(Error::Corrupt));
+            assert_eq!(
+                tree.visit(&mem, |_, _| panic!("changed leaf delivered")),
+                Err(Error::Corrupt)
+            );
         }
     }
 

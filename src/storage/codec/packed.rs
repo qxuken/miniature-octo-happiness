@@ -755,6 +755,59 @@ mod tests {
     }
 
     #[test]
+    fn tree_load_distinguishes_inline_and_external_values_by_format() {
+        use crate::storage::{Fault, FileCapacity, SimulatedDisk};
+        let mem = Memory::new(Limits::default()).unwrap();
+        let disk = SimulatedDisk::new().unwrap();
+        let source = Source::acquire(disk.clone(), &mem).unwrap();
+        let payload = [55; 8000];
+        let (blob, _) = Blob::append_stream(
+            &mem,
+            &source,
+            APPEND_START as u64,
+            PAGE_IDENTITY,
+            1,
+            payload.len(),
+            &mut &payload[..],
+        )
+        .unwrap();
+        for format in [
+            FileFormat::V2,
+            FileFormat::Packed,
+            FileFormat::Extended(FileCapacity::MiB64),
+        ] {
+            let tree = Tree {
+                source: source.clone().with_format(format),
+                branches: ChargedVec::new(),
+            };
+            disk.arm(0, Fault::Error);
+            assert_eq!(
+                tree.load(&mem, &[5, 2, 0, 0, 0, 33, 34])
+                    .unwrap()
+                    .as_bytes()
+                    .unwrap(),
+                [33, 34]
+            );
+            assert_eq!(
+                tree.load(&mem, &blob.bytes()[..24]).err(),
+                Some(Error::Corrupt)
+            );
+            assert!(disk.trace().unwrap().is_empty());
+            if format.extended() {
+                assert_eq!(tree.load(&mem, &blob.bytes()).err(), Some(Error::Io));
+                disk.clear_fault();
+                assert_eq!(
+                    tree.load(&mem, &blob.bytes()).unwrap().as_bytes().unwrap(),
+                    payload
+                );
+            } else {
+                assert_eq!(tree.load(&mem, &blob.bytes()).err(), Some(Error::Corrupt));
+                assert!(disk.trace().unwrap().is_empty());
+            }
+        }
+    }
+
+    #[test]
     fn packed_value_and_entry_truncations_preserve_errors() {
         let mem = Memory::new(Limits::default()).unwrap();
         // Each complete value is valid. Every proper prefix ends inside a required field.
