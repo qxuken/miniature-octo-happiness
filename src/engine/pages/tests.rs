@@ -366,3 +366,111 @@ fn consecutive_disk_aliases_share_one_read_and_revisit_after_a_different_value()
     assert_eq!(visit(), (Ok(()), expected.to_vec()));
     assert_eq!(disk.durable_image().unwrap(), before);
 }
+
+#[test]
+fn inline_blob_admission_consumption_and_snapshot_results() {
+    use crate::storage::codec::packed::LEAF_BYTES;
+
+    let db = Database::new().unwrap();
+    let id = db.create_collection().unwrap();
+    let initial = db.snapshot();
+    let payload = vec![0x56; LEAF_BYTES + 1];
+    let mut input = payload.as_slice();
+    let first = db
+        .put_blob(id, b"b", LEAF_BYTES as u64, &mut input)
+        .unwrap();
+    assert_eq!(input, &[0x56]);
+    let saved = db.snapshot();
+    let revision = saved.revision();
+    assert_eq!(revision, first);
+    let mut too_long = payload.as_slice();
+    assert_eq!(
+        db.put_blob(id, b"b", payload.len() as u64, &mut too_long),
+        Err(Error::UnsupportedFormat)
+    );
+    assert_eq!(too_long, payload);
+    let mut short = &b"x"[..];
+    assert_eq!(db.put_blob(id, b"b", 2, &mut short), Err(Error::Io));
+    assert!(short.is_empty());
+    let foreign = Database::new().unwrap();
+    let mut untouched = &b"x"[..];
+    for (collection, error) in [
+        (foreign.collection_id(1), Error::ForeignStore),
+        (db.collection_id(99), Error::NotFound),
+    ] {
+        assert_eq!(db.put_blob(collection, b"b", 1, &mut untouched), Err(error));
+        assert_eq!(untouched, b"x");
+    }
+    assert_eq!(db.snapshot().revision(), revision);
+    let mut unchanged = vec![9];
+    assert_eq!(initial.copy_blob(id, b"b", &mut unchanged), Ok(None));
+    assert_eq!(unchanged, [9]);
+    assert_eq!(db.put_blob(id, b"b", 0, &mut untouched), Ok(first + 1));
+    assert_eq!(untouched, b"x");
+    assert_eq!(
+        db.snapshot().copy_blob(id, b"b", &mut unchanged),
+        Ok(Some(0))
+    );
+    assert_eq!(unchanged, [9]);
+    let mut prefix = [0; 2];
+    assert_eq!(saved.copy_blob(id, b"b", &mut prefix[..]), Err(Error::Io));
+    assert_eq!(prefix, [0x56; 2]);
+    let mut full = Vec::new();
+    assert_eq!(
+        saved.copy_blob(id, b"b", &mut full),
+        Ok(Some(LEAF_BYTES as u64))
+    );
+    assert_eq!(full, payload[..LEAF_BYTES]);
+}
+
+#[test]
+fn blob_limits_and_read_errors_preserve_the_source_and_sink() {
+    for limits in [
+        Limits {
+            max_writes: 0,
+            ..Limits::default()
+        },
+        Limits {
+            max_value_bytes: 16,
+            ..Limits::default()
+        },
+        Limits {
+            max_transaction_bytes: std::mem::size_of::<(CollectionId, u64)>(),
+            ..Limits::default()
+        },
+    ] {
+        let db = Database::with_limits(limits).unwrap();
+        let id = db.create_collection().unwrap();
+        let revision = db.snapshot().revision();
+        let mut input = &b"x"[..];
+        assert_eq!(db.put_blob(id, b"", 1, &mut input), Err(Error::Limit));
+        assert_eq!(input, b"x");
+        assert_eq!(db.snapshot().revision(), revision);
+        assert_eq!(db.snapshot().get(id, b"").unwrap(), None);
+    }
+    let db = Database::with_limits(Limits {
+        max_bytes: 1,
+        ..Limits::default()
+    })
+    .unwrap();
+    let foreign = Database::new().unwrap();
+    let id = db.create_collection().unwrap();
+    let mut tx = db.begin();
+    tx.put(id, b"n", &db.unsigned(1).unwrap()).unwrap();
+    tx.commit().unwrap();
+    let s = db.snapshot();
+    for (collection, key, expected) in [
+        (
+            foreign.collection_id(1),
+            b"n".as_slice(),
+            Error::ForeignStore,
+        ),
+        (db.collection_id(99), b"n", Error::NotFound),
+        (id, b"nn", Error::Limit),
+        (id, b"n", Error::Type),
+    ] {
+        let mut output = vec![7];
+        assert_eq!(s.copy_blob(collection, key, &mut output), Err(expected));
+        assert_eq!(output, [7]);
+    }
+}

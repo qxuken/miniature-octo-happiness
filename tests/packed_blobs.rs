@@ -481,3 +481,108 @@ fn packed_copy_propagates_source_reads_and_destination_tail_writes() {
         }
     }
 }
+
+#[test]
+fn streamed_replacement_reports_each_failed_barrier_and_recovers_the_selected_blob() {
+    use storage::{Crash, Fault, IoKind};
+    let (seed, retained) = fixture(8000, true);
+    let image = seed.durable_image().unwrap();
+    let open = |disk: &SimulatedDisk| Database::open_on(disk.clone(), Limits::default()).unwrap();
+    let replace = |db: &Database| db.put_blob(db.collection_id(1), b"a", 8000, std::io::repeat(37));
+    let control = SimulatedDisk::from_image(&image).unwrap();
+    let db = open(&control);
+    let previous = db.snapshot().revision();
+    let historical = db.retained_snapshot(retained).unwrap().revision();
+    control.arm(usize::MAX, Fault::Error);
+    assert_eq!(replace(&db), Ok(previous + 1));
+    let trace = control.trace().unwrap();
+    let barriers: Vec<_> = trace
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.kind == IoKind::Sync)
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(barriers.len(), 3);
+    for (barrier, &step) in barriers.iter().enumerate() {
+        for persist in [false, true] {
+            let disk = SimulatedDisk::from_image(&image).unwrap();
+            let db = open(&disk);
+            let policy = if persist {
+                Crash::PersistAll
+            } else {
+                Crash::DropAll
+            };
+            disk.arm(step, Fault::SyncError(policy));
+            let expected = if barrier == 0 {
+                Error::Io
+            } else {
+                Error::OutcomeUnknown
+            };
+            assert_eq!(replace(&db), Err(expected));
+            assert_eq!(disk.trace().unwrap(), trace[..=step]);
+            assert!(db.requires_recovery());
+            assert_eq!(db.snapshot().revision(), previous);
+            assert_eq!(replace(&db), Err(Error::RecoveryRequired));
+            drop(db);
+            disk.crash(Crash::DropAll).unwrap();
+            let db = open(&disk);
+            let survived = barrier == 2 || (barrier == 1 && persist);
+            let revision = previous + u64::from(survived);
+            assert_eq!(db.snapshot().revision(), revision);
+            let bookmark = db.retained_snapshot(retained).unwrap();
+            assert_eq!(bookmark.revision(), historical);
+            for (snapshot, byte) in [
+                (db.snapshot(), if survived { 37 } else { 29 }),
+                (bookmark, 23),
+            ] {
+                let mut out = Vec::new();
+                assert_eq!(
+                    snapshot.copy_blob(db.collection_id(1), b"a", &mut out),
+                    Ok(Some(8000))
+                );
+                assert_eq!(out, vec![byte; 8000]);
+            }
+            assert_eq!(replace(&db), Ok(revision + 1));
+        }
+    }
+}
+
+#[test]
+fn snapshot_blob_copy_uses_the_backing_and_preserves_source_read_errors() {
+    use storage::Fault;
+    let size = 2 << 20;
+    let (disk, _) = fixture(size, false);
+    let db = Database::open_on(
+        disk,
+        Limits {
+            max_live_bytes: 128 << 10,
+            max_bytes: size,
+            ..Limits::default()
+        },
+    )
+    .unwrap();
+    let id = db.collection_id(1);
+    let s = db.snapshot();
+    assert_eq!(s.get(id, b"a").err(), Some(Error::Limit));
+    let mut bytes = Vec::new();
+    assert_eq!(s.copy_blob(id, b"a", &mut bytes), Ok(Some(size as u64)));
+    assert_eq!(bytes, vec![23; size]);
+
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on(disk.clone(), [8; 16], Limits::default()).unwrap();
+    let id = db.create_collection().unwrap();
+    db.put_blob(id, b"a", 2, &b"ok"[..]).unwrap();
+    drop(db);
+    let db =
+        Database::open_on_with_options(disk.clone(), DatabaseOptions::default().with_paged_reads())
+            .unwrap();
+    let id = db.collection_id(1);
+    let s = db.snapshot();
+    disk.arm(0, Fault::Error);
+    let mut out = vec![1];
+    assert_eq!(s.copy_blob(id, b"a", &mut out), Err(Error::Io));
+    assert_eq!(out, [1]);
+    disk.clear_fault();
+    assert_eq!(s.copy_blob(id, b"a", &mut out), Ok(Some(2)));
+    assert_eq!(out, b"\x01ok");
+}
