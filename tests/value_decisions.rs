@@ -18,11 +18,23 @@ fn scalar_accessors_and_container_type_errors_are_explicit() {
         db.list().unwrap(),
     ];
     for (kind, value) in values.iter().enumerate() {
-        assert_eq!(value.as_bool().is_ok(), kind == 1);
-        assert_eq!(value.as_i64().is_ok(), kind == 2);
-        assert_eq!(value.as_u64().is_ok(), kind == 3);
-        assert_eq!(value.as_f64().is_ok(), kind == 4);
-        assert_eq!(value.as_bytes().is_ok(), kind == 5);
+        assert_eq!(value.kind() as usize, kind);
+        assert_eq!(
+            value.as_bool(),
+            (kind == 1).then_some(true).ok_or(Error::Type)
+        );
+        assert_eq!(value.as_i64(), (kind == 2).then_some(-1).ok_or(Error::Type));
+        assert_eq!(value.as_u64(), (kind == 3).then_some(1).ok_or(Error::Type));
+        assert_eq!(
+            value.as_f64().map(f64::to_bits),
+            (kind == 4)
+                .then_some((-0.0f64).to_bits())
+                .ok_or(Error::Type)
+        );
+        assert_eq!(
+            value.as_bytes(),
+            (kind == 5).then_some(b"x".as_slice()).ok_or(Error::Type)
+        );
         let expected_len = match kind {
             5 => Ok(1),
             6 | 7 => Ok(0),

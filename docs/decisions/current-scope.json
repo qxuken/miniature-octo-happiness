@@ -492,7 +492,7 @@
     "tests/support/descriptor_limit.rs": "4e0810a10a9658351bdb92fdb60535bfe1268d74db8b9897e7b41b71030e72d7",
     "tests/support/logical_checksum.rs": "f1392079f42ab47c950eae7c43fa44ad0c7bbf579fc4b09c100ab5c3a62359a6",
     "tests/transactions.rs": "36eb59cf77ee8b6559fa4ccdd7853a4ff029de0319d65042aab9b391d134d7cf",
-    "tests/value_decisions.rs": "605fd7d6147b1cbf504cdecc5d3f2d76181ada66b8d9d81c199d4b2fd0f77934",
+    "tests/value_decisions.rs": "f5b457d9102ecccea420d999d978404f15e9abdcb2c538650ac5e2714673c74f",
     "tests/values.rs": "c93575a92084db933f4a51713e91af598c85efdebcaf9f1ccf6e0d1c2c98306f",
     "tools/atomic-model/README.md": "55f17083b7a7325939f8553d0eb9842f9a90fe05d45f311a6c29106497949419",
     "tools/decision-inventory/tests/catalog.rs": "dc0a58ac413a2506155d9593a22fa2828f1d85ee1f13ab23f628967583890d24",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "dc80e2774ccb0d91e8f641e5b03755b2ec5a44462a03b0c20412cb23638ec27b",
+    "xtask/tests/mutations.json": "c5a2807d48cd80c14f558e0a1fbdfca6bf517c0c1b46709aa7ab5c093d25136a",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -79138,6 +79138,211 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "VALUE-ACCESSOR-KIND",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/value.rs",
+        "owner": "kind",
+        "kind": "match",
+        "conditions": [
+          "&self.node.data"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/value_decisions.rs",
+          "name": "scalar_accessors_and_container_type_errors_are_explicit"
+        }
+      ],
+      "mutations": [
+        "r1-value-accessor-kind-none",
+        "r1-value-accessor-kind-boolean",
+        "r1-value-accessor-kind-integer",
+        "r1-value-accessor-kind-unsigned",
+        "r1-value-accessor-kind-float",
+        "r1-value-accessor-kind-bytes",
+        "r1-value-accessor-kind-map",
+        "r1-value-accessor-kind-list"
+      ],
+      "arms": [
+        "Data :: None",
+        "Data :: Boolean (_)",
+        "Data :: Integer (_)",
+        "Data :: Unsigned (_)",
+        "Data :: Float (_)",
+        "Data :: Bytes (_)",
+        "Data :: Map (_)",
+        "Data :: List (_)"
+      ]
+    },
+    {
+      "name": "VALUE-ACCESSOR-AS-BOOL",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/value.rs",
+        "owner": "as_bool",
+        "kind": "match",
+        "conditions": [
+          "self.node.data"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/value_decisions.rs",
+          "name": "scalar_accessors_and_container_type_errors_are_explicit"
+        }
+      ],
+      "mutations": [
+        "r1-value-accessor-as-bool-payload",
+        "r1-value-accessor-as-bool-wrong-kind"
+      ],
+      "arms": [
+        "Data :: Boolean (v)",
+        "_"
+      ]
+    },
+    {
+      "name": "VALUE-ACCESSOR-AS-I64",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/value.rs",
+        "owner": "as_i64",
+        "kind": "match",
+        "conditions": [
+          "self.node.data"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/value_decisions.rs",
+          "name": "scalar_accessors_and_container_type_errors_are_explicit"
+        }
+      ],
+      "mutations": [
+        "r1-value-accessor-as-i64-payload",
+        "r1-value-accessor-as-i64-wrong-kind"
+      ],
+      "arms": [
+        "Data :: Integer (v)",
+        "_"
+      ]
+    },
+    {
+      "name": "VALUE-ACCESSOR-AS-U64",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/value.rs",
+        "owner": "as_u64",
+        "kind": "match",
+        "conditions": [
+          "self.node.data"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/value_decisions.rs",
+          "name": "scalar_accessors_and_container_type_errors_are_explicit"
+        }
+      ],
+      "mutations": [
+        "r1-value-accessor-as-u64-payload",
+        "r1-value-accessor-as-u64-wrong-kind"
+      ],
+      "arms": [
+        "Data :: Unsigned (v)",
+        "_"
+      ]
+    },
+    {
+      "name": "VALUE-ACCESSOR-AS-F64",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/value.rs",
+        "owner": "as_f64",
+        "kind": "match",
+        "conditions": [
+          "self.node.data"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/value_decisions.rs",
+          "name": "scalar_accessors_and_container_type_errors_are_explicit"
+        }
+      ],
+      "mutations": [
+        "r1-value-accessor-as-f64-payload",
+        "r1-value-accessor-as-f64-wrong-kind"
+      ],
+      "arms": [
+        "Data :: Float (v)",
+        "_"
+      ]
+    },
+    {
+      "name": "VALUE-ACCESSOR-AS-BYTES",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/value.rs",
+        "owner": "as_bytes",
+        "kind": "match",
+        "conditions": [
+          "&self.node.data"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/value_decisions.rs",
+          "name": "scalar_accessors_and_container_type_errors_are_explicit"
+        }
+      ],
+      "mutations": [
+        "r1-value-accessor-as-bytes-payload",
+        "r1-value-accessor-as-bytes-wrong-kind"
+      ],
+      "arms": [
+        "Data :: Bytes (v)",
+        "_"
+      ]
+    },
+    {
+      "name": "VALUE-ACCESSOR-LEN",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/value.rs",
+        "owner": "len",
+        "kind": "match",
+        "conditions": [
+          "&self.node.data"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/value_decisions.rs",
+          "name": "scalar_accessors_and_container_type_errors_are_explicit"
+        }
+      ],
+      "mutations": [
+        "r1-value-accessor-len-bytes",
+        "r1-value-accessor-len-map",
+        "r1-value-accessor-len-list",
+        "r1-value-accessor-len-wrong-kind"
+      ],
+      "arms": [
+        "Data :: Bytes (v)",
+        "Data :: Map (v)",
+        "Data :: List (v)",
+        "_"
       ]
     }
   ],
