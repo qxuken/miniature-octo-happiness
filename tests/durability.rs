@@ -1856,8 +1856,7 @@ fn repeated_recovery_failures_preserve_retained_roots_and_acknowledged_floor() {
     }
 }
 
-#[test]
-fn retained_catalog_rejects_resealed_invalid_pages_and_root_counts() {
+fn two_leaf_retained_catalog_image() -> Vec<u8> {
     use weekend_db::storage::FileCapacity;
     let disk = SimulatedDisk::new().unwrap();
     let db = Database::create_on_with_options(
@@ -1872,7 +1871,61 @@ fn retained_catalog_rejects_resealed_invalid_pages_and_root_counts() {
     }
     drop(held);
     drop(db);
-    let valid = disk.durable_image().unwrap();
+    disk.durable_image().unwrap()
+}
+
+#[test]
+fn retained_catalog_leaf_checks_ids_and_revision_at_the_row_boundary() {
+    let valid = two_leaf_retained_catalog_image();
+    let commit = valid.len() - REGION;
+    let branch = image_u64(&valid, commit + OBJECT_HEADER_BYTES + 48) as usize;
+    let leaf = image_u64(&valid, branch + OBJECT_HEADER_BYTES + 24) as usize;
+    let born = image_u64(&valid, leaf + 24);
+    // The second leaf holds IDs 32, 33 and 34. Its first ID crosses the
+    // radix boundary from the initial previous=0 sentinel.
+    let last = leaf + OBJECT_HEADER_BYTES + 16 + 2 * 32;
+    assert_eq!(image_u64(&valid, last), 34);
+    assert_eq!(image_u64(&valid, last + 8), 0);
+    for (next_id, id, revision, accepted) in [
+        (35_u64, 34_u64, 0, true),
+        (35, 34, born - 1, true),
+        (35, 33, 0, false),    // duplicate the preceding row
+        (34, 34, 0, false),    // next_id is exclusive
+        (65, 64, 0, false),    // ordered, but starts another radix group
+        (35, 34, born, false), // a bookmark must predate its leaf
+    ] {
+        let mut image = valid.clone();
+        let next = commit + OBJECT_HEADER_BYTES + 24;
+        image[next..next + 8].copy_from_slice(&next_id.to_le_bytes());
+        image[last..last + 8].copy_from_slice(&id.to_le_bytes());
+        image[last + 8..last + 16].copy_from_slice(&revision.to_le_bytes());
+        for page in [commit, leaf] {
+            resign_object(&mut image[page..page + REGION]);
+        }
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        let result = Database::open_on(disk.clone(), Limits::default());
+        if accepted {
+            let reopened = result.unwrap();
+            assert_eq!(reopened.snapshot().revision(), 34);
+            assert_eq!(
+                reopened.retained_ids().unwrap(),
+                (1..35).collect::<Vec<_>>()
+            );
+            assert_eq!(reopened.retained_snapshot(34).unwrap().revision(), revision);
+        } else {
+            assert_eq!(
+                result.err(),
+                Some(Error::Corrupt),
+                "row {id}/{next_id} at {revision}"
+            );
+        }
+        assert_eq!(disk.durable_image().unwrap(), image);
+    }
+}
+
+#[test]
+fn retained_catalog_rejects_resealed_invalid_pages_and_root_counts() {
+    let valid = two_leaf_retained_catalog_image();
     let commit = valid.len() - REGION;
     let root = image_u64(&valid, commit + 64 + 48) as usize;
     let left = image_u64(&valid, root + 64 + 16) as usize;

@@ -35702,6 +35702,66 @@
       "target": "--test",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-catalog-row-ascending",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "id <= previous",
+      "new": "id < previous",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_leaf_checks_ids_and_revision_at_the_row_boundary",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-catalog-row-exclusive-next-id",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "id >= catalog.next_id",
+      "new": "id > catalog.next_id",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_leaf_checks_ids_and_revision_at_the_row_boundary",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-catalog-row-first-radix-group",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "previous != 0",
+      "new": "true",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_leaf_checks_ids_and_revision_at_the_row_boundary",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-catalog-row-same-radix-group",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "previous >> 5 != id >> 5",
+      "new": "false",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_leaf_checks_ids_and_revision_at_the_row_boundary",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-catalog-row-retained-birth",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "revision >= object.born",
+      "new": "revision > object.born",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "retained_catalog_leaf_checks_ids_and_revision_at_the_row_boundary",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }
