@@ -3597,3 +3597,5 @@ At `387825b`, migration admitted the shared page lease and then refused the allo
 ### Value containers and positional edits
 
 At `5e598d1`, the type tests cover all eleven map and list operations, including owned scan rows and borrowed encoder entries. The positional test compares insertion and removal against a Rust vector at every legal position in a 33-element list, crossing two radix boundaries, then rereads the previous root. All 13 `r1-value-container-` controls were caught in debug and release on macOS ARM64 and Docker Linux ARM64. All 180 supervised commands verified cleanup.
+
+At `715b74f`, each of the eight public kinds returned its expected discriminant. The tests verified the payload and exact wrong-kind error for each scalar accessor (including the sign bit of negative zero), plus byte, map and list lengths. All 22 `r1-value-accessor-` controls were caught in both profiles on both platforms.
