@@ -476,7 +476,7 @@
     "tests/linux_architecture.rs": "45f6c0859c890fe3540f3f322f0d1d5d41aff762eb116066fe07ec0143a36e2e",
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
     "tests/logical.rs": "500c0a33a15e745cc671bbd47c6f22258762fec264f7724c9ec21c2fefa9fa2d",
-    "tests/packed_blobs.rs": "fbdbb2ba16cfcd9245ded75aa18488b5c12314c13cf4f7055dd8a3136406f548",
+    "tests/packed_blobs.rs": "a664f60296d3c68d5058c0c5d40dfed4111e35ee4197617e68473e7d2d8adddd",
     "tests/packed_directory.rs": "bca27a01642822f1257249c3cb413f080e2a6f309053ac2489956e1e5d8095a9",
     "tests/paging.rs": "cd86dd3e65ebf41e60b92c29869e8e8b9dfc501892eb5880c9951c775c9299e2",
     "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "19fc76758ea92ea5995dc2192ce8ea51535944a99490ab9939dbb7cc7780491b",
+    "xtask/tests/mutations.json": "7a454e9fe629bfca847801309dcb601ee49cab3a6ac71792350553a8b07567f8",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79"
@@ -70143,6 +70143,177 @@
       ],
       "mutations": [
         "r1-blob-append-header"
+      ]
+    },
+    {
+      "name": "BLOB-WINDOW-PREFERRED",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "append_stream",
+        "kind": "match",
+        "conditions": [
+          "Self::buffer(mem, preferred)"
+        ],
+        "start_byte": 4937
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "blob_upload_batches_into_the_advertised_write_window"
+        }
+      ],
+      "mutations": [
+        "r1-blob-window-preferred"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BLOB-WINDOW-FALLBACK-GUARD",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "append_stream",
+        "kind": "match_guard",
+        "conditions": [
+          "preferred > WINDOW"
+        ],
+        "start_byte": 5007
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "blob_upload_batches_into_the_advertised_write_window"
+        }
+      ],
+      "mutations": [
+        "r1-blob-window-fallback-guard"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BLOB-WINDOW-FALLBACK-LIMIT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "append_stream",
+        "kind": "try_propagation",
+        "conditions": [
+          "Self::buffer(mem, WINDOW)"
+        ],
+        "start_byte": 5054
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "blob_upload_batches_into_the_advertised_write_window"
+        }
+      ],
+      "mutations": [
+        "r1-blob-window-fallback-limit"
+      ]
+    },
+    {
+      "name": "BLOB-WINDOW-REMAINING",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "append_stream",
+        "kind": "while",
+        "conditions": [
+          "pos < payload_end"
+        ],
+        "start_byte": 5195
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "blob_upload_batches_into_the_advertised_write_window"
+        }
+      ],
+      "mutations": [
+        "r1-blob-window-remaining"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BLOB-WINDOW-ALIGNMENT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "append_stream",
+        "kind": "if",
+        "conditions": [
+          "bytes.len() > WINDOW"
+        ],
+        "start_byte": 5244
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "blob_upload_batches_into_the_advertised_write_window"
+        }
+      ],
+      "mutations": [
+        "r1-blob-window-alignment"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],

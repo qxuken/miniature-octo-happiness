@@ -397,6 +397,23 @@ fn blob_upload_batches_into_the_advertised_write_window() {
         .unwrap();
         let id = db.create_collection().unwrap();
         calls.lock().unwrap().clear();
+        if budget < 64 * 1024 {
+            let original = disk.durable_image().unwrap();
+            let revision = db.snapshot().revision();
+            for length in [64 * 1024, 4 * MIB] {
+                let mut unread = &b"x"[..];
+                assert_eq!(
+                    db.put_blob(id, b"file", length as u64, &mut unread),
+                    Err(Error::Limit)
+                );
+                assert_eq!(unread, b"x");
+                assert!(calls.lock().unwrap().is_empty());
+                assert_eq!(db.snapshot().revision(), revision);
+                assert_eq!(disk.durable_image().unwrap(), original);
+            }
+            assert_eq!(db.put_blob(id, b"file", 1, &b"x"[..]), Ok(revision + 1));
+            return None;
+        }
         db.put_blob(id, b"file", (4 * MIB) as u64, std::io::repeat(5))
             .unwrap();
         let calls = calls.lock().unwrap();
@@ -411,10 +428,11 @@ fn blob_upload_batches_into_the_advertised_write_window() {
         }
         assert_eq!(payload, 4 * MIB);
         assert!(db.memory_usage().peak_bytes <= budget);
-        (count, disk.durable_image().unwrap())
+        Some((count, disk.durable_image().unwrap()))
     };
-    let (batched, image) = measure(64 * MIB);
-    let (small, small_image) = measure(128 * 1024);
+    assert!(measure(32 * 1024).is_none());
+    let (batched, image) = measure(64 * MIB).unwrap();
+    let (small, small_image) = measure(128 * 1024).unwrap();
     assert_eq!(batched, 5, "4 MiB payload spans five aligned 1 MiB windows");
     assert_eq!(small, 68, "tight budget uses the 64 KiB buffer");
     assert!(image == small_image, "batching changed the published bytes");
