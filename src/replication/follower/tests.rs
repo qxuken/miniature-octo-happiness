@@ -1036,3 +1036,101 @@ fn manifest_and_image_open_preserve_non_not_found_errors() {
         Err(Error::Busy)
     ));
 }
+
+#[test]
+fn candidate_io_failures_leave_manifest_and_retained_receipt_intact() {
+    let mut fixture = Fixture::with_exports(true);
+    let (mut receiver, _, _, candidate) = fixture.start();
+    let next = fixture.next.offer.ack(fixture.enrollment);
+    assert_eq!(
+        Exchange::offer(&mut fixture.next).serve(&mut receiver),
+        Ok(Some(next))
+    );
+    let steps = candidate.trace().unwrap();
+    for kind in [IoKind::Length, IoKind::Write, IoKind::Sync, IoKind::Read] {
+        assert!(steps.iter().any(|event| event.kind == kind));
+    }
+    drop(receiver);
+
+    for (index, event) in steps.iter().enumerate() {
+        let (mut receiver, manifest, slots, candidate) = fixture.start();
+        candidate.arm(index, Fault::Error);
+        let mut exchange = Exchange::offer(&mut fixture.next);
+        assert_eq!(
+            exchange.serve(&mut receiver),
+            Err(Error::Io),
+            "{index}: {event:?}"
+        );
+        assert_eq!(exchange.terminal_reply(), Err(Error::Io));
+        assert_eq!(candidate.trace().unwrap(), steps[..=index]);
+        assert!(manifest.trace().unwrap().is_empty());
+        check_retained(&receiver, fixture.first_ack, 1);
+        drop(receiver);
+        candidate.crash(Crash::DropAll).unwrap();
+        manifest.crash(Crash::DropAll).unwrap();
+        assert_eq!(manifest.durable_image().unwrap(), fixture.manifest);
+        let mut reopened = fixture.reopen(&manifest, &slots);
+        check_retained(&reopened, fixture.first_ack, 1);
+        reopened.images.0[1] = Some(SimulatedDisk::new().unwrap());
+        assert_eq!(
+            Exchange::offer(&mut fixture.next).serve(&mut reopened),
+            Ok(Some(next))
+        );
+        check_retained(&reopened, next, 2);
+    }
+}
+
+#[test]
+fn follower_acquisition_failures_preserve_the_old_selection() {
+    let mut fixture = Fixture::with_exports(true);
+    let (mut receiver, manifest, slots, mut candidate) = fixture.start();
+    let invalid = Limits {
+        max_depth: 0,
+        ..Limits::default()
+    };
+    receiver.images.0[1] = None;
+    for error in [Error::NotFound, Error::Invalid, Error::Busy] {
+        if error == Error::Invalid {
+            receiver.images = slots.clone();
+            receiver.replica_limits = invalid;
+        }
+        if error == Error::Busy {
+            receiver.replica_limits = Limits::default();
+            candidate.lock().unwrap();
+        }
+        let mut offer = Exchange::request(fixture.enrollment, Some(fixture.next.offer));
+        assert_eq!(offer.serve(&mut receiver), Err(error));
+        assert!(manifest.trace().unwrap().is_empty());
+        check_retained(&receiver, fixture.first_ack, 1);
+    }
+    candidate.unlock();
+    drop(receiver);
+    let mut selected = slots.0[0].clone().unwrap();
+    for error in [Error::Invalid, Error::Busy, Error::Io] {
+        let mut limits = Limits::default();
+        match error {
+            Error::Invalid => limits = invalid,
+            Error::Busy => selected.lock().unwrap(),
+            Error::Io => selected.arm(0, Fault::Error),
+            _ => unreachable!(),
+        }
+        let db = Database::open_on(manifest.clone(), Limits::default()).unwrap();
+        assert_eq!(
+            Receiver::open(db, slots.clone(), fixture.enrollment, limits).err(),
+            Some(error)
+        );
+        if error == Error::Busy {
+            selected.unlock();
+        }
+    }
+    assert_eq!(manifest.durable_image().unwrap(), fixture.manifest);
+    assert_eq!(selected.durable_image().unwrap(), fixture.image);
+    let mut reopened = fixture.reopen(&manifest, &slots);
+    check_retained(&reopened, fixture.first_ack, 1);
+    let next = fixture.next.offer.ack(fixture.enrollment);
+    assert_eq!(
+        Exchange::offer(&mut fixture.next).serve(&mut reopened),
+        Ok(Some(next))
+    );
+    check_retained(&reopened, next, 2);
+}

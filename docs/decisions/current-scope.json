@@ -456,7 +456,7 @@
     "include/weekend_db.h": "d1a79d4668cebe5fe1cfcb12c06069f9b1661aff1a5afe3e1a639d13bc9d7438",
     "src/crdt/decisions.rs": "99a5086427a05fc2cf9cb7e257a9dbfa7c84c83b13e18d8539995dad761fd489",
     "src/memory/test_allocator.rs": "82ae341c680760f0d6980cf367e4c247f8cdd756635de7a399eb820d78924029",
-    "src/replication/follower/tests.rs": "acdf8cf8c69fa04438cb4e83c98e69b44b71ee03e21e96e2f48221f90c8a5685",
+    "src/replication/follower/tests.rs": "7183e60fec97957ceddca656a7763daf0ac54bf517e4e84c06d88ab02a360d92",
     "src/replication/tests.rs": "cf186681bf818dab246b21c0085c64ad609a161dd36445605df8b64f8d2a5a71",
     "src/storage/file.rs": "b07f610cd20b752cf485c3e5d0950a69d58f958373e02a04e34c0d1240499dfc",
     "src/storage/logical/decisions.rs": "3857f8110a442ff53aaafa1e46068947f599fc1c1deba72709b578d3d9127816",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "9c4857ddd45289358e1e90e5dcb58a3563e2f3cc4e5e0a684fd6b024a6b06f68",
+    "xtask/tests/mutations.json": "d45053375740160bacf4092a738b5e34de3092284a00d10c0a11bc60226c3f32",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5"
   },
@@ -61655,6 +61655,679 @@
       ],
       "mutations": [
         "r1-follower-factory-missing-manifest"
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-MANIFEST-READ-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "open",
+        "kind": "try_propagation",
+        "conditions": [
+          "manifest\n                .snapshot()\n                .get(manifest.collection_id(1), MANIFEST_KEY)\n                .map_err(|e| {\n                    if e == Error::NotFound {\n                        Error::Corrupt\n                    } else {\n                        e\n                    }\n                })"
+        ],
+        "start_byte": 3077
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "manifest_and_image_open_preserve_non_not_found_errors"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-manifest-read"
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-SELECTED-SLOT-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "open",
+        "kind": "try_propagation",
+        "conditions": [
+          "images.open(selected.slot).map_err(|e| {\n                        if e == Error::NotFound {\n                            Error::Corrupt\n                        } else {\n                            e\n                        }\n                    })"
+        ],
+        "start_byte": 3895
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "manifest_and_image_open_preserve_non_not_found_errors"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-selected-slot"
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-REOPEN-BUDGET-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "open",
+        "kind": "try_propagation",
+        "conditions": [
+          "crate::memory::Memory::new(replica_limits)"
+        ],
+        "start_byte": 3961
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "follower_acquisition_failures_preserve_the_old_selection"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-reopen-budget"
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-REOPEN-LEASE-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "open",
+        "kind": "try_propagation",
+        "conditions": [
+          "crate::storage::Storage::locked(\n                    images.open(selected.slot).map_err(|e| {\n                        if e == Error::NotFound {\n                            Error::Corrupt\n                        } else {\n                            e\n                        }\n                    })?,\n                    &crate::memory::Memory::new(replica_limits)?,\n                )"
+        ],
+        "start_byte": 3981
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "follower_acquisition_failures_preserve_the_old_selection"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-reopen-lease"
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-REOPEN-VERIFY-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "open",
+        "kind": "try_propagation",
+        "conditions": [
+          "Self::verify(image, selected.offer, enrollment, replica_limits)"
+        ],
+        "start_byte": 4077
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "follower_acquisition_failures_preserve_the_old_selection"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-reopen-verify"
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-SELECT-COMMIT-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "select",
+        "kind": "try_propagation",
+        "conditions": [
+          "tx.commit()"
+        ],
+        "start_byte": 5157
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "interrupted_image_and_manifest_barriers_recover_exactly_one_image"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-select-commit"
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-DIGEST-READ-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "verify",
+        "kind": "try_propagation",
+        "conditions": [
+          "image_digest(image.image_bytes(), offer.length)"
+        ],
+        "start_byte": 5403
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "candidate_io_failures_leave_manifest_and_retained_receipt_intact"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-digest-read"
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-RECOVER-GRAPH-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "verify",
+        "kind": "try_propagation",
+        "conditions": [
+          "Database::replica_from_storage(\n            image,\n            enrollment.file_identity,\n            offer.revision,\n            offer.length,\n            limits,\n        )"
+        ],
+        "start_byte": 5672
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "image_verification_failures_preserve_the_reported_revision"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-recover-graph"
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-RECOVERY-REQUIRED-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "handle",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.progress()"
+        ],
+        "start_byte": 6121
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "interrupted_image_and_manifest_barriers_recover_exactly_one_image"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-recovery-required"
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-CANDIDATE-CREATE-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "handle",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.images.create(slot)"
+        ],
+        "start_byte": 7066
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "follower_acquisition_failures_preserve_the_old_selection"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-candidate-create"
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-CANDIDATE-BUDGET-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "handle",
+        "kind": "try_propagation",
+        "conditions": [
+          "crate::memory::Memory::new(self.replica_limits)"
+        ],
+        "start_byte": 7129
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "follower_acquisition_failures_preserve_the_old_selection"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-candidate-budget"
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-CANDIDATE-LEASE-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "handle",
+        "kind": "try_propagation",
+        "conditions": [
+          "crate::storage::Storage::locked(\n            self.images.create(slot)?,\n            &crate::memory::Memory::new(self.replica_limits)?,\n        )"
+        ],
+        "start_byte": 7141
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "follower_acquisition_failures_preserve_the_old_selection"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-candidate-lease"
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-CANDIDATE-LENGTH-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "handle",
+        "kind": "try_propagation",
+        "conditions": [
+          "image.image_bytes().length()"
+        ],
+        "start_byte": 7183
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "candidate_io_failures_leave_manifest_and_retained_receipt_intact"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-candidate-length"
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-RECEIVE-BODY-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "handle",
+        "kind": "try_propagation",
+        "conditions": [
+          "channel.read_exact(chunk).map_err(|_| Error::Io)"
+        ],
+        "start_byte": 7710
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "transport_rejects_bad_images_and_envelopes_without_advancing"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-receive-body"
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-WRITE-BODY-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "handle",
+        "kind": "try_propagation",
+        "conditions": [
+          "write_all(image.image_bytes(), offset, chunk)"
+        ],
+        "start_byte": 7770
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "candidate_io_failures_leave_manifest_and_retained_receipt_intact"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-write-body"
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-VERIFY-BEFORE-SELECT-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "handle",
+        "kind": "try_propagation",
+        "conditions": [
+          "Self::verify(image, offer, self.enrollment, self.replica_limits)"
+        ],
+        "start_byte": 7948
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "candidate_io_failures_leave_manifest_and_retained_receipt_intact"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-verify-before-select"
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-SERVE-ERROR-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "serve",
+        "kind": "try_propagation",
+        "conditions": [
+          "result"
+        ],
+        "start_byte": 8298
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "transport_rejects_bad_images_and_envelopes_without_advancing"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-serve-error"
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-READ-REQUEST-TRY_PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "handle",
+        "kind": "try_propagation",
+        "conditions": [
+          "wire::read_request(channel, self.enrollment)"
+        ],
+        "start_byte": 6194
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "transport_rejects_bad_images_and_envelopes_without_advancing"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-read-request"
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-DIGEST-MISMATCH-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "verify",
+        "kind": "if",
+        "conditions": [
+          "image_digest(image.image_bytes(), offer.length)? != offer.digest"
+        ],
+        "start_byte": 5353
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "image_verification_failures_preserve_the_reported_revision"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-digest-mismatch"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-MANIFEST-HEALTH-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "progress",
+        "kind": "if",
+        "conditions": [
+          "self.manifest.requires_recovery()"
+        ],
+        "start_byte": 5776
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "interrupted_image_and_manifest_barriers_recover_exactly_one_image"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-manifest-health"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-POLL-LET_ELSE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "handle",
+        "kind": "let_else",
+        "conditions": [
+          "wire::read_request(channel, self.enrollment)?"
+        ],
+        "start_byte": 6132
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "lost_ack_is_recovered_and_a_delayed_offer_never_rolls_back_progress"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-poll"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-PRIOR-SELECTION-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "handle",
+        "kind": "if",
+        "conditions": [
+          "let Some((prior, _)) = &self.installed"
+        ],
+        "start_byte": 6306
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "lost_ack_is_recovered_and_a_delayed_offer_never_rolls_back_progress"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-prior-selection"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-PRIOR-SELECTION-PATTERN_TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "handle",
+        "kind": "pattern_test",
+        "conditions": [
+          "&self.installed"
+        ],
+        "start_byte": 6309
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "lost_ack_is_recovered_and_a_delayed_offer_never_rolls_back_progress"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-prior-selection"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-STAGED-FILE-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "handle",
+        "kind": "if",
+        "conditions": [
+          "image.image_bytes().length()? != 0"
+        ],
+        "start_byte": 7152
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "nonempty_candidate_rejects_before_ready_and_preserves_old_revision"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-staged-file"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "FOLLOWER-INSTALL-BODY-LOOP-WHILE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/replication/follower.rs",
+        "owner": "handle",
+        "kind": "while",
+        "conditions": [
+          "offset < offer.length"
+        ],
+        "start_byte": 7528
+      },
+      "tests": [
+        {
+          "file": "src/replication/follower/tests.rs",
+          "name": "candidate_io_failures_leave_manifest_and_retained_receipt_intact"
+        }
+      ],
+      "mutations": [
+        "r1-follower-install-body-loop"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],
