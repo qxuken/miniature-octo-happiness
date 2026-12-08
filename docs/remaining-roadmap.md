@@ -3629,3 +3629,7 @@ At `e78923b`, the row-budget arithmetic test modeled the cached row count and vi
 ### File region alignment
 
 At `17595ec`, alignment succeeded at the final representable region and for the byte immediately before it. It returned `Limit` for a capacity one byte below that region and when rounding up would overflow `u64`. The existing alignment-overflow mutation was caught in debug and release on macOS ARM64 and Docker Linux ARM64.
+
+### Paged value graph recovery
+
+At `971f0bd`, the eager and paged readers both reopened revision 3 of the valid nested map/list fixture. Resealed objects with duplicate map keys or a trailing scalar byte returned `Corrupt` and preserved the durable image. Clearing the newest slot after clearing its witness allowed the unchanged older graph to reopen at revision 2. All three map/list dispatch, key ordering and payload-end controls were caught in debug and release on macOS ARM64 and Docker Linux ARM64.
