@@ -4902,6 +4902,11 @@ mod tests {
         ] {
             assert_eq!(align(n), expected);
         }
+        let last_region = u64::MAX - u64::MAX % REGION as u64;
+        assert_eq!(align_to(last_region - 1, last_region), Ok(last_region));
+        assert_eq!(align_to(last_region, last_region), Ok(last_region));
+        assert_eq!(align_to(last_region, last_region - 1), Err(Error::Limit));
+        assert_eq!(align_to(last_region + 1, u64::MAX), Err(Error::Limit));
         let mut c = Cursor::new(&[7, 8]);
         assert_eq!(c.take(0), Ok(&[][..]));
         assert_eq!(c.done(), Err(Error::Corrupt));

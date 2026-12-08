@@ -829,7 +829,8 @@
       "target": "--lib",
       "occurrence": 1,
       "matches": 1,
-      "package": "weekend-db"
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::alignment_and_cursor_boundaries_preserve_failed_take_position"
     },
     {
       "name": "r1-codec-align-cap",
