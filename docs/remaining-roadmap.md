@@ -3653,3 +3653,7 @@ At `7b34ad0`, the first directory row introduced a list and the next row referen
 ### Linux filesystem decision requalification
 
 At `b7c4c9f`, the current ledger binds the five reopened Linux decisions directly to exact tests. Docker Linux ARM64 debug and release caught all 12 controls covering the errno match (including all three codes in its invalid-path arm), the three-attempt identity limit, source and destination attribute iteration, and the independent UID and GID comparisons.
+
+### Logical stream I/O boundaries
+
+At `c7ac332`, the logical payload reader preserved its remaining length and CRC when a reader returned an error or reported more bytes than requested. A successful retry completed the CRC for the original sequence. The output sink rejected excess and overflowing counts before writing or changing its CRC. Declared lengths below 80 consumed no input, while an 80-byte frame with the wrong magic stopped after its first word. All four controls were caught in debug and release on macOS ARM64 and Docker Linux ARM64.
