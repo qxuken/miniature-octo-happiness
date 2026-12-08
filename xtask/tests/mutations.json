@@ -38272,6 +38272,42 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-stage-order-extended",
+      "file": "src/storage/logical/stream.rs",
+      "old": "let mut stage = if options.restore_format.extended() {",
+      "new": "let mut stage = if false {",
+      "test": "logical_stream",
+      "exact_test": "logical_import_stages_extended_rows_before_reading_the_trailer",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-stage-order-publish-stage",
+      "file": "src/storage/logical/stream.rs",
+      "old": "if let Some(stage) = stage {",
+      "new": "if let Some(stage) = stage.filter(|_| false) {",
+      "test": "logical_stream",
+      "exact_test": "logical_import_stages_extended_rows_before_reading_the_trailer",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-stage-order-late-create",
+      "file": "src/storage/logical/stream.rs",
+      "old": "            FileStore::create(&path)?,\n            &mem,",
+      "new": "            FileStore::create(&path).map_err(|_| Error::Invalid)?,\n            &mem,",
+      "test": "logical_stream",
+      "exact_test": "logical_import_stages_extended_rows_before_reading_the_trailer",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
