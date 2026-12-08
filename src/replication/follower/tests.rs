@@ -933,6 +933,14 @@ fn manifest_enrollment_and_missing_selected_image_reject_without_fallback() {
         (pair.clone(), None),
         (
             {
+                let mut incomplete = pair.clone();
+                incomplete.push(0);
+                incomplete
+            },
+            Some(Error::Corrupt),
+        ),
+        (
+            {
                 let mut b = pair.clone();
                 b[0] ^= 1;
                 b
@@ -1133,4 +1141,49 @@ fn follower_acquisition_failures_preserve_the_old_selection() {
         Ok(Some(next))
     );
     check_retained(&reopened, next, 2);
+}
+
+#[test]
+fn enrollment_failures_never_expose_an_empty_receipt_as_durable() {
+    let enrollment = Enrollment {
+        stream_id: [1; 16],
+        file_identity: [2; 16],
+    };
+    let defaults = Limits::default();
+    for (limits, inject_io, expected) in [
+        (defaults, true, Some(Error::Io)),
+        (
+            Limits {
+                max_value_bytes: 31,
+                ..defaults
+            },
+            false,
+            Some(Error::Limit),
+        ),
+        (
+            Limits {
+                max_writes: 0,
+                ..defaults
+            },
+            false,
+            Some(Error::Limit),
+        ),
+        (defaults, false, None),
+    ] {
+        let disk = SimulatedDisk::new().unwrap();
+        let manifest = Database::create_on(disk.clone(), enrollment.stream_id, limits).unwrap();
+        if inject_io {
+            disk.arm(0, Fault::Error);
+        }
+        let created = Receiver::create(manifest, Slots::default(), enrollment, defaults);
+        assert_eq!(created.as_ref().err().copied(), expected);
+        drop(created);
+        disk.crash(Crash::DropAll).unwrap();
+        let manifest = Database::open_on(disk, defaults).unwrap();
+        let reopened = Receiver::open(manifest, Slots::default(), enrollment, defaults);
+        match expected {
+            Some(_) => assert_eq!(reopened.err(), Some(Error::Corrupt)),
+            None => assert_eq!(reopened.unwrap().progress(), Ok(None)),
+        }
+    }
 }

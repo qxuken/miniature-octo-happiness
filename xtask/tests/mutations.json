@@ -31262,6 +31262,78 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "replication::follower::tests::candidate_io_failures_leave_manifest_and_retained_receipt_intact"
+    },
+    {
+      "name": "r1-follower-enroll-create-collection",
+      "file": "src/replication/follower.rs",
+      "old": "manifest.create_collection()?",
+      "new": "manifest.create_collection().map_err(|_| Error::UnsupportedFormat)?",
+      "test": "replication::follower::tests::enrollment_failures_never_expose_an_empty_receipt_as_durable",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "replication::follower::tests::enrollment_failures_never_expose_an_empty_receipt_as_durable"
+    },
+    {
+      "name": "r1-follower-enroll-empty-selection",
+      "file": "src/replication/follower.rs",
+      "old": "follower.select(None)?",
+      "new": "follower.select(None).map_err(|_| Error::UnsupportedFormat)?",
+      "test": "replication::follower::tests::enrollment_failures_never_expose_an_empty_receipt_as_durable",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "replication::follower::tests::enrollment_failures_never_expose_an_empty_receipt_as_durable"
+    },
+    {
+      "name": "r1-follower-enroll-selection-bytes",
+      "file": "src/replication/follower.rs",
+      "old": "self.manifest.bytes(&bytes[..len])?",
+      "new": "self.manifest.bytes(&bytes[..len]).map_err(|_| Error::UnsupportedFormat)?",
+      "test": "replication::follower::tests::enrollment_failures_never_expose_an_empty_receipt_as_durable",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "replication::follower::tests::enrollment_failures_never_expose_an_empty_receipt_as_durable"
+    },
+    {
+      "name": "r1-follower-enroll-selection-put",
+      "file": "src/replication/follower.rs",
+      "old": "tx.put(self.manifest.collection_id(1), MANIFEST_KEY, &value)?",
+      "new": "tx.put(self.manifest.collection_id(1), MANIFEST_KEY, &value).map_err(|_| Error::UnsupportedFormat)?",
+      "test": "replication::follower::tests::enrollment_failures_never_expose_an_empty_receipt_as_durable",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "replication::follower::tests::enrollment_failures_never_expose_an_empty_receipt_as_durable"
+    },
+    {
+      "name": "r1-follower-enroll-selected-shape",
+      "file": "src/replication/follower.rs",
+      "old": "Installed::decode(active)?",
+      "new": "Installed::decode(active).map_err(|_| Error::UnsupportedFormat)?",
+      "test": "replication::follower::tests::manifest_enrollment_and_missing_selected_image_reject_without_fallback",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "replication::follower::tests::manifest_enrollment_and_missing_selected_image_reject_without_fallback"
+    },
+    {
+      "name": "r1-follower-enroll-encode-selection",
+      "file": "src/replication/follower.rs",
+      "old": "let Some(Installed { slot, offer }) = selected",
+      "new": "let Some(Installed { slot, offer }) = selected.filter(|_| false)",
+      "test": "replication::follower::tests::lost_ack_is_recovered_and_a_delayed_offer_never_rolls_back_progress",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "replication::follower::tests::lost_ack_is_recovered_and_a_delayed_offer_never_rolls_back_progress"
     }
   ]
 }
