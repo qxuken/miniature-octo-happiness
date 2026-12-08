@@ -715,24 +715,31 @@ mod tests {
             .iter()
             .find(|case| case.name == "memory-depth-zero")
             .unwrap();
-        assert_eq!(
-            command(c, None, false),
-            [
-                "cargo",
-                "test",
-                "--offline",
-                "--locked",
-                "-p",
-                "weekend-db",
-                "--all-features",
-                "--test",
-                "allocation"
-            ]
-        );
+        let base = [
+            "cargo",
+            "test",
+            "--offline",
+            "--locked",
+            "-p",
+            "weekend-db",
+            "--all-features",
+            "--test",
+            "allocation",
+        ];
+        let exact = [
+            "allocation_limits_reject_each_independent_invalid_configuration",
+            "--",
+            "--exact",
+        ];
+        let mut whole_suite = c.clone();
+        whole_suite.exact_test = None;
+        assert_eq!(command(&whole_suite, None, false), base);
         assert_eq!(command(c, Some("1.99.1"), false)[1], "+1.99.1");
-        let mut optimized = command(c, None, false);
-        optimized.push("--release".into());
-        assert_eq!(command(c, None, true), optimized);
+        assert_eq!(command(c, None, false), [base.as_slice(), &exact].concat());
+        assert_eq!(
+            command(c, None, true),
+            [base.as_slice(), &["--release"], &exact].concat()
+        );
     }
 
     #[cfg(unix)]
