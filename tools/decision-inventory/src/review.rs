@@ -480,6 +480,7 @@ pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result
             location(&record["location"], &source_bytes)?;
         }
     }
+    let mut tests_by_file = BTreeMap::new();
     let mut control_names = BTreeSet::new();
     let mut controls = Vec::new();
     for c in manifest["controls"].as_array().ok_or("controls required")? {
@@ -527,12 +528,26 @@ pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result
         ensure(!tests.is_empty(), "empty test reference set")?;
         for test in tests {
             let file = test["file"].as_str().ok_or("test file required")?;
-            ensure(
-                references.contains_key(file) || sources.contains_key(file),
-                "unpinned test source",
-            )?;
-            let mut names = Tests::default();
-            names.visit_file(&syn::parse_file(&String::from_utf8(read(root, file)?)?)?);
+            let names = match tests_by_file.entry(file) {
+                std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    let reference;
+                    let bytes = if let Some(source) = source_bytes.get(file) {
+                        source.as_slice()
+                    } else {
+                        let expected = references.get(file).ok_or("unpinned test source")?;
+                        reference = read(root, file)?;
+                        ensure(
+                            hash(&reference) == *expected,
+                            "test source changed during review",
+                        )?;
+                        &reference
+                    };
+                    let mut names = Tests::default();
+                    names.visit_file(&syn::parse_file(std::str::from_utf8(bytes)?)?);
+                    entry.insert(names)
+                }
+            };
             ensure(
                 test["name"]
                     .as_str()
@@ -1297,6 +1312,51 @@ mod tests {
         f.manifest["controls"][0]["mutations"] = json!(["absent"]);
         assert!(f.review().unwrap_err().to_string().contains("mutation"));
     }
+    #[test]
+    fn cached_test_names_are_scoped_to_the_pinned_file_and_current_review() {
+        let mut f = Fixture::new();
+        let path = "integration.rs";
+        let source = "#[test] fn separate() {}";
+        fs::write(f.root.join(path), source).unwrap();
+        f.manifest["reference_files"][path] = json!(hash(source.as_bytes()));
+        let tests = &mut f.manifest["controls"][0]["tests"];
+        tests
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"file":path,"name":"separate"}));
+        tests
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"file":path,"name":"pair"}));
+        assert!(
+            f.review()
+                .unwrap_err()
+                .to_string()
+                .contains("missing/ambiguous #[test]")
+        );
+
+        let source = "#[test] fn separate() {} mod nested { #[test] fn pair() {} }";
+        fs::write(f.root.join(path), source).unwrap();
+        assert!(
+            f.review()
+                .unwrap_err()
+                .to_string()
+                .contains("stale file pin")
+        );
+        f.manifest["reference_files"][path] = json!(hash(source.as_bytes()));
+        f.review().unwrap();
+
+        let source = format!("{source} #[test] fn pair() {{}}");
+        fs::write(f.root.join(path), &source).unwrap();
+        f.manifest["reference_files"][path] = json!(hash(source.as_bytes()));
+        assert!(
+            f.review()
+                .unwrap_err()
+                .to_string()
+                .contains("missing/ambiguous #[test]")
+        );
+    }
+
     #[test]
     fn changed_record_identity_ranges_and_denominators_reject() {
         let mut f = Fixture::new();
