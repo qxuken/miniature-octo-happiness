@@ -33239,6 +33239,78 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-allocator-inline-buffer",
+      "file": "src/engine/pages.rs",
+      "old": "self.mem.reserve(&mut bytes, len)?",
+      "new": "self.mem.reserve(&mut bytes, len).map_err(|_| Error::Bounds)?",
+      "test": "allocation",
+      "target": "--test",
+      "exact_test": "blob_replacement_survives_every_selected_allocator_refusal",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-allocator-inline-value",
+      "file": "src/engine/pages.rs",
+      "old": "Value::owned_bytes(&self.mem, bytes)?",
+      "new": "Value::owned_bytes(&self.mem, bytes).map_err(|_| Error::Bounds)?",
+      "test": "allocation",
+      "target": "--test",
+      "exact_test": "blob_replacement_survives_every_selected_allocator_refusal",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-allocator-inline-write",
+      "file": "src/engine/pages.rs",
+      "old": "tx.put(id, k, &Value::owned_bytes(&self.mem, bytes)?)?",
+      "new": "tx.put(id, k, &Value::owned_bytes(&self.mem, bytes)?).map_err(|_| Error::Bounds)?",
+      "test": "allocation",
+      "target": "--test",
+      "exact_test": "blob_replacement_survives_every_selected_allocator_refusal",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-allocator-validate",
+      "file": "src/engine/pages.rs",
+      "old": "tx.validate(&state.head)?",
+      "new": "tx.validate(&state.head).map_err(|_| Error::Bounds)?",
+      "test": "allocation",
+      "target": "--test",
+      "exact_test": "blob_replacement_survives_every_selected_allocator_refusal",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-allocator-collections",
+      "file": "src/engine/pages.rs",
+      "old": "state\n            .head\n            .collections\n            .set(&self.mem, &id.id.to_le_bytes(), updated)?",
+      "new": "state\n            .head\n            .collections\n            .set(&self.mem, &id.id.to_le_bytes(), updated).map_err(|_| Error::Bounds)?",
+      "test": "allocation",
+      "target": "--test",
+      "exact_test": "blob_replacement_survives_every_selected_allocator_refusal",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-allocator-head",
+      "file": "src/engine/pages.rs",
+      "old": "self.mem.shared(Head {\n            revision,\n            data_revision: revision,\n            collections,\n        })?",
+      "new": "self.mem.shared(Head {\n            revision,\n            data_revision: revision,\n            collections,\n        }).map_err(|_| Error::Bounds)?",
+      "test": "allocation",
+      "target": "--test",
+      "exact_test": "blob_replacement_survives_every_selected_allocator_refusal",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
