@@ -460,7 +460,7 @@
     "src/replication/tests.rs": "488f539e6bfec06b58445ffa935e6ace6274c84de6e8075350faa38963bcdc8b",
     "src/storage/file.rs": "cdd258ff78fe988260577017ad4ba8cfc88b0fe0873e23579448b2bd86552dcf",
     "src/storage/logical/decisions.rs": "3857f8110a442ff53aaafa1e46068947f599fc1c1deba72709b578d3d9127816",
-    "src/storage/mod.rs": "0a08934aad5813570dfb2066e5f40ad75409ca689297d198f49859dd23fcc923",
+    "src/storage/mod.rs": "2def60f8108dd2a4a9b047559a87c89c38e7cd6db856449b3770dc902256a9f1",
     "tests/admin_decisions.rs": "52d6edddba79b65e4861177c10c1c6743b50d73c9c6c07ab29d5a4b54dc1b6e1",
     "tests/allocation.rs": "05e75b33944dcb03e192aa07771becb38611685a23c1bef1ff4d30e3d38a4e12",
     "tests/allocator_routing.rs": "c74ed04f50148d25810700dddba3a974d337675386de66554147155197a260b2",
