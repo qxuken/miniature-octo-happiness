@@ -2418,3 +2418,57 @@ fn cached_data_still_has_to_precede_its_retained_catalog_page() {
     assert_eq!(older.snapshot().revision(), 0);
     assert!(older.retained_ids().unwrap().is_empty());
 }
+
+#[test]
+fn paged_bookmark_descriptor_requires_a_complete_count_and_page_offset() {
+    let valid = two_leaf_retained_catalog_image();
+    let commit = valid.len() - REGION;
+    assert_eq!(image_u64(&valid, commit + 16), 56);
+    assert_eq!(
+        image_u64(&valid, commit + OBJECT_HEADER_BYTES + 32),
+        u64::MAX
+    );
+    assert_eq!(image_u64(&valid, commit + OBJECT_HEADER_BYTES + 40), 34);
+
+    for paged_reads in [false, true] {
+        let options = || {
+            let options = DatabaseOptions::default();
+            if paged_reads {
+                options.with_paged_reads()
+            } else {
+                options
+            }
+        };
+        let db =
+            Database::open_on_with_options(SimulatedDisk::from_image(&valid).unwrap(), options())
+                .unwrap();
+        assert_eq!(db.snapshot().revision(), 34);
+        assert_eq!(db.retained_ids().unwrap(), (1..=34).collect::<Vec<_>>());
+        drop(db);
+
+        let mut older = valid.clone();
+        older[REGION..2 * REGION].fill(0);
+        older[3 * REGION..4 * REGION].fill(0);
+        let db =
+            Database::open_on_with_options(SimulatedDisk::from_image(&older).unwrap(), options())
+                .unwrap();
+        assert_eq!(db.snapshot().revision(), 33);
+        assert_eq!(db.retained_ids().unwrap(), (1..=33).collect::<Vec<_>>());
+        drop(db);
+
+        for length in 32..56 {
+            let mut image = valid.clone();
+            let descriptor = &mut image[commit..commit + REGION];
+            descriptor[16..24].copy_from_slice(&(length as u64).to_le_bytes());
+            descriptor[OBJECT_HEADER_BYTES + length..].fill(0);
+            resign_object(descriptor);
+            let disk = SimulatedDisk::from_image(&image).unwrap();
+            assert_eq!(
+                Database::open_on_with_options(disk.clone(), options()).err(),
+                Some(Error::Corrupt),
+                "payload length {length}, paged reads {paged_reads}"
+            );
+            assert_eq!(disk.durable_image().unwrap(), image);
+        }
+    }
+}

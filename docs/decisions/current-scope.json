@@ -468,7 +468,7 @@
     "tests/compaction.rs": "0782b9f41e2b904aadccccff77e4ec3fc2b2e414ea4e5485d83dec1f2f5cf2f0",
     "tests/concurrency.rs": "2455b3fc5fc857a26753d3182ebd2186f2322222a07dabcd09df8e1baffb8774",
     "tests/crdt.rs": "640453983ad46e445c360fd75a90e1cd5e81ccb3e9ba3df69c9aa305eb2e38ef",
-    "tests/durability.rs": "6916688bc92a4efba1d467987e85a1adb484db8e64f5445b9928ff55f1259405",
+    "tests/durability.rs": "8c5afda34f5b9ab67a83d3d48fe80ddde0bf613be5fcc12731a35e4cd88b4b6f",
     "tests/engine_decisions.rs": "dfaa1d765a79717e1d18c8b644e3ff0e126bf913ef57525915f5b07b860ea3cd",
     "tests/files.rs": "43eb35eab3e6c0dca33eb7d7c32c4f217ffa637b2dbdc0bf42d8a00ff1c08e37",
     "tests/headroom.rs": "4dea2b456d23b13ee03dda1f942c9c695e7c3ee0c3177455de0bd37652ebab15",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "9e8a442b8b3222d5c4aaac8da167fa37d49a462e478adfec9c19564daba07af7",
+    "xtask/tests/mutations.json": "2b2aa249eced49b153469c9faf4d0d073b7b32b215812ad19851aa27b207a61b",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -79657,6 +79657,226 @@
         "(Data :: List (a) , Data :: List (b))",
         "(Data :: Map (a) , Data :: Map (b))",
         "_"
+      ]
+    },
+    {
+      "name": "RECOVERY-CATALOG-ROOT-SELECTION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "recover_after_header",
+        "kind": "try_propagation",
+        "conditions": [
+          "diagnostics::verify(Stage::RootSelection, None, || {\n        let slot = slots\n            .into_iter()\n            .flatten()\n            .max_by_key(|s| s.revision)\n            .ok_or(Error::Corrupt)?;\n        for witness in witnesses.into_iter().flatten() {\n            if witness.revision > slot.revision\n                || (witness.revision == slot.revision && witness != slot)\n            {\n                return Err(Error::Corrupt);\n            }\n        }\n        if slots[0].is_some_and(|a| slots[1].is_some_and(|b| a.revision.abs_diff(b.revision) != 1))\n        {\n            return Err(Error::Corrupt);\n        }\n        Ok(slot)\n    })"
+        ],
+        "start_byte": 59029
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "recovery_selects_the_newest_available_root_only_if_the_slots_agree"
+        }
+      ],
+      "mutations": [
+        "r1-recovery-catalog-root-error"
+      ]
+    },
+    {
+      "name": "RECOVERY-CATALOG-COUNT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "recover_after_header",
+        "kind": "if",
+        "conditions": [
+          "paged"
+        ],
+        "start_byte": 60722
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "paged_bookmark_descriptor_requires_a_complete_count_and_page_offset"
+        },
+        {
+          "file": "tests/durability.rs",
+          "name": "commit_descriptor_requires_every_catalog_field_and_exact_payload_end"
+        }
+      ],
+      "mutations": [
+        "r1-recovery-catalog-count-paged",
+        "r1-recovery-catalog-count-inline"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RECOVERY-CATALOG-ROWS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "recover_after_header",
+        "kind": "if",
+        "conditions": [
+          "paged"
+        ],
+        "start_byte": 61244
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "paged_bookmark_descriptor_requires_a_complete_count_and_page_offset"
+        },
+        {
+          "file": "tests/durability.rs",
+          "name": "commit_descriptor_requires_every_catalog_field_and_exact_payload_end"
+        }
+      ],
+      "mutations": [
+        "r1-recovery-catalog-rows-paged",
+        "r1-recovery-catalog-rows-inline"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RECOVERY-CATALOG-REMAINING",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "recover_after_header",
+        "kind": "if",
+        "conditions": [
+          "bounds.remaining != 0"
+        ],
+        "start_byte": 61626
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "retained_catalog_rejects_resealed_invalid_pages_and_root_counts"
+        }
+      ],
+      "mutations": [
+        "r1-recovery-catalog-remaining"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RECOVERY-CATALOG-FINISH-GRAPH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "recover_after_header",
+        "kind": "if",
+        "conditions": [
+          "let Some(graph) = graph"
+        ],
+        "start_byte": 63413
+      },
+      "tests": [
+        {
+          "file": "tests/paging.rs",
+          "name": "all_kinds_and_binary_keys_survive_overlay_conflicts_compaction_and_reopen"
+        }
+      ],
+      "mutations": [
+        "r1-recovery-catalog-present-graph",
+        "r1-recovery-catalog-absent-graph"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RECOVERY-CATALOG-GRAPH-PRESENT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "recover_after_header",
+        "kind": "pattern_test",
+        "conditions": [
+          "graph"
+        ],
+        "start_byte": 63416
+      },
+      "tests": [
+        {
+          "file": "tests/paging.rs",
+          "name": "all_kinds_and_binary_keys_survive_overlay_conflicts_compaction_and_reopen"
+        }
+      ],
+      "mutations": [
+        "r1-recovery-catalog-present-graph",
+        "r1-recovery-catalog-absent-graph"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],

@@ -37454,6 +37454,102 @@
       "target": "--lib",
       "test": "value::arithmetic_decision_tests::shared_children_make_aggregate_overflow_feasible_without_large_allocations",
       "exact_test": "value::arithmetic_decision_tests::shared_children_make_aggregate_overflow_feasible_without_large_allocations"
+    },
+    {
+      "name": "r1-recovery-catalog-root-error",
+      "file": "src/storage/codec.rs",
+      "old": "Ok(slot)\n    })?",
+      "new": "Ok(slot)\n    }).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "durability",
+      "exact_test": "recovery_selects_the_newest_available_root_only_if_the_slots_agree"
+    },
+    {
+      "name": "r1-recovery-catalog-count-paged",
+      "file": "src/storage/codec.rs",
+      "old": "let count = if paged {",
+      "new": "let count = if false {",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "durability",
+      "exact_test": "paged_bookmark_descriptor_requires_a_complete_count_and_page_offset"
+    },
+    {
+      "name": "r1-recovery-catalog-count-inline",
+      "file": "src/storage/codec.rs",
+      "old": "let count = if paged {",
+      "new": "let count = if true {",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "durability",
+      "exact_test": "commit_descriptor_requires_every_catalog_field_and_exact_payload_end"
+    },
+    {
+      "name": "r1-recovery-catalog-rows-paged",
+      "file": "src/storage/codec.rs",
+      "old": "if paged {\n            let offset = cursor.int()?;",
+      "new": "if false {\n            let offset = cursor.int()?;",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "durability",
+      "exact_test": "paged_bookmark_descriptor_requires_a_complete_count_and_page_offset"
+    },
+    {
+      "name": "r1-recovery-catalog-rows-inline",
+      "file": "src/storage/codec.rs",
+      "old": "if paged {\n            let offset = cursor.int()?;",
+      "new": "if true {\n            let offset = cursor.int()?;",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "durability",
+      "exact_test": "commit_descriptor_requires_every_catalog_field_and_exact_payload_end"
+    },
+    {
+      "name": "r1-recovery-catalog-remaining",
+      "file": "src/storage/codec.rs",
+      "old": "if bounds.remaining != 0 {",
+      "new": "if false {",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "durability",
+      "exact_test": "retained_catalog_rejects_resealed_invalid_pages_and_root_counts"
+    },
+    {
+      "name": "r1-recovery-catalog-present-graph",
+      "file": "src/storage/codec.rs",
+      "old": "if let Some(graph) = graph {\n            graph.finish",
+      "new": "if let Some(graph) = graph.filter(|_| false) {\n            graph.finish",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "paging",
+      "exact_test": "all_kinds_and_binary_keys_survive_overlay_conflicts_compaction_and_reopen"
+    },
+    {
+      "name": "r1-recovery-catalog-absent-graph",
+      "file": "src/storage/codec.rs",
+      "old": "if let Some(graph) = graph {\n            graph.finish",
+      "new": "if graph.is_none() { return Err(Error::Invalid); }\n        if let Some(graph) = graph {\n            graph.finish",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "paging",
+      "exact_test": "all_kinds_and_binary_keys_survive_overlay_conflicts_compaction_and_reopen"
     }
   ]
 }
