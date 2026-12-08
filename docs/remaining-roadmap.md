@@ -3076,3 +3076,21 @@ cargo +1.100.0 xtask mutations --toolchain 1.100.0 \
 ```
 
 Three native follower decisions remain open: an error returned while iterating an already opened directory, allocation of the backend box for a verified packed source, and failure to unlink a regular inactive slot after metadata inspection. Opening a directory, verifying the packed binding and rejecting an inactive directory have separate evidence.
+
+### R1 follower error propagation and snapshot commands
+
+The runtime queue fell from 954 to **909**. All three previously open decisions in `src/replication/follower.rs` and 42 of the 46 outstanding decisions in the native replica CLI now have source-level evidence. The inventory at `0f2e68d` reconciled 11,991 decisions across 239 files with zero failures. Driver and tooling gaps remain at 182 and 7,443.
+
+| Code commit | Selection for `cargo +1.100.0 xtask mutations --toolchain 1.100.0` | macOS controls caught per profile |
+| --- | --- | ---: |
+| `a26bb0b` | `--case r1-follower-last- --case r1-follower-descriptor- --case r1-follower-factory-nonempty` | 5 |
+| `d69a658` | `--case r1-replica-command-` | 39 |
+| `0f2e68d` | `--case r1-replica-verb- --case r1-follower-last-` | 17 |
+
+Run each selection once in debug and again with `--release`. The three commits add 56 distinct mutation controls. The follower tests distinguish failure to open a directory from failure to read its first entry, and refusal of the packed backend allocation from refusal of its budget allocation. Another test replaces the inactive regular file with a directory between inspection and unlink. It verifies that cleanup reports the error, the directory survives, the manifest remains unchanged, and retry and reopen recover the expected follower receipt. Docker Linux arm64 caught the same five first-row controls in both profiles.
+
+The CLI tests cover command dispatch, configuration, error propagation and receipt reporting. Unknown commands at argument counts zero through ten exercise guard fallthrough without creating files. Separate checks distinguish an unsuccessful transfer from receipt delivery and exercise a successful retry. Four native CLI inventory entries remain open: the top-level slice match, hexadecimal conversion after input validation, applying the validated transfer limit, and primary construction in the poll path.
+
+At `0f2e68d`, macOS arm64 passed 271 engine tests, seven allocator-routing tests, 16 replication tests, 80 replica CLI tests and 13 registry tests in each profile. The opt-in paging benchmark and manifest-growth drill were skipped. These results cover the named decisions and failure cases. Compiler-generated branches and deployment qualification remain separate roadmap items.
+
+A clean Docker Linux arm64 checkout of the same commit passed 281 engine, seven allocator-routing, 16 replication and 80 CLI tests per profile, and caught the successful-retry mutation in both profiles. Build and runtime files used tmpfs. Strict Clippy and formatting passed on macOS.
