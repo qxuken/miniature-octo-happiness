@@ -36698,6 +36698,18 @@
       "target": "--test",
       "test": "allocator_routing",
       "exact_test": "inspection_releases_the_page_source_on_every_allocation_refusal"
+    },
+    {
+      "name": "r1-native-inspection-migrate-storage-allocation",
+      "file": "src/storage/inspection.rs",
+      "old": "Storage::locked(pages.clone(), &mem)?",
+      "new": "Storage::locked(pages.clone(), &mem).map_err(|_| crate::Error::Invalid)?",
+      "package": "weekend-db",
+      "matches": 1,
+      "occurrence": 1,
+      "target": "--test",
+      "test": "allocator_routing",
+      "exact_test": "native_copy_refusals_before_graph_validation_preserve_source_and_destination"
     }
   ]
 }

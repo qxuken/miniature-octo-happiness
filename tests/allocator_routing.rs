@@ -451,6 +451,19 @@ fn native_copy_refusals_before_graph_validation_preserve_source_and_destination(
             assert_eq!(result, Err(Error::OutOfMemory), "allowance {allowance}");
             assert!(!destination.exists());
         }
+        if migrate {
+            // The zero-headroom call stopped before allocating the shared lease.
+            // Admit that allocation, then refuse the storage layer's backend box.
+            let (result, actual) = global_requests(requests + 1, || {
+                migrate_file_to(&source, &destination, FileFormat::Packed, limits)
+            });
+            assert_eq!(result, Err(Error::OutOfMemory));
+            assert_eq!(actual, requests + 2);
+            assert_eq!(
+                migrate_file_to(&source, &destination, FileFormat::Packed, limits),
+                Err(Error::UnsupportedFormat)
+            );
+        }
         assert_eq!(copy(), baseline);
         assert_eq!(fs::read(&source).unwrap(), image);
         assert!(!destination.exists());
