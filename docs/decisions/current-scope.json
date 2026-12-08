@@ -462,7 +462,7 @@
     "src/storage/logical/decisions.rs": "3857f8110a442ff53aaafa1e46068947f599fc1c1deba72709b578d3d9127816",
     "src/storage/mod.rs": "0a08934aad5813570dfb2066e5f40ad75409ca689297d198f49859dd23fcc923",
     "tests/admin_decisions.rs": "52d6edddba79b65e4861177c10c1c6743b50d73c9c6c07ab29d5a4b54dc1b6e1",
-    "tests/allocation.rs": "57bf2de9956637ce1e5a545b8e4db8efd7c3c9fc13feeca12427e323caf7bfcb",
+    "tests/allocation.rs": "05e75b33944dcb03e192aa07771becb38611685a23c1bef1ff4d30e3d38a4e12",
     "tests/allocator_routing.rs": "c74ed04f50148d25810700dddba3a974d337675386de66554147155197a260b2",
     "tests/bytestore.rs": "40bf48f20083f6dca4ffa29f63284d11e5789dcb142ecc11ab2f5ff5be03a8cd",
     "tests/compaction.rs": "0782b9f41e2b904aadccccff77e4ec3fc2b2e414ea4e5485d83dec1f2f5cf2f0",
@@ -71420,6 +71420,10 @@
         {
           "file": "src/storage/codec/packed/blob.rs",
           "name": "cold_blob_cache_releases_each_refused_allocation"
+        },
+        {
+          "file": "tests/allocation.rs",
+          "name": "refused_packed_reopen_releases_lease_and_recovers_both_blob_revisions"
         }
       ],
       "mutations": [
