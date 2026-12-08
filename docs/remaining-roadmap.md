@@ -3409,3 +3409,7 @@ The seventh control moves the CRC table generator's polynomial decision from bit
 ### R1 V2 value encoding and cache lookup
 
 At `a6f6f3d`, ten existing mutations cover all eight VALUE payload kinds and independent hits in the VALUE and DATA encoder caches. The scalar and byte cases check reopened values; the map and list controls change encoded counts and fail the golden lifecycle check. The cache controls disable reuse at each lookup independently. All 40 mutant runs reached codec test assertions on macOS and Linux in debug and release. Inventory reconciliation initially rejected the stale release-contract hash. After refreshing that reference at `dcd3460`, it reported 635 runtime gaps.
+
+### R1 packed transaction reads and saved replica recovery
+
+At `5eec742`, a failed packed record observation returns the underlying I/O error. A concurrent edit to that key leaves the draft's earlier write committable. A second draft that retries the read successfully observes the key and conflicts with that same concurrent edit. Both committed values are checked. The saved-export controls force the wrong error during header read, graph recovery and propagation to the replica caller. The existing read-failure sweep checks exact I/O prefixes, unchanged source bytes, the sender's revision bound, and the absence of a new follower receipt. All 16 mutant runs reached the expected assertions on macOS and Docker Linux in debug and release. The inventory at this source has 631 runtime gaps.
