@@ -35930,6 +35930,30 @@
       "target": "--test",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-retained-write-bookmark-revision-word",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "payload.int(row.head.revision)?",
+      "new": "payload.int(row.head.revision).map_err(|_| Error::Busy)?",
+      "package": "weekend-db",
+      "test": "storage::codec::tests::retained_revision_words_preserve_budget_errors_and_retry_bytes",
+      "exact_test": "storage::codec::tests::retained_revision_words_preserve_budget_errors_and_retry_bytes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-retained-write-data-revision-word",
+      "file": "src/storage/codec/catalog.rs",
+      "old": "payload.int(row.head.data_revision)?",
+      "new": "payload.int(row.head.data_revision).map_err(|_| Error::Busy)?",
+      "package": "weekend-db",
+      "test": "storage::codec::tests::retained_revision_words_preserve_budget_errors_and_retry_bytes",
+      "exact_test": "storage::codec::tests::retained_revision_words_preserve_budget_errors_and_retry_bytes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

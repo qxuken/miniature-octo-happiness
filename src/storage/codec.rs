@@ -5282,6 +5282,75 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn retained_revision_words_preserve_budget_errors_and_retry_bytes() {
+        let mem = Memory::new(Limits {
+            max_live_bytes: 64 * 1024,
+            ..Limits::default()
+        })
+        .unwrap();
+        let head = mem
+            .shared(Head {
+                revision: 4,
+                data_revision: 1,
+                collections: Map::new(),
+            })
+            .unwrap();
+        let mut catalog = Catalog::default();
+        catalog
+            .push(
+                &mem,
+                Retained {
+                    id: 3,
+                    next_collection: 1,
+                    head: head.clone(),
+                },
+            )
+            .unwrap();
+        let link = catalog.root.as_ref().unwrap();
+        let mut encoder = Encoder::new(
+            &mem,
+            ID,
+            5,
+            APPEND_START as u64,
+            AppendBytes::Contiguous(ChargedVec::new()),
+            None,
+            CacheState::Owned(ValueCache::new()),
+            CacheState::Owned(DataCache::new()),
+        );
+        let data = encoder.data(&head, 1).unwrap();
+        let start = encoder.end;
+        let baseline = mem.usage().0;
+        // A 40-byte allowance fits the old 16-byte buffer and its exact 24-byte
+        // replacement. The next word needs 24 + 32. At 72 bytes the same
+        // boundary occurs two words later, after the DATA offset (32 + 40).
+        for headroom in [40, 72] {
+            let mut ballast = ChargedVec::<u8>::new();
+            mem.reserve(
+                &mut ballast,
+                mem.limits().max_live_bytes - baseline - headroom,
+            )
+            .unwrap();
+            let charged = mem.usage().0;
+            assert_eq!(encoder.catalog_page(link, false).err(), Some(Error::Limit));
+            assert_eq!(encoder.end, start);
+            assert_eq!(mem.usage().0, charged);
+            drop(ballast);
+            assert_eq!(mem.usage().0, baseline);
+        }
+        let retry = encoder.catalog_page(link, false).unwrap();
+        assert_eq!(retry.offset, start);
+        let AppendBytes::Contiguous(bytes) = &encoder.bytes else {
+            unreachable!()
+        };
+        let at = (start - APPEND_START as u64) as usize + OBJECT_HEADER;
+        let expected: Vec<_> = [0_u64, 1, 3, 4, data, 1]
+            .into_iter()
+            .flat_map(u64::to_le_bytes)
+            .collect();
+        assert_eq!(&bytes[at..at + expected.len()], expected.as_slice());
+    }
 }
 
 #[cfg(all(test, any(target_os = "macos", target_os = "linux", windows)))]
