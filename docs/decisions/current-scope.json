@@ -2621,6 +2621,113 @@
       ]
     },
     {
+      "name": "CODEC-REC-WITNESS-OR",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "recover_after_header",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "witness.revision > slot.revision",
+          "witness.revision == slot.revision",
+          "witness != slot"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "recovery_requires_witnesses_to_agree_with_the_selected_root"
+        }
+      ],
+      "mutations": [
+        "r1-metadata-newer-witness",
+        "r1-metadata-matching-witness",
+        "r1-metadata-different-witness"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CODEC-REC-WITNESS-AND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "recover_after_header",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "witness.revision == slot.revision",
+          "witness != slot"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "recovery_requires_witnesses_to_agree_with_the_selected_root"
+        }
+      ],
+      "mutations": [
+        "r1-metadata-matching-witness",
+        "r1-metadata-different-witness"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
       "name": "CODEC-REC-WITNESS",
       "disposition": "directed_source_pair",
       "selector": {
