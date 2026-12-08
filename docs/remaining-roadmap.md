@@ -3649,3 +3649,7 @@ The `3e23a7a` Linux run also caught the lock mutation and all seven scalar and r
 ### Shared value limits during recovery
 
 At `7b34ad0`, the first directory row introduced a list and the next row referenced the same list as a nested child. Paged recovery and full check admitted revision 2 at exactly 48 logical bytes and depth 3. Lowering only the byte limit to 47 or only the depth limit to 2 returned `Limit` and preserved the image. All three cache reuse, weight and depth mutations were caught in debug and release on macOS ARM64 and Docker Linux ARM64.
+
+### Linux filesystem decision requalification
+
+At `b7c4c9f`, the current ledger binds the five reopened Linux decisions directly to exact tests. Docker Linux ARM64 debug and release caught all 12 controls covering the errno match (including all three codes in its invalid-path arm), the three-attempt identity limit, source and destination attribute iteration, and the independent UID and GID comparisons.
