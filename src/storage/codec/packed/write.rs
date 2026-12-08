@@ -519,26 +519,26 @@ impl LogicalRows<'_, '_> {
         key: &[u8],
         revision: u64,
         len: usize,
-        input: &mut dyn std::io::Read,
+        mut fill: impl FnMut(&mut [u8]) -> Result<()>,
     ) -> Result<()> {
         let e = &mut self.0.encoder;
         if len <= LEAF_BYTES {
             let mut bytes = [0; LEAF_BYTES];
-            input.read_exact(&mut bytes[..len]).map_err(|_| Error::Io)?;
+            fill(&mut bytes[..len])?;
             let value = Value::bytes_new(e.mem, &bytes[..len])?;
             return self.value(key, revision, value);
         }
         let AppendBytes::FreshFile(writer) = &mut e.bytes else {
             return Err(Error::Invalid);
         };
-        let (blob, end) = Blob::append_stream(
+        let (blob, end) = Blob::append_chunks(
             e.mem,
             &writer.destination,
             writer.offset,
             e.identity,
             revision,
             len,
-            input,
+            fill,
         )?;
         writer.offset = end;
         e.end = end;

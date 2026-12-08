@@ -126,6 +126,20 @@ impl Blob {
         length: usize,
         input: &mut dyn std::io::Read,
     ) -> Result<(Blob, u64)> {
+        Self::append_chunks(mem, dst, offset, identity, born, length, |buf| {
+            input.read_exact(buf).map_err(|_| Error::Io)
+        })
+    }
+
+    pub(super) fn append_chunks(
+        mem: &Memory,
+        dst: &Source,
+        offset: u64,
+        identity: [u8; 16],
+        born: u64,
+        length: usize,
+        mut fill: impl FnMut(&mut [u8]) -> Result<()>,
+    ) -> Result<(Blob, u64)> {
         let len = length as u64;
         let end = Self::extent(len, offset, dst)?;
         let mut header = [0; OBJECT_HEADER];
@@ -153,7 +167,7 @@ impl Blob {
                 bytes.len()
             };
             let n = (payload_end - pos).min(room.min(bytes.len()) as u64) as usize;
-            input.read_exact(&mut bytes[..n]).map_err(|_| Error::Io)?;
+            fill(&mut bytes[..n])?;
             digest = update_crc(digest, &bytes[..n]);
             dst.access(|io| write_all(io, pos, &bytes[..n]))?;
             pos += n as u64;

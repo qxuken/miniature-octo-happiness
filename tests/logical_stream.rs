@@ -603,3 +603,39 @@ fn logical_import_stages_extended_rows_before_reading_the_trailer() {
         }
     }
 }
+
+#[test]
+fn truncated_byte_payloads_report_corruption_in_each_restore_format() {
+    use weekend_db::Error;
+    let dir = Trial::new("short-byte-body");
+    let source = dir.0.join("source");
+    let destination = dir.0.join("destination");
+    for n in [16, 8192] {
+        seed(&source, n);
+        let mut wire = Vec::new();
+        storage::export_logical_stream(&source, &mut wire, options()).unwrap();
+        let body = wire
+            .windows(n)
+            .position(|bytes| bytes.iter().all(|b| *b == 0x35))
+            .unwrap();
+        for format in [FileFormat::V2, FileFormat::Packed, options().restore_format] {
+            let opts = LogicalOptions {
+                restore_format: format,
+                ..options()
+            };
+            assert_eq!(
+                storage::import_logical_stream(
+                    &wire[..body + n - 1],
+                    wire.len(),
+                    &destination,
+                    opts
+                )
+                .err(),
+                Some(Error::Corrupt),
+                "format={format:?} bytes={n}"
+            );
+            assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
+        }
+        fs::remove_file(&source).unwrap();
+    }
+}

@@ -111,15 +111,15 @@
     "src/storage/codec/catalog.rs": "438ca0d59dbd851b5f605fb728c5c40877378e069d27bc092fdc95444dc2fbc0",
     "src/storage/codec/extents.rs": "cfb17b5b2fe53383b8419b1411ff5d8e0d9a4b6a6521e0306e87e38fe3163b99",
     "src/storage/codec/packed.rs": "a36deaa92575c22a3ddc080377ee39e56af00bdd4cc5c82fa0628bb6ebcc8d34",
-    "src/storage/codec/packed/blob.rs": "e8d1bfc74d336116baf0e06554009e06eef363b2a94ba32143550d07c67dcf9e",
-    "src/storage/codec/packed/write.rs": "7abdb62c5ec1340d6ee51ff7decefa5f3ce3a5eaa83c1b6560f699447a94a030",
+    "src/storage/codec/packed/blob.rs": "98c768913a3830d32053f7d9877baefa44151adbbd4ece74ffec9476e96f5927",
+    "src/storage/codec/packed/write.rs": "258eb7aa96f96f45772efda366aaaeef8e329438757ee8aa655e13b08a822fa9",
     "src/storage/codec/paging.rs": "19524a70fea9d194fdef04ce6f4cb1818456e70334721e8465dd7ea12a5db9b1",
     "src/storage/diagnostics.rs": "1387cc634a599b19426b4fd2c83ac6b014f3fd25018cb72f37b4b74b637a89eb",
     "src/storage/file.rs": "cdd258ff78fe988260577017ad4ba8cfc88b0fe0873e23579448b2bd86552dcf",
     "src/storage/format.rs": "191b6c08c36ba851507870d723712c01e8705191de8fe0b018c3d4ec5a164528",
     "src/storage/inspection.rs": "26bb931059f0a6a548571ba91e3074c5042d0c41a69dd9a6ee29e232d2fcd2de",
     "src/storage/linux.rs": "c249101d7898c220c59449c007890968b8032b33ea9892e7882b534e42efb989",
-    "src/storage/logical.rs": "44a8b20c412870678b7da21f6a63cd9e28f892263a114dc75995561b3e6ccb03",
+    "src/storage/logical.rs": "008cb8f7666ce3ce7e66f6a77e583eeef2c3b495f8957c58b44ef68687ded2fc",
     "src/storage/logical/stream.rs": "c27e2899651cb77aa718067e211d7760af7be14247d90385c925d3c5de5743da",
     "src/storage/macos.rs": "da5c860e2e339f78e53b9d63e993c96c89aeee62f40e22c4c06c15952c6700e2",
     "src/storage/mod.rs": "bd413224bf22d138e6ec857770ad6375d30a9ba59aec90aae18812b46aa5822c",
@@ -506,9 +506,9 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "998801877b7ff188aa5cebae3628ae8f9a46a188ae6ae6f3d56c1c25265dc949",
+    "xtask/tests/mutations.json": "30a29b18ec2810637046d188ec1998274a5fd6b2d7f996979fcd9b9251cdf9c4",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
-    "tests/logical_stream.rs": "54f16d5e639ef7dcb425d3d5ee17a1a3f44e138aed32d04ad631b959d76e37ab",
+    "tests/logical_stream.rs": "1fe081d610239d0d4b44e0885a2887ae9d2bb9df4a024d01a8310b8770fa76d8",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
     "src/storage/salvage/decisions.rs": "86dd9aaa3669c28fa2cd4098f6adc2caacf850a6ab8d13d02f151a567e21e009",
     "src/storage/codec.rs": "866623332533b779cafbb794fc6cf892db87aa97d4e4e154b64b1601b5617809",
@@ -53161,7 +53161,7 @@
         "conditions": [
           "self.value(1)"
         ],
-        "start_byte": 14107
+        "start_byte": 14112
       },
       "tests": [
         {
@@ -53184,7 +53184,7 @@
         "conditions": [
           "next_row(None)"
         ],
-        "start_byte": 14774
+        "start_byte": 14779
       },
       "tests": [
         {
@@ -53207,7 +53207,7 @@
         "conditions": [
           "reader.int()"
         ],
-        "start_byte": 16590
+        "start_byte": 16595
       },
       "tests": [
         {
@@ -53230,7 +53230,7 @@
         "conditions": [
           "reader.int()"
         ],
-        "start_byte": 16629
+        "start_byte": 16634
       },
       "tests": [
         {
@@ -53253,7 +53253,7 @@
         "conditions": [
           "reader.int()"
         ],
-        "start_byte": 16662
+        "start_byte": 16667
       },
       "tests": [
         {
@@ -53276,7 +53276,7 @@
         "conditions": [
           "reader.count(reader.bytes.remaining().saturating_sub(8) / 24)"
         ],
-        "start_byte": 16834
+        "start_byte": 16839
       },
       "tests": [
         {
@@ -53299,7 +53299,7 @@
         "conditions": [
           "reader.int()"
         ],
-        "start_byte": 16992
+        "start_byte": 16997
       },
       "tests": [
         {
@@ -53322,7 +53322,7 @@
         "conditions": [
           "reader.int()"
         ],
-        "start_byte": 17030
+        "start_byte": 17035
       },
       "tests": [
         {
@@ -53345,7 +53345,7 @@
         "conditions": [
           "reader.int()"
         ],
-        "start_byte": 17064
+        "start_byte": 17069
       },
       "tests": [
         {
@@ -53368,7 +53368,7 @@
         "conditions": [
           "reader.count(reader.bytes.remaining().saturating_sub(8) / 24)"
         ],
-        "start_byte": 17433
+        "start_byte": 17438
       },
       "tests": [
         {
@@ -53391,7 +53391,7 @@
         "conditions": [
           "reader.read_data(stage.as_deref_mut())"
         ],
-        "start_byte": 17678
+        "start_byte": 17683
       },
       "tests": [
         {
@@ -53598,7 +53598,7 @@
         "conditions": [
           "records.set_record(\n                            self.mem,\n                            &key,\n                            Record {\n                                revision: written,\n                                value,\n                            },\n                        )"
         ],
-        "start_byte": 14419
+        "start_byte": 14424
       },
       "tests": [
         {
@@ -53621,7 +53621,7 @@
         "conditions": [
           "collections.set(\n                self.mem,\n                &id.to_le_bytes(),\n                Collection {\n                    base,\n                    revision: content,\n                    records,\n                },\n            )"
         ],
-        "start_byte": 15090
+        "start_byte": 15095
       },
       "tests": [
         {
@@ -53644,7 +53644,7 @@
         "conditions": [
           "self.mem.shared(Head {\n                revision,\n                data_revision: revision,\n                collections,\n            })"
         ],
-        "start_byte": 15261
+        "start_byte": 15266
       },
       "tests": [
         {
@@ -53667,7 +53667,7 @@
         "conditions": [
           "parse(&mut reader, identity, None)"
         ],
-        "start_byte": 16175
+        "start_byte": 16180
       },
       "tests": [
         {
@@ -53690,7 +53690,7 @@
         "conditions": [
           "preflight(&image, mem, options)"
         ],
-        "start_byte": 16289
+        "start_byte": 16294
       },
       "tests": [
         {
@@ -53713,7 +53713,7 @@
         "conditions": [
           "mem.reserve(&mut roots, count)"
         ],
-        "start_byte": 16910
+        "start_byte": 16915
       },
       "tests": [
         {
@@ -53736,7 +53736,7 @@
         "conditions": [
           "mem.reserve(&mut data, count)"
         ],
-        "start_byte": 17582
+        "start_byte": 17587
       },
       "tests": [
         {
@@ -53759,7 +53759,7 @@
         "conditions": [
           "mem.reserve(&mut referenced, data.len())"
         ],
-        "start_byte": 18098
+        "start_byte": 18103
       },
       "tests": [
         {
@@ -53782,7 +53782,7 @@
         "conditions": [
           "mem.shared(Head {\n        revision,\n        data_revision,\n        collections: current.collections.clone(),\n    })"
         ],
-        "start_byte": 18552
+        "start_byte": 18557
       },
       "tests": [
         {
@@ -53805,7 +53805,7 @@
         "conditions": [
           "mem.shared(Head {\n                    revision: captured,\n                    data_revision: revision,\n                    collections: old.collections.clone(),\n                })"
         ],
-        "start_byte": 19282
+        "start_byte": 19287
       },
       "tests": [
         {
@@ -53828,7 +53828,7 @@
         "conditions": [
           "entries.push(\n            mem,\n            Retained {\n                id,\n                next_collection: *old_next,\n                head: mem.shared(Head {\n                    revision: captured,\n                    data_revision: revision,\n                    collections: old.collections.clone(),\n                })?,\n            },\n        )"
         ],
-        "start_byte": 19309
+        "start_byte": 19314
       },
       "tests": [
         {
@@ -53851,7 +53851,7 @@
         "conditions": [
           "data\n        .iter()\n        .find(|(head, _)| head.data_revision == data_revision)\n        .ok_or(Error::Corrupt)"
         ],
-        "start_byte": 18296
+        "start_byte": 18301
       },
       "tests": [
         {
@@ -53874,7 +53874,7 @@
         "conditions": [
           "data\n            .binary_search_by_key(&revision, |(head, _)| head.data_revision)\n            .map_err(|_| Error::Corrupt)"
         ],
-        "start_byte": 18803
+        "start_byte": 18808
       },
       "tests": [
         {
@@ -54079,9 +54079,9 @@
         "file": "src/storage/logical.rs",
         "kind": "try_propagation",
         "conditions": [
-          "writer.blob(&key, written, n, &mut self.bytes)"
+          "writer.blob(&key, written, n, |buf| self.fill(buf))"
         ],
-        "start_byte": 13881
+        "start_byte": 13886
       },
       "tests": [
         {
@@ -54104,7 +54104,7 @@
         "conditions": [
           "stage.collection(mem, content, count, |w| next_row(Some(w)))"
         ],
-        "start_byte": 14680
+        "start_byte": 14685
       },
       "tests": [
         {
@@ -54127,7 +54127,7 @@
         "conditions": [
           "self.tagged_value(1, tag)"
         ],
-        "start_byte": 13998
+        "start_byte": 14003
       },
       "tests": [
         {
@@ -54173,7 +54173,7 @@
         "conditions": [
           "Memory::new(options.limits)"
         ],
-        "start_byte": 21601
+        "start_byte": 21606
       },
       "tests": [
         {
@@ -54196,7 +54196,7 @@
         "conditions": [
           "super::FileStore::open_read_only(path)"
         ],
-        "start_byte": 22205
+        "start_byte": 22210
       },
       "tests": [
         {
@@ -54219,7 +54219,7 @@
         "conditions": [
           "Memory::new(options.limits)"
         ],
-        "start_byte": 22801
+        "start_byte": 22806
       },
       "tests": [
         {
@@ -54656,7 +54656,7 @@
         "conditions": [
           "decode(bytes, &mem, options)"
         ],
-        "start_byte": 22848
+        "start_byte": 22853
       },
       "tests": [
         {
@@ -54679,7 +54679,7 @@
         "conditions": [
           "super::FileStore::create(path)"
         ],
-        "start_byte": 22917
+        "start_byte": 22922
       },
       "tests": [
         {
@@ -54702,7 +54702,7 @@
         "conditions": [
           "decode(bytes, &mem, options)"
         ],
-        "start_byte": 21648
+        "start_byte": 21653
       },
       "tests": [
         {
@@ -55156,7 +55156,7 @@
         "conditions": [
           "identity == [0; 16]"
         ],
-        "start_byte": 16492
+        "start_byte": 16497
       },
       "tests": [
         {
@@ -55194,7 +55194,7 @@
           "&payload[..8] != MAGIC",
           "u64::from_le_bytes(payload[8..16].try_into().unwrap()) != VERSION"
         ],
-        "start_byte": 15707
+        "start_byte": 15712
       },
       "tests": [
         {
@@ -55241,7 +55241,7 @@
         "conditions": [
           "bytes.len() < 80"
         ],
-        "start_byte": 15581
+        "start_byte": 15586
       },
       "tests": [
         {
@@ -55278,7 +55278,7 @@
         "conditions": [
           "codec::crc(payload) != u64::from_le_bytes(crc.try_into().unwrap())"
         ],
-        "start_byte": 15860
+        "start_byte": 15865
       },
       "tests": [
         {
@@ -55352,7 +55352,7 @@
         "conditions": [
           "old_next > next"
         ],
-        "start_byte": 18884
+        "start_byte": 18889
       },
       "tests": [
         {
@@ -55389,7 +55389,7 @@
         "conditions": [
           "referenced.iter().any(|r| !*r)"
         ],
-        "start_byte": 19322
+        "start_byte": 19327
       },
       "tests": [
         {
@@ -55426,7 +55426,7 @@
         "conditions": [
           "!reader.bytes.is_empty()"
         ],
-        "start_byte": 16182
+        "start_byte": 16187
       },
       "tests": [
         {
@@ -55467,7 +55467,7 @@
           "data > captured",
           "data > data_revision"
         ],
-        "start_byte": 17075
+        "start_byte": 17080
       },
       "tests": [
         {
@@ -55556,7 +55556,7 @@
         "conditions": [
           "count > roots.len() + 1"
         ],
-        "start_byte": 17440
+        "start_byte": 17445
       },
       "tests": [
         {
@@ -58594,9 +58594,9 @@
         "file": "src/storage/codec/packed/write.rs",
         "kind": "try_propagation",
         "conditions": [
-          "Blob::append_stream(\n            e.mem,\n            &writer.destination,\n            writer.offset,\n            e.identity,\n            revision,\n            len,\n            input,\n        )"
+          "Blob::append_chunks(\n            e.mem,\n            &writer.destination,\n            writer.offset,\n            e.identity,\n            revision,\n            len,\n            fill,\n        )"
         ],
-        "start_byte": 19103
+        "start_byte": 19083
       },
       "tests": [
         {
@@ -58619,7 +58619,7 @@
         "conditions": [
           "row(&mut rows)"
         ],
-        "start_byte": 19936
+        "start_byte": 19916
       },
       "tests": [
         {
@@ -60367,7 +60367,7 @@
         "conditions": [
           "0..count"
         ],
-        "start_byte": 19890
+        "start_byte": 19870
       },
       "tests": [
         {
@@ -60404,7 +60404,7 @@
         "conditions": [
           "&self.branches"
         ],
-        "start_byte": 9946
+        "start_byte": 10318
       },
       "tests": [
         {
@@ -60441,7 +60441,7 @@
         "conditions": [
           "&branch.leaves"
         ],
-        "start_byte": 9989
+        "start_byte": 10361
       },
       "tests": [
         {
@@ -60478,7 +60478,7 @@
         "conditions": [
           "c.pos < bytes.len()"
         ],
-        "start_byte": 10157
+        "start_byte": 10529
       },
       "tests": [
         {
@@ -60959,7 +60959,7 @@
         "conditions": [
           "0..count"
         ],
-        "start_byte": 14720
+        "start_byte": 14725
       },
       "tests": [
         {
@@ -60996,7 +60996,7 @@
         "conditions": [
           "0..count"
         ],
-        "start_byte": 16943
+        "start_byte": 16948
       },
       "tests": [
         {
@@ -61033,7 +61033,7 @@
         "conditions": [
           "0..count"
         ],
-        "start_byte": 17589
+        "start_byte": 17594
       },
       "tests": [
         {
@@ -61070,7 +61070,7 @@
         "conditions": [
           "roots"
         ],
-        "start_byte": 18625
+        "start_byte": 18630
       },
       "tests": [
         {
@@ -66934,7 +66934,7 @@
           "&header[..8] != b\"WDBOBJ01\"",
           "u32_at(&header, 8) != BLOB"
         ],
-        "start_byte": 6857
+        "start_byte": 7229
       },
       "tests": [
         {
@@ -66983,7 +66983,7 @@
           "u32_at(&header, 8) != BLOB",
           "u32_at(&header, 12) != VERSION"
         ],
-        "start_byte": 6857
+        "start_byte": 7229
       },
       "tests": [
         {
@@ -67045,7 +67045,7 @@
           "u32_at(&header, 12) != VERSION",
           "u64_at(&header, 16) != self.len"
         ],
-        "start_byte": 6857
+        "start_byte": 7229
       },
       "tests": [
         {
@@ -67461,7 +67461,7 @@
           "id <= previous",
           "id >= next_id"
         ],
-        "start_byte": 17078
+        "start_byte": 17083
       },
       "tests": [
         {
@@ -67510,7 +67510,7 @@
           "id >= next_id",
           "captured >= revision"
         ],
-        "start_byte": 17078
+        "start_byte": 17083
       },
       "tests": [
         {
@@ -67572,7 +67572,7 @@
           "captured >= revision",
           "data > captured"
         ],
-        "start_byte": 17078
+        "start_byte": 17083
       },
       "tests": [
         {
@@ -70358,12 +70358,12 @@
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/storage/codec/packed/blob.rs",
-        "owner": "append_stream",
+        "owner": "append_chunks",
         "kind": "try_propagation",
         "conditions": [
           "Self::extent(len, offset, dst)"
         ],
-        "start_byte": 4315
+        "start_byte": 4722
       },
       "tests": [
         {
@@ -70381,12 +70381,12 @@
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/storage/codec/packed/blob.rs",
-        "owner": "append_stream",
+        "owner": "append_chunks",
         "kind": "try_propagation",
         "conditions": [
           "other"
         ],
-        "start_byte": 5083
+        "start_byte": 5490
       },
       "tests": [
         {
@@ -70404,21 +70404,26 @@
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/storage/codec/packed/blob.rs",
-        "owner": "append_stream",
+        "owner": "append_chunks",
         "kind": "try_propagation",
         "conditions": [
-          "input.read_exact(&mut bytes[..n]).map_err(|_| Error::Io)"
+          "fill(&mut bytes[..n])"
         ],
-        "start_byte": 5542
+        "start_byte": 5914
       },
       "tests": [
         {
           "file": "tests/packed_blobs.rs",
           "name": "streamed_replacement_preserves_prior_revision_on_short_input"
+        },
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "truncated_byte_payloads_report_corruption_in_each_restore_format"
         }
       ],
       "mutations": [
-        "r1-blob-append-input"
+        "r1-blob-append-input",
+        "r1-logical-short-body-external"
       ]
     },
     {
@@ -70427,12 +70432,12 @@
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/storage/codec/packed/blob.rs",
-        "owner": "append_stream",
+        "owner": "append_chunks",
         "kind": "try_propagation",
         "conditions": [
           "dst.access(|io| write_all(io, pos, &bytes[..n]))"
         ],
-        "start_byte": 5659
+        "start_byte": 6031
       },
       "tests": [
         {
@@ -70450,12 +70455,12 @@
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/storage/codec/packed/blob.rs",
-        "owner": "append_stream",
+        "owner": "append_chunks",
         "kind": "try_propagation",
         "conditions": [
           "write_all(io, pos, padding)"
         ],
-        "start_byte": 5912
+        "start_byte": 6284
       },
       "tests": [
         {
@@ -70473,12 +70478,12 @@
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/storage/codec/packed/blob.rs",
-        "owner": "append_stream",
+        "owner": "append_chunks",
         "kind": "try_propagation",
         "conditions": [
           "dst.access(|io| {\n            write_all(io, pos, padding)?;\n            write_all(io, offset, &header)\n        })"
         ],
-        "start_byte": 5968
+        "start_byte": 6340
       },
       "tests": [
         {
@@ -70496,12 +70501,12 @@
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/storage/codec/packed/blob.rs",
-        "owner": "append_stream",
+        "owner": "append_chunks",
         "kind": "match",
         "conditions": [
           "Self::buffer(mem, preferred)"
         ],
-        "start_byte": 4937
+        "start_byte": 5344
       },
       "tests": [
         {
@@ -70533,12 +70538,12 @@
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/storage/codec/packed/blob.rs",
-        "owner": "append_stream",
+        "owner": "append_chunks",
         "kind": "match_guard",
         "conditions": [
           "preferred > WINDOW"
         ],
-        "start_byte": 5007
+        "start_byte": 5414
       },
       "tests": [
         {
@@ -70570,12 +70575,12 @@
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/storage/codec/packed/blob.rs",
-        "owner": "append_stream",
+        "owner": "append_chunks",
         "kind": "try_propagation",
         "conditions": [
           "Self::buffer(mem, WINDOW)"
         ],
-        "start_byte": 5054
+        "start_byte": 5461
       },
       "tests": [
         {
@@ -70593,12 +70598,12 @@
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/storage/codec/packed/blob.rs",
-        "owner": "append_stream",
+        "owner": "append_chunks",
         "kind": "while",
         "conditions": [
           "pos < payload_end"
         ],
-        "start_byte": 5195
+        "start_byte": 5602
       },
       "tests": [
         {
@@ -70630,12 +70635,12 @@
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/storage/codec/packed/blob.rs",
-        "owner": "append_stream",
+        "owner": "append_chunks",
         "kind": "if",
         "conditions": [
           "bytes.len() > WINDOW"
         ],
-        "start_byte": 5244
+        "start_byte": 5651
       },
       "tests": [
         {
@@ -70741,7 +70746,7 @@
         "conditions": [
           "Value::bytes_weight(mem, length)"
         ],
-        "start_byte": 6729
+        "start_byte": 7101
       },
       "tests": [
         {
@@ -70764,7 +70769,7 @@
         "conditions": [
           "Self::buffer(mem, length.min(WINDOW))"
         ],
-        "start_byte": 7368
+        "start_byte": 7740
       },
       "tests": [
         {
@@ -70787,7 +70792,7 @@
         "conditions": [
           "pos < end"
         ],
-        "start_byte": 7379
+        "start_byte": 7751
       },
       "tests": [
         {
@@ -70824,7 +70829,7 @@
         "conditions": [
           "in_payload"
         ],
-        "start_byte": 7469
+        "start_byte": 7841
       },
       "tests": [
         {
@@ -71321,7 +71326,7 @@
         "conditions": [
           "let Some(blob) = Blob::parse(entry.value)?"
         ],
-        "start_byte": 8721
+        "start_byte": 9093
       },
       "tests": [
         {
@@ -71358,7 +71363,7 @@
         "conditions": [
           "Blob::parse(entry.value)?"
         ],
-        "start_byte": 8724
+        "start_byte": 9096
       },
       "tests": [
         {
@@ -71395,7 +71400,7 @@
         "conditions": [
           "payload"
         ],
-        "start_byte": 8854
+        "start_byte": 9226
       },
       "tests": [
         {
@@ -71432,7 +71437,7 @@
         "conditions": [
           "out.write_all(chunk).map_err(|_| Error::Io)"
         ],
-        "start_byte": 8934
+        "start_byte": 9306
       },
       "tests": [
         {
@@ -71455,7 +71460,7 @@
         "conditions": [
           "blob.visit(&self.source, mem, |chunk, payload| {\n                    if payload {\n                        out.write_all(chunk).map_err(|_| Error::Io)?;\n                    }\n                    Ok(())\n                })"
         ],
-        "start_byte": 9004
+        "start_byte": 9376
       },
       "tests": [
         {
@@ -71478,7 +71483,7 @@
         "conditions": [
           "value.as_bytes()"
         ],
-        "start_byte": 9156
+        "start_byte": 9528
       },
       "tests": [
         {
@@ -71501,7 +71506,7 @@
         "conditions": [
           "out.write_all(bytes).map_err(|_| Error::Io)"
         ],
-        "start_byte": 9218
+        "start_byte": 9590
       },
       "tests": [
         {
@@ -71524,7 +71529,7 @@
         "conditions": [
           "payload"
         ],
-        "start_byte": 9621
+        "start_byte": 9993
       },
       "tests": [
         {
@@ -71561,7 +71566,7 @@
         "conditions": [
           "Blob::parse(r.value)?"
         ],
-        "start_byte": 10266
+        "start_byte": 10638
       },
       "tests": [
         {
@@ -71598,7 +71603,7 @@
         "conditions": [
           "f(r.key, r.revision, value)"
         ],
-        "start_byte": 10528
+        "start_byte": 10900
       },
       "tests": [
         {
@@ -71621,7 +71626,7 @@
         "conditions": [
           "self.source.access(|io| leaf.read(io, mem))"
         ],
-        "start_byte": 10089
+        "start_byte": 10461
       },
       "tests": [
         {
@@ -71644,7 +71649,7 @@
         "conditions": [
           "entry(mem, &mut c)"
         ],
-        "start_byte": 10231
+        "start_byte": 10603
       },
       "tests": [
         {
@@ -71667,7 +71672,7 @@
         "conditions": [
           "Blob::parse(r.value)"
         ],
-        "start_byte": 10292
+        "start_byte": 10664
       },
       "tests": [
         {
@@ -71690,7 +71695,7 @@
         "conditions": [
           "decode(mem, r.value)"
         ],
-        "start_byte": 10454
+        "start_byte": 10826
       },
       "tests": [
         {
@@ -71713,7 +71718,7 @@
         "conditions": [
           "Blob::parse(entry.value)"
         ],
-        "start_byte": 8765
+        "start_byte": 9137
       },
       "tests": [
         {
@@ -71736,7 +71741,7 @@
         "conditions": [
           "decode(mem, entry.value)"
         ],
-        "start_byte": 9109
+        "start_byte": 9481
       },
       "tests": [
         {
@@ -82314,6 +82319,28 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "LOGICAL-SHORT-BODY-INLINE",
+      "disposition": "propagation_control",
+      "selector": {
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "blob",
+        "target": "weekend-db::weekend_db",
+        "conditions": [
+          "fill(&mut bytes[..len])"
+        ],
+        "kind": "try_propagation"
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "truncated_byte_payloads_report_corruption_in_each_restore_format"
+        }
+      ],
+      "mutations": [
+        "r1-logical-short-body-inline"
       ]
     }
   ],

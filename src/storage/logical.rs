@@ -379,7 +379,7 @@ impl<I: Input> Reader<'_, I> {
                             if self.nodes > self.options.max_nodes {
                                 return Err(Error::Limit);
                             }
-                            writer.blob(&key, written, n, &mut self.bytes)?;
+                            writer.blob(&key, written, n, |buf| self.fill(buf))?;
                         } else {
                             writer.value(&key, written, self.tagged_value(1, tag)?)?;
                         }
