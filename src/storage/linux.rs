@@ -759,6 +759,24 @@ mod decision_tests {
 
     #[test]
     fn native_flock_and_sync_report_kernel_errors() {
+        // A fork in another test can briefly inherit the locked file description
+        // before exec closes its copy. Exercise last-close in a process running
+        // only this test, with an explicit duplicate to cover that extra owner.
+        const CHILD: &str = "WEEKEND_DB_FLOCK_TEST_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let thread = std::thread::current();
+            let result = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", thread.name().unwrap()])
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            let report = String::from_utf8_lossy(&result.stdout);
+            assert!(
+                result.status.success() && report.contains("1 passed"),
+                "{report}"
+            );
+            return;
+        }
         let directory = NativeDirectory::new("flock");
         let path = directory.0.join("file");
         fs::write(&path, b"kept").unwrap();
@@ -771,7 +789,11 @@ mod decision_tests {
         assert_eq!(native.operation, NativeIoOperation::Lock);
         assert_eq!(native.raw_os_error, Some(11));
         assert_eq!(diagnostics::capture(|| full_sync(&first)), Ok(()));
+        let duplicate = first.try_clone().unwrap();
         drop(first);
+        let held = diagnostics::capture(|| acquire_open_lock(&second)).unwrap_err();
+        assert_eq!(held.error, Error::Busy);
+        drop(duplicate);
         assert_eq!(diagnostics::capture(|| acquire_open_lock(&second)), Ok(()));
 
         let (socket, _peer) = UnixStream::pair().unwrap();
