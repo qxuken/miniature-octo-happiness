@@ -672,6 +672,89 @@ mod tests {
     }
 
     #[test]
+    fn collection_directory_checks_totals_order_and_parent_revision() {
+        use crate::storage::{FileCapacity, SimulatedDisk};
+        let mem = Memory::new(Limits::default()).unwrap();
+        for (last_key, last_born, count, valid) in [
+            (b'c', 7, 3, true),
+            (b'b', 7, 3, false),
+            (b'c', 8, 3, false),
+            (b'c', 7, 2, false),
+            (b'c', 7, 4, false),
+        ] {
+            let mut image = vec![0; APPEND_START];
+            let mut directory = 2u64.to_le_bytes().to_vec();
+            for (rows, born) in [
+                ([test_row(b'a', 6, 1), test_row(b'b', 6, 1)].concat(), 6),
+                (test_row(last_key, 6, 1), last_born),
+            ] {
+                let leaf = append_test_page(&mut image, LEAF, 6, &rows);
+                let branch = append_test_page(&mut image, BRANCH, born, &leaf.to_le_bytes());
+                directory.extend_from_slice(&branch.to_le_bytes());
+            }
+            let end = image.len() as u64;
+            for format in [
+                FileFormat::Packed,
+                FileFormat::Extended(FileCapacity::MiB64),
+            ] {
+                for deferred in [false, true] {
+                    let mut source =
+                        Source::acquire(SimulatedDisk::from_image(&image).unwrap(), &mem)
+                            .unwrap()
+                            .with_format(format);
+                    let graph = deferred.then(|| mem.shared(Graph::new(source.clone())).unwrap());
+                    let mut reader = strict_page_reader(&mem, &mut source, PAGE_IDENTITY, end);
+                    reader.graph = graph;
+                    let mut cursor = Cursor::new(&directory);
+                    let result = reader.packed_collection(&mut cursor, end, 7, count);
+                    if valid {
+                        let collection = result.unwrap();
+                        cursor.done().unwrap();
+                        assert_eq!(collection.revision, 7);
+                        assert_eq!(collection.len(), count);
+                        assert_eq!(collection.base.is_some(), deferred);
+                        assert_eq!(collection.records.len(), if deferred { 0 } else { count });
+                    } else {
+                        assert_eq!(result.err(), Some(Error::Corrupt));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn collection_branch_count_uses_the_format_limit_before_reading_offsets() {
+        use crate::storage::{Fault, FileCapacity, SimulatedDisk};
+        let mem = Memory::new(Limits {
+            max_collection_keys: 1,
+            ..Limits::default()
+        })
+        .unwrap();
+        let disk = SimulatedDisk::new().unwrap();
+        for (format, expected) in [
+            (FileFormat::Packed, Error::Corrupt),
+            (FileFormat::Extended(FileCapacity::MiB64), Error::Limit),
+        ] {
+            let mut source = Source::acquire(disk.clone(), &mem)
+                .unwrap()
+                .with_format(format);
+            let mut reader =
+                strict_page_reader(&mem, &mut source, PAGE_IDENTITY, APPEND_START as u64);
+            let directory = [2u64.to_le_bytes(), 123u64.to_le_bytes()].concat();
+            let mut cursor = Cursor::new(&directory);
+            disk.arm(0, Fault::Error);
+            assert_eq!(
+                reader
+                    .packed_collection(&mut cursor, APPEND_START as u64, 7, 1)
+                    .err(),
+                Some(expected)
+            );
+            assert_eq!(cursor.pos, 8);
+            assert!(disk.trace().unwrap().is_empty());
+        }
+    }
+
+    #[test]
     fn packed_value_and_entry_truncations_preserve_errors() {
         let mem = Memory::new(Limits::default()).unwrap();
         // Each complete value is valid. Every proper prefix ends inside a required field.

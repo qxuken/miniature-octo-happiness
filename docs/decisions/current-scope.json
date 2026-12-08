@@ -110,7 +110,7 @@
     "src/storage/codec.rs": "64853fe57b55471b2117281d87c414d7c4e151135afb83dac1101f6aa77a1acf",
     "src/storage/codec/catalog.rs": "572395d6dc9e9f00d07d3f447f373f4e1b9350f4d315221153cd22928a1b3663",
     "src/storage/codec/extents.rs": "cfb17b5b2fe53383b8419b1411ff5d8e0d9a4b6a6521e0306e87e38fe3163b99",
-    "src/storage/codec/packed.rs": "892345012f48b6ca58e1dae9da73320ee27615c3839ffd890014144d9a9deda9",
+    "src/storage/codec/packed.rs": "da0bf5e866dfeb2a02b16f16269d123973028f6333d52fbfc668741a67b9c824",
     "src/storage/codec/packed/blob.rs": "dd2079acefd51a6472e4e8fe8adac30a1b2e03a93bb629fbbf789bc70ebcaffd",
     "src/storage/codec/packed/write.rs": "7abdb62c5ec1340d6ee51ff7decefa5f3ce3a5eaa83c1b6560f699447a94a030",
     "src/storage/codec/paging.rs": "19524a70fea9d194fdef04ce6f4cb1818456e70334721e8465dd7ea12a5db9b1",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "3f3df36862cfb4d6779a74a3f2ed026876dd6a9700ee65c4bdd4935d77fe6407",
+    "xtask/tests/mutations.json": "c5f3b4d7a14e8407d3713304b1f65a0a929725c9e2fde5bc65053883dcf723dc",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79"
@@ -72598,6 +72598,310 @@
       ],
       "mutations": [
         "r1-branch-cache-validation-parent"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-DIRECTORY-COUNT-12910-1",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_collection",
+        "kind": "if",
+        "conditions": [
+          "self.packed.extended()"
+        ],
+        "start_byte": 12910
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "collection_branch_count_uses_the_format_limit_before_reading_offsets"
+        }
+      ],
+      "mutations": [
+        "r1-packed-directory-count-format"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-DIRECTORY-COUNT-13050-1",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_collection",
+        "kind": "if",
+        "conditions": [
+          "n > count"
+        ],
+        "start_byte": 13050
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "collection_branch_count_uses_the_format_limit_before_reading_offsets"
+        }
+      ],
+      "mutations": [
+        "r1-packed-directory-count-cap"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-DIRECTORY-13399-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_collection",
+        "kind": "if",
+        "conditions": [
+          "b.born > revision",
+          "branches.last().is_some_and(|old| old.last() >= b.first())"
+        ],
+        "start_byte": 13399
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "collection_directory_checks_totals_order_and_parent_revision"
+        }
+      ],
+      "mutations": [
+        "r1-packed-directory-revision",
+        "r1-packed-directory-range"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-DIRECTORY-13402-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_collection",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "b.born > revision",
+          "branches.last().is_some_and(|old| old.last() >= b.first())"
+        ],
+        "start_byte": 13402
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "collection_directory_checks_totals_order_and_parent_revision"
+        }
+      ],
+      "mutations": [
+        "r1-packed-directory-revision",
+        "r1-packed-directory-range"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-DIRECTORY-13847-1",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_collection",
+        "kind": "try_propagation",
+        "conditions": [
+          "total\n                    .checked_add(l.count)\n                    .filter(|v| *v <= count)\n                    .ok_or(Error::Corrupt)"
+        ],
+        "start_byte": 13847
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "collection_directory_checks_totals_order_and_parent_revision"
+        }
+      ],
+      "mutations": [
+        "r1-packed-directory-accumulate"
+      ]
+    },
+    {
+      "name": "PACKED-DIRECTORY-15038-1",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_collection",
+        "kind": "if",
+        "conditions": [
+          "total != count"
+        ],
+        "start_byte": 15038
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "collection_directory_checks_totals_order_and_parent_revision"
+        }
+      ],
+      "mutations": [
+        "r1-packed-directory-total"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-DIRECTORY-15127-1",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_collection",
+        "kind": "if",
+        "conditions": [
+          "let Some(g) = &self.graph"
+        ],
+        "start_byte": 15127
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "collection_directory_checks_totals_order_and_parent_revision"
+        }
+      ],
+      "mutations": [
+        "r1-packed-directory-graph"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-DIRECTORY-15130-1",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_collection",
+        "kind": "pattern_test",
+        "conditions": [
+          "&self.graph"
+        ],
+        "start_byte": 15130
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "collection_directory_checks_totals_order_and_parent_revision"
+        }
+      ],
+      "mutations": [
+        "r1-packed-directory-graph"
       ],
       "table": [
         {

@@ -34307,6 +34307,90 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-directory-count-format",
+      "file": "src/storage/codec/packed.rs",
+      "old": "c.count(if self.packed.extended()",
+      "new": "c.count(if !self.packed.extended()",
+      "test": "storage::codec::packed::tests::collection_branch_count_uses_the_format_limit_before_reading_offsets",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::tests::collection_branch_count_uses_the_format_limit_before_reading_offsets",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-directory-count-cap",
+      "file": "src/storage/codec/packed.rs",
+      "old": "if n > count",
+      "new": "if false",
+      "test": "storage::codec::packed::tests::collection_branch_count_uses_the_format_limit_before_reading_offsets",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::tests::collection_branch_count_uses_the_format_limit_before_reading_offsets",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-directory-revision",
+      "file": "src/storage/codec/packed.rs",
+      "old": "if b.born > revision",
+      "new": "if false",
+      "test": "storage::codec::packed::tests::collection_directory_checks_totals_order_and_parent_revision",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::tests::collection_directory_checks_totals_order_and_parent_revision",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-directory-range",
+      "file": "src/storage/codec/packed.rs",
+      "old": "old.last() >= b.first()",
+      "new": "old.last() > b.first()",
+      "test": "storage::codec::packed::tests::collection_directory_checks_totals_order_and_parent_revision",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::tests::collection_directory_checks_totals_order_and_parent_revision",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-directory-accumulate",
+      "file": "src/storage/codec/packed.rs",
+      "old": "total\n                    .checked_add(l.count)\n                    .filter(|v| *v <= count)\n                    .ok_or(Error::Corrupt)?",
+      "new": "total\n                    .checked_add(l.count)\n                    .filter(|v| *v <= count)\n                    .ok_or(Error::Corrupt).map_err(|_| Error::Bounds)?",
+      "test": "storage::codec::packed::tests::collection_directory_checks_totals_order_and_parent_revision",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::tests::collection_directory_checks_totals_order_and_parent_revision",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-directory-total",
+      "file": "src/storage/codec/packed.rs",
+      "old": "if total != count {",
+      "new": "if false {",
+      "test": "storage::codec::packed::tests::collection_directory_checks_totals_order_and_parent_revision",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::tests::collection_directory_checks_totals_order_and_parent_revision",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-directory-graph",
+      "file": "src/storage/codec/packed.rs",
+      "old": "if let Some(g) = &self.graph",
+      "new": "if let Some(g) = self.graph.as_ref().filter(|_| false)",
+      "test": "storage::codec::packed::tests::collection_directory_checks_totals_order_and_parent_revision",
+      "target": "--lib",
+      "exact_test": "storage::codec::packed::tests::collection_directory_checks_totals_order_and_parent_revision",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
