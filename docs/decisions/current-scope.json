@@ -74058,20 +74058,20 @@
       }
     ],
     "lockfiles_sha256": {
-      "Cargo.lock": "69a917a2f7fcbe4e81b3320a6c3729c184f7100255a5c822ce038bb051c00ca3",
+      "Cargo.lock": "f14db9cf4042431416a117d904558d5ab858e3e69236391a755623315e71c702",
       "crates/weekend-db-typed/tests/renamed/Cargo.lock": "17dbfc0ba429ed634dfda7a6d650c91c253b280377dff4f8fe3ed59d660133cf",
       "examples/rust_package/Cargo.lock": "82fca96f4d84a9c1b05b9bdd0c40a53497b795a03ed673cf0477307d7d883166",
       "fuzz/Cargo.lock": "0a1c5b1b5e2c3dd2ffc169f065cfea52ba40662de837b7f0cdf6078ae21c18d8",
       "probe/rust/Cargo.lock": "f0fde39b7cd666144d2dde4138ae3c3928de0462fb4fec595fff3883a150644e",
-      "tools/atomic-model/Cargo.lock": "aeb8f333884f9bdc64fb0026db8250cd8c030c598526f23be67ce806020505c2",
-      "tools/decision-inventory/Cargo.lock": "2fdc5b993b91ddd53561d0f8cc47451ff6cfeac2e04017ba2ae59cc993a4af6c",
+      "tools/atomic-model/Cargo.lock": "d69676532363a1a8e57cfadbf36980bfd4f3d3eeec4af9dccb928f0510bb944e",
+      "tools/decision-inventory/Cargo.lock": "4962c2a7c0613a2376e4c460b160fd3e14a5d91f56cdf2602aecccd3cd0df2c8",
       "tools/incident-recovery/Cargo.lock": "d6b4d16afc7892ef9d1a68471e448d8927e392e39924c18f3da3fe53bcf7a3ba",
       "tools/monthly-workload/Cargo.lock": "92c1540920bf59cf2138f2e596a37abdf99ea9659d5ff596b70f769ba83470cc",
       "tools/replica-progress-fixture/Cargo.lock": "b45dd2714eb94c9c7a6f4ac44eed06a52aea72bba3e542fe083a39ea49e2a668",
       "tools/resource-envelope/Cargo.lock": "09f3b918dea780d5fcdbc957007038a024c0dee07733cf5fd854246c4d2d590d",
       "tools/serialization-scale/Cargo.lock": "44e06272c299abfac920d7bd6c21a401fdf66fbb852e5849d6cb0e26d770b270",
       "tools/soak/Cargo.lock": "f051e9b956ffaf34fd62d219a976afde1e413b6a2e441efcf02cf5dbad62dd76",
-      "tools/sqlite-baseline/Cargo.lock": "e5a138acd0b70a0bbb47e7008e8a7abd7a49bb4c6791076249078f710a088f18"
+      "tools/sqlite-baseline/Cargo.lock": "077d8175ebc2eefa24be9dec87b44803ae77bcbb5e897e13cb637314caecd094"
     },
     "manifest_basis": "git-tracked",
     "manifests_sha256": {
@@ -74087,15 +74087,15 @@
       "fuzz/Cargo.toml": "2061648c7b6955f6425d9d2c927b9f2420513c910d64c271078471c725ecb8fb",
       "probe/rust/Cargo.toml": "4473ffc8adb51ae25b99766bb6140b9cdd2bf12ce2c931ee44e769694dfa7b5d",
       "tools/atomic-model/Cargo.toml": "b81ed03bd3c8e33addd5d80e24163ff5583140cd1a5e1f54104408c112709917",
-      "tools/decision-inventory/Cargo.toml": "f6e014c287331ca38a9b032195665dd970f97f21ede29be0575a3e0645ecdec9",
+      "tools/decision-inventory/Cargo.toml": "172d41c35eda29af3801014b27c902854dee775310309cd50d7c8b9af23a9a8d",
       "tools/incident-recovery/Cargo.toml": "50726862907b364b3b3767e2ada1d71549a90683b329eb6f398acb4a3f87bd94",
       "tools/monthly-workload/Cargo.toml": "602fab0903cb092cff06829d2e813d4b4e7a892de55ff1f50a44dbef07504e2a",
       "tools/replica-progress-fixture/Cargo.toml": "fdbc20f4a93cd59d6e7e01c2b6d12f0a6c476da6887a2f5136cbece795b8145e",
       "tools/resource-envelope/Cargo.toml": "eb4254b1827272d826a5982b27346ed981693587bf558062062d0bd82cbc49f7",
       "tools/serialization-scale/Cargo.toml": "c9d08b2ba4c2c85eac5d1d403cebba05fb9d53b61cc77c8244a8a254d3711262",
       "tools/soak/Cargo.toml": "d1571aeb1f17d1e5504e320dacbd7e0eafdd70b9e2f3495f5edf31ba0d2d87a5",
-      "tools/sqlite-baseline/Cargo.toml": "d77531c788e9c98745c9a9631f69440255bcc4c76787749e3428352c173d2a3a",
-      "xtask/Cargo.toml": "d39b938409c3eb4d655fece5616ae8f7b80da4ce9bc379115f92a9b5d1e66975"
+      "tools/sqlite-baseline/Cargo.toml": "9b15469da5e5f46396ecfc6963eb19371f48b4366d3c58f6f0d9cef8ae4e1f4c",
+      "xtask/Cargo.toml": "1749d1e3015ade7393897a9c215012f8e4bf5b45bf68cd6c4f153a1321d58118"
     },
     "mode": "repository_catalog",
     "workspaces": [
