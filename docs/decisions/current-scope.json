@@ -62950,7 +62950,7 @@
     },
     {
       "name": "FOLLOWER-SLOT-REMOVE-MATCH",
-      "disposition": "directed_source_pair",
+      "disposition": "match_arm_control",
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/replication/follower.rs",
@@ -62976,19 +62976,10 @@
         "r1-follower-slot-absent-file",
         "r1-follower-slot-non-file"
       ],
-      "table": [
-        {
-          "conditions": [
-            false
-          ],
-          "outcome": false
-        },
-        {
-          "conditions": [
-            true
-          ],
-          "outcome": true
-        }
+      "arms": [
+        "Ok (())",
+        "Err (e)",
+        "Err (e)"
       ]
     },
     {
@@ -63538,7 +63529,7 @@
     },
     {
       "name": "FOLLOWER-MAINTENANCE-SLOT-METADATA-MATCH",
-      "disposition": "directed_source_pair",
+      "disposition": "match_arm_control",
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/replication/follower.rs",
@@ -63557,26 +63548,23 @@
         {
           "file": "tests/replication.rs",
           "name": "follower_cleanup_checks_selected_path_and_lease_before_unlinking"
+        },
+        {
+          "file": "tests/replication.rs",
+          "name": "cleanup_only_removes_reserved_unselected_regular_files"
         }
       ],
       "mutations": [
-        "r1-follower-maintenance-slot-metadata-error",
         "r1-follower-maintenance-slot-metadata-absent",
+        "r1-follower-maintenance-slot-metadata-error",
+        "r1-follower-native-regular-file-1",
         "r1-follower-maintenance-slot-metadata-file"
       ],
-      "table": [
-        {
-          "conditions": [
-            false
-          ],
-          "outcome": false
-        },
-        {
-          "conditions": [
-            true
-          ],
-          "outcome": true
-        }
+      "arms": [
+        "Err (error)",
+        "Err (error)",
+        "Ok (metadata)",
+        "Ok (_)"
       ]
     },
     {
