@@ -32489,6 +32489,50 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-header-profile-encode-object-limit",
+      "file": "src/storage/codec.rs",
+      "old": "if packed.extended() {",
+      "new": "if !packed.extended() {",
+      "test": "storage::codec::tests::header_capacity_checks_use_the_persisted_profile_before_slot_io",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-header-profile-decode-error",
+      "file": "src/storage/codec.rs",
+      "old": "FileFormat::from_supported_header(u32_at(&header, 8), u64_at(&header, 48))?",
+      "new": "FileFormat::from_supported_header(u32_at(&header, 8), u64_at(&header, 48)).map_err(|_| Error::UnsupportedFormat)?",
+      "test": "storage::codec::tests::header_capacity_checks_use_the_persisted_profile_before_slot_io",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-header-profile-physical-length",
+      "file": "src/storage/codec.rs",
+      "old": "if length > format.capacity() {",
+      "new": "if length >= format.capacity() {",
+      "test": "storage::codec::tests::header_capacity_checks_use_the_persisted_profile_before_slot_io",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-header-profile-read-object-limit",
+      "file": "src/storage/codec.rs",
+      "old": "!= if format.extended() {",
+      "new": "!= if !format.extended() {",
+      "test": "storage::codec::tests::header_capacity_checks_use_the_persisted_profile_before_slot_io",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

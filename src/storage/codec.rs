@@ -3489,6 +3489,67 @@ mod tests {
     }
 
     #[test]
+    fn header_capacity_checks_use_the_persisted_profile_before_slot_io() {
+        use crate::storage::FileCapacity;
+
+        struct HeaderOnly {
+            bytes: [u8; REGION],
+            length: u64,
+        }
+        impl ByteStore for HeaderOnly {
+            fn lock(&mut self) -> Result<()> {
+                Ok(())
+            }
+            fn unlock(&mut self) {}
+            fn length(&mut self) -> Result<u64> {
+                Ok(self.length)
+            }
+            fn read(&mut self, offset: u64, out: &mut [u8]) -> Result<usize> {
+                assert_eq!(offset, 0);
+                out.copy_from_slice(&self.bytes);
+                Ok(out.len())
+            }
+            fn write(&mut self, _: u64, _: &[u8]) -> Result<usize> {
+                unreachable!()
+            }
+            fn sync(&mut self) -> Result<()> {
+                unreachable!()
+            }
+        }
+
+        for (format, capacity, objects) in [
+            (FileFormat::V2, 1 << 26, MAX_OBJECTS as u64),
+            (FileFormat::Packed, 1 << 26, MAX_OBJECTS as u64),
+            (FileFormat::Extended(FileCapacity::MiB256), 1 << 28, 0),
+        ] {
+            let mut image = HeaderOnly {
+                bytes: file_header([3; 16], format),
+                length: capacity,
+            };
+            assert_eq!(u64_at(&image.bytes, 56), objects);
+            let header = read_header(&mut image).unwrap();
+            assert_eq!(
+                (header.packed, header.length, header.identity),
+                (format, capacity, [3; 16])
+            );
+            image.length += 1;
+            assert!(matches!(read_header(&mut image), Err(Error::Corrupt)));
+            image.length = capacity;
+            put64(&mut image.bytes, 56, objects ^ 1);
+            resign(&mut image.bytes, 0, REGION, 64);
+            assert!(matches!(read_header(&mut image), Err(Error::Corrupt)));
+        }
+
+        let mut unknown = HeaderOnly {
+            bytes: file_header([3; 16], FileFormat::Extended(FileCapacity::GiB1)),
+            length: APPEND_START as u64,
+        };
+        put64(&mut unknown.bytes, 48, (1 << 30) - 1);
+        resign(&mut unknown.bytes, 0, REGION, 64);
+        assert!(matches!(read_header(&mut unknown), Err(Error::Corrupt)));
+    }
+
+    #[test]
     fn absent_or_torn_metadata_obeys_the_surviving_witness() {
         let original = fixture();
         for (case, torn) in [("zeroed region", false), ("bad checksum", true)] {

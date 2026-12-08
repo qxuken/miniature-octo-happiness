@@ -107,7 +107,7 @@
     "src/replication/mod.rs": "c7f680b469a49649d7123e7dd04ee2658b0f9e232de2682436476a0e9ac73419",
     "src/replication/wire.rs": "5cf5678754772352d27f094f0920607bf07db9e39dbf56a7f44535b7acf3c693",
     "src/schema.rs": "66bb396906513bf771b53627bbfeccc9da8a719bb3667df996677398f17170b8",
-    "src/storage/codec.rs": "0e161acdb2bfa96cc670495fe9ade24c371d07362c652d89ec75c9e211fc3b0f",
+    "src/storage/codec.rs": "64853fe57b55471b2117281d87c414d7c4e151135afb83dac1101f6aa77a1acf",
     "src/storage/codec/catalog.rs": "572395d6dc9e9f00d07d3f447f373f4e1b9350f4d315221153cd22928a1b3663",
     "src/storage/codec/extents.rs": "7077d41d1d67d6d27413697880a2b53055c882fae5a51b4c18970d617112ec66",
     "src/storage/codec/packed.rs": "89d67f5d19d87723b8c4066fa768ce782d883044af3364adac72436cfe7a1780",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "f891659bbe5d44968a1138997d923aba15a448a4d50d9bd594762ebf54c3b38b",
+    "xtask/tests/mutations.json": "960c095a7d28588a5b8a4693edb4bb73088888c65b79d4f78b52f099d23aa257",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5"
   },
@@ -65241,6 +65241,140 @@
             false,
             false,
             false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "HEADER-PROFILE-ENCODE-OBJECT-LIMIT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "file_header",
+        "kind": "if",
+        "conditions": [
+          "packed.extended()"
+        ],
+        "start_byte": 4297
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "header_capacity_checks_use_the_persisted_profile_before_slot_io"
+        }
+      ],
+      "mutations": [
+        "r1-header-profile-encode-object-limit"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "HEADER-PROFILE-DECODE-ERROR",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "read_header",
+        "kind": "try_propagation",
+        "conditions": [
+          "FileFormat::from_supported_header(u32_at(&header, 8), u64_at(&header, 48))"
+        ],
+        "start_byte": 56491
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "header_capacity_checks_use_the_persisted_profile_before_slot_io"
+        }
+      ],
+      "mutations": [
+        "r1-header-profile-decode-error"
+      ]
+    },
+    {
+      "name": "HEADER-PROFILE-PHYSICAL-LENGTH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "read_header",
+        "kind": "if",
+        "conditions": [
+          "length > format.capacity()"
+        ],
+        "start_byte": 56502
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "header_capacity_checks_use_the_persisted_profile_before_slot_io"
+        }
+      ],
+      "mutations": [
+        "r1-header-profile-physical-length"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "HEADER-PROFILE-READ-OBJECT-LIMIT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "read_header",
+        "kind": "if",
+        "conditions": [
+          "format.extended()"
+        ],
+        "start_byte": 56900
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "header_capacity_checks_use_the_persisted_profile_before_slot_io"
+        }
+      ],
+      "mutations": [
+        "r1-header-profile-read-object-limit"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
             true
           ],
           "outcome": true
