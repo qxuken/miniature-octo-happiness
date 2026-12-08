@@ -468,7 +468,7 @@
     "tests/compaction.rs": "0782b9f41e2b904aadccccff77e4ec3fc2b2e414ea4e5485d83dec1f2f5cf2f0",
     "tests/concurrency.rs": "2455b3fc5fc857a26753d3182ebd2186f2322222a07dabcd09df8e1baffb8774",
     "tests/crdt.rs": "640453983ad46e445c360fd75a90e1cd5e81ccb3e9ba3df69c9aa305eb2e38ef",
-    "tests/durability.rs": "6d5ba2d459a6c0a743ae8a66f840de3bb124e6029bb2a781fde84cda2aa2f525",
+    "tests/durability.rs": "1434eb1360a1753a6a836ac7ee660744de226db09fd5126d90cde47b8d8d44a4",
     "tests/engine_decisions.rs": "dfaa1d765a79717e1d18c8b644e3ff0e126bf913ef57525915f5b07b860ea3cd",
     "tests/files.rs": "43eb35eab3e6c0dca33eb7d7c32c4f217ffa637b2dbdc0bf42d8a00ff1c08e37",
     "tests/headroom.rs": "4dea2b456d23b13ee03dda1f942c9c695e7c3ee0c3177455de0bd37652ebab15",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "011e3a0501911bd85284602ac920d44e4d83d4b0aa53590c6e68d3cb6d059dc7",
+    "xtask/tests/mutations.json": "d1c93c1d641078cdef22bdd8abb1b59dae649e28497c0b680059c95c49eb82a7",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -75357,6 +75357,148 @@
         },
         {
           "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CODEC-DATA-CACHE-BRANCH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "data_inner",
+        "kind": "if",
+        "conditions": [
+          "let Some(old) = self.data_cache.iter().find(|r| r.entry.offset == offset)"
+        ],
+        "start_byte": 49787
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "data_cache_accepts_sharing_and_rejects_inconsistent_aliases"
+        }
+      ],
+      "mutations": [
+        "r1-data-cache-hit",
+        "r1-data-cache-miss"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CODEC-DATA-CACHED-BOUNDS-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "data_inner",
+        "kind": "if",
+        "conditions": [
+          "old.end > parent",
+          "old.entry.revision != expected_revision"
+        ],
+        "start_byte": 49878
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "cached_data_still_has_to_precede_its_retained_catalog_page"
+        },
+        {
+          "file": "src/storage/codec.rs",
+          "name": "data_cache_accepts_sharing_and_rejects_inconsistent_aliases"
+        }
+      ],
+      "mutations": [
+        "r1-data-cached-parent-extent",
+        "r1-data-cached-revision"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CODEC-DATA-CACHED-BOUNDS-SHORT-CIRCUIT-OR",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "data_inner",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "old.end > parent",
+          "old.entry.revision != expected_revision"
+        ],
+        "start_byte": 49881
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "cached_data_still_has_to_precede_its_retained_catalog_page"
+        },
+        {
+          "file": "src/storage/codec.rs",
+          "name": "data_cache_accepts_sharing_and_rejects_inconsistent_aliases"
+        }
+      ],
+      "mutations": [
+        "r1-data-cached-parent-extent",
+        "r1-data-cached-revision"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
             true
           ],
           "outcome": true

@@ -35630,6 +35630,18 @@
       "target": "--test",
       "matches": 1,
       "occurrence": 1
+    },
+    {
+      "name": "r1-data-cached-parent-extent",
+      "file": "src/storage/codec.rs",
+      "old": "if old.end > parent || old.entry.revision != expected_revision {",
+      "new": "if old.entry.revision != expected_revision {",
+      "package": "weekend-db",
+      "test": "durability",
+      "exact_test": "cached_data_still_has_to_precede_its_retained_catalog_page",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

@@ -1963,3 +1963,73 @@ fn commit_appends_after_an_unaligned_unpublished_tail_in_both_formats() {
         );
     }
 }
+
+#[test]
+fn cached_data_still_has_to_precede_its_retained_catalog_page() {
+    use weekend_db::storage::FileCapacity;
+
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(
+        disk.clone(),
+        ID,
+        DatabaseOptions::default().with_file_capacity(FileCapacity::MiB64),
+    )
+    .unwrap();
+    assert_eq!(db.retain_snapshot(&db.snapshot()), Ok(1));
+    drop(db);
+    let mut image = disk.durable_image().unwrap();
+    let commit = image.len() - REGION;
+    let data = image_u64(&image, commit + OBJECT_HEADER_BYTES + 8) as usize;
+    let catalog = image_u64(&image, commit + OBJECT_HEADER_BYTES + 48) as usize;
+    assert_eq!(
+        image_u64(&image, catalog + OBJECT_HEADER_BYTES + 32),
+        data as u64
+    );
+    assert!(data + REGION <= catalog && catalog + REGION <= commit);
+    let healthy = open(&SimulatedDisk::from_image(&image).unwrap());
+    assert_eq!(healthy.snapshot().revision(), 1);
+    assert_eq!(healthy.retained_snapshot(1).unwrap().revision(), 0);
+    drop(healthy);
+
+    // Move COMMIT one region forward and place a copy of DATA in the vacated
+    // region. Both references still agree on DATA's identity and revision.
+    image.extend_from_within(commit..commit + REGION);
+    image.copy_within(data..data + REGION, commit);
+    let new_commit = commit + REGION;
+    for (page, field) in [(new_commit, 8), (catalog, 32)] {
+        let offset = page + OBJECT_HEADER_BYTES + field;
+        image[offset..offset + 8].copy_from_slice(&(commit as u64).to_le_bytes());
+        resign_object(&mut image[page..page + REGION]);
+    }
+    let end = image.len() as u64;
+    let slot = &mut image[2 * REGION..3 * REGION];
+    slot[40..48].copy_from_slice(&(new_commit as u64).to_le_bytes());
+    slot[48..56].copy_from_slice(&end.to_le_bytes());
+    slot[64..72].fill(0);
+    let crc = image_crc64(slot);
+    slot[64..72].copy_from_slice(&crc.to_le_bytes());
+    image[4 * REGION..5 * REGION].fill(0);
+
+    let disk = SimulatedDisk::from_image(&image).unwrap();
+    assert_eq!(
+        Database::open_on(disk.clone(), Limits::default()).err(),
+        Some(Error::Corrupt)
+    );
+    let trace = disk.trace().unwrap();
+    assert!(
+        trace
+            .iter()
+            .any(|e| e.kind == IoKind::Read && e.offset == catalog as u64)
+    );
+    assert!(
+        trace
+            .iter()
+            .all(|e| !matches!(e.kind, IoKind::Write | IoKind::Sync))
+    );
+    assert_eq!(disk.durable_image().unwrap(), image);
+
+    image[2 * REGION..3 * REGION].fill(0);
+    let older = open(&SimulatedDisk::from_image(&image).unwrap());
+    assert_eq!(older.snapshot().revision(), 0);
+    assert!(older.retained_ids().unwrap().is_empty());
+}
