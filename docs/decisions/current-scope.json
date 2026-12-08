@@ -476,7 +476,7 @@
     "tests/linux_architecture.rs": "45f6c0859c890fe3540f3f322f0d1d5d41aff762eb116066fe07ec0143a36e2e",
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
     "tests/logical.rs": "500c0a33a15e745cc671bbd47c6f22258762fec264f7724c9ec21c2fefa9fa2d",
-    "tests/packed_blobs.rs": "a664f60296d3c68d5058c0c5d40dfed4111e35ee4197617e68473e7d2d8adddd",
+    "tests/packed_blobs.rs": "9345b1d0aa401ba807fa21a6bf1109ba1cd49430c8dd33cb79e1d8f05555a1ea",
     "tests/packed_directory.rs": "bca27a01642822f1257249c3cb413f080e2a6f309053ac2489956e1e5d8095a9",
     "tests/paging.rs": "cd86dd3e65ebf41e60b92c29869e8e8b9dfc501892eb5880c9951c775c9299e2",
     "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "f60e2f5f9287023b938c21861afb1353001cfc10318b04e587898f7e5162e013",
+    "xtask/tests/mutations.json": "32f736994b7ceec6352dcc52059b60dec80535547bfada8ef53bb950a8d61c4e",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "85630efddf0ba55e9df6115431e53289c61e5abf59593e234266ef2bc39059b5",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79"
@@ -70963,6 +70963,209 @@
       ],
       "mutations": [
         "r1-blob-verify-cold-read"
+      ]
+    },
+    {
+      "name": "BLOB-COPY-DESCRIPTOR-8721",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "copy_blob",
+        "kind": "if",
+        "conditions": [
+          "let Some(blob) = Blob::parse(entry.value)?"
+        ],
+        "start_byte": 8721
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "copying_packed_rows_preserves_sink_prefix_and_retained_values"
+        }
+      ],
+      "mutations": [
+        "r1-blob-copy-descriptor"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BLOB-COPY-DESCRIPTOR-8724",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "copy_blob",
+        "kind": "pattern_test",
+        "conditions": [
+          "Blob::parse(entry.value)?"
+        ],
+        "start_byte": 8724
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "copying_packed_rows_preserves_sink_prefix_and_retained_values"
+        }
+      ],
+      "mutations": [
+        "r1-blob-copy-descriptor"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BLOB-COPY-PAYLOAD-8854",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "copy_blob",
+        "kind": "if",
+        "conditions": [
+          "payload"
+        ],
+        "start_byte": 8854
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "copying_packed_rows_preserves_sink_prefix_and_retained_values"
+        }
+      ],
+      "mutations": [
+        "r1-blob-copy-payload"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BLOB-COPY-STREAM-SINK-8934",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "copy_blob",
+        "kind": "try_propagation",
+        "conditions": [
+          "out.write_all(chunk).map_err(|_| Error::Io)"
+        ],
+        "start_byte": 8934
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "copying_packed_rows_preserves_sink_prefix_and_retained_values"
+        }
+      ],
+      "mutations": [
+        "r1-blob-copy-stream-sink"
+      ]
+    },
+    {
+      "name": "BLOB-COPY-VISIT-9004",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "copy_blob",
+        "kind": "try_propagation",
+        "conditions": [
+          "blob.visit(&self.source, mem, |chunk, payload| {\n                    if payload {\n                        out.write_all(chunk).map_err(|_| Error::Io)?;\n                    }\n                    Ok(())\n                })"
+        ],
+        "start_byte": 9004
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "copying_packed_rows_preserves_sink_prefix_and_retained_values"
+        }
+      ],
+      "mutations": [
+        "r1-blob-copy-visit"
+      ]
+    },
+    {
+      "name": "BLOB-COPY-INLINE-TYPE-9156",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "copy_blob",
+        "kind": "try_propagation",
+        "conditions": [
+          "value.as_bytes()"
+        ],
+        "start_byte": 9156
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "copying_packed_rows_preserves_sink_prefix_and_retained_values"
+        }
+      ],
+      "mutations": [
+        "r1-blob-copy-inline-type"
+      ]
+    },
+    {
+      "name": "BLOB-COPY-INLINE-SINK-9218",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/blob.rs",
+        "owner": "copy_blob",
+        "kind": "try_propagation",
+        "conditions": [
+          "out.write_all(bytes).map_err(|_| Error::Io)"
+        ],
+        "start_byte": 9218
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "copying_packed_rows_preserves_sink_prefix_and_retained_values"
+        }
+      ],
+      "mutations": [
+        "r1-blob-copy-inline-sink"
       ]
     }
   ],

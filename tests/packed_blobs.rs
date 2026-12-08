@@ -754,3 +754,49 @@ fn streamed_payload_must_fit_the_remaining_persisted_extent() {
     assert_eq!(disk.durable_image().unwrap(), stable);
     assert_eq!(db.put_blob(id, b"k", 1, &mut input), Ok(revision + 1));
 }
+
+#[test]
+fn copying_packed_rows_preserves_sink_prefix_and_retained_values() {
+    const SIZE: usize = 70_000;
+    let (disk, bookmark) = fixture(SIZE, true);
+    let db = Database::open_on(disk.clone(), Limits::default()).unwrap();
+    let id = db.collection_id(1);
+    let mut tx = db.begin();
+    tx.put(id, b"small", &db.bytes(b"abc").unwrap()).unwrap();
+    tx.put(id, b"int", &db.integer(7).unwrap()).unwrap();
+    tx.commit().unwrap();
+    drop(tx);
+    drop(db);
+    let image = disk.durable_image().unwrap();
+    let db = ReadOnlyDatabase::open_on(disk.clone(), DatabaseOptions::default()).unwrap();
+    let id = db.collection_id(1);
+    let current = db.snapshot();
+    let retained = db.retained_snapshot(bookmark).unwrap();
+    for (snapshot, byte) in [(&current, 29), (&retained, 23)] {
+        // End the sink within the second 64 KiB window, then retry from byte zero.
+        let mut partial = vec![0; 65_539];
+        assert_eq!(
+            snapshot.copy_blob(id, b"a", partial.as_mut_slice()),
+            Err(Error::Io)
+        );
+        assert_eq!(partial, vec![byte; partial.len()]);
+        let mut full = Vec::new();
+        assert_eq!(
+            snapshot.copy_blob(id, b"a", &mut full),
+            Ok(Some(SIZE as u64))
+        );
+        assert_eq!(full, vec![byte; SIZE]);
+    }
+    let mut partial = [0; 2];
+    assert_eq!(
+        current.copy_blob(id, b"small", &mut partial[..]),
+        Err(Error::Io)
+    );
+    assert_eq!(&partial, b"ab");
+    let mut full = Vec::new();
+    assert_eq!(current.copy_blob(id, b"small", &mut full), Ok(Some(3)));
+    assert_eq!(current.copy_blob(id, b"int", &mut full), Err(Error::Type));
+    assert_eq!(retained.copy_blob(id, b"small", &mut full), Ok(None));
+    assert_eq!(full, b"abc");
+    assert_eq!(disk.durable_image().unwrap(), image);
+}

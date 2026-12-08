@@ -33743,6 +33743,78 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-copy-descriptor",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "Blob::parse(entry.value)? {",
+      "new": "Blob::parse(entry.value)?.filter(|_| false) {",
+      "test": "packed_blobs",
+      "target": "--test",
+      "exact_test": "copying_packed_rows_preserves_sink_prefix_and_retained_values",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-copy-payload",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "if payload {",
+      "new": "if true {",
+      "test": "packed_blobs",
+      "target": "--test",
+      "exact_test": "copying_packed_rows_preserves_sink_prefix_and_retained_values",
+      "occurrence": 1,
+      "matches": 2,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-copy-stream-sink",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "out.write_all(chunk).map_err(|_| Error::Io)?",
+      "new": "out.write_all(chunk).map_err(|_| Error::Io).map_err(|_| Error::Bounds)?",
+      "test": "packed_blobs",
+      "target": "--test",
+      "exact_test": "copying_packed_rows_preserves_sink_prefix_and_retained_values",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-copy-visit",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "blob.visit(&self.source, mem, |chunk, payload| {\n                    if payload {\n                        out.write_all(chunk).map_err(|_| Error::Io)?;\n                    }\n                    Ok(())\n                })?",
+      "new": "blob.visit(&self.source, mem, |chunk, payload| {\n                    if payload {\n                        out.write_all(chunk).map_err(|_| Error::Io)?;\n                    }\n                    Ok(())\n                }).map_err(|_| Error::Bounds)?",
+      "test": "packed_blobs",
+      "target": "--test",
+      "exact_test": "copying_packed_rows_preserves_sink_prefix_and_retained_values",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-copy-inline-type",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "value.as_bytes()?",
+      "new": "value.as_bytes().map_err(|_| Error::Bounds)?",
+      "test": "packed_blobs",
+      "target": "--test",
+      "exact_test": "copying_packed_rows_preserves_sink_prefix_and_retained_values",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-blob-copy-inline-sink",
+      "file": "src/storage/codec/packed/blob.rs",
+      "old": "out.write_all(bytes).map_err(|_| Error::Io)?",
+      "new": "out.write_all(bytes).map_err(|_| Error::Io).map_err(|_| Error::Bounds)?",
+      "test": "packed_blobs",
+      "target": "--test",
+      "exact_test": "copying_packed_rows_preserves_sink_prefix_and_retained_values",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
