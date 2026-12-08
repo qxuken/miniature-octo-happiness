@@ -3781,6 +3781,35 @@ mod tests {
     }
 
     #[test]
+    fn scalar_payload_rules_agree_in_eager_and_paged_recovery() {
+        let (disk, db) = fixture_store();
+        let previous_end = disk.durable_image().unwrap().len();
+        let mut edit = db.begin();
+        edit.put(db.collection_id(1), b"probe", &db.unsigned(2).unwrap())
+            .unwrap();
+        assert_eq!(edit.commit(), Ok(3));
+        let clean = disk.durable_image().unwrap();
+        let (value, size, _) = spans(&clean)
+            .into_iter()
+            .find(|&(offset, _, kind)| offset >= previous_end && kind == VALUE)
+            .unwrap();
+        for (tag, bits, expected) in [
+            (0, 0, Ok(3)),
+            (0, 1, Err(Error::Corrupt)),
+            (2, 1, Ok(3)),
+            (1, 1, Ok(3)),
+            (1, 2, Err(Error::Corrupt)),
+            (2, 2, Ok(3)),
+        ] {
+            let mut image = clean.clone();
+            put64(&mut image, value + OBJECT_HEADER, tag);
+            put64(&mut image, value + OBJECT_HEADER + 8, bits);
+            resign(&mut image, value, size, 48);
+            check_newest_graph(&image, 3, expected, &format!("tag={tag} bits={bits}"));
+        }
+    }
+
+    #[test]
     fn graph_traversal_checks_offsets_lengths_order_and_payload_shape() {
         use crate::storage::IoKind;
 

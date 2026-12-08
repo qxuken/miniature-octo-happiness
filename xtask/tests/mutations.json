@@ -38068,6 +38068,54 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-shape-scalar-null-tag",
+      "file": "src/storage/codec.rs",
+      "old": "if (tag == 0 && bits != 0) || (tag == 1 && bits > 1) {",
+      "new": "if (true && bits != 0) || (tag == 1 && bits > 1) {",
+      "test": "storage::codec::tests::scalar_payload_rules_agree_in_eager_and_paged_recovery",
+      "exact_test": "storage::codec::tests::scalar_payload_rules_agree_in_eager_and_paged_recovery",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-shape-scalar-null-bits",
+      "file": "src/storage/codec.rs",
+      "old": "if (tag == 0 && bits != 0) || (tag == 1 && bits > 1) {",
+      "new": "if (tag == 0 && false) || (tag == 1 && bits > 1) {",
+      "test": "storage::codec::tests::scalar_payload_rules_agree_in_eager_and_paged_recovery",
+      "exact_test": "storage::codec::tests::scalar_payload_rules_agree_in_eager_and_paged_recovery",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-shape-scalar-bool-tag",
+      "file": "src/storage/codec.rs",
+      "old": "if (tag == 0 && bits != 0) || (tag == 1 && bits > 1) {",
+      "new": "if (tag == 0 && bits != 0) || (true && bits > 1) {",
+      "test": "storage::codec::tests::scalar_payload_rules_agree_in_eager_and_paged_recovery",
+      "exact_test": "storage::codec::tests::scalar_payload_rules_agree_in_eager_and_paged_recovery",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-shape-scalar-bool-bits",
+      "file": "src/storage/codec.rs",
+      "old": "if (tag == 0 && bits != 0) || (tag == 1 && bits > 1) {",
+      "new": "if (tag == 0 && bits != 0) || (tag == 1 && false) {",
+      "test": "storage::codec::tests::scalar_payload_rules_agree_in_eager_and_paged_recovery",
+      "exact_test": "storage::codec::tests::scalar_payload_rules_agree_in_eager_and_paged_recovery",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
