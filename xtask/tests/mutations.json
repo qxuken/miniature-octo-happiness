@@ -38007,6 +38007,30 @@
       "exact_test": "simulator_output_refusal_preserves_images_trace_and_lease",
       "matches": 1,
       "occurrence": 1
+    },
+    {
+      "name": "r1-tree-row-header-overflow",
+      "file": "src/tree.rs",
+      "old": "self\n            .len\n            .checked_mul(std::mem::size_of::<(Vec<u8>, T)>())\n            .ok_or(Error::Limit)?",
+      "new": "self\n            .len\n            .checked_mul(std::mem::size_of::<(Vec<u8>, T)>())\n            .ok_or(Error::Invalid)?",
+      "test": "tree::tests::row_budget_distinguishes_header_and_key_size_overflow",
+      "exact_test": "tree::tests::row_budget_distinguishes_header_and_key_size_overflow",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-tree-row-key-overflow",
+      "file": "src/tree.rs",
+      "old": "size.checked_add(key.len()).ok_or(Error::Limit)?",
+      "new": "size.checked_add(key.len()).ok_or(Error::Invalid)?",
+      "test": "tree::tests::row_budget_distinguishes_header_and_key_size_overflow",
+      "exact_test": "tree::tests::row_budget_distinguishes_header_and_key_size_overflow",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

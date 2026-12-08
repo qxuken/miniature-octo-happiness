@@ -609,6 +609,30 @@ mod tests {
     }
 
     #[test]
+    fn row_budget_distinguishes_header_and_key_size_overflow() {
+        let mem = Memory::new(Default::default()).unwrap();
+        let header = std::mem::size_of::<(Vec<u8>, u64)>();
+        let rows = usize::MAX / header;
+        let remaining = usize::MAX % header;
+        // Model only the cached row count to exercise arithmetic at usize::MAX.
+        // Each visited key and its backing allocation are real.
+        let with_count = |key_len| {
+            let mut map = Map::new().set(&mem, &vec![0; key_len], 1u64).unwrap();
+            map.len = rows;
+            map
+        };
+        let mut exact = with_count(remaining);
+        assert_eq!(exact.check_row_budget::<u64>(usize::MAX), Ok(()));
+        exact.len += 1;
+        assert_eq!(exact.check_row_budget::<u64>(usize::MAX), Err(Error::Limit));
+        let extra_key_byte = with_count(remaining + 1);
+        assert_eq!(
+            extra_key_byte.check_row_budget::<u64>(usize::MAX),
+            Err(Error::Limit)
+        );
+    }
+
+    #[test]
     fn ordered_row_budget_and_allocation_failures_preserve_tree() {
         assert_eq!(Map::<u64>::new().check_row_budget::<u64>(0), Ok(()));
         let source = Memory::new(Default::default()).unwrap();
