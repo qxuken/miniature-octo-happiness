@@ -34835,6 +34835,18 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-salvage-native-source-open",
+      "file": "src/storage/salvage.rs",
+      "old": "super::FileStore::open_read_only(source)?",
+      "new": "super::FileStore::open_read_only(source).map_err(|_| Error::Bounds)?",
+      "test": "salvage",
+      "target": "--test",
+      "exact_test": "salvage_admin_creates_only_a_new_destination_after_verification",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

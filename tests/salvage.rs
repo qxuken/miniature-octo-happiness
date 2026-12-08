@@ -166,5 +166,11 @@ fn salvage_admin_creates_only_a_new_destination_after_verification() {
     let missing = directory.join("not-created");
     assert!(storage::salvage_file(&source, &missing, Limits::default()).is_err());
     assert!(!missing.exists());
+    let absent_source = directory.join("absent-source");
+    assert_eq!(
+        storage::salvage_file(&absent_source, &missing, Limits::default()),
+        Err(Error::NotFound)
+    );
+    assert!(!missing.exists());
     fs::remove_dir_all(directory).unwrap();
 }
