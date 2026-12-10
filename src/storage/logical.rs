@@ -499,13 +499,12 @@ fn parse<I: Input>(
     }
     let mut data = ChargedVec::new();
     mem.reserve(&mut data, count)?;
-    for index in 0..count {
+    for _ in 0..count {
         let (head, next) = reader.read_data(stage.as_deref_mut())?;
         if head.data_revision > data_revision
-            || (index > 0
-                && data.last().is_some_and(|(old, _): &(Shared<Head>, u64)| {
-                    old.data_revision >= head.data_revision
-                }))
+            || data.last().is_some_and(|(old, _): &(Shared<Head>, u64)| {
+                old.data_revision >= head.data_revision
+            })
         {
             return Err(Error::Corrupt);
         }

@@ -673,3 +673,31 @@ fn decode_checks_the_complete_stream_budget_before_validation() {
         Some(Error::UnsupportedFormat)
     );
 }
+
+#[test]
+fn data_revision_order_rejects_the_first_invalid_row() {
+    let mem = Memory::new(Limits::default()).unwrap();
+    let roots = [(1, 6, 5), (2, 7, 6)];
+    for (revisions, unread) in [
+        ([5, 6, 8], 0),
+        ([9, 6, 8], 2),
+        ([5, 5, 8], 1),
+        ([5, 4, 8], 1),
+    ] {
+        let rows = revisions.map(|rev| (rev, 2));
+        let wire = stream(10, 8, 3, &roots, &rows);
+        let mut reader = Reader {
+            bytes: &wire[32..wire.len() - 8],
+            mem: &mem,
+            options: LogicalOptions::default(),
+            nodes: 0,
+        };
+        let result = parse(&mut reader, [1; 16], None);
+        if unread == 0 {
+            assert_eq!(result.unwrap().retention.entries.len(), roots.len());
+        } else {
+            assert_eq!(result.err(), Some(Error::Corrupt));
+        }
+        assert_eq!(reader.bytes.len(), unread * 24, "{revisions:?}");
+    }
+}
