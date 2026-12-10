@@ -450,7 +450,7 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
             let args = command(case, options.toolchain.as_deref(), options.release);
             if baselines.insert(args.clone()) {
                 let name = format!("{}-baseline", case.name);
-                c.command_at(cmd(&args), &name, None, 120., &checkout)?;
+                c.command_at(cmd(&args), &name, None, 600., &checkout)?;
                 let report: crate::supervise::Report = serde_json::from_value(
                     c.evidence["commands"].as_array().unwrap().last().unwrap()["supervision"]
                         .clone(),
