@@ -3766,3 +3766,9 @@ Both release workloads used a 64 MiB reader budget and verified the current and 
 The source inventory now records 377 open runtime decisions, down from 393 after simplifying the dispatch and adding the controls.
 
 The local archive `target/archived-proof/packed-directory-9628699.tar.gz` contains the four mutation transcripts, captured images, capacity logs, inventory and test commands. Extraction verified the four report files and both image comparisons. The [checksum index](decisions/packed-directory-9628699.sha256) records the archive digest on the first line and selected extracted files below it. The NAS copy is pending.
+
+### Windows coordinator mutation transcripts on 2679273
+
+All 32 planned Windows coordinator cases passed transcript review in both debug and release. Each original executable passed its exact test. Each changed executable failed the same test with exit 101 and the diagnostic specified by the coordinator oracle. The audit reconstructed each single source replacement from the registry, compared all patch files to those bytes, and matched the 128 archived executable hashes. Across both profiles all 274 captured output pairs matched their command reports. Both reports matched the same 1,121 frozen source file hashes.
+
+The downloaded [debug archive](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745/artifacts/16426415985) matched GitHub SHA-256 `fdfcc124b942505a9c6be80fdad4b852361f5b8e30d5cc0bcceb2581f4029b37`. The [release archive](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745/artifacts/16425790728) matched `a336776851b238f9c8b8f245168f402ef0c7ee959136e065f49d21b9a1e6281e`. The [report checksums](decisions/r1-windows-2679273.sha256) identify the extracted evidence files.
