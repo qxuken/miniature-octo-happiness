@@ -1824,6 +1824,59 @@ mod tests {
 
     const ID: [u8; 16] = *b"codec-test-00001";
     #[test]
+    fn append_modes_preserve_all_three_parts_across_a_segment_boundary() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let disk = SimulatedDisk::new().unwrap();
+        let source = Source::acquire(disk.clone(), &mem).unwrap();
+        let mut fresh = FreshAppend::direct(source.clone(), 0);
+        fresh.window = REGION * 2;
+        let payload = vec![0x73; APPEND_SEGMENT_BYTES];
+        let expected = [&[1, 2, 3][..], &[4], &payload[..], &[5, 6]].concat();
+        for mut mode in [
+            AppendBytes::FreshFile(fresh),
+            AppendBytes::Contiguous(ChargedVec::new()),
+            AppendBytes::Segmented(ChargedVec::new()),
+        ] {
+            mode.object(&mem, [&[1], &[2], &[3]], 3, MAX_IMAGE_BYTES)
+                .unwrap();
+            if let AppendBytes::FreshFile(writer) = &mode {
+                assert_eq!(writer.pending.as_slice(), &[1, 2, 3]);
+                assert_eq!(writer.offset, 0);
+            }
+            mode.object(&mem, [&[], &[], &[]], 0, MAX_IMAGE_BYTES)
+                .unwrap();
+            mode.object(
+                &mem,
+                [&[4], &payload, &[5, 6]],
+                payload.len() + 3,
+                MAX_IMAGE_BYTES,
+            )
+            .unwrap();
+            match mode {
+                AppendBytes::FreshFile(writer) => {
+                    assert!(writer.pending.is_empty());
+                    assert_eq!(writer.offset, expected.len() as u64);
+                    let mut bytes = vec![0; expected.len()];
+                    source.access(|io| read_all(io, 0, &mut bytes)).unwrap();
+                    assert_eq!(bytes, expected);
+                }
+                AppendBytes::Contiguous(bytes) => assert_eq!(bytes.as_slice(), expected),
+                AppendBytes::Segmented(segments) => {
+                    assert_eq!(segments.len(), 2);
+                    assert_eq!(segments[0].as_slice(), &expected[..APPEND_SEGMENT_BYTES]);
+                    assert_eq!(segments[1].as_slice(), &expected[APPEND_SEGMENT_BYTES..]);
+                }
+            }
+        }
+        let mut mode = AppendBytes::FreshFile(FreshAppend::direct(source, 0));
+        disk.arm(0, crate::storage::Fault::Error);
+        assert_eq!(
+            mode.object(&mem, [&[7], &[], &[]], 1, MAX_IMAGE_BYTES),
+            Err(Error::Io)
+        );
+    }
+
+    #[test]
     fn compact_window_exact_fit_and_one_byte_overflow() {
         let mem = Memory::new(Limits::default()).unwrap();
         // Hold the window and prefix constant within each decision pair.

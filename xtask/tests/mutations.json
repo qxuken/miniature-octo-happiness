@@ -38740,6 +38740,114 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-append-parts-buffered",
+      "file": "src/storage/codec.rs",
+      "old": "for part in parts {",
+      "new": "for part in parts.into_iter().take(2) {",
+      "test": "storage::codec::tests::append_modes_preserve_all_three_parts_across_a_segment_boundary",
+      "exact_test": "storage::codec::tests::append_modes_preserve_all_three_parts_across_a_segment_boundary",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 3,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-append-parts-direct",
+      "file": "src/storage/codec.rs",
+      "old": "for part in parts {",
+      "new": "for part in parts.into_iter().take(2) {",
+      "test": "storage::codec::tests::append_modes_preserve_all_three_parts_across_a_segment_boundary",
+      "exact_test": "storage::codec::tests::append_modes_preserve_all_three_parts_across_a_segment_boundary",
+      "target": "--lib",
+      "occurrence": 2,
+      "matches": 3,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-append-parts-contiguous",
+      "file": "src/storage/codec.rs",
+      "old": "for part in parts {",
+      "new": "for part in parts.into_iter().take(2) {",
+      "test": "storage::codec::tests::append_modes_preserve_all_three_parts_across_a_segment_boundary",
+      "exact_test": "storage::codec::tests::append_modes_preserve_all_three_parts_across_a_segment_boundary",
+      "target": "--lib",
+      "occurrence": 3,
+      "matches": 3,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-append-parts-segmented",
+      "file": "src/storage/codec.rs",
+      "old": "for mut part in parts {",
+      "new": "for mut part in parts.into_iter().take(2) {",
+      "test": "storage::codec::tests::append_modes_preserve_all_three_parts_across_a_segment_boundary",
+      "exact_test": "storage::codec::tests::append_modes_preserve_all_three_parts_across_a_segment_boundary",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-append-parts-segment-loop",
+      "file": "src/storage/codec.rs",
+      "old": "while !part.is_empty() {",
+      "new": "if !part.is_empty() {",
+      "test": "storage::codec::tests::append_modes_preserve_all_three_parts_across_a_segment_boundary",
+      "exact_test": "storage::codec::tests::append_modes_preserve_all_three_parts_across_a_segment_boundary",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-append-parts-fresh-mode",
+      "file": "src/storage/codec.rs",
+      "old": "Self::FreshFile(writer) => writer.object(mem, parts, size)?,",
+      "new": "Self::FreshFile(_) => (),",
+      "test": "storage::codec::tests::append_modes_preserve_all_three_parts_across_a_segment_boundary",
+      "exact_test": "storage::codec::tests::append_modes_preserve_all_three_parts_across_a_segment_boundary",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-append-parts-contiguous-mode",
+      "file": "src/storage/codec.rs",
+      "old": "Self::Contiguous(bytes) => {\n                mem.reserve_geometric(bytes, size, maximum)?;",
+      "new": "Self::Contiguous(bytes) => {\n                if size != 0 { return Ok(()); }\n                mem.reserve_geometric(bytes, size, maximum)?;",
+      "test": "storage::codec::tests::append_modes_preserve_all_three_parts_across_a_segment_boundary",
+      "exact_test": "storage::codec::tests::append_modes_preserve_all_three_parts_across_a_segment_boundary",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-append-parts-segmented-mode",
+      "file": "src/storage/codec.rs",
+      "old": "Self::Segmented(segments) => {\n                let mut remaining = size;",
+      "new": "Self::Segmented(segments) => {\n                if size != 0 { return Ok(()); }\n                let mut remaining = size;",
+      "test": "storage::codec::tests::append_modes_preserve_all_three_parts_across_a_segment_boundary",
+      "exact_test": "storage::codec::tests::append_modes_preserve_all_three_parts_across_a_segment_boundary",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-append-parts-fresh-error",
+      "file": "src/storage/codec.rs",
+      "old": "Self::FreshFile(writer) => writer.object(mem, parts, size)?,",
+      "new": "Self::FreshFile(writer) => writer.object(mem, parts, size).map_err(|_| Error::Invalid)?,",
+      "test": "storage::codec::tests::append_modes_preserve_all_three_parts_across_a_segment_boundary",
+      "exact_test": "storage::codec::tests::append_modes_preserve_all_three_parts_across_a_segment_boundary",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
