@@ -5622,6 +5622,109 @@ mod tests {
         drop(candidate.bytes);
         assert_eq!(mem.public_usage().live_bytes, live);
     }
+
+    #[test]
+    fn data_cache_pruning_preserves_reachable_offsets_and_append_bytes() {
+        use crate::storage::FileCapacity;
+        let allocator = Arc::new(TestAllocator::default());
+        let mem = allocator.memory(Limits::default());
+        let head = |revision| Head {
+            revision,
+            data_revision: revision,
+            collections: Map::new(),
+        };
+        let current = head(1000);
+        let mut retained = Catalog::default();
+        for (id, revision) in [(1, 3), (2, 67), (3, 3)] {
+            retained
+                .push(
+                    &mem,
+                    Retained {
+                        id,
+                        head: mem.shared(head(revision)).unwrap(),
+                        next_collection: 1,
+                    },
+                )
+                .unwrap();
+        }
+        let retention = Retention {
+            next_id: 4,
+            entries: retained,
+        };
+        let start = (APPEND_START + 100 * REGION) as u64;
+        let offset = |revision: u64| APPEND_START as u64 + revision * REGION as u64;
+        let extended = FileFormat::Extended(FileCapacity::MiB64);
+        let mut reference = None;
+        // Three bookmarks set the pruning threshold at 72 entries.
+        for (format, count, pruned) in [
+            (extended, 72, false),
+            (extended, 73, true),
+            (FileFormat::Packed, 73, false),
+        ] {
+            let source = Source::acquire(SimulatedDisk::new().unwrap(), &mem)
+                .unwrap()
+                .with_format(format);
+            let mut entries = ChargedVec::new();
+            mem.reserve(&mut entries, count).unwrap();
+            for revision in (0..count as u64).rev() {
+                entries.push(DataEntry {
+                    revision,
+                    next_collection: 1,
+                    offset: offset(revision),
+                });
+            }
+            let old = mem
+                .shared(DataCache::from_entries(&mem, entries).unwrap())
+                .unwrap();
+            let encode = || {
+                encode_with_append(
+                    &mem,
+                    &current,
+                    1,
+                    ID,
+                    start,
+                    None,
+                    Some(&old),
+                    &retention,
+                    AppendBytes::Contiguous(ChargedVec::new()),
+                    Some(source.clone()),
+                )
+            };
+            let baseline = mem.public_usage().live_bytes;
+            let before = allocator.requests();
+            let candidate = encode().unwrap();
+            let allocations = allocator.requests() - before;
+            let cache = &candidate.data_cache;
+            assert_eq!(cache.entries.len(), if pruned { 3 } else { count + 1 });
+            for (revision, expected) in [(3, offset(3)), (67, offset(67)), (1000, start)] {
+                let i = cache.index.get(revision, &cache.entries).unwrap();
+                assert_eq!(cache.entries[i].offset, expected);
+            }
+            assert_eq!(cache.index.get(0, &cache.entries).is_none(), pruned);
+            let AppendBytes::Contiguous(bytes) = &candidate.bytes else {
+                unreachable!()
+            };
+            if format == extended {
+                if let Some(expected) = &reference {
+                    assert_eq!(bytes.as_slice(), expected);
+                } else {
+                    reference = Some(bytes.as_slice().to_vec());
+                }
+            }
+            drop(candidate);
+            if pruned {
+                for allowance in 0..allocations {
+                    assert_eq!(
+                        allocator.with_refusal(allowance, encode).err(),
+                        Some(Error::OutOfMemory)
+                    );
+                    assert_eq!(mem.public_usage().live_bytes, baseline);
+                }
+                assert_eq!(old.entries.len(), count);
+                assert!(encode().is_ok());
+            }
+        }
+    }
 }
 
 #[cfg(all(test, any(target_os = "macos", target_os = "linux", windows)))]

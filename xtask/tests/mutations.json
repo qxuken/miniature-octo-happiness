@@ -38956,6 +38956,114 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-data-prune-format",
+      "file": "src/storage/codec.rs",
+      "old": "if packed.as_ref().is_some_and(|s| s.3.extended())\n        && data_cache.entries.len() >",
+      "new": "if data_cache.entries.len() >",
+      "test": "storage::codec::tests::data_cache_pruning_preserves_reachable_offsets_and_append_bytes",
+      "exact_test": "storage::codec::tests::data_cache_pruning_preserves_reachable_offsets_and_append_bytes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-data-prune-threshold",
+      "file": "src/storage/codec.rs",
+      "old": "if packed.as_ref().is_some_and(|s| s.3.extended())\n        && data_cache.entries.len() >",
+      "new": "if packed.as_ref().is_some_and(|s| s.3.extended())\n        && data_cache.entries.len() >=",
+      "test": "storage::codec::tests::data_cache_pruning_preserves_reachable_offsets_and_append_bytes",
+      "exact_test": "storage::codec::tests::data_cache_pruning_preserves_reachable_offsets_and_append_bytes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-data-prune-scratch-reservation",
+      "file": "src/storage/codec.rs",
+      "old": "mem.reserve(&mut entries, retention.entries.len() + 1)?",
+      "new": "mem.reserve(&mut entries, retention.entries.len() + 1).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::tests::data_cache_pruning_preserves_reachable_offsets_and_append_bytes",
+      "exact_test": "storage::codec::tests::data_cache_pruning_preserves_reachable_offsets_and_append_bytes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-data-prune-index-rebuild",
+      "file": "src/storage/codec.rs",
+      "old": "DataCache::from_entries(mem, entries)?",
+      "new": "DataCache::from_entries(mem, entries).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::tests::data_cache_pruning_preserves_reachable_offsets_and_append_bytes",
+      "exact_test": "storage::codec::tests::data_cache_pruning_preserves_reachable_offsets_and_append_bytes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-data-prune-retained-iteration",
+      "file": "src/storage/codec.rs",
+      "old": ".chain(retention.entries.iter().map(|r| r.head.data_revision))",
+      "new": ".chain(retention.entries.iter().map(|r| r.head.data_revision)).take(1)",
+      "test": "storage::codec::tests::data_cache_pruning_preserves_reachable_offsets_and_append_bytes",
+      "exact_test": "storage::codec::tests::data_cache_pruning_preserves_reachable_offsets_and_append_bytes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-data-prune-miss-all",
+      "file": "src/storage/codec.rs",
+      "old": "if let Some(i) = data_cache.index.get(revision, &data_cache.entries)",
+      "new": "if let Some(i) = data_cache.index.get(revision, &data_cache.entries).filter(|_| false)",
+      "test": "storage::codec::tests::data_cache_pruning_preserves_reachable_offsets_and_append_bytes",
+      "exact_test": "storage::codec::tests::data_cache_pruning_preserves_reachable_offsets_and_append_bytes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-data-prune-false-hit",
+      "file": "src/storage/codec.rs",
+      "old": "if let Some(i) = data_cache.index.get(revision, &data_cache.entries)",
+      "new": "if let Some(i) = data_cache.index.get(revision, &data_cache.entries).or(Some(0))",
+      "test": "storage::codec::tests::data_cache_pruning_preserves_reachable_offsets_and_append_bytes",
+      "exact_test": "storage::codec::tests::data_cache_pruning_preserves_reachable_offsets_and_append_bytes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-data-prune-sort-reachable",
+      "file": "src/storage/codec.rs",
+      "old": "entries.sort_unstable_by_key(|entry| entry.revision);\n        entries.dedup_by_key",
+      "new": "entries.dedup_by_key",
+      "test": "storage::codec::tests::data_cache_pruning_preserves_reachable_offsets_and_append_bytes",
+      "exact_test": "storage::codec::tests::data_cache_pruning_preserves_reachable_offsets_and_append_bytes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-data-prune-deduplicate",
+      "file": "src/storage/codec.rs",
+      "old": "entries.dedup_by_key(|entry| entry.revision);",
+      "new": "",
+      "test": "storage::codec::tests::data_cache_pruning_preserves_reachable_offsets_and_append_bytes",
+      "exact_test": "storage::codec::tests::data_cache_pruning_preserves_reachable_offsets_and_append_bytes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
