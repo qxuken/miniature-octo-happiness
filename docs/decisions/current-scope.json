@@ -84794,6 +84794,80 @@
           "outcome": true
         }
       ]
+    },
+    {
+      "name": "CODEC-VALUE-CACHE-LOOKUP-BRANCH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "value_inner",
+        "kind": "if",
+        "conditions": [
+          "let Some(old) = cached.map(|index| &self.cache[index])"
+        ],
+        "start_byte": 45384
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "recovery_preserves_shared_value_identity_and_fails_allocation_safely"
+        }
+      ],
+      "mutations": [
+        "r1-value-cache-reuse"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CODEC-CACHE-STATE-BORROWED-PATTERN-BRANCH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "make_mut",
+        "kind": "if",
+        "conditions": [
+          "let Self::Borrowed(old) = self"
+        ],
+        "start_byte": 14119
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "cache_state_retries_refused_fork_and_reuses_owned_state"
+        }
+      ],
+      "mutations": [
+        "r1-cache-state-borrowed-pattern"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
     }
   ],
   "cargo_scope": {
