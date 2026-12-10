@@ -5909,6 +5909,66 @@ mod tests {
             retained.entries.root.as_ref().unwrap().offset
         );
     }
+
+    #[test]
+    fn paged_value_cache_preserves_shared_children_and_skips_io_on_hits() {
+        let (disk, db) = fixture_store();
+        drop(db);
+        let mem = Memory::new(Limits::default()).unwrap();
+        let source = Source::acquire(disk.clone(), &mem).unwrap();
+        let old = recover_with_pages(&mut source.clone(), &mem, Some(source)).unwrap();
+        let collection = old.head.collections.get(&1u64.to_le_bytes()).unwrap();
+        let crate::engine::Backing::Legacy(directory) =
+            &collection.base.as_ref().unwrap().directory
+        else {
+            unreachable!()
+        };
+        let graph = &directory.graph;
+        let (_, bytes_off) = directory.find(&mem, b"b").unwrap().unwrap();
+        let (_, map_off) = directory.find(&mem, b"a").unwrap().unwrap();
+        let baseline = mem.public_usage().live_bytes;
+        let mut cache = ChargedVec::new();
+        let scalar = graph.load_cached(&mem, bytes_off, &mut cache).unwrap();
+        assert_eq!(scalar.as_bytes(), Ok(b"payload".as_slice()));
+        assert!(cache.is_empty());
+        drop(scalar);
+        assert_eq!(mem.public_usage().live_bytes, baseline);
+
+        for prepare in [false, true] {
+            let mut cache = ChargedVec::new();
+            if prepare {
+                graph.prepare_cache(&mem, &mut cache).unwrap();
+            }
+            let map = graph.load_cached(&mem, map_off, &mut cache).unwrap();
+            let bytes = map.map_get(b"a").unwrap().unwrap();
+            let nested = map.map_get(b"b").unwrap().unwrap().list_get(0).unwrap();
+            assert!(nested.same_node(&bytes));
+            disk.arm(0, crate::storage::Fault::Error);
+            assert_eq!(
+                graph.load_cached(&mem, map_off + 1, &mut cache).err(),
+                Some(Error::Corrupt)
+            );
+            assert!(
+                graph
+                    .load_cached(&mem, map_off, &mut cache)
+                    .unwrap()
+                    .same_node(&map)
+            );
+            assert!(
+                graph
+                    .load_cached(&mem, bytes_off, &mut cache)
+                    .unwrap()
+                    .same_node(&bytes)
+            );
+            assert!(disk.trace().unwrap().is_empty());
+            disk.clear_fault();
+            let live = mem.public_usage().live_bytes;
+            let slots = cache.len() * size_of::<Option<Value>>();
+            drop(cache);
+            assert_eq!(live - mem.public_usage().live_bytes, slots);
+        }
+        assert_eq!(mem.public_usage().live_bytes, baseline);
+    }
 }
 
 #[cfg(all(test, any(target_os = "macos", target_os = "linux", windows)))]

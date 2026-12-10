@@ -39184,6 +39184,78 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-value-cache-alignment",
+      "file": "src/storage/codec/paging.rs",
+      "old": "if !off.is_multiple_of(REGION as u64) {",
+      "new": "if false {",
+      "test": "storage::codec::tests::paged_value_cache_preserves_shared_children_and_skips_io_on_hits",
+      "exact_test": "storage::codec::tests::paged_value_cache_preserves_shared_children_and_skips_io_on_hits",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-value-cache-ignore-hit",
+      "file": "src/storage/codec/paging.rs",
+      "old": "if let Some(Some(v)) = cache.get(i) {",
+      "new": "if let Some(Some(v)) = cache.get(i).filter(|_| false) {",
+      "test": "storage::codec::tests::paged_value_cache_preserves_shared_children_and_skips_io_on_hits",
+      "exact_test": "storage::codec::tests::paged_value_cache_preserves_shared_children_and_skips_io_on_hits",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-value-cache-scalar-scratch",
+      "file": "src/storage/codec/paging.rs",
+      "old": "if shape.composite && cache.is_empty() {",
+      "new": "if cache.is_empty() {",
+      "test": "storage::codec::tests::paged_value_cache_preserves_shared_children_and_skips_io_on_hits",
+      "exact_test": "storage::codec::tests::paged_value_cache_preserves_shared_children_and_skips_io_on_hits",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-value-cache-repeated-scratch",
+      "file": "src/storage/codec/paging.rs",
+      "old": "if shape.composite && cache.is_empty() {",
+      "new": "if shape.composite {",
+      "test": "storage::codec::tests::paged_value_cache_preserves_shared_children_and_skips_io_on_hits",
+      "exact_test": "storage::codec::tests::paged_value_cache_preserves_shared_children_and_skips_io_on_hits",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-value-cache-skip-store",
+      "file": "src/storage/codec/paging.rs",
+      "old": "if !cache.is_empty() {",
+      "new": "if false {",
+      "test": "storage::codec::tests::paged_value_cache_preserves_shared_children_and_skips_io_on_hits",
+      "exact_test": "storage::codec::tests::paged_value_cache_preserves_shared_children_and_skips_io_on_hits",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-value-cache-force-store",
+      "file": "src/storage/codec/paging.rs",
+      "old": "if !cache.is_empty() {",
+      "new": "if true {",
+      "test": "storage::codec::tests::paged_value_cache_preserves_shared_children_and_skips_io_on_hits",
+      "exact_test": "storage::codec::tests::paged_value_cache_preserves_shared_children_and_skips_io_on_hits",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
