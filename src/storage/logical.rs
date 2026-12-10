@@ -302,7 +302,7 @@ impl<I: Input> Reader<'_, I> {
             }
             5 => {
                 let bytes = self.blob()?;
-                Value::bytes_new(self.mem, &bytes)
+                Value::owned_bytes(self.mem, bytes)
             }
             6 => {
                 let n = self.count(self.mem.limits().max_entries)?;

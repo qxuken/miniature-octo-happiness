@@ -720,3 +720,84 @@ fn short_byte_field_is_rejected_before_scratch_allocation() {
     assert_eq!(reader.raw_bytes(1).err(), Some(Error::Limit));
     assert_eq!(reader.bytes, &[42]);
 }
+
+#[test]
+fn logical_values_preserve_each_wire_tag_and_payload() {
+    let mem = Memory::new(Limits::default()).unwrap();
+    let bits = 0x7ff8_0000_0000_0042_u64;
+    for (tag, kind, field, tail) in [
+        (0, Kind::None, 0, &[][..]),
+        (1, Kind::Boolean, 1, &[]),
+        (2, Kind::Integer, (-42_i64) as u64, &[]),
+        (3, Kind::Unsigned, u64::MAX, &[]),
+        (4, Kind::Float, bits, &[]),
+        (5, Kind::Bytes, 2, &[0, 255]),
+        (6, Kind::Map, 0, &[]),
+        (7, Kind::List, 0, &[]),
+    ] {
+        let mut wire = vec![tag];
+        wire.extend(field.to_le_bytes());
+        wire.extend(tail);
+        let mut r = Reader {
+            bytes: wire.as_slice(),
+            mem: &mem,
+            options: LogicalOptions::default(),
+            nodes: 0,
+        };
+        let value = r.value(1).unwrap();
+        assert_eq!(value.kind(), kind);
+        assert!(r.bytes.is_empty());
+        match kind {
+            Kind::Boolean => assert!(value.as_bool().unwrap()),
+            Kind::Integer => assert_eq!(value.as_i64().unwrap(), -42),
+            Kind::Unsigned => assert_eq!(value.as_u64().unwrap(), u64::MAX),
+            Kind::Float => assert_eq!(value.as_f64().unwrap().to_bits(), bits),
+            Kind::Bytes => assert_eq!(value.as_bytes().unwrap(), tail),
+            Kind::Map | Kind::List => assert_eq!(value.len(), Ok(0)),
+            Kind::None => {}
+        }
+        let mut w = Writer {
+            bytes: ChargedVec::new(),
+            mem: &mem,
+            options: LogicalOptions::default(),
+            nodes: 0,
+        };
+        w.value(&value).unwrap();
+        assert_eq!(w.bytes.as_slice(), wire);
+    }
+    for tag in [8, 255] {
+        let wire = [tag, 0];
+        let mut r = Reader {
+            bytes: &wire[..],
+            mem: &mem,
+            options: LogicalOptions::default(),
+            nodes: 0,
+        };
+        assert_eq!(r.value(1).err(), Some(Error::Corrupt));
+        assert_eq!(r.bytes, &[0]);
+    }
+}
+
+#[test]
+fn logical_byte_value_owns_its_decode_buffer() {
+    let len = 8192;
+    let mem = Memory::new(Limits {
+        max_live_bytes: len + 1024,
+        ..Limits::default()
+    })
+    .unwrap();
+    let mut wire = vec![5];
+    wire.extend((len as u64).to_le_bytes());
+    wire.resize(wire.len() + len, 0x6a);
+    let mut reader = Reader {
+        bytes: &wire[..],
+        mem: &mem,
+        options: LogicalOptions::default(),
+        nodes: 0,
+    };
+    let value = reader.value(1).unwrap();
+    drop(wire);
+    assert_eq!(value.as_bytes().unwrap(), vec![0x6a; len]);
+    drop(value);
+    assert_eq!(mem.public_usage().live_bytes, 0);
+}
