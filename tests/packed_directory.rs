@@ -611,3 +611,58 @@ fn failed_packed_observation_keeps_prior_edits_and_adds_no_dependency() {
         );
     }
 }
+
+#[test]
+fn packed_copy_keeps_unchanged_updated_and_deleted_rows_distinct() {
+    let disk = SimulatedDisk::new().unwrap();
+    let mut db = Database::create_on_with_options(disk.clone(), [27; 16], options()).unwrap();
+    fill(&db, 3);
+    let changed = db.collection_id(1);
+    let untouched = db.create_collection().unwrap();
+    let mut tx = db.begin();
+    tx.put(untouched, b"fixed", &db.unsigned(42).unwrap())
+        .unwrap();
+    tx.commit().unwrap();
+    drop(tx);
+    let retained = db.retain_snapshot(&db.snapshot()).unwrap();
+    let mut tx = db.begin();
+    tx.put(changed, &0u32.to_be_bytes(), &db.bytes(b"new").unwrap())
+        .unwrap();
+    tx.commit().unwrap();
+    drop(tx);
+    let mut tx = db.begin();
+    tx.delete(changed, &1u32.to_be_bytes()).unwrap();
+    tx.commit().unwrap();
+    drop(tx);
+
+    let copy = SimulatedDisk::new().unwrap();
+    db.compact_to(copy.clone()).unwrap();
+    drop(db);
+    // Physical sizes from the original packed writer for this exact edit history.
+    assert_eq!(disk.durable_image().unwrap().len(), 114688);
+    assert_eq!(copy.durable_image().unwrap().len(), 57344);
+    for store in [disk, copy] {
+        let db = Database::open_on(store, limits()).unwrap();
+        let changed = db.collection_id(1);
+        let untouched = db.collection_id(2);
+        let current = db.snapshot();
+        let old = db.retained_snapshot(retained).unwrap();
+        check_all(&old, changed, 3, false);
+        assert_eq!(current.count(changed), Ok(2));
+        assert_eq!(
+            current
+                .get(changed, &0u32.to_be_bytes())
+                .unwrap()
+                .unwrap()
+                .as_bytes(),
+            Ok(&b"new"[..])
+        );
+        assert!(current.get(changed, &1u32.to_be_bytes()).unwrap().is_none());
+        for view in [old, current] {
+            assert_eq!(
+                view.get(untouched, b"fixed").unwrap().unwrap().as_u64(),
+                Ok(42)
+            );
+        }
+    }
+}

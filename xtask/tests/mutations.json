@@ -38848,6 +38848,78 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-base-ignore-updates",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if c.records.len() == 0 && deleted.len() == 0 {",
+      "new": "if deleted.len() == 0 {",
+      "test": "packed_directory",
+      "exact_test": "packed_copy_keeps_unchanged_updated_and_deleted_rows_distinct",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-base-ignore-deletions",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if c.records.len() == 0 && deleted.len() == 0 {",
+      "new": "if c.records.len() == 0 {",
+      "test": "packed_directory",
+      "exact_test": "packed_copy_keeps_unchanged_updated_and_deleted_rows_distinct",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-base-foreign-as-local",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if same_source {",
+      "new": "if true {",
+      "test": "packed_directory",
+      "exact_test": "packed_copy_keeps_unchanged_updated_and_deleted_rows_distinct",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-base-local-as-foreign",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if same_source {",
+      "new": "if false {",
+      "test": "packed_directory",
+      "exact_test": "packed_copy_keeps_unchanged_updated_and_deleted_rows_distinct",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-base-deletions",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "let Some((_, deleted)) = old {",
+      "new": "let Some((_, deleted)) = old.filter(|_| false) {",
+      "test": "packed_directory",
+      "exact_test": "packed_copy_keeps_unchanged_updated_and_deleted_rows_distinct",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-base-patch",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "let Some((t, _)) = old {",
+      "new": "let Some((t, _)) = old.filter(|_| false) {",
+      "test": "packed_directory",
+      "exact_test": "packed_copy_keeps_unchanged_updated_and_deleted_rows_distinct",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

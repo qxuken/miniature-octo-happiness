@@ -112,7 +112,7 @@
     "src/storage/codec/extents.rs": "cfb17b5b2fe53383b8419b1411ff5d8e0d9a4b6a6521e0306e87e38fe3163b99",
     "src/storage/codec/packed.rs": "a36deaa92575c22a3ddc080377ee39e56af00bdd4cc5c82fa0628bb6ebcc8d34",
     "src/storage/codec/packed/blob.rs": "98c768913a3830d32053f7d9877baefa44151adbbd4ece74ffec9476e96f5927",
-    "src/storage/codec/packed/write.rs": "258eb7aa96f96f45772efda366aaaeef8e329438757ee8aa655e13b08a822fa9",
+    "src/storage/codec/packed/write.rs": "8c33b5e83c910ec93f76a246fdc35b432c32ae0d53810d84e35753ee065be687",
     "src/storage/codec/paging.rs": "19524a70fea9d194fdef04ce6f4cb1818456e70334721e8465dd7ea12a5db9b1",
     "src/storage/diagnostics.rs": "1387cc634a599b19426b4fd2c83ac6b014f3fd25018cb72f37b4b74b637a89eb",
     "src/storage/file.rs": "cdd258ff78fe988260577017ad4ba8cfc88b0fe0873e23579448b2bd86552dcf",
@@ -477,7 +477,7 @@
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
     "tests/logical.rs": "c09d78210f8edaf45095acb19767133377490a22f4019dc22edf271b6327e66d",
     "tests/packed_blobs.rs": "9345b1d0aa401ba807fa21a6bf1109ba1cd49430c8dd33cb79e1d8f05555a1ea",
-    "tests/packed_directory.rs": "b230b040d8afe37df0b68935095a25b99f01bf78633b24183e59c84c7e09c799",
+    "tests/packed_directory.rs": "4c9f0e2b042f7b595cbb2fd7d73a266bb043e1987b9a1b29a86aad9c0e0fafea",
     "tests/paging.rs": "e32500fca235accfed1e9f505c68ae5b323618d920304ca773ccbfac15b8e1b8",
     "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
     "tests/replication.rs": "f63e0752a54dc5b2cf3618071fa1a050852f76065b776cd379db2eeb18e7df23",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "4d15ec3713e87b51c7a2a6dce27b4f813df567cdd7caf85da53bcbf0ba61ec67",
+    "xtask/tests/mutations.json": "ae0c2b61bd9fade72efe004065a7ce5463230c01ee85963d2f7119697934cf8e",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4df4dab35872270fd053a54d0f5aac6c066573966ac1a505b1a1133afd61d6d4",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -567,7 +567,7 @@
     "weekend-db::study_progress": 31,
     "weekend-db::typed": 186,
     "weekend-db::weekend-admin": 55,
-    "weekend-db::weekend_db": 2616,
+    "weekend-db::weekend_db": 2607,
     "weekend-decision-inventory::weekend-decision-inventory": 429,
     "weekend-native-soak::weekend-native-soak": 17,
     "weekend-probe::weekend_probe": 46,
@@ -57794,7 +57794,7 @@
         "conditions": [
           "r.load(mem)"
         ],
-        "start_byte": 7931
+        "start_byte": 7932
       },
       "tests": [
         {
@@ -57817,7 +57817,7 @@
         "conditions": [
           "c.visit_paged(mem, |k, r| {\n                let revision = r.revision();\n                let value = r.load(mem)?;\n                build.edit((k, Change::Record(Some(&Record { revision, value }))))\n            })"
         ],
-        "start_byte": 8031
+        "start_byte": 8032
       },
       "tests": [
         {
@@ -57840,7 +57840,7 @@
         "conditions": [
           "mem.reserve(\n                &mut edits,\n                c.records.len() + old.map_or(0, |(_, d)| d.len()),\n            )"
         ],
-        "start_byte": 8231
+        "start_byte": 8232
       },
       "tests": [
         {
@@ -57863,7 +57863,7 @@
         "conditions": [
           "build.edit(e)"
         ],
-        "start_byte": 8810
+        "start_byte": 8811
       },
       "tests": [
         {
@@ -57886,7 +57886,7 @@
         "conditions": [
           "build.finish_leaf()"
         ],
-        "start_byte": 8882
+        "start_byte": 8883
       },
       "tests": [
         {
@@ -57909,7 +57909,7 @@
         "conditions": [
           "build.finish_branch()"
         ],
-        "start_byte": 8914
+        "start_byte": 8915
       },
       "tests": [
         {
@@ -57932,7 +57932,7 @@
         "conditions": [
           "mem.reserve(&mut rows, head.collections.len())"
         ],
-        "start_byte": 9325
+        "start_byte": 9326
       },
       "tests": [
         {
@@ -57955,7 +57955,7 @@
         "conditions": [
           "w.int(head.data_revision)"
         ],
-        "start_byte": 9658
+        "start_byte": 9659
       },
       "tests": [
         {
@@ -57978,7 +57978,7 @@
         "conditions": [
           "w.int(next_collection)"
         ],
-        "start_byte": 9691
+        "start_byte": 9692
       },
       "tests": [
         {
@@ -58001,7 +58001,7 @@
         "conditions": [
           "w.int(rows.len() as u64)"
         ],
-        "start_byte": 9726
+        "start_byte": 9727
       },
       "tests": [
         {
@@ -58024,7 +58024,7 @@
         "conditions": [
           "self.packed_collection(c, &source)"
         ],
-        "start_byte": 9858
+        "start_byte": 9859
       },
       "tests": [
         {
@@ -58047,7 +58047,7 @@
         "conditions": [
           "w.int(c.revision)"
         ],
-        "start_byte": 9914
+        "start_byte": 9915
       },
       "tests": [
         {
@@ -58070,7 +58070,7 @@
         "conditions": [
           "collections.set(\n                    mem,\n                    &id.to_le_bytes(),\n                    Collection {\n                        records: Map::new(),\n                        revision: c.revision,\n                        base: Some(Base::packed(tree, c.len())),\n                    },\n                )"
         ],
-        "start_byte": 10475
+        "start_byte": 10476
       },
       "tests": [
         {
@@ -58093,7 +58093,7 @@
         "conditions": [
           "self.object_born(DATA, &w.bytes, head.data_revision)"
         ],
-        "start_byte": 10580
+        "start_byte": 10581
       },
       "tests": [
         {
@@ -58116,7 +58116,7 @@
         "conditions": [
           "mem.shared(Head {\n                revision: head.revision,\n                data_revision: head.data_revision,\n                collections,\n            })"
         ],
-        "start_byte": 10812
+        "start_byte": 10813
       },
       "tests": [
         {
@@ -58139,7 +58139,7 @@
         "conditions": [
           "src.access(|io| blob.read(io, self.mem))"
         ],
-        "start_byte": 14786
+        "start_byte": 14787
       },
       "tests": [
         {
@@ -58162,7 +58162,7 @@
         "conditions": [
           "Blob::write(self, &data, born)"
         ],
-        "start_byte": 14847
+        "start_byte": 14848
       },
       "tests": [
         {
@@ -58553,7 +58553,7 @@
         "conditions": [
           "build.patch(t, &edits)"
         ],
-        "start_byte": 8720
+        "start_byte": 8721
       },
       "tests": [
         {
@@ -58576,7 +58576,7 @@
         "conditions": [
           "Blob::append_stream(mem, &source, start, self.identity, born, length, reader)"
         ],
-        "start_byte": 12081
+        "start_byte": 12082
       },
       "tests": [
         {
@@ -58599,7 +58599,7 @@
         "conditions": [
           "Blob::append_chunks(\n            e.mem,\n            &writer.destination,\n            writer.offset,\n            e.identity,\n            revision,\n            len,\n            fill,\n        )"
         ],
-        "start_byte": 19083
+        "start_byte": 19084
       },
       "tests": [
         {
@@ -58622,7 +58622,7 @@
         "conditions": [
           "row(&mut rows)"
         ],
-        "start_byte": 19916
+        "start_byte": 19917
       },
       "tests": [
         {
@@ -60148,7 +60148,7 @@
         "conditions": [
           "rows"
         ],
-        "start_byte": 9779
+        "start_byte": 9780
       },
       "tests": [
         {
@@ -60185,7 +60185,7 @@
         "conditions": [
           "&tree.branches"
         ],
-        "start_byte": 10013
+        "start_byte": 10014
       },
       "tests": [
         {
@@ -60259,7 +60259,7 @@
         "conditions": [
           "edits"
         ],
-        "start_byte": 8760
+        "start_byte": 8761
       },
       "tests": [
         {
@@ -60296,7 +60296,7 @@
         "conditions": [
           "&tree.branches"
         ],
-        "start_byte": 15471
+        "start_byte": 15472
       },
       "tests": [
         {
@@ -60333,7 +60333,7 @@
         "conditions": [
           "&b.leaves"
         ],
-        "start_byte": 15836
+        "start_byte": 15837
       },
       "tests": [
         {
@@ -60370,7 +60370,7 @@
         "conditions": [
           "0..count"
         ],
-        "start_byte": 19870
+        "start_byte": 19871
       },
       "tests": [
         {
@@ -70131,7 +70131,7 @@
         "conditions": [
           "&collection.base"
         ],
-        "start_byte": 11340
+        "start_byte": 11341
       },
       "tests": [
         {
@@ -70168,7 +70168,7 @@
         "conditions": [
           "!source.3.extended()"
         ],
-        "start_byte": 11573
+        "start_byte": 11574
       },
       "tests": [
         {
@@ -70205,7 +70205,7 @@
         "conditions": [
           "tree.revision(mem, key)"
         ],
-        "start_byte": 11703
+        "start_byte": 11704
       },
       "tests": [
         {
@@ -70228,7 +70228,7 @@
         "conditions": [
           "collection\n            .len()\n            .checked_add(usize::from(!exists))\n            .filter(|&n| n <= mem.limits().max_collection_keys)\n            .ok_or(Error::Limit)"
         ],
-        "start_byte": 11909
+        "start_byte": 11910
       },
       "tests": [
         {
@@ -70251,7 +70251,7 @@
         "conditions": [
           "self.space()"
         ],
-        "start_byte": 11944
+        "start_byte": 11945
       },
       "tests": [
         {
@@ -70274,7 +70274,7 @@
         "conditions": [
           "builder.patch(tree, &[(key, Change::Blob(blob))])"
         ],
-        "start_byte": 12542
+        "start_byte": 12543
       },
       "tests": [
         {
@@ -70297,7 +70297,7 @@
         "conditions": [
           "builder.finish_leaf()"
         ],
-        "start_byte": 12574
+        "start_byte": 12575
       },
       "tests": [
         {
@@ -70320,7 +70320,7 @@
         "conditions": [
           "builder.finish_branch()"
         ],
-        "start_byte": 12608
+        "start_byte": 12609
       },
       "tests": [
         {
@@ -70343,7 +70343,7 @@
         "conditions": [
           "mem.shared(Tree {\n            source,\n            branches: builder.branches,\n        })"
         ],
-        "start_byte": 12718
+        "start_byte": 12719
       },
       "tests": [
         {
@@ -83031,6 +83031,288 @@
         "Ok (())",
         "Err (Error :: Limit)",
         "Err (e)"
+      ]
+    },
+    {
+      "name": "PACKED-BASE-CLEAN-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/write.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_collection",
+        "kind": "if",
+        "conditions": [
+          "c.records.len() == 0",
+          "deleted.len() == 0"
+        ],
+        "start_byte": 7272
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "packed_copy_keeps_unchanged_updated_and_deleted_rows_distinct"
+        }
+      ],
+      "mutations": [
+        "r1-packed-base-ignore-updates",
+        "r1-packed-base-ignore-deletions"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "PACKED-BASE-CLEAN-SHORT-CIRCUIT-AND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/write.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_collection",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "c.records.len() == 0",
+          "deleted.len() == 0"
+        ],
+        "start_byte": 7275
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "packed_copy_keeps_unchanged_updated_and_deleted_rows_distinct"
+        }
+      ],
+      "mutations": [
+        "r1-packed-base-ignore-updates",
+        "r1-packed-base-ignore-deletions"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "PACKED-BASE-IDENTITY",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/write.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_collection",
+        "kind": "if",
+        "conditions": [
+          "same_source"
+        ],
+        "start_byte": 7340
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "packed_copy_keeps_unchanged_updated_and_deleted_rows_distinct"
+        }
+      ],
+      "mutations": [
+        "r1-packed-base-foreign-as-local",
+        "r1-packed-base-local-as-foreign"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-BASE-DELETIONS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/write.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_collection",
+        "kind": "if",
+        "conditions": [
+          "let Some((_, deleted)) = old"
+        ],
+        "start_byte": 8387
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "packed_copy_keeps_unchanged_updated_and_deleted_rows_distinct"
+        }
+      ],
+      "mutations": [
+        "r1-packed-base-deletions"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-BASE-DELETIONS-PATTERN",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/write.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_collection",
+        "kind": "pattern_test",
+        "conditions": [
+          "old"
+        ],
+        "start_byte": 8390
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "packed_copy_keeps_unchanged_updated_and_deleted_rows_distinct"
+        }
+      ],
+      "mutations": [
+        "r1-packed-base-deletions"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-BASE-PATCH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/write.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_collection",
+        "kind": "if",
+        "conditions": [
+          "let Some((t, _)) = old"
+        ],
+        "start_byte": 8655
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "packed_copy_keeps_unchanged_updated_and_deleted_rows_distinct"
+        }
+      ],
+      "mutations": [
+        "r1-packed-base-patch"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-BASE-PATCH-PATTERN",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "src/storage/codec/packed/write.rs",
+        "target": "weekend-db::weekend_db",
+        "owner": "packed_collection",
+        "kind": "pattern_test",
+        "conditions": [
+          "old"
+        ],
+        "start_byte": 8658
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "packed_copy_keeps_unchanged_updated_and_deleted_rows_distinct"
+        }
+      ],
+      "mutations": [
+        "r1-packed-base-patch"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],

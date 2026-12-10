@@ -206,25 +206,25 @@ impl<'a, 'm> Builder<'a, 'm> {
 impl Encoder<'_> {
     fn packed_collection(&mut self, c: &Collection, source: &Source) -> Result<Shared<Tree>> {
         let mem = self.mem;
-        let old = c.base.as_ref().and_then(|base| match &base.directory {
-            Backing::Packed(t) if t.source.id() == source.id() => Some((t, &base.deleted)),
+        let old = match &c.base {
+            Some(Base {
+                directory: Backing::Packed(tree),
+                deleted,
+                ..
+            }) => {
+                let same_source = tree.source.id() == source.id();
+                if c.records.len() == 0 && deleted.len() == 0 {
+                    if same_source {
+                        return Ok(tree.clone());
+                    }
+                    if tree.source.3.extended() == source.3.extended() {
+                        return self.copy_tree(tree, source);
+                    }
+                }
+                same_source.then_some((tree, deleted))
+            }
             _ => None,
-        });
-        if let Some((t, deleted)) = old
-            && c.records.len() == 0
-            && deleted.len() == 0
-        {
-            return Ok(t.clone());
-        }
-        if let Some(base) = &c.base
-            && let Backing::Packed(t) = &base.directory
-            && old.is_none()
-            && t.source.3.extended() == source.3.extended()
-            && c.records.len() == 0
-            && base.deleted.len() == 0
-        {
-            return self.copy_tree(t, source);
-        }
+        };
         let mut build = Builder::new(self, c.revision);
         if c.base.is_some() && old.is_none() {
             c.visit_paged(mem, |k, r| {
