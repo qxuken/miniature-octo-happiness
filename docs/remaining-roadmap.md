@@ -3677,3 +3677,11 @@ The hosted bounded fuzz run for `c7bb206` passed 55 replay tests and completed 2
 Windows artifact 16411173295 from [engine run 48558417161](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48558417161) passed independent verification of 112 file hashes and six fixture input hashes. Backup, restore and compact-copy each reported native error 112 after writing 8 MiB. Each retry preserved the partial file, rejected it as a database and produced output matching the backup.
 
 Fresh macOS ARM64 release processes built from `c7bb206` reopened copies of the Windows advanced source at revision 213 and the backup at revision 212. Both verified all 64 bookmarks and matched the four logical digests recorded on Windows. The entire SHA-256 of each image remained unchanged after reopen. The delivered-DLL trace on the replacement PR head is still a separate gate.
+
+### Logical import DATA revision order
+
+On `cd99844`, logical import uses the presence of the previous row to check ordering. A directed test accepts revisions 5, 6, 8 and verifies the parser stops at the first future, duplicate or descending revision. Measuring the unread suffix distinguishes immediate rejection from a later retained-root membership failure. The decision inventory now reports 413 open runtime records, down from 416.
+
+In clean macOS ARM64 and Docker Linux checkouts, debug and release each caught all three ordering mutations and all three existing loop mutations affected by the edit. All four configurations passed the library, allocation and allocator-routing suites. The evidence verifier checked all 24 mutation command records per configuration, including cleanup.
+
+On the preceding PR head `2679273`, [bounded fuzzing](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350819) passed. Extracting the uploaded tar and re-running the verifier against GitHub's tested merge commit `291c86c` reproduced its report byte for byte. The merge commit and PR head had the same Git tree.
