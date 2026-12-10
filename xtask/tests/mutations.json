@@ -39388,6 +39388,30 @@
       "target": "--test",
       "test": "packed_blobs",
       "exact_test": "snapshot_blob_copy_uses_the_backing_and_preserves_source_read_errors"
+    },
+    {
+      "name": "r1-snapshot-visit-owner",
+      "file": "src/engine.rs",
+      "old": "self.db.check_collection(id)?;\n        collection(&self.head, id)?.visit_values(&self.db.mem, visit)",
+      "new": "self.db.check_collection(id).map_err(|_| Error::Invalid)?;\n        collection(&self.head, id)?.visit_values(&self.db.mem, visit)",
+      "package": "weekend-db",
+      "occurrence": 1,
+      "matches": 1,
+      "target": "--test",
+      "test": "engine_decisions",
+      "exact_test": "snapshot_collection_and_key_errors_have_valid_controls"
+    },
+    {
+      "name": "r1-snapshot-visit-collection",
+      "file": "src/engine.rs",
+      "old": "self.db.check_collection(id)?;\n        collection(&self.head, id)?.visit_values(&self.db.mem, visit)",
+      "new": "self.db.check_collection(id)?;\n        collection(&self.head, id).map_err(|_| Error::Invalid)?.visit_values(&self.db.mem, visit)",
+      "package": "weekend-db",
+      "occurrence": 1,
+      "matches": 1,
+      "target": "--test",
+      "test": "engine_decisions",
+      "exact_test": "snapshot_collection_and_key_errors_have_valid_controls"
     }
   ]
 }
