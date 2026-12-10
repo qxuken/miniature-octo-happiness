@@ -3699,3 +3699,9 @@ On `6927e3d`, the stream test restores two distinct 8,192-byte BLOBs with exactl
 Clean macOS ARM64 and Docker Linux builds passed the library and logical-stream suites in debug and release. Each configuration caught all seven mutation controls and verified subprocess cleanup. The inventory reports 408 open runtime records.
 
 The [native macOS job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745/job/149290564693) on hosted head `2679273` was cancelled with zero steps and an empty runner name. GitHub annotated it as unassigned after multiple acquisition attempts and reported a macOS ARM64 capacity constraint. Native macOS qualification on that head remains outstanding.
+
+### Linux maintenance recovery on hosted PR head 2679273
+
+The [Linux quota artifact](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745/artifacts/16424596021) matched GitHub's ZIP SHA-256 `5aff3f267fd2e005cde00096c6d89a6ff417655f71f945622631c9dfb4b2a35a`. All 14 campaign reports recorded qualification and cleanup. Independent verification matched 4,409 artifact hash entries, the native and maintenance fixture binaries, and 1,121 source file hashes against the archived merge source and the PR-head checkout.
+
+The 12 maintenance campaigns covered 24 operations. Fresh macOS release processes built from `2679273` reopened all 24 Linux source and backup images. Every advanced source recovered revision 213 and every backup recovered revision 212. Each reopen verified all 64 bookmarks, reproduced the four Linux logical digests and preserved the input file's SHA-256.
