@@ -3863,3 +3863,11 @@ cargo +1.100.0 xtask verify-delivery \
 ```
 
 The [checksum index](decisions/private-delivery-291c86c.sha256) covers both downloaded ZIPs, both arm64 tarballs, the fuzz tar, the JSON verifier report and their local archive. Extraction of `target/archived-proof/private-delivery-291c86c.tar.gz` reproduced every member digest. This checkpoint qualifies the hosted merge source. Final candidate qualification and the extended fuzz campaign remain open.
+
+### Snapshot reopen mode and visitor error propagation
+
+At `28576d4`, the same two-byte v2 value distinguishes eager and paged reopen. Arming a read failure after eager reopen still returns the exact bytes. After paged reopen the copy returns `Io` with the destination intact, then succeeds after clearing the fault. A read failure during paged reopen returns `Io` and a retry opens the image. The test caught forcing either mode and changing the paged open error to `Invalid`. All 32 packed BLOB, paging and retention tests passed in each configuration. [Reopen proof checksum](decisions/open-mode-28576d4.sha256)
+
+At `baa6423`, visiting an empty valid collection succeeds. A collection ID from a different database returns `ForeignStore`, and an absent ID from the same database returns `NotFound`. Neither error invokes the visitor. Independently translating either error to `Invalid` failed the named assertion. All 26 engine decision and transaction tests passed in each configuration. [Visitor proof checksum](decisions/snapshot-visit-baa6423.sha256)
+
+Both batches ran in debug and release on arm64 macOS and Docker Linux. Replaying the restored receipts verified the clean source, exact baseline tests, all 20 expected mutant failures and process cleanup. The reconciled inventory now has 342 open runtime decisions, down from 346. Driver and tooling gaps remain at 182 and 7,467 respectively.
