@@ -38680,6 +38680,66 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-phase-source-lease",
+      "file": "src/storage/logical.rs",
+      "old": "Storage::locked(source, &mem)?",
+      "new": "Storage::locked(source, &mem).map_err(|_| Error::Invalid)?",
+      "test": "logical",
+      "exact_test": "logical_copy_preserves_lease_and_io_errors_and_can_retry",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-phase-source-recovery",
+      "file": "src/storage/logical.rs",
+      "old": "codec::recover(&mut *source.backend, &mem)?",
+      "new": "codec::recover(&mut *source.backend, &mem).map_err(|_| Error::Invalid)?",
+      "test": "logical",
+      "exact_test": "logical_copy_preserves_lease_and_io_errors_and_can_retry",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-phase-restore-validation",
+      "file": "src/storage/logical.rs",
+      "old": "decode(&writer.bytes, &mem, options)?",
+      "new": "decode(&writer.bytes, &mem, options).map_err(|_| Error::Invalid)?",
+      "test": "storage::logical::decisions::shared_dag_expansion_checks_nodes_and_physical_restore_size_without_source_writes",
+      "exact_test": "storage::logical::decisions::shared_dag_expansion_checks_nodes_and_physical_restore_size_without_source_writes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-phase-packed-preflight",
+      "file": "src/storage/logical.rs",
+      "old": "Storage::create_format(\n            Preflight,\n            mem,\n            &image.head,\n            image.next,\n            image.identity,\n            &image.retention,\n            options.restore_format,\n        )?",
+      "new": "Storage::create_format(\n            Preflight,\n            mem,\n            &image.head,\n            image.next,\n            image.identity,\n            &image.retention,\n            options.restore_format,\n        ).map_err(|_| Error::Invalid)?",
+      "test": "storage::logical::decisions::packed_preflight_releases_scratch_after_each_allocation_failure",
+      "exact_test": "storage::logical::decisions::packed_preflight_releases_scratch_after_each_allocation_failure",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-phase-destination-install",
+      "file": "src/storage/logical.rs",
+      "old": "Storage::create_compact(\n        destination,\n        mem,\n        &image.head,\n        image.next,\n        image.identity,\n        &image.retention,\n        format,\n    )?",
+      "new": "Storage::create_compact(\n        destination,\n        mem,\n        &image.head,\n        image.next,\n        image.identity,\n        &image.retention,\n        format,\n    ).map_err(|_| Error::Invalid)?",
+      "test": "logical",
+      "exact_test": "logical_copy_preserves_lease_and_io_errors_and_can_retry",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

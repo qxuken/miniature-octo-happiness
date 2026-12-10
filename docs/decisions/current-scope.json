@@ -459,7 +459,7 @@
     "src/replication/follower/tests.rs": "10e5eef85102ee7f088894a76aadfa08f1d521a02133020bbeddc5811f9e10b7",
     "src/replication/tests.rs": "488f539e6bfec06b58445ffa935e6ace6274c84de6e8075350faa38963bcdc8b",
     "src/storage/file.rs": "cdd258ff78fe988260577017ad4ba8cfc88b0fe0873e23579448b2bd86552dcf",
-    "src/storage/logical/decisions.rs": "3caa37a8aab750a596de77fa956a64c6de1fabf18e3a76c01020eccb8fe0c0f0",
+    "src/storage/logical/decisions.rs": "782a415a4ded100cb0431de021577ea219d7ed487cc5de14deabd85e5c3ef7ca",
     "src/storage/mod.rs": "bd413224bf22d138e6ec857770ad6375d30a9ba59aec90aae18812b46aa5822c",
     "tests/admin_decisions.rs": "52d6edddba79b65e4861177c10c1c6743b50d73c9c6c07ab29d5a4b54dc1b6e1",
     "tests/allocation.rs": "7de50c7d03e792e65e7ee71250ddc25bc28432bfd6d18aa5e160a26c87855ff5",
@@ -475,7 +475,7 @@
     "tests/inspection.rs": "804db5d31e280637a7413b7e684e8a14676ea1b10e7274b773d3f0a350df2251",
     "tests/linux_architecture.rs": "45f6c0859c890fe3540f3f322f0d1d5d41aff762eb116066fe07ec0143a36e2e",
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
-    "tests/logical.rs": "500c0a33a15e745cc671bbd47c6f22258762fec264f7724c9ec21c2fefa9fa2d",
+    "tests/logical.rs": "c09d78210f8edaf45095acb19767133377490a22f4019dc22edf271b6327e66d",
     "tests/packed_blobs.rs": "9345b1d0aa401ba807fa21a6bf1109ba1cd49430c8dd33cb79e1d8f05555a1ea",
     "tests/packed_directory.rs": "b230b040d8afe37df0b68935095a25b99f01bf78633b24183e59c84c7e09c799",
     "tests/paging.rs": "e32500fca235accfed1e9f505c68ae5b323618d920304ca773ccbfac15b8e1b8",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "b5e71b347dc657ec818e9dbd407587916eb0ef8059ed7c09ac4a58f469309f9c",
+    "xtask/tests/mutations.json": "49db6488995e61b360ccbfc2a8ed81e4df02684b48085f1784965dfe536b4d4c",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4df4dab35872270fd053a54d0f5aac6c066573966ac1a505b1a1133afd61d6d4",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -82649,6 +82649,116 @@
           "file": "src/storage/logical/decisions.rs",
           "name": "logical_values_preserve_each_wire_tag_and_payload"
         }
+      ]
+    },
+    {
+      "name": "LOGICAL-PHASE-SOURCE-LEASE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/logical.rs",
+        "owner": "export_logical_on_with_options",
+        "kind": "try_propagation",
+        "conditions": [
+          "Storage::locked(source, &mem)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical.rs",
+          "name": "logical_copy_preserves_lease_and_io_errors_and_can_retry"
+        }
+      ],
+      "mutations": [
+        "r1-logical-phase-source-lease"
+      ]
+    },
+    {
+      "name": "LOGICAL-PHASE-SOURCE-RECOVERY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/logical.rs",
+        "owner": "export_logical_on_with_options",
+        "kind": "try_propagation",
+        "conditions": [
+          "codec::recover(&mut *source.backend, &mem)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical.rs",
+          "name": "logical_copy_preserves_lease_and_io_errors_and_can_retry"
+        }
+      ],
+      "mutations": [
+        "r1-logical-phase-source-recovery"
+      ]
+    },
+    {
+      "name": "LOGICAL-PHASE-RESTORE-VALIDATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/logical.rs",
+        "owner": "export_logical_on_with_options",
+        "kind": "try_propagation",
+        "conditions": [
+          "decode(&writer.bytes, &mem, options)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "shared_dag_expansion_checks_nodes_and_physical_restore_size_without_source_writes"
+        }
+      ],
+      "mutations": [
+        "r1-logical-phase-restore-validation"
+      ]
+    },
+    {
+      "name": "LOGICAL-PHASE-PACKED-PREFLIGHT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/logical.rs",
+        "owner": "preflight",
+        "kind": "try_propagation",
+        "conditions": [
+          "Storage::create_format(\n            Preflight,\n            mem,\n            &image.head,\n            image.next,\n            image.identity,\n            &image.retention,\n            options.restore_format,\n        )"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "packed_preflight_releases_scratch_after_each_allocation_failure"
+        }
+      ],
+      "mutations": [
+        "r1-logical-phase-packed-preflight"
+      ]
+    },
+    {
+      "name": "LOGICAL-PHASE-DESTINATION-INSTALL",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/logical.rs",
+        "owner": "install",
+        "kind": "try_propagation",
+        "conditions": [
+          "Storage::create_compact(\n        destination,\n        mem,\n        &image.head,\n        image.next,\n        image.identity,\n        &image.retention,\n        format,\n    )"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical.rs",
+          "name": "logical_copy_preserves_lease_and_io_errors_and_can_retry"
+        }
+      ],
+      "mutations": [
+        "r1-logical-phase-destination-install"
       ]
     }
   ],

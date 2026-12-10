@@ -801,3 +801,38 @@ fn logical_byte_value_owns_its_decode_buffer() {
     drop(value);
     assert_eq!(mem.public_usage().live_bytes, 0);
 }
+
+#[test]
+fn packed_preflight_releases_scratch_after_each_allocation_failure() {
+    use crate::memory::test_allocator::TestAllocator;
+    use std::sync::Arc;
+    let options = LogicalOptions {
+        restore_format: FileFormat::Packed,
+        ..LogicalOptions::default()
+    };
+    let allocator = Arc::new(TestAllocator::default());
+    let mem = allocator.memory(options.limits);
+    let wire = nested_wire();
+    let mut r = Reader {
+        bytes: &wire[32..wire.len() - 8],
+        mem: &mem,
+        options,
+        nodes: 0,
+    };
+    let image = parse(&mut r, [1; 16], None).unwrap();
+    let live = mem.public_usage().live_bytes;
+    let start = allocator.requests();
+    let run = || preflight(&image, &mem, options);
+    run().unwrap();
+    let allocations = allocator.requests() - start;
+    assert!(allocations > 0);
+    for allowed in 0..allocations {
+        assert_eq!(
+            allocator.with_refusal(allowed, run),
+            Err(Error::OutOfMemory)
+        );
+        assert_eq!(mem.public_usage().live_bytes, live);
+    }
+    allocator.with_refusal(allocations, run).unwrap();
+    assert_eq!(mem.public_usage().live_bytes, live);
+}
