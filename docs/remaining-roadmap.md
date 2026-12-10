@@ -3719,3 +3719,9 @@ The first 15 audited Linux artifacts cover debug shards 0, 7–11, 13 and 23, an
 On `6f4c7f2`, the logical reader transfers its charged byte buffer directly into the decoded value. An 8,192-byte value now decodes under a 9,216-byte live budget, remains readable after dropping the input, and releases the entire charge on drop. Reinstating the second payload allocation fails this test.
 
 Fixed wire examples verify all eight tags, little-endian scalar payloads including the exact floating-point NaN bits, and rejection of unknown tags before consuming the payload. All 13 encoder and decoder arm mutations were caught in debug and release on macOS ARM64 and Docker Linux. The library, logical-stream and logical integration suites passed in all four configurations, including the frozen logical-v1 fixture. The reconciled runtime inventory has 406 open records.
+
+### Logical copy failure boundaries
+
+On `aedb1f5`, the frozen logical-v1 fixture exercises both ends of a byte-store copy. With the source leased, export and import into that source both return `Busy`. After releasing the lease, a failed first length query propagates `Io`; retry reproduces the fixture and leaves the source byte-identical. An independent length failure on the empty destination returns `Io` and leaves it empty. Retrying import then re-exporting reproduces the fixture, including its retained root.
+
+A packed preflight sweep refuses each allocator request in turn, checks `OutOfMemory` and verifies scratch usage returns to its entry level. The existing shared-value expansion test independently detects errors during final restore validation. All five propagation mutations were caught on clean macOS ARM64 and Docker Linux builds in debug and release; the library and both logical integration suites passed. The runtime inventory reports 401 open records.
