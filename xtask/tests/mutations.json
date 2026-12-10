@@ -39256,6 +39256,102 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-value-check-index",
+      "file": "src/storage/codec/paging.rs",
+      "old": "let index = self.index.get().ok_or(Error::Corrupt)?",
+      "new": "let index = self.index.get().ok_or(Error::Invalid)?",
+      "test": "storage::codec::tests::paged_value_validates_the_shape_index_before_reading",
+      "exact_test": "storage::codec::tests::paged_value_validates_the_shape_index_before_reading",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-value-check-region",
+      "file": "src/storage/codec/paging.rs",
+      "old": "index\n            .regions\n            .get((off / REGION as u64) as usize)\n            .and_then(|v| v.checked_sub(2))\n            .ok_or(Error::Corrupt)?",
+      "new": "index\n            .regions\n            .get((off / REGION as u64) as usize)\n            .and_then(|v| v.checked_sub(2))\n            .ok_or(Error::Invalid)?",
+      "test": "storage::codec::tests::paged_value_validates_the_shape_index_before_reading",
+      "exact_test": "storage::codec::tests::paged_value_validates_the_shape_index_before_reading",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-value-check-shape",
+      "file": "src/storage/codec/paging.rs",
+      "old": "index.shapes.get(i).ok_or(Error::Corrupt)?",
+      "new": "index.shapes.get(i).ok_or(Error::Invalid)?",
+      "test": "storage::codec::tests::paged_value_validates_the_shape_index_before_reading",
+      "exact_test": "storage::codec::tests::paged_value_validates_the_shape_index_before_reading",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-value-check-range",
+      "file": "src/storage/codec/paging.rs",
+      "old": "shape\n                .end\n                .checked_sub(off)\n                .and_then(|n| usize::try_from(n).ok())\n                .ok_or(Error::Corrupt)?",
+      "new": "shape\n                .end\n                .checked_sub(off)\n                .and_then(|n| usize::try_from(n).ok())\n                .ok_or(Error::Invalid)?",
+      "test": "storage::codec::tests::paged_value_validates_the_shape_index_before_reading",
+      "exact_test": "storage::codec::tests::paged_value_validates_the_shape_index_before_reading",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-value-check-payload",
+      "file": "src/storage/codec/paging.rs",
+      "old": "b\n                .get(OBJECT_HEADER..)\n                .and_then(|p| p.get(..length))\n                .ok_or(Error::Corrupt)?",
+      "new": "b\n                .get(OBJECT_HEADER..)\n                .and_then(|p| p.get(..length))\n                .ok_or(Error::Invalid)?",
+      "test": "storage::codec::tests::paged_value_checks_header_and_computed_digest_then_payload_bounds_and_padding",
+      "exact_test": "storage::codec::tests::paged_value_checks_header_and_computed_digest_then_payload_bounds_and_padding",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-value-check-stored-digest",
+      "file": "src/storage/codec/paging.rs",
+      "old": "if u64_at(&b, 48) != shape.digest || checksum(&b, 48) != shape.digest {",
+      "new": "if checksum(&b, 48) != shape.digest {",
+      "test": "storage::codec::tests::paged_value_checks_header_and_computed_digest_then_payload_bounds_and_padding",
+      "exact_test": "storage::codec::tests::paged_value_checks_header_and_computed_digest_then_payload_bounds_and_padding",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-value-check-computed-digest",
+      "file": "src/storage/codec/paging.rs",
+      "old": "if u64_at(&b, 48) != shape.digest || checksum(&b, 48) != shape.digest {",
+      "new": "if u64_at(&b, 48) != shape.digest {",
+      "test": "storage::codec::tests::paged_value_checks_header_and_computed_digest_then_payload_bounds_and_padding",
+      "exact_test": "storage::codec::tests::paged_value_checks_header_and_computed_digest_then_payload_bounds_and_padding",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-paged-value-check-padding",
+      "file": "src/storage/codec/paging.rs",
+      "old": "if b[OBJECT_HEADER + length..].iter().any(|&v| v != 0) {",
+      "new": "if false {",
+      "test": "storage::codec::tests::paged_value_checks_header_and_computed_digest_then_payload_bounds_and_padding",
+      "exact_test": "storage::codec::tests::paged_value_checks_header_and_computed_digest_then_payload_bounds_and_padding",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

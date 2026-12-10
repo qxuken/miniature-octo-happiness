@@ -5969,6 +5969,83 @@ mod tests {
         }
         assert_eq!(mem.public_usage().live_bytes, baseline);
     }
+
+    #[test]
+    fn paged_value_validates_the_shape_index_before_reading() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let disk = SimulatedDisk::new().unwrap();
+        let source = Source::acquire(disk.clone(), &mem).unwrap();
+        let off = REGION as u64;
+        let shape = Shape {
+            end: off - 1,
+            weight: 0,
+            depth: 0,
+            digest: 0,
+            composite: false,
+        };
+        disk.arm(0, crate::storage::Fault::Error);
+        let missing = Graph::new(source.clone());
+        assert_eq!(missing.load(&mem, off).err(), Some(Error::Corrupt));
+        for (regions, shapes) in [
+            (&[][..], &[][..]),
+            (&[0, 1][..], &[][..]),
+            (&[0, 2][..], &[][..]),
+            (&[0, 2][..], std::slice::from_ref(&shape)),
+        ] {
+            let graph = Graph::new(source.clone());
+            graph.finish(
+                fork_vec(&mem, regions, 8).unwrap(),
+                fork_vec(&mem, shapes, 8).unwrap(),
+            );
+            assert_eq!(graph.load(&mem, off).err(), Some(Error::Corrupt));
+        }
+        assert!(disk.trace().unwrap().is_empty());
+    }
+
+    #[test]
+    fn paged_value_checks_header_and_computed_digest_then_payload_bounds_and_padding() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let original = fixture();
+        let (off, size, _) = spans(&original)
+            .into_iter()
+            .find(|&(at, _, k)| k == VALUE && u64_at(&original, at + OBJECT_HEADER) == 1)
+            .unwrap();
+        let digest = u64_at(&original, off + 48);
+        let read = |image: &[u8], expected_digest| {
+            let source = Source::acquire(SimulatedDisk::from_image(image).unwrap(), &mem).unwrap();
+            let graph = Graph::new(source);
+            let mut regions = ChargedVec::new();
+            mem.reserve(&mut regions, off / REGION + 1).unwrap();
+            regions.resize(off / REGION + 1, 0);
+            regions[off / REGION] = 2;
+            let shape = Shape {
+                end: (off + size) as u64,
+                weight: 1,
+                depth: 1,
+                digest: expected_digest,
+                composite: false,
+            };
+            graph.finish(regions, fork_vec(&mem, &[shape], 1).unwrap());
+            graph.load(&mem, off as u64)?.as_bool()
+        };
+        assert_eq!(read(&original, digest), Ok(true));
+        let mut header = original.clone();
+        put64(&mut header, off + 48, digest ^ 1);
+        assert_eq!(read(&header, digest), Err(Error::Corrupt));
+        let mut content = original.clone();
+        put64(&mut content, off + OBJECT_HEADER + 8, 0);
+        assert_eq!(read(&content, digest), Err(Error::Corrupt));
+        for padded in [false, true] {
+            let mut image = original.clone();
+            if padded {
+                image[off + size - 1] = 1;
+            } else {
+                put64(&mut image, off + 16, size as u64);
+            }
+            resign(&mut image, off, size, 48);
+            assert_eq!(read(&image, u64_at(&image, off + 48)), Err(Error::Corrupt));
+        }
+    }
 }
 
 #[cfg(all(test, any(target_os = "macos", target_os = "linux", windows)))]
