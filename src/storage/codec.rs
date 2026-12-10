@@ -5816,6 +5816,99 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn paged_commit_count_and_root_word_preserve_budget_errors() {
+        use crate::storage::FileCapacity;
+        let mem = Memory::new(Limits {
+            max_live_bytes: 1 << 20,
+            ..Limits::default()
+        })
+        .unwrap();
+        let head = mem
+            .shared(Head {
+                revision: 1,
+                data_revision: 1,
+                collections: Map::new(),
+            })
+            .unwrap();
+        let source = Source::acquire(SimulatedDisk::new().unwrap(), &mem)
+            .unwrap()
+            .with_format(FileFormat::Extended(FileCapacity::MiB64));
+        let mut entries = Catalog::default();
+        entries
+            .push(
+                &mem,
+                Retained {
+                    id: 1,
+                    head: head.clone(),
+                    next_collection: 1,
+                },
+            )
+            .unwrap();
+        let retention = Retention {
+            next_id: 2,
+            entries,
+        };
+        let first = encode_with_append(
+            &mem,
+            &head,
+            1,
+            ID,
+            APPEND_START as u64,
+            None,
+            None,
+            &retention,
+            AppendBytes::Contiguous(ChargedVec::new()),
+            Some(source.clone()),
+        )
+        .unwrap();
+        let retained = first.rebased_retention.as_ref().unwrap();
+        let encode = || {
+            encode_with_append(
+                &mem,
+                &head,
+                1,
+                ID,
+                first.end,
+                Some(&first.cache),
+                Some(&first.data_cache),
+                retained,
+                AppendBytes::Contiguous(ChargedVec::new()),
+                Some(source.clone()),
+            )
+        };
+        let baseline = mem.public_usage().live_bytes;
+        // A reused catalog writes the marker, count and root after four words.
+        // The marker grows 32 to 40 bytes when geometric growth cannot fit.
+        // The count needs 40 + 48 live bytes and the root needs 48 + 56.
+        for headroom in [80, 92] {
+            let mut ballast = ChargedVec::<u8>::new();
+            mem.reserve(
+                &mut ballast,
+                mem.limits().max_live_bytes - baseline - headroom,
+            )
+            .unwrap();
+            let charged = mem.public_usage().live_bytes;
+            assert_eq!(encode().err(), Some(Error::Limit), "headroom={headroom}");
+            assert_eq!(mem.public_usage().live_bytes, charged);
+            drop(ballast);
+            assert_eq!(mem.public_usage().live_bytes, baseline);
+        }
+        let retry = encode().unwrap();
+        assert_eq!(retry.descriptor, first.end);
+        assert!(retry.data_cache.ptr_eq(&first.data_cache));
+        assert_eq!(
+            retry
+                .rebased_retention
+                .unwrap()
+                .entries
+                .root
+                .unwrap()
+                .offset,
+            retained.entries.root.as_ref().unwrap().offset
+        );
+    }
 }
 
 #[cfg(all(test, any(target_os = "macos", target_os = "linux", windows)))]

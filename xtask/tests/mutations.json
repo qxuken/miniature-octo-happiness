@@ -39160,6 +39160,30 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-commit-trailer-count",
+      "file": "src/storage/codec.rs",
+      "old": "commit.int(u64::MAX)?;\n        commit.int(retention.entries.len() as u64)?;",
+      "new": "commit.int(u64::MAX)?;\n        commit.int(retention.entries.len() as u64).map_err(|_| Error::Invalid)?;",
+      "test": "storage::codec::tests::paged_commit_count_and_root_word_preserve_budget_errors",
+      "exact_test": "storage::codec::tests::paged_commit_count_and_root_word_preserve_budget_errors",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-commit-trailer-root",
+      "file": "src/storage/codec.rs",
+      "old": "commit.int(root.offset)?;",
+      "new": "commit.int(root.offset).map_err(|_| Error::Invalid)?;",
+      "test": "storage::codec::tests::paged_commit_count_and_root_word_preserve_budget_errors",
+      "exact_test": "storage::codec::tests::paged_commit_count_and_root_word_preserve_budget_errors",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
