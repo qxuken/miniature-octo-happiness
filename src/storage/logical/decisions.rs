@@ -93,6 +93,7 @@ fn header_and_retention_predicates_have_independent_controls() {
 #[test]
 fn data_revision_membership_order_and_next_collection_guards() {
     for (roots, data, expected) in [
+        (vec![], vec![], Err(Error::Corrupt)),
         (vec![], vec![(8, 2)], Ok(())),
         (vec![(1, 7, 6)], vec![(6, 2), (8, 2)], Ok(())),
         (vec![], vec![(9, 2)], Err(Error::Corrupt)),

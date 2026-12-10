@@ -119,7 +119,7 @@
     "src/storage/format.rs": "191b6c08c36ba851507870d723712c01e8705191de8fe0b018c3d4ec5a164528",
     "src/storage/inspection.rs": "26bb931059f0a6a548571ba91e3074c5042d0c41a69dd9a6ee29e232d2fcd2de",
     "src/storage/linux.rs": "c249101d7898c220c59449c007890968b8032b33ea9892e7882b534e42efb989",
-    "src/storage/logical.rs": "458f6cddcfa7876a4c788283b98ea5fa30582700379fde4678aac44a7a9cff59",
+    "src/storage/logical.rs": "563a6db685472a2b5d227a93cb187962201fe5b9d0de43c858265c6626e8189f",
     "src/storage/logical/stream.rs": "c27e2899651cb77aa718067e211d7760af7be14247d90385c925d3c5de5743da",
     "src/storage/macos.rs": "da5c860e2e339f78e53b9d63e993c96c89aeee62f40e22c4c06c15952c6700e2",
     "src/storage/mod.rs": "bd413224bf22d138e6ec857770ad6375d30a9ba59aec90aae18812b46aa5822c",
@@ -459,7 +459,7 @@
     "src/replication/follower/tests.rs": "10e5eef85102ee7f088894a76aadfa08f1d521a02133020bbeddc5811f9e10b7",
     "src/replication/tests.rs": "488f539e6bfec06b58445ffa935e6ace6274c84de6e8075350faa38963bcdc8b",
     "src/storage/file.rs": "cdd258ff78fe988260577017ad4ba8cfc88b0fe0873e23579448b2bd86552dcf",
-    "src/storage/logical/decisions.rs": "e52a7929616fd652ef456baecdcbe54b1aaaf4628d22ed135c6fec75af3db0b1",
+    "src/storage/logical/decisions.rs": "a9adf07a221f3963ac0744a15f8379c46aae12ad35dd9587c26edb9fdce0c6b9",
     "src/storage/mod.rs": "bd413224bf22d138e6ec857770ad6375d30a9ba59aec90aae18812b46aa5822c",
     "tests/admin_decisions.rs": "52d6edddba79b65e4861177c10c1c6743b50d73c9c6c07ab29d5a4b54dc1b6e1",
     "tests/allocation.rs": "7de50c7d03e792e65e7ee71250ddc25bc28432bfd6d18aa5e160a26c87855ff5",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "ca5b7607e8b1a4fe5f8a122b78d593b71dcd45682d4d04d23ac677a2d9432120",
+    "xtask/tests/mutations.json": "a462cc8c409535dcb0a9e68d1cc42bf563f5d9a23e224971dbaddd4798b3967f",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "1fe081d610239d0d4b44e0885a2887ae9d2bb9df4a024d01a8310b8770fa76d8",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -567,7 +567,7 @@
     "weekend-db::study_progress": 31,
     "weekend-db::typed": 186,
     "weekend-db::weekend-admin": 55,
-    "weekend-db::weekend_db": 2617,
+    "weekend-db::weekend_db": 2616,
     "weekend-decision-inventory::weekend-decision-inventory": 429,
     "weekend-native-soak::weekend-native-soak": 17,
     "weekend-probe::weekend_probe": 46,
@@ -53782,7 +53782,7 @@
         "conditions": [
           "mem.shared(Head {\n        revision,\n        data_revision,\n        collections: current.collections.clone(),\n    })"
         ],
-        "start_byte": 18514
+        "start_byte": 18482
       },
       "tests": [
         {
@@ -53805,7 +53805,7 @@
         "conditions": [
           "mem.shared(Head {\n                    revision: captured,\n                    data_revision: revision,\n                    collections: old.collections.clone(),\n                })"
         ],
-        "start_byte": 19244
+        "start_byte": 19212
       },
       "tests": [
         {
@@ -53828,7 +53828,7 @@
         "conditions": [
           "entries.push(\n            mem,\n            Retained {\n                id,\n                next_collection: *old_next,\n                head: mem.shared(Head {\n                    revision: captured,\n                    data_revision: revision,\n                    collections: old.collections.clone(),\n                })?,\n            },\n        )"
         ],
-        "start_byte": 19271
+        "start_byte": 19239
       },
       "tests": [
         {
@@ -53849,9 +53849,9 @@
         "file": "src/storage/logical.rs",
         "kind": "try_propagation",
         "conditions": [
-          "data\n        .iter()\n        .find(|(head, _)| head.data_revision == data_revision)\n        .ok_or(Error::Corrupt)"
+          "data\n        .last()\n        .filter(|(head, _)| head.data_revision == data_revision)\n        .ok_or(Error::Corrupt)"
         ],
-        "start_byte": 18258
+        "start_byte": 18276
       },
       "tests": [
         {
@@ -53860,7 +53860,8 @@
         }
       ],
       "mutations": [
-        "r1-logical-wire-current-membership"
+        "r1-logical-wire-current-membership",
+        "r1-logical-membership-absent-current"
       ]
     },
     {
@@ -53874,7 +53875,7 @@
         "conditions": [
           "data\n            .binary_search_by_key(&revision, |(head, _)| head.data_revision)\n            .map_err(|_| Error::Corrupt)"
         ],
-        "start_byte": 18765
+        "start_byte": 18733
       },
       "tests": [
         {
@@ -54173,7 +54174,7 @@
         "conditions": [
           "Memory::new(options.limits)"
         ],
-        "start_byte": 21563
+        "start_byte": 21531
       },
       "tests": [
         {
@@ -54196,7 +54197,7 @@
         "conditions": [
           "super::FileStore::open_read_only(path)"
         ],
-        "start_byte": 22167
+        "start_byte": 22135
       },
       "tests": [
         {
@@ -54219,7 +54220,7 @@
         "conditions": [
           "Memory::new(options.limits)"
         ],
-        "start_byte": 22763
+        "start_byte": 22731
       },
       "tests": [
         {
@@ -54656,7 +54657,7 @@
         "conditions": [
           "decode(bytes, &mem, options)"
         ],
-        "start_byte": 22810
+        "start_byte": 22778
       },
       "tests": [
         {
@@ -54679,7 +54680,7 @@
         "conditions": [
           "super::FileStore::create(path)"
         ],
-        "start_byte": 22879
+        "start_byte": 22847
       },
       "tests": [
         {
@@ -54702,7 +54703,7 @@
         "conditions": [
           "decode(bytes, &mem, options)"
         ],
-        "start_byte": 21610
+        "start_byte": 21578
       },
       "tests": [
         {
@@ -55352,7 +55353,7 @@
         "conditions": [
           "old_next > next"
         ],
-        "start_byte": 18846
+        "start_byte": 18814
       },
       "tests": [
         {
@@ -55389,7 +55390,7 @@
         "conditions": [
           "referenced.iter().any(|r| !*r)"
         ],
-        "start_byte": 19284
+        "start_byte": 19252
       },
       "tests": [
         {
@@ -55398,7 +55399,9 @@
         }
       ],
       "mutations": [
-        "r1-logical-guards-unreferenced-data"
+        "r1-logical-guards-unreferenced-data",
+        "r1-logical-membership-orphan",
+        "r1-logical-membership-current"
       ],
       "table": [
         {
@@ -61070,7 +61073,7 @@
         "conditions": [
           "roots"
         ],
-        "start_byte": 18587
+        "start_byte": 18555
       },
       "tests": [
         {

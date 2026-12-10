@@ -512,13 +512,13 @@ fn parse<I: Input>(
     }
     let mut referenced = ChargedVec::new();
     mem.reserve(&mut referenced, data.len())?;
-    referenced.extend((0..data.len()).map(|_| false));
+    // Only the last strictly increasing DATA revision can be current.
     let (current, next) = data
-        .iter()
-        .find(|(head, _)| head.data_revision == data_revision)
+        .last()
+        .filter(|(head, _)| head.data_revision == data_revision)
         .ok_or(Error::Corrupt)?;
-    // Strictly sorted DATA revisions put the current root last.
-    *referenced.last_mut().ok_or(Error::Corrupt)? = true;
+    referenced.resize(data.len() - 1, false);
+    referenced.push(true);
     let head = mem.shared(Head {
         revision,
         data_revision,
