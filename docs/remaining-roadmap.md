@@ -3764,3 +3764,5 @@ Both release workloads used a 64 MiB reader budget and verified the current and 
 | Linux | 10,000,000 | 1.132 s | 1.125 s | 49,456,400 |
 
 The source inventory now records 377 open runtime decisions, down from 393 after simplifying the dispatch and adding the controls.
+
+The local archive `target/archived-proof/packed-directory-9628699.tar.gz` contains the four mutation transcripts, captured images, capacity logs, inventory and test commands. Extraction verified the four report files and both image comparisons. The [checksum index](decisions/packed-directory-9628699.sha256) records the archive digest on the first line and selected extracted files below it. The NAS copy is pending.
