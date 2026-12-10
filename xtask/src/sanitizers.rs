@@ -214,7 +214,7 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
             "workspace",
             None,
             match options.kind {
-                Kind::Thread => 2400.,
+                Kind::Thread => 45. * 60.,
                 Kind::Address => 1200.,
             },
         )?;

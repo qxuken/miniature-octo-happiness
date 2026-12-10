@@ -3843,3 +3843,9 @@ Both minimum-Rust controllers reported success on clean merge source `291c86c4ed
 | Linux x64, ext4 | 16425951407 | `bbfc0961a9e0ca900798d67806b73e110cc244f1d6e98714d800b07535c62ec8` | 5,066 / 5,066 |
 
 These digests bind the evidence to the hosted merge source. The subsequent portable notice-path change still requires native x64 delivery qualification on the release candidate.
+
+### Darwin TSan workspace deadline on PR #112
+
+The [failed TSan job on main](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48016209530/job/147305772896) hit the workspace command deadline at 2,400.54 seconds. Its retained process report records verified cleanup. Compilation took 2 minutes 37 seconds. The last test output shows five of six xtask supervision tests completed and the suite still running. The [TSan job on the PR merge source](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745/job/149290573224) passed calibration and the complete workspace in 37 minutes 54 seconds.
+
+The TSan workspace now has 45 minutes inside the existing 55-minute job. Calibration, race diagnostics, workspace coverage, cleanup and artifact upload keep their existing checks. ASan keeps its 20-minute workspace deadline. The hosted pass above used the prior 40-minute deadline.
