@@ -38440,6 +38440,90 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-blob-admission-raw-skip",
+      "file": "src/storage/logical.rs",
+      "old": "if n > self.bytes.remaining() {",
+      "new": "if false {",
+      "test": "storage::logical::decisions::short_byte_field_is_rejected_before_scratch_allocation",
+      "exact_test": "storage::logical::decisions::short_byte_field_is_rejected_before_scratch_allocation",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-blob-admission-raw-equal",
+      "file": "src/storage/logical.rs",
+      "old": "if n > self.bytes.remaining() {",
+      "new": "if n >= self.bytes.remaining() {",
+      "test": "storage::logical::decisions::short_byte_field_is_rejected_before_scratch_allocation",
+      "exact_test": "storage::logical::decisions::short_byte_field_is_rejected_before_scratch_allocation",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-blob-admission-export-skip",
+      "file": "src/storage/logical.rs",
+      "old": "if self.nodes > self.options.max_nodes {",
+      "new": "if false {",
+      "test": "logical_stream",
+      "exact_test": "streamed_blob_node_and_weight_limits_stop_before_the_body",
+      "target": "--test",
+      "occurrence": 2,
+      "matches": 3,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-blob-admission-export-equal",
+      "file": "src/storage/logical.rs",
+      "old": "if self.nodes > self.options.max_nodes {",
+      "new": "if self.nodes >= self.options.max_nodes {",
+      "test": "logical_stream",
+      "exact_test": "streamed_blob_node_and_weight_limits_stop_before_the_body",
+      "target": "--test",
+      "occurrence": 2,
+      "matches": 3,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-blob-admission-import-skip",
+      "file": "src/storage/logical.rs",
+      "old": "if self.nodes > self.options.max_nodes {",
+      "new": "if false {",
+      "test": "logical_stream",
+      "exact_test": "streamed_blob_node_and_weight_limits_stop_before_the_body",
+      "target": "--test",
+      "occurrence": 3,
+      "matches": 3,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-blob-admission-import-equal",
+      "file": "src/storage/logical.rs",
+      "old": "if self.nodes > self.options.max_nodes {",
+      "new": "if self.nodes >= self.options.max_nodes {",
+      "test": "logical_stream",
+      "exact_test": "streamed_blob_node_and_weight_limits_stop_before_the_body",
+      "target": "--test",
+      "occurrence": 3,
+      "matches": 3,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-blob-admission-weight-error",
+      "file": "src/storage/logical.rs",
+      "old": "Value::bytes_weight(self.mem, n)?",
+      "new": "Value::bytes_weight(self.mem, n).map_err(|_| Error::Invalid)?",
+      "test": "logical_stream",
+      "exact_test": "streamed_blob_node_and_weight_limits_stop_before_the_body",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

@@ -702,3 +702,21 @@ fn data_revision_order_rejects_the_first_invalid_row() {
         assert_eq!(reader.bytes.len(), unread * 24, "{revisions:?}");
     }
 }
+
+#[test]
+fn short_byte_field_is_rejected_before_scratch_allocation() {
+    let mem = Memory::new(Limits {
+        max_live_bytes: 0,
+        ..Limits::default()
+    })
+    .unwrap();
+    let mut reader = Reader {
+        bytes: &[42][..],
+        mem: &mem,
+        options: LogicalOptions::default(),
+        nodes: 0,
+    };
+    assert_eq!(reader.raw_bytes(2).err(), Some(Error::Corrupt));
+    assert_eq!(reader.raw_bytes(1).err(), Some(Error::Limit));
+    assert_eq!(reader.bytes, &[42]);
+}

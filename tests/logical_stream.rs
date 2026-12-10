@@ -639,3 +639,47 @@ fn truncated_byte_payloads_report_corruption_in_each_restore_format() {
         fs::remove_file(&source).unwrap();
     }
 }
+
+#[test]
+fn streamed_blob_node_and_weight_limits_stop_before_the_body() {
+    use weekend_db::Error;
+    let dir = Trial::new("blob-admission");
+    let source = dir.0.join("source");
+    let destination = dir.0.join("restored");
+    let len = 8192;
+    seed(&source, len);
+    let mut wire = Vec::new();
+    let mut opts = options();
+    opts.limits.max_value_bytes = len + 16;
+    opts.max_nodes = 8; // Two DATA revisions, each with map/list/scalar and BLOB.
+    let exported = storage::export_logical_stream(&source, &mut wire, opts).unwrap();
+    assert_eq!(exported.nodes, opts.max_nodes);
+    let restored =
+        storage::import_logical_stream(&wire[..], wire.len(), &destination, opts).unwrap();
+    assert_eq!(restored.nodes, exported.nodes);
+    verify(&destination, len);
+    fs::remove_file(&destination).unwrap();
+
+    for (nodes, weight, first_body_byte) in [(7, len + 16, 0xc1), (8, len + 15, 0x35)] {
+        let mut limited = opts;
+        limited.max_nodes = nodes;
+        limited.limits.max_value_bytes = weight;
+        let mut input = wire.as_slice();
+        assert_eq!(
+            storage::import_logical_stream(&mut input, wire.len(), &destination, limited).err(),
+            Some(Error::Limit)
+        );
+        assert_eq!(&input[..len], vec![first_body_byte; len]);
+        assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
+    }
+
+    opts.max_nodes -= 1;
+    let mut partial = Vec::new();
+    assert_eq!(
+        storage::export_logical_stream(&source, &mut partial, opts).err(),
+        Some(Error::Limit)
+    );
+    assert!(wire.starts_with(&partial));
+    // The BLOB value tag and length are emitted only after node admission.
+    assert_eq!(&wire[partial.len() + 9..][..len], vec![0xc1; len]);
+}
