@@ -3735,3 +3735,17 @@ The follow-up audit on `2679273` reconciled 36 of the 50 planned Linux profile s
 At `7701bdc`, a regression test appends identical three-part objects using fresh-file, contiguous-buffer and segmented-buffer writers. It checks a buffered prefix, empty parts, a payload crossing the 64 KiB segment boundary and the exact byte order in each destination. A fresh-file write error propagates to the caller. The existing budget fallback test distinguishes successful buffering, a limit-triggered prefix drain and allocator refusal.
 
 All 11 selected mutation controls were caught in debug and release on macOS ARM64 and Docker Linux. The library, allocation and compaction suites passed in all four configurations, including byte-for-byte compact copies, retained roots and failed-copy recovery. The reconciliation now leaves 393 runtime records, including 106 in the storage codec and 31 in its object functions.
+
+### Complete Linux debug mutation evidence on 2679273
+
+All 25 Linux debug shards from [engine run 48585350745](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745) passed independent transcript review. The 3,192 selected cases exactly cover the planned Linux registry. The audit reconstructed each Cargo invocation from its case, matched it with a passing baseline, checked the captured failure and exit code 101, and verified cleanup. To check the retained report bytes after download, run the following from the repository root.
+
+```sh
+evidence=$(mktemp -d)
+gh run download 48585350745 --repo qxuken/miniature-octo-happiness \
+  --pattern 'r1-ubuntu-latest-debug-*-1' --dir "$evidence"
+index="$PWD/docs/decisions/r1-linux-debug-2679273.sha256"
+(cd "$evidence" && shasum -a 256 -c "$index")
+```
+
+At this checkpoint the same audit had also verified 2,426 Linux release outcomes and 378 macOS outcomes (252 debug and 126 release). Across the 47 shards, 4,584 outcomes had named assertions with matching pass/fail transcripts and 23,829 command records matched their captured process reports. These results apply to the hosted PR head. The [Linux debug checksum index](decisions/r1-linux-debug-2679273.sha256) identifies the 25 extracted reports.
