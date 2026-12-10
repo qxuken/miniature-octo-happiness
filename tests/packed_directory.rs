@@ -571,6 +571,41 @@ fn collection_cardinality_and_value_breadth_are_independent() {
 }
 
 #[test]
+fn validation_read_failure_aborts_before_publication() {
+    use weekend_db::{TransactionState, Validation, storage::Fault};
+
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(disk.clone(), [37; 16], options()).unwrap();
+    fill(&db, 1);
+    drop(db);
+
+    let db = Database::open_on(disk.clone(), limits()).unwrap();
+    let collection = db.collection_id(1);
+    let key = 0u32.to_be_bytes();
+    let before = disk.durable_image().unwrap();
+    let revision = db.snapshot().revision();
+    let mut draft = db.begin_with_validation(Validation::Records);
+    draft.delete(collection, &key).unwrap();
+    disk.arm(0, Fault::Error);
+    assert_eq!(draft.commit(), Err(Error::Io));
+    assert_eq!(draft.state(), TransactionState::Aborted);
+    assert_eq!(draft.commit(), Err(Error::Closed));
+    disk.clear_fault();
+    assert!(!db.requires_recovery());
+    assert_eq!(disk.durable_image().unwrap(), before);
+    assert_eq!(db.snapshot().revision(), revision);
+    let mut retry = db.begin_with_validation(Validation::Records);
+    retry.delete(collection, &key).unwrap();
+    assert_eq!(retry.commit(), Ok(revision + 1));
+    drop(retry);
+    drop(draft);
+    drop(db);
+    let db = Database::open_on(disk, limits()).unwrap();
+    assert_eq!(db.snapshot().revision(), revision + 1);
+    assert_eq!(db.snapshot().get(db.collection_id(1), &key), Ok(None));
+}
+
+#[test]
 fn failed_packed_observation_keeps_prior_edits_and_adds_no_dependency() {
     use weekend_db::{Validation, storage::Fault};
 

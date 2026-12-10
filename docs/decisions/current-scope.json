@@ -477,7 +477,7 @@
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
     "tests/logical.rs": "c09d78210f8edaf45095acb19767133377490a22f4019dc22edf271b6327e66d",
     "tests/packed_blobs.rs": "0f8c7e52f73c511999486c6579165487b5dcedf59098e98c548fcc0e39a7ef77",
-    "tests/packed_directory.rs": "4c9f0e2b042f7b595cbb2fd7d73a266bb043e1987b9a1b29a86aad9c0e0fafea",
+    "tests/packed_directory.rs": "0ffb65259c43c28868886d0c0836f4d3b028ef0f4b83db2283586472cef4d853",
     "tests/paging.rs": "e32500fca235accfed1e9f505c68ae5b323618d920304ca773ccbfac15b8e1b8",
     "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
     "tests/replication.rs": "f63e0752a54dc5b2cf3618071fa1a050852f76065b776cd379db2eeb18e7df23",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "10164bfdf2dda04533bc00299fa871157ca6b701c031fe8b2800773df542d6df",
+    "xtask/tests/mutations.json": "8b4e9538ac6ca0773082d889e7e0d0916bb2176b716923214d4a70e37735592c",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4df4dab35872270fd053a54d0f5aac6c066573966ac1a505b1a1133afd61d6d4",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -84552,6 +84552,136 @@
       ],
       "mutations": [
         "r1-snapshot-visit-collection"
+      ]
+    },
+    {
+      "name": "TXN-VALIDATE-OBSERVED-COLLECTIONS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine.rs",
+        "owner": "validate",
+        "kind": "for_iteration",
+        "conditions": [
+          "&self.collections"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/transactions.rs",
+          "name": "record_and_collection_validation_distinguish_changes_and_removal"
+        }
+      ],
+      "mutations": [
+        "r1-validate-observed-collections"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "TXN-VALIDATE-OBSERVED-POINTS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine.rs",
+        "owner": "validate",
+        "kind": "for_iteration",
+        "conditions": [
+          "&self.points"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/transactions.rs",
+          "name": "record_and_collection_validation_distinguish_changes_and_removal"
+        }
+      ],
+      "mutations": [
+        "r1-validate-observed-points"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "TXN-VALIDATE-OBSERVED-REMOVED",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine.rs",
+        "owner": "validate",
+        "kind": "match",
+        "conditions": [
+          "collection(current, p.collection)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/transactions.rs",
+          "name": "record_and_collection_validation_distinguish_changes_and_removal"
+        }
+      ],
+      "mutations": [
+        "r1-validate-observed-removed"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "TXN-VALIDATE-OBSERVED-READ-ERROR",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine.rs",
+        "owner": "validate",
+        "kind": "try_propagation",
+        "conditions": [
+          "c.record_revision(&self.db.mem, &p.key)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "validation_read_failure_aborts_before_publication"
+        }
+      ],
+      "mutations": [
+        "r1-validate-observed-read-error"
       ]
     }
   ],

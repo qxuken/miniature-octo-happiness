@@ -39412,6 +39412,54 @@
       "target": "--test",
       "test": "engine_decisions",
       "exact_test": "snapshot_collection_and_key_errors_have_valid_controls"
+    },
+    {
+      "name": "r1-validate-observed-collections",
+      "file": "src/engine.rs",
+      "old": "for (id, expected) in &self.collections {",
+      "new": "for (id, expected) in self.collections.iter().take(0) {",
+      "package": "weekend-db",
+      "occurrence": 1,
+      "matches": 1,
+      "target": "--test",
+      "test": "transactions",
+      "exact_test": "record_and_collection_validation_distinguish_changes_and_removal"
+    },
+    {
+      "name": "r1-validate-observed-points",
+      "file": "src/engine.rs",
+      "old": "for p in &self.points {",
+      "new": "for p in self.points.iter().take(0) {",
+      "package": "weekend-db",
+      "occurrence": 1,
+      "matches": 1,
+      "target": "--test",
+      "test": "transactions",
+      "exact_test": "record_and_collection_validation_distinguish_changes_and_removal"
+    },
+    {
+      "name": "r1-validate-observed-removed",
+      "file": "src/engine.rs",
+      "old": "Err(_) => None,",
+      "new": "Err(_) => Some(p.revision),",
+      "package": "weekend-db",
+      "occurrence": 1,
+      "matches": 1,
+      "target": "--test",
+      "test": "transactions",
+      "exact_test": "record_and_collection_validation_distinguish_changes_and_removal"
+    },
+    {
+      "name": "r1-validate-observed-read-error",
+      "file": "src/engine.rs",
+      "old": "c.record_revision(&self.db.mem, &p.key)?",
+      "new": "c.record_revision(&self.db.mem, &p.key).map_err(|_| Error::Conflict)?",
+      "package": "weekend-db",
+      "occurrence": 1,
+      "matches": 1,
+      "target": "--test",
+      "test": "packed_directory",
+      "exact_test": "validation_read_failure_aborts_before_publication"
     }
   ]
 }
