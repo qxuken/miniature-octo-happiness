@@ -3849,3 +3849,17 @@ These digests bind the evidence to the hosted merge source. The subsequent porta
 The [failed TSan job on main](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48016209530/job/147305772896) hit the workspace command deadline at 2,400.54 seconds. Its retained process report records verified cleanup. Compilation took 2 minutes 37 seconds. The last test output shows five of six xtask supervision tests completed and the suite still running. The [TSan job on the PR merge source](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745/job/149290573224) passed calibration and the complete workspace in 37 minutes 54 seconds.
 
 The TSan workspace now has 45 minutes inside the existing 55-minute job. Calibration, race diagnostics, workspace coverage, cleanup and artifact upload keep their existing checks. ASan keeps its 20-minute workspace deadline. The hosted pass above used the prior 40-minute deadline.
+
+### Four-platform private delivery and bounded fuzzing at 291c86c
+
+The maintained verifier accepted all 16 private packages against the Git archive of `291c86c4ed0fd98832f91d074a4e008785ffe187`. The macOS arm64 and Docker Linux arm64 lanes rebuilt with Rust 1.100.0. Linux built and ran the accepted campaign on ext4. The x64 lanes came from the hosted run identified above. Each lane passed debug and release workspace checks, the combined package's 134-cell trace, and package checks for base, replication and CRDT. The controller inventories contained 5,071 files on macOS arm64, 5,074 on Linux arm64, 5,066 on Linux x64 and 2,803 on Windows x64.
+
+The same verifier invocation bound the [bounded fuzz campaign](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350819) to the source archive. All 22 targets completed, with 21,053 executions in total. Restore the four lane directories and the fuzz tar, preserving its empty artifact directories, then run:
+
+```sh
+cargo +1.100.0 xtask verify-delivery \
+  --source 291c86c4ed0fd98832f91d074a4e008785ffe187 \
+  --matrix "$matrix" --require-isolated --fuzz "$fuzz/ci"
+```
+
+The [checksum index](decisions/private-delivery-291c86c.sha256) covers both downloaded ZIPs, both arm64 tarballs, the fuzz tar, the JSON verifier report and their local archive. Extraction of `target/archived-proof/private-delivery-291c86c.tar.gz` reproduced every member digest. This checkpoint qualifies the hosted merge source. Final candidate qualification and the extended fuzz campaign remain open.
