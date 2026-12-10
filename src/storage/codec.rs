@@ -5725,6 +5725,97 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn retained_commit_layout_switches_at_the_format_and_count_boundaries() {
+        use crate::storage::FileCapacity;
+        let mem = Memory::new(Limits::default()).unwrap();
+        let head = mem
+            .shared(Head {
+                revision: 1,
+                data_revision: 1,
+                collections: Map::new(),
+            })
+            .unwrap();
+        let start = APPEND_START as u64;
+        let extended = FileFormat::Extended(FileCapacity::MiB64);
+        for (format, count, paged) in [
+            (extended, 0_u64, false),
+            (extended, 1, true),
+            (FileFormat::V2, 1, false),
+            (FileFormat::V2, 64, false),
+            (FileFormat::V2, 65, true),
+        ] {
+            let source = Source::acquire(SimulatedDisk::new().unwrap(), &mem)
+                .unwrap()
+                .with_format(format);
+            let mut entries = Catalog::default();
+            for id in 1..=count {
+                entries
+                    .push(
+                        &mem,
+                        Retained {
+                            id,
+                            head: head.clone(),
+                            next_collection: 1,
+                        },
+                    )
+                    .unwrap();
+            }
+            let retention = Retention {
+                next_id: count + 1,
+                entries,
+            };
+            let candidate = encode_with_append(
+                &mem,
+                &head,
+                1,
+                ID,
+                start,
+                None,
+                None,
+                &retention,
+                AppendBytes::Contiguous(ChargedVec::new()),
+                format.extended().then_some(source),
+            )
+            .unwrap();
+            assert_eq!(candidate.rebased_retention.is_some(), paged);
+            let AppendBytes::Contiguous(bytes) = &candidate.bytes else {
+                unreachable!()
+            };
+            let descriptor = &bytes[(candidate.descriptor - start) as usize..];
+            assert_eq!(u32_at(descriptor, 8), COMMIT);
+            let mut words = vec![1, start, 1, count + 1];
+            if paged {
+                let root = candidate
+                    .rebased_retention
+                    .as_ref()
+                    .unwrap()
+                    .entries
+                    .root
+                    .as_ref()
+                    .unwrap()
+                    .offset;
+                assert!(root > start && root < candidate.descriptor);
+                assert_eq!(
+                    u32_at(&bytes[(root - start) as usize..], 8),
+                    catalog::CATALOG
+                );
+                words.extend([u64::MAX, count, root]);
+            } else {
+                words.push(count);
+                for id in 1..=count {
+                    words.extend([id, 1, start, 1]);
+                }
+            }
+            let payload: Vec<_> = words.into_iter().flat_map(u64::to_le_bytes).collect();
+            assert_eq!(u64_at(descriptor, 16), payload.len() as u64);
+            assert_eq!(
+                &descriptor[OBJECT_HEADER..OBJECT_HEADER + payload.len()],
+                payload
+            );
+        }
+    }
 }
 
 #[cfg(all(test, any(target_os = "macos", target_os = "linux", windows)))]

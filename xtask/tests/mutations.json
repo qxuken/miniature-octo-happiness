@@ -39064,6 +39064,102 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-commit-input-value-borrow",
+      "file": "src/storage/codec.rs",
+      "old": "match old_cache {\n        Some(old) => CacheState::Borrowed(old),",
+      "new": "match old_cache {\n        Some(_) => CacheState::Owned(ValueCache::new()),",
+      "test": "storage::codec::tests::candidates_share_unchanged_caches_fork_only_appended_data_and_fail_atomically",
+      "exact_test": "storage::codec::tests::candidates_share_unchanged_caches_fork_only_appended_data_and_fail_atomically",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-commit-input-value-fresh",
+      "file": "src/storage/codec.rs",
+      "old": "None => CacheState::Owned(ValueCache::new()),",
+      "new": "None => return Err(Error::Invalid),",
+      "test": "storage::codec::tests::candidates_share_unchanged_caches_fork_only_appended_data_and_fail_atomically",
+      "exact_test": "storage::codec::tests::candidates_share_unchanged_caches_fork_only_appended_data_and_fail_atomically",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-commit-input-data-borrow",
+      "file": "src/storage/codec.rs",
+      "old": "match old_data {\n        Some(old) => CacheState::Borrowed(old),",
+      "new": "match old_data {\n        Some(_) => CacheState::Owned(DataCache::new()),",
+      "test": "storage::codec::tests::candidates_share_unchanged_caches_fork_only_appended_data_and_fail_atomically",
+      "exact_test": "storage::codec::tests::candidates_share_unchanged_caches_fork_only_appended_data_and_fail_atomically",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-commit-input-data-fresh",
+      "file": "src/storage/codec.rs",
+      "old": "None => CacheState::Owned(DataCache::new()),",
+      "new": "None => return Err(Error::Invalid),",
+      "test": "storage::codec::tests::candidates_share_unchanged_caches_fork_only_appended_data_and_fail_atomically",
+      "exact_test": "storage::codec::tests::candidates_share_unchanged_caches_fork_only_appended_data_and_fail_atomically",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-commit-input-require-root",
+      "file": "src/storage/codec.rs",
+      "old": "let Some(link) = &retention.entries.root\n",
+      "new": "let Some(link) = &Some(retention.entries.root.clone().ok_or(Error::Invalid)?)\n",
+      "test": "storage::codec::tests::retained_commit_layout_switches_at_the_format_and_count_boundaries",
+      "exact_test": "storage::codec::tests::retained_commit_layout_switches_at_the_format_and_count_boundaries",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-commit-input-ignore-format",
+      "file": "src/storage/codec.rs",
+      "old": "(encoder.packed.as_ref().is_some_and(|s| s.3.extended())\n            || retention.entries.len() > INLINE_RETAINED)",
+      "new": "(retention.entries.len() > INLINE_RETAINED)",
+      "test": "storage::codec::tests::retained_commit_layout_switches_at_the_format_and_count_boundaries",
+      "exact_test": "storage::codec::tests::retained_commit_layout_switches_at_the_format_and_count_boundaries",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-commit-input-ignore-count",
+      "file": "src/storage/codec.rs",
+      "old": "(encoder.packed.as_ref().is_some_and(|s| s.3.extended())\n            || retention.entries.len() > INLINE_RETAINED)",
+      "new": "(encoder.packed.as_ref().is_some_and(|s| s.3.extended()))",
+      "test": "storage::codec::tests::retained_commit_layout_switches_at_the_format_and_count_boundaries",
+      "exact_test": "storage::codec::tests::retained_commit_layout_switches_at_the_format_and_count_boundaries",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-commit-input-threshold",
+      "file": "src/storage/codec.rs",
+      "old": "(encoder.packed.as_ref().is_some_and(|s| s.3.extended())\n            || retention.entries.len() > INLINE_RETAINED)",
+      "new": "(encoder.packed.as_ref().is_some_and(|s| s.3.extended())\n            || retention.entries.len() >= INLINE_RETAINED)",
+      "test": "storage::codec::tests::retained_commit_layout_switches_at_the_format_and_count_boundaries",
+      "exact_test": "storage::codec::tests::retained_commit_layout_switches_at_the_format_and_count_boundaries",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
