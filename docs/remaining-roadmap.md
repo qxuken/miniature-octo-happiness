@@ -3832,3 +3832,14 @@ The first Linux attempt stopped at the Odin link step in the plain Rust image. T
 The notice audit verified 188 package notices against their source bytes, ten Rust standard-library notices against the corresponding toolchains, and eight Odin licenses and compiler hashes. Both extracted Rust source packages built in read-only, network-disabled Linux containers with four separately supplied, checksummed registry crates. Both binaries passed the typed index/update, committed CRDT policy, repeat-sync and wire checks. Their SHA-256 was `fd175b10ded3936de036de9bbfd8e73ff662c1cb5c4a87248dd580ac6a1d3c75`. Both empty-cache builds failed to resolve dependencies as expected.
 
 Fresh extraction of the local `target/archived-proof/arm-packages-4a2fd62.tar.gz` reproduced the manifest and notice audits. The [checksum index](decisions/arm-packages-4a2fd62.sha256) identifies the eight delivered archives and isolated build logs. Native Linux x64 and Windows x64 qualification of all four profiles on this source and off-machine proof custody remain pending.
+
+### Native x64 delivery evidence for PR #112
+
+Both minimum-Rust controllers reported success on clean merge source `291c86c4ed0fd98832f91d074a4e008785ffe187` in [run 48585350745](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745). Each supplied a combined package and three isolated feature profiles (base, replication and CRDT). Independent replay downloaded each ZIP, compared its SHA-256 with the Actions artifact digest, then hashed every file named in the controller's `artifact_sha256` inventory. Windows inventory paths were interpreted as Windows paths.
+
+| Native lane | Artifact ID | ZIP SHA-256 | Files present and matching |
+| --- | --- | --- | ---: |
+| Windows x64, NTFS | 16426800270 | `8e882a91c9055ed9fa1e7bb483a12838c541cd570b17e85ab5e8818d6f5fd214` | 2,803 / 2,803 |
+| Linux x64, ext4 | 16425951407 | `bbfc0961a9e0ca900798d67806b73e110cc244f1d6e98714d800b07535c62ec8` | 5,066 / 5,066 |
+
+These digests bind the evidence to the hosted merge source. The subsequent portable notice-path change still requires native x64 delivery qualification on the release candidate.
