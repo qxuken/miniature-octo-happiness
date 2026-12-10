@@ -38920,6 +38920,42 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-encoder-finish-skip-fresh",
+      "file": "src/storage/codec.rs",
+      "old": "if let AppendBytes::FreshFile(writer) = &mut encoder.bytes {",
+      "new": "if let AppendBytes::FreshFile(writer) = &mut encoder.bytes && false {",
+      "test": "storage::codec::tests::encoder_finishes_fresh_file_and_releases_its_window_before_publication",
+      "exact_test": "storage::codec::tests::encoder_finishes_fresh_file_and_releases_its_window_before_publication",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-encoder-finish-reject-staged",
+      "file": "src/storage/codec.rs",
+      "old": "writer.pending = ChargedVec::new();\n    }",
+      "new": "writer.pending = ChargedVec::new();\n    } else { return Err(Error::Invalid); }",
+      "test": "storage::codec::tests::encoder_finishes_fresh_file_and_releases_its_window_before_publication",
+      "exact_test": "storage::codec::tests::encoder_finishes_fresh_file_and_releases_its_window_before_publication",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-encoder-finish-retain-window",
+      "file": "src/storage/codec.rs",
+      "old": "writer.pending = ChargedVec::new();",
+      "new": "writer.pending.clear();",
+      "test": "storage::codec::tests::encoder_finishes_fresh_file_and_releases_its_window_before_publication",
+      "exact_test": "storage::codec::tests::encoder_finishes_fresh_file_and_releases_its_window_before_publication",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

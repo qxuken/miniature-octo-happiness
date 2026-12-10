@@ -5575,6 +5575,53 @@ mod tests {
             .collect();
         assert_eq!(&bytes[at..at + expected.len()], expected.as_slice());
     }
+
+    #[test]
+    fn encoder_finishes_fresh_file_and_releases_its_window_before_publication() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let head = Head {
+            revision: 0,
+            data_revision: 0,
+            collections: Map::new(),
+        };
+        let retention = Retention {
+            next_id: 1,
+            entries: Catalog::default(),
+        };
+        let start = APPEND_START as u64;
+        let staged = encode(&mem, &head, 1, ID, start, None, None, &retention).unwrap();
+        let AppendBytes::Contiguous(expected) = staged.bytes else {
+            unreachable!()
+        };
+        let source = Source::acquire(SimulatedDisk::new().unwrap(), &mem).unwrap();
+        let mut writer = FreshAppend::direct(source.clone(), start);
+        writer.window = APPEND_SEGMENT_BYTES;
+        let candidate = encode_with_append(
+            &mem,
+            &head,
+            1,
+            ID,
+            start,
+            None,
+            None,
+            &retention,
+            AppendBytes::FreshFile(writer),
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            (candidate.descriptor, candidate.end),
+            (staged.descriptor, staged.end)
+        );
+        let mut actual = vec![0; expected.len()];
+        source
+            .access(|io| read_all(io, start, &mut actual))
+            .unwrap();
+        assert_eq!(actual, expected.as_slice());
+        let live = mem.public_usage().live_bytes;
+        drop(candidate.bytes);
+        assert_eq!(mem.public_usage().live_bytes, live);
+    }
 }
 
 #[cfg(all(test, any(target_os = "macos", target_os = "linux", windows)))]
