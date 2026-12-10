@@ -1098,7 +1098,8 @@ mod tests {
             previous: None,
             save: None,
             attempts: 1,
-            timeout: 3.,
+            // Non-timing assertions must allow for supervised process startup under load.
+            timeout: 30.,
             samples: None,
             interval_ms: None,
         }
@@ -1170,8 +1171,6 @@ mod tests {
         let mut options = options(tmp.path());
         options.samples = Some(4);
         options.interval_ms = Some(100);
-        // Allow the three supervised commands in a sample to run under TSan.
-        options.timeout = 30.;
         script(
             &options.binary,
             &format!(

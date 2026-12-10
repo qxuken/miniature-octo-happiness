@@ -212,7 +212,7 @@
     "xtask/src/quota_oracle.rs": "b7140f47ab10e3c96237a22f76cd995103a884e0375fc4843e3d27e56cc36756",
     "xtask/src/quota_writeback.rs": "946fba589218567fc275f45e648b8fed8cb87a91ef1dcc3a3bbf071b0fe2d4b4",
     "xtask/src/r1_plan.rs": "89ac35ba5230c6190a5e2392c811b4a724cf6d2c492a5823a1ec9aff77deec84",
-    "xtask/src/replica_progress.rs": "212a59707841e163ffab534b29e8dffbc524484f058606ef9e3dcfe79abe0ddf",
+    "xtask/src/replica_progress.rs": "b563f10ff6b6f51620ca67ad861f4fc0bfaa036127d14b19bd7a05e4d570d7f6",
     "xtask/src/replica_progress/monitor.rs": "53081b155fe4a54391d4cee507f711013dcbac79cfb2c181963f05b26066061c",
     "xtask/src/resource_campaign.rs": "c5a10452ed825f620d45b1cf75babfb0e3c12d2ec7ed72ea1de0e28e6f8a244e",
     "xtask/src/resource_oracle.rs": "628c27b5c3edca15bb2697ea152a9b5091e8f0a63e436b5dee559e5923f0af5a",
