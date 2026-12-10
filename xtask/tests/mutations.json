@@ -39460,6 +39460,42 @@
       "target": "--test",
       "test": "packed_directory",
       "exact_test": "validation_read_failure_aborts_before_publication"
+    },
+    {
+      "name": "r1-paging-source-box",
+      "file": "src/storage/codec/paging.rs",
+      "old": "mem.boxed(backend)?",
+      "new": "mem.boxed(backend).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "test": "allocation",
+      "exact_test": "refused_packed_reopen_releases_lease_and_recovers_both_blob_revisions",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-paging-source-share",
+      "file": "src/storage/codec/paging.rs",
+      "old": "mem.shared(Mutex::new(lease))?",
+      "new": "mem.shared(Mutex::new(lease)).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "test": "allocation",
+      "exact_test": "refused_packed_reopen_releases_lease_and_recovers_both_blob_revisions",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-paging-source-read",
+      "file": "src/storage/codec/paging.rs",
+      "old": "self.source.access(|io| read_all(io, offset, &mut bytes))?",
+      "new": "self.source.access(|io| read_all(io, offset, &mut bytes)).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "test": "paging",
+      "exact_test": "full_check_is_read_only_refusals_release_the_lease_and_failed_reads_retry",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1
     }
   ]
 }

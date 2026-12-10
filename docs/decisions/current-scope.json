@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "8b4e9538ac6ca0773082d889e7e0d0916bb2176b716923214d4a70e37735592c",
+    "xtask/tests/mutations.json": "5e23f428032cd8e28d386bf6d19b78b3eca306c45bb70d4bb4c021a9a8bdd373",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4df4dab35872270fd053a54d0f5aac6c066573966ac1a505b1a1133afd61d6d4",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -84870,6 +84870,75 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "PAGING-SOURCE-BOX",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/paging.rs",
+        "owner": "acquire",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.boxed(backend)"
+        ],
+        "start_byte": 1181
+      },
+      "tests": [
+        {
+          "file": "tests/allocation.rs",
+          "name": "refused_packed_reopen_releases_lease_and_recovers_both_blob_revisions"
+        }
+      ],
+      "mutations": [
+        "r1-paging-source-box"
+      ]
+    },
+    {
+      "name": "PAGING-SOURCE-SHARE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/paging.rs",
+        "owner": "acquire",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.shared(Mutex::new(lease))"
+        ],
+        "start_byte": 1684
+      },
+      "tests": [
+        {
+          "file": "tests/allocation.rs",
+          "name": "refused_packed_reopen_releases_lease_and_recovers_both_blob_revisions"
+        }
+      ],
+      "mutations": [
+        "r1-paging-source-share"
+      ]
+    },
+    {
+      "name": "PAGING-SOURCE-READ",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/paging.rs",
+        "owner": "read",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.source.access(|io| read_all(io, offset, &mut bytes))"
+        ],
+        "start_byte": 3955
+      },
+      "tests": [
+        {
+          "file": "tests/paging.rs",
+          "name": "full_check_is_read_only_refusals_release_the_lease_and_failed_reads_retry"
+        }
+      ],
+      "mutations": [
+        "r1-paging-source-read"
       ]
     }
   ],
