@@ -84683,6 +84683,117 @@
       "mutations": [
         "r1-validate-observed-read-error"
       ]
+    },
+    {
+      "name": "TXN-OBSERVE-POINT-REUSE-BRANCH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine.rs",
+        "owner": "observe",
+        "kind": "if",
+        "conditions": [
+          "self\n            .points\n            .iter()\n            .any(|p| p.collection == id && p.key.as_slice() == k)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/engine_decisions.rs",
+          "name": "point_observation_matches_collection_and_key_independently"
+        }
+      ],
+      "mutations": [
+        "r1-observe-scan-point-reuse-collection",
+        "r1-observe-scan-point-reuse-key"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "TXN-GET-WRITE-OVERLAY-BRANCH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine.rs",
+        "owner": "get",
+        "kind": "if",
+        "conditions": [
+          "let Some(w) = self\n            .writes\n            .iter()\n            .find(|w| w.collection == id && w.key.as_slice() == k)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/engine_decisions.rs",
+          "name": "overlay_lookup_and_replacement_match_both_identity_components"
+        }
+      ],
+      "mutations": [
+        "r1-observe-scan-get-overlay-collection",
+        "r1-observe-scan-get-overlay-key"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "TXN-ASSIGN-WRITE-OVERLAY-BRANCH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine.rs",
+        "owner": "assign",
+        "kind": "if",
+        "conditions": [
+          "let Some(index) = self\n            .writes\n            .iter()\n            .position(|w| w.collection == id && w.key.as_slice() == k)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/engine_decisions.rs",
+          "name": "overlay_lookup_and_replacement_match_both_identity_components"
+        }
+      ],
+      "mutations": [
+        "r1-assign-commit-replace-collection",
+        "r1-assign-commit-replace-key"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
     }
   ],
   "cargo_scope": {
