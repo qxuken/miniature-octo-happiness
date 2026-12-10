@@ -39352,6 +39352,42 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-open-mode-always-eager",
+      "file": "src/engine.rs",
+      "old": "if paged {",
+      "new": "if false {",
+      "package": "weekend-db",
+      "occurrence": 1,
+      "matches": 1,
+      "target": "--test",
+      "test": "packed_blobs",
+      "exact_test": "snapshot_blob_copy_uses_the_backing_and_preserves_source_read_errors"
+    },
+    {
+      "name": "r1-open-mode-always-paged",
+      "file": "src/engine.rs",
+      "old": "if paged {",
+      "new": "if true {",
+      "package": "weekend-db",
+      "occurrence": 1,
+      "matches": 1,
+      "target": "--test",
+      "test": "packed_blobs",
+      "exact_test": "snapshot_blob_copy_uses_the_backing_and_preserves_source_read_errors"
+    },
+    {
+      "name": "r1-open-mode-paged-error",
+      "file": "src/engine.rs",
+      "old": "Storage::open_paged(backend, &db.mem)?",
+      "new": "Storage::open_paged(backend, &db.mem).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "occurrence": 1,
+      "matches": 1,
+      "target": "--test",
+      "test": "packed_blobs",
+      "exact_test": "snapshot_blob_copy_uses_the_backing_and_preserves_source_read_errors"
     }
   ]
 }

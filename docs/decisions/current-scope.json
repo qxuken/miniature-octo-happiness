@@ -476,7 +476,7 @@
     "tests/linux_architecture.rs": "45f6c0859c890fe3540f3f322f0d1d5d41aff762eb116066fe07ec0143a36e2e",
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
     "tests/logical.rs": "c09d78210f8edaf45095acb19767133377490a22f4019dc22edf271b6327e66d",
-    "tests/packed_blobs.rs": "9345b1d0aa401ba807fa21a6bf1109ba1cd49430c8dd33cb79e1d8f05555a1ea",
+    "tests/packed_blobs.rs": "0f8c7e52f73c511999486c6579165487b5dcedf59098e98c548fcc0e39a7ef77",
     "tests/packed_directory.rs": "4c9f0e2b042f7b595cbb2fd7d73a266bb043e1987b9a1b29a86aad9c0e0fafea",
     "tests/paging.rs": "e32500fca235accfed1e9f505c68ae5b323618d920304ca773ccbfac15b8e1b8",
     "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "2775f73365987a6a5f2c26a367bfc6812b9ed47e5e5cc55cc494756551528d8f",
+    "xtask/tests/mutations.json": "04228ab3ba5c7bba9b34d988cdff1868a536ef964f8e1f8dc24275560a5482ea",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4df4dab35872270fd053a54d0f5aac6c066573966ac1a505b1a1133afd61d6d4",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -84449,6 +84449,65 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "ENGINE-OPEN-MODE-SELECT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine.rs",
+        "owner": "open_on_with_options",
+        "kind": "if",
+        "conditions": [
+          "paged"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "snapshot_blob_copy_uses_the_backing_and_preserves_source_read_errors"
+        }
+      ],
+      "mutations": [
+        "r1-open-mode-always-eager",
+        "r1-open-mode-always-paged"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ENGINE-OPEN-MODE-PAGED-ERROR",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine.rs",
+        "owner": "open_on_with_options",
+        "kind": "try_propagation",
+        "conditions": [
+          "Storage::open_paged(backend, &db.mem)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "snapshot_blob_copy_uses_the_backing_and_preserves_source_read_errors"
+        }
+      ],
+      "mutations": [
+        "r1-open-mode-paged-error"
       ]
     }
   ],

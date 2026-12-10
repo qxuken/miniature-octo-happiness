@@ -591,6 +591,25 @@ fn snapshot_blob_copy_uses_the_backing_and_preserves_source_read_errors() {
     let id = db.create_collection().unwrap();
     db.put_blob(id, b"a", 2, &b"ok"[..]).unwrap();
     drop(db);
+    let eager = Database::open_on(disk.clone(), Limits::default()).unwrap();
+    disk.arm(0, Fault::Error);
+    let mut bytes = Vec::new();
+    assert_eq!(
+        eager
+            .snapshot()
+            .copy_blob(eager.collection_id(1), b"a", &mut bytes),
+        Ok(Some(2))
+    );
+    assert_eq!(bytes, b"ok");
+    drop(eager);
+    disk.clear_fault();
+    disk.arm(0, Fault::Error);
+    assert_eq!(
+        Database::open_on_with_options(disk.clone(), DatabaseOptions::default().with_paged_reads())
+            .err(),
+        Some(Error::Io)
+    );
+    disk.clear_fault();
     let db =
         Database::open_on_with_options(disk.clone(), DatabaseOptions::default().with_paged_reads())
             .unwrap();
