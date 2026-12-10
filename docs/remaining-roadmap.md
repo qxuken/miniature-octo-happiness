@@ -3749,3 +3749,18 @@ index="$PWD/docs/decisions/r1-linux-debug-2679273.sha256"
 ```
 
 At this checkpoint the same audit had also verified 2,426 Linux release outcomes and 378 macOS outcomes (252 debug and 126 release). Across the 47 shards, 4,584 outcomes had named assertions with matching pass/fail transcripts and 23,829 command records matched their captured process reports. These results apply to the hosted PR head. The [Linux debug checksum index](decisions/r1-linux-debug-2679273.sha256) identifies the 25 extracted reports.
+
+### Packed directory reuse and overlay selection
+
+At `9628699`, six new mutation controls exercised local page reuse, copying pages into another image, and application of updates and deletions. All six were caught in debug and release on native macOS and Docker Linux. The regression checks unchanged siblings, updates and deletions against both current and retained views after compaction and reopen. A byte-for-byte comparison with the preceding implementation matched both the primary image (114,688 bytes, SHA-256 `596e31fcf40fd2f0a0ab13b717af37270f32d08552f31beedf50c46101da0481`) and the compacted image (57,344 bytes, SHA-256 `3bbf899694d6eeb56f55cac9874f1d53d5e5de922f545e2888cf636f090df22a`).
+
+Both release workloads used a 64 MiB reader budget and verified the current and retained rows. The one-key edit appended 16,384 bytes at one million keys and 20,480 bytes at ten million keys on both platforms. At ten million keys the retained and current revisions were 4884 and 4886. Timings are single observations during concurrent build activity.
+
+| Platform | Keys | Read-only reopen | Full check | Peak charged reader bytes |
+| --- | ---: | ---: | ---: | ---: |
+| macOS | 1,000,000 | 134 ms | 138 ms | 4,416,216 |
+| Linux | 1,000,000 | 114 ms | 113 ms | 4,416,208 |
+| macOS | 10,000,000 | 1.211 s | 1.213 s | 49,456,408 |
+| Linux | 10,000,000 | 1.132 s | 1.125 s | 49,456,400 |
+
+The source inventory now records 377 open runtime decisions, down from 393 after simplifying the dispatch and adding the controls.
