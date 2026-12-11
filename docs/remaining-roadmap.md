@@ -4543,3 +4543,9 @@ For a 4,103-byte external BLOB born at revision 3, a fresh-file writer and both 
 Changing either parse error, retaining the old offset in fresh-file mode or assigning the current revision to the buffered copy failed the fixture. All 16 mutation runs passed in debug and release on macOS and Docker Linux arm64. The restored transcripts cover all three destination modes. [Source and relocation evidence](decisions/relocation-modes-136d01e.sha256)
 
 After the [deferred prefix-length review](decisions/recovery-extent-bounds.md#deferred-value-prefix-selection) at c48f3e8, the inventory has 28 remaining runtime records, 182 driver records and 7,470 tooling records. The enclosing prefix check has a coupled disposition with three observed independent pairs and one infeasible pair.
+
+### Packed branch capacity and row rewrite at e71e8e8
+
+With one shared branch repeated to isolate vector capacity, the extended writer admitted exactly 1 or 16,385 entries under the two selected collection limits. Both the legacy packed writer and an encoder without a packed source admitted exactly 16,384 entries. Each refused the next entry with Limit and retained the last accepted branch. This measures branch indexing independently of physical file capacity.
+
+At the leaf rewrite boundary, truncating one inline row by a byte while retaining a matching checksum returned Corrupt before any leaf or append was emitted. Retrying the complete row with the same builder reproduced its payload and checksum. All three mutations were caught in debug and release on macOS and Docker Linux arm64. Restoring the proof reproduced the 12 mutation outcomes. [Frozen source and native results](decisions/builder-limits-e71e8e8.sha256)
