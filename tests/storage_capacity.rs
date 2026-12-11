@@ -815,3 +815,53 @@ fn read_only_file_validates_limits_before_opening_the_path() {
         Ok(())
     );
 }
+
+#[cfg(all(unix, feature = "fault-injection"))]
+#[test]
+fn migration_setup_refusals_preserve_source_and_allow_retry() {
+    let dir = Dir::new();
+    let source = dir.path("source");
+    let (old, revision, identity) = fixture(&source);
+    let original = fs::read(&source).unwrap();
+    let format = FileFormat::Packed;
+    let invalid = Limits {
+        max_depth: 0,
+        ..limits()
+    };
+    assert!(matches!(
+        storage::migrate_file(&source, format, invalid),
+        Err(Error::Invalid)
+    ));
+    for (budget, error) in [
+        (invalid, Error::Invalid),
+        (
+            Limits {
+                max_live_bytes: 0,
+                ..limits()
+            },
+            Error::Limit,
+        ),
+    ] {
+        let result = storage::migrate_file_with_hook(&source, format, budget, |_| {
+            panic!("setup refusal reached a storage operation")
+        });
+        assert_eq!(result.unwrap_err(), error);
+        assert_eq!(fs::read(&source).unwrap(), original);
+        assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
+        expected(&source, old, revision, identity, FileFormat::V2);
+    }
+
+    let mut damaged = original.clone();
+    damaged[64] ^= 0xff; // Header checksum.
+    fs::write(&source, &damaged).unwrap();
+    assert!(matches!(
+        storage::migrate_file(&source, format, limits()),
+        Err(Error::Corrupt)
+    ));
+    assert_eq!(fs::read(&source).unwrap(), damaged);
+    assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
+
+    fs::write(&source, original).unwrap();
+    storage::migrate_file_with_hook(&source, format, limits(), |_| Ok(())).unwrap();
+    expected(&source, old, revision, identity, format);
+}
