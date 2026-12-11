@@ -42076,6 +42076,114 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-admin-stream-exit-error",
+      "file": "tools/admin.rs",
+      "old": "if let Err(error) = result {",
+      "new": "if let Err(error) = result && false {",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "logical_stream",
+      "exact_test": "admin_stream_commands_preserve_error_statuses_and_round_trip_the_fixture",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-admin-stream-export-command",
+      "file": "tools/admin.rs",
+      "old": "command == \"export-stream\" ||",
+      "new": "false ||",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "logical_stream",
+      "exact_test": "admin_stream_commands_preserve_error_statuses_and_round_trip_the_fixture",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-admin-stream-import-command",
+      "file": "tools/admin.rs",
+      "old": "|| command == \"import-stream\"",
+      "new": "|| false",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "logical_stream",
+      "exact_test": "admin_stream_commands_preserve_error_statuses_and_round_trip_the_fixture",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-admin-stream-direction",
+      "file": "tools/admin.rs",
+      "old": "if command == \"export-stream\" {",
+      "new": "if command != \"export-stream\" {",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "logical_stream",
+      "exact_test": "admin_stream_commands_preserve_error_statuses_and_round_trip_the_fixture",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-admin-stream-option-error",
+      "file": "tools/admin.rs",
+      "old": "let mut options = logical_options(args)?",
+      "new": "let mut options = logical_options(args).map_err(|_| weekend_db::Error::Io)?",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "logical_stream",
+      "exact_test": "admin_stream_commands_preserve_error_statuses_and_round_trip_the_fixture",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-admin-stream-create-output",
+      "file": "tools/admin.rs",
+      "old": "std::fs::OpenOptions::new()\n                    .write(true)\n                    .create_new(true)\n                    .open(destination)\n                    .map_err(|_| weekend_db::Error::Io)?",
+      "new": "std::fs::OpenOptions::new()\n                    .write(true)\n                    .create_new(true)\n                    .open(destination)\n                    .map_err(|_| weekend_db::Error::Io).map_err(|_| weekend_db::Error::Invalid)?",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "logical_stream",
+      "exact_test": "admin_stream_commands_preserve_error_statuses_and_round_trip_the_fixture",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-admin-stream-export-error",
+      "file": "tools/admin.rs",
+      "old": "storage::export_logical_stream(\n                    source,\n                    std::io::BufWriter::new(&file),\n                    options,\n                )?",
+      "new": "storage::export_logical_stream(\n                    source,\n                    std::io::BufWriter::new(&file),\n                    options,\n                ).map_err(|_| weekend_db::Error::Invalid)?",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "logical_stream",
+      "exact_test": "admin_stream_commands_preserve_error_statuses_and_round_trip_the_fixture",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-admin-stream-open-input",
+      "file": "tools/admin.rs",
+      "old": "std::fs::File::open(source).map_err(|_| weekend_db::Error::Io)?;\n                let length",
+      "new": "std::fs::File::open(source).map_err(|_| weekend_db::Error::Io).map_err(|_| weekend_db::Error::Invalid)?;\n                let length",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "logical_stream",
+      "exact_test": "admin_stream_commands_preserve_error_statuses_and_round_trip_the_fixture",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-admin-stream-import-error",
+      "file": "tools/admin.rs",
+      "old": "storage::import_logical_stream(\n                    std::io::BufReader::new(file),\n                    length,\n                    destination,\n                    options,\n                )?",
+      "new": "storage::import_logical_stream(\n                    std::io::BufReader::new(file),\n                    length,\n                    destination,\n                    options,\n                ).map_err(|_| weekend_db::Error::Invalid)?",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "logical_stream",
+      "exact_test": "admin_stream_commands_preserve_error_statuses_and_round_trip_the_fixture",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

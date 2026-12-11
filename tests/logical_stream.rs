@@ -1205,3 +1205,74 @@ fn import_propagates_entropy_failure_before_creating_a_stage() {
     storage::export_logical_stream(&destination, &mut out, options()).unwrap();
     assert_eq!(out, wire);
 }
+
+#[test]
+fn admin_stream_commands_preserve_error_statuses_and_round_trip_the_fixture() {
+    let dir = Trial::new("admin-stream-commands");
+    let wire = include_bytes!("fixtures/logical-v1.bin").as_slice();
+    let input = dir.0.join("input");
+    let db = dir.0.join("database");
+    let output = dir.0.join("output");
+    let invoke = |command: &str, source: &Path, destination: &Path, extra: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_weekend-admin"))
+            .arg(command)
+            .arg(source)
+            .arg(destination)
+            .args(extra)
+            .output()
+            .unwrap()
+    };
+    let reject = |result: std::process::Output, error: weekend_db::Error| {
+        assert_eq!(result.status.code(), Some(1));
+        let text = String::from_utf8(result.stderr).unwrap();
+        assert_eq!(
+            text.lines().next().unwrap().split(" (").next().unwrap(),
+            error.to_string(),
+            "{text}"
+        );
+    };
+    reject(
+        invoke("unknown-stream", &input, &db, &[]),
+        weekend_db::Error::Invalid,
+    );
+    reject(
+        invoke("import-stream", &input, &db, &["unexpected"]),
+        weekend_db::Error::Invalid,
+    );
+    reject(
+        invoke("import-stream", &input, &db, &[]),
+        weekend_db::Error::Io,
+    );
+    assert!(!db.exists());
+    fs::write(&input, [0; 80]).unwrap();
+    reject(
+        invoke("import-stream", &input, &db, &[]),
+        weekend_db::Error::UnsupportedFormat,
+    );
+    assert!(!db.exists());
+
+    fs::write(&input, wire).unwrap();
+    let imported = invoke("import-stream", &input, &db, &[]);
+    assert!(
+        imported.status.success(),
+        "{:?}",
+        String::from_utf8_lossy(&imported.stderr)
+    );
+    let exported = invoke("export-stream", &db, &output, &[]);
+    assert!(
+        exported.status.success(),
+        "{:?}",
+        String::from_utf8_lossy(&exported.stderr)
+    );
+    assert_eq!(fs::read(&output).unwrap(), wire);
+    reject(
+        invoke("export-stream", &db, &output, &[]),
+        weekend_db::Error::Io,
+    );
+    assert_eq!(fs::read(&output).unwrap(), wire);
+    let missing = dir.0.join("missing");
+    reject(
+        invoke("export-stream", &missing, &dir.0.join("new-export"), &[]),
+        weekend_db::Error::NotFound,
+    );
+}
