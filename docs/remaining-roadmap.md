@@ -4441,3 +4441,9 @@ The same one-key transaction appended VALUE, DATA and COMMIT in V2. Packed forma
 The migration fixture now returns to V2 after traversing packed format and three extended capacities. At every step it compared the entire source file before and after the copy, reopened the destination, verified its identity and revision and read current value 53 and retained value 17. The final V2 database issued the expected next collection and bookmark IDs. Omitting traversal of the paged source base caused destination verification to return Corrupt.
 
 Both controls were caught at the expected assertions in debug and release on macOS and Docker Linux arm64. Fresh archive extraction verified all eight outcomes and passing baselines. The source review now has 52 runtime, 182 driver and 7,467 tooling gaps. [Source, transcripts and mutation evidence](decisions/data-formats-e247d2b.sha256)
+
+### Inline and external BLOB migration at d787a0d
+
+The fixture retained an 8,192-byte value and replaced it with a different value of the same length. It migrated that database from packed to 64 MiB extended, then to 256 MiB extended, back to packed and finally between two packed files. Every destination passed full verification and returned the exact bytes and revisions for both snapshots. Both extended copies contained two BLOB objects. Both packed copies contained zero. Each source remained byte-identical after its migration.
+
+Forcing a direct page copy across incompatible formats left zero BLOB objects in the first extended copy. Skipping BLOB relocation during a compatible extended copy caused destination verification to return Corrupt. Debug and release baselines passed on macOS and Docker Linux arm64. Fresh extraction verified all eight mutation failures against those baselines. Reconciliation leaves 50 individual runtime gaps, 182 driver gaps and 7,467 tooling gaps. [Source and mutation evidence](decisions/blob-format-copy-d787a0d.sha256)
