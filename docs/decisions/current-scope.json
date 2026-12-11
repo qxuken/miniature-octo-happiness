@@ -90522,9 +90522,8 @@
       ],
       "mutations": [
         "r1-admin-options-empty",
-        "r1-admin-options-arity",
         "r1-admin-options-bytes-flag",
-        "r1-admin-options-nodes-flag"
+        "r1-admin-options-arity"
       ]
     },
     {

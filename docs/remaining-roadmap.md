@@ -4629,3 +4629,7 @@ At `e6fb78c` a traced Linux import propagated EIO on its 16-byte random identity
 ### Windows publication mutation qualification
 
 The `windows-logical-` registry pins the canonical-source and missing-staging-parent substitutions to the Windows publication source. The R1 plan schedules them for changes to that code, its runner, registry or toolchain inputs, and on full scheduled, manual and release qualifications. The native Job-owned runner executes both profiles and records each test executable, expected assertion and source hash in the workflow artifact. The nine host-side Windows runner contract tests passed on macOS in debug and release, both MSVC target checks compiled, and the inventory reconciled 12,001 records. Native results are pending. Run `cargo +1.100.0 xtask mutations --case windows-logical- --toolchain 1.100.0 --output target/windows-publication` on Windows to repeat the campaign.
+
+### Admin migration targets and logical limits
+
+At `cdb3c22` the admin parser exercised the empty default, explicit limits, malformed argument count, each independently incorrect flag and each invalid numeric value. All five supported migration targets mapped to their requested physical format and capacity. An unrecognized target returned `Invalid`. Twelve substitutions were caught in debug and release on both macOS and Docker Linux (48 outcomes). The [archive checksum](decisions/admin-options-cdb3c22.sha256) covers the clean source and restored canonical runner verdicts. Six driver decisions closed, leaving 176 open.
