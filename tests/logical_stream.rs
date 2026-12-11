@@ -683,3 +683,29 @@ fn streamed_blob_node_and_weight_limits_stop_before_the_body() {
     // The BLOB value tag and length are emitted only after node admission.
     assert_eq!(&wire[partial.len() + 9..][..len], vec![0xc1; len]);
 }
+
+#[cfg(windows)]
+#[test]
+fn windows_import_rejects_invalid_paths_before_reading_rows_or_staging() {
+    use weekend_db::Error;
+
+    let dir = Trial::new("windows-path-admission");
+    let wire = include_bytes!("fixtures/logical-v1.bin").as_slice();
+    for (path, error) in [
+        (dir.0.join("x".repeat(32767)), Error::Limit),
+        (dir.0.join("a\0b"), Error::Invalid),
+        (PathBuf::from("C:"), Error::Invalid),
+        (dir.0.join("name:stream"), Error::Invalid),
+    ] {
+        let mut input = wire;
+        let result = storage::import_logical_stream(&mut input, wire.len(), &path, options());
+        assert_eq!(result.err(), Some(error));
+        assert_eq!(input, &wire[32..]);
+        assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 0);
+    }
+    let destination = dir.0.join("valid.wdb");
+    storage::import_logical_stream(wire, wire.len(), &destination, options()).unwrap();
+    let mut restored = Vec::new();
+    storage::export_logical_stream(destination, &mut restored, options()).unwrap();
+    assert_eq!(restored, wire);
+}

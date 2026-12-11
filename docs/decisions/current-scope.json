@@ -508,7 +508,7 @@
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
     "xtask/tests/mutations.json": "74583ededfff34abdda345ddf37978b46dc7eed518cfb71e77241b79e64e0824",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
-    "tests/logical_stream.rs": "4df4dab35872270fd053a54d0f5aac6c066573966ac1a505b1a1133afd61d6d4",
+    "tests/logical_stream.rs": "ded2b2912d1dd846cd31c6c0e21344d7f0f62340e2a470a4c357fd5270c73b32",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
     "src/storage/salvage/decisions.rs": "86dd9aaa3669c28fa2cd4098f6adc2caacf850a6ab8d13d02f151a567e21e009",
     "src/storage/codec.rs": "98d08ecef386fc8a81a2194b7482192e1b147b8d228007a20c44309cb1effdf4",
@@ -526,7 +526,8 @@
     "docs/decisions/logical-import-rows.md": "55affe346b32c7e3e6eb7d240795c6a659391a3985c82f74fd66fdb2be058ba0",
     "docs/decisions/packed-collection-enumeration.md": "f847ffbb3ce8286daaff773665e4870c5d2a87b31d48e32fe952723f856b3f70",
     "docs/decisions/packed-leaf-merge.md": "f374547ad55bd7c473994873020ba5a954b35b30f01e40aafd482ed7b295be5b",
-    "docs/decisions/windows-ffi-path.md": "26803983c03756c72dd32b19b934322cdd51302d0d48e2b30682dc3f549293ff"
+    "docs/decisions/windows-ffi-path.md": "26803983c03756c72dd32b19b934322cdd51302d0d48e2b30682dc3f549293ff",
+    "docs/decisions/windows-native-import-paths.md": "edf1fa35420141fab9b4e0a1ab4a00289bad42eb1b37c8720f8061cc636d957f"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -836,7 +837,8 @@
         "docs/decisions/windows-open-results-current.md",
         "docs/decisions/native-compaction-setup-current.md",
         "docs/decisions/windows-open-flow-current.md",
-        "docs/decisions/windows-native-path-entry-current.md"
+        "docs/decisions/windows-native-path-entry-current.md",
+        "docs/decisions/windows-native-import-paths.md"
       ],
       "residual": "Kernel outcomes, coupled pathname predicates, unsupported ABIs and physical power loss remain separate from callback controls."
     },
@@ -896,7 +898,8 @@
         "docs/decisions/encoder-value-invariants.md",
         "docs/decisions/storage-length-width.md",
         "docs/decisions/logical-paged-export.md",
-        "docs/decisions/logical-import-rows.md"
+        "docs/decisions/logical-import-rows.md",
+        "docs/decisions/windows-native-import-paths.md"
       ],
       "residual": "Complete-root salvage and known format/version profiles do not imply arbitrary partial salvage/conversion."
     },

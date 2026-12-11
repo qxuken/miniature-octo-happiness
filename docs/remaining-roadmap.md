@@ -4124,3 +4124,9 @@ The four-leaf test applied inserts before, between and after existing keys, repl
 | 10,000,000 | Docker Linux | 1.133 s | 1.159 s | 5.13 / 9.25 µs | 49,456,400 B | 20,480 B |
 
 Eight packed-writer records changed disposition. Separately, the hosted Windows job at integration commit 270e52b passed the FFI path test in debug and release, including invalid UTF-8. Its FFI source blob matches this branch. This closes the last runtime gap in src/ffi.rs and leaves 219 open runtime decisions across the workspace. [Leaf merge ledger](decisions/packed-leaf-merge.md) · [Restored capacity and mutation proof](decisions/packed-leaf-merge-604ed08.sha256) · [Windows path evidence](decisions/windows-ffi-path.md) · [Restored Windows log checksum](decisions/windows-ffi-path-270e52b.sha256)
+
+### Native Windows path evidence at integration commit 270e52b
+
+The hosted debug and release executables each passed five path, file and logical import tests. Replay verified the integration commit, its tree, five exact source and test blobs and the native job log. The tests exercised relative, DOS, verbatim, UNC and device prefixes, early invalid-path returns and publication to absent and existing destinations. Six adapter records and five stream-publication records changed disposition, including four reviewed invariants. This leaves 208 open runtime decisions.
+
+A new Windows-only regression checks that an overlong destination, embedded NUL, drive-only name or alternate data stream stops import after the 32-byte header and identity, then verifies a valid retry by re-exporting the fixture. It passed MSVC-target compilation in debug and release. Its native run is pending on the next pushed head. [Windows decisions](decisions/windows-native-import-paths.md) · [Restored hosted and cross-target evidence](decisions/native-windows-paths-270e52b.sha256)
