@@ -264,7 +264,7 @@
     "docs/coordinator-operator-handoff.md": "b87f399fc29eb77a18fb1ea99fb62bfae6ae0f025ca50e06a6cc29dc85dc088a",
     "docs/coordinator-pending-restore.md": "d05d279ac7d4586c8e5caff39d6075edeac3ce57a439d419b1c21dc6ce1a2c18",
     "docs/decision-inventory-catalog.md": "11471d8d8bf0710deec26e38a242e59990be95932851dd44f26c210bd0248af1",
-    "docs/decisions/admin-dispatch-current.md": "5d26bd27073283a7ae883715fce54f5532bad9b91ff9d67aaa9bd5b11a62634f",
+    "docs/decisions/admin-dispatch-current.md": "c4977da0f9ebe61156dce8b48e6f33a50a7c2da9b114e0cc486fe77657553bae",
     "docs/decisions/allocation-recovery-current.md": "88e9f59b8e4d9ffbc29a59f9271a3067c5a03628b1d9f9501c2a09d48c806ef9",
     "docs/decisions/apfs-detach-current.md": "031d9abf45e92bc3625a5cef3c7082ecb6b503f1867b6e8f1d3664f36c1a6ffd",
     "docs/decisions/bytestore-publication-current.md": "dbde6175ae083da54e48faa497837bd67765216ca1d32b150946772399245f31",
