@@ -4172,3 +4172,9 @@ The Windows C and C++ trace at 9d9782b passed all 20 cases, including the 134-ce
 ### Final streamed revision and directory read failures at fc4c8e7
 
 A 4,033-byte replacement reached revision 2^64 − 1. After reopen, the next write returned Exhausted before reading input or writing storage. Both the final value and the bookmark at revision 2 survived a second reopen. In legacy and packed directories, refusing the first read during revision lookup, value lookup or deletion preserved the snapshot and allowed a retry. All eight page tests passed and all eight selected mutation controls were detected in debug and release on macOS and Docker Linux arm64. Fresh extraction reproduced all 32 control verdicts. The reviewed inventory moved 20 runtime decisions out of the open set, leaving 146. [Decision table](decisions/engine-page-read-and-revision.md) · [Source and control receipts](decisions/engine-pages-fc4c8e7.sha256)
+
+### Paged draft membership at 2e8b0cb
+
+Seven edits in each of the legacy and packed formats distinguish when the draft must consult disk. Replacing an existing overlay needed no I/O. Deleting the same overlay required a read to determine whether an older disk value also needed hiding. Both operations skipped the read for an already hidden key. An absent key inside the leaf's range exercised a successful lookup returning no record. Refused reads left the draft count unchanged, and retry produced the expected value, record revision and cardinality. The snapshot and durable image survived every case.
+
+The three source decision tables now bind the visibility, deletion, overlay and on-disk membership pairs to the test. All nine page tests passed in debug and release on macOS and Docker Linux arm64. Archive replay confirmed all four named mutations were caught in each lane. The reviewed inventory has 143 remaining runtime decisions. [Source and control receipts](decisions/edit-membership-2e8b0cb.sha256)
