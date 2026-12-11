@@ -32,3 +32,20 @@ The packed writer emits three kinds of raw row data. A BLOB descriptor has 25 by
 | Source | SHA-256 after appending the BLOB relocation fixture |
 | --- | --- |
 | `src/storage/codec/packed/write.rs` | `48549c5d91f2de1a953bcc523b93dc35bfd37b13a9401e42a83f0357d1fd2a01` |
+
+### Deferred VALUE prefix selection
+
+For a VALUE, the reader rounds the checked sum of its 64-byte header and payload length up to a 4,096-byte region boundary. A rounded size above one region implies a payload of at least 4,033 bytes. The final comparison against 16 can therefore only be true when reached. This implication holds for every accepted capacity. The four feasible rows below were exercised with a simulated disk and exact offset, length and payload assertions.
+
+| Witness mode | VALUE kind | Multi-region | Payload ≥16 | Read after header |
+| --- | --- | --- | --- | --- |
+| Yes | Yes | Yes | Yes | 16-byte prefix |
+| No | Yes | Yes | Yes | Both regions |
+| Yes | No | Yes | Yes | Both regions |
+| Yes | Yes | No | Yes | One region |
+
+The first three columns have independent pairs with the first row. Removing any one of those three checks failed the fixture in debug and release on both local platforms. Removing just the final length comparison preserved the public paging boundary behavior in both macOS profiles. The coupled disposition below covers the enclosing expression and records the infeasible fourth pair. [Four-lane controls](deferred-prefix-e528b40.sha256) · [Length implication and boundary replay](prefix-invariant-f7da15d.sha256)
+
+| Status | Target | Position | Bytes | Kind | Owner | Evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| C | weekend-db::weekend_db | src/storage/codec.rs:1220:9– | 41438..41440 | if | object | Witness mode, VALUE kind and multi-region size each change prefix selection. Multi-region size implies the fourth operand whenever evaluated. |

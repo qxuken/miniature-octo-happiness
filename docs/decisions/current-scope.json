@@ -537,7 +537,7 @@
     "docs/decisions/engine-page-read-and-revision.md": "72545157d639f33fbe76638e252bb0da2e6c7c8c6bf706d07a3549788e44a17d",
     "docs/decisions/compact-direct-offset.md": "54b237c03a18557b407b93356a029055148353e6ae5e6c5d14da234fbfcfb169",
     "docs/decisions/logical-stage-writer.md": "2f009edb11721441d0ec56236202e3325f1c3d4457a0616fbbcff707dbfe9148",
-    "docs/decisions/recovery-extent-bounds.md": "c1379505f4813bee1b318bec53172d6659496f629eb6761ea67689a3df95a44a",
+    "docs/decisions/recovery-extent-bounds.md": "4862b10923abbcad61aeddc7306ec030aa8bf13d683405ac5d2b04d3189ee3ef",
     "docs/decisions/witness-prefix-and-cached-parents.md": "191a82e5e11207c09c009092936ad463c050763d9bfc90df5019b6534dac8ce1",
     "docs/decisions/cache-owner-transition.md": "ef972694c17b9c1a1feadf6c13f2f0154c82bf1ce745ee96e2126f531b84f165",
     "src/storage/codec/packed.rs": "f0b6a92755f337b08acd46bc24b5e64876e1c56ae7413097c6574e664b1dc458",
