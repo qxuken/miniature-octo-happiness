@@ -1116,3 +1116,107 @@ fn worker_never_acknowledges_a_failed_publication_flush() {
         );
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires strace with syscall injection and file descriptor decoding"]
+fn trial_initialization_reports_each_failed_flush_and_reopens_the_expected_revision() {
+    use weekend_db::{Error, storage::inspect_file};
+    let dir = std::env::temp_dir().join(format!("wdb-init-sync-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let _cleanup = RemoveDirectory(&dir);
+    let db = dir.join("trial");
+    let trace = dir.join("trace");
+    let traced = |fault: Option<usize>| {
+        let mut cmd =
+            Command::new(std::env::var_os("WDB_STRACE").unwrap_or_else(|| "strace".into()));
+        cmd.args(["-qq", "-yy", "-e", "trace=fsync"]);
+        if let Some(n) = fault {
+            cmd.args(["-e", &format!("inject=fsync:error=EIO:when={n}")]);
+        }
+        cmd.arg("-o")
+            .arg(&trace)
+            .arg(BIN)
+            .arg("init")
+            .arg(&db)
+            .arg("51")
+            .output()
+            .unwrap()
+    };
+    let ok = traced(None);
+    assert!(ok.status.success(), "{ok:?}");
+    let file_fd = format!("<{}>", db.canonicalize().unwrap().display());
+    let dir_fd = format!("<{}>", dir.canonicalize().unwrap().display());
+    let baseline = fs::read_to_string(&trace).unwrap();
+    let calls: Vec<_> = baseline
+        .lines()
+        .filter(|s| s.starts_with("fsync("))
+        .collect();
+    // File and parent creation syncs, then three barriers each for the
+    // initial root, the collection and the transaction that stores the seed.
+    let cases = [
+        (Error::Io, None),
+        (Error::Io, None),
+        (Error::Io, None),
+        (Error::OutcomeUnknown, Some((0, false))),
+        (Error::OutcomeUnknown, Some((0, true))),
+        (Error::Io, Some((0, true))),
+        (Error::OutcomeUnknown, Some((1, false))),
+        (Error::OutcomeUnknown, Some((1, true))),
+        (Error::Io, Some((1, true))),
+        (Error::OutcomeUnknown, Some((2, false))),
+        (Error::OutcomeUnknown, Some((2, true))),
+    ];
+    assert_eq!(calls.len(), cases.len());
+    for (i, (expected, recovered)) in cases.into_iter().enumerate() {
+        let fd = if i == 1 { &dir_fd } else { &file_fd };
+        assert!(
+            calls[i].contains(fd) && calls[i].ends_with("= 0"),
+            "{}",
+            calls[i]
+        );
+        fs::remove_file(&db).unwrap();
+        let failed = traced(Some(i + 1));
+        assert_eq!(failed.status.code(), Some(1), "{failed:?}");
+        assert!(failed.stdout.is_empty());
+        assert_eq!(
+            String::from_utf8(failed.stderr).unwrap().trim_end(),
+            format!("Error: {expected:?}")
+        );
+        let calls = fs::read_to_string(&trace).unwrap();
+        let event = calls
+            .lines()
+            .filter(|s| s.starts_with("fsync("))
+            .nth(i)
+            .unwrap();
+        assert!(
+            event.contains(fd) && event.contains("EIO") && event.contains("INJECTED"),
+            "{calls}"
+        );
+        let info = inspect_file(&db, Limits::default());
+        let view = ReadOnlyDatabase::open_file(&db, Limits::default().into());
+        if let Some((revision, witnessed)) = recovered {
+            let info = info.unwrap();
+            assert_eq!((info.revision, info.witnessed), (revision, witnessed));
+            let view = view.unwrap();
+            view.check().unwrap();
+            let root = view.snapshot();
+            assert_eq!(root.revision(), revision);
+            assert!(view.retained_ids().unwrap().is_empty());
+            let c = view.collection_id(1);
+            match revision {
+                0 => assert_eq!(root.count(c), Err(Error::NotFound)),
+                1 => assert_eq!(root.count(c), Ok(0)),
+                2 => {
+                    assert_eq!(root.count(c), Ok(1));
+                    assert_eq!(root.get(c, b"trial").unwrap().unwrap().as_u64(), Ok(51));
+                }
+                _ => unreachable!(),
+            }
+        } else {
+            assert_eq!(info.err(), Some(Error::Corrupt));
+            assert_eq!(view.err(), Some(Error::Corrupt));
+        }
+        println!("init flush {}: {expected:?}, reopened {recovered:?}", i + 1);
+    }
+}
