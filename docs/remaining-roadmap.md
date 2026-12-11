@@ -4404,3 +4404,16 @@ Two ignored Linux cases also ran separately with the debug binaries on dedicated
 Both extended coordinator workloads passed in debug and release on macOS and Docker Linux arm64. Each workload alternated two writer slots for 1,152 commits, with maintenance and restart every 128 writes. The sequenced workload continued from each compact backup. The journal workload restored the coordinator and both journals, checked both receipts and resumed each journal twice. A new check compared all three files before and after replay in every cycle. All were byte-identical. Each workload ended at revision 1,155.
 
 The journal workload timed the entire local CLI write, including launching the client process. In release, macOS p50/p95/p99 were 35.07/40.08/44.30 ms, and Docker Linux p50/p95/p99 were 4.79/8.48/12.05 ms. Across nine cycles the release cutovers took 117–154 ms on macOS and 9–22 ms on Docker Linux, including stopping the server, copying and verifying all three databases, restarting and checking receipt replay. These local observations share one physical host. Intended-deployment latency budgets and operator acceptance remain open. [Exact source and eight run transcripts](decisions/journal-cycle-ec432d3.sha256)
+
+### Packed-directory capacity on the accumulated branch at b184091
+
+All four release runs scanned and compared every key and value in the current and retained roots after reopening. At one million keys these were revisions 492 and 490. At ten million they were 4,886 and 4,884. The one-key edit appended exactly 16,384 and 20,480 bytes respectively on each platform. The resulting files occupied 50,188,288 and 508,821,504 bytes by logical length.
+
+| Platform, keys | Writable open | Read-only reopen | Full check | Point lookup p50 / p95 / p99 (µs) | Peak engine reader bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| macOS, 1M | 153 ms | 160 ms | 125 ms | 4.29 / 5.25 / 6.88 | 4,416,216 |
+| Docker Linux, 1M | 106 ms | 109 ms | 109 ms | 4.33 / 5.25 / 6.75 | 4,416,208 |
+| macOS, 10M | 1.212 s | 1.210 s | 1.211 s | 4.75 / 6.04 / 6.88 | 49,456,408 |
+| Docker Linux, 10M | 1.047 s | 1.049 s | 1.069 s | 5.21 / 6.33 / 9.63 | 49,456,400 |
+
+The reader budget was 67,108,864 bytes. Lookup percentiles cover 1,001 current-root reads after the full check. Both arm64 runs shared a physical host. Each million-key run also verified a 42,168,320-byte compact backup, shipped the snapshot to a follower, checked its durable acknowledgment after reopening, and compared every row of both roots on follower backup and restore. The ten-million-key check covers the primary database only. [Source, run commands and four transcripts (archive checksum)](decisions/packed-capacity-b184091.sha256)
