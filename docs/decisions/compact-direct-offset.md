@@ -21,3 +21,7 @@ The three relocation lookups below each use an if-let with a single pattern. Eac
 | C | weekend-db::weekend_db | src/storage/codec/packed/write.rs:414:30– | 14103..14106 | pattern_test | relocate_blobs | A cached descriptor selects the true arm of COMPACT-SHARED-BLOB. |
 | C | weekend-db::weekend_db | src/storage/codec/packed/write.rs:446:16– | 15513..15516 | pattern_test | copy_tree | A cached branch selects the true arm of COPY-TREE-REUSE-BRANCH. |
 | C | weekend-db::weekend_db | src/storage/codec/packed/write.rs:455:24– | 15908..15911 | pattern_test | copy_tree | A cached leaf selects the true arm of COPY-TREE-REUSE-LEAF. |
+
+| Source | SHA-256 after appending the BLOB relocation fixture |
+| --- | --- |
+| `src/storage/codec/packed/write.rs` | `48549c5d91f2de1a953bcc523b93dc35bfd37b13a9401e42a83f0357d1fd2a01` |

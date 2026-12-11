@@ -42,3 +42,7 @@ workspace-wide coverage percentage is inferred.
 | P | weekend-db::weekend_db | src/storage/codec/packed/write.rs:133:13– | 4208..4210 | if | edit | Format, kind and threshold pairs in cases 1–4. |
 | P | weekend-db::weekend_db | src/storage/codec/packed/write.rs:133:16– | 4211..4320 | short_circuit_and | edit | Prefix A and B, cases 1, 2 and 4. |
 | C | weekend-db::weekend_db | src/storage/codec/packed/write.rs:133:16– | 4211..4378 | short_circuit_and | edit | Full conjunction of the classified if guard. |
+
+| Source | SHA-256 after appending the BLOB relocation fixture |
+| --- | --- |
+| `src/storage/codec/packed/write.rs` | `48549c5d91f2de1a953bcc523b93dc35bfd37b13a9401e42a83f0357d1fd2a01` |

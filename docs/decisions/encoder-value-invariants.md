@@ -100,3 +100,7 @@ The deferred allocation fixture also appends test code only.
 | Source | SHA-256 after appending the packed DATA rebase fixture |
 | --- | --- |
 | `src/storage/codec/packed.rs` | `f0b6a92755f337b08acd46bc24b5e64876e1c56ae7413097c6574e664b1dc458` |
+
+| Source | SHA-256 after appending the BLOB relocation fixture |
+| --- | --- |
+| `src/storage/codec/packed/write.rs` | `48549c5d91f2de1a953bcc523b93dc35bfd37b13a9401e42a83f0357d1fd2a01` |

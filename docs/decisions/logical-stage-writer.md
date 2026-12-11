@@ -9,3 +9,7 @@ LogicalStage::collection constructs the encoder with a FreshFile destination. It
 | Status | Target | Position | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
 | I | weekend-db::weekend_db | src/storage/codec/packed/write.rs:531:9– | 18760..18763 | let_else | blob | The sole LogicalRows constructor selects FreshFile for the entire callback lifetime. |
+
+| Source | SHA-256 after appending the BLOB relocation fixture |
+| --- | --- |
+| `src/storage/codec/packed/write.rs` | `48549c5d91f2de1a953bcc523b93dc35bfd37b13a9401e42a83f0357d1fd2a01` |

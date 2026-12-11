@@ -34,3 +34,7 @@ strict ordering, equality, trailing edits and reuse of an untouched leaf.
 | E | weekend-db::weekend_db | src/storage/codec/packed/write.rs:160:13– | 5337..5339 | if | rewrite | Equal keys apply the edit. Greater or exhausted input preserves the existing row. |
 | C | weekend-db::weekend_db | src/storage/codec/packed/write.rs:160:16– | 5340..5414 | short_circuit_and | rewrite | An exhausted slice skips the equality comparison. |
 | E | weekend-db::weekend_db | src/storage/codec/packed/write.rs:169:9– | 5599..5602 | for_iteration | rewrite | Only the last changed leaf has a trailing insertion in this fixture. |
+
+| Source | SHA-256 after appending the BLOB relocation fixture |
+| --- | --- |
+| `src/storage/codec/packed/write.rs` | `48549c5d91f2de1a953bcc523b93dc35bfd37b13a9401e42a83f0357d1fd2a01` |

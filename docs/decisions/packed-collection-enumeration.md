@@ -33,3 +33,7 @@ different BLOB revisions after the destination is reopened.
 | I | weekend-db::weekend_db | src/storage/codec/packed/write.rs:249:19– | 8569..8570 | try_propagation | packed_collection | The visitor has a reserved slot for each deletion and returns Ok after pushing it. |
 | I | weekend-db::weekend_db | src/storage/codec/packed/write.rs:278:76– | 9473..9474 | try_propagation | packed_data | The head map stores IDs as eight-byte little-endian keys. |
 | I | weekend-db::weekend_db | src/storage/codec/packed/write.rs:282:11– | 9541..9542 | try_propagation | packed_data | After reservation the only fallible visitor expression is the invariant ID conversion. |
+
+| Source | SHA-256 after appending the BLOB relocation fixture |
+| --- | --- |
+| `src/storage/codec/packed/write.rs` | `48549c5d91f2de1a953bcc523b93dc35bfd37b13a9401e42a83f0357d1fd2a01` |

@@ -41618,6 +41618,50 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-relocation-entry",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "entry(self.mem, &mut cursor)?",
+      "new": "entry(self.mem, &mut cursor).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::write::relocation_tests::relocation_checks_each_row_and_copies_exact_blob_bytes_in_every_append_mode",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-relocation-descriptor",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "Blob::parse(entry.value)?",
+      "new": "Blob::parse(entry.value).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::write::relocation_tests::relocation_checks_each_row_and_copies_exact_blob_bytes_in_every_append_mode",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-relocation-fresh-offset",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "self.end = end;\n                            copy",
+      "new": "self.end = end;\n                            blob",
+      "test": "storage::codec::packed::write::relocation_tests::relocation_checks_each_row_and_copies_exact_blob_bytes_in_every_append_mode",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-relocation-buffered-born",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "Blob::write(self, &data, born)?",
+      "new": "Blob::write(self, &data, self.revision)?",
+      "test": "storage::codec::packed::write::relocation_tests::relocation_checks_each_row_and_copies_exact_blob_bytes_in_every_append_mode",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

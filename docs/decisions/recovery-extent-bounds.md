@@ -28,3 +28,7 @@ The packed writer emits three kinds of raw row data. A BLOB descriptor has 25 by
 | I | weekend-db::weekend_db | src/storage/codec.rs:1370:73– | 47732..47733 | try_propagation | verify_shape | The initial weight and the admitted byte count fit usize when added. |
 | I | weekend-db::weekend_db | src/storage/codec.rs:1727:25– | 60757..60758 | try_propagation | recover_after_header | Selecting the paged branch already read the same eight bytes without consuming them. |
 | I | weekend-db::weekend_db | src/storage/codec/packed/write.rs:110:33– | 3380..3381 | try_propagation | emit | Every emit caller supplies either bounded encoded data or slices of one previously consumed row. |
+
+| Source | SHA-256 after appending the BLOB relocation fixture |
+| --- | --- |
+| `src/storage/codec/packed/write.rs` | `48549c5d91f2de1a953bcc523b93dc35bfd37b13a9401e42a83f0357d1fd2a01` |

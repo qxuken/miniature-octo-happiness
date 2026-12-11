@@ -577,3 +577,94 @@ impl LogicalStage {
         Ok(Base::packed(tree, count))
     }
 }
+
+#[cfg(test)]
+mod relocation_tests {
+    use super::*;
+    use crate::Limits;
+    use crate::storage::{FileCapacity, SimulatedDisk};
+
+    #[test]
+    fn relocation_checks_each_row_and_copies_exact_blob_bytes_in_every_append_mode() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let format = FileFormat::Extended(FileCapacity::MiB64);
+        let source = Source::acquire(SimulatedDisk::new().unwrap(), &mem)
+            .unwrap()
+            .with_format(format);
+        let identity = [0x38; 16];
+        let body = vec![0xaa; REGION + 7];
+        let (blob, start) = Blob::append_stream(
+            &mem,
+            &source,
+            APPEND_START as u64,
+            identity,
+            3,
+            body.len(),
+            &mut &body[..],
+        )
+        .unwrap();
+        let mut original = vec![0; (start - blob.offset) as usize];
+        source
+            .access(|io| read_all(io, blob.offset, &mut original))
+            .unwrap();
+
+        let row = |value: &[u8]| {
+            let mut bytes = Vec::from(1u32.to_le_bytes());
+            bytes.push(b'k');
+            bytes.extend_from_slice(&3u64.to_le_bytes());
+            bytes.extend_from_slice(&(value.len() as u32).to_le_bytes());
+            bytes.extend_from_slice(value);
+            bytes
+        };
+        let dst = Source::acquire(SimulatedDisk::new().unwrap(), &mem)
+            .unwrap()
+            .with_format(format);
+        for bytes in [
+            AppendBytes::FreshFile(FreshAppend::direct(dst.clone(), start)),
+            AppendBytes::Contiguous(ChargedVec::new()),
+            AppendBytes::Segmented(ChargedVec::new()),
+        ] {
+            let mut encoder = Encoder::new(
+                &mem,
+                identity,
+                5,
+                start,
+                bytes,
+                Some(dst.clone()),
+                CacheState::Owned(ValueCache::new()),
+                CacheState::Owned(DataCache::new()),
+            );
+            for mut invalid in [vec![1], row(&blob.bytes()[..24])] {
+                let before = invalid.clone();
+                assert_eq!(
+                    encoder.relocate_blobs(&source, &mut invalid),
+                    Err(Error::Corrupt)
+                );
+                assert_eq!(invalid, before);
+                assert_eq!(encoder.end, start);
+            }
+            let inline = row(&[0]);
+            let mut entries = inline.clone();
+            entries.extend_from_slice(&row(&blob.bytes()));
+            encoder.relocate_blobs(&source, &mut entries).unwrap();
+            let mut descriptor = blob.bytes();
+            put64(&mut descriptor, 1, start);
+            let mut expected = inline;
+            expected.extend_from_slice(&row(&descriptor));
+            assert_eq!(entries, expected);
+            assert_eq!(encoder.end, start + original.len() as u64);
+            let copy = match encoder.bytes {
+                AppendBytes::FreshFile(_) => {
+                    let mut copied = vec![0; original.len()];
+                    dst.access(|io| read_all(io, start, &mut copied)).unwrap();
+                    copied
+                }
+                AppendBytes::Contiguous(bytes) => bytes.to_vec(),
+                AppendBytes::Segmented(parts) => {
+                    parts.iter().flat_map(|p| p.iter().copied()).collect()
+                }
+            };
+            assert_eq!(copy, original);
+        }
+    }
+}

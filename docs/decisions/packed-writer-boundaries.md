@@ -20,3 +20,7 @@ At the split guard the exact-fit and next-byte cases isolate the strict size com
 | --- | --- | --- | --- | --- | --- | --- |
 | E | weekend-db::weekend_db | src/storage/codec/packed/write.rs:111:9– | 3391..3393 | if | emit | Exact fit, next byte and oversized first row have distinct expected physical layouts. |
 | C | weekend-db::weekend_db | src/storage/codec/packed/write.rs:111:12– | 3394..3456 | short_circuit_and | emit | An empty builder skips the size comparison. The empty flush itself is idempotent. |
+
+| Source | SHA-256 after appending the BLOB relocation fixture |
+| --- | --- |
+| `src/storage/codec/packed/write.rs` | `48549c5d91f2de1a953bcc523b93dc35bfd37b13a9401e42a83f0357d1fd2a01` |
