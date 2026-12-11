@@ -417,4 +417,39 @@ mod compact_tests {
             }
         }
     }
+
+    #[test]
+    fn directory_retry_preserves_fences_and_search_stops_at_the_first_greater_key() {
+        let allocator =
+            std::sync::Arc::new(crate::memory::test_allocator::TestAllocator::default());
+        let mem = Memory::with_allocator(Limits::default(), allocator.handle()).unwrap();
+        let disk = SimulatedDisk::new().unwrap();
+        let source = Source::acquire(disk, &mem).unwrap();
+        let mut rows = Vec::new();
+        for (key, revision, offset) in [(b'a', 3u64, 8192u64), (b'c', 5, 12288)] {
+            rows.extend(1u64.to_le_bytes());
+            rows.push(key);
+            rows.extend(revision.to_le_bytes());
+            rows.extend(offset.to_le_bytes());
+        }
+        // A partial trailing row makes scanning past the first greater key observable.
+        rows.push(1);
+        source
+            .access(|io| crate::storage::write_all(io, 0, &rows))
+            .unwrap();
+        let mut dir = Directory::new(mem.shared(Graph::new(source)).unwrap());
+        mem.reserve(&mut dir.fences, 1).unwrap();
+        let before = allocator.live_bytes();
+        assert_eq!(
+            allocator.count_with_refusal(0, || dir.add(&mem, 0, &rows)),
+            (Err(Error::OutOfMemory), 1)
+        );
+        assert!(dir.fences.is_empty());
+        assert_eq!(allocator.live_bytes(), before);
+        dir.add(&mem, 0, &rows).unwrap();
+        assert_eq!(dir.find(&mem, b"a"), Ok(Some((3, 8192))));
+        assert_eq!(dir.find(&mem, b"b"), Ok(None));
+        assert_eq!(dir.find(&mem, b"c"), Ok(Some((5, 12288))));
+        assert_eq!(dir.find(&mem, b"d"), Err(Error::Corrupt));
+    }
 }

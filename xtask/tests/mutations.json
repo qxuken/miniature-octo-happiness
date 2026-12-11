@@ -39760,6 +39760,54 @@
       "target": "--lib",
       "matches": 1,
       "occurrence": 1
+    },
+    {
+      "name": "r1-directory-search-key-copy",
+      "file": "src/storage/codec/paging.rs",
+      "old": "first: mem.copy(first)?",
+      "new": "first: mem.copy(first).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "test": "storage::codec::paging::compact_tests::directory_retry_preserves_fences_and_search_stops_at_the_first_greater_key",
+      "exact_test": "storage::codec::paging::compact_tests::directory_retry_preserves_fences_and_search_stops_at_the_first_greater_key",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-directory-search-equal",
+      "file": "src/storage/codec/paging.rs",
+      "old": "std::cmp::Ordering::Equal => return Ok(Some((rev, off)))",
+      "new": "std::cmp::Ordering::Equal => return Ok(None)",
+      "package": "weekend-db",
+      "test": "storage::codec::paging::compact_tests::directory_retry_preserves_fences_and_search_stops_at_the_first_greater_key",
+      "exact_test": "storage::codec::paging::compact_tests::directory_retry_preserves_fences_and_search_stops_at_the_first_greater_key",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-directory-search-greater",
+      "file": "src/storage/codec/paging.rs",
+      "old": "std::cmp::Ordering::Greater => break",
+      "new": "std::cmp::Ordering::Greater => continue",
+      "package": "weekend-db",
+      "test": "storage::codec::paging::compact_tests::directory_retry_preserves_fences_and_search_stops_at_the_first_greater_key",
+      "exact_test": "storage::codec::paging::compact_tests::directory_retry_preserves_fences_and_search_stops_at_the_first_greater_key",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-directory-search-less",
+      "file": "src/storage/codec/paging.rs",
+      "old": "std::cmp::Ordering::Greater => break,\n                _ => (),",
+      "new": "std::cmp::Ordering::Greater => break,\n                _ => break,",
+      "package": "weekend-db",
+      "test": "storage::codec::paging::compact_tests::directory_retry_preserves_fences_and_search_stops_at_the_first_greater_key",
+      "exact_test": "storage::codec::paging::compact_tests::directory_retry_preserves_fences_and_search_stops_at_the_first_greater_key",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1
     }
   ]
 }
