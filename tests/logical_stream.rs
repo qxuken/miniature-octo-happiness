@@ -1476,3 +1476,82 @@ fn bounded_admin_export_propagates_the_destination_write_failure() {
     assert!(invoke_admin("export", &db, &retry, &[]).status.success());
     assert_eq!(fs::read(retry).unwrap(), wire);
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires strace syscall injection and file descriptor decoding"]
+fn admin_stream_reports_input_metadata_and_output_sync_errors() {
+    let trial = Trial::new("admin-syscalls");
+    let input = trial.0.join("input");
+    let db = trial.0.join("database");
+    let output = trial.0.join("output");
+    let trace = trial.0.join("trace");
+    let wire = include_bytes!("fixtures/logical-v1.bin").as_slice();
+    fs::write(&input, wire).unwrap();
+
+    for (cmd, source, destination, target, calls) in [
+        ("import-stream", &input, &db, &input, "%%stat"),
+        ("export-stream", &db, &output, &output, "fsync"),
+    ] {
+        let traced = |injection: Option<String>| {
+            let mut runner =
+                Command::new(std::env::var_os("WDB_STRACE").unwrap_or_else(|| "strace".into()));
+            runner.args(["-qq", "-yy", "-e", &format!("trace={calls}")]);
+            if let Some(rule) = injection {
+                runner.args(["-e", &rule]);
+            }
+            runner
+                .arg("-o")
+                .arg(&trace)
+                .arg(env!("CARGO_BIN_EXE_weekend-admin"))
+                .arg(cmd)
+                .arg(source)
+                .arg(destination)
+                .output()
+                .unwrap()
+        };
+        let normal = traced(None);
+        assert!(normal.status.success(), "{normal:?}");
+        let fd = format!("<{}>", target.canonicalize().unwrap().display());
+        let baseline = fs::read_to_string(&trace).unwrap();
+        let mut matching = baseline.lines().filter(|line| line.contains(&fd));
+        let event = matching.next().expect("native call on the requested file");
+        assert!(matching.next().is_none(), "{baseline}");
+        assert!(event.ends_with("= 0"), "{event}");
+        let (syscall, _) = event.split_once('(').unwrap();
+        let ordinal = baseline
+            .lines()
+            .take_while(|line| *line != event)
+            .filter(|line| {
+                line.split_once('(')
+                    .is_some_and(|(name, _)| name == syscall)
+            })
+            .count()
+            + 1;
+        fs::remove_file(destination).unwrap();
+        let failed = traced(Some(format!("inject={syscall}:error=EIO:when={ordinal}")));
+        let observed = fs::read_to_string(&trace).unwrap();
+        assert!(
+            observed
+                .lines()
+                .any(|line| line.starts_with(&format!("{syscall}("))
+                    && line.contains(&fd)
+                    && line.contains("EIO")
+                    && line.contains("INJECTED")),
+            "{observed}"
+        );
+        println!("{cmd}: {syscall} call {ordinal} on {fd} returned injected EIO");
+        assert!(failed.stdout.is_empty());
+        reject_admin(failed, weekend_db::Error::Io);
+        if cmd == "import-stream" {
+            assert!(!destination.exists());
+        } else {
+            // The final flush failed after all bytes reached the output file.
+            assert_eq!(fs::read(destination).unwrap(), wire);
+            fs::remove_file(destination).unwrap();
+        }
+        let retry = invoke_admin(cmd, source, destination, &[]);
+        assert!(retry.status.success(), "{retry:?}");
+    }
+    assert_eq!(fs::read(output).unwrap(), wire);
+}
