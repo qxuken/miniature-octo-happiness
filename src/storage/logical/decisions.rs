@@ -973,3 +973,66 @@ fn eager_and_staged_rows_release_each_refused_allocation_and_retry_exactly() {
         );
     }
 }
+
+#[test]
+fn finalizing_a_staged_collection_stops_at_each_write_and_retries_exactly() {
+    use crate::engine::Backing;
+    use crate::storage::{APPEND_START, Fault, FileCapacity, IoKind, REGION, SimulatedDisk};
+
+    let mem = Memory::new(Limits::default()).unwrap();
+    let new_stage = |disk: &SimulatedDisk| codec::packed::LogicalStage {
+        source: codec::paging::Source::acquire(disk.clone(), &mem)
+            .unwrap()
+            .with_format(FileFormat::Extended(FileCapacity::MiB64)),
+        identity: [31; 16],
+        end: APPEND_START as u64,
+    };
+    let append = |stage: &mut codec::packed::LogicalStage| {
+        stage.collection(&mem, 7, 1, |rows| {
+            rows.blob(b"key", 5, 32, |bytes| {
+                bytes.fill(0x53);
+                Ok(())
+            })
+        })
+    };
+    let reference = SimulatedDisk::new().unwrap();
+    let mut healthy = new_stage(&reference);
+    reference.arm(usize::MAX, Fault::Error);
+    drop(append(&mut healthy).unwrap());
+    let trace = reference.trace().unwrap();
+    assert_eq!(healthy.end, (APPEND_START + 2 * REGION) as u64);
+    assert!(trace.iter().any(|e| e.offset == APPEND_START as u64));
+    assert!(
+        trace
+            .iter()
+            .any(|e| e.offset == (APPEND_START + REGION) as u64)
+    );
+    healthy.source.sync().unwrap();
+    let expected = reference.durable_image().unwrap();
+
+    for (step, event) in trace.iter().enumerate() {
+        assert_eq!(event.kind, IoKind::Write);
+        let disk = SimulatedDisk::new().unwrap();
+        let mut stage = new_stage(&disk);
+        let baseline = mem.public_usage().live_bytes;
+        disk.arm(step, Fault::Error);
+        assert_eq!(append(&mut stage).err(), Some(Error::Io), "write {step}");
+        assert_eq!(disk.trace().unwrap(), trace[..=step]);
+        assert!(disk.durable_image().unwrap().is_empty());
+        assert_eq!(stage.end, APPEND_START as u64);
+        assert_eq!(mem.public_usage().live_bytes, baseline);
+
+        disk.arm(usize::MAX, Fault::Error);
+        let base = append(&mut stage).unwrap();
+        assert_eq!(disk.trace().unwrap(), trace);
+        let Backing::Packed(tree) = base.directory else {
+            panic!("expected a packed directory");
+        };
+        let row = tree.find(&mem, b"key").unwrap().unwrap();
+        assert_eq!(row.revision, 5);
+        assert_eq!(row.value.as_bytes().unwrap(), &[0x53; 32]);
+        assert_eq!(stage.end, healthy.end);
+        stage.source.sync().unwrap();
+        assert!(disk.durable_image().unwrap() == expected);
+    }
+}

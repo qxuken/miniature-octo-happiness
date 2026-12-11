@@ -40744,6 +40744,42 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "staged_inline_restore_cleans_up_after_budget_refusals"
+    },
+    {
+      "name": "r1-logical-finish-leaf",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "rows.0.finish_leaf()?",
+      "new": "rows.0.finish_leaf().map_err(|_| Error::Corrupt)?",
+      "test": "storage::logical::decisions::finalizing_a_staged_collection_stops_at_each_write_and_retries_exactly",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::logical::decisions::finalizing_a_staged_collection_stops_at_each_write_and_retries_exactly"
+    },
+    {
+      "name": "r1-logical-finish-branch",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "rows.0.finish_branch()?",
+      "new": "rows.0.finish_branch().map_err(|_| Error::Corrupt)?",
+      "test": "storage::logical::decisions::finalizing_a_staged_collection_stops_at_each_write_and_retries_exactly",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::logical::decisions::finalizing_a_staged_collection_stops_at_each_write_and_retries_exactly"
+    },
+    {
+      "name": "r1-logical-finish-tree",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "mem.shared(Tree {\n            source: self.source.clone(),\n            branches: rows.0.branches,\n        })?",
+      "new": "mem.shared(Tree {\n            source: self.source.clone(),\n            branches: rows.0.branches,\n        }).map_err(|_| Error::Corrupt)?",
+      "test": "storage::logical::decisions::eager_and_staged_rows_release_each_refused_allocation_and_retry_exactly",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::logical::decisions::eager_and_staged_rows_release_each_refused_allocation_and_retry_exactly"
     }
   ]
 }

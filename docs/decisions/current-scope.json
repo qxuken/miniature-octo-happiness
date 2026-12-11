@@ -459,7 +459,7 @@
     "src/replication/follower/tests.rs": "10e5eef85102ee7f088894a76aadfa08f1d521a02133020bbeddc5811f9e10b7",
     "src/replication/tests.rs": "488f539e6bfec06b58445ffa935e6ace6274c84de6e8075350faa38963bcdc8b",
     "src/storage/file.rs": "cdd258ff78fe988260577017ad4ba8cfc88b0fe0873e23579448b2bd86552dcf",
-    "src/storage/logical/decisions.rs": "d93eaacdc91539ca8e8d20fa38a782d8de9fb9236649404c895d0fb15b820550",
+    "src/storage/logical/decisions.rs": "142e4cef128b7421f41ee4be96691db2e9b05857348557df05490a76fcede288",
     "src/storage/mod.rs": "bd413224bf22d138e6ec857770ad6375d30a9ba59aec90aae18812b46aa5822c",
     "tests/admin_decisions.rs": "52d6edddba79b65e4861177c10c1c6743b50d73c9c6c07ab29d5a4b54dc1b6e1",
     "tests/allocation.rs": "7de50c7d03e792e65e7ee71250ddc25bc28432bfd6d18aa5e160a26c87855ff5",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "06b98182e9638c7e41afbeed923d68d485cbaa96a6ce9f6d2dd62ccc6fd70c81",
+    "xtask/tests/mutations.json": "1cedc69650ccacd2c8950f6d456bd2cad4084463d023dde2c1de297cc06521c0",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "a4156c705ca00a203f162e411c3133b512f4d72f2e5e1a68cdf0588437827cd1",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -87593,6 +87593,75 @@
       ],
       "mutations": [
         "r1-logical-restore-inline-value"
+      ]
+    },
+    {
+      "name": "R1-LOGICAL-FINISH-LEAF",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "collection",
+        "kind": "try_propagation",
+        "conditions": [
+          "rows.0.finish_leaf()"
+        ],
+        "start_byte": 19958
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "finalizing_a_staged_collection_stops_at_each_write_and_retries_exactly"
+        }
+      ],
+      "mutations": [
+        "r1-logical-finish-leaf"
+      ]
+    },
+    {
+      "name": "R1-LOGICAL-FINISH-BRANCH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "collection",
+        "kind": "try_propagation",
+        "conditions": [
+          "rows.0.finish_branch()"
+        ],
+        "start_byte": 19991
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "finalizing_a_staged_collection_stops_at_each_write_and_retries_exactly"
+        }
+      ],
+      "mutations": [
+        "r1-logical-finish-branch"
+      ]
+    },
+    {
+      "name": "R1-LOGICAL-FINISH-TREE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "collection",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.shared(Tree {\n            source: self.source.clone(),\n            branches: rows.0.branches,\n        })"
+        ],
+        "start_byte": 20121
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "eager_and_staged_rows_release_each_refused_allocation_and_retry_exactly"
+        }
+      ],
+      "mutations": [
+        "r1-logical-finish-tree"
       ]
     }
   ],
