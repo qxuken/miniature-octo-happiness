@@ -43660,6 +43660,42 @@
       "exact_test": "controller_checks_identity_and_keeps_the_last_ack_when_a_worker_disconnects",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-read-only-bookmark-list-refusal",
+      "file": "src/engine/read_only.rs",
+      "old": "self.db.retained_ids()",
+      "new": "self.db.retained_ids().map_err(|_| crate::Error::Invalid)",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "retention",
+      "exact_test": "checked_read_only_catalog_lists_then_opens_the_same_root_under_refusal",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-read-only-bookmark-select-current",
+      "file": "src/engine/read_only.rs",
+      "old": "self.db.retained_snapshot(id)",
+      "new": "self.db.retained_snapshot(id).map(|_| self.db.snapshot())",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "retention",
+      "exact_test": "checked_read_only_catalog_lists_then_opens_the_same_root_under_refusal",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-read-only-bookmark-checked-id",
+      "file": "tools/power_cut/main.rs",
+      "old": "db.retained_snapshot(id)?, seed, 4 * (id - 1) + 1",
+      "new": "db.retained_snapshot(id + 1)?, seed, 4 * (id - 1) + 1",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::verification_checks_current_and_retained_payloads_independently",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }
