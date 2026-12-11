@@ -3923,3 +3923,13 @@ The [macOS arm64 TSan job](https://github.com/qxuken/miniature-octo-happiness/ac
 The packed-reopen allocation sweep detected the boxed backend refusal on the fourth selected-provider request and the shared lease refusal on the fifth. On each real refusal the unmodified implementation returned `OutOfMemory`, released its allocations, reopened the same disk and recovered the original bytes of both the current and retained BLOBs. A separate paged read test observed `Io` on an injected read failure, cleared the fault and read the value through the same database.
 
 Changing any of these three propagated errors to `Invalid` failed its designated test. Both debug and release passed all 14 allocation and paging tests on macOS arm64 and Docker Linux arm64. Fresh archive extraction verified the named failures and process cleanup for all 12 mutant executions. The inventory has 326 open runtime decisions. [Paging source proof checksum](decisions/paging-source-639eeab.sha256)
+
+### Paged backend lease ownership at 4c9b438
+
+A second paged opener must receive `Busy` while the first database holds the backend lease. The refused opener makes zero unlock calls. Its competitor can still read the retained map. Dropping that snapshot leaves the lease active, dropping its database unlocks exactly once, and a successful reopen and close performs the second unlock. The durable image remains byte-identical.
+
+All 15 paging and allocation tests passed on macOS arm64 and Docker Linux arm64 in debug and release. All four configurations detected each of three changes: translating lock contention to `Invalid`, unconditionally unlocking a refused lease and skipping the successful owner's unlock. Fresh archive replay verified the designated failing assertion for each change. The inventory has 324 open runtime decisions. [Lease proof checksum](decisions/paged-lock-4c9b438.sha256)
+
+### Hosted Linux ASan and atomic models at db6b4c9
+
+The x86-64 workspace ASan run passed 1,343 tests in 73 summaries with 19 ignored. The shared-runtime C/Rust run passed the memory, thread and file consumers; each language's valid control succeeded and its invalid control emitted an ASan diagnostic with the designated exit code 86. The ownership, FFI and budget models passed their baselines. All five broken model controls reached their designated failing processes. Independent artifact review checked all 33 command receipts, log sizes, cleanup and the 394 pinned source inputs in each report. The two downloaded ZIP files matched the digests supplied by GitHub. [Hosted archive checksums](decisions/hosted-asan-db6b4c9.sha256)
