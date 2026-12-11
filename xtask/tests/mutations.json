@@ -41765,6 +41765,61 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-cached-graph-value-depth",
+      "file": "src/storage/codec.rs",
+      "old": "if depth > self.mem.limits().max_depth || offset >= parent {\n            return Err(Error::Corrupt);\n        }",
+      "new": "if offset >= parent {\n            return Err(Error::Corrupt);\n        }",
+      "test": "storage::codec::packed::tests::cached_value_and_shape_enforce_depth_parent_and_alignment_before_reuse",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-cached-graph-value-parent",
+      "file": "src/storage/codec.rs",
+      "old": "if depth > self.mem.limits().max_depth || offset >= parent {\n            return Err(Error::Corrupt);\n        }",
+      "new": "if depth > self.mem.limits().max_depth || offset >= parent {\n            return Err(if offset >= parent { Error::Invalid } else { Error::Corrupt });\n        }",
+      "test": "storage::codec::packed::tests::cached_value_and_shape_enforce_depth_parent_and_alignment_before_reuse",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-cached-graph-shape-depth",
+      "file": "src/storage/codec.rs",
+      "old": "if depth > self.mem.limits().max_depth\n                || offset >= parent\n                || !offset.is_multiple_of(REGION as u64)\n            {\n                return Err(Error::Corrupt);\n            }",
+      "new": "if offset >= parent\n                || !offset.is_multiple_of(REGION as u64)\n            {\n                return Err(Error::Corrupt);\n            }",
+      "test": "storage::codec::packed::tests::cached_value_and_shape_enforce_depth_parent_and_alignment_before_reuse",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-cached-graph-shape-parent",
+      "file": "src/storage/codec.rs",
+      "old": "if depth > self.mem.limits().max_depth\n                || offset >= parent\n                || !offset.is_multiple_of(REGION as u64)\n            {\n                return Err(Error::Corrupt);\n            }",
+      "new": "if depth > self.mem.limits().max_depth\n                || offset >= parent\n                || !offset.is_multiple_of(REGION as u64)\n            {\n                return Err(if offset >= parent { Error::Invalid } else { Error::Corrupt });\n            }",
+      "test": "storage::codec::packed::tests::cached_value_and_shape_enforce_depth_parent_and_alignment_before_reuse",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-cached-graph-shape-alignment",
+      "file": "src/storage/codec.rs",
+      "old": "if depth > self.mem.limits().max_depth\n                || offset >= parent\n                || !offset.is_multiple_of(REGION as u64)\n            {\n                return Err(Error::Corrupt);\n            }",
+      "new": "if depth > self.mem.limits().max_depth\n                || offset >= parent\n            {\n                return Err(Error::Corrupt);\n            }",
+      "test": "storage::codec::packed::tests::cached_value_and_shape_enforce_depth_parent_and_alignment_before_reuse",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

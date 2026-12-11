@@ -1575,4 +1575,43 @@ mod tests {
         assert_eq!(allocator.with_refusal(requests, encode).unwrap(), baseline);
         assert_eq!(mem.public_usage().live_bytes, live);
     }
+
+    #[test]
+    fn cached_value_and_shape_enforce_depth_parent_and_alignment_before_reuse() {
+        use crate::storage::{Fault, SimulatedDisk};
+
+        let mem = Memory::new(Limits::default()).unwrap();
+        let max_depth = mem.limits().max_depth;
+        let mut image = vec![0; APPEND_START];
+        let offset = append_test_page(&mut image, VALUE, 1, &[0; 16]);
+        let end = image.len() as u64;
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        let mut source = Source::acquire(disk.clone(), &mem)
+            .unwrap()
+            .with_format(FileFormat::V2);
+        for shape_only in [false, true] {
+            let mut reader = strict_page_reader(&mem, &mut source, PAGE_IDENTITY, end);
+            let mut read = |at, bound, depth| -> Result<()> {
+                if shape_only {
+                    let shape = reader.verify_shape(at, bound, depth)?;
+                    assert_eq!((shape.end, shape.depth, shape.weight), (end, 1, 16));
+                } else {
+                    assert_eq!(reader.value_inner(at, bound, depth)?.kind(), Kind::None);
+                }
+                Ok(())
+            };
+            read(offset, end, max_depth).unwrap();
+            disk.arm(0, Fault::Error);
+            for (at, bound, depth, expected) in [
+                (offset, end, max_depth, Ok(())),
+                (offset, end, max_depth + 1, Err(Error::Corrupt)),
+                (offset, offset, max_depth, Err(Error::Corrupt)),
+                (offset + 1, end, max_depth, Err(Error::Corrupt)),
+            ] {
+                assert_eq!(read(at, bound, depth), expected);
+                assert!(disk.trace().unwrap().is_empty());
+            }
+            disk.clear_fault();
+        }
+    }
 }

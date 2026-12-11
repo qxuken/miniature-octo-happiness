@@ -57,3 +57,7 @@ The deferred allocation fixture also appends test code only.
 | Source | SHA-256 after appending the V2 overlay allocation sweep |
 | --- | --- |
 | `src/storage/codec/packed.rs` | `c29df5aadddda3377524ad2dab7edd55227bdca16fe27f3007b64cb818f376a1` |
+
+| Source | SHA-256 after appending the cached-reader guard fixture |
+| --- | --- |
+| `src/storage/codec/packed.rs` | `ad712d07b76d7391a4940005dc91cd36b6051a30be1358a8803418dd9cc23310` |
