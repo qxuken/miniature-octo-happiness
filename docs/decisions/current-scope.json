@@ -149,7 +149,7 @@
     "tools/incident-recovery/src/main.rs": "81995d6a7ade96e89cc1068e41b724fbab2508798a67a5b6cd96792bd0fa5431",
     "tools/monthly_workload.rs": "693a87afddca4922dea6504ce7df666691c991011db24a6d282c1e0470e36ebf",
     "tools/power_cut/barrier.rs": "fb5860f3aa58c0a5d693bc9c1189385b3c6c89314946ae4466bed68d99b37ff3",
-    "tools/power_cut/main.rs": "3de824df1e8a0b93576f65353361df17f9f533fec3438b2da93b569f1988db4d",
+    "tools/power_cut/main.rs": "cb3dc54af8aa118672ff38fee4f1445513074182f93c06592b742fb0063c5a0f",
     "tools/quota/fixture.rs": "04758e5f7ba804c3348f9f6602d51679dd348d52e2c1edc9a66bf42f5de958aa",
     "tools/quota/windows_identity.rs": "922a2a19d3c1733d4a60367ea4b8b3854d6769720d11aca82ce22843245d0030",
     "tools/replica-progress-fixture/src/main.rs": "35cabc9d12739c2ba6b4bb6fdd193b7eef867c7d5bf3540388d4080d967830f3",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "3cd2d957b5cedcd6a166a7faff09e1544c5f0e3c1988e32d427aaf23fcca2e8f",
+    "xtask/tests/mutations.json": "2e25ade09ee64ee983631f3beeb8c5d9fb36a6b7167e88ff01b9de47533997e3",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "7f3069238b5a991dbebd5225613e8da5eb876c1a445742dbd7ded160f1bb3fc3",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -543,7 +543,8 @@
     "src/storage/codec/packed.rs": "493de8515f72adcb558ecf6fa48c5b8c5b3ae9d08ee45060b1a846300b2eaa1a",
     "src/storage/codec/paging_bench.rs": "f7b0f6640c190b51f850b69e527203020c920235e056cf7a161a33b7db0bf15e",
     "docs/decisions/native-logical-publication.md": "7bfd0860b34b5b4c818609bb16f7ec4c63a945a15761d44ae4bcd84cbf241d6d",
-    "xtask/tests/mutations-windows-logical.json": "43ab33770072d180b989f2f1ef980c42ff9045524d1bc1995680cd70556c4f19"
+    "xtask/tests/mutations-windows-logical.json": "43ab33770072d180b989f2f1ef980c42ff9045524d1bc1995680cd70556c4f19",
+    "tools/power_cut/ledger_tests.rs": "1272a183519a3cd32c43c7c4f0b934eec01f2abb9ada6cb9e344b317de0062b9"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -91723,6 +91724,512 @@
             true
           ],
           "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-LEDGER-5942-1",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "ledger",
+        "kind": "try_propagation",
+        "start_byte": 5942,
+        "conditions": [
+          "std::fs::read_to_string(path)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "header_and_identity_are_required_before_accepting_any_receipts"
+        }
+      ],
+      "mutations": [
+        "r1-power-ledger-read"
+      ],
+      "disposition": "propagation_control"
+    },
+    {
+      "name": "POWER-LEDGER-5949-1",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "ledger",
+        "kind": "if",
+        "start_byte": 5949,
+        "conditions": [
+          "!data.ends_with('\\n')"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "header_and_identity_are_required_before_accepting_any_receipts"
+        }
+      ],
+      "mutations": [
+        "r1-power-ledger-newline"
+      ],
+      "disposition": "directed_source_pair",
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "POWER-LEDGER-6184-1",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "ledger",
+        "kind": "try_propagation",
+        "start_byte": 6184,
+        "conditions": [
+          "lines\n        .next()\n        .and_then(|s| s.strip_prefix(\"WDB-CUT-1 \"))\n        .ok_or(\"invalid header\")"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "header_and_identity_are_required_before_accepting_any_receipts"
+        }
+      ],
+      "mutations": [
+        "r1-power-ledger-prefix"
+      ],
+      "disposition": "propagation_control"
+    },
+    {
+      "name": "POWER-LEDGER-6202-1",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "ledger",
+        "kind": "try_propagation",
+        "start_byte": 6202,
+        "conditions": [
+          "lines\n        .next()\n        .and_then(|s| s.strip_prefix(\"WDB-CUT-1 \"))\n        .ok_or(\"invalid header\")?\n        .parse()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "header_and_identity_are_required_before_accepting_any_receipts"
+        }
+      ],
+      "mutations": [
+        "r1-power-ledger-seed"
+      ],
+      "disposition": "propagation_control"
+    },
+    {
+      "name": "POWER-LEDGER-6266-1",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "ledger",
+        "kind": "try_propagation",
+        "start_byte": 6266,
+        "conditions": [
+          "lines.next().ok_or(\"missing worker identity\")"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "header_and_identity_are_required_before_accepting_any_receipts"
+        }
+      ],
+      "mutations": [
+        "r1-power-ledger-identity"
+      ],
+      "disposition": "propagation_control"
+    },
+    {
+      "name": "POWER-LEDGER-6273-1",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "ledger",
+        "kind": "if",
+        "start_byte": 6273,
+        "conditions": [
+          "![\"write-through\", \"native\"]\n        .iter()\n        .any(|mode| ready == format!(\"READY {seed} {mode}\"))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "header_and_identity_are_required_before_accepting_any_receipts"
+        }
+      ],
+      "mutations": [
+        "r1-power-ledger-ready"
+      ],
+      "disposition": "directed_source_pair",
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "POWER-LEDGER-6528-1",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "ledger",
+        "kind": "while",
+        "start_byte": 6528,
+        "conditions": [
+          "let Some(line) = lines.next()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "sends_and_receipts_are_sequential_with_only_one_in_flight_and_a_4096_step_cap"
+        }
+      ],
+      "mutations": [
+        "r1-power-ledger-iteration"
+      ],
+      "disposition": "directed_source_pair",
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "POWER-LEDGER-6534-1",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "ledger",
+        "kind": "pattern_test",
+        "start_byte": 6534,
+        "conditions": [
+          "lines.next()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "sends_and_receipts_are_sequential_with_only_one_in_flight_and_a_4096_step_cap"
+        }
+      ],
+      "mutations": [
+        "r1-power-ledger-iteration"
+      ],
+      "disposition": "directed_source_pair",
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "POWER-LEDGER-6574-3",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "ledger",
+        "kind": "if",
+        "start_byte": 6574,
+        "conditions": [
+          "sent == acknowledged",
+          "sent < 4096",
+          "line == format!(\"SEND {}\", sent + 1)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "sends_and_receipts_are_sequential_with_only_one_in_flight_and_a_4096_step_cap"
+        }
+      ],
+      "mutations": [
+        "r1-power-ledger-inflight",
+        "r1-power-ledger-cap",
+        "r1-power-ledger-sequence"
+      ],
+      "disposition": "directed_source_pair",
+      "table": [
+        {
+          "conditions": [
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "POWER-LEDGER-6577-2",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "ledger",
+        "kind": "short_circuit_and",
+        "start_byte": 6577,
+        "conditions": [
+          "sent == acknowledged",
+          "sent < 4096"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "sends_and_receipts_are_sequential_with_only_one_in_flight_and_a_4096_step_cap"
+        }
+      ],
+      "mutations": [
+        "r1-power-ledger-inflight",
+        "r1-power-ledger-cap"
+      ],
+      "disposition": "directed_source_pair",
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "POWER-LEDGER-6577-3",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "ledger",
+        "kind": "short_circuit_and",
+        "start_byte": 6577,
+        "conditions": [
+          "sent == acknowledged",
+          "sent < 4096",
+          "line == format!(\"SEND {}\", sent + 1)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "sends_and_receipts_are_sequential_with_only_one_in_flight_and_a_4096_step_cap"
+        }
+      ],
+      "mutations": [
+        "r1-power-ledger-inflight",
+        "r1-power-ledger-cap",
+        "r1-power-ledger-sequence"
+      ],
+      "disposition": "directed_source_pair",
+      "table": [
+        {
+          "conditions": [
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "POWER-LEDGER-6693-2",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "ledger",
+        "kind": "if",
+        "start_byte": 6693,
+        "conditions": [
+          "sent == acknowledged + 1",
+          "line == expected_ack(sent)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "sends_and_receipts_are_sequential_with_only_one_in_flight_and_a_4096_step_cap"
+        }
+      ],
+      "mutations": [
+        "r1-power-ledger-duplicate",
+        "r1-power-ledger-ack"
+      ],
+      "disposition": "directed_source_pair",
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "POWER-LEDGER-6696-2",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "ledger",
+        "kind": "short_circuit_and",
+        "start_byte": 6696,
+        "conditions": [
+          "sent == acknowledged + 1",
+          "line == expected_ack(sent)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "sends_and_receipts_are_sequential_with_only_one_in_flight_and_a_4096_step_cap"
+        }
+      ],
+      "mutations": [
+        "r1-power-ledger-duplicate",
+        "r1-power-ledger-ack"
+      ],
+      "disposition": "directed_source_pair",
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
         }
       ]
     }

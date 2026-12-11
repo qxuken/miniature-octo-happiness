@@ -297,3 +297,6 @@ fn main() -> Result<()> {
         _ => Err("usage: power-cut init DB SEED | worker DB | drive LEDGER SEED STEPS PHASE COMMAND [ARGS...] | verify LEDGER RECOVERED_DB".into())
     }
 }
+
+#[cfg(test)]
+mod ledger_tests;
