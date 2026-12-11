@@ -25,7 +25,7 @@ threshold and one byte above it.
 |---|---|
 | `src/engine/pages.rs` | `852430396a605ed5d982743baa191fac95016f2be117f30ae7dde1b8bdd1998b` |
 | `src/memory.rs` | `b2e1aa960a4d82734fa69152883861eacf4978d7905cfdc864532b1cc70d511f` |
-| `src/storage/codec.rs` | `0d4b7f64f47c029b5230e1894d7d76c0644784cd4c53720a395965a70bdbe2a8` |
+| `src/storage/codec.rs` | `98d08ecef386fc8a81a2194b7482192e1b147b8d228007a20c44309cb1effdf4` |
 | `src/storage/codec/packed.rs` | `a36deaa92575c22a3ddc080377ee39e56af00bdd4cc5c82fa0628bb6ebcc8d34` |
 | `src/storage/codec/packed/write.rs` | `8c33b5e83c910ec93f76a246fdc35b432c32ae0d53810d84e35753ee065be687` |
 | `src/storage/logical.rs` | `a5f726e3582a7175f71c66bd3cc0a4185f406af4a89ebe040404d41943d6bb78` |

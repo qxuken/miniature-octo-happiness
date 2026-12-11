@@ -6055,9 +6055,10 @@ mod tests {
     fn packed_blob_promotion_requires_extended_bytes_above_leaf_capacity() {
         use crate::{DatabaseOptions, storage::FileCapacity};
         for (extended, size, object_count) in [
-            (false, packed::LEAF_BYTES + 1, 0),
-            (true, packed::LEAF_BYTES, 0),
-            (true, packed::LEAF_BYTES + 1, 1),
+            (false, Some(packed::LEAF_BYTES + 1), 0),
+            (true, None, 0),
+            (true, Some(packed::LEAF_BYTES), 0),
+            (true, Some(packed::LEAF_BYTES + 1), 1),
         ] {
             let options = if extended {
                 DatabaseOptions::default().with_file_capacity(FileCapacity::MiB64)
@@ -6067,10 +6068,13 @@ mod tests {
             let disk = SimulatedDisk::new().unwrap();
             let db = Database::create_on_with_options(disk.clone(), ID, options).unwrap();
             let c = db.create_collection().unwrap();
-            let payload = vec![0x35; size];
+            let payload = size.map(|len| vec![0x35; len]);
+            let value = match &payload {
+                Some(bytes) => db.bytes(bytes).unwrap(),
+                None => db.unsigned(11).unwrap(),
+            };
             let mut tx = db.begin();
-            tx.put(c, b"bytes", &db.bytes(&payload).unwrap()).unwrap();
-            tx.put(c, b"scalar", &db.unsigned(11).unwrap()).unwrap();
+            tx.put(c, b"k", &value).unwrap();
             tx.commit().unwrap();
             drop(tx);
             drop(db);
@@ -6079,18 +6083,15 @@ mod tests {
                 .into_iter()
                 .filter(|span| span.2 == packed::blob::BLOB)
                 .count();
-            assert_eq!(blobs, object_count, "extended={extended}, size={size}");
+            assert_eq!(blobs, object_count, "extended={extended}, size={size:?}");
             let db = Database::open_on(disk, Limits::default()).unwrap();
             let snapshot = db.snapshot();
             let c = db.collection_id(1);
-            assert_eq!(
-                snapshot.get(c, b"bytes").unwrap().unwrap().as_bytes(),
-                Ok(payload.as_slice())
-            );
-            assert_eq!(
-                snapshot.get(c, b"scalar").unwrap().unwrap().as_u64(),
-                Ok(11)
-            );
+            let restored = snapshot.get(c, b"k").unwrap().unwrap();
+            match payload {
+                Some(bytes) => assert_eq!(restored.as_bytes(), Ok(bytes.as_slice())),
+                None => assert_eq!(restored.as_u64(), Ok(11)),
+            }
         }
     }
 }
