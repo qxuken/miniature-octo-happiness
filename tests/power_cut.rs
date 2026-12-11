@@ -582,3 +582,101 @@ fn worker_checks_the_trial_before_announcing_readiness() {
         fs::remove_file(&file).unwrap();
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires strace with syscall injection and file descriptor decoding"]
+fn controller_stops_at_the_first_failed_ledger_write_or_sync() {
+    let dir = std::env::temp_dir().join(format!("wdb-controller-io-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let _cleanup = RemoveDirectory(&dir);
+    let log = dir.join("ledger");
+    let trace = dir.join("trace");
+    let received = dir.join("received");
+    let lines = [
+        "WDB-CUT-1 51\n",
+        "READY 51 native\n",
+        "SEND 1\n",
+        "ACK 1 3 0\n",
+        "CUT 1 ack\n",
+    ];
+    let drive = |fault: Option<String>| {
+        let mut cmd =
+            Command::new(std::env::var_os("WDB_STRACE").unwrap_or_else(|| "strace".into()));
+        cmd.args(["-qq", "-yy", "-e", "trace=write,fsync"]);
+        if let Some(fault) = fault {
+            cmd.args(["-e", &fault]);
+        }
+        cmd.arg("-o").arg(&trace).arg(BIN).arg("drive").arg(&log)
+            .args(["51", "1", "ack", "sh", "-c", r#"printf 'READY 51 native\n'; read -r request && test "$request" = "1 ack" && printf '%s' "$request" >"$1" && printf 'ACK 1 3 0\n'"#, "worker"])
+            .arg(&received).output().unwrap()
+    };
+    let baseline = drive(None);
+    assert!(baseline.status.success(), "{baseline:?}");
+    assert_eq!(fs::read_to_string(&log).unwrap(), lines.concat());
+    let fd = format!("<{}>", log.canonicalize().unwrap().display());
+    let stream = lines.concat();
+    let mut writes = 0;
+    let mut syncs = 0;
+    let mut visible = 0;
+    let mut schedule = Vec::new();
+    for call in fs::read_to_string(&trace).unwrap().lines() {
+        if call.starts_with("write(") {
+            writes += 1;
+            if call.contains(&fd) {
+                schedule.push((syncs, "write", writes, visible));
+                let (_, result) = call.rsplit_once("= ").unwrap();
+                visible += result.parse::<usize>().unwrap();
+            }
+        } else if call.starts_with("fsync(") {
+            assert!(call.contains(&fd) && call.ends_with("= 0"), "{call}");
+            assert_eq!(
+                visible,
+                lines[..=syncs].iter().map(|line| line.len()).sum::<usize>()
+            );
+            schedule.push((syncs, "fsync", syncs + 1, visible));
+            syncs += 1;
+        }
+    }
+    assert_eq!(syncs, lines.len());
+    assert_eq!(visible, stream.len());
+    for (index, syscall, ordinal, visible) in schedule {
+        fs::remove_file(&log).unwrap();
+        if received.exists() {
+            fs::remove_file(&received).unwrap();
+        }
+        let output = drive(Some(format!("inject={syscall}:error=EIO:when={ordinal}")));
+        let calls = fs::read_to_string(&trace).unwrap();
+        assert!(
+            calls
+                .lines()
+                .any(|line| line.starts_with(&format!("{syscall}("))
+                    && line.contains(&fd)
+                    && line.contains("EIO")
+                    && line.contains("INJECTED")),
+            "{calls}"
+        );
+        assert!(
+            !output.status.success() && output.stdout.is_empty(),
+            "{output:?}"
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("Input/output error"),
+            "{output:?}"
+        );
+        // A failed sync leaves the attempted line readable; its durability is unknown.
+        let prefix = &stream[..visible];
+        assert_eq!(fs::read_to_string(&log).unwrap(), prefix);
+        if !prefix.is_empty() && !prefix.ends_with('\n') {
+            reject(
+                log.to_str().unwrap(),
+                dir.join("absent-db").to_str().unwrap(),
+                "truncated ledger",
+            );
+        }
+        assert_eq!(received.exists(), index >= 3);
+        println!(
+            "ledger line {index}: {syscall} ordinal {ordinal} returned EIO; {visible} bytes visible"
+        );
+    }
+}

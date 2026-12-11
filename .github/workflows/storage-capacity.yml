@@ -35,6 +35,14 @@ jobs:
               cargo +1.100.0 test --locked --all-features -p weekend-db --target "$target" "${args[@]}" --test compaction
             done
           done
+      - name: Verify external ledger write and sync failures
+        run: |
+          sudo apt-get install -y strace
+          for mode in debug release; do
+            args=()
+            if [[ "$mode" == release ]]; then args+=(--release); fi
+            cargo +1.100.0 test --locked --features fault-injection "${args[@]}" --test power_cut controller_stops_at_the_first_failed_ledger_write_or_sync -- --exact --ignored --nocapture
+          done
       - name: Verify the CLI length gate in a 32-bit process
         env:
           CARGO_TARGET_I686_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
