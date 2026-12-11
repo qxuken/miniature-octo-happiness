@@ -479,7 +479,7 @@
     "tests/packed_blobs.rs": "58dfb9d3dc8491d0d590a9a0c118d9cc835ca961a6b865f22b9f9e8d2987b0e9",
     "tests/packed_directory.rs": "241a23cd7c66aa2fe76c0d88d44753a4dcd65b13a3c7d9cebd5d386c0ded4c75",
     "tests/paging.rs": "45045f5690f751e9524d7ca5328df61d36d48c7be922fbf7e5b9db04063a8f48",
-    "tests/power_cut.rs": "0d410159244665496d8b6849eb36e4b44c26404c2122f5b5fe7a1416697190d6",
+    "tests/power_cut.rs": "a88db0c6f8361e9a0bb29522fe14e8e0b86c3725a9ba04ab48c40f6661d7029b",
     "tests/replication.rs": "f63e0752a54dc5b2cf3618071fa1a050852f76065b776cd379db2eeb18e7df23",
     "tests/retention.rs": "11c115957acdf8988ac377fbf9765a73fcdfb8815d0eef2f0292a62f8d95752a",
     "tests/salvage.rs": "1d9d7ce33fb29d6c9d5200752351db8b231f837f29b6db97f6a36781d1239773",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "9691aec477c7496cd18881fba808c5eaf420525e184318eb77997cfd137e713b",
+    "xtask/tests/mutations.json": "d5d8cbf3cd0735717e9dbe0d79de5cacd079828d1bcfdc81242f128c6652ecad",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "7f3069238b5a991dbebd5225613e8da5eb876c1a445742dbd7ded160f1bb3fc3",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -544,7 +544,7 @@
     "src/storage/codec/paging_bench.rs": "f7b0f6640c190b51f850b69e527203020c920235e056cf7a161a33b7db0bf15e",
     "docs/decisions/native-logical-publication.md": "7bfd0860b34b5b4c818609bb16f7ec4c63a945a15761d44ae4bcd84cbf241d6d",
     "xtask/tests/mutations-windows-logical.json": "43ab33770072d180b989f2f1ef980c42ff9045524d1bc1995680cd70556c4f19",
-    "tools/power_cut/ledger_tests.rs": "1272a183519a3cd32c43c7c4f0b934eec01f2abb9ada6cb9e344b317de0062b9"
+    "tools/power_cut/ledger_tests.rs": "4e32f0a94b4d0877d9d7472b95a418d0da9ffc8ca8ffcfc5054ff5737a658efc"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -92299,6 +92299,200 @@
       ],
       "mutations": [
         "r1-power-ledger-cut-step"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-RECOVERED-CURRENT-ROOT",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "verify",
+        "kind": "try_propagation",
+        "start_byte": 9235,
+        "conditions": [
+          "check_root(&db, db.snapshot(), seed, n)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "verification_checks_current_and_retained_payloads_independently"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-power-recovered-current-root"
+      ]
+    },
+    {
+      "name": "POWER-RECOVERED-RETAINED-ROOT",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "verify",
+        "kind": "try_propagation",
+        "start_byte": 9487,
+        "conditions": [
+          "check_root(&db, db.retained_snapshot(id)?, seed, 4 * (id - 1) + 1)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "verification_checks_current_and_retained_payloads_independently"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-power-recovered-retained-root"
+      ]
+    },
+    {
+      "name": "POWER-RECOVERED-PAYLOAD",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "check_root",
+        "kind": "if",
+        "start_byte": 8341,
+        "conditions": [
+          "snap\n            .get(c, b\"current\")?\n            .ok_or(\"missing payload\")?\n            .as_bytes()?\n            != payload(seed, last)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "verification_checks_current_and_retained_payloads_independently"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-power-recovered-payload"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-RECOVERED-BOOKMARK-STEP",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "verify",
+        "kind": "if",
+        "start_byte": 9276,
+        "conditions": [
+          "n % 4 >= 2"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/power_cut.rs",
+          "name": "verifier_requires_the_bookmark_set_for_the_acknowledged_step"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-power-recovered-bookmark-step"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-RECOVERED-REQUIRED-ID",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "verify",
+        "kind": "if",
+        "start_byte": 9330,
+        "conditions": [
+          "ids != [id]"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/power_cut.rs",
+          "name": "verifier_requires_the_bookmark_set_for_the_acknowledged_step"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-power-recovered-required-id"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-RECOVERED-RELEASED-ID",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "verify",
+        "kind": "if",
+        "start_byte": 9501,
+        "conditions": [
+          "!ids.is_empty()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/power_cut.rs",
+          "name": "verifier_requires_the_bookmark_set_for_the_acknowledged_step"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-power-recovered-released-id"
       ],
       "table": [
         {

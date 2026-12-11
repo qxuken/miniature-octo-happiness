@@ -10,6 +10,13 @@ use std::{
 };
 use weekend_db::{Limits, ReadOnlyDatabase};
 const BIN: &str = env!("CARGO_BIN_EXE_power-cut");
+struct RemoveDirectory<'a>(&'a Path);
+impl Drop for RemoveDirectory<'_> {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(self.0);
+    }
+}
+
 fn run(args: &[&str]) -> Output {
     Command::new(BIN).args(args).output().unwrap()
 }
@@ -137,13 +144,7 @@ fn parked_worker_reopens_at_each_publication_flush() {
 fn cut_ledger_accepts_exactly_the_allowed_recovered_steps() {
     let dir = std::env::temp_dir().join(format!("wdb-cut-ranges-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
-    struct Cleanup<'a>(&'a Path);
-    impl Drop for Cleanup<'_> {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(self.0);
-        }
-    }
-    let _cleanup = Cleanup(&dir);
+    let _cleanup = RemoveDirectory(&dir);
 
     // Each image is a valid database from the same trial. Steps two and three
     // share bookmark one, and step four has released it.
@@ -221,5 +222,68 @@ fn terminal_cut_requires_a_sent_step_matching_receipt_state_and_end_of_ledger() 
             !result.status.success() && String::from_utf8_lossy(&result.stderr).contains(reason),
             "{entries:?}: {result:?}"
         );
+    }
+}
+
+#[test]
+fn verifier_requires_the_bookmark_set_for_the_acknowledged_step() {
+    use weekend_db::Database;
+    let dir = std::env::temp_dir().join(format!("wdb-cut-bookmarks-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let _cleanup = RemoveDirectory(&dir);
+    for (step, correct_bookmarks) in [(2, true), (2, false), (4, true), (4, false)] {
+        let db_path = dir.join(format!("db-{step}-{correct_bookmarks}"));
+        let log = dir.join(format!("log-{step}-{correct_bookmarks}"));
+        let db = db_path.to_str().unwrap();
+        let log = log.to_str().unwrap();
+        pass(&["init", db, "51"]);
+        pass(&[
+            "drive",
+            log,
+            "51",
+            &(step - 1).to_string(),
+            "complete",
+            BIN,
+            "worker",
+            db,
+        ]);
+        let writable = Database::open_file(&db_path, Limits::default()).unwrap();
+        match (step, correct_bookmarks) {
+            (2, true) | (4, false) => {
+                writable.retain_snapshot(&writable.snapshot()).unwrap();
+            }
+            (2, false) => {
+                // Republish the existing rows. The graph and values are valid
+                // at revision four, but the acknowledged retain is missing.
+                let mut tx = writable.begin();
+                tx.put(
+                    writable.collection_id(1),
+                    b"trial",
+                    &writable.unsigned(51).unwrap(),
+                )
+                .unwrap();
+                tx.commit().unwrap();
+            }
+            (4, true) => writable.release_retained(1).unwrap(),
+            _ => unreachable!(),
+        }
+        assert_eq!(writable.snapshot().revision(), step + 2);
+        drop(writable);
+        let mut receipts = fs::read_to_string(log).unwrap();
+        receipts.push_str(&format!("SEND {step}\nACK {step} {} 1\n", step + 2));
+        fs::write(log, receipts).unwrap();
+        if correct_bookmarks {
+            pass(&["verify", log, db]);
+        } else {
+            reject(
+                log,
+                db,
+                if step == 2 {
+                    "retained IDs mismatch"
+                } else {
+                    "unexpected bookmark"
+                },
+            );
+        }
     }
 }

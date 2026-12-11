@@ -42580,6 +42580,78 @@
       "exact_test": "cut_ledger_accepts_exactly_the_allowed_recovered_steps",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-power-recovered-current-root",
+      "file": "tools/power_cut/main.rs",
+      "old": "check_root(&db, db.snapshot(), seed, n)?;",
+      "new": "let _ = check_root(&db, db.snapshot(), seed, n);",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::verification_checks_current_and_retained_payloads_independently",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-recovered-retained-root",
+      "file": "tools/power_cut/main.rs",
+      "old": "check_root(&db, db.retained_snapshot(id)?, seed, 4 * (id - 1) + 1)?;",
+      "new": "let _ = check_root(&db, db.retained_snapshot(id)?, seed, 4 * (id - 1) + 1);",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::verification_checks_current_and_retained_payloads_independently",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-recovered-payload",
+      "file": "tools/power_cut/main.rs",
+      "old": "!= payload(seed, last)",
+      "new": "== payload(seed, last)",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::verification_checks_current_and_retained_payloads_independently",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-recovered-bookmark-step",
+      "file": "tools/power_cut/main.rs",
+      "old": "if n % 4 >= 2",
+      "new": "if n % 4 > 2",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "verifier_requires_the_bookmark_set_for_the_acknowledged_step",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-recovered-required-id",
+      "file": "tools/power_cut/main.rs",
+      "old": "if ids != [id]",
+      "new": "if false",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "verifier_requires_the_bookmark_set_for_the_acknowledged_step",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-recovered-released-id",
+      "file": "tools/power_cut/main.rs",
+      "old": "else if !ids.is_empty()",
+      "new": "else if false",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "verifier_requires_the_bookmark_set_for_the_acknowledged_step",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }
