@@ -47,3 +47,22 @@ At 3f67e6b, a worker consumed request 1, closed its request pipe, then returned 
 | --- | --- | --- | --- | --- | --- | --- |
 | E | weekend-db::power-cut | tools/power_cut/main.rs:158:44– | 4912..4913 | try_propagation | drive | Broken request pipe after receipt 1 propagates before the controller tries to read receipt 2. |
 | I | weekend-db::power-cut | tools/power_cut/main.rs:159:27– | 4941..4942 | try_propagation | drive | Rust 1.100.0 ChildStdin flush always succeeds. Real delivery errors occur on the preceding write. |
+
+## Worker cleanup after a protocol error
+
+At 885310e, a worker emitted an invalid UTF-8 byte after a valid reply to an ACK cut or a before-2 cut. The controller emitted CUT_READY, reported InvalidData and preserved the exact terminal ledger. Only the ACK cut included a receipt. Treating the read error as EOF made an invalid run succeed.
+
+On Linux the worker also supplied its PID separately from the protocol. A valid complete reply led to one successful wait on that PID. An invalid reply left the worker alive, and the controller killed it before reaping it with SIGKILL status. A separate run injected ECHILD during the wait following a valid reply. The controller propagated the wait error and preserved the receipt. Debug and release detected skipping cleanup, unconditional cleanup, and changing the wait error. [Restored evidence checksum](power-controller-exit-885310e.sha256)
+
+| Status | Target | Position | Bytes | Kind | Owner | Evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:175:46– | 5772..5773 | try_propagation | drive | Invalid bytes after the marker propagate InvalidData, while clean EOF permits the completed cut. |
+| C | weekend-db::power-cut | tools/power_cut/main.rs:182:5– | 5931..5933 | if | drive | An invalid reply triggers one kill before wait. A valid reply reaches wait without signalling the worker. |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:185:30– | 6017..6018 | try_propagation | drive | Successful wait and injected ECHILD target the worker PID after a valid receipt. |
+
+Two worker decisions have infeasible alternatives. A successful read of the trial seed established collection membership in this immutable snapshot and validated the store ID. Snapshot::count repeats both lookups on the same handle and then reads the collection length without I/O or allocation. Missing collections therefore fail before count. The worker's unbounded sequence iterator also has no normal exhausted state. Rust 1.100.0 RangeFrom::next advances the integer and returns Some on every normal return. The worker breaks on input EOF. The external controller limits a trial to 4,096 requests. Revisit these conclusions if snapshot lookup, the loop range or the toolchain changes.
+
+| Status | Target | Position | Bytes | Kind | Owner | Evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| I | weekend-db::power-cut | tools/power_cut/main.rs:68:53– | 2001..2002 | try_propagation | worker | After the successful seed lookup the repeated store and collection checks cannot fail on the same immutable snapshot. |
+| I | weekend-db::power-cut | tools/power_cut/main.rs:81:5– | 2335..2338 | for_iteration | worker | The pinned RangeFrom iterator returns Some on normal advancement. A complete input stream exits via the EOF break. |
