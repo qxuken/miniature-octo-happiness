@@ -4447,3 +4447,15 @@ Both controls were caught at the expected assertions in debug and release on mac
 The fixture retained an 8,192-byte value and replaced it with a different value of the same length. It migrated that database from packed to 64 MiB extended, then to 256 MiB extended, back to packed and finally between two packed files. Every destination passed full verification and returned the exact bytes and revisions for both snapshots. Both extended copies contained two BLOB objects. Both packed copies contained zero. Each source remained byte-identical after its migration.
 
 Forcing a direct page copy across incompatible formats left zero BLOB objects in the first extended copy. Skipping BLOB relocation during a compatible extended copy caused destination verification to return Corrupt. Debug and release baselines passed on macOS and Docker Linux arm64. Fresh extraction verified all eight mutation failures against those baselines. Reconciliation leaves 50 individual runtime gaps, 182 driver gaps and 7,467 tooling gaps. [Source and mutation evidence](decisions/blob-format-copy-d787a0d.sha256)
+
+### Choosing a packed collection's source rows at 77864ab
+
+The packed writer visits the entire base when one exists and cannot be reused. Three existing public fixtures distinguish its inputs.
+
+| Collection | Base exists | Reusable tree absent | Observed behavior |
+| --- | --- | --- | --- |
+| Newly created | False | True | Creation succeeds without visiting a base. Forcing the visit returns Invalid. |
+| Same database, one edit among 17,000 keys | True | False | The edit appends 16,384 bytes. Forcing a full visit appends 729,088 bytes. Both roots reopen with all expected values in the baseline. |
+| Migration across packed and extended formats | True | True | The rebuilt rows preserve both large values. Skipping the visit produces a corrupt destination during verification. |
+
+The original seven-key multi-edit fixture accepted the unnecessary rebuild because its resulting leaf count happened to match. The existing 17,000-key fixture measured the append difference. Separate mutations disabling the packed match arm or rejecting the fallback arm reproduced the oversized append or failed collection creation, respectively. All five controls failed at their expected assertions in debug and release on macOS and Docker Linux arm64. Fresh extraction verified 20 mutation outcomes with matching passing baselines. Reconciliation leaves 47 individual runtime gaps, 182 driver gaps and 7,467 tooling gaps. [Exact source and mutation transcripts](decisions/packed-base-arms-77864ab.sha256)
