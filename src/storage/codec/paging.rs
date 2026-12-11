@@ -1,7 +1,10 @@
 //! Process-local directory pages over an immutable, strictly verified v2 generation.
 use super::*;
 use crate::memory::AllocatorHandle;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{
+    Mutex, OnceLock,
+    atomic::{AtomicUsize, Ordering},
+};
 
 // All positional operations use the same lease, including reads by old snapshots.
 // Releasing the last owner unlocks the original backend even on a failed open.
@@ -30,6 +33,15 @@ pub(crate) struct Source(
 );
 impl Source {
     pub(crate) fn acquire<B: ByteStore + 'static>(backend: B, mem: &Memory) -> Result<Self> {
+        static NEXT: AtomicUsize = AtomicUsize::new(1);
+        Self::acquire_with_counter(backend, mem, &NEXT)
+    }
+
+    fn acquire_with_counter<B: ByteStore + 'static>(
+        backend: B,
+        mem: &Memory,
+        next: &AtomicUsize,
+    ) -> Result<Self> {
         let windows = TransferWindows {
             read: backend.read_window().clamp(1, 64 * 1024) as u32,
             write: backend
@@ -43,9 +55,7 @@ impl Source {
         lease.backend.lock()?;
         lease.locked = true;
         // Owned Values can outlive this lease. Never recycle a source identity.
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        static NEXT: AtomicUsize = AtomicUsize::new(1);
-        let id = NEXT
+        let id = next
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
             .map_err(|_| Error::Exhausted)?;
         Ok(Self(
@@ -275,6 +285,35 @@ impl Directory {
 mod compact_tests {
     use super::*;
     use crate::{Limits, storage::SimulatedDisk};
+
+    #[test]
+    fn exhausted_source_ids_release_the_new_lease_and_preserve_the_last_owner() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let before = mem.public_usage().live_bytes;
+        let mut held = SimulatedDisk::new().unwrap();
+        let mut candidate = SimulatedDisk::new().unwrap();
+        let next = AtomicUsize::new(usize::MAX - 1);
+        let last = Source::acquire_with_counter(held.clone(), &mem, &next).unwrap();
+        assert_eq!(last.id(), usize::MAX - 1);
+        let live = mem.public_usage().live_bytes;
+
+        for _ in 0..2 {
+            assert_eq!(
+                Source::acquire_with_counter(candidate.clone(), &mem, &next).err(),
+                Some(Error::Exhausted)
+            );
+            assert_eq!(next.load(Ordering::Relaxed), usize::MAX);
+            candidate.lock().unwrap();
+            candidate.unlock();
+            assert_eq!(mem.public_usage().live_bytes, live);
+            assert_eq!(held.lock(), Err(Error::Busy));
+            assert_eq!(last.access(|io| io.length()), Ok(0));
+        }
+        drop(last);
+        held.lock().unwrap();
+        held.unlock();
+        assert_eq!(mem.public_usage().live_bytes, before);
+    }
 
     #[test]
     fn compact_backend_window_and_empty_drain() {

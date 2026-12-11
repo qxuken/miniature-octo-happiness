@@ -40060,6 +40060,30 @@
       "matches": 2,
       "package": "weekend-db",
       "exact_test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents"
+    },
+    {
+      "name": "r1-paging-source-identity-error",
+      "file": "src/storage/codec/paging.rs",
+      "old": ".map_err(|_| Error::Exhausted)?",
+      "new": ".map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::paging::compact_tests::exhausted_source_ids_release_the_new_lease_and_preserve_the_last_owner",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::paging::compact_tests::exhausted_source_ids_release_the_new_lease_and_preserve_the_last_owner"
+    },
+    {
+      "name": "r1-paging-source-identity-wrap",
+      "file": "src/storage/codec/paging.rs",
+      "old": "|n| n.checked_add(1)",
+      "new": "|n| Some(n.wrapping_add(1))",
+      "test": "storage::codec::paging::compact_tests::exhausted_source_ids_release_the_new_lease_and_preserve_the_last_owner",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::paging::compact_tests::exhausted_source_ids_release_the_new_lease_and_preserve_the_last_owner"
     }
   ]
 }

@@ -113,7 +113,7 @@
     "src/storage/codec/packed.rs": "a36deaa92575c22a3ddc080377ee39e56af00bdd4cc5c82fa0628bb6ebcc8d34",
     "src/storage/codec/packed/blob.rs": "98c768913a3830d32053f7d9877baefa44151adbbd4ece74ffec9476e96f5927",
     "src/storage/codec/packed/write.rs": "8c33b5e83c910ec93f76a246fdc35b432c32ae0d53810d84e35753ee065be687",
-    "src/storage/codec/paging.rs": "16a17b6f849d76b5602a6dca266b34666d1176bddb2985fa33df2afc2d3aee91",
+    "src/storage/codec/paging.rs": "1566fc879fc2247c15d35971859296573679d98a22ffdf9b758291e22a2c0b14",
     "src/storage/diagnostics.rs": "1387cc634a599b19426b4fd2c83ac6b014f3fd25018cb72f37b4b74b637a89eb",
     "src/storage/file.rs": "cdd258ff78fe988260577017ad4ba8cfc88b0fe0873e23579448b2bd86552dcf",
     "src/storage/format.rs": "191b6c08c36ba851507870d723712c01e8705191de8fe0b018c3d4ec5a164528",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "a8a24a78721c626582f5e49ea98bf52782f95cbdb53224bcd4cd625626649d5f",
+    "xtask/tests/mutations.json": "598b85af6ed6523396ffc5d13ad3b259da83ee34d38c0e39fba745f28b1b9939",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "ded2b2912d1dd846cd31c6c0e21344d7f0f62340e2a470a4c357fd5270c73b32",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -514,7 +514,7 @@
     "src/storage/codec.rs": "98d08ecef386fc8a81a2194b7482192e1b147b8d228007a20c44309cb1effdf4",
     "src/engine/catalog/tests.rs": "ffed105c348e1aee3be570ca68d8752e551cd0d00a769003e0fdcbbb15027af0",
     "docs/decisions/value-input-invariants.md": "b2d73ab3e486d8db5aa9233dea1388c66a1dc06a03bf50c44834bc707fb3e2fb",
-    "src/storage/codec/paging.rs": "16a17b6f849d76b5602a6dca266b34666d1176bddb2985fa33df2afc2d3aee91",
+    "src/storage/codec/paging.rs": "1566fc879fc2247c15d35971859296573679d98a22ffdf9b758291e22a2c0b14",
     "docs/decisions/encoder-value-invariants.md": "f3442b57e4178c246e5537e409d1f4dcb6e4a1dfa32f12eb2f978311a037f62b",
     "docs/decisions/packed-promotion-pairs.md": "4ad298055c0148f4bf2ad0eff8e63a0348940ccae3ee387451ffb3a6bdc2ebde",
     "docs/decisions/storage-length-width.md": "02e2d023de6bb839d0e6faf4a055f8b5a9f751c5a9c43f9e2dadab9e0cb2cd9c",
@@ -58226,7 +58226,7 @@
         "conditions": [
           "mem.reserve(&mut bytes, n)"
         ],
-        "start_byte": 3859
+        "start_byte": 4057
       },
       "tests": [
         {
@@ -58249,7 +58249,7 @@
         "conditions": [
           "mem.reserve(cache, n)"
         ],
-        "start_byte": 4396
+        "start_byte": 4594
       },
       "tests": [
         {
@@ -58272,7 +58272,7 @@
         "conditions": [
           "self.read(mem, off, length)"
         ],
-        "start_byte": 5396
+        "start_byte": 5594
       },
       "tests": [
         {
@@ -58295,7 +58295,7 @@
         "conditions": [
           "mem.reserve(cache, index.shapes.len())"
         ],
-        "start_byte": 5648
+        "start_byte": 5846
       },
       "tests": [
         {
@@ -58318,7 +58318,7 @@
         "conditions": [
           "decode_value(mem, payload, |child| self.load_cached(mem, child, cache))"
         ],
-        "start_byte": 6143
+        "start_byte": 6341
       },
       "tests": [
         {
@@ -58341,7 +58341,7 @@
         "conditions": [
           "self.graph.read(mem, f.offset, f.length)"
         ],
-        "start_byte": 7255
+        "start_byte": 7453
       },
       "tests": [
         {
@@ -58364,7 +58364,7 @@
         "conditions": [
           "self.page(mem, page)"
         ],
-        "start_byte": 8279
+        "start_byte": 8477
       },
       "tests": [
         {
@@ -58387,7 +58387,7 @@
         "conditions": [
           "f(c.key(mem.limits().max_bytes)?, c.int()?, c.int()?)"
         ],
-        "start_byte": 8428
+        "start_byte": 8626
       },
       "tests": [
         {
@@ -60559,7 +60559,7 @@
         "conditions": [
           "&self.fences"
         ],
-        "start_byte": 8212
+        "start_byte": 8410
       },
       "tests": [
         {
@@ -60596,7 +60596,7 @@
         "conditions": [
           "c.pos < b.len()"
         ],
-        "start_byte": 7691
+        "start_byte": 7889
       },
       "tests": [
         {
@@ -60633,7 +60633,7 @@
         "conditions": [
           "c.pos < b.len()"
         ],
-        "start_byte": 8335
+        "start_byte": 8533
       },
       "tests": [
         {
@@ -84010,7 +84010,7 @@
         "conditions": [
           "!off.is_multiple_of(REGION as u64)"
         ],
-        "start_byte": 4692
+        "start_byte": 4890
       },
       "tests": [
         {
@@ -84047,7 +84047,7 @@
         "conditions": [
           "let Some(Some(v)) = cache.get(i)"
         ],
-        "start_byte": 5027
+        "start_byte": 5225
       },
       "tests": [
         {
@@ -84084,7 +84084,7 @@
         "conditions": [
           "cache.get(i)"
         ],
-        "start_byte": 5030
+        "start_byte": 5228
       },
       "tests": [
         {
@@ -84122,7 +84122,7 @@
           "shape.composite",
           "cache.is_empty()"
         ],
-        "start_byte": 5553
+        "start_byte": 5751
       },
       "tests": [
         {
@@ -84170,7 +84170,7 @@
           "shape.composite",
           "cache.is_empty()"
         ],
-        "start_byte": 5556
+        "start_byte": 5754
       },
       "tests": [
         {
@@ -84217,7 +84217,7 @@
         "conditions": [
           "!cache.is_empty()"
         ],
-        "start_byte": 6215
+        "start_byte": 6413
       },
       "tests": [
         {
@@ -84255,7 +84255,7 @@
         "conditions": [
           "self.index.get().ok_or(Error::Corrupt)"
         ],
-        "start_byte": 4681
+        "start_byte": 4879
       },
       "tests": [
         {
@@ -84278,7 +84278,7 @@
         "conditions": [
           "index\n            .regions\n            .get((off / REGION as u64) as usize)\n            .and_then(|v| v.checked_sub(2))\n            .ok_or(Error::Corrupt)"
         ],
-        "start_byte": 4952
+        "start_byte": 5150
       },
       "tests": [
         {
@@ -84301,7 +84301,7 @@
         "conditions": [
           "index.shapes.get(i).ok_or(Error::Corrupt)"
         ],
-        "start_byte": 5016
+        "start_byte": 5214
       },
       "tests": [
         {
@@ -84324,7 +84324,7 @@
         "conditions": [
           "shape\n                .end\n                .checked_sub(off)\n                .and_then(|n| usize::try_from(n).ok())\n                .ok_or(Error::Corrupt)"
         ],
-        "start_byte": 5346
+        "start_byte": 5544
       },
       "tests": [
         {
@@ -84347,7 +84347,7 @@
         "conditions": [
           "b\n                .get(OBJECT_HEADER..)\n                .and_then(|p| p.get(..length))\n                .ok_or(Error::Corrupt)"
         ],
-        "start_byte": 5922
+        "start_byte": 6120
       },
       "tests": [
         {
@@ -84371,7 +84371,7 @@
           "u64_at(&b, 48) != shape.digest",
           "checksum(&b, 48) != shape.digest"
         ],
-        "start_byte": 5411
+        "start_byte": 5609
       },
       "tests": [
         {
@@ -84419,7 +84419,7 @@
           "u64_at(&b, 48) != shape.digest",
           "checksum(&b, 48) != shape.digest"
         ],
-        "start_byte": 5414
+        "start_byte": 5612
       },
       "tests": [
         {
@@ -84466,7 +84466,7 @@
         "conditions": [
           "b[OBJECT_HEADER + length..].iter().any(|&v| v != 0)"
         ],
-        "start_byte": 5937
+        "start_byte": 6135
       },
       "tests": [
         {
@@ -84916,12 +84916,12 @@
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/storage/codec/paging.rs",
-        "owner": "acquire",
+        "owner": "acquire_with_counter",
         "kind": "try_propagation",
         "conditions": [
           "mem.boxed(backend)"
         ],
-        "start_byte": 1181
+        "start_byte": 1491
       },
       "tests": [
         {
@@ -84939,12 +84939,12 @@
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/storage/codec/paging.rs",
-        "owner": "acquire",
+        "owner": "acquire_with_counter",
         "kind": "try_propagation",
         "conditions": [
           "mem.shared(Mutex::new(lease))"
         ],
-        "start_byte": 1684
+        "start_byte": 1882
       },
       "tests": [
         {
@@ -84967,7 +84967,7 @@
         "conditions": [
           "self.source.access(|io| read_all(io, offset, &mut bytes))"
         ],
-        "start_byte": 3955
+        "start_byte": 4153
       },
       "tests": [
         {
@@ -84985,9 +84985,9 @@
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/storage/codec/paging.rs",
-        "owner": "acquire",
+        "owner": "acquire_with_counter",
         "kind": "try_propagation",
-        "start_byte": 1250,
+        "start_byte": 1560,
         "conditions": [
           "lease.backend.lock()"
         ]
@@ -85010,7 +85010,7 @@
         "file": "src/storage/codec/paging.rs",
         "owner": "drop",
         "kind": "if",
-        "start_byte": 474,
+        "start_byte": 518,
         "conditions": [
           "self.locked"
         ]
@@ -85048,7 +85048,7 @@
         "file": "src/storage/codec/paging.rs",
         "owner": "access",
         "kind": "try_propagation",
-        "start_byte": 2128,
+        "start_byte": 2326,
         "conditions": [
           "self.0.lock().map_err(|_| Error::RecoveryRequired)"
         ]
@@ -85071,7 +85071,7 @@
         "file": "src/storage/codec/paging.rs",
         "owner": "prepare_cache",
         "kind": "if",
-        "start_byte": 4267,
+        "start_byte": 4465,
         "conditions": [
           "cache.is_empty()"
         ]
@@ -85109,7 +85109,7 @@
         "file": "src/storage/codec/paging.rs",
         "owner": "prepare_cache",
         "kind": "try_propagation",
-        "start_byte": 4347,
+        "start_byte": 4545,
         "conditions": [
           "self.index.get().ok_or(Error::Corrupt)"
         ]
@@ -85132,7 +85132,7 @@
         "file": "src/storage/codec/paging.rs",
         "owner": "add",
         "kind": "try_propagation",
-        "start_byte": 6842,
+        "start_byte": 7040,
         "conditions": [
           "Cursor::new(rows).key(mem.limits().max_bytes)"
         ]
@@ -85155,7 +85155,7 @@
         "file": "src/storage/codec/paging.rs",
         "owner": "add",
         "kind": "try_propagation",
-        "start_byte": 6929,
+        "start_byte": 7127,
         "conditions": [
           "mem.reserve_geometric(&mut self.fences, 1, mem.limits().max_collection_keys)"
         ]
@@ -85178,7 +85178,7 @@
         "file": "src/storage/codec/paging.rs",
         "owner": "find",
         "kind": "try_propagation",
-        "start_byte": 7643,
+        "start_byte": 7841,
         "conditions": [
           "self.page(mem, &self.fences[n - 1])"
         ]
@@ -85201,7 +85201,7 @@
         "file": "src/storage/codec/paging.rs",
         "owner": "find",
         "kind": "if",
-        "start_byte": 7541,
+        "start_byte": 7739,
         "conditions": [
           "n == 0"
         ]
@@ -85239,7 +85239,7 @@
         "file": "src/storage/codec/paging.rs",
         "owner": "find",
         "kind": "try_propagation",
-        "start_byte": 7764,
+        "start_byte": 7962,
         "conditions": [
           "c.key(mem.limits().max_bytes)"
         ]
@@ -85262,7 +85262,7 @@
         "file": "src/storage/codec/paging.rs",
         "owner": "find",
         "kind": "try_propagation",
-        "start_byte": 7796,
+        "start_byte": 7994,
         "conditions": [
           "c.int()"
         ]
@@ -85285,7 +85285,7 @@
         "file": "src/storage/codec/paging.rs",
         "owner": "find",
         "kind": "try_propagation",
-        "start_byte": 7828,
+        "start_byte": 8026,
         "conditions": [
           "c.int()"
         ]
@@ -85308,7 +85308,7 @@
         "file": "src/storage/codec/paging.rs",
         "owner": "visit",
         "kind": "try_propagation",
-        "start_byte": 8406,
+        "start_byte": 8604,
         "conditions": [
           "c.key(mem.limits().max_bytes)"
         ]
@@ -85331,7 +85331,7 @@
         "file": "src/storage/codec/paging.rs",
         "owner": "visit",
         "kind": "try_propagation",
-        "start_byte": 8416,
+        "start_byte": 8614,
         "conditions": [
           "c.int()"
         ]
@@ -85354,7 +85354,7 @@
         "file": "src/storage/codec/paging.rs",
         "owner": "visit",
         "kind": "try_propagation",
-        "start_byte": 8426,
+        "start_byte": 8624,
         "conditions": [
           "c.int()"
         ]
@@ -85377,7 +85377,7 @@
         "file": "src/storage/codec/paging.rs",
         "owner": "add",
         "kind": "try_propagation",
-        "start_byte": 6999,
+        "start_byte": 7197,
         "conditions": [
           "mem.copy(first)"
         ]
@@ -85400,7 +85400,7 @@
         "file": "src/storage/codec/paging.rs",
         "owner": "find",
         "kind": "match",
-        "start_byte": 7843,
+        "start_byte": 8041,
         "conditions": [
           "k.cmp(key)"
         ]
@@ -85877,6 +85877,29 @@
       ],
       "mutations": [
         "r1-packed-descriptor-width"
+      ]
+    },
+    {
+      "name": "PAGING-SOURCE-IDENTITY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/paging.rs",
+        "owner": "acquire_with_counter",
+        "kind": "try_propagation",
+        "conditions": [
+          "next\n            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))\n            .map_err(|_| Error::Exhausted)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/paging.rs",
+          "name": "exhausted_source_ids_release_the_new_lease_and_preserve_the_last_owner"
+        }
+      ],
+      "mutations": [
+        "r1-paging-source-identity-error",
+        "r1-paging-source-identity-wrap"
       ]
     }
   ],
