@@ -542,7 +542,7 @@
     "docs/decisions/cache-owner-transition.md": "ef972694c17b9c1a1feadf6c13f2f0154c82bf1ce745ee96e2126f531b84f165",
     "src/storage/codec/packed.rs": "493de8515f72adcb558ecf6fa48c5b8c5b3ae9d08ee45060b1a846300b2eaa1a",
     "src/storage/codec/paging_bench.rs": "f7b0f6640c190b51f850b69e527203020c920235e056cf7a161a33b7db0bf15e",
-    "docs/decisions/native-logical-publication.md": "282c760fc1097cd418158025abb5cbeba0d8c6bb6fb091d5477a728d186d2a33"
+    "docs/decisions/native-logical-publication.md": "fd8a3b50fd6966a89febed1e984f2c0ab9b838f7a09631c5569fbd1674d02446"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,

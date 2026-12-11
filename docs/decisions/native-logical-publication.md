@@ -19,3 +19,10 @@ cargo +1.100.0 test --locked --offline -p weekend-db --all-features --test logic
 | Status | Target | Position | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
 | E | weekend-db::weekend_db | src/storage/logical/stream.rs:245:10– | 7568..7569 | try_propagation | import_logical_stream | The native full-volume fixture refuses after header creation and retries successfully. The error remap is caught in both Linux profiles. |
+| E | weekend-db::weekend_db | src/storage/logical/stream.rs:91:69– | 2515..2516 | try_propagation | new | A traced native entropy refusal propagates from staging before creating the directory. |
+
+### Staging identity refusal on Linux
+
+At `e6fb78c` a traced child received EIO on the engine’s 16-byte `getrandom` request. The public importer returned `Io` with native operation `Random` and raw errno 5 after reading 32 bytes. The destination directory remained empty. In the parent process a retry with normal entropy restored the same stream and re-exported it byte for byte. The control remapping the staging identity error to `Invalid` failed the named status assertion in debug and release. The [archive checksum](staging-entropy-e6fb78c.sha256) covers the frozen source, substitution, runner and results. This is a Linux syscall fault-injection result.
+
+With strace installed, run `cargo +1.100.0 test --offline --locked -p weekend-db --all-features --test logical_stream import_propagates_entropy_failure_before_creating_a_stage -- --ignored --exact` in both profiles. The parent checks that the child actually ran the test and that strace recorded an injected EIO.
