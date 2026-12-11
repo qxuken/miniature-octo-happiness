@@ -983,3 +983,136 @@ fn two_worker_cycles_reopen_with_exact_receipts_payloads_and_bookmarks() {
         }
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires strace with syscall injection and file descriptor decoding"]
+fn worker_never_acknowledges_a_failed_publication_flush() {
+    use std::{io::Write, process::Stdio};
+    let dir = std::env::temp_dir().join(format!("wdb-worker-sync-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let _cleanup = RemoveDirectory(&dir);
+    let file = dir.join("trial");
+    let trace = dir.join("trace");
+    let log = dir.join("ledger");
+    pass(&["init", file.to_str().unwrap(), "451"]);
+    let original = fs::read(&file).unwrap();
+    let fd = format!("<{}>", file.canonicalize().unwrap().display());
+    let traced = |fault: Option<usize>| {
+        let mut cmd =
+            Command::new(std::env::var_os("WDB_STRACE").unwrap_or_else(|| "strace".into()));
+        cmd.args(["-qq", "-yy", "-e", "trace=fsync,write"]);
+        if let Some(n) = fault {
+            cmd.args(["-e", &format!("inject=fsync:error=EIO:when={n}")]);
+        }
+        let mut child = cmd
+            .arg("-o")
+            .arg(&trace)
+            .arg(BIN)
+            .arg("worker")
+            .arg(&file)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(b"1 complete\n2 complete\n3 complete\n4 complete\n")
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let acks = ["ACK 1 3 0", "ACK 2 4 1", "ACK 3 5 0", "ACK 4 6 1"];
+    let ok = traced(None);
+    assert!(ok.status.success(), "{ok:?}");
+    assert_eq!(
+        String::from_utf8(ok.stdout)
+            .unwrap()
+            .lines()
+            .collect::<Vec<_>>(),
+        [&["READY 451 native"][..], &acks].concat()
+    );
+    let baseline = fs::read_to_string(&trace).unwrap();
+    let mut ordinal = 0;
+    let mut completed = None;
+    let mut barriers = 0;
+    let mut schedule = Vec::new();
+    for call in baseline.lines() {
+        if call.starts_with("fsync(") {
+            ordinal += 1;
+            if let Some(step) = completed {
+                assert!(call.contains(&fd) && call.ends_with("= 0"), "{call}");
+                barriers += 1;
+                schedule.push((ordinal, step, barriers));
+            }
+        } else if call.starts_with("write(1<") {
+            if let Some(step) = completed {
+                assert!(call.contains(acks[step]), "{call}");
+                assert_eq!(barriers, 3);
+                completed = Some(step + 1);
+                barriers = 0;
+            } else {
+                assert!(call.contains("READY 451 native"), "{call}");
+                completed = Some(0usize);
+            }
+        }
+    }
+    assert_eq!(completed, Some(4));
+    assert_eq!(schedule.len(), 12);
+    for (ordinal, completed, barrier) in schedule {
+        fs::write(&file, &original).unwrap();
+        let failed = traced(Some(ordinal));
+        assert!(!failed.status.success(), "{failed:?}");
+        let stderr = String::from_utf8(failed.stderr).unwrap();
+        let calls = fs::read_to_string(&trace).unwrap();
+        let inject = calls
+            .lines()
+            .filter(|s| s.starts_with("fsync("))
+            .nth(ordinal - 1)
+            .unwrap();
+        assert!(
+            inject.contains(&fd) && inject.contains("EIO") && inject.contains("INJECTED"),
+            "{calls}"
+        );
+        let mut expected = String::from("READY 451 native\n");
+        let mut receipts = String::from("WDB-CUT-1 451\nREADY 451 native\n");
+        for (i, ack) in acks[..completed].iter().enumerate() {
+            expected.push_str(&format!("{ack}\n"));
+            receipts.push_str(&format!("SEND {}\n{ack}\n", i + 1));
+        }
+        assert_eq!(String::from_utf8(failed.stdout).unwrap(), expected);
+        receipts.push_str(&format!("SEND {}\n", completed + 1));
+        fs::write(&log, receipts).unwrap();
+        pass(&["verify", log.to_str().unwrap(), file.to_str().unwrap()]);
+        let view = ReadOnlyDatabase::open_file(&file, Limits::default().into()).unwrap();
+        let revision = view.snapshot().revision();
+        // Reopen in the same running kernel; dirty page-cache bytes are still visible.
+        let recovered = completed + usize::from(barrier > 1);
+        assert_eq!(revision, recovered as u64 + 2);
+        let ids = view.retained_ids().unwrap();
+        assert_eq!(
+            ids.as_slice(),
+            if matches!(recovered, 2 | 3) {
+                &[1][..]
+            } else {
+                &[][..]
+            }
+        );
+        assert_eq!(
+            stderr.trim(),
+            if barrier == 1 {
+                "Error: Io"
+            } else {
+                "Error: OutcomeUnknown"
+            }
+        );
+        println!(
+            "worker step {} flush {barrier}: {} reopened revision {revision} retained {:?}",
+            completed + 1,
+            stderr.trim(),
+            ids
+        );
+    }
+}
