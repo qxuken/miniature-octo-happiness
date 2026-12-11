@@ -366,7 +366,11 @@ fn final_assignments_can_replace_records_at_collection_limit() {
     tx.delete(c, b"a").unwrap();
     assert_eq!(tx.count(c), Ok(2));
     tx.commit().unwrap();
-    assert_eq!(db.snapshot().count(c), Ok(2));
+    let head = db.snapshot();
+    assert_eq!(head.count(c), Ok(2));
+    assert_eq!(head.get(c, b"a"), Ok(None));
+    assert_eq!(head.get(c, b"b"), Ok(Some(db.none().unwrap())));
+    assert_eq!(head.get(c, b"c"), Ok(Some(db.none().unwrap())));
 }
 
 #[test]

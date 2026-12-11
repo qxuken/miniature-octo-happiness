@@ -19,7 +19,7 @@ and a staged insertion, and the empty replacement after both commit attempts.
 | Source | SHA-256 |
 |---|---|
 | `src/engine.rs` | `e3f51b521df6b4419563d285e3dcf7630e81184122225e460a7965437ec4c384` |
-| `tests/transactions.rs` | `1958190ead220d439db13af8cb515879b92feed956334c874e5a53ec68cdacb5` |
+| `tests/transactions.rs` | `3d0be314c9f5dbd6cfdd6c1a4b3094d607f723bf36f52e45b152d0a747b6c4f0` |
 
 | Status | Target | Source span | Bytes | Kind | Owner | Evidence |
 |---|---|---|---|---|---|---|

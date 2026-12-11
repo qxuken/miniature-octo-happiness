@@ -4080,3 +4080,7 @@ Six restored GitHub artifacts passed digest and result replay. APFS space exhaus
 ### Transaction catalog lookup during concurrent catalog changes
 
 Three handling paths depend on collection presence already checked in the same pinned transaction base or under the commit gate. A regression exercises point reads, scans and staged writes across a collection drop and replacement. All 13 transaction tests passed in debug and release on macOS arm64 and Docker Linux arm64. Reconciliation changed exactly three runtime gaps to reviewed invariants, leaving 263 runtime gaps. [Source spans and invariant arguments](decisions/draft-catalog-lookups.md)
+
+### Transaction overlay application and terminal state
+
+The at-capacity replacement test now checks all three keys after publication, including the deleted key and the untouched neighbor. The transaction, engine decision and durability suites passed all 61 tests in each profile on macOS arm64 and Docker Linux arm64. Replay of eight hosted Linux debug and release mutation receipts confirmed the exact incorrect state each control produced for success, conflict, I/O refusal and preparation failure. Seven runtime records changed disposition, leaving 256 open. Two records have arithmetic invariant arguments, four cover loop or error propagation outcomes, and one covers the three commit-result arms. [Decision ledger](decisions/draft-application-outcomes.md) · [Restored receipts checksum](decisions/draft-application-outcomes.sha256)
