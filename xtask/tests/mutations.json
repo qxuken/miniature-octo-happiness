@@ -43912,6 +43912,102 @@
       "exact_test": "two_worker_cycles_reopen_with_exact_receipts_payloads_and_bookmarks",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-power-output-park-if",
+      "file": "tools/power_cut/barrier.rs",
+      "old": "super::report(format_args!(\"BOUNDARY {side}-{n}\")).map_err(|_| weekend_db::Error::Io)?",
+      "new": "if super::report(format_args!(\"BOUNDARY {side}-{n}\")).is_err() { return Ok(()); }",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "a_closed_output_channel_reports_failure_and_preserves_the_recoverable_root",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-output-before",
+      "file": "tools/power_cut/barrier.rs",
+      "old": "park_if(cut, n, false)?",
+      "new": "park_if(cut, n, false).unwrap_or(())",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "a_closed_output_channel_reports_failure_and_preserves_the_recoverable_root",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-output-after",
+      "file": "tools/power_cut/barrier.rs",
+      "old": "park_if(cut, n, true)?",
+      "new": "park_if(cut, n, true).unwrap_or(())",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "a_closed_output_channel_reports_failure_and_preserves_the_recoverable_root",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-output-verify",
+      "file": "tools/power_cut/main.rs",
+      "old": "report(format_args!(\n        \"verified acknowledged={acknowledged} recovered={n} retained={ids:?}\"\n    ))?",
+      "new": "report(format_args!(\n        \"verified acknowledged={acknowledged} recovered={n} retained={ids:?}\"\n    )).map_err(|_| io::Error::other(\"report failed\"))?",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "a_closed_output_channel_reports_failure_and_preserves_the_recoverable_root",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-output-ready",
+      "file": "tools/power_cut/main.rs",
+      "old": "report(format_args!(\"READY {seed} {mode}\"))?",
+      "new": "report(format_args!(\"READY {seed} {mode}\")).map_err(|_| io::Error::other(\"report failed\"))?",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "a_closed_output_channel_reports_failure_and_preserves_the_recoverable_root",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-output-ack",
+      "file": "tools/power_cut/main.rs",
+      "old": "report(format_args!(\"{}\", ack(n, db.snapshot().revision(), id)))?",
+      "new": "report(format_args!(\"{}\", ack(n, db.snapshot().revision(), id))).map_err(|_| io::Error::other(\"report failed\"))?",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "a_closed_output_channel_reports_failure_and_preserves_the_recoverable_root",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-output-drive",
+      "file": "tools/power_cut/main.rs",
+      "old": "report(format_args!(\"CUT_READY step={n} phase={phase}\"))?",
+      "new": "report(format_args!(\"CUT_READY step={n} phase={phase}\")).map_err(|_| io::Error::other(\"report failed\"))?",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "a_closed_output_channel_reports_failure_and_preserves_the_recoverable_root",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-output-write-report",
+      "file": "tools/power_cut/main.rs",
+      "old": "writeln!(output, \"{line}\")?",
+      "new": "writeln!(output, \"{line}\").map_err(|_| io::Error::other(\"report failed\"))?",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::report_finishes_the_line_before_flushing_and_propagates_either_error",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

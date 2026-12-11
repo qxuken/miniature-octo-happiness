@@ -1368,3 +1368,111 @@ echo 'ACK 1 3 0'
         println!("worker cleanup wrong_reply={wrong_reply} fail_wait={fail_wait} verified");
     }
 }
+
+#[test]
+fn a_closed_output_channel_reports_failure_and_preserves_the_recoverable_root() {
+    use std::{
+        io::{BufRead, BufReader, Write},
+        process::Stdio,
+        time::{Duration, Instant},
+    };
+    let dir = std::env::temp_dir().join(format!("wdb-output-channel-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let _cleanup = RemoveDirectory(&dir);
+    let mode = if cfg!(windows) {
+        "write-through"
+    } else {
+        "native"
+    };
+    let ready = format!("READY 51 {mode}");
+    let closed_output = || {
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        Stdio::from(writer)
+    };
+    let failed = |output: Output, reason: &str| {
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(reason),
+            "{output:?}"
+        );
+    };
+
+    for (phase, revision) in [("ready", 2), ("before-1", 2), ("after-3", 3), ("ack", 3)] {
+        let file = dir.join(phase);
+        pass(&["init", file.to_str().unwrap(), "51"]);
+        let mut child = Command::new(BIN)
+            .arg("worker")
+            .arg(&file)
+            .stdin(Stdio::piped())
+            .stdout(if phase == "ready" {
+                closed_output()
+            } else {
+                Stdio::piped()
+            })
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        if phase != "ready" {
+            let mut reader = BufReader::new(child.stdout.take().unwrap());
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            assert_eq!(line.trim_end(), ready);
+            drop(reader);
+            writeln!(child.stdin.take().unwrap(), "1 {phase}").unwrap();
+        }
+        drop(child.stdin.take());
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while child.try_wait().unwrap().is_none() {
+            if Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                panic!("worker parked without reporting {phase}");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let output = child.wait_with_output().unwrap();
+        if phase == "before-1" || phase == "after-3" {
+            let diagnostic = if phase == "before-1" {
+                "Error: Io"
+            } else {
+                "Error: OutcomeUnknown"
+            };
+            failed(output, diagnostic);
+        } else {
+            failed(output, "BrokenPipe");
+        }
+        let db = ReadOnlyDatabase::open_file(&file, Limits::default().into()).unwrap();
+        db.check().unwrap();
+        assert_eq!(db.snapshot().revision(), revision);
+        assert!(db.retained_ids().unwrap().is_empty());
+    }
+
+    let file = dir.join("cut");
+    let ledger = dir.join("ledger");
+    pass(&["init", file.to_str().unwrap(), "51"]);
+    let cut = Command::new(BIN)
+        .arg("drive")
+        .arg(&ledger)
+        .args(["51", "2", "ack", BIN, "worker"])
+        .arg(&file)
+        .stdout(closed_output())
+        .stderr(Stdio::piped())
+        .output()
+        .unwrap();
+    failed(cut, "BrokenPipe");
+    assert_eq!(
+        fs::read_to_string(&ledger).unwrap(),
+        format!("WDB-CUT-1 51\n{ready}\nSEND 1\nACK 1 3 0\nSEND 2\nACK 2 4 1\nCUT 2 ack\n")
+    );
+    pass(&["verify", ledger.to_str().unwrap(), file.to_str().unwrap()]);
+    let verify = Command::new(BIN)
+        .arg("verify")
+        .arg(ledger)
+        .arg(file)
+        .stdout(closed_output())
+        .stderr(Stdio::piped())
+        .output()
+        .unwrap();
+    failed(verify, "BrokenPipe");
+}

@@ -1,7 +1,6 @@
 //! Observe publication flushes without changing native I/O or transfer windows.
 use super::Result;
 use std::{
-    io::{self, Write},
     path::Path,
     sync::{Arc, Mutex},
 };
@@ -56,15 +55,15 @@ pub fn open(path: &Path) -> Result<(Observed, Hook)> {
     let hook = Hook::default();
     Ok((Observed(FileStore::open(path)?, hook.clone()), hook))
 }
-fn park_if(cut: Option<(usize, bool)>, n: usize, after: bool) {
+fn park_if(cut: Option<(usize, bool)>, n: usize, after: bool) -> weekend_db::Result<()> {
     if cut == Some((n, after)) {
         let side = if after { "after" } else { "before" };
-        println!("BOUNDARY {side}-{n}");
-        io::stdout().flush().unwrap();
+        super::report(format_args!("BOUNDARY {side}-{n}")).map_err(|_| weekend_db::Error::Io)?;
         loop {
             std::thread::park();
         }
     }
+    Ok(())
 }
 impl ByteStore for Observed {
     fn read_window(&self) -> usize {
@@ -101,9 +100,9 @@ impl ByteStore for Observed {
             state.flushes += 1;
             (state.flushes, state.cut)
         };
-        park_if(cut, n, false);
+        park_if(cut, n, false)?;
         self.0.sync()?;
-        park_if(cut, n, true);
+        park_if(cut, n, true)?;
         Ok(())
     }
 }

@@ -6,18 +6,18 @@ Debug and release caught eight source substitutions that replaced each named err
 
 | Source | SHA-256 |
 | --- | --- |
-| `tools/power_cut/main.rs` | `930446decc5f81d951dbf810e9dadf987d4828e71c200f6cfeb80496519815d3` |
+| `tools/power_cut/main.rs` | `0c5a7061d2fc4e7dbe58450ef622fa5ace6a3c6101065b9c205ce1f0fb665eb9` |
 
 | Status | Target | Position | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| E | weekend-db::power-cut | tools/power_cut/main.rs:113:29– | 3394..3395 | try_propagation | record | First write or terminating newline fails with EIO. |
-| E | weekend-db::power-cut | tools/power_cut/main.rs:114:20– | 3416..3417 | try_propagation | record | Final fsync on the ledger descriptor fails with EIO. |
-| E | weekend-db::power-cut | tools/power_cut/main.rs:138:54– | 4124..4125 | try_propagation | drive | Header failure precedes READY. |
-| E | weekend-db::power-cut | tools/power_cut/main.rs:154:36– | 4714..4715 | try_propagation | drive | READY failure prevents SEND. |
-| E | weekend-db::power-cut | tools/power_cut/main.rs:157:54– | 4866..4867 | try_propagation | drive | SEND failure precedes worker command delivery. |
-| E | weekend-db::power-cut | tools/power_cut/main.rs:165:44– | 5228..5229 | try_propagation | drive | ACK failure follows worker command delivery and prevents CUT. |
-| E | weekend-db::power-cut | tools/power_cut/main.rs:170:65– | 5483..5484 | try_propagation | drive | CUT failure prevents CUT_READY. |
-| E | weekend-db::power-cut | tools/power_cut/main.rs:186:11– | 6030..6031 | try_propagation | drive | Controller propagates the recording failure after child cleanup. |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:120:29– | 3622..3623 | try_propagation | record | First write or terminating newline fails with EIO. |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:121:20– | 3644..3645 | try_propagation | record | Final fsync on the ledger descriptor fails with EIO. |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:145:54– | 4352..4353 | try_propagation | drive | Header failure precedes READY. |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:161:36– | 4942..4943 | try_propagation | drive | READY failure prevents SEND. |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:164:54– | 5094..5095 | try_propagation | drive | SEND failure precedes worker command delivery. |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:172:44– | 5456..5457 | try_propagation | drive | ACK failure follows worker command delivery and prevents CUT. |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:177:65– | 5711..5712 | try_propagation | drive | CUT failure prevents CUT_READY. |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:192:11– | 6232..6233 | try_propagation | drive | Controller propagates the recording failure after child cleanup. |
 
 ## Native worker publication errors
 
@@ -25,9 +25,9 @@ At `90bd6e7`, the Linux controller-side test traced fsyncs between the actual wo
 
 | Status | Target | Position | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| E | weekend-db::power-cut | tools/power_cut/main.rs:97:24– | 2977..2978 | try_propagation | worker | Edit commit propagates first-flush Io and later OutcomeUnknown before ACK. |
-| E | weekend-db::power-cut | tools/power_cut/main.rs:100:47– | 3071..3072 | try_propagation | worker | Retain failure suppresses the receipt and recovery checks the exact bookmark set. |
-| E | weekend-db::power-cut | tools/power_cut/main.rs:102:45– | 3134..3135 | try_propagation | worker | Release failure suppresses the receipt and recovery checks whether bookmark one remains. |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:105:24– | 3223..3224 | try_propagation | worker | Edit commit propagates first-flush Io and later OutcomeUnknown before ACK. |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:108:47– | 3317..3318 | try_propagation | worker | Retain failure suppresses the receipt and recovery checks the exact bookmark set. |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:110:45– | 3380..3381 | try_propagation | worker | Release failure suppresses the receipt and recovery checks whether bookmark one remains. |
 
 ## Trial initialization
 
@@ -35,9 +35,9 @@ The Linux test injects one EIO per process, first checking which file descriptor
 
 | Status | Target | Position | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| E | weekend-db::power-cut | tools/power_cut/main.rs:41:65– | 1244..1245 | try_propagation | init | File creation and initial publication propagate Io or OutcomeUnknown across flushes 1–5. |
-| E | weekend-db::power-cut | tools/power_cut/main.rs:42:35– | 1281..1282 | try_propagation | init | Collection creation propagates the exact error at flushes 6–8. |
-| E | weekend-db::power-cut | tools/power_cut/main.rs:45:16– | 1375..1376 | try_propagation | init | Seed commit propagates the exact error at flushes 9–11. |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:50:65– | 1504..1505 | try_propagation | init | File creation and initial publication propagate Io or OutcomeUnknown across flushes 1–5. |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:51:35– | 1541..1542 | try_propagation | init | Collection creation propagates the exact error at flushes 6–8. |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:54:16– | 1635..1636 | try_propagation | init | Seed commit propagates the exact error at flushes 9–11. |
 
 ## Worker closes its request pipe
 
@@ -45,8 +45,8 @@ At 3f67e6b, a worker consumed request 1, closed its request pipe, then returned 
 
 | Status | Target | Position | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| E | weekend-db::power-cut | tools/power_cut/main.rs:158:44– | 4912..4913 | try_propagation | drive | Broken request pipe after receipt 1 propagates before the controller tries to read receipt 2. |
-| I | weekend-db::power-cut | tools/power_cut/main.rs:159:27– | 4941..4942 | try_propagation | drive | Rust 1.100.0 ChildStdin flush always succeeds. Real delivery errors occur on the preceding write. |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:165:44– | 5140..5141 | try_propagation | drive | Broken request pipe after receipt 1 propagates before the controller tries to read receipt 2. |
+| I | weekend-db::power-cut | tools/power_cut/main.rs:166:27– | 5169..5170 | try_propagation | drive | Rust 1.100.0 ChildStdin flush always succeeds. Real delivery errors occur on the preceding write. |
 
 ## Worker cleanup after a protocol error
 
@@ -56,13 +56,13 @@ On Linux the worker also supplied its PID separately from the protocol. A valid 
 
 | Status | Target | Position | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| E | weekend-db::power-cut | tools/power_cut/main.rs:175:46– | 5772..5773 | try_propagation | drive | Invalid bytes after the marker propagate InvalidData, while clean EOF permits the completed cut. |
-| C | weekend-db::power-cut | tools/power_cut/main.rs:182:5– | 5931..5933 | if | drive | An invalid reply triggers one kill before wait. A valid reply reaches wait without signalling the worker. |
-| E | weekend-db::power-cut | tools/power_cut/main.rs:185:30– | 6017..6018 | try_propagation | drive | Successful wait and injected ECHILD target the worker PID after a valid receipt. |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:181:46– | 5974..5975 | try_propagation | drive | Invalid bytes after the marker propagate InvalidData, while clean EOF permits the completed cut. |
+| C | weekend-db::power-cut | tools/power_cut/main.rs:188:5– | 6133..6135 | if | drive | An invalid reply triggers one kill before wait. A valid reply reaches wait without signalling the worker. |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:191:30– | 6219..6220 | try_propagation | drive | Successful wait and injected ECHILD target the worker PID after a valid receipt. |
 
 Two worker decisions have infeasible alternatives. A successful read of the trial seed established collection membership in this immutable snapshot and validated the store ID. Snapshot::count repeats both lookups on the same handle and then reads the collection length without I/O or allocation. Missing collections therefore fail before count. The worker's unbounded sequence iterator also has no normal exhausted state. Rust 1.100.0 RangeFrom::next advances the integer and returns Some on every normal return. The worker breaks on input EOF. The external controller limits a trial to 4,096 requests. Revisit these conclusions if snapshot lookup, the loop range or the toolchain changes.
 
 | Status | Target | Position | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| I | weekend-db::power-cut | tools/power_cut/main.rs:68:53– | 2001..2002 | try_propagation | worker | After the successful seed lookup the repeated store and collection checks cannot fail on the same immutable snapshot. |
-| I | weekend-db::power-cut | tools/power_cut/main.rs:81:5– | 2335..2338 | for_iteration | worker | The pinned RangeFrom iterator returns Some on normal advancement. A complete input stream exits via the EOF break. |
+| I | weekend-db::power-cut | tools/power_cut/main.rs:77:53– | 2261..2262 | try_propagation | worker | After the successful seed lookup the repeated store and collection checks cannot fail on the same immutable snapshot. |
+| I | weekend-db::power-cut | tools/power_cut/main.rs:89:5– | 2581..2584 | for_iteration | worker | The pinned RangeFrom iterator returns Some on normal advancement. A complete input stream exits via the EOF break. |

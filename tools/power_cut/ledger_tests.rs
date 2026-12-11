@@ -436,3 +436,54 @@ fn controller_validates_inputs_before_creating_a_fresh_ledger_and_starting_the_w
         fs::remove_file(&log.0).unwrap();
     }
 }
+
+#[test]
+fn report_finishes_the_line_before_flushing_and_propagates_either_error() {
+    use std::io::{self, Write};
+    struct Output {
+        capacity: usize,
+        bytes: Vec<u8>,
+        flushes: usize,
+        fail_flush: bool,
+    }
+    impl Write for Output {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            let count = (self.capacity - self.bytes.len()).min(buf.len());
+            if count == 0 {
+                return Err(io::ErrorKind::WriteZero.into());
+            }
+            self.bytes.extend_from_slice(&buf[..count]);
+            Ok(count)
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            self.flushes += 1;
+            if self.fail_flush {
+                Err(io::ErrorKind::BrokenPipe.into())
+            } else {
+                Ok(())
+            }
+        }
+    }
+    let expected = b"ACK 1 3 0\n";
+    for capacity in 0..=expected.len() {
+        for fail_flush in [false, true] {
+            let mut output = Output {
+                capacity,
+                bytes: Vec::new(),
+                flushes: 0,
+                fail_flush,
+            };
+            let result = super::write_report(&mut output, format_args!("ACK {} 3 0", 1));
+            assert_eq!(output.bytes, expected[..capacity]);
+            assert_eq!(output.flushes, usize::from(capacity == expected.len()));
+            let error = if capacity < expected.len() {
+                Some(io::ErrorKind::WriteZero)
+            } else if fail_flush {
+                Some(io::ErrorKind::BrokenPipe)
+            } else {
+                None
+            };
+            assert_eq!(result.err().map(|e| e.kind()), error);
+        }
+    }
+}

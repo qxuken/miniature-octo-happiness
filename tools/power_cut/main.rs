@@ -14,6 +14,15 @@ use weekend_db::{
 mod barrier;
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
+fn report(line: std::fmt::Arguments<'_>) -> io::Result<()> {
+    write_report(&mut io::stdout().lock(), line)
+}
+
+fn write_report(output: &mut impl Write, line: std::fmt::Arguments<'_>) -> io::Result<()> {
+    writeln!(output, "{line}")?;
+    output.flush()
+}
+
 fn options() -> DatabaseOptions {
     DatabaseOptions::from(Limits {
         max_live_bytes: 64 << 20,
@@ -74,8 +83,7 @@ fn worker(path: &Path) -> Result<()> {
     } else {
         "native"
     };
-    println!("READY {seed} {mode}");
-    io::stdout().flush()?;
+    report(format_args!("READY {seed} {mode}"))?;
     let mut input = io::stdin().lock();
     let mut buffer = String::new();
     for expected in 1u64.. {
@@ -103,8 +111,7 @@ fn worker(path: &Path) -> Result<()> {
             bookmark(n)
         };
         hook.finished()?;
-        println!("{}", ack(n, db.snapshot().revision(), id));
-        io::stdout().flush()?;
+        report(format_args!("{}", ack(n, db.snapshot().revision(), id)))?;
     }
     Ok(())
 }
@@ -168,8 +175,7 @@ fn drive(
             }
             if phase != "complete" {
                 record(&mut ledger, &format!("CUT {n} {phase}"))?;
-                println!("CUT_READY step={n} phase={phase}");
-                io::stdout().flush()?;
+                report(format_args!("CUT_READY step={n} phase={phase}"))?;
                 // Keep stdin and the exclusive file handle open until external power is cut.
                 let mut line = String::new();
                 if input.read_line(&mut line)? != 0 {
@@ -296,7 +302,9 @@ fn verify(log: &Path, path: &Path) -> Result<()> {
     } else if !ids.is_empty() {
         return Err("unexpected bookmark".into());
     }
-    println!("verified acknowledged={acknowledged} recovered={n} retained={ids:?}");
+    report(format_args!(
+        "verified acknowledged={acknowledged} recovered={n} retained={ids:?}"
+    ))?;
     Ok(())
 }
 
