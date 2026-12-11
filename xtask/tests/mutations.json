@@ -39580,6 +39580,66 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "storage::codec::paging::compact_tests::cache_preparation_requires_an_index_and_reuses_existing_storage"
+    },
+    {
+      "name": "r1-fence-key",
+      "file": "src/storage/codec/paging.rs",
+      "old": "Cursor::new(rows).key(mem.limits().max_bytes)?",
+      "new": "Cursor::new(rows).key(mem.limits().max_bytes).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::paging::compact_tests::directory_fence_admission_and_lookup_preserve_the_original_page",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::paging::compact_tests::directory_fence_admission_and_lookup_preserve_the_original_page"
+    },
+    {
+      "name": "r1-fence-capacity",
+      "file": "src/storage/codec/paging.rs",
+      "old": "mem.reserve_geometric(&mut self.fences, 1, mem.limits().max_collection_keys)?",
+      "new": "mem.reserve_geometric(&mut self.fences, 1, mem.limits().max_collection_keys).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::paging::compact_tests::directory_fence_admission_and_lookup_preserve_the_original_page",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::paging::compact_tests::directory_fence_admission_and_lookup_preserve_the_original_page"
+    },
+    {
+      "name": "r1-fence-read",
+      "file": "src/storage/codec/paging.rs",
+      "old": "self.page(mem, &self.fences[n - 1])?",
+      "new": "self.page(mem, &self.fences[n - 1]).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::paging::compact_tests::directory_fence_admission_and_lookup_preserve_the_original_page",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::paging::compact_tests::directory_fence_admission_and_lookup_preserve_the_original_page"
+    },
+    {
+      "name": "r1-fence-before-first",
+      "file": "src/storage/codec/paging.rs",
+      "old": "if n == 0 {\n            return Ok(None);",
+      "new": "if n == 0 {\n            return Err(Error::Invalid);",
+      "test": "storage::codec::paging::compact_tests::directory_fence_admission_and_lookup_preserve_the_original_page",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::paging::compact_tests::directory_fence_admission_and_lookup_preserve_the_original_page"
+    },
+    {
+      "name": "r1-fence-first-hit",
+      "file": "src/storage/codec/paging.rs",
+      "old": "if n == 0 {\n            return Ok(None);",
+      "new": "if n <= 1 {\n            return Ok(None);",
+      "test": "storage::codec::paging::compact_tests::directory_fence_admission_and_lookup_preserve_the_original_page",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::paging::compact_tests::directory_fence_admission_and_lookup_preserve_the_original_page"
     }
   ]
 }

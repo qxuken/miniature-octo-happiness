@@ -342,4 +342,38 @@ mod compact_tests {
         graph.prepare_cache(&mem, &mut cache).unwrap();
         assert_eq!(mem.usage(), usage);
     }
+
+    #[test]
+    fn directory_fence_admission_and_lookup_preserve_the_original_page() {
+        use crate::storage::Fault;
+
+        let mem = Memory::new(Limits {
+            max_collection_keys: 1,
+            ..Limits::default()
+        })
+        .unwrap();
+        let disk = SimulatedDisk::new().unwrap();
+        let source = Source::acquire(disk.clone(), &mem).unwrap();
+        let mut rows = 1u64.to_le_bytes().to_vec();
+        rows.push(b'm');
+        rows.extend(7u64.to_le_bytes());
+        rows.extend(8192u64.to_le_bytes());
+        source
+            .access(|io| crate::storage::write_all(io, 0, &rows))
+            .unwrap();
+        let mut dir = Directory::new(mem.shared(Graph::new(source)).unwrap());
+
+        assert_eq!(dir.add(&mem, 0, &rows[..8]), Err(Error::Corrupt));
+        assert!(dir.fences.is_empty());
+        dir.add(&mem, 0, &rows).unwrap();
+        assert_eq!(dir.add(&mem, 25, &rows), Err(Error::Limit));
+        assert_eq!(dir.fences.len(), 1);
+
+        disk.arm(0, Fault::Error);
+        assert_eq!(dir.find(&mem, b"a"), Ok(None));
+        assert_eq!(dir.find(&mem, b"m"), Err(Error::Io));
+        disk.clear_fault();
+        assert_eq!(dir.find(&mem, b"m"), Ok(Some((7, 8192))));
+        assert_eq!(dir.find(&mem, b"z"), Ok(None));
+    }
 }
