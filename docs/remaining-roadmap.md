@@ -4278,3 +4278,9 @@ All nine paging integration tests passed in debug and release on macOS and Docke
 The existing logical model distinguished each of the five scalar kinds after reopen, including signed and unsigned extrema and a NaN with a specific bit pattern. The same fixture checked binary bytes inside a shared list and map. A separate fixture supplied a checksummed unknown tag with no trailing bytes and required rejection of the newest root. Each of the two decoder matches now has a named mutation for every arm.
 
 All 36 durability integration tests passed in debug and release on macOS and Docker Linux arm64. All ten existing dispatch mutations were caught on each run, and fresh archive extraction verified the 40 verdicts. There are 86 open runtime decisions. [Source and receipts](decisions/scalar-dispatch-8b4805d.sha256)
+
+### Encoder cache ownership at 8c016df
+
+A refused cache fork preserved the published allocation and its live charge. A successful retry gave the draft an independent copy, which it could edit again with new allocations refused. Finishing a borrowed cache reused its existing shared header. Finishing an owned cache preserved the index and propagated failure to allocate its new header.
+
+All three cache-filtered codec tests passed in debug and release on macOS and Docker Linux arm64. Fresh extraction verified the 16 verdicts for four borrowed/owned read and finish controls. The source proof accounts for the unreachable borrowed arm after a successful fork. The runtime inventory has 83 open entries. [Transition proof](decisions/cache-owner-transition.md) and [source and receipts](decisions/cache-owner-8c016df.sha256)
