@@ -506,9 +506,9 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "9d48fb0e31fb6dcd6b5aade95f8c593b34128b85788bb9d985cbc22f7de9c7a5",
+    "xtask/tests/mutations.json": "934ba900aed0284bf4a7b7f6131fc6e8e9a871f40fe22c675f517b374ef1c4d4",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
-    "tests/logical_stream.rs": "7f3069238b5a991dbebd5225613e8da5eb876c1a445742dbd7ded160f1bb3fc3",
+    "tests/logical_stream.rs": "1155019fef8952c2d7c31befca925cc55d79d39a83aa48bb37c3fef39705d17a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
     "src/storage/salvage/decisions.rs": "86dd9aaa3669c28fa2cd4098f6adc2caacf850a6ab8d13d02f151a567e21e009",
     "src/storage/codec.rs": "98d08ecef386fc8a81a2194b7482192e1b147b8d228007a20c44309cb1effdf4",
@@ -93155,6 +93155,245 @@
       "disposition": "propagation_control",
       "mutations": [
         "r1-power-read-payload"
+      ]
+    },
+    {
+      "name": "ADMIN-BOUNDED-EXPORT-COMMAND",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "match_guard",
+        "start_byte": 7834,
+        "conditions": [
+          "command == \"export\""
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "bounded_admin_import_and_export_preserve_the_fixture_and_refuse_overwrites"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-admin-bounded-export-command"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ADMIN-BOUNDED-EXPORT-OPTIONS",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "try_propagation",
+        "start_byte": 7906,
+        "conditions": [
+          "logical_options(args)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "bounded_admin_import_and_export_preserve_the_fixture_and_refuse_overwrites"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-admin-bounded-export-options"
+      ]
+    },
+    {
+      "name": "ADMIN-BOUNDED-EXPORT-SOURCE",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "try_propagation",
+        "start_byte": 7991,
+        "conditions": [
+          "storage::export_logical_file_with_options(source, options)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "bounded_admin_import_and_export_preserve_the_fixture_and_refuse_overwrites"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-admin-bounded-export-source"
+      ]
+    },
+    {
+      "name": "ADMIN-BOUNDED-CREATE-OUTPUT",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "try_propagation",
+        "start_byte": 8060,
+        "conditions": [
+          "storage::FileStore::create(destination)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "bounded_admin_import_and_export_preserve_the_fixture_and_refuse_overwrites"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-admin-bounded-create-output"
+      ]
+    },
+    {
+      "name": "ADMIN-BOUNDED-IMPORT-COMMAND",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "match_guard",
+        "start_byte": 8242,
+        "conditions": [
+          "command == \"import\""
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "bounded_admin_import_and_export_preserve_the_fixture_and_refuse_overwrites"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-admin-bounded-import-command"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ADMIN-BOUNDED-IMPORT-OPTIONS",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "try_propagation",
+        "start_byte": 8314,
+        "conditions": [
+          "logical_options(args)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "bounded_admin_import_and_export_preserve_the_fixture_and_refuse_overwrites"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-admin-bounded-import-options"
+      ]
+    },
+    {
+      "name": "ADMIN-BOUNDED-OPEN-INPUT",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "try_propagation",
+        "start_byte": 8402,
+        "conditions": [
+          "std::fs::File::open(source).map_err(|_| weekend_db::Error::Io)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "bounded_admin_import_and_export_preserve_the_fixture_and_refuse_overwrites"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-admin-bounded-open-input"
+      ]
+    },
+    {
+      "name": "ADMIN-BOUNDED-READ-INPUT",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "try_propagation",
+        "start_byte": 8612,
+        "conditions": [
+          "file.take((options.max_stream_bytes as u64).saturating_add(1))\n                .read_to_end(&mut bytes)\n                .map_err(|_| weekend_db::Error::Io)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "bounded_admin_import_propagates_a_read_failure_after_open"
+        },
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "bounded_admin_import_and_export_preserve_the_fixture_and_refuse_overwrites"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-admin-bounded-read-input"
+      ]
+    },
+    {
+      "name": "ADMIN-BOUNDED-IMPORT-STREAM",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "try_propagation",
+        "start_byte": 8698,
+        "conditions": [
+          "storage::import_logical_file_with_options(&bytes, destination, options)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "bounded_admin_import_and_export_preserve_the_fixture_and_refuse_overwrites"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-admin-bounded-import-stream"
       ]
     }
   ],

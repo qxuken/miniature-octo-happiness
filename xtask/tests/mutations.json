@@ -42904,6 +42904,114 @@
       "exact_test": "ledger_tests::root_field_reads_propagate_io_failures_after_full_verification",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-admin-bounded-export-command",
+      "file": "tools/admin.rs",
+      "old": "command == \"export\"",
+      "new": "command == \"unknown-export\"",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "logical_stream",
+      "exact_test": "bounded_admin_import_and_export_preserve_the_fixture_and_refuse_overwrites",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-admin-bounded-export-options",
+      "file": "tools/admin.rs",
+      "old": "logical_options(args)?",
+      "new": "logical_options(args).map_err(|_| weekend_db::Error::Busy)?",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "logical_stream",
+      "exact_test": "bounded_admin_import_and_export_preserve_the_fixture_and_refuse_overwrites",
+      "occurrence": 2,
+      "matches": 3
+    },
+    {
+      "name": "r1-admin-bounded-export-source",
+      "file": "tools/admin.rs",
+      "old": "storage::export_logical_file_with_options(source, options)?",
+      "new": "storage::export_logical_file_with_options(source, options).map_err(|_| weekend_db::Error::Busy)?",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "logical_stream",
+      "exact_test": "bounded_admin_import_and_export_preserve_the_fixture_and_refuse_overwrites",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-admin-bounded-create-output",
+      "file": "tools/admin.rs",
+      "old": "storage::FileStore::create(destination)?",
+      "new": "storage::FileStore::create(destination).map_err(|_| weekend_db::Error::Busy)?",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "logical_stream",
+      "exact_test": "bounded_admin_import_and_export_preserve_the_fixture_and_refuse_overwrites",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-admin-bounded-import-command",
+      "file": "tools/admin.rs",
+      "old": "command == \"import\"",
+      "new": "command == \"unknown-import\"",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "logical_stream",
+      "exact_test": "bounded_admin_import_and_export_preserve_the_fixture_and_refuse_overwrites",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-admin-bounded-import-options",
+      "file": "tools/admin.rs",
+      "old": "logical_options(args)?",
+      "new": "logical_options(args).map_err(|_| weekend_db::Error::Busy)?",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "logical_stream",
+      "exact_test": "bounded_admin_import_and_export_preserve_the_fixture_and_refuse_overwrites",
+      "occurrence": 3,
+      "matches": 3
+    },
+    {
+      "name": "r1-admin-bounded-open-input",
+      "file": "tools/admin.rs",
+      "old": "std::fs::File::open(source).map_err(|_| weekend_db::Error::Io)?",
+      "new": "std::fs::File::open(source).map_err(|_| weekend_db::Error::Io).map_err(|_| weekend_db::Error::Busy)?",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "logical_stream",
+      "exact_test": "bounded_admin_import_and_export_preserve_the_fixture_and_refuse_overwrites",
+      "occurrence": 2,
+      "matches": 2
+    },
+    {
+      "name": "r1-admin-bounded-read-input",
+      "file": "tools/admin.rs",
+      "old": "file.take((options.max_stream_bytes as u64).saturating_add(1))\n                .read_to_end(&mut bytes)\n                .map_err(|_| weekend_db::Error::Io)?",
+      "new": "file.take((options.max_stream_bytes as u64).saturating_add(1))\n                .read_to_end(&mut bytes)\n                .map_err(|_| weekend_db::Error::Io).map_err(|_| weekend_db::Error::Busy)?",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "logical_stream",
+      "exact_test": "bounded_admin_import_propagates_a_read_failure_after_open",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-admin-bounded-import-stream",
+      "file": "tools/admin.rs",
+      "old": "storage::import_logical_file_with_options(&bytes, destination, options)?",
+      "new": "storage::import_logical_file_with_options(&bytes, destination, options).map_err(|_| weekend_db::Error::Busy)?",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "logical_stream",
+      "exact_test": "bounded_admin_import_and_export_preserve_the_fixture_and_refuse_overwrites",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }
