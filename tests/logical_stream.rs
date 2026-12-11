@@ -709,3 +709,40 @@ fn windows_import_rejects_invalid_paths_before_reading_rows_or_staging() {
     storage::export_logical_stream(destination, &mut restored, options()).unwrap();
     assert_eq!(restored, wire);
 }
+
+#[test]
+fn logical_wire_is_identical_across_physical_formats_and_recovery_modes() {
+    let dir = Trial::new("formats");
+    let source = dir.0.join("source");
+    let length = 512 * 1024;
+    seed(&source, length);
+    let canonical = storage::export_logical_file_with_options(&source, options()).unwrap();
+    for format in [
+        FileFormat::V2,
+        FileFormat::Packed,
+        FileFormat::Extended(FileCapacity::Unbounded),
+    ] {
+        let opts = LogicalOptions {
+            restore_format: format,
+            ..options()
+        };
+        let path = dir.0.join(format!("v{}", format.version()));
+        storage::import_logical_file_with_options(&canonical, &path, opts).unwrap();
+        let info = storage::inspect_file(&path, opts.limits).unwrap();
+        assert_eq!(info.format_version, format.version());
+        verify(&path, length);
+
+        let eager = storage::export_logical_file_with_options(&path, opts).unwrap();
+        assert_eq!(eager, canonical);
+        let mut paged = Vec::new();
+        let mut reader = opts;
+        if format == FileFormat::Extended(FileCapacity::Unbounded) {
+            reader.limits.max_live_bytes = length / 2;
+        }
+        let stats = storage::export_logical_stream(&path, &mut paged, reader).unwrap();
+        assert!(stats.peak_engine_bytes <= reader.limits.max_live_bytes);
+        assert_eq!(stats.nodes, 8);
+        assert_eq!(stats.bytes, canonical.len());
+        assert_eq!(paged, canonical);
+    }
+}
