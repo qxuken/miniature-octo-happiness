@@ -23,3 +23,9 @@ At 882641e the only change to the packed module appended a unit test inside its 
 | Source | Reviewed SHA-256 at 882641e |
 | --- | --- |
 | `src/storage/codec/packed.rs` | `58801dab9782dcaf2d3058c1f55193eed2f43ccc2c2ff06c83ce6092d416c58d` |
+
+The shared-weight fixture also appends only test code. The same production spans were verified against the following complete file.
+
+| Source | SHA-256 with the shared-weight fixture |
+| --- | --- |
+| `src/storage/codec/packed.rs` | `f86a2556352ef5fe03035aa7957d285677632cf1f8e714a3c3d4ca3e8cd15b43` |

@@ -1179,4 +1179,62 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn shared_shape_weights_check_key_and_child_addition_before_cache_insertion() {
+        let limits = Limits {
+            max_value_bytes: isize::MAX as usize,
+            max_live_bytes: 64 << 20,
+            ..Limits::default()
+        };
+        let mem = Memory::new(limits).unwrap();
+        let mut image = vec![0; APPEND_START];
+        let scalar = append_test_page(&mut image, VALUE, 1, &[0; 16]);
+        let mut child = scalar;
+        let mut weight = 16usize;
+        let mut depth = 1;
+        // Two references to the same child double its logical weight but add one page.
+        while weight < limits.max_value_bytes - 15 {
+            let mut list = Vec::new();
+            for word in [7, 2, child, child] {
+                list.extend_from_slice(&word.to_le_bytes());
+            }
+            child = append_test_page(&mut image, VALUE, 1, &list);
+            weight = 16 + 2 * weight;
+            depth += 1;
+        }
+        assert_eq!(weight, limits.max_value_bytes - 15);
+        let child_end = image.len() as u64;
+        for map in [false, true] {
+            let mut container = Vec::new();
+            container.extend_from_slice(&(if map { 6u64 } else { 7u64 }).to_le_bytes());
+            container.extend_from_slice(&3u64.to_le_bytes());
+            for (key, value) in [
+                (b"a".as_slice(), child),
+                (b"b", child),
+                (&[b'c'; 32], if map { scalar } else { child }),
+            ] {
+                if map {
+                    container.extend_from_slice(&(key.len() as u64).to_le_bytes());
+                    container.extend_from_slice(key);
+                }
+                container.extend_from_slice(&value.to_le_bytes());
+            }
+            image.truncate(child_end as usize);
+            let root = append_test_page(&mut image, VALUE, 1, &container);
+            let end = image.len() as u64;
+            let disk = crate::storage::SimulatedDisk::from_image(&image).unwrap();
+            let mut source = Source::acquire(disk, &mem).unwrap();
+            let mut reader = strict_page_reader(&mem, &mut source, PAGE_IDENTITY, end);
+            let valid = reader.verify_shape(child, root, 1).unwrap();
+            assert_eq!((valid.weight, valid.depth), (weight, depth));
+            assert_eq!(
+                reader.verify_shape(root, end, 1).err(),
+                Some(Error::Limit),
+                "map={map}"
+            );
+            assert_eq!(reader.shapes.len(), depth);
+            assert_eq!(reader.verify_shape(child, root, 1).unwrap().weight, weight);
+        }
+    }
 }

@@ -41144,6 +41144,54 @@
       "matches": 1,
       "occurrence": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-shape-weight-key-error",
+      "file": "src/storage/codec.rs",
+      "old": "weight.checked_add(k.len()).ok_or(Error::Limit)?",
+      "new": "weight.checked_add(k.len()).ok_or(Error::Invalid)?",
+      "test": "storage::codec::packed::tests::shared_shape_weights_check_key_and_child_addition_before_cache_insertion",
+      "exact_test": "storage::codec::packed::tests::shared_shape_weights_check_key_and_child_addition_before_cache_insertion",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-shape-weight-key-wrap",
+      "file": "src/storage/codec.rs",
+      "old": "weight.checked_add(k.len()).ok_or(Error::Limit)?",
+      "new": "weight.wrapping_add(k.len())",
+      "test": "storage::codec::packed::tests::shared_shape_weights_check_key_and_child_addition_before_cache_insertion",
+      "exact_test": "storage::codec::packed::tests::shared_shape_weights_check_key_and_child_addition_before_cache_insertion",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-shape-weight-child-error",
+      "file": "src/storage/codec.rs",
+      "old": "weight.checked_add(child.weight).ok_or(Error::Limit)?",
+      "new": "weight.checked_add(child.weight).ok_or(Error::Invalid)?",
+      "test": "storage::codec::packed::tests::shared_shape_weights_check_key_and_child_addition_before_cache_insertion",
+      "exact_test": "storage::codec::packed::tests::shared_shape_weights_check_key_and_child_addition_before_cache_insertion",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-shape-weight-child-wrap",
+      "file": "src/storage/codec.rs",
+      "old": "weight.checked_add(child.weight).ok_or(Error::Limit)?",
+      "new": "weight.wrapping_add(child.weight)",
+      "test": "storage::codec::packed::tests::shared_shape_weights_check_key_and_child_addition_before_cache_insertion",
+      "exact_test": "storage::codec::packed::tests::shared_shape_weights_check_key_and_child_addition_before_cache_insertion",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db"
     }
   ]
 }

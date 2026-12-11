@@ -110,7 +110,7 @@
     "src/storage/codec.rs": "98d08ecef386fc8a81a2194b7482192e1b147b8d228007a20c44309cb1effdf4",
     "src/storage/codec/catalog.rs": "438ca0d59dbd851b5f605fb728c5c40877378e069d27bc092fdc95444dc2fbc0",
     "src/storage/codec/extents.rs": "cfb17b5b2fe53383b8419b1411ff5d8e0d9a4b6a6521e0306e87e38fe3163b99",
-    "src/storage/codec/packed.rs": "58801dab9782dcaf2d3058c1f55193eed2f43ccc2c2ff06c83ce6092d416c58d",
+    "src/storage/codec/packed.rs": "f86a2556352ef5fe03035aa7957d285677632cf1f8e714a3c3d4ca3e8cd15b43",
     "src/storage/codec/packed/blob.rs": "98c768913a3830d32053f7d9877baefa44151adbbd4ece74ffec9476e96f5927",
     "src/storage/codec/packed/write.rs": "8c33b5e83c910ec93f76a246fdc35b432c32ae0d53810d84e35753ee065be687",
     "src/storage/codec/paging.rs": "1566fc879fc2247c15d35971859296573679d98a22ffdf9b758291e22a2c0b14",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "58665d70ccfd96751577ad172b3244aab1e6f26ba03ee7098240d3dbab190199",
+    "xtask/tests/mutations.json": "b6e1685abec05973bcd1aaa07df6d147aa610d58a207ffb99f939ca0cd09e834",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "a4156c705ca00a203f162e411c3133b512f4d72f2e5e1a68cdf0588437827cd1",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -515,7 +515,7 @@
     "src/engine/catalog/tests.rs": "ffed105c348e1aee3be570ca68d8752e551cd0d00a769003e0fdcbbb15027af0",
     "docs/decisions/value-input-invariants.md": "b2d73ab3e486d8db5aa9233dea1388c66a1dc06a03bf50c44834bc707fb3e2fb",
     "src/storage/codec/paging.rs": "1566fc879fc2247c15d35971859296573679d98a22ffdf9b758291e22a2c0b14",
-    "docs/decisions/encoder-value-invariants.md": "b81b9c1e959db8afa78ff3fdd6cecbc5910685e3002765a16f1f86b6409a8496",
+    "docs/decisions/encoder-value-invariants.md": "5bf244d7c25952260a897ba2fb701b32e2d5e1e295daa2c4485d9c4e64fa3487",
     "docs/decisions/packed-promotion-pairs.md": "4ad298055c0148f4bf2ad0eff8e63a0348940ccae3ee387451ffb3a6bdc2ebde",
     "docs/decisions/storage-length-width.md": "02e2d023de6bb839d0e6faf4a055f8b5a9f751c5a9c43f9e2dadab9e0cb2cd9c",
     "docs/decisions/draft-catalog-lookups.md": "52cf6d60efa1cc0e3563943c67f5f0c9642bb83f8dd0461d9d8532daa4bea961",
@@ -530,7 +530,7 @@
     "docs/decisions/windows-native-import-paths.md": "edf1fa35420141fab9b4e0a1ab4a00289bad42eb1b37c8720f8061cc636d957f",
     "docs/decisions/unix-migration-refusals.md": "d0af5a3a84b30a74ea91aab6b7706b5c9b401d03920c05286e313cbb95cd537d",
     "docs/decisions/unix-binding-rechecks.md": "8741de5b25dd0ca904577a8d3afcd8731a3874c6b4a1b45095c54f3038c75872",
-    "docs/decisions/packed-descriptor-recovery.md": "f79a03a9e4fb27fe92dcb92d6b13b7d609cadd83fdac64208aaa5dcd87ec4956",
+    "docs/decisions/packed-descriptor-recovery.md": "fcfd6592419aaef89237e71c8ff44da6bfc0fe44e70c2af07e1105c7db603aa7",
     "docs/decisions/packed-writer-boundaries.md": "de77b4487e45cdb82087c1c109377775425e8caa24282e7a2b014b07544ab0e0",
     "docs/decisions/logical-format-and-replication-admission.md": "6d0076d71b8ed8444e3b9be78e769641e492cd724d1222ee798db41b9b484ba9",
     "docs/decisions/windows-logical-path-refusals.md": "0c7c83c75b81bc0e2b8661739069a8a93f8027c656b155da068a0115f43b470c",
@@ -540,7 +540,7 @@
     "docs/decisions/recovery-extent-bounds.md": "2bfd83676333b8c0dcad64a6076ac9ee6784c623bb0001bfdb82a471883729c3",
     "docs/decisions/witness-prefix-and-cached-parents.md": "191a82e5e11207c09c009092936ad463c050763d9bfc90df5019b6534dac8ce1",
     "docs/decisions/cache-owner-transition.md": "ef972694c17b9c1a1feadf6c13f2f0154c82bf1ce745ee96e2126f531b84f165",
-    "src/storage/codec/packed.rs": "58801dab9782dcaf2d3058c1f55193eed2f43ccc2c2ff06c83ce6092d416c58d"
+    "src/storage/codec/packed.rs": "f86a2556352ef5fe03035aa7957d285677632cf1f8e714a3c3d4ca3e8cd15b43"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -88528,6 +88528,54 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "SHAPE-WEIGHT-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "verify_shape",
+        "kind": "try_propagation",
+        "conditions": [
+          "weight.checked_add(k.len()).ok_or(Error::Limit)"
+        ],
+        "start_byte": 48325
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "shared_shape_weights_check_key_and_child_addition_before_cache_insertion"
+        }
+      ],
+      "mutations": [
+        "r1-shape-weight-key-error",
+        "r1-shape-weight-key-wrap"
+      ]
+    },
+    {
+      "name": "SHAPE-WEIGHT-CHILD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "verify_shape",
+        "kind": "try_propagation",
+        "conditions": [
+          "weight.checked_add(child.weight).ok_or(Error::Limit)"
+        ],
+        "start_byte": 48524
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "shared_shape_weights_check_key_and_child_addition_before_cache_insertion"
+        }
+      ],
+      "mutations": [
+        "r1-shape-weight-child-error",
+        "r1-shape-weight-child-wrap"
       ]
     }
   ],
