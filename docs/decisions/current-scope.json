@@ -491,7 +491,7 @@
     "tests/support/bytestore_contract.rs": "bf48ba939e043e05e30b6f8d0fb52eac5aa3c947126be1181512477fa7bd4d78",
     "tests/support/descriptor_limit.rs": "4e0810a10a9658351bdb92fdb60535bfe1268d74db8b9897e7b41b71030e72d7",
     "tests/support/logical_checksum.rs": "f1392079f42ab47c950eae7c43fa44ad0c7bbf579fc4b09c100ab5c3a62359a6",
-    "tests/transactions.rs": "36eb59cf77ee8b6559fa4ccdd7853a4ff029de0319d65042aab9b391d134d7cf",
+    "tests/transactions.rs": "1958190ead220d439db13af8cb515879b92feed956334c874e5a53ec68cdacb5",
     "tests/value_decisions.rs": "f5b457d9102ecccea420d999d978404f15e9abdcb2c538650ac5e2714673c74f",
     "tests/values.rs": "c93575a92084db933f4a51713e91af598c85efdebcaf9f1ccf6e0d1c2c98306f",
     "tools/atomic-model/README.md": "55f17083b7a7325939f8553d0eb9842f9a90fe05d45f311a6c29106497949419",
@@ -517,7 +517,8 @@
     "src/storage/codec/paging.rs": "16a17b6f849d76b5602a6dca266b34666d1176bddb2985fa33df2afc2d3aee91",
     "docs/decisions/encoder-value-invariants.md": "f3442b57e4178c246e5537e409d1f4dcb6e4a1dfa32f12eb2f978311a037f62b",
     "docs/decisions/packed-promotion-pairs.md": "4ad298055c0148f4bf2ad0eff8e63a0348940ccae3ee387451ffb3a6bdc2ebde",
-    "docs/decisions/storage-length-width.md": "02e2d023de6bb839d0e6faf4a055f8b5a9f751c5a9c43f9e2dadab9e0cb2cd9c"
+    "docs/decisions/storage-length-width.md": "02e2d023de6bb839d0e6faf4a055f8b5a9f751c5a9c43f9e2dadab9e0cb2cd9c",
+    "docs/decisions/draft-catalog-lookups.md": "7a24b15fdd7ca07f799507304c1e476d03c91c4b86ef3ed79b6a854386d640df"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -615,7 +616,8 @@
         "docs/decisions/replica-decode-current.md",
         "src/engine/catalog/tests.rs",
         "docs/decisions/encoder-value-invariants.md",
-        "docs/decisions/storage-length-width.md"
+        "docs/decisions/storage-length-width.md",
+        "docs/decisions/draft-catalog-lookups.md"
       ],
       "residual": "Native/callback error combinations and implicit/library branches retain their scoped dispositions."
     },

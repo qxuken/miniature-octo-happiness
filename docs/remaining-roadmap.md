@@ -4076,3 +4076,7 @@ The checkout combined main ad322cb and PR head 1b5bb9b and had the same Git tree
 ### Hosted maintenance failures at integration commit 270e52b
 
 Six restored GitHub artifacts passed digest and result replay. APFS space exhaustion and both NTFS space and owner-quota exhaustion interrupted backup, restore and compaction. The APFS writes returned errno 28 and the NTFS writes returned error 112. Across those runs and the separate APFS namespace and cleanup cases, fresh observers found 64 retained roots and the seed digests at revision 212. The source advanced to 213 after retry while the backup remained at 212. On Linux ext4, EDQUOT (122) left revision 3 and retained revision 2 readable with their original rows. Retry published revision 4, and another open reproduced its new current rows and the original retained rows. This evidence covers the hosted integration tree at PR head 1b5bb9b. [Restored maintenance evidence checksum](decisions/hosted-maintenance-270e52b.sha256)
+
+### Transaction catalog lookup during concurrent catalog changes
+
+Three handling paths depend on collection presence already checked in the same pinned transaction base or under the commit gate. A regression exercises point reads, scans and staged writes across a collection drop and replacement. All 13 transaction tests passed in debug and release on macOS arm64 and Docker Linux arm64. Reconciliation changed exactly three runtime gaps to reviewed invariants, leaving 263 runtime gaps. [Source spans and invariant arguments](decisions/draft-catalog-lookups.md)
