@@ -39712,6 +39712,54 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "storage::codec::paging::compact_tests::directory_lookup_and_visit_require_complete_rows"
+    },
+    {
+      "name": "r1-blob-promotion-format",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "s.3.extended())\n                && r.value.kind()",
+      "new": "true)\n                && r.value.kind()",
+      "package": "weekend-db",
+      "test": "storage::codec::tests::packed_blob_promotion_requires_extended_bytes_above_leaf_capacity",
+      "exact_test": "storage::codec::tests::packed_blob_promotion_requires_extended_bytes_above_leaf_capacity",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-blob-promotion-kind",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "&& r.value.kind() == Kind::Bytes",
+      "new": "&& true",
+      "package": "weekend-db",
+      "test": "storage::codec::tests::packed_blob_promotion_requires_extended_bytes_above_leaf_capacity",
+      "exact_test": "storage::codec::tests::packed_blob_promotion_requires_extended_bytes_above_leaf_capacity",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-blob-promotion-threshold",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "r.value.as_bytes()?.len() > LEAF_BYTES",
+      "new": "r.value.as_bytes()?.len() >= LEAF_BYTES",
+      "package": "weekend-db",
+      "test": "storage::codec::tests::packed_blob_promotion_requires_extended_bytes_above_leaf_capacity",
+      "exact_test": "storage::codec::tests::packed_blob_promotion_requires_extended_bytes_above_leaf_capacity",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-blob-promotion-never",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "r.value.as_bytes()?.len() > LEAF_BYTES",
+      "new": "false",
+      "package": "weekend-db",
+      "test": "storage::codec::tests::packed_blob_promotion_requires_extended_bytes_above_leaf_capacity",
+      "exact_test": "storage::codec::tests::packed_blob_promotion_requires_extended_bytes_above_leaf_capacity",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1
     }
   ]
 }

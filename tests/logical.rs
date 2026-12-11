@@ -2,12 +2,15 @@
 mod logical_checksum;
 use logical_checksum::sign;
 use weekend_db::{
-    Database, Error, Limits,
+    Database, DatabaseOptions, Error, Limits,
     storage::{self, Crash, IoKind, SimulatedDisk},
 };
 fn fixture() -> Vec<u8> {
+    fixture_with_options(DatabaseOptions::default())
+}
+fn fixture_with_options(options: DatabaseOptions) -> Vec<u8> {
     let disk = SimulatedDisk::new().unwrap();
-    let db = Database::create_on(disk.clone(), [3; 16], Limits::default()).unwrap();
+    let db = Database::create_on_with_options(disk.clone(), [3; 16], options).unwrap();
     let c = db.create_collection().unwrap();
     let mut list = db.list().unwrap();
     for value in [
@@ -285,4 +288,68 @@ fn logical_copy_preserves_lease_and_io_errors_and_can_retry() {
     assert!(target.durable_image().unwrap().is_empty());
     storage::import_logical_on(bytes, target.clone(), limits).unwrap();
     assert_eq!(storage::export_logical_on(target, limits).unwrap(), bytes);
+}
+
+#[test]
+fn logical_bytes_match_across_physical_formats_and_retained_edits() {
+    let mut reference = None;
+    for options in [
+        DatabaseOptions::default(),
+        DatabaseOptions::default().with_packed_pages(),
+        DatabaseOptions::default().with_file_capacity(storage::FileCapacity::MiB64),
+    ] {
+        let disk = SimulatedDisk::from_image(&fixture_with_options(options)).unwrap();
+        let db = Database::open_on(disk.clone(), Limits::default()).unwrap();
+        let collection = db.collection_id(1);
+        let retained = db.retained_snapshot(2).unwrap();
+        let original = retained.get(collection, b"key").unwrap().unwrap();
+        let mut list = original.map_get(b"a").unwrap().unwrap();
+        for n in 8..33 {
+            list = list.list_push(&db.unsigned(n).unwrap()).unwrap();
+        }
+        let payload = vec![0xb7; 8192];
+        let mut tx = db.begin();
+        tx.put(collection, b"key", &list).unwrap();
+        tx.put(collection, b"payload", &db.bytes(&payload).unwrap())
+            .unwrap();
+        let revision = tx.commit().unwrap();
+        drop(tx);
+        drop(retained);
+        drop(db);
+
+        let logical = storage::export_logical_on(disk, Limits::default()).unwrap();
+        if let Some(expected) = &reference {
+            assert_eq!(&logical, expected);
+        } else {
+            reference = Some(logical.clone());
+        }
+        let restored = SimulatedDisk::new().unwrap();
+        storage::import_logical_on(&logical, restored.clone(), Limits::default()).unwrap();
+        let db = Database::open_on(restored, Limits::default()).unwrap();
+        let c = db.collection_id(1);
+        let head = db.snapshot();
+        assert_eq!(head.revision(), revision);
+        let list = head.get(c, b"key").unwrap().unwrap();
+        assert_eq!(list.len(), Ok(33));
+        assert_eq!(list.list_get(32).unwrap().as_u64(), Ok(32));
+        assert_eq!(
+            head.get(c, b"payload").unwrap().unwrap().as_bytes(),
+            Ok(payload.as_slice())
+        );
+        let old = db.retained_snapshot(2).unwrap();
+        assert_eq!(old.revision(), 4);
+        assert!(old.get(c, b"payload").unwrap().is_none());
+        let nested = old
+            .get(c, b"key")
+            .unwrap()
+            .unwrap()
+            .map_get(b"z")
+            .unwrap()
+            .unwrap();
+        assert_eq!(nested.len(), Ok(8));
+        assert_eq!(
+            nested.list_get(4).unwrap().as_f64().unwrap().to_bits(),
+            0x7ff8000000000017
+        );
+    }
 }

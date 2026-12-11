@@ -6050,6 +6050,49 @@ mod tests {
             assert_eq!(read(&image, u64_at(&image, off + 48)), Err(Error::Corrupt));
         }
     }
+
+    #[test]
+    fn packed_blob_promotion_requires_extended_bytes_above_leaf_capacity() {
+        use crate::{DatabaseOptions, storage::FileCapacity};
+        for (extended, size, object_count) in [
+            (false, packed::LEAF_BYTES + 1, 0),
+            (true, packed::LEAF_BYTES, 0),
+            (true, packed::LEAF_BYTES + 1, 1),
+        ] {
+            let options = if extended {
+                DatabaseOptions::default().with_file_capacity(FileCapacity::MiB64)
+            } else {
+                DatabaseOptions::default().with_packed_pages()
+            };
+            let disk = SimulatedDisk::new().unwrap();
+            let db = Database::create_on_with_options(disk.clone(), ID, options).unwrap();
+            let c = db.create_collection().unwrap();
+            let payload = vec![0x35; size];
+            let mut tx = db.begin();
+            tx.put(c, b"bytes", &db.bytes(&payload).unwrap()).unwrap();
+            tx.put(c, b"scalar", &db.unsigned(11).unwrap()).unwrap();
+            tx.commit().unwrap();
+            drop(tx);
+            drop(db);
+            let image = disk.durable_image().unwrap();
+            let blobs = spans(&image)
+                .into_iter()
+                .filter(|span| span.2 == packed::blob::BLOB)
+                .count();
+            assert_eq!(blobs, object_count, "extended={extended}, size={size}");
+            let db = Database::open_on(disk, Limits::default()).unwrap();
+            let snapshot = db.snapshot();
+            let c = db.collection_id(1);
+            assert_eq!(
+                snapshot.get(c, b"bytes").unwrap().unwrap().as_bytes(),
+                Ok(payload.as_slice())
+            );
+            assert_eq!(
+                snapshot.get(c, b"scalar").unwrap().unwrap().as_u64(),
+                Ok(11)
+            );
+        }
+    }
 }
 
 #[cfg(all(test, any(target_os = "macos", target_os = "linux", windows)))]
