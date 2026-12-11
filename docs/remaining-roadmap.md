@@ -4004,3 +4004,9 @@ At 40 offered writes per second the macOS worker queued 72 of 384 requests, with
 | Docker Linux arm64, SQLite | 0 | 3.950 | 0 | 13.565 | 6,896 |
 
 Fresh archive replay verified both workers on each platform, all 12 round receipts and the retained-history digest. The verifier recomputed commit, queue and response percentiles from the raw samples using the 25 ms arrival period. [40/s comparison proof checksum](decisions/arrival-40-db6b4c9.sha256)
+
+### Paged source and cache decisions at 7c4b4d2
+
+After an operation unwinds while holding the source mutex, a later access returns RecoveryRequired before calling the backend. Dropping the source releases the disk lease and a fresh acquisition succeeds. An empty value cache reports Corrupt before graph initialization. After initialization it acquires one slot for one shape, and a second preparation preserves both live and peak allocation counts.
+
+Four named controls change the poison error, change the missing-index error, and force each outcome of the empty-cache predicate. All four were caught in debug and release on native macOS and Docker Linux arm64. Fresh archive replay checked each clean exact-test baseline, mutant assertion, cleanup receipt and restored source result. Current-source reconciliation covers 11,995 decisions with 321 runtime, 182 driver and 7,467 tooling gaps. [Paged decision proof checksum](decisions/paged-state-7c4b4d2.sha256)
