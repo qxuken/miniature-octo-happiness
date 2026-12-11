@@ -4633,3 +4633,9 @@ The `windows-logical-` registry pins the canonical-source and missing-staging-pa
 ### Admin migration targets and logical limits
 
 At `cdb3c22` the admin parser exercised the empty default, explicit limits, malformed argument count, each independently incorrect flag and each invalid numeric value. All five supported migration targets mapped to their requested physical format and capacity. An unrecognized target returned `Invalid`. Twelve substitutions were caught in debug and release on both macOS and Docker Linux (48 outcomes). The [archive checksum](decisions/admin-options-cdb3c22.sha256) covers the clean source and restored canonical runner verdicts. Six driver decisions closed, leaving 176 open.
+
+### Admin stream commands and native Windows publication
+
+At `3688291` the public admin executable round-tripped the golden stream byte for byte and preserved the original destination on refusal. Nine named controls exercised command dispatch, argument errors, missing files and error propagation in debug and release on macOS and Docker Linux. All 36 substitutions were caught. The restored [admin stream archive](decisions/admin-stream-3688291.sha256) binds those results to the tested source.
+
+Native Windows evidence at `d61ee94` closes the two remaining publication records. The reconciled R1 inventory has zero open runtime, 166 open driver and 7,473 open tooling records. Compiler-wide MC/DC remains unmeasured. [Publication decision pairs](decisions/native-logical-publication.md#windows-publication-mutation-qualification)

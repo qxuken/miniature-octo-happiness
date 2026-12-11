@@ -26,3 +26,12 @@ cargo +1.100.0 test --locked --offline -p weekend-db --all-features --test logic
 At `e6fb78c` a traced child received EIO on the engine’s 16-byte `getrandom` request. The public importer returned `Io` with native operation `Random` and raw errno 5 after reading 32 bytes. The destination directory remained empty. In the parent process a retry with normal entropy restored the same stream and re-exported it byte for byte. The control remapping the staging identity error to `Invalid` failed the named status assertion in debug and release. The [archive checksum](staging-entropy-e6fb78c.sha256) covers the frozen source, substitution, runner and results. This is a Linux syscall fault-injection result.
 
 With strace installed, run `cargo +1.100.0 test --offline --locked -p weekend-db --all-features --test logical_stream import_propagates_entropy_failure_before_creating_a_stage -- --ignored --exact` in both profiles. The parent checks that the child actually ran the test and that strace recorded an injected EIO.
+
+### Windows publication mutation qualification
+
+At `d61ee94`, both baselines passed and both error-remapping controls failed the expected assertion in debug and release on x86_64 Windows MSVC. Review of the downloaded artifact verified the Git revision and tree, the four baseline and four mutant executable hashes, the original and substituted source hashes, and the captured outputs. The downloaded ZIP matched GitHub's artifact digest. [Native job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48877211794/job/150310344436) · [Archive checksum](windows-logical-publication-d61ee94.sha256)
+
+| Status | Target | Position | Bytes | Kind | Owner | Evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| E | weekend-db::weekend_db | src/storage/logical/stream.rs:124:65– | 3748..3749 | try_propagation | publish | An absent source returns Io. An existing staged file publishes. The canonical-source control returns Invalid and fails the assertion. |
+| E | weekend-db::weekend_db | src/storage/logical/stream.rs:128:31– | 3860..3861 | try_propagation | publish | The volume root lacks a staging grandparent and returns Invalid. A staged source has a grandparent. The staging-parent control returns Io and fails the assertion. |
