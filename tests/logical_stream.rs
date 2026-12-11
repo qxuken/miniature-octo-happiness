@@ -961,3 +961,55 @@ fn moved_publication_parent_refuses_import_and_allows_verified_retry() {
     storage::export_logical_stream(&dest, &mut exported, options()).unwrap();
     assert_eq!(exported, wire);
 }
+
+#[cfg(unix)]
+#[test]
+fn extended_import_recovers_after_staged_create_runs_out_of_descriptors() {
+    const CHILD: &str = "WDB_TEST_STAGED_CREATE_FD_LIMIT";
+    if std::env::var_os(CHILD).is_none() {
+        let status = Command::new("/bin/sh")
+            .args(["-c", "ulimit -n 64 && exec \"$@\"", "staged-create"])
+            .arg(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "extended_import_recovers_after_staged_create_runs_out_of_descriptors",
+            ])
+            .env(CHILD, "1")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
+    }
+
+    let dir = Trial::new("staged-create-fd-limit");
+    let source = dir.0.join("source");
+    let destination = dir.0.join("destination");
+    seed(&source, 8192);
+    let mut wire = Vec::new();
+    storage::export_logical_stream(&source, &mut wire, options()).unwrap();
+    let mut handles = Vec::new();
+    while handles.len() < 64 {
+        match File::open("/dev/null") {
+            Ok(file) => handles.push(file),
+            Err(e) => {
+                assert_eq!(e.raw_os_error(), Some(24)); // EMFILE on macOS and Linux
+                break;
+            }
+        }
+    }
+    assert!(handles.len() < 64);
+    let mut input = io::Cursor::new(&wire);
+    let failure = storage::with_native_diagnostics(|| {
+        storage::import_logical_stream(&mut input, wire.len(), &destination, options())
+    })
+    .unwrap_err();
+    drop(handles);
+    assert_eq!(failure.error, weekend_db::Error::Io);
+    let native = failure.native.unwrap();
+    assert_eq!(native.operation, storage::NativeIoOperation::OpenDirectory);
+    assert_eq!(native.raw_os_error, Some(24));
+    assert_eq!(input.position(), 32);
+    assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
+    storage::import_logical_stream(&wire[..], wire.len(), &destination, options()).unwrap();
+    verify(&destination, 8192);
+}
