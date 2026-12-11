@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install 1.100.0 --profile minimal
-      - run: cargo +1.100.0 test --release --locked --features fault-injection --test power_cut -- --nocapture
+      - run: cargo +1.100.0 test --release --locked --features fault-injection --bin power-cut --test power_cut -- --nocapture
   windows-compaction:
     if: inputs.profile == 'windows-compaction'
     runs-on: windows-latest
