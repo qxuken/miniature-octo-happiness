@@ -19,6 +19,7 @@ struct GlobalRequests {
 }
 
 thread_local! {
+    static REFUSE_NEXT: Cell<bool> = const { Cell::new(false) };
     static GLOBAL_REQUESTS: Cell<Option<GlobalRequests>> = const { Cell::new(None) };
 }
 
@@ -28,6 +29,12 @@ struct CountingGlobal;
 static GLOBAL: CountingGlobal = CountingGlobal;
 
 fn refuse_request() -> bool {
+    if REFUSE_NEXT
+        .try_with(|armed| armed.replace(false))
+        .unwrap_or(false)
+    {
+        return true;
+    }
     GLOBAL_REQUESTS
         .try_with(|requests| {
             let Some(mut state) = requests.get() else {
@@ -617,4 +624,54 @@ fn hooked_migration_releases_setup_allocations_before_retry() {
     }
     drop(db);
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
+#[test]
+fn extended_import_propagates_backend_allocation_failure_after_eof() {
+    use std::io::{self, Read};
+    use weekend_db::storage::{self, FileCapacity, FileFormat, LogicalOptions};
+
+    // The exact-length importer probes EOF after verifying the trailer.
+    // Arm one refusal here so that staging cleanup can still allocate.
+    struct ArmAtEof<'a> {
+        bytes: &'a [u8],
+        reached_eof: bool,
+    }
+    impl Read for ArmAtEof<'_> {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            let n = self.bytes.read(buffer)?;
+            if n == 0 && !buffer.is_empty() {
+                self.reached_eof = true;
+                REFUSE_NEXT.set(true);
+            }
+            Ok(n)
+        }
+    }
+
+    let dir = std::env::temp_dir().join(format!("wdb-import-backend-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let destination = dir.join("restored");
+    let wire = include_bytes!("fixtures/logical-v1.bin").as_slice();
+    let options = LogicalOptions {
+        restore_format: FileFormat::Extended(FileCapacity::Unbounded),
+        ..LogicalOptions::default()
+    };
+    let mut input = ArmAtEof {
+        bytes: wire,
+        reached_eof: false,
+    };
+    let result = storage::with_native_diagnostics(|| {
+        storage::import_logical_stream(&mut input, wire.len(), &destination, options)
+    });
+    assert!(!REFUSE_NEXT.replace(false));
+    assert!(input.reached_eof, "{result:?}");
+    assert_eq!(result.unwrap_err().error, Error::OutOfMemory);
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+
+    storage::import_logical_stream(wire, wire.len(), &destination, options).unwrap();
+    let mut exported = Vec::new();
+    storage::export_logical_stream(&destination, &mut exported, options).unwrap();
+    assert_eq!(exported, wire);
+    std::fs::remove_dir_all(dir).unwrap();
 }

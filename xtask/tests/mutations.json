@@ -41898,6 +41898,18 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "extended_import_recovers_after_staged_create_runs_out_of_descriptors"
+    },
+    {
+      "name": "r1-logical-extended-lock-allocation",
+      "file": "src/storage/logical/stream.rs",
+      "old": "Storage::locked(source.clone(), &mem)?",
+      "new": "Storage::locked(source.clone(), &mem).map_err(|_| Error::Invalid)?",
+      "test": "allocator_routing",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "extended_import_propagates_backend_allocation_failure_after_eof"
     }
   ]
 }
