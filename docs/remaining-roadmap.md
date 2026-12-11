@@ -4064,3 +4064,11 @@ Four fresh databases each contain one record. The physical BLOB count and reopen
 ### Hosted Linux R1 campaign at 1b5bb9b
 
 All 3,308 planned cases completed in each profile across 52 Linux debug and release shards. Fresh archive replay checked the selected order, 1,165 copied-source hashes, 26,344 command receipts and 5,098 exact-test witnesses. The hosted source predates the directory search and isolated promotion follow-ups. [Hosted campaign checksum](decisions/hosted-r1-linux-1b5bb9b.sha256)
+
+### Storage lengths at 3c8863d
+
+The packed BLOB regression checks three extreme declared lengths without allocating their payloads. All three returned Limit before consuming input or making backend calls. The original file remained byte-identical, and both current and retained payloads reopened. All 21 logical and packed BLOB tests passed in debug and release on native macOS and Docker Linux arm64. Both existing read-weight mutants returned Bounds in place of Limit and were caught in each profile. Nine conversions are scoped to the qualified 64-bit ABIs and one header-addition failure is excluded by the validated payload bound. This leaves 266 open runtime records. [Width review](decisions/storage-length-width.md) · [Restored proof checksum](decisions/storage-width-3c8863d.sha256)
+
+### Hosted sanitizers at integration commit 270e52b
+
+The checkout combined main ad322cb and PR head 1b5bb9b and had the same Git tree as that head. The macOS thread-sanitized workspace passed 1,304 tests and the Linux address-sanitized workspace passed 1,351, each with 19 ignored. Independent replay checked the three GitHub ZIP digests, 394 source-file hashes, 41 process receipts, expected failing calibration and model processes, and the C/Rust memory, thread and file consumer exits. These are instrumented builds. [Restored sanitizer and model evidence checksum](decisions/sanitizers-270e52b.sha256)
