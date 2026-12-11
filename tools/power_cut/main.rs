@@ -8,7 +8,8 @@ use std::{
     process::{Command, Stdio},
 };
 use weekend_db::{
-    Database, DatabaseOptions, Limits, ReadOnlyDatabase, Snapshot, storage::FileCapacity,
+    CollectionId, Database, DatabaseOptions, Limits, ReadOnlyDatabase, Snapshot, Transaction,
+    storage::FileCapacity,
 };
 
 mod barrier;
@@ -49,10 +50,27 @@ fn payload(seed: u64, n: u64) -> Vec<u8> {
 fn init(path: &Path, seed: u64) -> Result<()> {
     let db = Database::create_file_with_options(path, options())?;
     let c = db.create_collection()?;
-    let mut tx = db.begin();
-    tx.put(c, b"trial", &db.unsigned(seed)?)?;
+    let mut tx = prepare_seed(&db, c, seed)?;
     tx.commit()?;
     Ok(())
+}
+
+fn prepare_seed(db: &Database, c: CollectionId, seed: u64) -> weekend_db::Result<Transaction<'_>> {
+    let mut tx = db.begin();
+    tx.put(c, b"trial", &db.unsigned(seed)?)?;
+    Ok(tx)
+}
+
+fn prepare_edit(
+    db: &Database,
+    c: CollectionId,
+    seed: u64,
+    n: u64,
+) -> weekend_db::Result<Transaction<'_>> {
+    let mut tx = db.begin();
+    tx.put(c, &n.to_be_bytes(), &db.unsigned(n)?)?;
+    tx.put(c, b"current", &db.bytes(&payload(seed, n))?)?;
+    Ok(tx)
 }
 
 fn ack(n: u64, revision: u64, id: u64) -> String {
@@ -99,9 +117,7 @@ fn worker(path: &Path) -> Result<()> {
         }
         hook.arm(phase)?;
         let id = if edit(n) {
-            let mut tx = db.begin();
-            tx.put(c, &n.to_be_bytes(), &db.unsigned(n)?)?;
-            tx.put(c, b"current", &db.bytes(&payload(seed, n))?)?;
+            let mut tx = prepare_edit(&db, c, seed, n)?;
             tx.commit()?;
             0
         } else if n % 4 == 2 {

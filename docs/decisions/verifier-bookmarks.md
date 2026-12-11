@@ -6,11 +6,11 @@ At `148cbf8`, refusing the selected allocator's first request made listing retur
 
 | Source | SHA-256 |
 | --- | --- |
-| `tools/power_cut/main.rs` | `0c5a7061d2fc4e7dbe58450ef622fa5ace6a3c6101065b9c205ce1f0fb665eb9` |
+| `tools/power_cut/main.rs` | `4b7bfbb72d83ed651443d599139ee0fbdf6e0906e7a81713d9a615b74063c81b` |
 
 | Status | Target | Position | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| D | weekend-db::power-cut | tools/power_cut/main.rs:295:32– | 9786..9787 | try_propagation | verify | Read-only listing returns the allocation error unchanged. The list-refusal mutation changes the tested error. |
-| I | weekend-db::power-cut | tools/power_cut/main.rs:301:49– | 9978..9979 | try_propagation | verify | The exact ID has already been found in the same immutable catalog. The checked-id mutation selects the adjacent missing ID and fails the healthy verifier case. |
+| D | weekend-db::power-cut | tools/power_cut/main.rs:311:32– | 10151..10152 | try_propagation | verify | Read-only listing returns the allocation error unchanged. The list-refusal mutation changes the tested error. |
+| I | weekend-db::power-cut | tools/power_cut/main.rs:317:49– | 10343..10344 | try_propagation | verify | The exact ID has already been found in the same immutable catalog. The checked-id mutation selects the adjacent missing ID and fails the healthy verifier case. |
 
 The select-current mutation returns the wrong snapshot for a valid bookmark. It fails the historical-value assertion. All three substitutions are named in the mutation registry and were caught on macOS and Docker Linux in debug and release. [Restored evidence checksum](verifier-bookmarks-148cbf8.sha256)

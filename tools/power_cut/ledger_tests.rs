@@ -487,3 +487,94 @@ fn report_finishes_the_line_before_flushing_and_propagates_either_error() {
         }
     }
 }
+
+use weekend_db as allocator_engine;
+#[allow(dead_code)]
+#[path = "../../tests/support/allocator.rs"]
+mod allocator;
+
+#[test]
+fn refused_trial_writes_preserve_the_database_and_retry_from_the_same_root() {
+    use super::{options, prepare_edit, prepare_seed};
+    use std::sync::Arc;
+    use weekend_db::{Database, Error};
+
+    let path = TrialFile::new("stage-refusal");
+    for edit in [false, true] {
+        let allocator = Arc::new(allocator::TestAllocator::default());
+        let opts = || options().with_allocator(allocator.handle());
+        let db = Database::create_file_with_options(&path.0, opts()).unwrap();
+        let c = db.create_collection().unwrap();
+        if edit {
+            prepare_seed(&db, c, 51).unwrap().commit().unwrap();
+            prepare_edit(&db, c, 51, 1).unwrap().commit().unwrap();
+            db.retain_snapshot(&db.snapshot()).unwrap();
+        }
+        let prepare = |db: &Database| -> weekend_db::Result<()> {
+            if edit {
+                prepare_edit(db, c, 51, 3)?;
+            } else {
+                prepare_seed(db, c, 51)?;
+            }
+            Ok(())
+        };
+        let revision = db.snapshot().revision();
+        let original = fs::read(&path.0).unwrap();
+        let start = allocator.requests();
+        prepare(&db).unwrap();
+        let requests = allocator.requests() - start;
+        assert!(requests > 0);
+        for allowance in 0..requests {
+            let (result, attempts) = allocator.count_with_refusal(allowance, || prepare(&db));
+            assert!(attempts > allowance);
+            assert_eq!(
+                result,
+                Err(Error::OutOfMemory),
+                "edit={edit} allowance={allowance}"
+            );
+            assert_eq!(db.snapshot().revision(), revision);
+            assert_eq!(fs::read(&path.0).unwrap(), original);
+        }
+        drop(db);
+        let db = Database::open_file_with_options(&path.0, opts()).unwrap();
+        let c = db.collection_id(1);
+        assert_eq!(db.snapshot().revision(), revision);
+        if edit {
+            assert_eq!(db.retained_ids().unwrap(), [1]);
+            let retained = db.retained_snapshot(1).unwrap();
+            assert_eq!(
+                retained
+                    .get(c, b"current")
+                    .unwrap()
+                    .unwrap()
+                    .as_bytes()
+                    .unwrap(),
+                super::payload(51, 1)
+            );
+            assert!(db.snapshot().get(c, &3u64.to_be_bytes()).unwrap().is_none());
+            prepare_edit(&db, c, 51, 3).unwrap().commit().unwrap();
+            assert_eq!(
+                db.snapshot()
+                    .get(c, b"current")
+                    .unwrap()
+                    .unwrap()
+                    .as_bytes()
+                    .unwrap(),
+                super::payload(51, 3)
+            );
+            assert!(retained.get(c, &3u64.to_be_bytes()).unwrap().is_none());
+        } else {
+            assert_eq!(db.snapshot().count(c), Ok(0));
+            prepare_seed(&db, c, 51).unwrap().commit().unwrap();
+            assert_eq!(
+                db.snapshot().get(c, b"trial").unwrap().unwrap().as_u64(),
+                Ok(51)
+            );
+        }
+        assert_eq!(db.snapshot().revision(), revision + 1);
+        drop(db);
+        fs::remove_file(&path.0).unwrap();
+        assert_eq!(allocator.live(), 0);
+        println!("trial staging edit={edit}: {requests} refused allocation prefixes");
+    }
+}

@@ -44008,6 +44008,78 @@
       "exact_test": "ledger_tests::report_finishes_the_line_before_flushing_and_propagates_either_error",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-power-stage-seed-value",
+      "file": "tools/power_cut/main.rs",
+      "old": "db.unsigned(seed)?",
+      "new": "db.unsigned(seed).map_err(|_| weekend_db::Error::Invalid)?",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::refused_trial_writes_preserve_the_database_and_retry_from_the_same_root",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-stage-seed-put-value",
+      "file": "tools/power_cut/main.rs",
+      "old": "tx.put(c, b\"trial\", &db.unsigned(seed)?)?",
+      "new": "tx.put(c, b\"trial\", &db.unsigned(seed)?).map_err(|_| weekend_db::Error::Invalid)?",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::refused_trial_writes_preserve_the_database_and_retry_from_the_same_root",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-stage-edit-value",
+      "file": "tools/power_cut/main.rs",
+      "old": "db.unsigned(n)?",
+      "new": "db.unsigned(n).map_err(|_| weekend_db::Error::Invalid)?",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::refused_trial_writes_preserve_the_database_and_retry_from_the_same_root",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-stage-edit-put-value",
+      "file": "tools/power_cut/main.rs",
+      "old": "tx.put(c, &n.to_be_bytes(), &db.unsigned(n)?)?",
+      "new": "tx.put(c, &n.to_be_bytes(), &db.unsigned(n)?).map_err(|_| weekend_db::Error::Invalid)?",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::refused_trial_writes_preserve_the_database_and_retry_from_the_same_root",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-stage-edit-blob",
+      "file": "tools/power_cut/main.rs",
+      "old": "db.bytes(&payload(seed, n))?",
+      "new": "db.bytes(&payload(seed, n)).map_err(|_| weekend_db::Error::Invalid)?",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::refused_trial_writes_preserve_the_database_and_retry_from_the_same_root",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-stage-edit-put-blob",
+      "file": "tools/power_cut/main.rs",
+      "old": "tx.put(c, b\"current\", &db.bytes(&payload(seed, n))?)?",
+      "new": "tx.put(c, b\"current\", &db.bytes(&payload(seed, n))?).map_err(|_| weekend_db::Error::Invalid)?",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::refused_trial_writes_preserve_the_database_and_retry_from_the_same_root",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }
