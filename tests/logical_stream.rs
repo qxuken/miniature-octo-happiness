@@ -813,35 +813,56 @@ fn restore_budget_refusals_leave_no_published_database() {
         };
         let stats = storage::import_logical_stream(wire, wire.len(), &destination, opts).unwrap();
         fs::remove_file(&destination).unwrap();
-        let refuse = |budget| {
+        let probe = |budget| {
             let mut input = wire;
             let mut limited = opts;
             limited.limits.max_live_bytes = budget;
-            assert_eq!(
-                storage::import_logical_stream(&mut input, wire.len(), &destination, limited).err(),
-                Some(weekend_db::Error::Limit)
-            );
-            assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 0);
-            input.len()
+            match storage::import_logical_stream(&mut input, wire.len(), &destination, limited) {
+                Ok(stats) => {
+                    assert!(stats.peak_engine_bytes <= budget);
+                    let mut out = Vec::new();
+                    storage::export_logical_stream(&destination, &mut out, opts).unwrap();
+                    assert_eq!(out, wire);
+                    fs::remove_file(&destination).unwrap();
+                    None
+                }
+                Err(e) => {
+                    assert_eq!(e, weekend_db::Error::Limit, "{format:?}, budget {budget}");
+                    assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 0);
+                    Some(input.len())
+                }
+            }
         };
-        let early = refuse(0);
-        let mut high = stats.peak_engine_bytes - 1;
-        assert_eq!(refuse(high), 0);
+        let early = probe(0).unwrap();
+        // A tighter budget can change how much capacity the importer reserves.
+        // Locate adjacent observed refusal and success budgets.
+        let mut low = 0;
+        let mut high = opts.limits.max_live_bytes;
+        let mut middle = stats.peak_engine_bytes - 1;
+        while high - low > 1 {
+            if probe(middle).is_some() {
+                low = middle;
+            } else {
+                high = middle;
+            }
+            middle = low + (high - low) / 2;
+        }
+        assert_eq!(probe(low), Some(0), "{format:?}, budget {low}");
         if format == options().restore_format {
             assert_eq!(early, wire.len() - 32);
-            // Find adjacent budgets on either side of consuming the trailer.
-            // Both must refuse publication, including after parsing succeeds.
-            let mut low = 0;
+            // Bracket two refusals separated by consumption of the trailer.
+            high = low;
+            low = 0;
             while high - low > 1 {
                 let middle = low + (high - low) / 2;
-                if refuse(middle) == 0 {
+                if probe(middle) == Some(0) {
                     high = middle;
                 } else {
                     low = middle;
                 }
             }
-            assert!(refuse(low) > 0);
-            assert_eq!(refuse(high), 0);
+            assert!(probe(low).is_some_and(|remaining| remaining > 0));
+            assert_eq!(probe(high), Some(0));
         }
         storage::import_logical_stream(wire, wire.len(), &destination, opts).unwrap();
         let mut out = Vec::new();
