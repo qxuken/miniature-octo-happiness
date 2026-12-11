@@ -506,9 +506,9 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "934ba900aed0284bf4a7b7f6131fc6e8e9a871f40fe22c675f517b374ef1c4d4",
+    "xtask/tests/mutations.json": "d8c5cbce9b99d726eb78ba5014a13b0367bee9ef2bcb691e3b41d8c7394f38cf",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
-    "tests/logical_stream.rs": "1155019fef8952c2d7c31befca925cc55d79d39a83aa48bb37c3fef39705d17a",
+    "tests/logical_stream.rs": "bd7dbf044db1975c2caa66e35dd2a8b440ed0d525e0990f777ea0817ab32dbb6",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
     "src/storage/salvage/decisions.rs": "86dd9aaa3669c28fa2cd4098f6adc2caacf850a6ab8d13d02f151a567e21e009",
     "src/storage/codec.rs": "98d08ecef386fc8a81a2194b7482192e1b147b8d228007a20c44309cb1effdf4",
@@ -93394,6 +93394,509 @@
       "disposition": "propagation_control",
       "mutations": [
         "r1-admin-bounded-import-stream"
+      ]
+    },
+    {
+      "name": "ADMIN-OPS-2591-MATCH-GUARD",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "match_guard",
+        "start_byte": 2591,
+        "conditions": [
+          "command == \"migrate\""
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "admin_maintenance_copies_reopen_with_current_and_retained_fixture_values"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-admin-ops-migrate"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ADMIN-OPS-2663-TRY-PROPAGATION",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "try_propagation",
+        "start_byte": 2663,
+        "conditions": [
+          "target_format(target)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "admin_maintenance_copies_reopen_with_current_and_retained_fixture_values"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-admin-ops-migrate-target"
+      ]
+    },
+    {
+      "name": "ADMIN-OPS-2829-TRY-PROPAGATION",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "try_propagation",
+        "start_byte": 2829,
+        "conditions": [
+          "storage::migrate_file(path, format, migration_limits())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "admin_maintenance_copies_reopen_with_current_and_retained_fixture_values"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-admin-ops-in-place-error"
+      ]
+    },
+    {
+      "name": "ADMIN-OPS-3241-MATCH-GUARD",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "match_guard",
+        "start_byte": 3241,
+        "conditions": [
+          "command == \"migrate-to\""
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "admin_maintenance_copies_reopen_with_current_and_retained_fixture_values"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-admin-ops-migrate-to"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ADMIN-OPS-3410-TRY-PROPAGATION",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "try_propagation",
+        "start_byte": 3410,
+        "conditions": [
+          "target_format(target)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "admin_maintenance_copies_reopen_with_current_and_retained_fixture_values"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-admin-ops-copy-target"
+      ]
+    },
+    {
+      "name": "ADMIN-OPS-3462-TRY-PROPAGATION",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "try_propagation",
+        "start_byte": 3462,
+        "conditions": [
+          "storage::migrate_file_to(\n                source,\n                destination,\n                target_format(target)?,\n                migration_limits(),\n            )"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "admin_maintenance_copies_reopen_with_current_and_retained_fixture_values"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-admin-ops-migrate-copy-error"
+      ]
+    },
+    {
+      "name": "ADMIN-OPS-3612-MATCH-GUARD",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "match_guard",
+        "start_byte": 3612,
+        "conditions": [
+          "command == \"salvage\""
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "admin_maintenance_copies_reopen_with_current_and_retained_fixture_values"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-admin-ops-salvage"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ADMIN-OPS-3724-TRY-PROPAGATION",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "try_propagation",
+        "start_byte": 3724,
+        "conditions": [
+          "storage::salvage_file(source, destination, Limits::default())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "admin_maintenance_copies_reopen_with_current_and_retained_fixture_values"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-admin-ops-salvage-error"
+      ]
+    },
+    {
+      "name": "ADMIN-OPS-4145-MATCH-GUARD",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "match_guard",
+        "start_byte": 4145,
+        "conditions": [
+          "command == \"check\""
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "admin_maintenance_copies_reopen_with_current_and_retained_fixture_values"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-admin-ops-check"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ADMIN-OPS-4238-TRY-PROPAGATION",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "try_propagation",
+        "start_byte": 4238,
+        "conditions": [
+          "storage::inspect_file(path, Limits::default())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "admin_maintenance_copies_reopen_with_current_and_retained_fixture_values"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-admin-ops-check-error"
+      ]
+    },
+    {
+      "name": "ADMIN-OPS-4647-FOR-ITERATION",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "for_iteration",
+        "start_byte": 4647,
+        "conditions": [
+          "info.retained"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "admin_maintenance_copies_reopen_with_current_and_retained_fixture_values"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-admin-ops-reported-bookmark"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ADMIN-OPS-5411-MATCH-GUARD",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "match_guard",
+        "start_byte": 5411,
+        "conditions": [
+          "command == \"backup\"",
+          "command == \"restore\""
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "admin_maintenance_copies_reopen_with_current_and_retained_fixture_values"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-admin-ops-backup-error",
+        "r1-admin-ops-restore-error"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ADMIN-OPS-5411-SHORT-CIRCUIT-OR",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "short_circuit_or",
+        "start_byte": 5411,
+        "conditions": [
+          "command == \"backup\"",
+          "command == \"restore\""
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "admin_maintenance_copies_reopen_with_current_and_retained_fixture_values"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-admin-ops-backup-error",
+        "r1-admin-ops-restore-error"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ADMIN-OPS-5484-IF",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "if",
+        "start_byte": 5484,
+        "conditions": [
+          "command == \"backup\""
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "admin_maintenance_copies_reopen_with_current_and_retained_fixture_values"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-admin-ops-backup-error",
+        "r1-admin-ops-restore-error"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ADMIN-OPS-5585-TRY-PROPAGATION",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "try_propagation",
+        "start_byte": 5585,
+        "conditions": [
+          "storage::backup_file(source, destination, Limits::default())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "admin_maintenance_copies_reopen_with_current_and_retained_fixture_values"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-admin-ops-backup-error"
+      ]
+    },
+    {
+      "name": "ADMIN-OPS-5685-TRY-PROPAGATION",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "try_propagation",
+        "start_byte": 5685,
+        "conditions": [
+          "storage::restore_file(source, destination, Limits::default())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "admin_maintenance_copies_reopen_with_current_and_retained_fixture_values"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-admin-ops-restore-error"
       ]
     }
   ],

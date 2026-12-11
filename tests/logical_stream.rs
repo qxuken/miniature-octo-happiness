@@ -1343,3 +1343,108 @@ fn bounded_admin_import_propagates_a_read_failure_after_open() {
     );
     assert!(!dest.exists());
 }
+
+#[test]
+fn admin_maintenance_copies_reopen_with_current_and_retained_fixture_values() {
+    use weekend_db::Error;
+    let trial = Trial::new("admin-copies");
+    let wire = include_bytes!("fixtures/logical-v1.bin").as_slice();
+    let input = trial.0.join("input");
+    let db = trial.0.join("db");
+    fs::write(&input, wire).unwrap();
+    assert!(invoke_admin("import", &input, &db, &[]).status.success());
+    let one_path = |cmd: &str, path: &Path| {
+        Command::new(env!("CARGO_BIN_EXE_weekend-admin"))
+            .arg(cmd)
+            .arg(path)
+            .output()
+            .unwrap()
+    };
+    let reports = |path: &Path| {
+        let output = one_path("check", path);
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let missing = trial.0.join("missing");
+    reject_admin(one_path("check", &missing), Error::NotFound);
+    let empty = trial.0.join("empty");
+    drop(Database::create_file(&empty, Limits::default()).unwrap());
+    assert!(
+        !reports(&empty)
+            .lines()
+            .any(|line| line.starts_with("retained "))
+    );
+    let check = reports(&db);
+    assert!(
+        check
+            .lines()
+            .any(|line| line.starts_with("retained 1 revision ")),
+        "{check}"
+    );
+
+    reject_admin(invoke_admin("copy", &db, &missing, &[]), Error::Invalid);
+    let backup = trial.0.join("backup");
+    for (command, extra) in [
+        ("backup", &[][..]),
+        ("restore", &[][..]),
+        ("salvage", &[][..]),
+        ("migrate-to", &["v3"][..]),
+    ] {
+        let dest = trial.0.join(command);
+        let source = if command == "restore" { &backup } else { &db };
+        reject_admin(
+            invoke_admin(command, &missing, &dest, extra),
+            Error::NotFound,
+        );
+        assert!(!dest.exists());
+        let copy = invoke_admin(command, source, &dest, extra);
+        assert!(copy.status.success(), "{command}: {copy:?}");
+        let report = reports(&dest);
+        if command == "migrate-to" {
+            assert!(report.starts_with("format 3 "), "{report}");
+        }
+        let exported = trial.0.join(format!("{command}-wire"));
+        assert!(
+            invoke_admin("export", &dest, &exported, &[])
+                .status
+                .success()
+        );
+        assert_eq!(fs::read(exported).unwrap(), wire, "{command}");
+        let before = fs::read(&dest).unwrap();
+        reject_admin(
+            invoke_admin(command, source, &dest, extra),
+            Error::AlreadyExists,
+        );
+        assert_eq!(fs::read(&dest).unwrap(), before, "{command}");
+    }
+    reject_admin(
+        invoke_admin("migrate-to", &db, &missing, &["bad"]),
+        Error::Invalid,
+    );
+    assert!(!missing.exists());
+    let migrate = |path: &Path, format: &str| {
+        Command::new(env!("CARGO_BIN_EXE_weekend-admin"))
+            .arg("migrate")
+            .arg(path)
+            .arg(format)
+            .output()
+            .unwrap()
+    };
+    reject_admin(migrate(&db, "bad"), Error::Invalid);
+    #[cfg(unix)]
+    {
+        reject_admin(migrate(&missing, "v3"), Error::NotFound);
+        let migrated = migrate(&db, "v3");
+        assert!(migrated.status.success(), "{migrated:?}");
+        assert!(reports(&db).starts_with("format 3 "));
+        let wire_after = trial.0.join("in-place-wire");
+        assert!(
+            invoke_admin("export", &db, &wire_after, &[])
+                .status
+                .success()
+        );
+        assert_eq!(fs::read(wire_after).unwrap(), wire);
+    }
+    #[cfg(windows)]
+    reject_admin(migrate(&db, "v3"), Error::UnsupportedPlatform);
+}
