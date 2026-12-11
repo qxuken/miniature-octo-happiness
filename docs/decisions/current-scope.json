@@ -544,7 +544,7 @@
     "src/storage/codec/paging_bench.rs": "f7b0f6640c190b51f850b69e527203020c920235e056cf7a161a33b7db0bf15e",
     "docs/decisions/native-logical-publication.md": "7bfd0860b34b5b4c818609bb16f7ec4c63a945a15761d44ae4bcd84cbf241d6d",
     "xtask/tests/mutations-windows-logical.json": "43ab33770072d180b989f2f1ef980c42ff9045524d1bc1995680cd70556c4f19",
-    "tools/power_cut/ledger_tests.rs": "e521d8bc510786fe0291cf6ff540b07dbff614cf8ffc212ce034382518b5f4df",
+    "tools/power_cut/ledger_tests.rs": "f2a5300d8fa312940b0b80b1cd8ec43e668ef488d3bbaac759bc1e102f94db84",
     "docs/decisions/power-ledger-io.md": "cf0b608398e80b9a6fb91aea785c3903bb3bf4e95ed8c8994f83ef0b6302bf24",
     "docs/decisions/verifier-bookmarks.md": "37d16ea9ad181f91c84107e315029229c8c5b731408562d1529c78c5f8b11919"
   },

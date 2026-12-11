@@ -510,7 +510,11 @@ fn refused_trial_writes_preserve_the_database_and_retry_from_the_same_root() {
             prepare_edit(&db, c, 51, 1).unwrap().commit().unwrap();
             db.retain_snapshot(&db.snapshot()).unwrap();
         }
+        let revision = db.snapshot().revision();
+        drop(db);
+        let original = fs::read(&path.0).unwrap();
         let prepare = |db: &Database| -> weekend_db::Result<()> {
+            let c = db.collection_id(1);
             if edit {
                 prepare_edit(db, c, 51, 3)?;
             } else {
@@ -518,13 +522,14 @@ fn refused_trial_writes_preserve_the_database_and_retry_from_the_same_root() {
             }
             Ok(())
         };
-        let revision = db.snapshot().revision();
-        let original = fs::read(&path.0).unwrap();
+        let db = Database::open_file_with_options(&path.0, opts()).unwrap();
         let start = allocator.requests();
         prepare(&db).unwrap();
         let requests = allocator.requests() - start;
         assert!(requests > 0);
+        drop(db);
         for allowance in 0..requests {
+            let db = Database::open_file_with_options(&path.0, opts()).unwrap();
             let (result, attempts) = allocator.count_with_refusal(allowance, || prepare(&db));
             assert!(attempts > allowance);
             assert_eq!(
@@ -533,9 +538,9 @@ fn refused_trial_writes_preserve_the_database_and_retry_from_the_same_root() {
                 "edit={edit} allowance={allowance}"
             );
             assert_eq!(db.snapshot().revision(), revision);
+            drop(db);
             assert_eq!(fs::read(&path.0).unwrap(), original);
         }
-        drop(db);
         let db = Database::open_file_with_options(&path.0, opts()).unwrap();
         let c = db.collection_id(1);
         assert_eq!(db.snapshot().revision(), revision);
