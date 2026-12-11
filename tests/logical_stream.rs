@@ -527,21 +527,21 @@ fn export_requires_the_source_lease_before_writing_any_logical_bytes() {
     assert_eq!(out, wire);
 }
 
+struct AtTrailer<'a, F> {
+    remaining: &'a [u8],
+    inspect: Option<F>,
+}
+impl<F: FnOnce()> Read for AtTrailer<'_, F> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.remaining.len() == 8 {
+            self.inspect.take().unwrap()();
+        }
+        self.remaining.read(buf)
+    }
+}
+
 #[test]
 fn logical_import_stages_extended_rows_before_reading_the_trailer() {
-    struct AtTrailer<'a, F> {
-        remaining: &'a [u8],
-        inspect: Option<F>,
-    }
-    impl<F: FnOnce()> Read for AtTrailer<'_, F> {
-        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-            if self.remaining.len() == 8 {
-                self.inspect.take().unwrap()();
-            }
-            self.remaining.read(buf)
-        }
-    }
-
     let dir = Trial::new("stage-order");
     let source = dir.0.join("source");
     let destination = dir.0.join("restored");
@@ -744,5 +744,109 @@ fn logical_wire_is_identical_across_physical_formats_and_recovery_modes() {
         assert_eq!(stats.nodes, 8);
         assert_eq!(stats.bytes, canonical.len());
         assert_eq!(paged, canonical);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn verifying_the_staged_import_catches_damaged_current_and_retained_blobs() {
+    use std::io::{Seek, SeekFrom};
+
+    let dir = Trial::new("staged-body");
+    let source = dir.0.join("source");
+    let destination = dir.0.join("restored");
+    seed(&source, 8192);
+    let mut wire = Vec::new();
+    storage::export_logical_stream(&source, &mut wire, options()).unwrap();
+    for byte in [0x35, 0xc1] {
+        let inspect = || {
+            assert!(!destination.exists());
+            let stage = fs::read_dir(&dir.0)
+                .unwrap()
+                .map(Result::unwrap)
+                .find(|entry| {
+                    entry
+                        .file_name()
+                        .to_string_lossy()
+                        .starts_with(".wdb-import-")
+                })
+                .unwrap();
+            let path = stage.path().join("image");
+            let bytes = fs::read(&path).unwrap();
+            let start = bytes
+                .windows(64)
+                .position(|chunk| chunk == [byte; 64])
+                .unwrap();
+            let mut file = File::options().write(true).open(path).unwrap();
+            file.seek(SeekFrom::Start((start + 32) as u64)).unwrap();
+            file.write_all(&[byte ^ 1]).unwrap();
+            file.sync_all().unwrap();
+        };
+        let mut input = AtTrailer {
+            remaining: &wire,
+            inspect: Some(inspect),
+        };
+        assert_eq!(
+            storage::import_logical_stream(&mut input, wire.len(), &destination, options()).err(),
+            Some(weekend_db::Error::Corrupt)
+        );
+        assert!(input.remaining.is_empty() && input.inspect.is_none());
+        assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
+        assert!(!destination.exists());
+    }
+    storage::import_logical_stream(wire.as_slice(), wire.len(), &destination, options()).unwrap();
+    verify(&destination, 8192);
+    let mut reopened = Vec::new();
+    storage::export_logical_stream(&destination, &mut reopened, options()).unwrap();
+    assert_eq!(reopened, wire);
+}
+
+#[test]
+fn restore_budget_refusals_leave_no_published_database() {
+    let dir = Trial::new("restore-budget");
+    let destination = dir.0.join("restored");
+    let wire = include_bytes!("fixtures/logical-v1.bin").as_slice();
+    for format in [FileFormat::V2, FileFormat::Packed, options().restore_format] {
+        let opts = LogicalOptions {
+            restore_format: format,
+            ..options()
+        };
+        let stats = storage::import_logical_stream(wire, wire.len(), &destination, opts).unwrap();
+        fs::remove_file(&destination).unwrap();
+        let refuse = |budget| {
+            let mut input = wire;
+            let mut limited = opts;
+            limited.limits.max_live_bytes = budget;
+            assert_eq!(
+                storage::import_logical_stream(&mut input, wire.len(), &destination, limited).err(),
+                Some(weekend_db::Error::Limit)
+            );
+            assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 0);
+            input.len()
+        };
+        let early = refuse(0);
+        let mut high = stats.peak_engine_bytes - 1;
+        assert_eq!(refuse(high), 0);
+        if format == options().restore_format {
+            assert_eq!(early, wire.len() - 32);
+            // Find adjacent budgets on either side of consuming the trailer.
+            // Both must refuse publication, including after parsing succeeds.
+            let mut low = 0;
+            while high - low > 1 {
+                let middle = low + (high - low) / 2;
+                if refuse(middle) == 0 {
+                    high = middle;
+                } else {
+                    low = middle;
+                }
+            }
+            assert!(refuse(low) > 0);
+            assert_eq!(refuse(high), 0);
+        }
+        storage::import_logical_stream(wire, wire.len(), &destination, opts).unwrap();
+        let mut out = Vec::new();
+        storage::export_logical_stream(&destination, &mut out, opts).unwrap();
+        assert_eq!(out, wire);
+        fs::remove_file(&destination).unwrap();
     }
 }

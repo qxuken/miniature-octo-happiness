@@ -506,9 +506,9 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "80f5c33ffb583e478a3c910a1f51c91c20425a704604b23b5537981b8885bcc8",
+    "xtask/tests/mutations.json": "e4c9d9a59db098346e3de7c8a308c2cdb4199c2876323222e2afd82b0f56d655",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
-    "tests/logical_stream.rs": "bebef1a50a7f065fcfffbe0e6d8dfe12d6e2b90498ff337a3a0c3525f2cc67c3",
+    "tests/logical_stream.rs": "ca04e4a4e7a4790eb832c37ab9f2c6603565227c6edcefb0ded09310e8ac2f50",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
     "src/storage/salvage/decisions.rs": "86dd9aaa3669c28fa2cd4098f6adc2caacf850a6ab8d13d02f151a567e21e009",
     "src/storage/codec.rs": "98d08ecef386fc8a81a2194b7482192e1b147b8d228007a20c44309cb1effdf4",
@@ -87320,6 +87320,103 @@
       ],
       "mutations": [
         "r1-data-fence-owner"
+      ]
+    },
+    {
+      "name": "LOGICAL-STAGED-ACQUIRE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/logical/stream.rs",
+        "owner": "import_logical_stream",
+        "kind": "try_propagation",
+        "conditions": [
+          "Source::acquire(FileStore::create(&path)?, &mem)"
+        ],
+        "start_byte": 6043
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "restore_budget_refusals_leave_no_published_database"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stage-acquire"
+      ]
+    },
+    {
+      "name": "LOGICAL-STAGED-ENCODE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/logical/stream.rs",
+        "owner": "import_logical_stream",
+        "kind": "try_propagation",
+        "conditions": [
+          "codec::encode_with_append(\n            &mem,\n            &image.head,\n            image.next,\n            identity,\n            stage.end,\n            None,\n            None,\n            &image.retention,\n            codec::AppendBytes::FreshFile(codec::FreshAppend::direct(source.clone(), stage.end)),\n            Some(source),\n        )"
+        ],
+        "start_byte": 7390
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "restore_budget_refusals_leave_no_published_database"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stage-encode"
+      ]
+    },
+    {
+      "name": "LOGICAL-STAGED-VERIFY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/logical/stream.rs",
+        "owner": "import_logical_stream",
+        "kind": "try_propagation",
+        "conditions": [
+          "storage.verify(&mem)"
+        ],
+        "start_byte": 7668
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "restore_budget_refusals_leave_no_published_database"
+        },
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "verifying_the_staged_import_catches_damaged_current_and_retained_blobs"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stage-verify",
+        "r1-logical-stage-staged-content"
+      ]
+    },
+    {
+      "name": "LOGICAL-STAGED-INSTALL",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/logical/stream.rs",
+        "owner": "import_logical_stream",
+        "kind": "try_propagation",
+        "conditions": [
+          "install(\n            image,\n            FileStore::create(&path)?,\n            &mem,\n            options.restore_format,\n        )"
+        ],
+        "start_byte": 7822
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "restore_budget_refusals_leave_no_published_database"
+        }
+      ],
+      "mutations": [
+        "r1-logical-stage-install"
       ]
     }
   ],

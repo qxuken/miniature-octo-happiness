@@ -40612,6 +40612,66 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "legacy_directory_reopens_whole_rows_at_region_boundaries_and_releases_failed_builds"
+    },
+    {
+      "name": "r1-logical-stage-acquire",
+      "file": "src/storage/logical/stream.rs",
+      "old": "Source::acquire(FileStore::create(&path)?, &mem)?",
+      "new": "Source::acquire(FileStore::create(&path)?, &mem).map_err(|_| Error::Invalid)?",
+      "test": "logical_stream",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "restore_budget_refusals_leave_no_published_database"
+    },
+    {
+      "name": "r1-logical-stage-encode",
+      "file": "src/storage/logical/stream.rs",
+      "old": "codec::encode_with_append(\n            &mem,\n            &image.head,\n            image.next,\n            identity,\n            stage.end,\n            None,\n            None,\n            &image.retention,\n            codec::AppendBytes::FreshFile(codec::FreshAppend::direct(source.clone(), stage.end)),\n            Some(source),\n        )?",
+      "new": "codec::encode_with_append(\n            &mem,\n            &image.head,\n            image.next,\n            identity,\n            stage.end,\n            None,\n            None,\n            &image.retention,\n            codec::AppendBytes::FreshFile(codec::FreshAppend::direct(source.clone(), stage.end)),\n            Some(source),\n        ).map_err(|_| Error::Invalid)?",
+      "test": "logical_stream",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "restore_budget_refusals_leave_no_published_database"
+    },
+    {
+      "name": "r1-logical-stage-verify",
+      "file": "src/storage/logical/stream.rs",
+      "old": "storage.verify(&mem)?",
+      "new": "storage.verify(&mem).map_err(|_| Error::Invalid)?",
+      "test": "logical_stream",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "restore_budget_refusals_leave_no_published_database"
+    },
+    {
+      "name": "r1-logical-stage-staged-content",
+      "file": "src/storage/logical/stream.rs",
+      "old": "storage.verify(&mem)?",
+      "new": "Ok::<(), Error>(())?",
+      "test": "logical_stream",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "verifying_the_staged_import_catches_damaged_current_and_retained_blobs"
+    },
+    {
+      "name": "r1-logical-stage-install",
+      "file": "src/storage/logical/stream.rs",
+      "old": "install(\n            image,\n            FileStore::create(&path)?,\n            &mem,\n            options.restore_format,\n        )?",
+      "new": "install(\n            image,\n            FileStore::create(&path)?,\n            &mem,\n            options.restore_format,\n        ).map_err(|_| Error::Invalid)?",
+      "test": "logical_stream",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "restore_budget_refusals_leave_no_published_database"
     }
   ]
 }
