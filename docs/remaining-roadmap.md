@@ -4805,3 +4805,13 @@ On macOS and Docker Linux arm64, both misleading fixtures now fail and the stdou
 An independent replay verified the artifact digest and source revision for 99 available Unix shards from PR #113. Across 11,872 baselines and 12,485 mutations it checked stdout summaries, exact selections where applicable, stream lengths, process status and cleanup. All passed. This audit covers the downloaded shards on the recorded head. Later retries require their own evidence. [Audited workflow](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48750390221)
 
 Native Windows MSVC passed the mutation-runner unit tests and both logical-publication controls in debug and release. All eight baseline and mutant runs had matching stdout and stderr digests. Each mutant emitted its expected assertion on stdout. The hosted revision differed from 0afecc9 only in its dispatch workflow. Restoring the archive reproduced all 468 files and the independent shard and Windows checks. [Windows job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48899511215/job/150386613085) · [Evidence checksum](decisions/mutation-verdict-0afecc9.sha256)
+
+A second replay compared every recorded Cargo argument vector with its case and checked the outer libtest record for every selected test. The run count, unique test names, outcomes and final pass/fail/ignored counts agreed in all 24,357 invocations. A failing test that prints its subprocess's libtest output contributes one outer test. Both reports remain available in the original stdout. Filtered library selections matched the requested name substring on every outer test. For whole-target selections, the evidence establishes which tests in the target failed. [Selection replay checksum](decisions/mutation-selection-replay-0afecc9.sha256)
+
+| Selection | Baselines | Mutations |
+| --- | ---: | ---: |
+| Exact test | 9,069 | 9,638 |
+| Filtered library tests | 2,747 | 2,788 |
+| Whole target | 56 | 59 |
+
+To repeat this check, extract the selection replay over the restored mutation-verdict archive and run `python3 check-selections.py .`. Its output must match `selection-counts.json`.
