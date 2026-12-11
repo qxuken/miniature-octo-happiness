@@ -4078,7 +4078,8 @@
       "target": "--lib",
       "occurrence": 1,
       "matches": 1,
-      "package": "weekend-db"
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::cache_state_retries_refused_fork_and_reuses_owned_state"
     },
     {
       "name": "r1-cache-state-borrowed-pattern",
@@ -4122,7 +4123,8 @@
       "target": "--lib",
       "occurrence": 1,
       "matches": 1,
-      "package": "weekend-db"
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::cache_forks_preserve_indexes_first_match_and_rollback_every_allocation"
     },
     {
       "name": "r1-cache-state-owned-finish",
@@ -4133,7 +4135,8 @@
       "target": "--lib",
       "occurrence": 1,
       "matches": 1,
-      "package": "weekend-db"
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::cache_forks_preserve_indexes_first_match_and_rollback_every_allocation"
     },
     {
       "name": "r1-cache-open-value-header",
@@ -40816,6 +40819,18 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "witnessed_open_defers_only_byte_values_larger_than_one_region"
+    },
+    {
+      "name": "r1-cache-state-deref-owned",
+      "file": "src/storage/codec.rs",
+      "old": "Self::Borrowed(old) => old,\n            Self::Owned(cache) => cache,",
+      "new": "Self::Borrowed(old) => old,\n            Self::Owned(_) => panic!(\"owned cache dereference\"),",
+      "test": "storage::codec::tests::cache_state_retries_refused_fork_and_reuses_owned_state",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::cache_state_retries_refused_fork_and_reuses_owned_state"
     }
   ]
 }
