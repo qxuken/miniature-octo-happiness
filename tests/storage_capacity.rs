@@ -656,21 +656,21 @@ fn resealed_blob_descriptors_reject_bad_bounds_digest_length_and_revision() {
         let disk = SimulatedDisk::from_image(&image).unwrap();
         disk.arm(usize::MAX, storage::Fault::Error);
         let db = ReadOnlyDatabase::open_on(disk.clone(), limits().into()).unwrap();
-        let reads_body = || {
-            disk.trace().unwrap().iter().any(|e| {
-                e.kind == storage::IoKind::Read
-                    && e.offset >= (blob + 64) as u64
-                    && e.offset < (blob + blob_size) as u64
-            })
+        let overlaps_body = |e: &storage::IoEvent| {
+            e.kind == storage::IoKind::Read
+                && e.offset < (blob + blob_size) as u64
+                && e.offset + e.len as u64 > (blob + 64) as u64
         };
-        assert!(!reads_body());
+        assert!(!disk.trace().unwrap().iter().any(overlaps_body));
         let expected = if damage == "none" {
             Ok(())
         } else {
             Err(Error::Corrupt)
         };
         assert_eq!(db.check(), expected);
-        assert!(reads_body());
+        let trace = disk.trace().unwrap();
+        let mut body_reads = trace.iter().filter(|e| overlaps_body(e));
+        assert_eq!(body_reads.next().unwrap().offset, (blob + 64) as u64);
         drop(db);
         assert_eq!(
             Database::open_on(disk.clone(), limits()).map(drop),
