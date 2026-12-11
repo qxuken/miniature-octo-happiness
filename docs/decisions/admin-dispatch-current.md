@@ -45,3 +45,15 @@ At `1c6b690` the native CLI recorded the successful syscall for each file descri
 | --- | --- | --- | --- | --- | --- | --- |
 | E | weekend-db::weekend-admin | tools/admin.rs:174:67– | 7021..7022 | try_propagation | run | EIO on fsync for the exported file, followed by successful retry. |
 | E | weekend-db::weekend-admin | tools/admin.rs:179:87– | 7274..7275 | try_propagation | run | EIO on statx for the opened logical input, followed by successful retry. |
+
+### Import length on 32-bit Linux
+
+At `6e38704`, the i686 GNU executable under QEMU opened a sparse 4,294,967,296-byte input. The CLI returned `Limit` before creating the destination. With the same file shortened to an 80-byte invalid header it returned `UnsupportedFormat`. Remapping the width error to `Invalid` and truncating the length to zero both failed the exact-status assertion in debug and release. This test exercises CLI validation before file-adapter selection. [Restored evidence checksum](admin-i686-6e38704.sha256)
+
+| Source | SHA-256 |
+| --- | --- |
+| `tools/admin.rs` | `f8f01fe080562851c7526b5cf9ff4f53ec8ec383ae2159699544532a3d89326b` |
+
+| Status | Target | Position | Bytes | Kind | Owner | Evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| E | weekend-db::weekend-admin | tools/admin.rs:180:63– | 7345..7346 | try_propagation | run | 32-bit metadata length overflow and short-input control on the same inode. |
