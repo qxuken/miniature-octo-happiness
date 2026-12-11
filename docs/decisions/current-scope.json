@@ -541,7 +541,8 @@
     "docs/decisions/witness-prefix-and-cached-parents.md": "191a82e5e11207c09c009092936ad463c050763d9bfc90df5019b6534dac8ce1",
     "docs/decisions/cache-owner-transition.md": "ef972694c17b9c1a1feadf6c13f2f0154c82bf1ce745ee96e2126f531b84f165",
     "src/storage/codec/packed.rs": "493de8515f72adcb558ecf6fa48c5b8c5b3ae9d08ee45060b1a846300b2eaa1a",
-    "src/storage/codec/paging_bench.rs": "f7b0f6640c190b51f850b69e527203020c920235e056cf7a161a33b7db0bf15e"
+    "src/storage/codec/paging_bench.rs": "f7b0f6640c190b51f850b69e527203020c920235e056cf7a161a33b7db0bf15e",
+    "docs/decisions/native-logical-publication.md": "527f4694394b3ccb26372dfd3db0ad000622255e5e4f5e4bc92a77569cd1ccf1"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -925,7 +926,8 @@
         "docs/decisions/logical-import-rows.md",
         "docs/decisions/windows-native-import-paths.md",
         "docs/decisions/logical-format-and-replication-admission.md",
-        "docs/decisions/windows-logical-path-refusals.md"
+        "docs/decisions/windows-logical-path-refusals.md",
+        "docs/decisions/native-logical-publication.md"
       ],
       "residual": "Complete-root salvage and known format/version profiles do not imply arbitrary partial salvage/conversion."
     },

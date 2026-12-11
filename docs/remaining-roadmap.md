@@ -4613,3 +4613,7 @@ WDB_DEVICE_PAIR_LEFT="$left/witness" WDB_DEVICE_PAIR_RIGHT="$right/witness" \
   storage::file::namespace_identity_tests::equal_inode_numbers_on_different_devices_do_not_match \
   -- --ignored --exact --nocapture
 ```
+
+### ENOSPC during extended import publication
+
+The [native logical publication ledger](decisions/native-logical-publication.md) records a real ENOSPC after the header write and before either root slot on Docker Linux at `e345a78`. The failed import removed the stage and a retry after freeing space re-exported the golden stream exactly. The error substitution was caught in both Linux profiles. Three runtime decisions remain after reconciliation.
