@@ -6094,6 +6094,57 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn value_cache_accepts_the_last_node_and_reuses_it_at_capacity() {
+        let allocator = Arc::new(TestAllocator::default());
+        let mem = allocator.memory(Limits {
+            max_live_bytes: 64 << 20,
+            ..Limits::default()
+        });
+        // Model the existing append prefix without encoding 16,383 old values.
+        let mut entries = ChargedVec::new();
+        mem.reserve(&mut entries, MAX_OBJECTS - 1).unwrap();
+        let mut offset = APPEND_START as u64;
+        for key in 0..MAX_OBJECTS - 1 {
+            let end = offset + REGION as u64;
+            entries.push(CacheEntry {
+                value: Value::scalar(&mem, Kind::Unsigned, key as u64).unwrap(),
+                offset,
+                end,
+            });
+            offset = end;
+        }
+        let source = Source::acquire(SimulatedDisk::new().unwrap(), &mem)
+            .unwrap()
+            .with_format(FileFormat::Extended(crate::storage::FileCapacity::MiB256));
+        let mut encoder = Encoder::new(
+            &mem,
+            ID,
+            1,
+            offset,
+            AppendBytes::Contiguous(ChargedVec::new()),
+            Some(source),
+            CacheState::Owned(ValueCache::from_entries(&mem, entries).unwrap()),
+            CacheState::Owned(DataCache::new()),
+        );
+        let last = Value::scalar(&mem, Kind::Unsigned, MAX_OBJECTS as u64).unwrap();
+        let other = Value::scalar(&mem, Kind::Unsigned, MAX_OBJECTS as u64 + 1).unwrap();
+        assert_eq!(encoder.value(&last), Ok(offset));
+        let end = offset + REGION as u64;
+        assert_eq!(encoder.end, end);
+        assert_eq!(encoder.cache.entries.len(), MAX_OBJECTS);
+        assert_eq!(
+            allocator.with_refusal(0, || encoder.value(&other)),
+            Err(Error::Limit)
+        );
+        assert_eq!(
+            allocator.with_refusal(0, || encoder.value(&last)),
+            Ok(offset)
+        );
+        assert_eq!(encoder.end, end);
+        assert_eq!(encoder.cache.entries.len(), MAX_OBJECTS);
+    }
 }
 
 #[cfg(all(test, any(target_os = "macos", target_os = "linux", windows)))]

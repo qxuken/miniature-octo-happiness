@@ -41276,6 +41276,28 @@
       "exact_test": "hooked_migration_releases_setup_allocations_before_retry",
       "matches": 4,
       "occurrence": 3
+    },
+    {
+      "name": "r1-encode-value-cache-limit-early",
+      "file": "src/storage/codec.rs",
+      "old": "if self.cache.entries.len() >= MAX_OBJECTS {",
+      "new": "if self.cache.entries.len() >= MAX_OBJECTS - 1 {",
+      "test": "storage::codec::tests::value_cache_accepts_the_last_node_and_reuses_it_at_capacity",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-encode-value-cache-limit-late",
+      "file": "src/storage/codec.rs",
+      "old": "if self.cache.entries.len() >= MAX_OBJECTS {",
+      "new": "if self.cache.entries.len() > MAX_OBJECTS {",
+      "test": "storage::codec::tests::value_cache_accepts_the_last_node_and_reuses_it_at_capacity",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
