@@ -544,7 +544,8 @@
     "src/storage/codec/paging_bench.rs": "f7b0f6640c190b51f850b69e527203020c920235e056cf7a161a33b7db0bf15e",
     "docs/decisions/native-logical-publication.md": "7bfd0860b34b5b4c818609bb16f7ec4c63a945a15761d44ae4bcd84cbf241d6d",
     "xtask/tests/mutations-windows-logical.json": "43ab33770072d180b989f2f1ef980c42ff9045524d1bc1995680cd70556c4f19",
-    "tools/power_cut/ledger_tests.rs": "27b6fd98f552576aa7d39f8f69093f7f8f2cd5286b9c67b8104d2253d581a1dd"
+    "tools/power_cut/ledger_tests.rs": "27b6fd98f552576aa7d39f8f69093f7f8f2cd5286b9c67b8104d2253d581a1dd",
+    "docs/decisions/power-ledger-io.md": "4c8dc5e21633dec1738d4942d0321c027d8b000312dab6224ddc3097e8228064"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -1178,7 +1179,8 @@
         "tests/admin_decisions.rs",
         "docs/decisions/admin-dispatch-current.md",
         "docs/windows-power-cut.md",
-        "tests/power_cut.rs"
+        "tests/power_cut.rs",
+        "docs/decisions/power-ledger-io.md"
       ],
       "residual": "Admin callback progress pairs are named separately; measurement/fault drivers keep delegated and private-invocation limits."
     },
@@ -96481,6 +96483,7 @@
     "weekend-db-typed::weekend_db_typed",
     "weekend-db::benchmark",
     "weekend-db::file-worker",
+    "weekend-db::power-cut",
     "weekend-db::weekend-admin",
     "weekend-db::weekend_db",
     "weekend-replicate::live_month",
