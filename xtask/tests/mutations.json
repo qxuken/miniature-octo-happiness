@@ -41538,6 +41538,18 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-logical-publication-parent-open",
+      "file": "src/storage/logical/stream.rs",
+      "old": "fs::File::open(parent).map_err(|_| Error::Io)",
+      "new": "fs::File::open(parent).map_err(|_| Error::Invalid)",
+      "test": "logical_stream",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "moved_publication_parent_refuses_import_and_allows_verified_retry"
     }
   ]
 }

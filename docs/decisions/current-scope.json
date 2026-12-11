@@ -506,9 +506,9 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "a6437246e1361dd3d34b825672acf6b30e7604cb04b2f476b2745b86c1bdd392",
+    "xtask/tests/mutations.json": "c63e9c87b8b7b0e39d2512680fd6d8bf26ccc488bae4a943f21bd74d05ce0f10",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
-    "tests/logical_stream.rs": "a4156c705ca00a203f162e411c3133b512f4d72f2e5e1a68cdf0588437827cd1",
+    "tests/logical_stream.rs": "86f1448018f7c138b6e5d312f58da63d248e34062ce5acb6bcc81f6b06704847",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
     "src/storage/salvage/decisions.rs": "86dd9aaa3669c28fa2cd4098f6adc2caacf850a6ab8d13d02f151a567e21e009",
     "src/storage/codec.rs": "98d08ecef386fc8a81a2194b7482192e1b147b8d228007a20c44309cb1effdf4",
@@ -89422,6 +89422,29 @@
           ],
           "outcome": false
         }
+      ]
+    },
+    {
+      "name": "LOGICAL-PUBLICATION-PARENT-OPEN",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/logical/stream.rs",
+        "owner": "publish",
+        "kind": "try_propagation",
+        "conditions": [
+          "fs::File::open(parent).map_err(|_| Error::Io)"
+        ],
+        "start_byte": 3150
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "moved_publication_parent_refuses_import_and_allows_verified_retry"
+        }
+      ],
+      "mutations": [
+        "r1-logical-publication-parent-open"
       ]
     }
   ],

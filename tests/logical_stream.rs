@@ -913,3 +913,51 @@ fn staged_inline_restore_cleans_up_after_budget_refusals() {
     import(peak).unwrap();
     verify(&restored, 4032);
 }
+
+#[cfg(unix)]
+#[test]
+fn moved_publication_parent_refuses_import_and_allows_verified_retry() {
+    struct MoveAtEof<'a> {
+        wire: &'a [u8],
+        parent: &'a Path,
+        moved: &'a Path,
+        renamed: bool,
+    }
+    impl Read for MoveAtEof<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            if self.wire.is_empty() && !buf.is_empty() && !self.renamed {
+                fs::rename(self.parent, self.moved)?;
+                self.renamed = true;
+            }
+            self.wire.read(buf)
+        }
+    }
+
+    let trial = Trial::new("moved-parent");
+    let source = trial.0.join("source");
+    let parent = trial.0.join("restore");
+    let moved = trial.0.join("moved");
+    let dest = parent.join("database");
+    fs::create_dir(&parent).unwrap();
+    seed(&source, 12000);
+    let mut wire = Vec::new();
+    storage::export_logical_stream(&source, &mut wire, options()).unwrap();
+    let mut input = MoveAtEof {
+        wire: &wire,
+        parent: &parent,
+        moved: &moved,
+        renamed: false,
+    };
+    let result = storage::import_logical_stream(&mut input, wire.len(), &dest, options());
+    assert!(input.renamed);
+    assert_eq!(result.err(), Some(weekend_db::Error::Io));
+    assert!(!dest.exists());
+    assert!(!moved.join("database").exists());
+
+    fs::rename(&moved, &parent).unwrap();
+    storage::import_logical_stream(&wire[..], wire.len(), &dest, options()).unwrap();
+    verify(&dest, 12000);
+    let mut exported = Vec::new();
+    storage::export_logical_stream(&dest, &mut exported, options()).unwrap();
+    assert_eq!(exported, wire);
+}
