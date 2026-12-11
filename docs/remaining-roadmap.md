@@ -4016,3 +4016,13 @@ Four named controls change the poison error, change the missing-index error, and
 A truncated first key returns Corrupt before the directory acquires a fence. With one valid fence and a one-key limit, adding another returns Limit and preserves the original page. A lookup before the first key leaves a pending simulator read fault untouched. Looking up the first key encounters that fault, then returns the original revision and offset after the fault clears. Looking beyond the last row returns no match.
 
 Five named controls cover key parsing, fence capacity, the two partition outcomes and page-read error propagation. Each control failed its exact assertion in debug and release on both native macOS and Docker Linux arm64. The first Linux launch raced the proof checkout and exited before building. The completed run checked the exact revision before cloning. Fresh archive replay verified the original receipts, mutant failures and baseline results. Four runtime decisions are reconciled, leaving 317 runtime, 182 driver and 7,467 tooling gaps. [Directory fence proof checksum](decisions/page-fences-268da01.sha256)
+
+### Hosted Linux debug control receipts at ac4cffc
+
+All 3,279 planned Linux debug controls completed across 26 shards. Independent archive replay checked the ordered selection for every shard, 1,138 source hashes, 13,056 process receipts and 2,520 exact-filter witnesses. This evidence covers the hosted PR head ac4cffc. [Archived Linux debug campaign checksum](decisions/hosted-r1-linux-debug-ac4cffc.sha256)
+
+### Exploratory Floyd measurement on macOS arm64
+
+Floyd 0.4.0 measured 25 conditions in 23 decisions across 1,310 discovered Cargo tests with all features. The run found independence evidence for 22 conditions and listed 1,611 unsupported-shape function entries. The two storage findings are test-helper predicates selecting VALUE spans; the tooling finding is the Odin binding check-only dispatch. Transaction conflict validation and the project's standalone coverage calibration fixture were outside the tool's supported shapes. These findings leave whole-workspace MC/DC coverage unknown.
+
+The summary records af2c93e, whose only changes since 7c4b4d2 were documentation and a proof checksum. The archive includes the per-member reports, calibration runs and combined summary. [Exploratory measurement checksum](decisions/floyd-workspace-af2c93e.sha256)
