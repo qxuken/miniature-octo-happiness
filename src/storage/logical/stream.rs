@@ -363,4 +363,16 @@ mod boundary_tests {
         assert_eq!(fs::read(&destination).unwrap(), b"staged contents");
         assert!(!source.exists());
     }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_publication_rejects_a_source_without_a_staging_parent() {
+        let trial = Staging::new(&std::env::temp_dir()).unwrap();
+        let canonical = fs::canonicalize(&trial.0).unwrap();
+        let root = canonical.ancestors().last().unwrap();
+        assert!(fs::canonicalize(root).unwrap().parent().is_none());
+        // The source is an existing volume root. An empty destination also
+        // keeps this boundary fixture from naming a movable destination.
+        assert_eq!(publish(root, Path::new(""), &trial.0), Err(Error::Invalid));
+    }
 }

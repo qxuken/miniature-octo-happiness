@@ -14,6 +14,7 @@ cargo +1.100.0 test --locked --offline -p weekend-db --all-features --test logic
 | Source | SHA-256 |
 | --- | --- |
 | `src/storage/logical/stream.rs` | `d8fb31740645570100918e50e0a1431795e38786068899ef463d4868c8b056ca` |
+| `src/storage/logical/stream.rs` with the Windows volume-root fixture | `7e2680a06dcf44dc08eb00b208a3e9a68f9f82077b5bbf26bbe2840671f973e8` |
 
 | Status | Target | Position | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |

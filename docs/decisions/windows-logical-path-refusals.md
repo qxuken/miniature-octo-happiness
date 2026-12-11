@@ -6,6 +6,7 @@ The MSVC minimum-Rust run checked out integration commit 9d9782b. Debug and rele
 | --- | --- |
 | `src/storage/logical/stream.rs` | `c27e2899651cb77aa718067e211d7760af7be14247d90385c925d3c5de5743da` |
 | `src/storage/logical/stream.rs` after appending the Windows publication fixture | `d8fb31740645570100918e50e0a1431795e38786068899ef463d4868c8b056ca` |
+| `src/storage/logical/stream.rs` with the Windows volume-root fixture | `7e2680a06dcf44dc08eb00b208a3e9a68f9f82077b5bbf26bbe2840671f973e8` |
 
 | Status | Target | Position | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
