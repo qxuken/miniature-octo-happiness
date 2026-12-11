@@ -1220,3 +1220,37 @@ fn trial_initialization_reports_each_failed_flush_and_reopens_the_expected_revis
         println!("init flush {}: {expected:?}, reopened {recovered:?}", i + 1);
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn controller_preserves_the_previous_ack_when_the_worker_closes_its_request_pipe() {
+    let dir = std::env::temp_dir().join(format!("wdb-closed-request-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let _cleanup = RemoveDirectory(&dir);
+    let log = dir.join("ledger");
+    // Close the read end before issuing ACK 1. Receiving that receipt orders
+    // the close before the controller writes request 2, independent of scheduling.
+    let result = run(&[
+        "drive",
+        log.to_str().unwrap(),
+        "51",
+        "2",
+        "ack",
+        "sh",
+        "-c",
+        r#"printf 'READY 51 native\n'
+read -r request && test "$request" = "1 complete" || exit 23
+exec 0<&-
+printf 'ACK 1 3 0\n'"#,
+    ]);
+    assert_eq!(result.status.code(), Some(1), "{result:?}");
+    assert!(
+        String::from_utf8_lossy(&result.stderr).contains("kind: BrokenPipe"),
+        "{result:?}"
+    );
+    assert!(result.stdout.is_empty());
+    assert_eq!(
+        fs::read(log).unwrap(),
+        b"WDB-CUT-1 51\nREADY 51 native\nSEND 1\nACK 1 3 0\nSEND 2\n"
+    );
+}
