@@ -4386,3 +4386,9 @@ Fresh archive extraction verified 1,328 Linux and 2,693 Windows artifact hash en
 The public migration entry point with a captured hook uses four fallible setup allocations. The test refused each in turn through the integration binary’s thread-local Global allocator. Each refusal returned OutOfMemory before the first callback, released the hook capture and left the source byte-identical as the only directory entry. Retry migrated to the packed format and reopened current revision 4 with value 2 and bookmark 1 at revision 2 with value 1.
 
 All ten allocator-routing tests passed in debug and release on macOS and Docker Linux arm64. Changing the error at the hook box or the operation budget failed the test at the second or fourth request respectively. Fresh extraction verified all eight mutation outcomes. The runtime decision queue now has 56 open entries. [Replay archive checksum](decisions/hook-alloc-27011f1.sha256)
+
+### Local archive inventory at 3adac7e
+
+The [checksum inventory](decisions/local-proof-inventory-3adac7e.sha256) covers 99 payloads totaling 3,270,584,211 bytes. It retains all 69 entries from the previous inventory and adds 30. Every measured digest matched an already committed checksum. Reading all 65 Zstandard tar files, 25 gzip tar files and nine ZIPs completed successfully. The tar listings and ZIP directories contained 525,598 entries in total.
+
+From the archive directory, run `shasum -c /path/to/local-proof-inventory-3adac7e.sha256`. In a temporary local directory populated with hard links, all 99 passed. Removing the ThreadSanitizer archive produced a missing-file failure, and appending one byte to a separate copy produced a digest failure. Restoring the original entry returned all 99 checks to passing. This exercises the inventory and detection procedure on one filesystem. The NAS was unmounted, and independent off-machine custody and restore remain open.
