@@ -4,6 +4,7 @@ use crate::trace_process::Report;
 use sha2::Digest;
 const TEST: &str =
     "storage::windows_rng::tests::identity_rejects_every_nonzero_status_before_accepting_bytes";
+const PUBLICATION_CASES: &str = include_str!("../tests/mutations-windows-logical.json");
 const COORDINATOR_CASES: &str = include_str!("../tests/mutations.json");
 const COORDINATOR_ORACLE: &str = include_str!("../tests/coordinator-windows-oracle.json");
 
@@ -59,6 +60,8 @@ fn assertion(case: &Case) -> Result<String> {
             "called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7]".into(),
         ),
         "windows-rng-diagnostic-omission" => Ok("called `Option::unwrap()` on a `None` value".into()),
+        "windows-logical-canonical-source" => Ok("  left: Err(Invalid)".into()),
+        "windows-logical-staging-parent" => Ok("  left: Err(Io)".into()),
         name if name.starts_with("r1-coordinator-") => coordinator_oracle()?.assertions
             .remove(name).context("missing coordinator assertion"),
         _ => anyhow::bail!("unknown Windows mutation contract"),
@@ -257,6 +260,10 @@ pub(super) fn run(run: &Run, options: Options) -> Result<()> {
         instrumentation,
         support::{cmd, path},
     };
+    let publication = options
+        .prefixes
+        .iter()
+        .any(|p| p.starts_with("windows-logical-"));
     let coordinator = options
         .prefixes
         .iter()
@@ -270,6 +277,15 @@ pub(super) fn run(run: &Run, options: Options) -> Result<()> {
             "select a single Windows mutation registry"
         );
         coordinator_cases()?
+    } else if publication {
+        ensure!(
+            options
+                .prefixes
+                .iter()
+                .all(|p| p.starts_with("windows-logical-")),
+            "select a single Windows mutation registry"
+        );
+        parse_inventory(PUBLICATION_CASES)?
     } else {
         windows_cases()?
     };
@@ -324,6 +340,9 @@ pub(super) fn run(run: &Run, options: Options) -> Result<()> {
             .map(|r| if *r { "release" } else { "debug" })
             .collect::<Vec<_>>()
     );
+    if publication {
+        proof["fixture_sha256"] = json!(format!("{:x}", sha2::Sha256::digest(PUBLICATION_CASES)));
+    }
     if coordinator {
         proof["scope"] = json!(
             "Native Windows coordinator controls with exact tests and assertion diagnostics in debug and release"
@@ -651,6 +670,25 @@ mod tests {
             .unwrap();
             assert!(pinned_source(&data, case, &format!("{source}\n")).is_err());
             apply_native(case, &source).unwrap();
+        }
+    }
+    #[test]
+    fn publication_registry_pins_both_native_path_assertions() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let data = parse_inventory(PUBLICATION_CASES).unwrap();
+        assert_eq!(data.cases.len(), 2);
+        for case in &data.cases {
+            assert_eq!(case.file, Path::new("src/storage/logical/stream.rs"));
+            assert_eq!(case.package, "weekend-db");
+            assert_eq!(case.target, "--lib");
+            assert!(
+                case.test
+                    .starts_with("storage::logical::stream::boundary_tests::windows_publication_")
+            );
+            let src = fs::read_to_string(root.join(&case.file)).unwrap();
+            pinned_source(&data, case, &src).unwrap();
+            apply_native(case, &src).unwrap();
+            assertion(case).unwrap();
         }
     }
     #[test]

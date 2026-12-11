@@ -199,7 +199,7 @@
     "xtask/src/monthly_workload.rs": "908c0003f5d40873e75f5f2a573826f9abe91818f21370fd4ec1765910ce90fe",
     "xtask/src/msrv.rs": "d876ce05f0186880ecaccad0127023f48c865fccdd936665f47f4995be3e7910",
     "xtask/src/mutations.rs": "9866c59831a39c227e12064aa65f3dbddf9b0ae412df0e1d7526def103ebd62f",
-    "xtask/src/mutations_windows.rs": "53944664553ee7be6a1d088d3a105f7de1f94e1d91c75d3ce16c736417821502",
+    "xtask/src/mutations_windows.rs": "6f429f3ce1e8cdd679baddcf0ffc9e5aad6f1d1a27ed0d98dcd293590fcaeb99",
     "xtask/src/notices.rs": "a7615e3ff5fc2b96968f11bfad5474b5bb2e80cd60548383ea8bb7caf8b4f7a9",
     "xtask/src/odin.rs": "ad4573328edc3a84e03cb1a2dbe4c1ad53f61f849b37ac0c69a1285351d2ab0a",
     "xtask/src/package.rs": "97fda3c01ea3ac2778f1e15a95ddf7cf1656260614103d0424145ddaf6399816",
@@ -542,7 +542,8 @@
     "docs/decisions/cache-owner-transition.md": "ef972694c17b9c1a1feadf6c13f2f0154c82bf1ce745ee96e2126f531b84f165",
     "src/storage/codec/packed.rs": "493de8515f72adcb558ecf6fa48c5b8c5b3ae9d08ee45060b1a846300b2eaa1a",
     "src/storage/codec/paging_bench.rs": "f7b0f6640c190b51f850b69e527203020c920235e056cf7a161a33b7db0bf15e",
-    "docs/decisions/native-logical-publication.md": "fd8a3b50fd6966a89febed1e984f2c0ab9b838f7a09631c5569fbd1674d02446"
+    "docs/decisions/native-logical-publication.md": "fd8a3b50fd6966a89febed1e984f2c0ab9b838f7a09631c5569fbd1674d02446",
+    "xtask/tests/mutations-windows-logical.json": "43ab33770072d180b989f2f1ef980c42ff9045524d1bc1995680cd70556c4f19"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -613,7 +614,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 5419
+    "xtask::xtask": 5422
   },
   "groups": [
     {

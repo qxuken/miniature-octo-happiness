@@ -4625,3 +4625,7 @@ The Linux debug shard at `39b328a` rejected the descriptor-exhaustion baseline b
 ### Native staging identity refusal
 
 At `e6fb78c` a traced Linux import propagated EIO on its 16-byte random identity request before creating a staging directory. Debug and release both caught the error substitution and a retry with normal entropy reproduced the exact golden stream. The [native publication ledger](decisions/native-logical-publication.md#staging-identity-refusal-on-linux) records the replay command and proof checksum. Two runtime decisions remain, both Windows publication paths.
+
+### Windows publication mutation qualification
+
+The `windows-logical-` registry pins the canonical-source and missing-staging-parent substitutions to the Windows publication source. The R1 plan schedules them for changes to that code, its runner, registry or toolchain inputs, and on full scheduled, manual and release qualifications. The native Job-owned runner executes both profiles and records each test executable, expected assertion and source hash in the workflow artifact. The nine host-side Windows runner contract tests passed on macOS in debug and release, both MSVC target checks compiled, and the inventory reconciled 12,001 records. Native results are pending. Run `cargo +1.100.0 xtask mutations --case windows-logical- --toolchain 1.100.0 --output target/windows-publication` on Windows to repeat the campaign.
