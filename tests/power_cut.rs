@@ -350,28 +350,35 @@ exit "$4"
     let boundary = "BOUNDARY before-2";
     let boundary_cut = "CUT 1 before-2\n";
     for (phase, reply, extra, code, error, suffix) in [
-        ("complete", ack, "-", "0", None, receipt),
-        ("complete", ack, "-", "7", Some("worker failed"), receipt),
+        ("complete", ack, "none", "0", None, receipt),
+        ("complete", ack, "none", "7", Some("worker failed"), receipt),
         (
             "complete",
             "ACK 1 4 0",
-            "-",
+            "none",
             "0",
             Some("unexpected reply"),
             "",
         ),
-        ("ack", ack, "-", "7", None, ack_cut),
-        ("ack", boundary, "-", "0", Some("unexpected reply"), ""),
-        ("before-2", boundary, "-", "0", None, boundary_cut),
+        ("ack", ack, "none", "7", None, ack_cut),
+        ("ack", boundary, "none", "0", Some("unexpected reply"), ""),
+        ("before-2", boundary, "none", "0", None, boundary_cut),
         (
             "before-2",
             "BOUNDARY after-2",
-            "-",
+            "none",
             "0",
             Some("unexpected boundary"),
             "",
         ),
-        ("before-2", ack, "-", "0", Some("unexpected boundary"), ""),
+        (
+            "before-2",
+            ack,
+            "none",
+            "0",
+            Some("unexpected boundary"),
+            "",
+        ),
         (
             "before-2",
             boundary,
