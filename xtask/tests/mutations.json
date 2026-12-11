@@ -44116,6 +44116,126 @@
       "exact_test": "ledger_tests::worker_receipts_require_a_prepared_edit_and_three_observed_flushes",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-mutation-verdict-stdout-read",
+      "file": "xtask/src/mutations.rs",
+      "old": "fs::read(output.join(format!(\"{label}.stdout.log\")))?",
+      "new": "fs::read(output.join(format!(\"{label}.stdout.log\"))).unwrap_or_default()",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "mutations::tests::suite_verdict_requires_libtest_output_on_stdout",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-mutation-verdict-stderr-read",
+      "file": "xtask/src/mutations.rs",
+      "old": "fs::read(output.join(format!(\"{label}.stderr.log\")))?",
+      "new": "fs::read(output.join(format!(\"{label}.stderr.log\"))).unwrap_or_default()",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "mutations::tests::suite_verdict_requires_libtest_output_on_stdout",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-mutation-verdict-empty",
+      "file": "xtask/src/mutations.rs",
+      "old": "if String::from_utf8_lossy(&stderr).contains(\"running 0 tests\") {",
+      "new": "if false {",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "mutations::tests::suite_verdict_requires_libtest_output_on_stdout",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-mutation-verdict-mode",
+      "file": "xtask/src/mutations.rs",
+      "old": "Ok(if mutant {",
+      "new": "Ok(if !mutant {",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "mutations::tests::suite_verdict_requires_libtest_output_on_stdout",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-mutation-verdict-failed-name",
+      "file": "xtask/src/mutations.rs",
+      "old": "expected_test_outcome(case, &stdout, \"FAILED\") && caught(report, &log)",
+      "new": "caught(report, &log)",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "mutations::tests::suite_verdict_requires_libtest_output_on_stdout",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-mutation-verdict-failed-status",
+      "file": "xtask/src/mutations.rs",
+      "old": "expected_test_outcome(case, &stdout, \"FAILED\") && caught(report, &log)",
+      "new": "expected_test_outcome(case, &stdout, \"FAILED\")",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "mutations::tests::suite_verdict_requires_libtest_output_on_stdout",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-mutation-verdict-passed-name",
+      "file": "xtask/src/mutations.rs",
+      "old": "expected_test_outcome(case, &stdout, \"ok\") && baseline(report, &log)",
+      "new": "baseline(report, &log)",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "mutations::tests::suite_verdict_requires_libtest_output_on_stdout",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-mutation-verdict-passed-status",
+      "file": "xtask/src/mutations.rs",
+      "old": "expected_test_outcome(case, &stdout, \"ok\") && baseline(report, &log)",
+      "new": "expected_test_outcome(case, &stdout, \"ok\")",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "mutations::tests::suite_verdict_requires_libtest_output_on_stdout",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-mutation-verdict-windows-result-stream",
+      "file": "xtask/src/mutations_windows.rs",
+      "old": "exact_test_result(\n        stdout,",
+      "new": "exact_test_result(\n        stderr,",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "mutations::windows::tests::windows_outcomes_require_exact_nonempty_test_failure_and_retirement",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-mutation-verdict-windows-assertion-stream",
+      "file": "xtask/src/mutations_windows.rs",
+      "old": "needle| stdout.lines().filter",
+      "new": "needle| stderr.lines().filter",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "mutations::windows::tests::windows_outcomes_require_exact_nonempty_test_failure_and_retirement",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

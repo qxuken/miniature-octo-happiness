@@ -198,8 +198,8 @@
     "xtask/src/migration.rs": "59a95a3f58847ed13b95e2c416d4cdbf630ea5b138462b3be71b7e3bc1a11895",
     "xtask/src/monthly_workload.rs": "908c0003f5d40873e75f5f2a573826f9abe91818f21370fd4ec1765910ce90fe",
     "xtask/src/msrv.rs": "d876ce05f0186880ecaccad0127023f48c865fccdd936665f47f4995be3e7910",
-    "xtask/src/mutations.rs": "9866c59831a39c227e12064aa65f3dbddf9b0ae412df0e1d7526def103ebd62f",
-    "xtask/src/mutations_windows.rs": "6f429f3ce1e8cdd679baddcf0ffc9e5aad6f1d1a27ed0d98dcd293590fcaeb99",
+    "xtask/src/mutations.rs": "61b5374adb78ef45950ac13346f6ab44101f84f9c978a618c0b0b79638d75ac2",
+    "xtask/src/mutations_windows.rs": "45b4d3b81004c59903fd36c27b30c4c039b3cca29243b4e34b5ecafceb2c0b0a",
     "xtask/src/notices.rs": "a7615e3ff5fc2b96968f11bfad5474b5bb2e80cd60548383ea8bb7caf8b4f7a9",
     "xtask/src/odin.rs": "ad4573328edc3a84e03cb1a2dbe4c1ad53f61f849b37ac0c69a1285351d2ab0a",
     "xtask/src/package.rs": "97fda3c01ea3ac2778f1e15a95ddf7cf1656260614103d0424145ddaf6399816",
@@ -500,13 +500,13 @@
     "xtask/src/assurance.rs": "a905e07220d815c4655344f95e88ff9db10d0ff69e4b0e8309d9d19b0f082dee",
     "xtask/src/coordinator_recovery.rs": "d29dfd88d57a1cd5d964a2358a2615b37b783f2268fc84791592fa07ce20f32d",
     "xtask/src/incident_recovery.rs": "1fca4d04dda6d71e8bb4b11326e7f15bb2f3d6ef6f3b6cf351c2280b23ddf074",
-    "xtask/src/mutations.rs": "9866c59831a39c227e12064aa65f3dbddf9b0ae412df0e1d7526def103ebd62f",
+    "xtask/src/mutations.rs": "61b5374adb78ef45950ac13346f6ab44101f84f9c978a618c0b0b79638d75ac2",
     "xtask/src/windows_compatibility.rs": "addca6fc20d300c52b5dcd956e1fadc0e6e38dc6795799d0849a2367b5935f46",
     "xtask/tests/commands.rs": "192aed27288f2fcc9a0a3a39af85bbfef668680f5e5a8c15066858e0ff6d40c1",
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "2c8b9287cee2eb35b6470f1c0aed3b96c77149986b3a9f1cbeb293e9ecfc2d1a",
+    "xtask/tests/mutations.json": "94831fd6fe2cbb557d391b9c61a05495f03552c3fe84352d810435e0a15dc115",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -617,7 +617,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 5422
+    "xtask::xtask": 5424
   },
   "groups": [
     {
@@ -95823,6 +95823,222 @@
       "disposition": "propagation_control",
       "mutations": [
         "r1-power-receipt-count"
+      ]
+    },
+    {
+      "name": "MUTATION-VERDICT-STDOUT",
+      "selector": {
+        "file": "xtask/src/mutations.rs",
+        "target": "xtask::xtask",
+        "owner": "test_verdict",
+        "kind": "try_propagation",
+        "conditions": [
+          "fs::read(output.join(format!(\"{label}.stdout.log\")))"
+        ],
+        "start_byte": 10097
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "suite_verdict_requires_libtest_output_on_stdout"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-mutation-verdict-stdout-read"
+      ]
+    },
+    {
+      "name": "MUTATION-VERDICT-STDERR",
+      "selector": {
+        "file": "xtask/src/mutations.rs",
+        "target": "xtask::xtask",
+        "owner": "test_verdict",
+        "kind": "try_propagation",
+        "conditions": [
+          "fs::read(output.join(format!(\"{label}.stderr.log\")))"
+        ],
+        "start_byte": 10169
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "suite_verdict_requires_libtest_output_on_stdout"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-mutation-verdict-stderr-read"
+      ]
+    },
+    {
+      "name": "MUTATION-VERDICT-EMPTY",
+      "selector": {
+        "file": "xtask/src/mutations.rs",
+        "target": "xtask::xtask",
+        "owner": "test_verdict",
+        "kind": "if",
+        "conditions": [
+          "String::from_utf8_lossy(&stderr).contains(\"running 0 tests\")"
+        ],
+        "start_byte": 10176
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "suite_verdict_requires_libtest_output_on_stdout"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-mutation-verdict-empty"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "MUTATION-VERDICT-MODE",
+      "selector": {
+        "file": "xtask/src/mutations.rs",
+        "target": "xtask::xtask",
+        "owner": "test_verdict",
+        "kind": "if",
+        "conditions": [
+          "mutant"
+        ],
+        "start_byte": 10329
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "suite_verdict_requires_libtest_output_on_stdout"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-mutation-verdict-mode"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "MUTATION-VERDICT-FAILED",
+      "selector": {
+        "file": "xtask/src/mutations.rs",
+        "target": "xtask::xtask",
+        "owner": "test_verdict",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "expected_test_outcome(case, &stdout, \"FAILED\")",
+          "caught(report, &log)"
+        ],
+        "start_byte": 10349
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "suite_verdict_requires_libtest_output_on_stdout"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-mutation-verdict-failed-name",
+        "r1-mutation-verdict-failed-status"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "MUTATION-VERDICT-PASSED",
+      "selector": {
+        "file": "xtask/src/mutations.rs",
+        "target": "xtask::xtask",
+        "owner": "test_verdict",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "expected_test_outcome(case, &stdout, \"ok\")",
+          "baseline(report, &log)"
+        ],
+        "start_byte": 10441
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "suite_verdict_requires_libtest_output_on_stdout"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-mutation-verdict-passed-name",
+        "r1-mutation-verdict-passed-status"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
       ]
     }
   ],

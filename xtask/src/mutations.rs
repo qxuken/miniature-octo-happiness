@@ -296,6 +296,26 @@ fn caught(report: &crate::supervise::Report, log: &str) -> bool {
             .is_match(log)
         && !log.contains("running 0 tests")
 }
+#[cfg(unix)]
+fn test_verdict(
+    case: &Case,
+    report: &crate::supervise::Report,
+    output: &Path,
+    label: &str,
+    mutant: bool,
+) -> Result<bool> {
+    let stdout = fs::read(output.join(format!("{label}.stdout.log")))?;
+    let stderr = fs::read(output.join(format!("{label}.stderr.log")))?;
+    if String::from_utf8_lossy(&stderr).contains("running 0 tests") {
+        return Ok(false);
+    }
+    let log = String::from_utf8_lossy(&stdout);
+    Ok(if mutant {
+        expected_test_outcome(case, &stdout, "FAILED") && caught(report, &log)
+    } else {
+        expected_test_outcome(case, &stdout, "ok") && baseline(report, &log)
+    })
+}
 fn copy_source(root: &Path, output: &Path, names: &str) -> Result<Value> {
     let checkout = output.join("source");
     fs::create_dir(&checkout)?;
@@ -455,11 +475,8 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
                     c.evidence["commands"].as_array().unwrap().last().unwrap()["supervision"]
                         .clone(),
                 )?;
-                let mut log = fs::read(c.output.join(format!("{name}.stdout.log")))?;
-                let selected_passed = expected_test_outcome(case, &log, "ok");
-                log.extend(fs::read(c.output.join(format!("{name}.stderr.log")))?);
                 ensure!(
-                    selected_passed && baseline(&report, &String::from_utf8_lossy(&log)),
+                    test_verdict(case, &report, &c.output, &name, false)?,
                     "baseline failed or matched no intended test for {}",
                     case.name
                 );
@@ -495,12 +512,7 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
                 let report: crate::supervise::Report =
                     serde_json::from_value(row["supervision"].clone())
                         .context("mutant process report")?;
-                let mut log = fs::read(c.output.join(format!("{}.stdout.log", case.name)))?;
-                let selected_failed = expected_test_outcome(&case, &log, "FAILED");
-                log.extend(fs::read(
-                    c.output.join(format!("{}.stderr.log", case.name)),
-                )?);
-                let detected = selected_failed && caught(&report, &String::from_utf8_lossy(&log));
+                let detected = test_verdict(&case, &report, &c.output, &case.name, true)?;
                 let row = c.evidence["commands"]
                     .as_array_mut()
                     .unwrap()
@@ -510,11 +522,10 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
                 row["expected_exit"] = json!(101);
                 if let Some(test) = &case.exact_test {
                     row["expected_assertion"] = json!(format!("test {test} ... FAILED"));
-                    row["expected_assertion_stream"] = json!("stdout");
                 } else {
                     row["expected_assertion"] = json!("test result: FAILED");
-                    row["expected_assertion_stream"] = json!("combined");
                 }
+                row["expected_assertion_stream"] = json!("stdout");
                 Ok(detected)
             })();
             fs::write(&file, &original)
@@ -952,6 +963,61 @@ mod tests {
             apply(&c, &fs::read_to_string(root.join(&c.file)).unwrap()).unwrap();
             #[cfg(windows)]
             windows::apply_native(&c, &fs::read_to_string(root.join(&c.file)).unwrap()).unwrap();
+        }
+    }
+    #[cfg(unix)]
+    #[test]
+    fn suite_verdict_requires_libtest_output_on_stdout() {
+        let dir = crate::support::Scratch::new(&std::env::temp_dir(), "mutation-streams").unwrap();
+        let mut suite = inventory()
+            .unwrap()
+            .cases
+            .into_iter()
+            .find(|c| c.name == "simulator-mask-boundary")
+            .unwrap();
+        assert!(suite.exact_test.is_none());
+        for (mutant, exit, outcome, counts) in [
+            (false, 0, "ok", "1 passed; 0 failed"),
+            (true, 101, "FAILED", "0 passed; 1 failed"),
+        ] {
+            let report = crate::supervise::Report {
+                returncode: Some(exit),
+                cleanup_verified: true,
+                ..Default::default()
+            };
+            let summary = format!(
+                "running 1 test\ntest mask ... {outcome}\ntest result: {outcome}. {counts}; 0 ignored; 0 measured; 4 filtered out; finished in 0.01s\n"
+            );
+            let stdout = dir.path().join("run.stdout.log");
+            let stderr = dir.path().join("run.stderr.log");
+            for exact in [None, Some("mask".to_owned())] {
+                suite.exact_test = exact;
+                let verdict = |report| test_verdict(&suite, report, dir.path(), "run", mutant);
+                for (out, err, accepted) in [
+                    (summary.as_str(), "", true),
+                    ("", summary.as_str(), false),
+                    ("", "", false),
+                    (summary.as_str(), "running 0 tests", false),
+                ] {
+                    fs::write(&stdout, out).unwrap();
+                    fs::write(&stderr, err).unwrap();
+                    assert_eq!(verdict(&report).unwrap(), accepted);
+                }
+                fs::write(&stdout, summary.replace("test mask", "test other")).unwrap();
+                fs::write(&stderr, "").unwrap();
+                assert_eq!(verdict(&report).unwrap(), suite.exact_test.is_none());
+                fs::write(&stdout, &summary).unwrap();
+                let incomplete = crate::supervise::Report {
+                    returncode: Some(exit),
+                    ..Default::default()
+                };
+                assert!(!verdict(&incomplete).unwrap());
+                fs::remove_file(&stderr).unwrap();
+                assert!(verdict(&report).is_err());
+                fs::write(&stderr, &summary).unwrap();
+                fs::remove_file(&stdout).unwrap();
+                assert!(verdict(&report).is_err());
+            }
         }
     }
     #[cfg(unix)]
