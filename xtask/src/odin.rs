@@ -232,7 +232,7 @@ mod tests {
         let generated = generate(header).unwrap();
         let binding = dir.path().join("bindings/odin/weekend_db.odin");
         fs::write(&binding, generated.replace('\n', "\r\n")).unwrap();
-        check(dir.path()).unwrap();
+        run(dir.path(), true).unwrap();
         fs::write(
             &binding,
             generated
@@ -246,8 +246,9 @@ mod tests {
             generated.trim_end_matches('\n').to_owned(),
             generated.replace("package weekend_db\n", "package weekend_db\r"),
         ] {
-            fs::write(&binding, changed).unwrap();
-            assert!(check(dir.path()).is_err());
+            fs::write(&binding, &changed).unwrap();
+            assert!(run(dir.path(), true).is_err());
+            assert_eq!(fs::read_to_string(&binding).unwrap(), changed);
         }
         run(dir.path(), false).unwrap();
         assert_eq!(fs::read_to_string(binding).unwrap(), generated);
