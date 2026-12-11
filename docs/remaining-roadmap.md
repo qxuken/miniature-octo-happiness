@@ -4314,3 +4314,9 @@ All 15 enabled packed-directory tests passed in debug and release on macOS and D
 One commit edited the last row of a two-branch collection, inserted rows on both sides of an existing key in a second collection, and populated an empty collection. Refusing each allocation in turn preserved the complete file and the acknowledged revision. Retrying produced the same file as an independent successful commit. Reopen checked all 129 rows of the first collection and the edited keys in the other two against both the current and retained snapshots.
 
 The 16 enabled packed-directory tests passed on macOS and Docker Linux arm64 in debug and release. The two large capacity benchmarks were skipped. Five controls changed error propagation at leaf flushing, prefix and tail insertion, unchanged branch reuse, and first insertion in an empty tree. Archive replay verified all 20 outcomes. The inventory has 64 open runtime decisions. [Source and receipts](decisions/packed-refusal-f5c46cc.sha256)
+
+### First packed branch split at b0ee196
+
+Appending a 129th single-leaf row to a full 128-leaf branch forces the writer to flush that branch. Refusing each commit allocation returned OutOfMemory and preserved the original file. A retry reproduced the reference commit byte for byte. After reopen, both snapshots contained all 128 original rows and only the current snapshot contained the appended row.
+
+All 17 enabled packed-directory tests passed in debug and release on macOS and Docker Linux arm64. The two capacity benchmarks were skipped. Changing the error returned at the branch flush was caught in all four lanes, and fresh archive extraction verified each outcome. The runtime queue has 63 open decisions. [Source and receipts](decisions/branch-split-b0ee196.sha256)
