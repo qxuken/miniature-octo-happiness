@@ -39496,6 +39496,42 @@
       "target": "--test",
       "matches": 1,
       "occurrence": 1
+    },
+    {
+      "name": "r1-page-lease-lock",
+      "file": "src/storage/codec/paging.rs",
+      "old": "lease.backend.lock()?",
+      "new": "lease.backend.lock().map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "test": "paging",
+      "exact_test": "paged_source_unlocks_once_and_only_after_successful_acquisition",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-page-lease-unlock-unacquired",
+      "file": "src/storage/codec/paging.rs",
+      "old": "if self.locked {",
+      "new": "if true {",
+      "package": "weekend-db",
+      "test": "paging",
+      "exact_test": "paged_source_unlocks_once_and_only_after_successful_acquisition",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-page-lease-unlock-acquired",
+      "file": "src/storage/codec/paging.rs",
+      "old": "if self.locked {",
+      "new": "if false {",
+      "package": "weekend-db",
+      "test": "paging",
+      "exact_test": "paged_source_unlocks_once_and_only_after_successful_acquisition",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1
     }
   ]
 }

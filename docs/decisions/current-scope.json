@@ -478,7 +478,7 @@
     "tests/logical.rs": "c09d78210f8edaf45095acb19767133377490a22f4019dc22edf271b6327e66d",
     "tests/packed_blobs.rs": "0f8c7e52f73c511999486c6579165487b5dcedf59098e98c548fcc0e39a7ef77",
     "tests/packed_directory.rs": "0ffb65259c43c28868886d0c0836f4d3b028ef0f4b83db2283586472cef4d853",
-    "tests/paging.rs": "e32500fca235accfed1e9f505c68ae5b323618d920304ca773ccbfac15b8e1b8",
+    "tests/paging.rs": "e9cd4f4f66e6d491fbef5dd850fb40bdd151e6529a7e11d5e20673baae29c36f",
     "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
     "tests/replication.rs": "f63e0752a54dc5b2cf3618071fa1a050852f76065b776cd379db2eeb18e7df23",
     "tests/retention.rs": "11c115957acdf8988ac377fbf9765a73fcdfb8815d0eef2f0292a62f8d95752a",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "5e23f428032cd8e28d386bf6d19b78b3eca306c45bb70d4bb4c021a9a8bdd373",
+    "xtask/tests/mutations.json": "83db92621f92dd59388f20efb21632793ead4481c0edf5c5b05f4f68dfb49ff2",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4df4dab35872270fd053a54d0f5aac6c066573966ac1a505b1a1133afd61d6d4",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -84939,6 +84939,67 @@
       ],
       "mutations": [
         "r1-paging-source-read"
+      ]
+    },
+    {
+      "name": "PAGE-LEASE-LOCK",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/paging.rs",
+        "owner": "acquire",
+        "kind": "try_propagation",
+        "start_byte": 1250,
+        "conditions": [
+          "lease.backend.lock()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/paging.rs",
+          "name": "paged_source_unlocks_once_and_only_after_successful_acquisition"
+        }
+      ],
+      "mutations": [
+        "r1-page-lease-lock"
+      ]
+    },
+    {
+      "name": "PAGE-LEASE-DROP",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/paging.rs",
+        "owner": "drop",
+        "kind": "if",
+        "start_byte": 474,
+        "conditions": [
+          "self.locked"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/paging.rs",
+          "name": "paged_source_unlocks_once_and_only_after_successful_acquisition"
+        }
+      ],
+      "mutations": [
+        "r1-page-lease-unlock-unacquired",
+        "r1-page-lease-unlock-acquired"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],
