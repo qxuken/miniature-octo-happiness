@@ -479,7 +479,7 @@
     "tests/packed_blobs.rs": "58dfb9d3dc8491d0d590a9a0c118d9cc835ca961a6b865f22b9f9e8d2987b0e9",
     "tests/packed_directory.rs": "241a23cd7c66aa2fe76c0d88d44753a4dcd65b13a3c7d9cebd5d386c0ded4c75",
     "tests/paging.rs": "45045f5690f751e9524d7ca5328df61d36d48c7be922fbf7e5b9db04063a8f48",
-    "tests/power_cut.rs": "432a233a571a12f33e65d1a16c1d1e0f6468694aa35b75d272e3fd8a91147599",
+    "tests/power_cut.rs": "487489b2cb494ec6a65c57b1c749949a59236518ecbf0263b34bbd5c6f089ab9",
     "tests/replication.rs": "f63e0752a54dc5b2cf3618071fa1a050852f76065b776cd379db2eeb18e7df23",
     "tests/retention.rs": "8a690d6cf617e7677b0afca176cbab9f73c29af4e5a34700aff2c318b6319b53",
     "tests/salvage.rs": "1d9d7ce33fb29d6c9d5200752351db8b231f837f29b6db97f6a36781d1239773",

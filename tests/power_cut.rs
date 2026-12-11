@@ -334,6 +334,7 @@ if ($steps -eq '2') {
 if ([Console]::ReadLine() -ne "$steps $phase") { exit 23 }
 if ($reply -eq 'disconnect') { exit 0 }
 [Console]::WriteLine($reply)
+if ($extra -eq 'invalid') { [Console]::OpenStandardOutput().WriteByte(255) }
 if ($extra -eq 'extra') { [Console]::WriteLine('unexpected') }
 exit ([int]$code)
 "#
@@ -347,6 +348,7 @@ fi
 read -r request && test "$request" = "$6 $1" || exit 23
 test "$2" != disconnect || exit 0
 printf '%s\n' "$2"
+if test "$3" = invalid; then printf '\377'; fi
 if test "$3" = extra; then printf 'unexpected\n'; fi
 exit "$4"
 "#
@@ -404,8 +406,17 @@ fn controller_records_only_verified_receipts_and_cut_markers() {
             "",
         ),
         ("ack", ack, "none", "7", None, ack_cut),
+        ("ack", ack, "invalid", "0", Some("InvalidData"), ack_cut),
         ("ack", boundary, "none", "0", Some("unexpected reply"), ""),
         ("before-2", boundary, "none", "0", None, boundary_cut),
+        (
+            "before-2",
+            boundary,
+            "invalid",
+            "0",
+            Some("InvalidData"),
+            boundary_cut,
+        ),
         (
             "before-2",
             "BOUNDARY after-2",
@@ -1253,4 +1264,107 @@ printf 'ACK 1 3 0\n'"#,
         fs::read(log).unwrap(),
         b"WDB-CUT-1 51\nREADY 51 native\nSEND 1\nACK 1 3 0\nSEND 2\n"
     );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires strace with syscall injection"]
+fn controller_reaps_its_worker_and_propagates_wait_failure() {
+    let dir = std::env::temp_dir().join(format!("wdb-controller-exit-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let _cleanup = RemoveDirectory(&dir);
+    let trace = dir.join("trace");
+    let ledger = dir.join("ledger");
+    let pid = dir.join("pid");
+    for (wrong_reply, fail_wait) in [(false, false), (true, false), (false, true)] {
+        let mut cmd =
+            Command::new(std::env::var_os("WDB_STRACE").unwrap_or_else(|| "strace".into()));
+        cmd.args(["-qq", "-e", "trace=wait4,kill"]);
+        if fail_wait {
+            cmd.args(["-e", "inject=wait4:error=ECHILD:when=1"]);
+        }
+        let output = cmd
+            .arg("-o")
+            .arg(&trace)
+            .arg(BIN)
+            .arg("drive")
+            .arg(&ledger)
+            .args([
+                "51",
+                "1",
+                "complete",
+                "sh",
+                "-c",
+                r#"
+echo $$ > "$1"
+echo 'READY 51 native'
+read -r request && test "$request" = '1 complete' || exit 23
+if test "$2" = wrong; then
+    echo 'bad'
+    exec sleep 5
+fi
+echo 'ACK 1 3 0'
+"#,
+                "worker",
+            ])
+            .arg(&pid)
+            .arg(if wrong_reply { "wrong" } else { "right" })
+            .output()
+            .unwrap();
+        let pid: u32 = fs::read_to_string(&pid).unwrap().trim().parse().unwrap();
+        let trace = fs::read_to_string(&trace).unwrap();
+        let calls: Vec<_> = trace
+            .lines()
+            .filter(|line| line.starts_with("kill(") || line.starts_with("wait4("))
+            .collect();
+        assert_eq!(calls.len(), 1 + usize::from(wrong_reply), "{trace}");
+        if wrong_reply {
+            assert!(
+                calls[0].starts_with(&format!("kill({pid}, SIGKILL)")) && calls[0].ends_with("= 0"),
+                "{trace}"
+            );
+        }
+        let wait = calls.last().unwrap();
+        assert!(wait.starts_with(&format!("wait4({pid}, ")), "{trace}");
+        if fail_wait {
+            assert!(
+                wait.contains("ECHILD") && wait.contains("INJECTED"),
+                "{trace}"
+            );
+        } else {
+            assert!(wait.ends_with(&format!("= {pid}")), "{trace}");
+            assert!(
+                wait.contains(if wrong_reply {
+                    "WTERMSIG(s) == SIGKILL"
+                } else {
+                    "WEXITSTATUS(s) == 0"
+                }),
+                "{trace}"
+            );
+        }
+        assert_eq!(
+            output.status.code(),
+            Some(i32::from(wrong_reply || fail_wait)),
+            "{output:?}"
+        );
+        let error = String::from_utf8(output.stderr).unwrap();
+        if fail_wait {
+            assert!(
+                error.contains("code: 10") && error.contains("No child processes"),
+                "{error}"
+            );
+        } else if wrong_reply {
+            assert_eq!(error.trim_end(), "Error: \"unexpected reply: bad\"");
+        } else {
+            assert!(error.is_empty(), "{error}");
+        }
+        assert!(output.stdout.is_empty());
+        let ack = if wrong_reply { "" } else { "ACK 1 3 0\n" };
+        assert_eq!(
+            fs::read_to_string(&ledger).unwrap(),
+            format!("WDB-CUT-1 51\nREADY 51 native\nSEND 1\n{ack}")
+        );
+        fs::remove_file(&ledger).unwrap();
+        println!("worker cleanup wrong_reply={wrong_reply} fail_wait={fail_wait} verified");
+    }
 }
