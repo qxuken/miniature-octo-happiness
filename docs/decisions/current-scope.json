@@ -148,7 +148,7 @@
     "tools/file_worker.rs": "991190d7e55147765a10d89ec30ca2fd71ad373532cf50d3febceab1006cbf5b",
     "tools/incident-recovery/src/main.rs": "81995d6a7ade96e89cc1068e41b724fbab2508798a67a5b6cd96792bd0fa5431",
     "tools/monthly_workload.rs": "693a87afddca4922dea6504ce7df666691c991011db24a6d282c1e0470e36ebf",
-    "tools/power_cut/barrier.rs": "720d7ab77d9cee4e5442f2c77baa0c67aaf69f35b4f3e507222c528ac5fb3fe0",
+    "tools/power_cut/barrier.rs": "fb5860f3aa58c0a5d693bc9c1189385b3c6c89314946ae4466bed68d99b37ff3",
     "tools/power_cut/main.rs": "3de824df1e8a0b93576f65353361df17f9f533fec3438b2da93b569f1988db4d",
     "tools/quota/fixture.rs": "04758e5f7ba804c3348f9f6602d51679dd348d52e2c1edc9a66bf42f5de958aa",
     "tools/quota/windows_identity.rs": "922a2a19d3c1733d4a60367ea4b8b3854d6769720d11aca82ce22843245d0030",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "b4bda595fced8ca2b5556942c752e1f6436764cc3fcf6d07143468498ecc6170",
+    "xtask/tests/mutations.json": "139346216b0e5b9af0916e231447be8a0f2b4643796dfece0561f86f444f9374",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "7f3069238b5a991dbebd5225613e8da5eb876c1a445742dbd7ded160f1bb3fc3",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -90988,6 +90988,297 @@
       "disposition": "propagation_control",
       "mutations": [
         "r1-admin-stream-import-error"
+      ]
+    },
+    {
+      "name": "POWER-BARRIER-ACK",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/barrier.rs",
+        "owner": "boundary",
+        "kind": "if",
+        "conditions": [
+          "matches!(phase, \"ack\" | \"complete\")"
+        ],
+        "start_byte": 460
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/barrier.rs",
+          "name": "phases_select_the_requested_flush_and_invalid_rearming_preserves_it"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-power-barrier-ack"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-BARRIER-FLUSH-RANGE",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/barrier.rs",
+        "owner": "boundary",
+        "kind": "for_iteration",
+        "conditions": [
+          "1..=3"
+        ],
+        "start_byte": 536
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/barrier.rs",
+          "name": "phases_select_the_requested_flush_and_invalid_rearming_preserves_it"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-power-barrier-flush-range"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-BARRIER-SIDES",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/barrier.rs",
+        "owner": "boundary",
+        "kind": "for_iteration",
+        "conditions": [
+          "[(\"before\", false), (\"after\", true)]"
+        ],
+        "start_byte": 561
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/barrier.rs",
+          "name": "phases_select_the_requested_flush_and_invalid_rearming_preserves_it"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-power-barrier-sides"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-BARRIER-PHASE-EQUALITY",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/barrier.rs",
+        "owner": "boundary",
+        "kind": "if",
+        "conditions": [
+          "phase == format!(\"{prefix}-{n}\")"
+        ],
+        "start_byte": 635
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/barrier.rs",
+          "name": "phases_select_the_requested_flush_and_invalid_rearming_preserves_it"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-power-barrier-phase-equality"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-BARRIER-ARM-ERROR",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/barrier.rs",
+        "owner": "arm",
+        "kind": "try_propagation",
+        "conditions": [
+          "boundary(phase)"
+        ],
+        "start_byte": 1088
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/barrier.rs",
+          "name": "phases_select_the_requested_flush_and_invalid_rearming_preserves_it"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-power-barrier-arm-error"
+      ]
+    },
+    {
+      "name": "POWER-BARRIER-FLUSH-COUNT",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/barrier.rs",
+        "owner": "finished",
+        "kind": "if",
+        "conditions": [
+          "state.flushes != 3"
+        ],
+        "start_byte": 1251
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/barrier.rs",
+          "name": "only_armed_native_flushes_count_and_sync_errors_reach_the_caller"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-power-barrier-flush-count"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-BARRIER-OPEN-ERROR",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/barrier.rs",
+        "owner": "open",
+        "kind": "try_propagation",
+        "conditions": [
+          "FileStore::open(path)"
+        ],
+        "start_byte": 1553
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/barrier.rs",
+          "name": "only_armed_native_flushes_count_and_sync_errors_reach_the_caller"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-power-barrier-open-error"
+      ]
+    },
+    {
+      "name": "POWER-BARRIER-ARMED",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/barrier.rs",
+        "owner": "sync",
+        "kind": "if",
+        "conditions": [
+          "!state.armed"
+        ],
+        "start_byte": 2752
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/barrier.rs",
+          "name": "only_armed_native_flushes_count_and_sync_errors_reach_the_caller"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-power-barrier-armed"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-BARRIER-SYNC-ERROR",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/barrier.rs",
+        "owner": "sync",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.0.sync()"
+        ],
+        "start_byte": 2986
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/barrier.rs",
+          "name": "only_armed_native_flushes_count_and_sync_errors_reach_the_caller"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-power-barrier-sync-error"
       ]
     }
   ],

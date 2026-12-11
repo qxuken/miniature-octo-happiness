@@ -107,3 +107,60 @@ impl ByteStore for Observed {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn phases_select_the_requested_flush_and_invalid_rearming_preserves_it() {
+        let hook = Hook::default();
+        for (phase, cut) in [
+            ("ack", None),
+            ("complete", None),
+            ("before-1", Some((1, false))),
+            ("after-1", Some((1, true))),
+            ("before-2", Some((2, false))),
+            ("after-2", Some((2, true))),
+            ("before-3", Some((3, false))),
+            ("after-3", Some((3, true))),
+        ] {
+            hook.arm(phase).unwrap();
+            assert_eq!(hook.0.lock().unwrap().cut, cut, "{phase}");
+        }
+        for phase in ["before-0", "after-4", "after", ""] {
+            assert!(hook.arm(phase).is_err(), "{phase}");
+            assert_eq!(hook.0.lock().unwrap().cut, Some((3, true)));
+        }
+    }
+
+    #[test]
+    fn only_armed_native_flushes_count_and_sync_errors_reach_the_caller() {
+        let path = std::env::temp_dir().join(format!("wdb-observed-{}", std::process::id()));
+        let error = open(&path).err().expect("missing file");
+        assert_eq!(error.downcast_ref(), Some(&weekend_db::Error::NotFound));
+        std::fs::File::create_new(&path).unwrap();
+        struct RemoveFile<'a>(&'a Path);
+        impl Drop for RemoveFile<'_> {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_file(self.0);
+            }
+        }
+        let _cleanup = RemoveFile(&path);
+        let (mut store, hook) = open(&path).unwrap();
+        store.lock().unwrap();
+        for count in [2, 3, 4] {
+            store.sync().unwrap();
+            hook.arm("complete").unwrap();
+            for _ in 0..count {
+                store.sync().unwrap();
+            }
+            assert_eq!(hook.finished().is_ok(), count == 3, "{count}");
+            store.sync().unwrap();
+            assert_eq!(hook.0.lock().unwrap().flushes, count);
+        }
+        store.unlock();
+        hook.arm("ack").unwrap();
+        assert_eq!(store.sync(), Err(weekend_db::Error::Io));
+    }
+}

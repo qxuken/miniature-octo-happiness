@@ -42184,6 +42184,114 @@
       "exact_test": "admin_stream_commands_preserve_error_statuses_and_round_trip_the_fixture",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-power-barrier-ack",
+      "file": "tools/power_cut/barrier.rs",
+      "old": "matches!(phase, \"ack\" | \"complete\")",
+      "new": "phase == \"complete\"",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "barrier::tests::phases_select_the_requested_flush_and_invalid_rearming_preserves_it",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-barrier-flush-range",
+      "file": "tools/power_cut/barrier.rs",
+      "old": "for n in 1..=3",
+      "new": "for n in 1..=2",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "barrier::tests::phases_select_the_requested_flush_and_invalid_rearming_preserves_it",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-barrier-sides",
+      "file": "tools/power_cut/barrier.rs",
+      "old": "[(\"before\", false), (\"after\", true)]",
+      "new": "[(\"before\", false)]",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "barrier::tests::phases_select_the_requested_flush_and_invalid_rearming_preserves_it",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-barrier-phase-equality",
+      "file": "tools/power_cut/barrier.rs",
+      "old": "if phase == format!",
+      "new": "if phase != format!",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "barrier::tests::phases_select_the_requested_flush_and_invalid_rearming_preserves_it",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-barrier-arm-error",
+      "file": "tools/power_cut/barrier.rs",
+      "old": "cut: boundary(phase)?",
+      "new": "cut: boundary(phase).unwrap_or(None)",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "barrier::tests::phases_select_the_requested_flush_and_invalid_rearming_preserves_it",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-barrier-flush-count",
+      "file": "tools/power_cut/barrier.rs",
+      "old": "state.flushes != 3",
+      "new": "state.flushes < 3",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "barrier::tests::only_armed_native_flushes_count_and_sync_errors_reach_the_caller",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-barrier-open-error",
+      "file": "tools/power_cut/barrier.rs",
+      "old": "FileStore::open(path)?",
+      "new": "FileStore::open(path).map_err(|_| weekend_db::Error::Invalid)?",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "barrier::tests::only_armed_native_flushes_count_and_sync_errors_reach_the_caller",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-barrier-armed",
+      "file": "tools/power_cut/barrier.rs",
+      "old": "if !state.armed",
+      "new": "if false",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "barrier::tests::only_armed_native_flushes_count_and_sync_errors_reach_the_caller",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-barrier-sync-error",
+      "file": "tools/power_cut/barrier.rs",
+      "old": "self.0.sync()?;",
+      "new": "let _ = self.0.sync();",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "barrier::tests::only_armed_native_flushes_count_and_sync_errors_reach_the_caller",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }
