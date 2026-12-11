@@ -4591,3 +4591,25 @@ Windows MSVC debug at `cdbc058` passed the native missing-source, occupied-desti
 ### Unix namespace file-type checks
 
 At `5de3de2` both lease verification and maintenance name matching accept the matching regular file. Opening the single-link character device `/dev/null` read-only gives the same device and inode as a second descriptor opened through the checked location. Lease verification returns `Busy` and maintenance name matching returns `Invalid`. Removing either file-type check incorrectly accepts the character device. Both controls failed at the expected assertions in debug and release on macOS and Docker Linux (eight outcomes). The [proof checksum](decisions/namespace-file-type-5de3de2.sha256) covers the extracted source and evidence. The seven compound namespace decisions remain open pending independent device-number evidence with equal inode numbers.
+
+### Unix device-number independence at `79eb49f`
+
+Two independently mounted HFS+ images on macOS each assigned inode 18 to their single-link witness file. Two private tmpfs mounts on Docker Linux each assigned inode 2. Both members of each pair were regular files on different devices. Each path accepted its own descriptor. Crossing the descriptors returned `Busy` for the writer lease and `Invalid` for maintenance name matching in both directions.
+
+| Changed condition, compared with a matching single-link regular file | Lease check | Maintenance check |
+| --- | --- | --- |
+| File type alone, using two descriptors to the same character device | Busy | Invalid |
+| Device number alone, using equal inode numbers | Busy | Invalid |
+| Inode number alone, using a replacement on the same device | Busy | Invalid |
+| Link count alone, using a second hard link | Success | Invalid |
+
+The three fixtures passed in macOS and Docker Linux debug and release. Removing the file type, device number or inode number check from either operation, or the link-count check from maintenance, caused the named refusal to incorrectly succeed. All seven mutations were caught in each lane (28 outcomes). The [archive checksum](decisions/unix-device-pair-79eb49f.sha256) covers the frozen source, seven substitutions, two disk images, and baseline and mutant logs. The decision inventory now has four open runtime records, all in logical import and publication. Compiler-wide MC/DC and release qualification remain separate gates.
+
+To repeat the device case, supply two regular files with identical inode numbers and different device numbers. On macOS create a seed directory containing one file, then run `hdiutil create -fs HFS+ -srcfolder "$seed" -format UDRO "$image"` twice with separate image names. Attach each at its own empty mount point with `hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount" "$image"`. On Docker Linux start the container with `--tmpfs /left --tmpfs /right` and create `witness` as the first file on each mount. Run the explicit test in both profiles and detach the images afterward.
+
+```sh
+WDB_DEVICE_PAIR_LEFT="$left/witness" WDB_DEVICE_PAIR_RIGHT="$right/witness" \
+  cargo +1.100.0 test --locked --offline -p weekend-db --all-features --lib \
+  storage::file::namespace_identity_tests::equal_inode_numbers_on_different_devices_do_not_match \
+  -- --ignored --exact --nocapture
+```

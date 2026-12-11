@@ -90135,6 +90135,327 @@
       "mutations": [
         "r1-logical-extended-lock-allocation"
       ]
+    },
+    {
+      "name": "NATIVE-CHECK-LEASE-IF-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/file.rs",
+        "owner": "check_lease",
+        "kind": "if",
+        "conditions": [
+          "actual.is_file()",
+          "actual.dev() == expected.dev()",
+          "actual.ino() == expected.ino()"
+        ],
+        "start_byte": 10092
+      },
+      "tests": [
+        {
+          "file": "src/storage/file.rs",
+          "name": "identical_single_link_device_is_refused_by_both_namespace_checks"
+        },
+        {
+          "file": "src/storage/file.rs",
+          "name": "equal_inode_numbers_on_different_devices_do_not_match"
+        },
+        {
+          "file": "src/storage/file.rs",
+          "name": "namespace_rechecks_distinguish_aliases_replacement_and_removal"
+        }
+      ],
+      "mutations": [
+        "r1-unix-recheck-file-type",
+        "r1-unix-lease-recheck-inode"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "NATIVE-CHECK-LEASE-SHORT-CIRCUIT-AND-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/file.rs",
+        "owner": "check_lease",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "actual.is_file()",
+          "actual.dev() == expected.dev()"
+        ],
+        "start_byte": 10095
+      },
+      "tests": [
+        {
+          "file": "src/storage/file.rs",
+          "name": "identical_single_link_device_is_refused_by_both_namespace_checks"
+        },
+        {
+          "file": "src/storage/file.rs",
+          "name": "equal_inode_numbers_on_different_devices_do_not_match"
+        }
+      ],
+      "mutations": [
+        "r1-unix-recheck-file-type"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "NATIVE-MATCHES-IF-4",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/file.rs",
+        "owner": "matches",
+        "kind": "if",
+        "conditions": [
+          "actual.is_file()",
+          "actual.dev() == expected.dev()",
+          "actual.ino() == expected.ino()",
+          "actual.nlink() == 1"
+        ],
+        "start_byte": 11244
+      },
+      "tests": [
+        {
+          "file": "src/storage/file.rs",
+          "name": "identical_single_link_device_is_refused_by_both_namespace_checks"
+        },
+        {
+          "file": "src/storage/file.rs",
+          "name": "equal_inode_numbers_on_different_devices_do_not_match"
+        },
+        {
+          "file": "src/storage/file.rs",
+          "name": "namespace_rechecks_distinguish_aliases_replacement_and_removal"
+        }
+      ],
+      "mutations": [
+        "r1-unix-matches-file-type",
+        "r1-unix-lease-matches-inode",
+        "r1-unix-lease-matches-link-count"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "NATIVE-MATCHES-SHORT-CIRCUIT-AND-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/file.rs",
+        "owner": "matches",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "actual.is_file()",
+          "actual.dev() == expected.dev()"
+        ],
+        "start_byte": 11247
+      },
+      "tests": [
+        {
+          "file": "src/storage/file.rs",
+          "name": "identical_single_link_device_is_refused_by_both_namespace_checks"
+        },
+        {
+          "file": "src/storage/file.rs",
+          "name": "equal_inode_numbers_on_different_devices_do_not_match"
+        }
+      ],
+      "mutations": [
+        "r1-unix-matches-file-type"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "NATIVE-MATCHES-SHORT-CIRCUIT-AND-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/file.rs",
+        "owner": "matches",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "actual.is_file()",
+          "actual.dev() == expected.dev()",
+          "actual.ino() == expected.ino()"
+        ],
+        "start_byte": 11247
+      },
+      "tests": [
+        {
+          "file": "src/storage/file.rs",
+          "name": "identical_single_link_device_is_refused_by_both_namespace_checks"
+        },
+        {
+          "file": "src/storage/file.rs",
+          "name": "equal_inode_numbers_on_different_devices_do_not_match"
+        },
+        {
+          "file": "src/storage/file.rs",
+          "name": "namespace_rechecks_distinguish_aliases_replacement_and_removal"
+        }
+      ],
+      "mutations": [
+        "r1-unix-matches-file-type",
+        "r1-unix-lease-matches-inode"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
     }
   ],
   "cargo_scope": {
