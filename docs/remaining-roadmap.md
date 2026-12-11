@@ -4232,3 +4232,13 @@ For v2, packed and extended restores of the golden fixture, an exhausted live-by
 ### Direct compaction offset bound
 
 The transfer helper checks the final offset before reporting success, which proves the subsequent caller-side offset check cannot fail. All five transfer tests and 13 compaction-filtered library tests passed on macOS arm64 in debug. Inventory regeneration reconciled 11,995 decisions with zero processing failures and 113 open runtime decisions. [Offset proof](decisions/compact-direct-offset.md)
+
+The buffered flush has the same proven offset bound. Three packed relocation pattern tests share the condition already exercised by the enclosing BLOB, leaf and branch cache decisions. Reconciliation of these four sites leaves 109 open runtime decisions.
+
+On macOS arm64 and Docker Linux arm64, debug and release each passed three fixtures at d418f5e. The partial-batch fixture tore both the mid-copy and final drains and verified the original current and retained roots and byte-exact fresh retries. The two sharing fixtures checked one copied BLOB extent and one additional leaf and branch across retained catalogs. Reproduce with Rust 1.100.0 and `cargo test --locked -p weekend-db --all-features`, selecting the following integration targets and exact test names. Repeat with `--release`.
+
+| Target | Exact test |
+| --- | --- |
+| packed_blobs | partial_compact_batch_never_publishes_and_a_fresh_retry_is_exact |
+| packed_blobs | copied_shared_blob_keeps_birth_of_older_retained_row |
+| storage_capacity | shared_pages_are_relocated_once_across_catalogs |
