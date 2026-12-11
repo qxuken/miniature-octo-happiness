@@ -4272,3 +4272,9 @@ All 66 codec unit tests passed in debug and release on macOS and Docker Linux ar
 Damaging a 4,016-byte payload made open return Corrupt. A 4,017-byte payload occupied two regions and opened successfully after the same damage; point lookup and full check both reported Corrupt. A map spanning two regions was checked during open. Refusing either the byte or map prefix read returned Io at that exact event. A clean retry passed the full check and returned the original bytes.
 
 All nine paging integration tests passed in debug and release on macOS and Docker Linux arm64. Archive replay checked all 12 outcomes from the three mutation controls. Five inventory entries were reconciled, including the bounds for previously registered VALUE and shape cache entries. There are 88 open runtime decisions. [Source and receipts](decisions/witness-prefix-1fa8833.sha256)
+
+### Legacy value decoding at 8b4805d
+
+The existing logical model distinguished each of the five scalar kinds after reopen, including signed and unsigned extrema and a NaN with a specific bit pattern. The same fixture checked binary bytes inside a shared list and map. A separate fixture supplied a checksummed unknown tag with no trailing bytes and required rejection of the newest root. Each of the two decoder matches now has a named mutation for every arm.
+
+All 36 durability integration tests passed in debug and release on macOS and Docker Linux arm64. All ten existing dispatch mutations were caught on each run, and fresh archive extraction verified the 40 verdicts. There are 86 open runtime decisions. [Source and receipts](decisions/scalar-dispatch-8b4805d.sha256)
