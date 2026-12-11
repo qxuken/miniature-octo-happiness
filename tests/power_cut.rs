@@ -317,33 +317,76 @@ fn controller_keeps_a_disconnected_workers_partial_ack_out_of_the_ledger() {
     );
 }
 
-#[test]
-fn controller_records_only_verified_receipts_and_cut_markers() {
-    let dir = std::env::temp_dir().join(format!("wdb-controller-replies-{}", std::process::id()));
-    fs::create_dir(&dir).unwrap();
-    let _cleanup = RemoveDirectory(&dir);
+fn write_scripted_worker(dir: &Path) -> std::path::PathBuf {
     let script = dir.join(if cfg!(windows) {
         "worker.ps1"
     } else {
         "worker.sh"
     });
     let worker = if cfg!(windows) {
-        r#"param($phase, $reply, $extra, $code)
-[Console]::WriteLine('READY 51 native')
-if ([Console]::ReadLine() -ne "1 $phase") { exit 23 }
+        r#"param($phase, $reply, $extra, $code, $identity, $steps)
+if ($identity -eq 'disconnect') { exit 0 }
+[Console]::WriteLine($identity)
+if ($steps -eq '2') {
+    if ([Console]::ReadLine() -ne '1 complete') { exit 23 }
+    [Console]::WriteLine('ACK 1 3 0')
+}
+if ([Console]::ReadLine() -ne "$steps $phase") { exit 23 }
+if ($reply -eq 'disconnect') { exit 0 }
 [Console]::WriteLine($reply)
 if ($extra -eq 'extra') { [Console]::WriteLine('unexpected') }
 exit ([int]$code)
 "#
     } else {
-        r#"printf 'READY 51 native\n'
-read -r request && test "$request" = "1 $1" || exit 23
+        r#"test "$5" != disconnect || exit 0
+printf '%s\n' "$5"
+if test "$6" = 2; then
+    read -r request && test "$request" = "1 complete" || exit 23
+    printf 'ACK 1 3 0\n'
+fi
+read -r request && test "$request" = "$6 $1" || exit 23
+test "$2" != disconnect || exit 0
 printf '%s\n' "$2"
 if test "$3" = extra; then printf 'unexpected\n'; fi
 exit "$4"
 "#
     };
     fs::write(&script, worker).unwrap();
+    script
+}
+
+fn drive_scripted_worker(
+    log: &Path,
+    script: &Path,
+    steps: &str,
+    phase: &str,
+    worker_args: &[&str],
+) -> Output {
+    let mut args = vec!["drive", log.to_str().unwrap(), "51", steps, phase];
+    if cfg!(windows) {
+        args.extend([
+            "powershell.exe",
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+        ]);
+    } else {
+        args.push("sh");
+    }
+    args.extend([script.to_str().unwrap(), phase]);
+    args.extend(worker_args);
+    args.push(steps);
+    run(&args)
+}
+
+#[test]
+fn controller_records_only_verified_receipts_and_cut_markers() {
+    let dir = std::env::temp_dir().join(format!("wdb-controller-replies-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let _cleanup = RemoveDirectory(&dir);
+    let script = write_scripted_worker(&dir);
     let ack = "ACK 1 3 0";
     let receipt = "ACK 1 3 0\n";
     let ack_cut = "ACK 1 3 0\nCUT 1 ack\n";
@@ -389,30 +432,22 @@ exit "$4"
         ),
     ] {
         let log = dir.join("ledger");
-        let mut args = vec!["drive", log.to_str().unwrap(), "51", "1", phase];
-        if cfg!(windows) {
-            args.extend([
-                "powershell.exe",
-                "-NoProfile",
-                "-NonInteractive",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-File",
-            ]);
-        } else {
-            args.push("sh");
-        }
-        args.extend([script.to_str().unwrap(), phase, reply, extra, code]);
-        let result = run(&args);
+        let result = drive_scripted_worker(
+            &log,
+            &script,
+            "1",
+            phase,
+            &[reply, extra, code, "READY 51 native"],
+        );
         assert_eq!(
             result.status.success(),
             error.is_none(),
-            "{args:?} {result:?}"
+            "{phase} {reply} {result:?}"
         );
         if let Some(reason) = error {
             assert!(
                 String::from_utf8_lossy(&result.stderr).contains(reason),
-                "{args:?} {result:?}"
+                "{phase} {reply} {result:?}"
             );
         }
         assert_eq!(
@@ -678,5 +713,47 @@ fn controller_stops_at_the_first_failed_ledger_write_or_sync() {
         println!(
             "ledger line {index}: {syscall} ordinal {ordinal} returned EIO; {visible} bytes visible"
         );
+    }
+}
+
+#[test]
+fn controller_checks_identity_and_keeps_the_last_ack_when_a_worker_disconnects() {
+    let dir = std::env::temp_dir().join(format!("wdb-worker-disconnect-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let _cleanup = RemoveDirectory(&dir);
+    let script = write_scripted_worker(&dir);
+    let log = dir.join("ledger");
+    let prefix = "READY 51 write-through\nSEND 1\nACK 1 3 0\nSEND 2\n";
+    for (identity, reply, error, recorded) in [
+        ("disconnect", "disconnect", Some("worker disconnected"), ""),
+        ("READY 52 native", "disconnect", Some("wrong trial"), ""),
+        ("READY 51 other", "disconnect", Some("wrong trial"), ""),
+        (
+            "READY 51 write-through",
+            "disconnect",
+            Some("worker disconnected"),
+            prefix,
+        ),
+        ("READY 51 write-through", "ACK 2 4 1", None, prefix),
+    ] {
+        let result =
+            drive_scripted_worker(&log, &script, "2", "ack", &[reply, "none", "0", identity]);
+        assert_eq!(result.status.success(), error.is_none(), "{result:?}");
+        let mut expected = format!("WDB-CUT-1 51\n{recorded}");
+        if let Some(reason) = error {
+            assert!(
+                String::from_utf8_lossy(&result.stderr).contains(reason),
+                "{result:?}"
+            );
+            assert!(result.stdout.is_empty());
+        } else {
+            expected.push_str("ACK 2 4 1\nCUT 2 ack\n");
+            assert_eq!(
+                String::from_utf8(result.stdout).unwrap().trim_end(),
+                "CUT_READY step=2 phase=ack"
+            );
+        }
+        assert_eq!(fs::read_to_string(&log).unwrap(), expected);
+        fs::remove_file(&log).unwrap();
     }
 }

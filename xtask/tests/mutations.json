@@ -43576,6 +43576,90 @@
       "exact_test": "worker_checks_the_trial_before_announcing_readiness",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-power-identity-hello-error",
+      "file": "tools/power_cut/main.rs",
+      "old": "let ready = response(&mut input)?",
+      "new": "let ready = response(&mut input).map_err(|_| \"ready failed\")?",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "controller_checks_identity_and_keeps_the_last_ack_when_a_worker_disconnects",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-identity-trial",
+      "file": "tools/power_cut/main.rs",
+      "old": "            .any(|mode| ready == format!(\"READY {seed} {mode}\"))",
+      "new": "            .any(|mode| ready.ends_with(mode))",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "controller_checks_identity_and_keeps_the_last_ack_when_a_worker_disconnects",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-identity-mode",
+      "file": "tools/power_cut/main.rs",
+      "old": "            .any(|mode| ready == format!(\"READY {seed} {mode}\"))",
+      "new": "            .any(|_| ready.starts_with(&format!(\"READY {seed} \")))",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "controller_checks_identity_and_keeps_the_last_ack_when_a_worker_disconnects",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-identity-write-through",
+      "file": "tools/power_cut/main.rs",
+      "old": "        if ![\"write-through\", \"native\"]",
+      "new": "        if ![\"native\"]",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "controller_checks_identity_and_keeps_the_last_ack_when_a_worker_disconnects",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-identity-last-step",
+      "file": "tools/power_cut/main.rs",
+      "old": "for n in 1..=count",
+      "new": "for n in 1..count",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "controller_checks_identity_and_keeps_the_last_ack_when_a_worker_disconnects",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-identity-cut-step",
+      "file": "tools/power_cut/main.rs",
+      "old": "if n == count { cut } else { \"complete\" }",
+      "new": "if n == 1 { cut } else { \"complete\" }",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "controller_checks_identity_and_keeps_the_last_ack_when_a_worker_disconnects",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-identity-receipt-error",
+      "file": "tools/power_cut/main.rs",
+      "old": "let reply = response(&mut input)?",
+      "new": "let reply = response(&mut input).map_err(|_| \"receipt failed\")?",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "controller_checks_identity_and_keeps_the_last_ack_when_a_worker_disconnects",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }
