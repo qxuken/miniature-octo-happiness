@@ -4639,3 +4639,11 @@ At `cdb3c22` the admin parser exercised the empty default, explicit limits, malf
 At `3688291` the public admin executable round-tripped the golden stream byte for byte and preserved the original destination on refusal. Nine named controls exercised command dispatch, argument errors, missing files and error propagation in debug and release on macOS and Docker Linux. All 36 substitutions were caught. The restored [admin stream archive](decisions/admin-stream-3688291.sha256) binds those results to the tested source.
 
 Native Windows evidence at `d61ee94` closes the two remaining publication records. The reconciled R1 inventory has zero open runtime, 166 open driver and 7,473 open tooling records. Compiler-wide MC/DC remains unmeasured. [Publication decision pairs](decisions/native-logical-publication.md#windows-publication-mutation-qualification)
+
+### Power-cut harness flush observation
+
+At `85ac49d` the harness selected all six flush boundaries, accepted both non-parking phases, and preserved the prior cut after an invalid request. Real file flushes before and after arming exercised the counter. Finishing after two or four flushes failed and finishing after three succeeded. Opening a missing file propagated `NotFound`, and syncing a released file propagated `Io`. Nine substitutions were caught on macOS and Docker Linux in debug and release. [Phase and flush evidence checksum](decisions/power-barrier-85ac49d.sha256)
+
+At `61bbe91` the existing process-interruption test killed and reaped the worker immediately after reading the boundary response. It reopened the current and retained roots at each flush boundary. Skipping flush three produced an unexpected acknowledgment, and reversing the side reported the wrong boundary. Both substitutions failed the specific reply assertion in all four lanes. Restoring the two archives reproduced the original results. These process-interruption tests qualify the harness. Physical power loss remains outside the tested scope. [Process interruption evidence checksum](decisions/power-park-61bbe91.sha256)
+
+All 11 decision records in the barrier module now have evidence. Across 12,001 inventoried records, R1 has zero open runtime records, 155 open driver records and 7,473 open tooling records.
