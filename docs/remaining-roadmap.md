@@ -3993,3 +3993,14 @@ At 100 offered writes per second with a retained root every second commit, the m
 | Docker Linux arm64, SQLite | 5 | 4.779 | 0.662 | 10.662 | 6,748 |
 
 Response includes waiting for the previous request and service of the scheduled transaction and retention work. Percentiles use nearest rank across pooled raw samples. RSS sampling was enabled and yields observed lower bounds. The local macOS result places this offered load outside the demonstrated low-queue range for this history profile. The desktop and its Linux VM do not establish service limits on intended hardware. Fresh archive replay verified the worker binaries, complete artifact inventories, process receipts and percentiles recalculated from each request's timestamps. [Paced comparison proof checksum](decisions/arrival-comparison-db6b4c9.sha256)
+
+At 40 offered writes per second the macOS worker queued 72 of 384 requests, with p99 queue time falling to 2.085 ms. Docker Linux queued zero. The workload, retention interval and source were the same as at 100/s. The two sampled rates leave the precise saturation point open.
+
+| Platform and engine | Queued / 384 | Commit p99 (ms) | Queue p99 (ms) | Response p99 (ms) | Largest sampled worker RSS (KiB) |
+|---|---:|---:|---:|---:|---:|
+| macOS arm64, weekend-db | 72 | 11.042 | 2.085 | 27.085 | 15,600 |
+| macOS arm64, SQLite | 0 | 3.343 | 0 | 12.116 | 7,040 |
+| Docker Linux arm64, weekend-db | 0 | 8.490 | 0 | 14.429 | 7,048 |
+| Docker Linux arm64, SQLite | 0 | 3.950 | 0 | 13.565 | 6,896 |
+
+Fresh archive replay verified both workers on each platform, all 12 round receipts and the retained-history digest. The verifier recomputed commit, queue and response percentiles from the raw samples using the 25 ms arrival period. [40/s comparison proof checksum](decisions/arrival-40-db6b4c9.sha256)
