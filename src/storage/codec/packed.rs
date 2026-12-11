@@ -1497,4 +1497,82 @@ mod tests {
         // Current encoding builds the singleton map and one shared Head.
         assert_eq!(requests, old_requests + insert_requests + 1);
     }
+
+    #[test]
+    fn legacy_data_overlay_releases_each_refused_allocation_and_retries_exactly() {
+        use crate::memory::test_allocator::TestAllocator;
+        use crate::storage::SimulatedDisk;
+        use std::sync::Arc;
+
+        let allocator = Arc::new(TestAllocator::default());
+        let mem = allocator.memory(Limits::default());
+        let source = Source::acquire(SimulatedDisk::new().unwrap(), &mem)
+            .unwrap()
+            .with_format(FileFormat::Packed);
+        let tree = mem
+            .shared(Tree {
+                source,
+                branches: ChargedVec::new(),
+            })
+            .unwrap();
+        let key = [0xc5; 2048];
+        let record = Record {
+            revision: 1,
+            value: Value::bytes_new(&mem, &[0x53; 5000]).unwrap(),
+        };
+        let collection = Collection {
+            revision: 1,
+            records: Map::new().set_record(&mem, &key, record).unwrap(),
+            base: Some(Base::packed(tree, 1)),
+        };
+        let head = Head {
+            revision: 1,
+            data_revision: 1,
+            collections: Map::new()
+                .set(&mem, &1u64.to_le_bytes(), collection)
+                .unwrap(),
+        };
+        let encode = || {
+            let mut e = Encoder::new(
+                &mem,
+                PAGE_IDENTITY,
+                1,
+                APPEND_START as u64,
+                AppendBytes::Contiguous(ChargedVec::new()),
+                None,
+                CacheState::Owned(ValueCache::new()),
+                CacheState::Owned(DataCache::new()),
+            );
+            let offset = e.data(&head, 2)?;
+            let AppendBytes::Contiguous(bytes) = e.bytes else {
+                unreachable!()
+            };
+            Ok((offset, bytes.to_vec()))
+        };
+        let live = mem.public_usage().live_bytes;
+        let before = allocator.requests();
+        let baseline = encode().unwrap();
+        let requests = allocator.requests() - before;
+        let mut payload: Vec<u8> = [1u64, 2, 1, 1, 1, 1, key.len() as u64]
+            .into_iter()
+            .flat_map(u64::to_le_bytes)
+            .collect();
+        payload.extend_from_slice(&key);
+        payload.extend_from_slice(&1u64.to_le_bytes());
+        payload.extend_from_slice(&(APPEND_START as u64).to_le_bytes());
+        let data = &baseline.1[(baseline.0 as usize - APPEND_START)..];
+        assert_eq!(u32_at(data, 8), DATA);
+        assert_eq!(u64_at(data, 16), payload.len() as u64);
+        assert_eq!(&data[OBJECT_HEADER..OBJECT_HEADER + payload.len()], payload);
+        for allowed in 0..requests {
+            assert_eq!(
+                allocator.with_refusal(allowed, encode).err(),
+                Some(Error::OutOfMemory),
+                "allowance {allowed}"
+            );
+            assert_eq!(mem.public_usage().live_bytes, live);
+        }
+        assert_eq!(allocator.with_refusal(requests, encode).unwrap(), baseline);
+        assert_eq!(mem.public_usage().live_bytes, live);
+    }
 }

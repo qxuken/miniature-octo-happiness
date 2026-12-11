@@ -41743,6 +41743,28 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "a_paged_alias_reuses_its_value_offset_only_inside_the_source_image"
+    },
+    {
+      "name": "r1-v2-overlay-value-oom",
+      "file": "src/storage/codec.rs",
+      "old": "crate::engine::Row::Memory(r) => self.value(&r.value)?",
+      "new": "crate::engine::Row::Memory(r) => self.value(&r.value).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::legacy_data_overlay_releases_each_refused_allocation_and_retries_exactly",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-v2-overlay-key-oom",
+      "file": "src/storage/codec.rs",
+      "old": "payload.key(key)?;\n                    payload.int(revision)?",
+      "new": "payload.key(key).map_err(|_| Error::Invalid)?;\n                    payload.int(revision)?",
+      "test": "storage::codec::packed::tests::legacy_data_overlay_releases_each_refused_allocation_and_retries_exactly",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

@@ -608,6 +608,36 @@ fn a_paged_alias_reuses_its_value_offset_only_inside_the_source_image() {
     assert_eq!(after.len(), 2);
     assert_eq!(after[0], before[0]);
 
+    // Reopen the appended image itself. Compaction can reconstruct this row
+    // from the still-live graph and mask a bad on-disk DATA reference.
+    let append = SimulatedDisk::from_image(&disk.durable_image().unwrap()).unwrap();
+    let reopened = Database::open_on_with_options(append, paged()).unwrap();
+    let rc = reopened.collection_id(1);
+    assert_eq!(reopened.snapshot().revision(), db.snapshot().revision());
+    for key in [b"original".as_slice(), b"alias", b"equal"] {
+        assert_eq!(
+            reopened
+                .snapshot()
+                .get(rc, key)
+                .unwrap()
+                .unwrap()
+                .as_bytes()
+                .unwrap(),
+            payload
+        );
+    }
+    assert_eq!(
+        reopened
+            .retained_snapshot(old)
+            .unwrap()
+            .get(rc, b"original")
+            .unwrap()
+            .unwrap()
+            .as_bytes()
+            .unwrap(),
+        payload
+    );
+
     let target = SimulatedDisk::new().unwrap();
     db.compact_to(target.clone()).unwrap();
     let copied = offsets(&target.durable_image().unwrap());

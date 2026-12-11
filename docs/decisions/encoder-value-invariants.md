@@ -108,3 +108,7 @@ The deferred allocation fixture also appends test code only.
 | Source | SHA-256 after appending the branch cap and rewrite fixtures |
 | --- | --- |
 | `src/storage/codec/packed/write.rs` | `7fecf41a5945e7a8316f9849e7afc1482d21456ea8e3215603d9ba7c7aaafc82` |
+
+| Source | SHA-256 after appending the V2 overlay allocation sweep |
+| --- | --- |
+| `src/storage/codec/packed.rs` | `c29df5aadddda3377524ad2dab7edd55227bdca16fe27f3007b64cb818f376a1` |
