@@ -28,3 +28,13 @@ At `90bd6e7`, the Linux controller-side test traced fsyncs between the actual wo
 | E | weekend-db::power-cut | tools/power_cut/main.rs:97:24– | 2977..2978 | try_propagation | worker | Edit commit propagates first-flush Io and later OutcomeUnknown before ACK. |
 | E | weekend-db::power-cut | tools/power_cut/main.rs:100:47– | 3071..3072 | try_propagation | worker | Retain failure suppresses the receipt and recovery checks the exact bookmark set. |
 | E | weekend-db::power-cut | tools/power_cut/main.rs:102:45– | 3134..3135 | try_propagation | worker | Release failure suppresses the receipt and recovery checks whether bookmark one remains. |
+
+## Trial initialization
+
+The Linux test injects one EIO per process, first checking which file descriptor each flush targets. The reopen runs read-only on the same kernel. Flushes 1–3 leave an unreadable image. Flushes 4–6 reopen revision 0 with no collection, 7–9 reopen revision 1 with an empty collection, and 10–11 reopen revision 2 with the seed as its only row. The first reopen in each revision group has no witness. Every readable revision has zero bookmarks. Debug and release detected all six substitutions of the two error codes at these three calls. [Evidence checksum](power-init-sync-c6f69f7.sha256)
+
+| Status | Target | Position | Bytes | Kind | Owner | Evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:41:65– | 1244..1245 | try_propagation | init | File creation and initial publication propagate Io or OutcomeUnknown across flushes 1–5. |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:42:35– | 1281..1282 | try_propagation | init | Collection creation propagates the exact error at flushes 6–8. |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:45:16– | 1375..1376 | try_propagation | init | Seed commit propagates the exact error at flushes 9–11. |
