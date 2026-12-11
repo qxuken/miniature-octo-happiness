@@ -4725,3 +4725,11 @@ Windows MSVC release at `f2678c6` also passed the worker admission regression an
 ### Failure while recording external acknowledgment evidence
 
 At `8fcecf5`, Linux arm64 and native x86-64 both exercised all ten writes and five syncs for a one-step acknowledgment cut in debug and release. Each injected EIO stopped the controller before CUT_READY, and a failed SEND write or sync prevented command delivery. On each interrupted newline the verifier rejected the truncated ledger. After a failed sync the tested bytes were visible, with durability unresolved. The Linux manual and full qualification profiles now repeat the check. Eight error remappings were detected in both arm64 builds. The R1 inventory has zero open runtime, 45 open driver and 7,473 open tooling records. [Decision rows and evidence](decisions/power-ledger-io.md) · [Hosted Linux job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48890167224/job/150354330487)
+
+### Controller identity and lost worker connections
+
+At `25b5202`, a worker that disconnected before READY, supplied a different seed or reported an unknown storage mode left only the controller’s ledger header. A write-through worker that acknowledged the first command and disconnected after receiving the second left ACK 1 followed by SEND 2. It produced neither a second receipt nor a cut marker. In the successful control the child checked that the first request was complete and only the second requested the cut. The ledger ended with ACK 2 and CUT 2, and the controller printed CUT_READY.
+
+All 21 standard harness tests passed in both profiles on macOS and Docker Linux arm64. The separate Linux strace test also passed all 15 write and sync failure cases per profile. Seven identity, scheduling and read-error mutations failed the named regression in every build (28 detections). The inventory has zero open runtime, 40 open driver and 7,473 open tooling records. [Restored evidence checksum](decisions/power-identity-25b5202.sha256)
+
+Windows MSVC release at the same source passed all 20 applicable tests, including the identity and disconnect regression with a PowerShell child. [Windows job output](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48891061200/job/150357433053)
