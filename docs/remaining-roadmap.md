@@ -4134,3 +4134,7 @@ A new Windows-only regression checks that an overlong destination, embedded NUL,
 ### Unix migration setup and corrupt source
 
 The migration regression passed in debug and release on macOS arm64 and Docker Linux arm64. Invalid depth and a zero observer budget stop migration before any storage callback. A bad header checksum returns Corrupt before scratch creation. The test compares the complete source after each refusal and verifies identity, current value and retained value after a successful retry. The inventory reconciles four more propagation outcomes, leaving 204 open runtime decisions. [Decision ledger](decisions/unix-migration-refusals.md)
+
+### Unix pathname binding and retry at 1a2515e
+
+The public adapter test checks a held inode through rename, replacement, restoration by hard link and explicit unlock. Removing the claim check or the pathname recheck failed the test in debug and release on macOS and Docker Linux arm64. The native unit suite passed 20 tests per macOS profile and 21 per Linux profile. The audit changed 13 runtime records, leaving 191 open. Device and type independence for the composite identity predicates remains open. [Binding decisions](decisions/unix-binding-rechecks.md) · [Restored source and receipts checksum](decisions/unix-binding-1a2515e.sha256)
