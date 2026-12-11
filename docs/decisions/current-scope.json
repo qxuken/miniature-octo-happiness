@@ -506,10 +506,10 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "ad354576dce33ed7a81b4dff4f06595f7a0a46b7ece255db6f4fc2f4a02a2a6a",
+    "xtask/tests/mutations.json": "6e7dc5c8affcac26c595fc71c2f3b2c4554966ddc6f5c7ee5199b75b5c4ca0c9",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "bebef1a50a7f065fcfffbe0e6d8dfe12d6e2b90498ff337a3a0c3525f2cc67c3",
-    "src/engine/pages/tests.rs": "2bb3d38650cd0be14428c62cef21345b8ccef7342c0972c2abeda3602705d699",
+    "src/engine/pages/tests.rs": "38347e09baa4cc90527c61ae1db29b316345e5aba071f91fc467fd7d373f1b15",
     "src/storage/salvage/decisions.rs": "86dd9aaa3669c28fa2cd4098f6adc2caacf850a6ab8d13d02f151a567e21e009",
     "src/storage/codec.rs": "98d08ecef386fc8a81a2194b7482192e1b147b8d228007a20c44309cb1effdf4",
     "src/engine/catalog/tests.rs": "ffed105c348e1aee3be570ca68d8752e551cd0d00a769003e0fdcbbb15027af0",
@@ -86195,6 +86195,232 @@
       ],
       "mutations": [
         "r1-page-admission-edit-revision"
+      ]
+    },
+    {
+      "name": "EDIT-MEMBERSHIP-READ",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/pages.rs",
+        "owner": "edit",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "visible",
+          "value.is_none()",
+          "!overlay"
+        ],
+        "start_byte": 3997
+      },
+      "tests": [
+        {
+          "file": "src/engine/pages/tests.rs",
+          "name": "edit_reads_backing_only_when_it_can_change_key_membership"
+        }
+      ],
+      "mutations": [
+        "r1-edit-membership-visible",
+        "r1-edit-membership-delete",
+        "r1-edit-membership-overlay"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            false,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "EDIT-MEMBERSHIP-FROM-DISK",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/pages.rs",
+        "owner": "edit",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "visible",
+          "value.is_none()",
+          "!overlay",
+          "b.directory.revision(mem, key)?.is_some()"
+        ],
+        "start_byte": 3997
+      },
+      "tests": [
+        {
+          "file": "src/engine/pages/tests.rs",
+          "name": "edit_reads_backing_only_when_it_can_change_key_membership"
+        }
+      ],
+      "mutations": [
+        "r1-edit-membership-visible",
+        "r1-edit-membership-delete",
+        "r1-edit-membership-overlay",
+        "r1-edit-membership-found"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "EDIT-MEMBERSHIP-NEEDS-QUERY",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/pages.rs",
+        "owner": "edit",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "value.is_none()",
+          "!overlay"
+        ],
+        "start_byte": 4025
+      },
+      "tests": [
+        {
+          "file": "src/engine/pages/tests.rs",
+          "name": "edit_reads_backing_only_when_it_can_change_key_membership"
+        }
+      ],
+      "mutations": [
+        "r1-edit-membership-delete",
+        "r1-edit-membership-overlay"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],

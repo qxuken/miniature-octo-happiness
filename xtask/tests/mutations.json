@@ -40240,6 +40240,54 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "engine::pages::tests::legacy_and_packed_point_read_failures_stop_lookup_and_edit_before_changes"
+    },
+    {
+      "name": "r1-edit-membership-visible",
+      "file": "src/engine/pages.rs",
+      "old": "let visible = b.deleted.get(key).is_none();",
+      "new": "let visible = true;",
+      "test": "engine::pages::tests::edit_reads_backing_only_when_it_can_change_key_membership",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "engine::pages::tests::edit_reads_backing_only_when_it_can_change_key_membership"
+    },
+    {
+      "name": "r1-edit-membership-delete",
+      "file": "src/engine/pages.rs",
+      "old": "value.is_none() || !overlay",
+      "new": "!overlay",
+      "test": "engine::pages::tests::edit_reads_backing_only_when_it_can_change_key_membership",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "engine::pages::tests::edit_reads_backing_only_when_it_can_change_key_membership"
+    },
+    {
+      "name": "r1-edit-membership-overlay",
+      "file": "src/engine/pages.rs",
+      "old": "value.is_none() || !overlay",
+      "new": "value.is_none()",
+      "test": "engine::pages::tests::edit_reads_backing_only_when_it_can_change_key_membership",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "engine::pages::tests::edit_reads_backing_only_when_it_can_change_key_membership"
+    },
+    {
+      "name": "r1-edit-membership-found",
+      "file": "src/engine/pages.rs",
+      "old": "b.directory.revision(mem, key)?.is_some()",
+      "new": "b.directory.revision(mem, key)?.is_none()",
+      "test": "engine::pages::tests::edit_reads_backing_only_when_it_can_change_key_membership",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "engine::pages::tests::edit_reads_backing_only_when_it_can_change_key_membership"
     }
   ]
 }

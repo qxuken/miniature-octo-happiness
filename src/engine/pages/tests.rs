@@ -586,3 +586,67 @@ fn legacy_and_packed_point_read_failures_stop_lookup_and_edit_before_changes() {
         assert_eq!(disk.durable_image().unwrap(), original);
     }
 }
+
+#[test]
+fn edit_reads_backing_only_when_it_can_change_key_membership() {
+    use crate::storage::{Fault, IoKind};
+
+    for options in [
+        DatabaseOptions::default().with_paged_reads(),
+        DatabaseOptions::default().with_packed_pages(),
+    ] {
+        let (disk, db, id, revision) = reopened_rows(options);
+        let snapshot = db.snapshot();
+        let base = collection(&snapshot.head, id).unwrap();
+        let image = disk.durable_image().unwrap();
+        let value = db.unsigned(99).unwrap();
+        // Key, prior edit (true for put), requested put, first read required, final count.
+        for (key, setup, put, reads, count) in [
+            (b"b", None, true, true, 4),
+            (b"b", Some(true), true, false, 4),
+            (b"b", Some(true), false, true, 3),
+            (b"b", Some(false), false, false, 3),
+            (b"b", None, false, true, 3),
+            (b"b", Some(false), true, false, 4),
+            (b"c", None, true, true, 5),
+        ] {
+            let mut draft = base.clone();
+            if let Some(replace) = setup {
+                draft
+                    .edit(&db.mem, key, replace.then_some(&value), revision + 1)
+                    .unwrap();
+            }
+            let before = draft.len();
+            disk.arm(0, Fault::Error);
+            let result = draft.edit(&db.mem, key, put.then_some(&value), revision + 2);
+            let trace = disk.trace().unwrap();
+            disk.clear_fault();
+            if reads {
+                assert_eq!(result, Err(Error::Io));
+                assert_eq!(trace.len(), 1);
+                assert_eq!(trace[0].kind, IoKind::Read);
+                assert_eq!(draft.len(), before);
+                draft
+                    .edit(&db.mem, key, put.then_some(&value), revision + 2)
+                    .unwrap();
+            } else {
+                result.unwrap();
+                assert!(trace.is_empty());
+            }
+            assert_eq!(draft.len(), count);
+            assert_eq!(
+                draft.record_revision(&db.mem, key),
+                Ok(put.then_some(revision + 2))
+            );
+            assert_eq!(
+                draft
+                    .lookup(&db.mem, key)
+                    .unwrap()
+                    .map(|v| v.as_u64().unwrap()),
+                put.then_some(99)
+            );
+        }
+        assert_eq!(snapshot.get(id, b"b").unwrap().unwrap().as_u64(), Ok(2));
+        assert_eq!(disk.durable_image().unwrap(), image);
+    }
+}
