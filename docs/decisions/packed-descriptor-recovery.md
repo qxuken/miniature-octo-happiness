@@ -65,3 +65,7 @@ The deferred allocation fixture also appends test code only.
 | Source | SHA-256 after appending the owned-row materialization fixture |
 | --- | --- |
 | `src/storage/codec/packed.rs` | `6660833cbb25c6c27cc7234b961f00080ec03d2280efcc4ab2f8342f1e25dddb` |
+
+| Source | SHA-256 after appending the object admission fixture |
+| --- | --- |
+| `src/storage/codec/packed.rs` | `493de8515f72adcb558ecf6fa48c5b8c5b3ae9d08ee45060b1a846300b2eaa1a` |

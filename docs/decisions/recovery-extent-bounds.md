@@ -53,3 +53,15 @@ The first three columns have independent pairs with the first row. Removing any 
 | Source | SHA-256 after appending the branch cap and rewrite fixtures |
 | --- | --- |
 | `src/storage/codec/packed/write.rs` | `7fecf41a5945e7a8316f9849e7afc1482d21456ea8e3215603d9ba7c7aaafc82` |
+
+### Object admission and lazy region allocation
+
+A new legacy reader accepts the first sealed object with no bitmap allocated. After the first registration, an occupied bitmap accepts a different free region and rejects the first region on a second visit before reading its body. The bitmap range expression requires an allocated table. With an empty table there is no valid occupied range whose truth can be held fixed for an independent pair. The extended reader registers both objects in its extent index and rejects the repeated extent there.
+
+Five reserved regions and unique region registration keep a real legacy reader below the format's nominal object cap. A directed unit fixture additionally sets the counter one below the cap while keeping the two actual sealed objects and all I/O intact. The next registration reaches the cap. At the cap the legacy reader rejects the second object after its header. The extended reader reads the complete object and increments the counter again. The fixture covers the defensive branch in isolation. The real-image constraint still applies to the combined predicate.
+
+| Status | Target | Position | Bytes | Kind | Owner | Evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| C | weekend-db::weekend_db | src/storage/codec.rs:1193:9– | 40228..40230 | if | object | Count and format are constrained on reachable images. Both bitmap outcomes and the first-allocation case have directed reads. |
+| C | weekend-db::weekend_db | src/storage/codec.rs:1193:12– | 40231..40549 | short_circuit_or | object | The seeded legacy cap terminates after the header even for a free second region. Below the cap the occupied range decides rejection. |
+| C | weekend-db::weekend_db | src/storage/codec.rs:1194:17– | 40302..40548 | short_circuit_and | object | The occupied-range operand requires an allocated region table. A live table distinguishes free and occupied regions. |

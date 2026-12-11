@@ -1691,4 +1691,49 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn object_admission_keeps_the_legacy_count_guard_and_checks_occupied_regions() {
+        use crate::storage::{Fault, FileCapacity, SimulatedDisk};
+
+        let mem = Memory::new(Limits::default()).unwrap();
+        let mut image = vec![0; APPEND_START];
+        let first = append_test_page(&mut image, VALUE, 1, &[0; 16]);
+        let next = append_test_page(&mut image, VALUE, 1, &[0; 16]);
+        let end = image.len() as u64;
+        for format in [FileFormat::V2, FileFormat::Extended(FileCapacity::MiB256)] {
+            let disk = SimulatedDisk::from_image(&image).unwrap();
+            let mut src = Source::acquire(disk.clone(), &mem)
+                .unwrap()
+                .with_format(format);
+            let mut reader = strict_page_reader(&mem, &mut src, PAGE_IDENTITY, end);
+            assert_eq!(reader.object(first, VALUE, end).unwrap().end, next);
+            // A nonempty legacy bitmap must still permit the next free region.
+            assert_eq!(reader.object(next, VALUE, end).unwrap().end, end);
+            disk.arm(1, Fault::Error);
+            assert_eq!(reader.object(first, VALUE, end).err(), Some(Error::Corrupt));
+            assert_eq!(disk.trace().unwrap().len(), 1);
+            assert_eq!(reader.objects, 2);
+            drop(reader);
+
+            // Isolate the defensive counter. A full legacy file has five
+            // reserved regions and cannot naturally reach MAX_OBJECTS.
+            disk.clear_fault();
+            let mut reader = strict_page_reader(&mem, &mut src, PAGE_IDENTITY, end);
+            reader.objects = MAX_OBJECTS - 1;
+            assert_eq!(reader.object(first, VALUE, end).unwrap().end, next);
+            assert_eq!(reader.objects, MAX_OBJECTS);
+            disk.arm(usize::MAX, Fault::Error);
+            let result = reader.object(next, VALUE, end);
+            if format.extended() {
+                assert_eq!(result.unwrap().end, end);
+                assert_eq!(disk.trace().unwrap().len(), 2);
+                assert_eq!(reader.objects, MAX_OBJECTS + 1);
+            } else {
+                assert_eq!(result.err(), Some(Error::Corrupt));
+                assert_eq!(disk.trace().unwrap().len(), 1);
+                assert_eq!(reader.objects, MAX_OBJECTS);
+            }
+        }
+    }
 }

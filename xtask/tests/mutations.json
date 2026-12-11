@@ -41842,6 +41842,50 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-object-admission-threshold",
+      "file": "src/storage/codec.rs",
+      "old": "self.objects >= MAX_OBJECTS && !self.packed.extended()",
+      "new": "self.objects > MAX_OBJECTS && !self.packed.extended()",
+      "test": "storage::codec::packed::tests::object_admission_keeps_the_legacy_count_guard_and_checks_occupied_regions",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-object-admission-format",
+      "file": "src/storage/codec.rs",
+      "old": "self.objects >= MAX_OBJECTS && !self.packed.extended()",
+      "new": "self.objects >= MAX_OBJECTS",
+      "test": "storage::codec::packed::tests::object_admission_keeps_the_legacy_count_guard_and_checks_occupied_regions",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-object-admission-empty",
+      "file": "src/storage/codec.rs",
+      "old": "|| (!self.regions.is_empty()\n                && self",
+      "new": "|| (true\n                && self",
+      "test": "storage::codec::packed::tests::object_admission_keeps_the_legacy_count_guard_and_checks_occupied_regions",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-object-admission-occupied",
+      "file": "src/storage/codec.rs",
+      "old": ".any(|&entry| entry != 0))",
+      "new": ".any(|&entry| entry == 0))",
+      "test": "storage::codec::packed::tests::object_admission_keeps_the_legacy_count_guard_and_checks_occupied_regions",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
