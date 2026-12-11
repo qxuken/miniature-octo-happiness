@@ -6,7 +6,7 @@ on:
         type: choice
         description: Capacity workloads to qualify
         default: full
-        options: [full, history-and-transfer, logical-stream, collection-keys, windows-compaction, windows-power-cut]
+        options: [full, history-and-transfer, logical-stream, collection-keys, windows-compaction, windows-power-cut, linux-exchange]
   push:
     branches: [codex/storage-capacity-qualification]
 permissions:
@@ -15,6 +15,31 @@ concurrency:
   group: capacity-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  linux-exchange:
+    if: inputs.profile == 'linux-exchange' || inputs.profile == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust and the static musl targets
+        run: rustup toolchain install 1.100.0 --profile minimal --target x86_64-unknown-linux-musl,i686-unknown-linux-musl
+      - name: Verify the native exchange and compacted roots on glibc and musl
+        env:
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+        run: |
+          for target in x86_64-unknown-linux-gnu x86_64-unknown-linux-musl; do
+            for mode in debug release; do
+              args=()
+              if [[ "$mode" == release ]]; then args+=(--release); fi
+              cargo +1.100.0 test --locked --all-features -p weekend-db --target "$target" "${args[@]}" --lib storage::linux::decision_tests::native_exchange_preserves_the_original_when_the_partner_is_missing -- --exact
+              cargo +1.100.0 test --locked --all-features -p weekend-db --target "$target" "${args[@]}" --test compaction
+            done
+          done
+      - name: Verify the CLI length gate in a 32-bit process
+        env:
+          CARGO_TARGET_I686_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+        run: |
+          cargo +1.100.0 test --locked -p weekend-db --target i686-unknown-linux-musl --bin weekend-admin option_tests::streaming_import_refuses_a_file_larger_than_usize_before_publication -- --exact --nocapture
   windows-power-cut:
     if: inputs.profile == 'windows-power-cut' || inputs.profile == 'full'
     runs-on: windows-latest
