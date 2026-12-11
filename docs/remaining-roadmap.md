@@ -3980,3 +3980,16 @@ The 30-day accelerated workload completed in 48.69 seconds with a 16 MiB engine 
 | Native macOS arm64 client | 8.352 / 10.055 / 10.128 | 9.324 / 11.545 / 12.294 |
 
 Each row uses 56 successful transaction samples and 30 verify-phase reopens. Percentiles use the workload controller's sorted zero-based index. The two backup operations took 23.675 and 27.252 ms; the two restores took 20.554 and 28.189 ms. Fresh archive replay checked 1,373 file hashes, all 452 command receipts and the daily output used to recompute the timing figures. The archive retains the native worker and the controller's recorded Linux executable digest. Deployment hardware, service targets and sustained wall-clock operation remain open. [Workload proof checksum](decisions/workload-month-db6b4c9.sha256)
+
+### Paced writes against SQLite at db6b4c9
+
+At 100 offered writes per second with a retained root every second commit, the macOS database worker queued 374 of 384 requests across three rounds. Linux queued three. Each round started with a fresh database, wrote batches of eight 256-byte values over 128 keys, and checked all 64 retained roots. Both engines reproduced digest `414107962869247620` after maintenance. SQLite used WAL with synchronous FULL. The macOS SQLite worker enabled fullfsync and checkpoint_fullfsync.
+
+| Platform and engine | Queued / 384 | Commit p99 (ms) | Queue p99 (ms) | Response p99 (ms) | Largest sampled worker RSS (KiB) |
+|---|---:|---:|---:|---:|---:|
+| macOS arm64, weekend-db | 374 | 33.355 | 568.726 | 579.810 | 15,600 |
+| macOS arm64, SQLite | 0 | 3.458 | 0 | 7.565 | 6,304 |
+| Docker Linux arm64, weekend-db | 3 | 4.922 | 0 | 8.140 | 10,596 |
+| Docker Linux arm64, SQLite | 5 | 4.779 | 0.662 | 10.662 | 6,748 |
+
+Response includes waiting for the previous request and service of the scheduled transaction and retention work. Percentiles use nearest rank across pooled raw samples. RSS sampling was enabled and yields observed lower bounds. The local macOS result places this offered load outside the demonstrated low-queue range for this history profile. The desktop and its Linux VM do not establish service limits on intended hardware. Fresh archive replay verified the worker binaries, complete artifact inventories, process receipts and percentiles recalculated from each request's timestamps. [Paced comparison proof checksum](decisions/arrival-comparison-db6b4c9.sha256)
