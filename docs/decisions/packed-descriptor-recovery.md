@@ -17,3 +17,9 @@ Every accepted row revision is at most its leaf birth revision. Each branch admi
 | I | weekend-db::weekend_db | src/storage/codec/packed.rs:435:17– | 13591..13593 | if | packed_collection | The checked chain is row revision ≤ leaf birth ≤ branch birth ≤ collection revision. |
 | E | weekend-db::weekend_db | src/storage/codec/packed.rs:453:40– | 14471..14473 | if | packed_collection | Owned recovery reads scalar and BLOB values and returns their exact contents. The owned-tag control disables the BLOB arm. |
 | C | weekend-db::weekend_db | src/storage/codec/packed.rs:453:43– | 14474..14477 | pattern_test | packed_collection | The optional descriptor selects the owned-value constructor or inline decoder. |
+
+At 882641e the only change to the packed module appended a unit test inside its existing test module. The production code and all source spans above are byte-identical to the earlier pin.
+
+| Source | Reviewed SHA-256 at 882641e |
+| --- | --- |
+| `src/storage/codec/packed.rs` | `58801dab9782dcaf2d3058c1f55193eed2f43ccc2c2ff06c83ce6092d416c58d` |

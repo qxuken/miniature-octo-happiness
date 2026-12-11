@@ -4320,3 +4320,9 @@ The 16 enabled packed-directory tests passed on macOS and Docker Linux arm64 in 
 Appending a 129th single-leaf row to a full 128-leaf branch forces the writer to flush that branch. Refusing each commit allocation returned OutOfMemory and preserved the original file. A retry reproduced the reference commit byte for byte. After reopen, both snapshots contained all 128 original rows and only the current snapshot contained the appended row.
 
 All 17 enabled packed-directory tests passed in debug and release on macOS and Docker Linux arm64. The two capacity benchmarks were skipped. Changing the error returned at the branch flush was caught in all four lanes, and fresh archive extraction verified each outcome. The runtime queue has 63 open decisions. [Source and receipts](decisions/branch-split-b0ee196.sha256)
+
+### Verified value shapes at 882641e
+
+A sealed VALUE fixture exercised every scalar tag, a three-byte string, a one-key map, a one-element list and an unknown tag. Verification checked object end, weight, depth, number of recorded shapes and the composite flag. The string weighed 19 bytes, the list 32 and the map 33 including its key. Only the map and list set the composite flag. The unknown tag returned Corrupt and left the shape cache empty.
+
+All 100 enabled codec tests passed in debug and release on macOS and Docker Linux arm64. The separately scheduled native read benchmark was skipped. Six controls changed the four tag arms and the two inputs to the composite flag. Fresh archive extraction verified all 24 outcomes. Comparing the packed source against its previous pin showed only a test appended to the existing test module, preserving all thirteen previously reviewed production spans. The inventory now has 61 open runtime decisions. [Source and receipts](decisions/shape-kind-882641e.sha256)

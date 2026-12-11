@@ -64,3 +64,9 @@ threshold and one byte above it.
 | I | weekend-db::weekend_db | src/storage/logical.rs:96:44– | 3158..3159 | try_propagation | value | The list arm reads the length of a List. |
 | I | weekend-db::weekend_db | src/storage/logical.rs:97:54– | 3215..3216 | try_propagation | value | The index is below the length of this same dense list. |
 | I | weekend-db::weekend_db | src/storage/logical.rs:153:15– | 5646..5647 | try_propagation | data | The pre-reserved record collector returns Ok for every visited entry. |
+
+At 882641e the only change to the packed module appended a unit test inside its existing test module. The production code and all source spans above are byte-identical to the earlier pin.
+
+| Source | Reviewed SHA-256 at 882641e |
+| --- | --- |
+| `src/storage/codec/packed.rs` | `58801dab9782dcaf2d3058c1f55193eed2f43ccc2c2ff06c83ce6092d416c58d` |
