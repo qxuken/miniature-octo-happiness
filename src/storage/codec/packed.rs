@@ -1614,4 +1614,81 @@ mod tests {
             disk.clear_fault();
         }
     }
+
+    #[test]
+    fn owned_collection_rechecks_row_framing_and_descriptor_after_the_leaf_read() {
+        use crate::storage::{Fault, SimulatedDisk};
+
+        let mem = Memory::new(Limits::default()).unwrap();
+        let valid = test_row(b'k', 1, 3);
+        let mut short_descriptor = valid.clone();
+        short_descriptor[17] = 8; // BLOB tag; this inline field is shorter than 25 bytes.
+        for (raw, accepted) in [
+            (&valid[..valid.len() - 1], false),
+            (short_descriptor.as_slice(), false),
+            (valid.as_slice(), true),
+        ] {
+            let mut image = vec![0; APPEND_START];
+            let leaf_offset = append_test_page(&mut image, LEAF, 1, raw);
+            let branch_offset = append_test_page(&mut image, BRANCH, 1, &leaf_offset.to_le_bytes());
+            let end = image.len() as u64;
+            let disk = SimulatedDisk::from_image(&image).unwrap();
+            let mut src = Source::acquire(disk.clone(), &mem)
+                .unwrap()
+                .with_format(FileFormat::Packed);
+            let mut reader = strict_page_reader(&mem, &mut src, PAGE_IDENTITY, end);
+            // Supply cached branch metadata to exercise the owned materializer
+            // independently of the earlier packed_leaf parser.
+            let mut leaves = ChargedVec::new();
+            mem.reserve(&mut leaves, 1).unwrap();
+            leaves.push(
+                mem.shared(Leaf {
+                    first: mem.copy(b"k").unwrap(),
+                    last: mem.copy(b"k").unwrap(),
+                    len: raw.len(),
+                    digest: crc(raw),
+                    offset: leaf_offset,
+                    end: branch_offset,
+                    count: 1,
+                    born: 1,
+                    max_revision: 1,
+                })
+                .unwrap(),
+            );
+            let branch = mem
+                .shared(Branch {
+                    leaves,
+                    offset: branch_offset,
+                    end,
+                    born: 1,
+                })
+                .unwrap();
+            let slot = reader
+                .page_cache
+                .index(&mem, reader.region_count, branch_offset, end, false)
+                .unwrap();
+            reader
+                .page_cache
+                .save(&mem, slot, VerifiedPage::Branch(branch))
+                .unwrap();
+            disk.arm(1, Fault::Error);
+            let directory = [1u64.to_le_bytes(), branch_offset.to_le_bytes()].concat();
+            let result = reader.packed_collection(&mut Cursor::new(&directory), end, 1, 1);
+            if accepted {
+                let c = result.unwrap();
+                assert_eq!(
+                    c.records.get(b"k").unwrap().value.as_bytes().unwrap(),
+                    b"kkk"
+                );
+            } else {
+                assert_eq!(result.err(), Some(Error::Corrupt));
+            }
+            let reads = disk.trace().unwrap();
+            assert_eq!(reads.len(), 1);
+            assert_eq!(
+                (reads[0].offset, reads[0].len),
+                (leaf_offset + OBJECT_HEADER as u64, raw.len())
+            );
+        }
+    }
 }

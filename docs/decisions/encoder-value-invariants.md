@@ -116,3 +116,7 @@ The deferred allocation fixture also appends test code only.
 | Source | SHA-256 after appending the cached-reader guard fixture |
 | --- | --- |
 | `src/storage/codec/packed.rs` | `ad712d07b76d7391a4940005dc91cd36b6051a30be1358a8803418dd9cc23310` |
+
+| Source | SHA-256 after appending the owned-row materialization fixture |
+| --- | --- |
+| `src/storage/codec/packed.rs` | `6660833cbb25c6c27cc7234b961f00080ec03d2280efcc4ab2f8342f1e25dddb` |

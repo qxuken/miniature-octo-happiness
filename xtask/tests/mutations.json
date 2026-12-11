@@ -41820,6 +41820,28 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-owned-collection-entry-error",
+      "file": "src/storage/codec/packed.rs",
+      "old": "let r = entry(self.mem, &mut rows)?;",
+      "new": "let r = entry(self.mem, &mut rows).map_err(|_| Error::Invalid)?;",
+      "test": "storage::codec::packed::tests::owned_collection_rechecks_row_framing_and_descriptor_after_the_leaf_read",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-owned-collection-descriptor-error",
+      "file": "src/storage/codec/packed.rs",
+      "old": "value: if let Some(blob) = Blob::parse(r.value)?",
+      "new": "value: if let Some(blob) = Blob::parse(r.value).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::owned_collection_rechecks_row_framing_and_descriptor_after_the_leaf_read",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
