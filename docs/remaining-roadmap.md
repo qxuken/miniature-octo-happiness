@@ -4417,3 +4417,7 @@ All four release runs scanned and compared every key and value in the current an
 | Docker Linux, 10M | 1.047 s | 1.049 s | 1.069 s | 5.21 / 6.33 / 9.63 | 49,456,400 |
 
 The reader budget was 67,108,864 bytes. Lookup percentiles cover 1,001 current-root reads after the full check. Both arm64 runs shared a physical host. Each million-key run also verified a 42,168,320-byte compact backup, shipped the snapshot to a follower, checked its durable acknowledgment after reopening, and compared every row of both roots on follower backup and restore. The ten-million-key check covers the primary database only. [Source, run commands and four transcripts (archive checksum)](decisions/packed-capacity-b184091.sha256)
+
+### Persistent list edits at the million-entry limit
+
+With the original million-entry list pinned, insertion at the last occupied position rejected the extra entry with `Error::Limit`. Removing the tail freed one slot for reinsertion. Overwriting index 65,536 in that refilled list preserved its tail and both earlier versions. The test read all one million original entries and enforced the 64 MiB engine peak across the edits. It passed in debug and release on macOS and Docker Linux arm64. The manual full and collection-keys capacity profiles now select this regression alongside the ten-million-key packed-directory check on Linux, macOS and Windows. Native Windows execution of the strengthened test remains pending. [Base revision, tested patch and four transcripts](decisions/list-capacity-2901213.sha256)

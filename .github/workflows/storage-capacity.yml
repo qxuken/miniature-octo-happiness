@@ -32,7 +32,7 @@ jobs:
       - run: rustup toolchain install 1.100.0 --profile minimal
       - run: cargo +1.100.0 test --release --locked -p weekend-db --test bookmark_capacity -- --include-ignored --test-threads=1 --nocapture
   collection-keys:
-    if: inputs.profile == 'collection-keys'
+    if: inputs.profile == 'collection-keys' || inputs.profile == 'full'
     strategy:
       fail-fast: false
       matrix:
@@ -43,6 +43,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup toolchain install 1.100.0 --profile minimal
       - run: cargo +1.100.0 test --release --locked -p weekend-db --test packed_directory ten_million_distinct_packed_values -- --exact --ignored --nocapture
+      - run: cargo +1.100.0 test --release --locked --all-features -p weekend-db --test values list_reaches_the_maximum_entry_limit_with_all_radix_paths_readable -- --exact --ignored --nocapture
   logical-stream:
     if: inputs.profile == 'logical-stream' || inputs.profile == 'full'
     strategy:

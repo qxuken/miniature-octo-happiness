@@ -336,6 +336,25 @@ fn list_reaches_the_maximum_entry_limit_with_all_radix_paths_readable() {
         assert_eq!(list.list_get(index).unwrap(), digits[index % digits.len()]);
     }
 
+    // Keep the full root alive across a tail removal, reinsertion and overwrite.
+    let marker = db.integer(-1).unwrap();
+    let last = CAP - 1;
+    assert_eq!(list.list_insert(last, &marker), Err(Error::Limit));
+    let trimmed = list.list_remove(last).unwrap();
+    assert_eq!(trimmed.len().unwrap(), last);
+    assert_eq!(trimmed.list_get(last), Err(Error::Bounds));
+    let refilled = trimmed.list_insert(last, &marker).unwrap();
+    assert_eq!(refilled.len().unwrap(), CAP);
+    assert_eq!(refilled.list_get(last).unwrap(), marker);
+    let replaced = refilled.list_set(65_536, &marker).unwrap();
+    assert_eq!(replaced.list_get(65_536).unwrap(), marker);
+    assert_eq!(replaced.list_get(last).unwrap(), marker);
+    assert_eq!(
+        refilled.list_get(65_536).unwrap(),
+        digits[65_536 % digits.len()]
+    );
+    assert_eq!(list.list_get(last).unwrap(), digits[last % digits.len()]);
+
     let saved = boundary.unwrap();
     let shorter = saved.list_remove(65_536).unwrap();
     assert_eq!(shorter.list_get(65_536), Err(Error::Bounds));
