@@ -253,7 +253,7 @@
     "apps/weekend-replicate/tests/audit_cli.rs": "273b5711541e219ca03885c66cca8addc8cd60eb0bd9031cbe90d1e7a7c5d056",
     "apps/weekend-replicate/tests/cli.rs": "0f0fb3789f066ac02c923ef77d552d9f33e85e5f8efda4eb054733bb7c03796f",
     "apps/weekend-tasks/tests/decisions.rs": "b6ce664050684e7afa3183213909029b96576b23f3a6cd522c2641f74e81a303",
-    "apps/write-coordinator/tests/writers.rs": "f88c7ff42b84ba746d7b67f52b859cad808460f3acf6b9d5d28b68e57691088f",
+    "apps/write-coordinator/tests/writers.rs": "e9bae27cf58c83c4e71e7d9d8705349b696b59e953b33ba58e85e1febcaef4fe",
     "apps/write-coordinator/tests/writers/pending_restore.rs": "b9a179859ddfba8d705604f36b6a2cccb5449e0a35e2453fa6d6217a21460c4b",
     "crates/weekend-db-macros/tests/compile_fail.rs": "f4ca6defd9fd6d02223e0862df2ccae6e0a3905a26db17dfd772e7568e6562c5",
     "crates/weekend-db-macros/tests/expansion_guards.rs": "99faf75170cda407b4a88a86fddd9db025e70a48790ed7b3cb9167f1f72d2eec",
