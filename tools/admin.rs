@@ -342,3 +342,54 @@ fn main() {
         std::process::exit(1);
     }
 }
+
+#[cfg(all(test, any(target_os = "macos", target_os = "linux", windows)))]
+mod option_tests {
+    use super::*;
+    use std::ffi::{OsStr, OsString};
+    use weekend_db::{
+        Error,
+        storage::{FileCapacity, FileFormat, LogicalOptions},
+    };
+
+    #[test]
+    fn logical_limits_require_both_named_flags_and_parse_each_value() {
+        let defaults = LogicalOptions::default();
+        let empty = logical_options(&[]).unwrap();
+        assert_eq!(empty.max_stream_bytes, defaults.max_stream_bytes);
+        assert_eq!(empty.max_nodes, defaults.max_nodes);
+        assert_eq!(empty.restore_format, defaults.restore_format);
+
+        let args = ["--max-logical-bytes", "4096", "--max-logical-nodes", "17"].map(OsString::from);
+        let opts = logical_options(&args).unwrap();
+        assert_eq!((opts.max_stream_bytes, opts.max_nodes), (4096, 17));
+        assert_eq!(
+            opts.restore_format,
+            FileFormat::Extended(FileCapacity::Unbounded)
+        );
+        for (index, bad) in [(0, "--bytes"), (2, "--nodes"), (1, "-1"), (3, "many")] {
+            let mut rejected = args.clone();
+            rejected[index] = bad.into();
+            assert_eq!(
+                logical_options(&rejected).err(),
+                Some(Error::Invalid),
+                "argument {index}"
+            );
+        }
+        assert_eq!(logical_options(&args[..3]).err(), Some(Error::Invalid));
+    }
+
+    #[test]
+    fn migration_target_selects_the_requested_format_and_capacity() {
+        for (name, expected) in [
+            ("v3", FileFormat::Packed),
+            ("64MiB", FileFormat::Extended(FileCapacity::MiB64)),
+            ("256MiB", FileFormat::Extended(FileCapacity::MiB256)),
+            ("1GiB", FileFormat::Extended(FileCapacity::GiB1)),
+            ("unbounded", FileFormat::Extended(FileCapacity::Unbounded)),
+        ] {
+            assert_eq!(target_format(OsStr::new(name)), Ok(expected), "{name}");
+        }
+        assert_eq!(target_format(OsStr::new("1GB")), Err(Error::Invalid));
+    }
+}

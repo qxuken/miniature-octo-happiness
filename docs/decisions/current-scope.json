@@ -137,7 +137,7 @@
     "src/version.rs": "5006fbd7ced8252c579cb6695cd0ecbf1c6ab15491a7fc43f8a999539cb2fcf3",
     "tests/support/allocator.rs": "2d6f5f1cb4082252ee807d1303e35044b4dd9162df404bee73f01e49b18e0400",
     "tests/support/mod.rs": "007e7da58df3c8818418cb4460436e7b15e18026a32b5b0b742ebc78c89a7ab4",
-    "tools/admin.rs": "28f83aaef68d14fb4d2e5b3e49f2c14d5a9dae56c325ea022969bf803d7ce739",
+    "tools/admin.rs": "bfd2f25ac8368c5c62853e984ba951d821c56eb172590969fba69705e808e11e",
     "tools/atomic-model/src/budget.rs": "ff9048fb065807c67190b52729e26c79980425c7eadd67b4354fa8befe58b6dc",
     "tools/atomic-model/src/ffi.rs": "c65d6a3a4c3e851d4e7feb4896ae430b4669310d14fe0dea55c50a6c3eab0192",
     "tools/atomic-model/src/main.rs": "c1f7d1dbc214e94b68c0b32b8953dded87711d13c42b1346e9fc100a903e1ad2",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "d2d56cc1156b9223ec86da8c8fb1f4a41a4f09ccd414f54445e08895a6246217",
+    "xtask/tests/mutations.json": "c77d84aa1a491f1dc75c863bd3d37a7ce150387ffe81da6642fa72b3461bc56c",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "35b0721808a52662805768fd55558a79d2c74c0570e4fd00186407922d756775",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -90458,6 +90458,215 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "ADMIN-MIGRATION-TARGET-FORMATS",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "target_format",
+        "kind": "match",
+        "conditions": [
+          "s.to_str()"
+        ],
+        "start_byte": 1422
+      },
+      "tests": [
+        {
+          "file": "tools/admin.rs",
+          "name": "migration_target_selects_the_requested_format_and_capacity"
+        }
+      ],
+      "disposition": "match_arm_control",
+      "arms": [
+        "Some (\"v3\")",
+        "Some (\"64MiB\")",
+        "Some (\"256MiB\")",
+        "Some (\"1GiB\")",
+        "Some (\"unbounded\")",
+        "_"
+      ],
+      "mutations": [
+        "r1-admin-options-target-v3",
+        "r1-admin-options-target-64mib",
+        "r1-admin-options-target-256mib",
+        "r1-admin-options-target-1gib",
+        "r1-admin-options-target-unbounded",
+        "r1-admin-options-target-refusal"
+      ]
+    },
+    {
+      "name": "ADMIN-LOGICAL-ARGUMENT-SHAPES",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "logical_options",
+        "kind": "match",
+        "conditions": [
+          "args"
+        ],
+        "start_byte": 447
+      },
+      "tests": [
+        {
+          "file": "tools/admin.rs",
+          "name": "logical_limits_require_both_named_flags_and_parse_each_value"
+        }
+      ],
+      "disposition": "match_arm_control",
+      "arms": [
+        "[]",
+        "[b , bytes , n , nodes]",
+        "_"
+      ],
+      "mutations": [
+        "r1-admin-options-empty",
+        "r1-admin-options-arity",
+        "r1-admin-options-bytes-flag",
+        "r1-admin-options-nodes-flag"
+      ]
+    },
+    {
+      "name": "ADMIN-LOGICAL-FLAG-GUARD",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "logical_options",
+        "kind": "match_guard",
+        "conditions": [
+          "b == \"--max-logical-bytes\"",
+          "n == \"--max-logical-nodes\""
+        ],
+        "start_byte": 537
+      },
+      "tests": [
+        {
+          "file": "tools/admin.rs",
+          "name": "logical_limits_require_both_named_flags_and_parse_each_value"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-admin-options-bytes-flag",
+        "r1-admin-options-nodes-flag"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "ADMIN-LOGICAL-FLAG-CONJUNCTION",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "logical_options",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "b == \"--max-logical-bytes\"",
+          "n == \"--max-logical-nodes\""
+        ],
+        "start_byte": 537
+      },
+      "tests": [
+        {
+          "file": "tools/admin.rs",
+          "name": "logical_limits_require_both_named_flags_and_parse_each_value"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-admin-options-bytes-flag",
+        "r1-admin-options-nodes-flag"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "ADMIN-LOGICAL-BYTE-LIMIT-PARSE",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "logical_options",
+        "kind": "try_propagation",
+        "conditions": [
+          "parse(bytes)"
+        ],
+        "start_byte": 677
+      },
+      "tests": [
+        {
+          "file": "tools/admin.rs",
+          "name": "logical_limits_require_both_named_flags_and_parse_each_value"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-admin-options-bytes-error"
+      ]
+    },
+    {
+      "name": "ADMIN-LOGICAL-NODE-LIMIT-PARSE",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "logical_options",
+        "kind": "try_propagation",
+        "conditions": [
+          "parse(nodes)"
+        ],
+        "start_byte": 719
+      },
+      "tests": [
+        {
+          "file": "tools/admin.rs",
+          "name": "logical_limits_require_both_named_flags_and_parse_each_value"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-admin-options-nodes-error"
       ]
     }
   ],
