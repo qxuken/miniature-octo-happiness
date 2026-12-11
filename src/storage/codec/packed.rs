@@ -1431,4 +1431,70 @@ mod tests {
             assert_eq!(&object.payload[..], expected);
         }
     }
+
+    #[test]
+    fn packed_data_rebases_only_the_current_head_with_identical_wire_bytes() {
+        use crate::memory::test_allocator::TestAllocator;
+        use crate::storage::SimulatedDisk;
+        use std::sync::Arc;
+
+        let allocator = Arc::new(TestAllocator::default());
+        let mem = allocator.memory(Limits::default());
+        let source = Source::acquire(SimulatedDisk::new().unwrap(), &mem)
+            .unwrap()
+            .with_format(FileFormat::Packed);
+        let id = 1u64.to_le_bytes();
+        let collection = Collection {
+            revision: 1,
+            base: None,
+            records: Map::new(),
+        };
+        let before = allocator.requests();
+        let collections = Map::new().set(&mem, &id, collection).unwrap();
+        let insert_requests = allocator.requests() - before;
+        let encode = |revision| {
+            let head = Head {
+                revision,
+                data_revision: 1,
+                collections: collections.clone(),
+            };
+            let mut encoder = Encoder::new(
+                &mem,
+                PAGE_IDENTITY,
+                2,
+                APPEND_START as u64,
+                AppendBytes::Contiguous(ChargedVec::new()),
+                Some(source.clone()),
+                CacheState::Owned(ValueCache::new()),
+                CacheState::Owned(DataCache::new()),
+            );
+            let before = allocator.requests();
+            let offset = encoder.packed_data(&head, 2, source.clone()).unwrap();
+            let requests = allocator.requests() - before;
+            let AppendBytes::Contiguous(bytes) = encoder.bytes else {
+                unreachable!()
+            };
+            (offset, bytes, encoder.rebased, requests)
+        };
+
+        let (old_offset, old_bytes, old_head, old_requests) = encode(1);
+        let (offset, bytes, current_head, requests) = encode(2);
+        assert_eq!(old_offset, offset);
+        assert_eq!(old_bytes.as_slice(), bytes.as_slice());
+        assert!(old_head.is_none());
+        let current = current_head.unwrap();
+        assert_eq!((current.revision, current.data_revision), (2, 1));
+        assert_eq!(current.collections.len(), 1);
+        let rebased = current.collections.get(&id).unwrap();
+        assert!(matches!(
+            &rebased.base,
+            Some(Base {
+                directory: Backing::Packed(_),
+                ..
+            })
+        ));
+        assert_eq!(rebased.revision, 1);
+        // Current encoding builds the singleton map and one shared Head.
+        assert_eq!(requests, old_requests + insert_requests + 1);
+    }
 }

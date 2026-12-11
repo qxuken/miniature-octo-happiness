@@ -41574,6 +41574,50 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "v2_replacement_reads_paged_values_after_stabilization_only_for_migration"
+    },
+    {
+      "name": "r1-packed-rebase-collection-always",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if head.revision == self.revision {\n                collections =",
+      "new": "if true {\n                collections =",
+      "test": "storage::codec::packed::tests::packed_data_rebases_only_the_current_head_with_identical_wire_bytes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-rebase-collection-never",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if head.revision == self.revision {\n                collections =",
+      "new": "if false {\n                collections =",
+      "test": "storage::codec::packed::tests::packed_data_rebases_only_the_current_head_with_identical_wire_bytes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-rebase-head-always",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if head.revision == self.revision {\n            self.rebased =",
+      "new": "if true {\n            self.rebased =",
+      "test": "storage::codec::packed::tests::packed_data_rebases_only_the_current_head_with_identical_wire_bytes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-rebase-head-never",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if head.revision == self.revision {\n            self.rebased =",
+      "new": "if false {\n            self.rebased =",
+      "test": "storage::codec::packed::tests::packed_data_rebases_only_the_current_head_with_identical_wire_bytes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

@@ -96,3 +96,7 @@ The deferred allocation fixture also appends test code only.
 | Source | SHA-256 after appending the deferred prefix selection fixture |
 | --- | --- |
 | `src/storage/codec/packed.rs` | `9bbf09e83679ba2caa3093e94f1d05372d33eb18c309dbf3056307f80039f0db` |
+
+| Source | SHA-256 after appending the packed DATA rebase fixture |
+| --- | --- |
+| `src/storage/codec/packed.rs` | `f0b6a92755f337b08acd46bc24b5e64876e1c56ae7413097c6574e664b1dc458` |
