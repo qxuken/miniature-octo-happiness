@@ -4266,3 +4266,9 @@ The existing eager/staged allocation sweep also detected a changed error from al
 Six defensive error returns and one coupled condition have source-level bounds. These cover the legacy region table before and after object validation, the legacy object-count threshold, consumption of the paged retained-catalog marker, and size arithmetic for encoded objects, packed rows and byte-value weights. The proofs depend on the admitted file length, the parent bound on every child and the encoder's actual input limits. [Decision proofs](decisions/recovery-extent-bounds.md)
 
 All 66 codec unit tests passed in debug and release on macOS and Docker Linux arm64. They include overlap rejection in both traversal orders, final-region append, signed truncated catalog payloads and cursor position after a short read. Inventory regeneration leaves 93 runtime entries open. [Qualified source and four test logs](decisions/extent-bounds-0ab2924.sha256)
+
+### Witnessed read-only open at the legacy byte-value boundary at 1fa8833
+
+Damaging a 4,016-byte payload made open return Corrupt. A 4,017-byte payload occupied two regions and opened successfully after the same damage; point lookup and full check both reported Corrupt. A map spanning two regions was checked during open. Refusing either the byte or map prefix read returned Io at that exact event. A clean retry passed the full check and returned the original bytes.
+
+All nine paging integration tests passed in debug and release on macOS and Docker Linux arm64. Archive replay checked all 12 outcomes from the three mutation controls. Five inventory entries were reconciled, including the bounds for previously registered VALUE and shape cache entries. There are 88 open runtime decisions. [Source and receipts](decisions/witness-prefix-1fa8833.sha256)
