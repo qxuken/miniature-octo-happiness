@@ -132,3 +132,115 @@ fn verification_checks_current_and_retained_payloads_independently() {
         }
     }
 }
+
+#[test]
+fn root_checks_distinguish_revision_count_seed_keys_types_and_edit_values() {
+    use super::{Database, ReadOnlyDatabase, check_root, options, payload};
+    let mismatch = "root revision, row count or trial mismatch";
+    for (change, expected) in [
+        ("original", None),
+        ("later revision", Some(mismatch)),
+        ("extra row", Some(mismatch)),
+        ("wrong seed", Some(mismatch)),
+        ("missing trial", Some("missing trial")),
+        ("trial type", Some("type")),
+        ("missing edit", Some("missing edit")),
+        ("edit type", Some("type")),
+        ("edit value", Some("edit mismatch")),
+        ("missing payload", Some("missing payload")),
+        ("payload type", Some("type")),
+    ] {
+        let image = TrialFile::new("root-fields");
+        {
+            let db = Database::create_file_with_options(&image.0, options()).unwrap();
+            let c = db.create_collection().unwrap();
+            let mut tx = db.begin();
+            let trial = match change {
+                "trial type" => db.bytes(b"51"),
+                "wrong seed" => db.unsigned(52),
+                _ => db.unsigned(51),
+            }
+            .unwrap();
+            tx.put(
+                c,
+                if change == "missing trial" {
+                    b"other"
+                } else {
+                    b"trial"
+                },
+                &trial,
+            )
+            .unwrap();
+            tx.commit().unwrap();
+            let mut tx = db.begin();
+            let edit = match change {
+                "edit type" => db.bytes(b"1"),
+                "edit value" => db.unsigned(2),
+                _ => db.unsigned(1),
+            }
+            .unwrap();
+            let key = if change == "missing edit" { 2u64 } else { 1 };
+            tx.put(c, &key.to_be_bytes(), &edit).unwrap();
+            let current = if change == "payload type" {
+                db.unsigned(1)
+            } else {
+                db.bytes(&payload(51, 1))
+            }
+            .unwrap();
+            tx.put(
+                c,
+                if change == "missing payload" {
+                    b"other"
+                } else {
+                    b"current"
+                },
+                &current,
+            )
+            .unwrap();
+            if change == "extra row" {
+                tx.put(c, b"extra", &edit).unwrap();
+            }
+            tx.commit().unwrap();
+            if change == "later revision" {
+                db.retain_snapshot(&db.snapshot()).unwrap();
+            }
+        }
+        let view = ReadOnlyDatabase::open_file(&image.0, options()).unwrap();
+        view.check().unwrap();
+        let result = check_root(&view, view.snapshot(), 51, 1);
+        match expected {
+            None => result.unwrap(),
+            Some("type") => assert_eq!(
+                result.unwrap_err().downcast_ref(),
+                Some(&weekend_db::Error::Type),
+                "{change}"
+            ),
+            Some(message) => assert_eq!(result.unwrap_err().to_string(), message, "{change}"),
+        }
+    }
+}
+
+#[test]
+fn step_zero_has_only_the_seed_and_a_retain_keeps_the_prior_edits_payload() {
+    use super::{Database, ReadOnlyDatabase, check_root, init, options, payload};
+    let image = TrialFile::new("zero-to-retain");
+    init(&image.0, 51).unwrap();
+    {
+        let db = ReadOnlyDatabase::open_file(&image.0, options()).unwrap();
+        check_root(&db, db.snapshot(), 51, 0).unwrap();
+    }
+    {
+        let db = Database::open_file_with_options(&image.0, options()).unwrap();
+        let c = db.collection_id(1);
+        let mut tx = db.begin();
+        tx.put(c, &1u64.to_be_bytes(), &db.unsigned(1).unwrap())
+            .unwrap();
+        tx.put(c, b"current", &db.bytes(&payload(51, 1)).unwrap())
+            .unwrap();
+        tx.commit().unwrap();
+        db.retain_snapshot(&db.snapshot()).unwrap();
+    }
+    let db = ReadOnlyDatabase::open_file(&image.0, options()).unwrap();
+    check_root(&db, db.snapshot(), 51, 2).unwrap();
+    check_root(&db, db.retained_snapshot(1).unwrap(), 51, 1).unwrap();
+}
