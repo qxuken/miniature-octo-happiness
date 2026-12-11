@@ -6,7 +6,7 @@ on:
         type: choice
         description: Capacity workloads to qualify
         default: full
-        options: [full, history-and-transfer, logical-stream, collection-keys, windows-compaction, windows-power-cut, linux-exchange]
+        options: [full, history-and-transfer, logical-stream, collection-keys, windows-compaction, windows-power-cut, windows-admin, linux-exchange]
   push:
     branches: [codex/storage-capacity-qualification]
 permissions:
@@ -50,6 +50,22 @@ jobs:
           CARGO_TARGET_I686_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
         run: |
           cargo +1.100.0 test --locked -p weekend-db --target i686-unknown-linux-musl --bin weekend-admin option_tests::streaming_import_refuses_a_file_larger_than_usize_before_publication -- --exact --nocapture
+  windows-admin:
+    if: inputs.profile == 'windows-admin' || inputs.profile == 'full'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.100.0 --profile minimal
+      - name: Verify administrative commands and exact logical copies
+        shell: bash
+        run: |
+          for mode in debug release; do
+            args=()
+            if [[ "$mode" == release ]]; then args+=(--release); fi
+            cargo +1.100.0 test --locked -p weekend-db "${args[@]}" --test admin_decisions
+            cargo +1.100.0 test --locked -p weekend-db "${args[@]}" --test logical_stream admin_ -- --nocapture
+          done
   windows-power-cut:
     if: inputs.profile == 'windows-power-cut' || inputs.profile == 'full'
     runs-on: windows-latest

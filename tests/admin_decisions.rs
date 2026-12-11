@@ -64,12 +64,12 @@ fn invalid_admin_commands_do_not_touch_paths_and_errors_do_not_print_records() {
     {
         let output = Command::new(env!("CARGO_BIN_EXE_weekend-admin"))
             .arg("compact")
-            .arg(&source)
+            .arg(&valid)
             .output()
             .unwrap();
         assert!(!output.status.success());
         assert!(output.stdout.is_empty());
         assert!(output.stderr.starts_with(b"UnsupportedPlatform"));
-        assert_eq!(fs::read(&source).unwrap(), b"PRIVATE_RECORD_CONTENT");
+        assert_eq!(fs::read(&valid).unwrap(), original);
     }
 }
