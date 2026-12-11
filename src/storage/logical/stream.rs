@@ -342,4 +342,25 @@ mod boundary_tests {
             }
         }
     }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_publication_requires_an_existing_source_and_a_new_destination() {
+        let trial = Staging::new(&std::env::temp_dir()).unwrap();
+        let staging = Staging::new(&trial.0).unwrap();
+        let destination = trial.0.join("image");
+        let source = staging.0.join("image");
+        assert_eq!(publish(&source, &destination, &trial.0), Err(Error::Io));
+        assert!(!destination.exists());
+
+        fs::write(&source, b"staged contents").unwrap();
+        fs::write(&destination, b"existing contents").unwrap();
+        assert_eq!(publish(&source, &destination, &trial.0), Err(Error::Io));
+        assert_eq!(fs::read(&source).unwrap(), b"staged contents");
+        assert_eq!(fs::read(&destination).unwrap(), b"existing contents");
+        fs::remove_file(&destination).unwrap();
+        publish(&source, &destination, &trial.0).unwrap();
+        assert_eq!(fs::read(&destination).unwrap(), b"staged contents");
+        assert!(!source.exists());
+    }
 }

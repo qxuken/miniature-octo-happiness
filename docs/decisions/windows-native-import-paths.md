@@ -28,6 +28,7 @@ or integration executables. [Native Windows job](https://github.com/qxuken/minia
 | `src/storage/windows.rs` | `bed8089d95f6ccdbab7b32bf0ec6a527479de3a8abfe2a928fbfbda5605fc740` |
 | `src/storage/windows_path.rs` | `74eab9df1d4c9aa0314f79e75bd68986429d7863079af68df3795a5b2e35f9fe` |
 | `src/storage/logical/stream.rs` | `c27e2899651cb77aa718067e211d7760af7be14247d90385c925d3c5de5743da` |
+| `src/storage/logical/stream.rs` after appending the Windows publication fixture | `d8fb31740645570100918e50e0a1431795e38786068899ef463d4868c8b056ca` |
 | `tests/files.rs` | `43eb35eab3e6c0dca33eb7d7c32c4f217ffa637b2dbdc0bf42d8a00ff1c08e37` |
 | `tests/logical_stream.rs` | `4df4dab35872270fd053a54d0f5aac6c066573966ac1a505b1a1133afd61d6d4` |
 
