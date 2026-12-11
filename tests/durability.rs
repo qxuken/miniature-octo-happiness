@@ -2623,3 +2623,88 @@ fn legacy_directory_reopens_whole_rows_at_region_boundaries_and_releases_failed_
     }
     assert_eq!(disk.durable_image().unwrap(), image);
 }
+
+#[test]
+fn multi_segment_publication_retries_after_a_late_append_failure() {
+    let payload: Vec<_> = (0..(40 * REGION + 17)).map(|i| (i % 251) as u8).collect();
+    for options in [
+        DatabaseOptions::default(),
+        DatabaseOptions::default().with_packed_pages(),
+    ] {
+        let disk = SimulatedDisk::new().unwrap();
+        let db = Database::create_on_with_options(disk.clone(), ID, options).unwrap();
+        let c = db.create_collection().unwrap();
+        let mut tx = db.begin();
+        tx.put(c, b"value", &db.bytes(b"before").unwrap()).unwrap();
+        tx.commit().unwrap();
+        drop(tx);
+        let old = db.retain_snapshot(&db.snapshot()).unwrap();
+        drop(db);
+        let before = disk.durable_image().unwrap();
+
+        let edit = |db: &Database| {
+            let mut tx = db.begin();
+            tx.put(db.collection_id(1), b"value", &db.bytes(&payload).unwrap())
+                .unwrap();
+            tx.commit()
+        };
+        let verify = |disk| {
+            let db = Database::open_on(disk, Limits::default()).unwrap();
+            for (snap, revision, bytes) in [
+                (db.snapshot(), 4, payload.as_slice()),
+                (db.retained_snapshot(old).unwrap(), 2, b"before"),
+            ] {
+                assert_eq!(snap.revision(), revision);
+                let value = snap.get(db.collection_id(1), b"value").unwrap().unwrap();
+                assert_eq!(value.as_bytes().unwrap(), bytes);
+            }
+        };
+        let db = Database::open_on(disk.clone(), Limits::default()).unwrap();
+        disk.arm(usize::MAX, Fault::Error);
+        assert_eq!(edit(&db), Ok(4));
+        drop(db);
+        let trace = disk.trace().unwrap();
+        let mut end = before.len() as u64;
+        let mut late = None;
+        for (i, e) in trace
+            .iter()
+            .enumerate()
+            .take_while(|(_, e)| e.kind != IoKind::Sync)
+        {
+            if e.kind == IoKind::Write {
+                assert_eq!(e.offset, end);
+                if end == before.len() as u64 + 16 * REGION as u64 {
+                    late = Some(i);
+                }
+                end += e.len as u64;
+            }
+        }
+        assert_eq!(end, disk.durable_image().unwrap().len() as u64);
+        let late = late.expect("append spans the 64 KiB segment boundary");
+        let interrupted = SimulatedDisk::from_image(&before).unwrap();
+        let db = Database::open_on(interrupted.clone(), Limits::default()).unwrap();
+        interrupted.arm(late, Fault::Error);
+        assert_eq!(edit(&db), Err(Error::Io));
+        assert_eq!(interrupted.trace().unwrap(), trace[..=late]);
+        drop(db);
+        interrupted.crash(Crash::PersistAll).unwrap();
+        let db = Database::open_on(interrupted.clone(), Limits::default()).unwrap();
+        assert_eq!(db.snapshot().revision(), 3);
+        for snap in [db.snapshot(), db.retained_snapshot(old).unwrap()] {
+            assert_eq!(
+                snap.get(db.collection_id(1), b"value")
+                    .unwrap()
+                    .unwrap()
+                    .as_bytes()
+                    .unwrap(),
+                b"before"
+            );
+        }
+        assert_eq!(edit(&db), Ok(4));
+        drop(db);
+        verify(interrupted.clone());
+        let backup = SimulatedDisk::new().unwrap();
+        weekend_db::storage::backup_on(interrupted, backup.clone(), Limits::default()).unwrap();
+        verify(backup);
+    }
+}

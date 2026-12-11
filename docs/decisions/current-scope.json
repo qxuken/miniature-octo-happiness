@@ -468,7 +468,7 @@
     "tests/compaction.rs": "0782b9f41e2b904aadccccff77e4ec3fc2b2e414ea4e5485d83dec1f2f5cf2f0",
     "tests/concurrency.rs": "2455b3fc5fc857a26753d3182ebd2186f2322222a07dabcd09df8e1baffb8774",
     "tests/crdt.rs": "640453983ad46e445c360fd75a90e1cd5e81ccb3e9ba3df69c9aa305eb2e38ef",
-    "tests/durability.rs": "48a3cdb180511619426ea25ed94609124df64ef5c89a78cb5b69d5cb3f90d480",
+    "tests/durability.rs": "345287a3ca0f089e85dc2a01de79c6f9d029d15ecff8ddb44186bcf36c75a0c0",
     "tests/engine_decisions.rs": "db773b5becf49d0fec60ade92531b1da6fbff9c5e5c77fb26c9789902f2f5ec8",
     "tests/files.rs": "328a223cf01635b0d531c67396a5bcb1dc032c6138410145ab8f972824c6edf8",
     "tests/headroom.rs": "4dea2b456d23b13ee03dda1f942c9c695e7c3ee0c3177455de0bd37652ebab15",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "78fa9d1a33c3bf3798f68990d059fe3765f70644fb98b581773fe37d3e100992",
+    "xtask/tests/mutations.json": "5b23a93372dd449fec033aa5e7bd87d87af76239f24fbbdd4742d86c853503d8",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "a4156c705ca00a203f162e411c3133b512f4d72f2e5e1a68cdf0588437827cd1",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -87856,6 +87856,73 @@
       "arms": [
         "Self :: Borrowed (old)",
         "Self :: Owned (cache)"
+      ]
+    },
+    {
+      "name": "CANDIDATE-APPEND-MATCH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "write_append",
+        "kind": "match",
+        "conditions": [
+          "&self.bytes"
+        ],
+        "start_byte": 14954
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "multi_segment_publication_retries_after_a_late_append_failure"
+        }
+      ],
+      "mutations": [
+        "r1-candidate-append-direct",
+        "r1-candidate-append-contiguous",
+        "r1-candidate-append-segmented"
+      ],
+      "arms": [
+        "AppendBytes :: FreshFile (_)",
+        "AppendBytes :: Contiguous (bytes)",
+        "AppendBytes :: Segmented (segments)"
+      ]
+    },
+    {
+      "name": "CANDIDATE-APPEND-FOR_ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "write_append",
+        "kind": "for_iteration",
+        "conditions": [
+          "segments"
+        ],
+        "start_byte": 15230
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "multi_segment_publication_retries_after_a_late_append_failure"
+        }
+      ],
+      "mutations": [
+        "r1-candidate-append-loop"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],

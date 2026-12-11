@@ -40831,6 +40831,54 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "storage::codec::tests::cache_state_retries_refused_fork_and_reuses_owned_state"
+    },
+    {
+      "name": "r1-candidate-append-direct",
+      "file": "src/storage/codec.rs",
+      "old": "AppendBytes::FreshFile(_) => return Ok(()),",
+      "new": "AppendBytes::FreshFile(_) => return Err(Error::Io),",
+      "test": "durability",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db",
+      "exact_test": "multi_segment_publication_retries_after_a_late_append_failure"
+    },
+    {
+      "name": "r1-candidate-append-contiguous",
+      "file": "src/storage/codec.rs",
+      "old": "AppendBytes::Contiguous(bytes) => std::slice::from_ref(bytes),",
+      "new": "AppendBytes::Contiguous(_) => &[],",
+      "test": "durability",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db",
+      "exact_test": "multi_segment_publication_retries_after_a_late_append_failure"
+    },
+    {
+      "name": "r1-candidate-append-segmented",
+      "file": "src/storage/codec.rs",
+      "old": "AppendBytes::Segmented(segments) => segments.as_slice(),",
+      "new": "AppendBytes::Segmented(segments) => &segments[..segments.len().min(1)],",
+      "test": "durability",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db",
+      "exact_test": "multi_segment_publication_retries_after_a_late_append_failure"
+    },
+    {
+      "name": "r1-candidate-append-loop",
+      "file": "src/storage/codec.rs",
+      "old": "for segment in segments {",
+      "new": "for segment in segments.iter().take(1) {",
+      "test": "durability",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db",
+      "exact_test": "multi_segment_publication_retries_after_a_late_append_failure"
     }
   ]
 }
