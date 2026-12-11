@@ -392,3 +392,16 @@ Two instrumented repeats of the full-width workload timed each successful `fcntl
 Across complete write requests, including staging the edit and performing every other bookmark, the barrier calls accounted for 77.4% and 78.6% of service time. Instrumented mean service times were 16.39 and 15.12 ms. Unmodified worker runs bracketing the probes measured 14.49 and 16.41 ms. Each exceeded the 10 ms arrival interval. This explains why that schedule accumulated queue delay even with a single writer. The measured syscall elapsed time includes any scheduling delay inside the call.
 
 The probe added timestamps and stderr records in a scratch build. All four runs verified the current view and 64 retained views after reopen and maintenance. The [restored evidence](decisions/fullsync-attribution-1277b6b.sha256) includes the source archive, instrumentation patch, both executables, operation timings and verifier.
+
+### Peak resident memory with one or 64 retained views
+
+Each fresh worker replaced the same 32 keys in each of 128 paced transactions. One schedule retained the final revision. The other retained every second revision. A parent process used `wait4` to collect the child's lifetime peak RSS on exit, converting Linux KiB to bytes. The measurement includes the worker's verification data, four reopens, backup, restore and compaction. It cannot attribute the peak to an individual phase or allocator.
+
+| Platform and worker | One retained view, MiB (runs 1 / 2) | 64 retained views, MiB (runs 1 / 2) |
+| --- | ---: | ---: |
+| macOS arm64 APFS, Weekend DB | 7.17 / 7.05 | 19.84 / 19.42 |
+| macOS arm64 APFS, SQLite | 8.36 / 8.38 | 9.45 / 9.50 |
+| Docker Linux arm64 ext4, Weekend DB | 5.79 / 5.79 | 13.39 / 13.39 |
+| Docker Linux arm64 ext4, SQLite | 7.36 / 7.29 | 8.43 / 8.42 |
+
+The second round reversed both history and engine order. All 16 processes exited successfully. An independent replay computed the expected digest for each history schedule and matched every report. The [RSS evidence](decisions/fullwidth-rss-1277b6b.sha256) contains the measurement wrapper, command script, raw observations and replay. Its worker hashes identify the binaries in the [full-width benchmark archive](decisions/sqlite-fullwidth-1277b6b.sha256).
