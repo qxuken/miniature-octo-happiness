@@ -557,3 +557,84 @@ fn witnessed_open_defers_only_byte_values_larger_than_one_region() {
     );
     assert_eq!(disk.durable_image().unwrap(), image);
 }
+
+#[test]
+fn a_paged_alias_reuses_its_value_offset_only_inside_the_source_image() {
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on(disk.clone(), [83; 16], Limits::default()).unwrap();
+    let c = db.create_collection().unwrap();
+    for bytes in [vec![0x33; 16_384], vec![0x57; 5000]] {
+        let mut tx = db.begin();
+        tx.put(c, b"original", &db.bytes(&bytes).unwrap()).unwrap();
+        tx.commit().unwrap();
+    }
+    drop(db);
+    let mut db = Database::open_on_with_options(disk.clone(), paged()).unwrap();
+    let c = db.collection_id(1);
+    let old = db.retain_snapshot(&db.snapshot()).unwrap();
+    let value = db.snapshot().get(c, b"original").unwrap().unwrap();
+    let payload = value.as_bytes().unwrap();
+    let offsets = |image: &[u8]| {
+        image
+            .as_chunks::<4096>()
+            .0
+            .iter()
+            .enumerate()
+            .filter_map(|(region, bytes)| {
+                (&bytes[..8] == b"WDBOBJ01"
+                    && bytes[8..12] == 1u32.to_le_bytes()
+                    && bytes[64..72] == 5u64.to_le_bytes()
+                    && bytes[80] == 0x57)
+                    .then_some(region * 4096)
+            })
+            .collect::<Vec<_>>()
+    };
+    let before = offsets(&disk.durable_image().unwrap());
+    assert_eq!(before.len(), 1);
+    let mut alias = db.begin();
+    alias.put(c, b"alias", &value).unwrap();
+    disk.arm(usize::MAX, Fault::Error);
+    alias.commit().unwrap();
+    drop(alias);
+    assert!(disk.trace().unwrap().iter().all(|e| e.kind != IoKind::Read
+        || e.offset + e.len as u64 <= before[0] as u64
+        || e.offset >= (before[0] + 8192) as u64));
+    assert_eq!(offsets(&disk.durable_image().unwrap()), before);
+    let mut fresh = db.begin();
+    fresh.put(c, b"equal", &db.bytes(payload).unwrap()).unwrap();
+    fresh.commit().unwrap();
+    drop(fresh);
+    let after = offsets(&disk.durable_image().unwrap());
+    assert_eq!(after.len(), 2);
+    assert_eq!(after[0], before[0]);
+
+    let target = SimulatedDisk::new().unwrap();
+    db.compact_to(target.clone()).unwrap();
+    let copied = offsets(&target.durable_image().unwrap());
+    assert_eq!(copied.len(), 2);
+    assert!(!copied.contains(&before[0]));
+    let other = Database::open_on_with_options(target, paged()).unwrap();
+    let c = other.collection_id(1);
+    assert_eq!(
+        other.begin().put(c, b"foreign", &value),
+        Err(Error::ForeignStore)
+    );
+    for (snapshot, keys) in [
+        (
+            other.snapshot(),
+            vec![b"alias".as_slice(), b"equal", b"original"],
+        ),
+        (
+            other.retained_snapshot(old).unwrap(),
+            vec![b"original".as_slice()],
+        ),
+    ] {
+        assert_eq!(snapshot.count(c), Ok(keys.len()));
+        for key in keys {
+            assert_eq!(
+                snapshot.get(c, key).unwrap().unwrap().as_bytes().unwrap(),
+                payload
+            );
+        }
+    }
+}

@@ -40879,6 +40879,42 @@
       "occurrence": 1,
       "package": "weekend-db",
       "exact_test": "multi_segment_publication_retries_after_a_late_append_failure"
+    },
+    {
+      "name": "r1-paged-value-origin-alias-offset",
+      "file": "src/storage/codec.rs",
+      "old": "value.offset_in(self.cache.source_id)",
+      "new": "value.offset_in(0)",
+      "test": "paging",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db",
+      "exact_test": "a_paged_alias_reuses_its_value_offset_only_inside_the_source_image"
+    },
+    {
+      "name": "r1-paged-value-origin-read-local",
+      "file": "src/storage/codec.rs",
+      "old": "if graph.source_id() == self.cache.source_id =>",
+      "new": "if false =>",
+      "test": "paging",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db",
+      "exact_test": "a_paged_alias_reuses_its_value_offset_only_inside_the_source_image"
+    },
+    {
+      "name": "r1-paged-value-origin-reuse-foreign",
+      "file": "src/storage/codec.rs",
+      "old": "if graph.source_id() == self.cache.source_id =>",
+      "new": "if true =>",
+      "test": "paging",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db",
+      "exact_test": "a_paged_alias_reuses_its_value_offset_only_inside_the_source_image"
     }
   ]
 }

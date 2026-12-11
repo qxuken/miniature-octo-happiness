@@ -478,7 +478,7 @@
     "tests/logical.rs": "6fdc044ed527d0df0d8aeb85873d1984415fb616d469ff0802119463a546793b",
     "tests/packed_blobs.rs": "58dfb9d3dc8491d0d590a9a0c118d9cc835ca961a6b865f22b9f9e8d2987b0e9",
     "tests/packed_directory.rs": "63e5d2b48f865d4e78a5a5decc00d2348b8485cc00948bd73684447975041e37",
-    "tests/paging.rs": "a5a3fe16e3200bec44587bc9b1ca209f4776422885798699e2eca81b007e1300",
+    "tests/paging.rs": "7fac6669ee22b49427c0f1af5f6bc474193d91224c2936a9bad26f8821685b37",
     "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
     "tests/replication.rs": "f63e0752a54dc5b2cf3618071fa1a050852f76065b776cd379db2eeb18e7df23",
     "tests/retention.rs": "11c115957acdf8988ac377fbf9765a73fcdfb8815d0eef2f0292a62f8d95752a",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "5b23a93372dd449fec033aa5e7bd87d87af76239f24fbbdd4742d86c853503d8",
+    "xtask/tests/mutations.json": "c7039333ea85b0e0e599938be1fbf88d0aeeb5230647cca64f16e4b9f22f42a7",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "a4156c705ca00a203f162e411c3133b512f4d72f2e5e1a68cdf0588437827cd1",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -87909,6 +87909,118 @@
       ],
       "mutations": [
         "r1-candidate-append-loop"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PAGED-VALUE-ORIGIN-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "value",
+        "kind": "if",
+        "conditions": [
+          "let Some(offset) = value.offset_in(self.cache.source_id)"
+        ],
+        "start_byte": 23878
+      },
+      "tests": [
+        {
+          "file": "tests/paging.rs",
+          "name": "a_paged_alias_reuses_its_value_offset_only_inside_the_source_image"
+        }
+      ],
+      "mutations": [
+        "r1-paged-value-origin-alias-offset"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PAGED-VALUE-ORIGIN-PATTERN_TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "value",
+        "kind": "pattern_test",
+        "conditions": [
+          "value.offset_in(self.cache.source_id)"
+        ],
+        "start_byte": 23881
+      },
+      "tests": [
+        {
+          "file": "tests/paging.rs",
+          "name": "a_paged_alias_reuses_its_value_offset_only_inside_the_source_image"
+        }
+      ],
+      "mutations": [
+        "r1-paged-value-origin-alias-offset"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PAGED-VALUE-ORIGIN-MATCH_GUARD",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "data",
+        "kind": "match_guard",
+        "conditions": [
+          "graph.source_id() == self.cache.source_id"
+        ],
+        "start_byte": 28137
+      },
+      "tests": [
+        {
+          "file": "tests/paging.rs",
+          "name": "a_paged_alias_reuses_its_value_offset_only_inside_the_source_image"
+        }
+      ],
+      "mutations": [
+        "r1-paged-value-origin-read-local",
+        "r1-paged-value-origin-reuse-foreign"
       ],
       "table": [
         {
