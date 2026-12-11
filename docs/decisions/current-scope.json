@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "ad1cd9e0bef7aba93ab7e88991a462109ca2a77b8a6e2e54df9cb067fbca651d",
+    "xtask/tests/mutations.json": "58665d70ccfd96751577ad172b3244aab1e6f26ba03ee7098240d3dbab190199",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "a4156c705ca00a203f162e411c3133b512f4d72f2e5e1a68cdf0588437827cd1",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -539,7 +539,8 @@
     "docs/decisions/logical-stage-writer.md": "b6aae37ae2bed510405ac774a25ea687f4c204cd2671114e92263b337cd81715",
     "docs/decisions/recovery-extent-bounds.md": "2bfd83676333b8c0dcad64a6076ac9ee6784c623bb0001bfdb82a471883729c3",
     "docs/decisions/witness-prefix-and-cached-parents.md": "191a82e5e11207c09c009092936ad463c050763d9bfc90df5019b6534dac8ce1",
-    "docs/decisions/cache-owner-transition.md": "ef972694c17b9c1a1feadf6c13f2f0154c82bf1ce745ee96e2126f531b84f165"
+    "docs/decisions/cache-owner-transition.md": "ef972694c17b9c1a1feadf6c13f2f0154c82bf1ce745ee96e2126f531b84f165",
+    "src/storage/codec/packed.rs": "58801dab9782dcaf2d3058c1f55193eed2f43ccc2c2ff06c83ce6092d416c58d"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -88447,6 +88448,86 @@
       ],
       "mutations": [
         "r1-packed-first-branch-split-refusal"
+      ]
+    },
+    {
+      "name": "VERIFIED-SHAPE-WIRE-TAG",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "verify_shape",
+        "kind": "match",
+        "conditions": [
+          "tag"
+        ],
+        "start_byte": 47179
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "verified_value_shapes_distinguish_scalars_bytes_maps_lists_and_unknown_tags"
+        }
+      ],
+      "mutations": [
+        "r1-verified-shape-scalar",
+        "r1-verified-shape-bytes",
+        "r1-verified-shape-container",
+        "r1-verified-shape-unknown"
+      ],
+      "arms": [
+        "0 ..= 4",
+        "5",
+        "6 | 7",
+        "_"
+      ]
+    },
+    {
+      "name": "VERIFIED-SHAPE-COMPOSITE-FLAG",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "verify_shape",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "tag == 6",
+          "tag == 7"
+        ],
+        "start_byte": 49029
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/packed.rs",
+          "name": "verified_value_shapes_distinguish_scalars_bytes_maps_lists_and_unknown_tags"
+        }
+      ],
+      "mutations": [
+        "r1-verified-shape-map-flag",
+        "r1-verified-shape-list-flag"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],

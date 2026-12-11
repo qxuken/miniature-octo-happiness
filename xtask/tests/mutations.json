@@ -41072,6 +41072,78 @@
       "occurrence": 1,
       "package": "weekend-db",
       "exact_test": "refusal_during_first_branch_split_preserves_full_retained_branch"
+    },
+    {
+      "name": "r1-verified-shape-scalar",
+      "file": "src/storage/codec.rs",
+      "old": "0..=4 =>",
+      "new": "0..=3 =>",
+      "test": "storage::codec::packed::tests::verified_value_shapes_distinguish_scalars_bytes_maps_lists_and_unknown_tags",
+      "exact_test": "storage::codec::packed::tests::verified_value_shapes_distinguish_scalars_bytes_maps_lists_and_unknown_tags",
+      "target": "--lib",
+      "matches": 2,
+      "occurrence": 2,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-verified-shape-bytes",
+      "file": "src/storage/codec.rs",
+      "old": "weight.checked_add(len)",
+      "new": "weight.checked_add(len.saturating_sub(1))",
+      "test": "storage::codec::packed::tests::verified_value_shapes_distinguish_scalars_bytes_maps_lists_and_unknown_tags",
+      "exact_test": "storage::codec::packed::tests::verified_value_shapes_distinguish_scalars_bytes_maps_lists_and_unknown_tags",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-verified-shape-container",
+      "file": "src/storage/codec.rs",
+      "old": "6 | 7 =>",
+      "new": "6 =>",
+      "test": "storage::codec::packed::tests::verified_value_shapes_distinguish_scalars_bytes_maps_lists_and_unknown_tags",
+      "exact_test": "storage::codec::packed::tests::verified_value_shapes_distinguish_scalars_bytes_maps_lists_and_unknown_tags",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-verified-shape-unknown",
+      "file": "src/storage/codec.rs",
+      "old": "_ => return Err(Error::Corrupt),",
+      "new": "_ => return Err(Error::Invalid),",
+      "test": "storage::codec::packed::tests::verified_value_shapes_distinguish_scalars_bytes_maps_lists_and_unknown_tags",
+      "exact_test": "storage::codec::packed::tests::verified_value_shapes_distinguish_scalars_bytes_maps_lists_and_unknown_tags",
+      "target": "--lib",
+      "matches": 2,
+      "occurrence": 2,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-verified-shape-map-flag",
+      "file": "src/storage/codec.rs",
+      "old": "composite: tag == 6 || tag == 7",
+      "new": "composite: tag == 7",
+      "test": "storage::codec::packed::tests::verified_value_shapes_distinguish_scalars_bytes_maps_lists_and_unknown_tags",
+      "exact_test": "storage::codec::packed::tests::verified_value_shapes_distinguish_scalars_bytes_maps_lists_and_unknown_tags",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-verified-shape-list-flag",
+      "file": "src/storage/codec.rs",
+      "old": "composite: tag == 6 || tag == 7",
+      "new": "composite: tag == 6",
+      "test": "storage::codec::packed::tests::verified_value_shapes_distinguish_scalars_bytes_maps_lists_and_unknown_tags",
+      "exact_test": "storage::codec::packed::tests::verified_value_shapes_distinguish_scalars_bytes_maps_lists_and_unknown_tags",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db"
     }
   ]
 }

@@ -1127,4 +1127,56 @@ mod tests {
         assert_eq!(visited, 1);
         assert!(disk.durable_image().unwrap() == image);
     }
+
+    #[test]
+    fn verified_value_shapes_distinguish_scalars_bytes_maps_lists_and_unknown_tags() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        for tag in 0..=8u64 {
+            let mut image = vec![0; APPEND_START];
+            let mut child_payload = 2u64.to_le_bytes().to_vec();
+            child_payload.extend_from_slice(&42u64.to_le_bytes());
+            let child = append_test_page(&mut image, VALUE, 1, &child_payload);
+            let mut payload = tag.to_le_bytes().to_vec();
+            let (weight, depth) = match tag {
+                0..=4 => {
+                    payload.extend_from_slice(&u64::from(tag != 0).to_le_bytes());
+                    (16, 1)
+                }
+                5 => {
+                    payload.extend_from_slice(&3u64.to_le_bytes());
+                    payload.extend_from_slice(b"abc");
+                    (19, 1)
+                }
+                6 | 7 => {
+                    payload.extend_from_slice(&1u64.to_le_bytes());
+                    if tag == 6 {
+                        payload.extend_from_slice(&1u64.to_le_bytes());
+                        payload.push(b'k');
+                    }
+                    payload.extend_from_slice(&child.to_le_bytes());
+                    (32 + usize::from(tag == 6), 2)
+                }
+                _ => (0, 0),
+            };
+            let offset = append_test_page(&mut image, VALUE, 2, &payload);
+            let end = image.len() as u64;
+            let disk = crate::storage::SimulatedDisk::from_image(&image).unwrap();
+            let mut source = Source::acquire(disk, &mem).unwrap();
+            let mut reader = strict_page_reader(&mem, &mut source, PAGE_IDENTITY, end);
+            let result = reader.verify_shape(offset, end, 1);
+            if tag == 8 {
+                assert_eq!(result.err(), Some(Error::Corrupt), "tag {tag}");
+                assert!(reader.shapes.is_empty());
+            } else {
+                let shape = result.unwrap();
+                assert_eq!(
+                    (shape.weight, shape.depth, shape.end),
+                    (weight, depth, end),
+                    "tag {tag}"
+                );
+                assert_eq!(shape.composite, matches!(tag, 6 | 7), "tag {tag}");
+                assert_eq!(reader.shapes.len(), depth);
+            }
+        }
+    }
 }
