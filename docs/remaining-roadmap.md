@@ -4733,3 +4733,9 @@ At `25b5202`, a worker that disconnected before READY, supplied a different seed
 All 21 standard harness tests passed in both profiles on macOS and Docker Linux arm64. The separate Linux strace test also passed all 15 write and sync failure cases per profile. Seven identity, scheduling and read-error mutations failed the named regression in every build (28 detections). The inventory has zero open runtime, 40 open driver and 7,473 open tooling records. [Restored evidence checksum](decisions/power-identity-25b5202.sha256)
 
 Windows MSVC release at the same source passed all 20 applicable tests, including the identity and disconnect regression with a PowerShell child. [Windows job output](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48891061200/job/150357433053)
+
+### Retained-root selection after full verification
+
+At `148cbf8`, refusing allocation during read-only bookmark listing returned `OutOfMemory`. Retrying returned the expected ID. Opening that listed ID required zero selected-allocator requests and zero storage operations, even with both failure mechanisms armed. The first retained value read reported the injected `Io`. After clearing it, the historical and current values matched their independent expectations. The disk image remained byte-identical and reopened at revisions 2 and 4.
+
+The verifier’s listing error is delegated to the tested read-only API. The successful exact-ID check under the same immutable lease accounts for the subsequent lookup invariant. All 33 standard retention and harness tests passed on macOS and Docker Linux in debug and release, and the four builds caught all 12 mutation outcomes. The R1 inventory has zero open runtime, 38 open driver and 7,473 open tooling records. [Decision rows and restored evidence](decisions/verifier-bookmarks.md)
