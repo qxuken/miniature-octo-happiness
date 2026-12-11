@@ -6,6 +6,8 @@ repeat it on a hosted runner. It covers ledger verification, retained-only
 corruption and process interruption. Physical power loss is untested.
 [Passing Windows calibration](https://github.com/qxuken/miniature-octo-happiness/actions/runs/47400783345/job/145278333019)
 
+At `3d3fbde`, the native Windows x86_64 MSVC release run passed all eight barrier and ledger unit tests and all five integration tests. It checked the exact set of recoverable revisions, retained-only payload damage, incorrect bookmarks and process interruption at every flush boundary. This run predates the post-verification lookup fault test at `8e882a1`. [Native Windows job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48882059284/job/150325951781) · [Restored log checksum](decisions/windows-power-cut-3d3fbde.sha256)
+
 ## Optional hardware setup
 
 Use a dedicated Windows test machine with a disposable local NTFS volume. The
