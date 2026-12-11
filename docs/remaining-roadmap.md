@@ -4575,3 +4575,7 @@ Changing either propagated error to Invalid caused the fixture to fail in debug 
 At `312301f` the object admission fixture exercises new and occupied regions in both formats. It seeds the reader count at the legacy boundary to isolate its defensive cap. Four mutation controls were caught in debug and release on both macOS and Docker Linux (16 outcomes). The [archive checksum](decisions/object-admission-312301f.sha256) identifies the source and results.
 
 At `5435075` the extended macOS address-sanitizer campaign completed 1,350,280 executions across 22 targets. The offline verifier accepted the restored evidence. The [archive checksum](decisions/extended-fuzz-5435075.sha256) covers the campaign and verifier result. Off-machine custody remains pending.
+
+### Extended import under descriptor exhaustion
+
+At `22e8297` the public extended-format importer was exercised under a 64-descriptor subprocess limit on macOS and Docker Linux. With the descriptor table full, import consumed the 32-byte header, reported `Io` with `OpenDirectory`/EMFILE while creating the staged file, and removed the temporary directory. Releasing the descriptors allowed the same bytes to restore both current and retained data. Both debug and release passed on both hosts. Remapping the create error to `Invalid` failed the named assertion in each lane. The [proof checksum](decisions/staged-create-77d7973.sha256) covers the logs, mutation script and subsequent `77d7973` source archive. The runtime ledger has 12 remaining decisions.
