@@ -523,7 +523,8 @@
     "docs/decisions/published-directory.md": "95a148e3feb93822cb6336159d54a5352ef6972d6849d49a875b67efa21cc1a1",
     "docs/decisions/radix-shape-invariants.md": "801b73c9a522cc129a1d6ad320cc7bf1359d45407f48eeaf583f104c0f47d29a",
     "docs/decisions/logical-paged-export.md": "a3186626dcd597f0d40cc189ea141d4443530296045120a90a48a6fa4a3eec03",
-    "docs/decisions/logical-import-rows.md": "55affe346b32c7e3e6eb7d240795c6a659391a3985c82f74fd66fdb2be058ba0"
+    "docs/decisions/logical-import-rows.md": "55affe346b32c7e3e6eb7d240795c6a659391a3985c82f74fd66fdb2be058ba0",
+    "docs/decisions/packed-collection-enumeration.md": "f847ffbb3ce8286daaff773665e4870c5d2a87b31d48e32fe952723f856b3f70"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -783,7 +784,8 @@
         "docs/decisions/codec-recovery-offsets-current.md",
         "docs/decisions/encoder-value-invariants.md",
         "docs/decisions/packed-promotion-pairs.md",
-        "docs/decisions/storage-length-width.md"
+        "docs/decisions/storage-length-width.md",
+        "docs/decisions/packed-collection-enumeration.md"
       ],
       "residual": "Checked/implicit arithmetic, delegated primitives and compiler-expanded records remain separate. Cursor conversion is scoped to qualified 64-bit ABIs; narrower targets remain delegated."
     },

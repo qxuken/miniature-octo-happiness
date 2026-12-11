@@ -4100,3 +4100,14 @@ The golden payload exported exactly before and after an independent fault at eve
 ### Staged and eager logical row import at 776b60a
 
 A mixed scalar and byte-value collection re-encoded to its original DATA bytes in both representations. Refusing each selected allocator request released scratch back to the measured engine and provider baselines. A fresh retry reproduced the original rows. Four mutation controls tested staging-writer selection, byte-tag handling, directory installation during decode, and propagation of the staged value allocation error. All four were caught in both profiles on macOS and Docker Linux arm64. Each run passed 20 logical unit tests and 11 stream integration tests, including interruption before publication. The greater-than-1-GiB native capacity test was skipped in this campaign. Six records changed disposition, leaving 231 open runtime decisions. [Source decisions](decisions/logical-import-rows.md) · [Restored evidence checksum](decisions/staged-logical-import-776b60a.sha256)
+
+### Greater-than-1-GiB logical round trip at 687ee34
+
+Both release runs exported and restored 1,073,766,896 bytes and eight logical nodes under the 64 MiB engine budget. Reopening and full check recovered current revision 5 and bookmark 1 at revision 3. The test compared every byte of both 536,883,257-byte BLOBs, checked the nested metadata and compared the re-export with the saved stream through EOF. Times below are single warm-host observations. Memory is the engine counter for the measured operation.
+
+| Host | Export | Import | Export peak | Import peak |
+|---|---:|---:|---:|---:|
+| macOS arm64 | 2.735 s | 6.027 s | 88,006 B | 88,006 B |
+| Docker Linux arm64 | 2.172 s | 2.531 s | 87,998 B | 87,998 B |
+
+The packed-copy regression also passed in debug and release on both hosts, checking replaced, deleted and unchanged rows and the retained revision. Three reviewed packed-encoder invariants leave 228 open runtime decisions. [Source ledger](decisions/packed-collection-enumeration.md) · [Restored source and receipts checksum](decisions/large-logical-687ee34.sha256)
