@@ -369,3 +369,18 @@ workload. It queried SQLite's integrity check and rechecked the Weekend DB
 revision and retained IDs. The paced rounds all reported digest
 `414107962869247620`. The [proof checksums](decisions/sqlite-arrivals-b07977a.sha256)
 bind the local archive's exact sources, workers, raw logs and replay tools.
+
+## Full-width edits at 100 offered writes per second
+
+At `1277b6b`, each of 128 transactions replaced **all 32 keys** with new 512-byte values. Every second transaction added a separately durable bookmark. The two optimized workers ran twice on each platform, reversing their order in the second round. Each reopened four times and checked the current view and all 64 retained views through backup, restore and compaction. All eight runs reproduced digest `17443287787374792273`, also calculated independently from the expected epoch and key bytes.
+
+| Platform and engine | Response p50 / p95 / p99 (ms) | Queue p99 (ms) | Commit p99 (ms) | Compacted bytes |
+| --- | ---: | ---: | ---: | ---: |
+| macOS arm64 APFS, Weekend DB | 323.052 / 707.030 / 791.973 | 771.107 | 15.711 | 8,675,328 |
+| macOS arm64 APFS, SQLite | 6.914 / 20.285 / 28.746 | 18.746 | 10.910 | 1,257,472 |
+| Docker Linux arm64 ext4, Weekend DB | 4.508 / 7.960 / 8.526 | 0.000 | 4.131 | 8,675,328 |
+| Docker Linux arm64 ext4, SQLite | 4.198 / 9.324 / 12.055 | 2.055 | 8.559 | 1,224,704 |
+
+The p99 queue delay shows that the macOS Weekend DB worker fell behind the 10 ms arrivals during these bursts. Docker Linux kept pace at p99 on the same workload. The 256 samples per engine and platform are pooled nearest-rank quantiles. Queue time measures how long a scheduled request waited for the preceding request to finish. Response includes dispatch, edit and any pin due on that request. The SQLite sizes include its observed WAL and shared-memory files. Timing covers these development machines and this short schedule.
+
+The [evidence checksum](decisions/sqlite-fullwidth-1277b6b.sha256) binds the frozen source, four workers, raw samples and analysis script. The worker arguments after the fresh output path were `128 32 32 512 2 4 10000`. Fresh extraction reproduced the worker hashes and the table.
