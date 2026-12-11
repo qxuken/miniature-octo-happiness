@@ -40504,6 +40504,114 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "resealed_blob_descriptors_reject_bad_bounds_digest_length_and_revision"
+    },
+    {
+      "name": "r1-data-fence-packed",
+      "file": "src/storage/codec.rs",
+      "old": "if self.packed != FileFormat::V2 {\n                let c =",
+      "new": "if false {\n                let c =",
+      "test": "storage_capacity",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "migrate_keeps_history_identity_and_next_ids"
+    },
+    {
+      "name": "r1-data-fence-paged",
+      "file": "src/storage/codec.rs",
+      "old": "if let Some(dir) = directory.as_mut()",
+      "new": "if let Some(dir) = directory.as_mut().filter(|_| false)",
+      "test": "durability",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "legacy_directory_reopens_whole_rows_at_region_boundaries_and_releases_failed_builds"
+    },
+    {
+      "name": "r1-data-fence-first",
+      "file": "src/storage/codec.rs",
+      "old": "row_start > start && cursor.pos - start > REGION",
+      "new": "cursor.pos - start > REGION",
+      "test": "durability",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "legacy_directory_reopens_whole_rows_at_region_boundaries_and_releases_failed_builds"
+    },
+    {
+      "name": "r1-data-fence-exact",
+      "file": "src/storage/codec.rs",
+      "old": "row_start > start && cursor.pos - start > REGION",
+      "new": "row_start > start && cursor.pos - start >= REGION",
+      "test": "durability",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "legacy_directory_reopens_whole_rows_at_region_boundaries_and_releases_failed_builds"
+    },
+    {
+      "name": "r1-data-fence-intermediate",
+      "file": "src/storage/codec.rs",
+      "old": "dir.add(\n                            self.mem,\n                            offset + OBJECT_HEADER as u64 + start as u64,\n                            &object.payload[start..row_start],\n                        )?",
+      "new": "dir.add(\n                            self.mem,\n                            offset + OBJECT_HEADER as u64 + start as u64,\n                            &object.payload[start..row_start],\n                        ).map_err(|_| Error::Invalid)?",
+      "test": "durability",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "legacy_directory_reopens_whole_rows_at_region_boundaries_and_releases_failed_builds"
+    },
+    {
+      "name": "r1-data-fence-backing",
+      "file": "src/storage/codec.rs",
+      "old": "if let Some(mut dir) = directory {",
+      "new": "if let Some(mut dir) = directory.filter(|_| false) {",
+      "test": "durability",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "legacy_directory_reopens_whole_rows_at_region_boundaries_and_releases_failed_builds"
+    },
+    {
+      "name": "r1-data-fence-tail",
+      "file": "src/storage/codec.rs",
+      "old": "if cursor.pos > start {",
+      "new": "if cursor.pos >= start {",
+      "test": "durability",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "legacy_directory_reopens_whole_rows_at_region_boundaries_and_releases_failed_builds"
+    },
+    {
+      "name": "r1-data-fence-final",
+      "file": "src/storage/codec.rs",
+      "old": "dir.add(\n                        self.mem,\n                        offset + OBJECT_HEADER as u64 + start as u64,\n                        &object.payload[start..cursor.pos],\n                    )?",
+      "new": "dir.add(\n                        self.mem,\n                        offset + OBJECT_HEADER as u64 + start as u64,\n                        &object.payload[start..cursor.pos],\n                    ).map_err(|_| Error::Invalid)?",
+      "test": "durability",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "legacy_directory_reopens_whole_rows_at_region_boundaries_and_releases_failed_builds"
+    },
+    {
+      "name": "r1-data-fence-owner",
+      "file": "src/storage/codec.rs",
+      "old": "self.mem.shared(dir)?",
+      "new": "self.mem.shared(dir).map_err(|_| Error::Invalid)?",
+      "test": "durability",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "legacy_directory_reopens_whole_rows_at_region_boundaries_and_releases_failed_builds"
     }
   ]
 }

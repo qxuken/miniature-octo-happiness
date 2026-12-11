@@ -468,7 +468,7 @@
     "tests/compaction.rs": "0782b9f41e2b904aadccccff77e4ec3fc2b2e414ea4e5485d83dec1f2f5cf2f0",
     "tests/concurrency.rs": "2455b3fc5fc857a26753d3182ebd2186f2322222a07dabcd09df8e1baffb8774",
     "tests/crdt.rs": "640453983ad46e445c360fd75a90e1cd5e81ccb3e9ba3df69c9aa305eb2e38ef",
-    "tests/durability.rs": "8a1b1b0d76af824b78fd47d4cb92857ee4ba03987c95d768b97d27eeaa6ab8fc",
+    "tests/durability.rs": "48a3cdb180511619426ea25ed94609124df64ef5c89a78cb5b69d5cb3f90d480",
     "tests/engine_decisions.rs": "db773b5becf49d0fec60ade92531b1da6fbff9c5e5c77fb26c9789902f2f5ec8",
     "tests/files.rs": "328a223cf01635b0d531c67396a5bcb1dc032c6138410145ab8f972824c6edf8",
     "tests/headroom.rs": "4dea2b456d23b13ee03dda1f942c9c695e7c3ee0c3177455de0bd37652ebab15",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "b2bec5cb5058a880d4562e3535b02ed08f6f0b9f7052a3c9d33ab406d337f547",
+    "xtask/tests/mutations.json": "80f5c33ffb583e478a3c910a1f51c91c20425a704604b23b5537981b8885bcc8",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "bebef1a50a7f065fcfffbe0e6d8dfe12d6e2b90498ff337a3a0c3525f2cc67c3",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -86933,6 +86933,393 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "DATA-FENCE-1461-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "data_inner",
+        "kind": "if",
+        "conditions": [
+          "self.packed != FileFormat::V2"
+        ],
+        "start_byte": 51224
+      },
+      "tests": [
+        {
+          "file": "tests/storage_capacity.rs",
+          "name": "migrate_keeps_history_identity_and_next_ids"
+        }
+      ],
+      "mutations": [
+        "r1-data-fence-packed"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "DATA-FENCE-1483-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "data_inner",
+        "kind": "if",
+        "conditions": [
+          "let Some(dir) = directory.as_mut()"
+        ],
+        "start_byte": 52286
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "legacy_directory_reopens_whole_rows_at_region_boundaries_and_releases_failed_builds"
+        }
+      ],
+      "mutations": [
+        "r1-data-fence-paged"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "DATA-FENCE-1483-PATTERN-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "data_inner",
+        "kind": "pattern_test",
+        "conditions": [
+          "directory.as_mut()"
+        ],
+        "start_byte": 52289
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "legacy_directory_reopens_whole_rows_at_region_boundaries_and_releases_failed_builds"
+        }
+      ],
+      "mutations": [
+        "r1-data-fence-paged"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "DATA-FENCE-1485-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "data_inner",
+        "kind": "if",
+        "conditions": [
+          "row_start > start",
+          "cursor.pos - start > REGION"
+        ],
+        "start_byte": 52411
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "legacy_directory_reopens_whole_rows_at_region_boundaries_and_releases_failed_builds"
+        }
+      ],
+      "mutations": [
+        "r1-data-fence-first",
+        "r1-data-fence-exact"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "DATA-FENCE-1485-SHORT-CIRCUIT-AND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "data_inner",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "row_start > start",
+          "cursor.pos - start > REGION"
+        ],
+        "start_byte": 52414
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "legacy_directory_reopens_whole_rows_at_region_boundaries_and_releases_failed_builds"
+        }
+      ],
+      "mutations": [
+        "r1-data-fence-first",
+        "r1-data-fence-exact"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "DATA-FENCE-1490-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "data_inner",
+        "kind": "try_propagation",
+        "conditions": [
+          "dir.add(\n                            self.mem,\n                            offset + OBJECT_HEADER as u64 + start as u64,\n                            &object.payload[start..row_start],\n                        )"
+        ],
+        "start_byte": 52698
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "legacy_directory_reopens_whole_rows_at_region_boundaries_and_releases_failed_builds"
+        }
+      ],
+      "mutations": [
+        "r1-data-fence-intermediate"
+      ]
+    },
+    {
+      "name": "DATA-FENCE-1505-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "data_inner",
+        "kind": "if",
+        "conditions": [
+          "let Some(mut dir) = directory"
+        ],
+        "start_byte": 53171
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "legacy_directory_reopens_whole_rows_at_region_boundaries_and_releases_failed_builds"
+        }
+      ],
+      "mutations": [
+        "r1-data-fence-backing"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "DATA-FENCE-1505-PATTERN-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "data_inner",
+        "kind": "pattern_test",
+        "conditions": [
+          "directory"
+        ],
+        "start_byte": 53174
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "legacy_directory_reopens_whole_rows_at_region_boundaries_and_releases_failed_builds"
+        }
+      ],
+      "mutations": [
+        "r1-data-fence-backing"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "DATA-FENCE-1506-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "data_inner",
+        "kind": "if",
+        "conditions": [
+          "cursor.pos > start"
+        ],
+        "start_byte": 53222
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "legacy_directory_reopens_whole_rows_at_region_boundaries_and_releases_failed_builds"
+        }
+      ],
+      "mutations": [
+        "r1-data-fence-tail"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "DATA-FENCE-1511-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "data_inner",
+        "kind": "try_propagation",
+        "conditions": [
+          "dir.add(\n                        self.mem,\n                        offset + OBJECT_HEADER as u64 + start as u64,\n                        &object.payload[start..cursor.pos],\n                    )"
+        ],
+        "start_byte": 53460
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "legacy_directory_reopens_whole_rows_at_region_boundaries_and_releases_failed_builds"
+        }
+      ],
+      "mutations": [
+        "r1-data-fence-final"
+      ]
+    },
+    {
+      "name": "DATA-FENCE-1514-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "data_inner",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.mem.shared(dir)"
+        ],
+        "start_byte": 53568
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "legacy_directory_reopens_whole_rows_at_region_boundaries_and_releases_failed_builds"
+        }
+      ],
+      "mutations": [
+        "r1-data-fence-owner"
       ]
     }
   ],
