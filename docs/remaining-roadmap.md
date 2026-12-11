@@ -4433,3 +4433,11 @@ The two collection commands from the workflow passed all three cases on macOS an
 A fixture seeded the identity index with 16,383 distinct cached values in an extended-format encoder. The last available slot accepted a new value at offset 67,125,248. With all 16,384 slots occupied and the allocator refusing new requests, the encoder returned Limit for a fresh value and the original offset for the cached value. Neither call advanced the append position. This exercises the encoder directly with a modeled prefix.
 
 Moving the guard one entry earlier rejected the last legal insertion. Moving it one entry later attempted an allocation and returned OutOfMemory instead of Limit. Both named mutations failed at those assertions in debug and release on macOS and Docker Linux arm64. Fresh extraction verified all eight outcomes and their passing baselines. The source review retains the earlier codec file bindings and leaves 55 individual runtime gaps, 182 driver gaps and 7,467 tooling gaps. [Source, transcripts and mutation evidence](decisions/encoder-cache-limit-757b4e8.sha256)
+
+### Physical DATA selection and reverse migration at e247d2b
+
+The same one-key transaction appended VALUE, DATA and COMMIT in V2. Packed format appended a leaf containing the scalar, a branch, DATA and COMMIT. Each database passed full verification after reopening, returned 42 for the new key and preserved its absence in the retained snapshot. Forcing packed writes through the V2 encoder failed the exact object-sequence comparison.
+
+The migration fixture now returns to V2 after traversing packed format and three extended capacities. At every step it compared the entire source file before and after the copy, reopened the destination, verified its identity and revision and read current value 53 and retained value 17. The final V2 database issued the expected next collection and bookmark IDs. Omitting traversal of the paged source base caused destination verification to return Corrupt.
+
+Both controls were caught at the expected assertions in debug and release on macOS and Docker Linux arm64. Fresh archive extraction verified all eight outcomes and passing baselines. The source review now has 52 runtime, 182 driver and 7,467 tooling gaps. [Source, transcripts and mutation evidence](decisions/data-formats-e247d2b.sha256)
