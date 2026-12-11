@@ -4523,3 +4523,9 @@ Changing the directory-open error to Invalid failed the public API assertion in 
 On macOS and Linux, the same V2 database and requested V2 output distinguish ordinary compaction from explicit migration. A hook allowed stabilization to write the witness, then refused the next source read. Eager compaction completed with this hook. Paged migration needed a later read, returned Io and preserved the source byte for byte. Reopening verified the identity, current value 53 and bookmarked value 17. A retry without the fault migrated successfully and reopened both roots.
 
 Forcing either reader mode for both operations broke the test on macOS and Docker Linux arm64 in debug and release. The restored archive contains all eight mutation transcripts and matching baselines. Reconciliation leaves 34 runtime records (21 codec, six operational and seven native), 182 driver records and 7,470 tooling records open. [Source and native mutation evidence](decisions/replacement-reader-6a73169.sha256)
+
+### Extended macOS ASan campaign at ba6a89d
+
+All 22 targets ran, completing 1,321,600 executions in total. Nine reached 100,000 executions. The remaining targets finished below that count with the 120-second libFuzzer time budget configured. All target processes exited zero. Four targets saved slow inputs, so the offline verifier rejected the campaign. Each saved input completed 100 replays with its original instrumented binary. This run remains recorded as a failed release gate.
+
+An independent archive restore matched each target to the frozen manifest, checked its actual completion line, command status, process cleanup and unchanged source, seeds and lockfile. It also recovered the four inputs and their replay transcripts. The subsequent campaign uses the corrected live verdict from 5435075. [Frozen source, complete campaign, generated corpora, slow inputs and verifier refusal](decisions/extended-observations-ba6a89d.sha256)
