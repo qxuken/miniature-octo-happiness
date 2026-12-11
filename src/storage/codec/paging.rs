@@ -299,4 +299,47 @@ mod compact_tests {
             assert_eq!(byte, [7]);
         }
     }
+
+    #[test]
+    fn poisoned_source_refuses_later_io_and_releases_the_lease() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let disk = SimulatedDisk::new().unwrap();
+        let source = Source::acquire(disk.clone(), &mem).unwrap();
+        assert_eq!(source.access(|io| io.length()), Ok(0));
+        let interrupted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _: Result<()> = source.access(|_| panic!("interrupt backend operation"));
+        }));
+        assert!(interrupted.is_err());
+        assert_eq!(
+            source.access(|_| -> Result<()> { panic!("poisoned backend was accessed") }),
+            Err(Error::RecoveryRequired)
+        );
+        drop(source);
+        assert!(Source::acquire(disk, &mem).is_ok());
+    }
+
+    #[test]
+    fn cache_preparation_requires_an_index_and_reuses_existing_storage() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let graph = Graph::new(Source::acquire(SimulatedDisk::new().unwrap(), &mem).unwrap());
+        let mut cache = ChargedVec::new();
+        assert_eq!(graph.prepare_cache(&mem, &mut cache), Err(Error::Corrupt));
+        assert!(cache.is_empty());
+
+        let mut shapes = ChargedVec::new();
+        mem.reserve(&mut shapes, 1).unwrap();
+        shapes.push(Shape {
+            end: 0,
+            weight: 0,
+            depth: 0,
+            digest: 0,
+            composite: false,
+        });
+        graph.finish(ChargedVec::new(), shapes);
+        graph.prepare_cache(&mem, &mut cache).unwrap();
+        assert_eq!(cache.len(), 1);
+        let usage = mem.usage();
+        graph.prepare_cache(&mem, &mut cache).unwrap();
+        assert_eq!(mem.usage(), usage);
+    }
 }

@@ -39532,6 +39532,54 @@
       "target": "--test",
       "matches": 1,
       "occurrence": 1
+    },
+    {
+      "name": "r1-page-lease-poison",
+      "file": "src/storage/codec/paging.rs",
+      "old": "self.0.lock().map_err(|_| Error::RecoveryRequired)?",
+      "new": "self.0.lock().map_err(|_| Error::Io)?",
+      "test": "storage::codec::paging::compact_tests::poisoned_source_refuses_later_io_and_releases_the_lease",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::paging::compact_tests::poisoned_source_refuses_later_io_and_releases_the_lease"
+    },
+    {
+      "name": "r1-page-prepare-always",
+      "file": "src/storage/codec/paging.rs",
+      "old": "if cache.is_empty() {\n            let n = self.index",
+      "new": "if true {\n            let n = self.index",
+      "test": "storage::codec::paging::compact_tests::cache_preparation_requires_an_index_and_reuses_existing_storage",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::paging::compact_tests::cache_preparation_requires_an_index_and_reuses_existing_storage"
+    },
+    {
+      "name": "r1-page-prepare-never",
+      "file": "src/storage/codec/paging.rs",
+      "old": "if cache.is_empty() {\n            let n = self.index",
+      "new": "if false {\n            let n = self.index",
+      "test": "storage::codec::paging::compact_tests::cache_preparation_requires_an_index_and_reuses_existing_storage",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::paging::compact_tests::cache_preparation_requires_an_index_and_reuses_existing_storage"
+    },
+    {
+      "name": "r1-page-prepare-index",
+      "file": "src/storage/codec/paging.rs",
+      "old": "let n = self.index.get().ok_or(Error::Corrupt)?.shapes.len()",
+      "new": "let n = self.index.get().ok_or(Error::Invalid)?.shapes.len()",
+      "test": "storage::codec::paging::compact_tests::cache_preparation_requires_an_index_and_reuses_existing_storage",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::paging::compact_tests::cache_preparation_requires_an_index_and_reuses_existing_storage"
     }
   ]
 }
