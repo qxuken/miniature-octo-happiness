@@ -40168,6 +40168,78 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "logical_wire_is_identical_across_physical_formats_and_recovery_modes"
+    },
+    {
+      "name": "r1-page-admission-last-revision",
+      "file": "src/engine/pages.rs",
+      "old": "state.head.revision.checked_add(1).ok_or(Error::Exhausted)?",
+      "new": "state.head.revision.checked_add(1).ok_or(Error::Exhausted).map_err(|_| Error::Invalid)?",
+      "test": "engine::pages::tests::final_streamed_blob_revision_reopens_and_exhaustion_consumes_no_input",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "engine::pages::tests::final_streamed_blob_revision_reopens_and_exhaustion_consumes_no_input"
+    },
+    {
+      "name": "r1-page-admission-legacy-revision",
+      "file": "src/engine/pages.rs",
+      "old": "d.find(mem, key)?",
+      "new": "d.find(mem, key).map_err(|_| Error::Invalid)?",
+      "test": "engine::pages::tests::legacy_and_packed_point_read_failures_stop_lookup_and_edit_before_changes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 2,
+      "package": "weekend-db",
+      "exact_test": "engine::pages::tests::legacy_and_packed_point_read_failures_stop_lookup_and_edit_before_changes"
+    },
+    {
+      "name": "r1-page-admission-legacy-row",
+      "file": "src/engine/pages.rs",
+      "old": "d.find(mem, key)?",
+      "new": "d.find(mem, key).map_err(|_| Error::Invalid)?",
+      "test": "engine::pages::tests::legacy_and_packed_point_read_failures_stop_lookup_and_edit_before_changes",
+      "target": "--lib",
+      "occurrence": 2,
+      "matches": 2,
+      "package": "weekend-db",
+      "exact_test": "engine::pages::tests::legacy_and_packed_point_read_failures_stop_lookup_and_edit_before_changes"
+    },
+    {
+      "name": "r1-page-admission-packed-row",
+      "file": "src/engine/pages.rs",
+      "old": "t.find(mem, key)?",
+      "new": "t.find(mem, key).map_err(|_| Error::Invalid)?",
+      "test": "engine::pages::tests::legacy_and_packed_point_read_failures_stop_lookup_and_edit_before_changes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "engine::pages::tests::legacy_and_packed_point_read_failures_stop_lookup_and_edit_before_changes"
+    },
+    {
+      "name": "r1-page-admission-lookup-row",
+      "file": "src/engine/pages.rs",
+      "old": "self.row(mem, key)?",
+      "new": "self.row(mem, key).map_err(|_| Error::Invalid)?",
+      "test": "engine::pages::tests::legacy_and_packed_point_read_failures_stop_lookup_and_edit_before_changes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "engine::pages::tests::legacy_and_packed_point_read_failures_stop_lookup_and_edit_before_changes"
+    },
+    {
+      "name": "r1-page-admission-edit-revision",
+      "file": "src/engine/pages.rs",
+      "old": "b.directory.revision(mem, key)?",
+      "new": "b.directory.revision(mem, key).map_err(|_| Error::Invalid)?",
+      "test": "engine::pages::tests::legacy_and_packed_point_read_failures_stop_lookup_and_edit_before_changes",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "engine::pages::tests::legacy_and_packed_point_read_failures_stop_lookup_and_edit_before_changes"
     }
   ]
 }

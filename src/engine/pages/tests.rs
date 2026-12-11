@@ -474,3 +474,115 @@ fn blob_limits_and_read_errors_preserve_the_source_and_sink() {
         assert_eq!(output, [7]);
     }
 }
+
+#[test]
+fn final_streamed_blob_revision_reopens_and_exhaustion_consumes_no_input() {
+    use crate::storage::{Fault, FileCapacity, FileFormat, IoKind, codec::packed::LEAF_BYTES};
+
+    let seed = Database::new().unwrap();
+    let c = seed.create_collection().unwrap();
+    seed.put_blob(c, b"key", 3, &b"old"[..]).unwrap();
+    let bookmark = seed.retain_snapshot(&seed.snapshot()).unwrap();
+    let disk = SimulatedDisk::new().unwrap();
+    {
+        let state = seed.read_state();
+        // Create a witnessed image at the penultimate revision with the normal offline encoder.
+        let head = Head {
+            revision: u64::MAX - 1,
+            data_revision: state.head.data_revision,
+            collections: state.head.collections.clone(),
+        };
+        Storage::create_format(
+            disk.clone(),
+            &seed.mem,
+            &head,
+            state.next_collection,
+            [23; 16],
+            &state.retention,
+            FileFormat::Extended(FileCapacity::MiB64),
+        )
+        .unwrap();
+    }
+    let open = || Database::open_on(disk.clone(), Limits::default()).unwrap();
+    let db = open();
+    let c = db.collection_id(c.as_u64());
+    assert_eq!(db.snapshot().revision(), u64::MAX - 1);
+    let bytes = [0x71; LEAF_BYTES + 1];
+    assert_eq!(
+        db.put_blob(c, b"key", bytes.len() as u64, &bytes[..]),
+        Ok(u64::MAX)
+    );
+    drop(db);
+    let image = disk.durable_image().unwrap();
+    let db = open();
+    let c = db.collection_id(c.as_u64());
+    disk.arm(usize::MAX, Fault::Error);
+    let mut input = &bytes[..];
+    let live = db.memory_usage().live_bytes;
+    assert_eq!(
+        db.put_blob(c, b"key", bytes.len() as u64, &mut input),
+        Err(Error::Exhausted)
+    );
+    assert_eq!(input, bytes);
+    assert!(
+        disk.trace()
+            .unwrap()
+            .iter()
+            .all(|e| !matches!(e.kind, IoKind::Write | IoKind::Sync))
+    );
+    assert_eq!(db.memory_usage().live_bytes, live);
+    assert_eq!(disk.durable_image().unwrap(), image);
+    drop(db);
+    let db = open();
+    let c = db.collection_id(c.as_u64());
+    let current = db.snapshot();
+    let retained = db.retained_snapshot(bookmark).unwrap();
+    assert_eq!(current.revision(), u64::MAX);
+    assert_eq!(retained.revision(), 2);
+    for (snap, expected) in [(current, &bytes[..]), (retained, &b"old"[..])] {
+        let mut out = Vec::new();
+        assert_eq!(
+            snap.copy_blob(c, b"key", &mut out),
+            Ok(Some(expected.len() as u64))
+        );
+        assert_eq!(out, expected);
+    }
+}
+
+#[test]
+fn legacy_and_packed_point_read_failures_stop_lookup_and_edit_before_changes() {
+    use crate::storage::{Fault, IoKind};
+
+    for options in [
+        DatabaseOptions::default().with_paged_reads(),
+        DatabaseOptions::default().with_packed_pages(),
+    ] {
+        let (disk, db, id, revision) = reopened_rows(options);
+        let snapshot = db.snapshot();
+        let base = collection(&snapshot.head, id).unwrap();
+        let original = disk.durable_image().unwrap();
+        let assert_first_read = |operation: &mut dyn FnMut() -> Result<()>| {
+            disk.arm(0, Fault::Error);
+            assert_eq!(operation(), Err(Error::Io));
+            let trace = disk.trace().unwrap();
+            assert_eq!(trace.len(), 1);
+            assert_eq!(trace[0].kind, IoKind::Read);
+            disk.clear_fault();
+        };
+        assert_first_read(&mut || base.record_revision(&db.mem, b"b").map(drop));
+        assert_first_read(&mut || base.lookup(&db.mem, b"b").map(drop));
+        let mut draft = base.clone();
+        assert_first_read(&mut || draft.edit(&db.mem, b"b", None, revision + 1));
+        assert_eq!(draft.len(), 4);
+        assert_eq!(draft.record_revision(&db.mem, b"b"), Ok(Some(revision)));
+        assert_eq!(
+            draft.lookup(&db.mem, b"b").unwrap().unwrap().as_u64(),
+            Ok(2)
+        );
+        draft.edit(&db.mem, b"b", None, revision + 1).unwrap();
+        assert_eq!(draft.len(), 3);
+        assert!(draft.lookup(&db.mem, b"b").unwrap().is_none());
+        assert_eq!(snapshot.get(id, b"b").unwrap().unwrap().as_u64(), Ok(2));
+        assert_eq!(disk.durable_image().unwrap(), original);
+    }
+}

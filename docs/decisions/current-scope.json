@@ -506,10 +506,10 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "5cec6d19bf72ae78f4b891f9328d5ea0cae56acb973ff4dc8aaa9a004d82dffb",
+    "xtask/tests/mutations.json": "ad354576dce33ed7a81b4dff4f06595f7a0a46b7ece255db6f4fc2f4a02a2a6a",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "bebef1a50a7f065fcfffbe0e6d8dfe12d6e2b90498ff337a3a0c3525f2cc67c3",
-    "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
+    "src/engine/pages/tests.rs": "2bb3d38650cd0be14428c62cef21345b8ccef7342c0972c2abeda3602705d699",
     "src/storage/salvage/decisions.rs": "86dd9aaa3669c28fa2cd4098f6adc2caacf850a6ab8d13d02f151a567e21e009",
     "src/storage/codec.rs": "98d08ecef386fc8a81a2194b7482192e1b147b8d228007a20c44309cb1effdf4",
     "src/engine/catalog/tests.rs": "ffed105c348e1aee3be570ca68d8752e551cd0d00a769003e0fdcbbb15027af0",
@@ -533,7 +533,8 @@
     "docs/decisions/packed-descriptor-recovery.md": "21ca93ba1c44a846fe21cd9404d5ab4774a8009041586935355e8eff683cc01f",
     "docs/decisions/packed-writer-boundaries.md": "de77b4487e45cdb82087c1c109377775425e8caa24282e7a2b014b07544ab0e0",
     "docs/decisions/logical-format-and-replication-admission.md": "6d0076d71b8ed8444e3b9be78e769641e492cd724d1222ee798db41b9b484ba9",
-    "docs/decisions/windows-logical-path-refusals.md": "0c7c83c75b81bc0e2b8661739069a8a93f8027c656b155da068a0115f43b470c"
+    "docs/decisions/windows-logical-path-refusals.md": "0c7c83c75b81bc0e2b8661739069a8a93f8027c656b155da068a0115f43b470c",
+    "docs/decisions/engine-page-read-and-revision.md": "72545157d639f33fbe76638e252bb0da2e6c7c8c6bf706d07a3549788e44a17d"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -634,7 +635,8 @@
         "docs/decisions/storage-length-width.md",
         "docs/decisions/draft-catalog-lookups.md",
         "docs/decisions/draft-application-outcomes.md",
-        "docs/decisions/published-directory.md"
+        "docs/decisions/published-directory.md",
+        "docs/decisions/engine-page-read-and-revision.md"
       ],
       "residual": "Native/callback error combinations and implicit/library branches retain their scoped dispositions."
     },
@@ -86055,6 +86057,144 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "PAGE-ADMISSION-LAST-REVISION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/pages.rs",
+        "owner": "put_blob",
+        "kind": "try_propagation",
+        "conditions": [
+          "state.head.revision.checked_add(1).ok_or(Error::Exhausted)"
+        ],
+        "start_byte": 10338
+      },
+      "tests": [
+        {
+          "file": "src/engine/pages/tests.rs",
+          "name": "final_streamed_blob_revision_reopens_and_exhaustion_consumes_no_input"
+        }
+      ],
+      "mutations": [
+        "r1-page-admission-last-revision"
+      ]
+    },
+    {
+      "name": "PAGE-ADMISSION-LEGACY-REVISION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/pages.rs",
+        "owner": "revision",
+        "kind": "try_propagation",
+        "conditions": [
+          "d.find(mem, key)"
+        ],
+        "start_byte": 373
+      },
+      "tests": [
+        {
+          "file": "src/engine/pages/tests.rs",
+          "name": "legacy_and_packed_point_read_failures_stop_lookup_and_edit_before_changes"
+        }
+      ],
+      "mutations": [
+        "r1-page-admission-legacy-revision"
+      ]
+    },
+    {
+      "name": "PAGE-ADMISSION-LEGACY-ROW",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/pages.rs",
+        "owner": "find",
+        "kind": "try_propagation",
+        "conditions": [
+          "d.find(mem, key)"
+        ],
+        "start_byte": 604
+      },
+      "tests": [
+        {
+          "file": "src/engine/pages/tests.rs",
+          "name": "legacy_and_packed_point_read_failures_stop_lookup_and_edit_before_changes"
+        }
+      ],
+      "mutations": [
+        "r1-page-admission-legacy-row"
+      ]
+    },
+    {
+      "name": "PAGE-ADMISSION-PACKED-ROW",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/pages.rs",
+        "owner": "find",
+        "kind": "try_propagation",
+        "conditions": [
+          "t.find(mem, key)"
+        ],
+        "start_byte": 793
+      },
+      "tests": [
+        {
+          "file": "src/engine/pages/tests.rs",
+          "name": "legacy_and_packed_point_read_failures_stop_lookup_and_edit_before_changes"
+        }
+      ],
+      "mutations": [
+        "r1-page-admission-packed-row"
+      ]
+    },
+    {
+      "name": "PAGE-ADMISSION-LOOKUP-ROW",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/pages.rs",
+        "owner": "lookup",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.row(mem, key)"
+        ],
+        "start_byte": 3163
+      },
+      "tests": [
+        {
+          "file": "src/engine/pages/tests.rs",
+          "name": "legacy_and_packed_point_read_failures_stop_lookup_and_edit_before_changes"
+        }
+      ],
+      "mutations": [
+        "r1-page-admission-lookup-row"
+      ]
+    },
+    {
+      "name": "PAGE-ADMISSION-EDIT-REVISION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/pages.rs",
+        "owner": "edit",
+        "kind": "try_propagation",
+        "conditions": [
+          "b.directory.revision(mem, key)"
+        ],
+        "start_byte": 4103
+      },
+      "tests": [
+        {
+          "file": "src/engine/pages/tests.rs",
+          "name": "legacy_and_packed_point_read_failures_stop_lookup_and_edit_before_changes"
+        }
+      ],
+      "mutations": [
+        "r1-page-admission-edit-revision"
       ]
     }
   ],
