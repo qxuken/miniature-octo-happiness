@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "2e25ade09ee64ee983631f3beeb8c5d9fb36a6b7167e88ff01b9de47533997e3",
+    "xtask/tests/mutations.json": "9691aec477c7496cd18881fba808c5eaf420525e184318eb77997cfd137e713b",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "7f3069238b5a991dbebd5225613e8da5eb876c1a445742dbd7ded160f1bb3fc3",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -92230,6 +92230,88 @@
             false
           ],
           "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "POWER-LEDGER-CUT-IF",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "ledger",
+        "kind": "if",
+        "start_byte": 6801,
+        "conditions": [
+          "let Some(phase) = line.strip_prefix(&format!(\"CUT {sent} \"))"
+        ]
+      },
+      "disposition": "directed_source_pair",
+      "tests": [
+        {
+          "file": "tests/power_cut.rs",
+          "name": "cut_ledger_accepts_exactly_the_allowed_recovered_steps"
+        },
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "sends_and_receipts_are_sequential_with_only_one_in_flight_and_a_4096_step_cap"
+        }
+      ],
+      "mutations": [
+        "r1-power-ledger-cut-step"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-LEDGER-CUT-PATTERN-TEST",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "ledger",
+        "kind": "pattern_test",
+        "start_byte": 6804,
+        "conditions": [
+          "line.strip_prefix(&format!(\"CUT {sent} \"))"
+        ]
+      },
+      "disposition": "directed_source_pair",
+      "tests": [
+        {
+          "file": "tests/power_cut.rs",
+          "name": "cut_ledger_accepts_exactly_the_allowed_recovered_steps"
+        },
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "sends_and_receipts_are_sequential_with_only_one_in_flight_and_a_4096_step_cap"
+        }
+      ],
+      "mutations": [
+        "r1-power-ledger-cut-step"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
         }
       ]
     }

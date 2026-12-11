@@ -42568,6 +42568,18 @@
       "exact_test": "ledger_tests::sends_and_receipts_are_sequential_with_only_one_in_flight_and_a_4096_step_cap",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-power-ledger-cut-step",
+      "file": "tools/power_cut/main.rs",
+      "old": "line.strip_prefix(&format!(\"CUT {sent} \"))",
+      "new": "line.strip_prefix(&format!(\"CUT {} \", sent + 1))",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "cut_ledger_accepts_exactly_the_allowed_recovered_steps",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }
