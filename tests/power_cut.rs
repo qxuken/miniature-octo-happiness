@@ -494,3 +494,91 @@ fn worker_rejects_invalid_requests_without_advancing_the_database() {
     assert!(stale.stdout.is_empty());
     assert!(String::from_utf8_lossy(&stale.stderr).contains("worker requires a fresh trial"));
 }
+
+#[test]
+fn worker_checks_the_trial_before_announcing_readiness() {
+    use weekend_db::Database;
+
+    let dir = std::env::temp_dir().join(format!("wdb-worker-trial-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let _cleanup = RemoveDirectory(&dir);
+    let file = dir.join("trial");
+    let db_path = file.to_str().unwrap();
+    let refuse = |reason: &str| {
+        let result = run(&["worker", db_path]);
+        assert!(!result.status.success(), "{result:?}");
+        assert!(result.stdout.is_empty(), "{result:?}");
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains(reason),
+            "{result:?}"
+        );
+    };
+    refuse("NotFound");
+    assert!(!file.exists());
+    fs::write(&file, b"truncated").unwrap();
+    refuse("Corrupt");
+    assert_eq!(fs::read(&file).unwrap(), b"truncated");
+    fs::remove_file(&file).unwrap();
+    for (fixture, reason) in [
+        ("no collection", "NotFound"),
+        ("no trial", "missing trial"),
+        ("byte-valued trial", "Type"),
+        ("extra row", "worker requires a fresh trial"),
+        ("later revision", "worker requires a fresh trial"),
+        ("fresh", ""),
+    ] {
+        let db = Database::create_file_with_options(&file, Limits::default().into()).unwrap();
+        if fixture != "no collection" {
+            let c = db.create_collection().unwrap();
+            let mut tx = db.begin();
+            let value = if fixture == "byte-valued trial" {
+                db.bytes(b"51")
+            } else {
+                db.unsigned(51)
+            }
+            .unwrap();
+            tx.put(
+                c,
+                if fixture == "no trial" {
+                    b"other"
+                } else {
+                    b"trial"
+                },
+                &value,
+            )
+            .unwrap();
+            if fixture == "extra row" {
+                tx.put(c, b"current", &value).unwrap();
+            }
+            tx.commit().unwrap();
+            if fixture == "later revision" {
+                let mut tx = db.begin();
+                tx.put(c, b"trial", &db.unsigned(52).unwrap()).unwrap();
+                tx.commit().unwrap();
+            }
+        }
+        let revision = db.snapshot().revision();
+        drop(db);
+        let before = fs::read(&file).unwrap();
+        if reason.is_empty() {
+            let result = run(&["worker", db_path]);
+            assert!(result.status.success(), "{result:?}");
+            let mode = if cfg!(windows) {
+                "write-through"
+            } else {
+                "native"
+            };
+            assert_eq!(
+                String::from_utf8(result.stdout).unwrap().trim_end(),
+                format!("READY 51 {mode}")
+            );
+        } else {
+            refuse(reason);
+        }
+        assert_eq!(fs::read(&file).unwrap(), before);
+        let reopened = ReadOnlyDatabase::open_file(&file, Limits::default().into()).unwrap();
+        assert_eq!(reopened.snapshot().revision(), revision);
+        drop(reopened);
+        fs::remove_file(&file).unwrap();
+    }
+}

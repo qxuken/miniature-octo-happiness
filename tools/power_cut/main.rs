@@ -60,14 +60,15 @@ fn worker(path: &Path) -> Result<()> {
     let (store, hook) = barrier::open(path)?;
     let db = Database::open_on_with_options(store, options())?;
     let c = db.collection_id(1);
-    let seed = db
-        .snapshot()
+    let snapshot = db.snapshot();
+    let seed = snapshot
         .get(c, b"trial")?
         .ok_or("missing trial")?
         .as_u64()?;
-    if db.snapshot().revision() != 2 {
+    if snapshot.revision() != 2 || snapshot.count(c)? != 1 {
         return Err("worker requires a fresh trial".into());
     }
+    drop(snapshot);
     let mode = if cfg!(windows) {
         "write-through"
     } else {
