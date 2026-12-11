@@ -29,3 +29,9 @@ The shared-weight fixture also appends only test code. The same production spans
 | Source | SHA-256 with the shared-weight fixture |
 | --- | --- |
 | `src/storage/codec/packed.rs` | `f86a2556352ef5fe03035aa7957d285677632cf1f8e714a3c3d4ca3e8cd15b43` |
+
+The graph-reader work and extent fixture adds one test at the end of the test module. The production spans above retain their original bytes and offsets.
+
+| Source | SHA-256 with the graph-reader fixture |
+| --- | --- |
+| `src/storage/codec/packed.rs` | `a0a7a14a2e36daa2ce8c57d047e1ac47d6e591ed65c75146d193aed338c95a70` |

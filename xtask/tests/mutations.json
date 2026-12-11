@@ -41406,6 +41406,50 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-reader-work-error",
+      "file": "src/storage/codec.rs",
+      "old": ".filter(|n| *n <= work_limit)\n            .ok_or(Error::Limit)?",
+      "new": ".filter(|n| *n <= work_limit)\n            .ok_or(Error::Corrupt)?",
+      "test": "storage::codec::packed::tests::graph_reader_enforces_work_before_body_reads_and_records_each_range_once",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-reader-extent-precheck",
+      "file": "src/storage/codec.rs",
+      "old": "if self.packed.extended() {\n            self.extents.check_free",
+      "new": "if false {\n            self.extents.check_free",
+      "test": "storage::codec::packed::tests::graph_reader_enforces_work_before_body_reads_and_records_each_range_once",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-reader-overlap-error",
+      "file": "src/storage/codec.rs",
+      "old": "self.extents.check_free(offset, end)?",
+      "new": "self.extents.check_free(offset, end).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::graph_reader_enforces_work_before_body_reads_and_records_each_range_once",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-reader-extent-registration",
+      "file": "src/storage/codec.rs",
+      "old": "if self.packed.extended() {\n            self.extents.insert",
+      "new": "if false {\n            self.extents.insert",
+      "test": "storage::codec::packed::tests::graph_reader_enforces_work_before_body_reads_and_records_each_range_once",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

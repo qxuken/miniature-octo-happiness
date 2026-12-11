@@ -1237,4 +1237,49 @@ mod tests {
             assert_eq!(reader.verify_shape(child, root, 1).unwrap().weight, weight);
         }
     }
+
+    #[test]
+    fn graph_reader_enforces_work_before_body_reads_and_records_each_range_once() {
+        use crate::storage::{Fault, FileCapacity, SimulatedDisk};
+        let mem = Memory::new(Limits::default()).unwrap();
+        let mut image = vec![0; APPEND_START];
+        let offset = append_test_page(&mut image, VALUE, 1, &[0; 16]);
+        let end = image.len() as u64;
+        for format in [FileFormat::V2, FileFormat::Extended(FileCapacity::MiB64)] {
+            let disk = SimulatedDisk::from_image(&image).unwrap();
+            let mut source = Source::acquire(disk.clone(), &mem)
+                .unwrap()
+                .with_format(format);
+            let mut reader = strict_page_reader(&mem, &mut source, PAGE_IDENTITY, end);
+            let cap = format.capacity() as usize * 2;
+            let charge = REGION + OBJECT_HEADER;
+            for initial in [cap - charge + 1, usize::MAX] {
+                reader.work = initial;
+                disk.arm(1, Fault::Error);
+                assert_eq!(reader.object(offset, VALUE, end).err(), Some(Error::Limit));
+                assert_eq!(reader.work, initial);
+                assert_eq!(reader.objects, 0);
+                assert_eq!(disk.trace().unwrap().len(), 1);
+            }
+            disk.clear_fault();
+            reader.work = cap - charge;
+            assert_eq!(reader.object(offset, VALUE, end).unwrap().end, end);
+            assert_eq!(reader.work, cap);
+            if format.extended() {
+                assert_eq!(reader.extents.get(offset), Some(&end));
+                assert!(reader.regions.is_empty());
+            } else {
+                assert_eq!(reader.regions[(offset / REGION as u64) as usize], 1);
+                assert!(reader.extents.get(offset).is_none());
+            }
+            reader.work = 0;
+            disk.arm(1, Fault::Error);
+            assert_eq!(
+                reader.object(offset, VALUE, end).err(),
+                Some(Error::Corrupt)
+            );
+            assert_eq!(reader.objects, 1);
+            assert_eq!(disk.trace().unwrap().len(), 1);
+        }
+    }
 }
