@@ -4535,3 +4535,11 @@ An independent archive restore matched each target to the frozen manifest, check
 Two heads at revisions 1 and 2 shared the same collection and DATA revision. With the encoder at revision 2, both writes returned the same offset and emitted identical object bytes. Only the current head produced a replacement in-memory directory with the packed collection. Its additional allocator requests matched an independently measured singleton map insertion plus one shared head.
 
 Forcing or suppressing either the collection insertion or the head replacement failed the fixture in debug and release on macOS and Docker Linux arm64. Restoring the archive reproduced all four evidence directories, covering 16 mutation outcomes. The inventory at this source leaves 32 runtime, 182 driver and 7,470 tooling gaps. [Source, decision controls and transcripts](decisions/packed-rebase-aeb79c0.sha256)
+
+### BLOB relocation across three append modes at 136d01e
+
+For a 4,103-byte external BLOB born at revision 3, a fresh-file writer and both in-memory append modes copied the complete 8,192-byte sealed object. Each copy matched the original header, checksum, payload and padding. The row descriptor changed only its offset. An adjacent inline row kept its original bytes. A truncated row and a short BLOB descriptor each returned Corrupt before advancing the append cursor or changing the input.
+
+Changing either parse error, retaining the old offset in fresh-file mode or assigning the current revision to the buffered copy failed the fixture. All 16 mutation runs passed in debug and release on macOS and Docker Linux arm64. The restored transcripts cover all three destination modes. [Source and relocation evidence](decisions/relocation-modes-136d01e.sha256)
+
+After the [deferred prefix-length review](decisions/recovery-extent-bounds.md#deferred-value-prefix-selection) at c48f3e8, the inventory has 28 remaining runtime records, 182 driver records and 7,470 tooling records. The enclosing prefix check has a coupled disposition with three observed independent pairs and one infeasible pair.
