@@ -4194,3 +4194,11 @@ Release binaries on macOS and Docker Linux arm64 reopened the seed source, seed 
 ### Local proof custody at 5792a8f
 
 The local archive directory contained 69 payloads totaling 2,787,181,555 bytes before the graph-reader campaign was archived. Reading every file reproduced the previously tracked filename and digest for 67 payloads. The two consolidated Docker arm64 archives matched their existing local checksum sidecars and passed gzip integrity checks. The combined index now pins all 69 in Git. To check a restored directory, run `shasum -c /path/to/local-proof-inventory-5792a8f.sha256` from that directory. The NAS was unmounted during this audit. An independent off-machine restore remains open. [Local proof inventory](decisions/local-proof-inventory-5792a8f.sha256)
+
+### Catalog payload boundary and deferred BLOB recovery at 5792a8f
+
+A populated 1,040-byte catalog leaf reopened successfully, including its final row. All 63 bookmarks yielded the original revision and the complete 1,500-byte value. Increasing the leaf's declared size to 1,041 bytes and resealing its checksum made recovery report Corrupt after reading only the 64-byte header. The image remained byte-identical.
+
+A witnessed read-only open performed no read overlapping the 8,000-byte BLOB body. A full check and a writable reopen each accepted the clean image, rejected a changed payload with a stale checksum, and rejected nonzero padding even after the BLOB and its leaf descriptor were resealed. The initial test missed a mutation that replaced streaming verification with whole-object materialization. Recording the first read overlapping the body distinguished the two paths, including a read starting in the header.
+
+In each debug and release run on macOS and Docker Linux arm64, all 35 durability tests and nine enabled storage-capacity tests passed. Five separately scheduled capacity cases were ignored in each lane. All 11 mutations were detected in each lane, and fresh archive extraction reproduced the 44 verdicts and the original missed mutation. Nine source decisions changed disposition, leaving 129 open runtime records. [Restored evidence](decisions/graph-reads-5792a8f.sha256)
