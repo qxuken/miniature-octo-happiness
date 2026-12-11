@@ -1282,4 +1282,65 @@ mod tests {
             assert_eq!(disk.trace().unwrap().len(), 1);
         }
     }
+
+    #[test]
+    fn deferred_value_verification_releases_each_refused_allocation() {
+        use crate::memory::test_allocator::TestAllocator;
+        use crate::storage::{Fault, SimulatedDisk};
+        use std::sync::Arc;
+
+        let allocator = Arc::new(TestAllocator::default());
+        let mem = allocator.memory(Limits::default());
+        let mut payload = Vec::from(5u64.to_le_bytes());
+        payload.extend_from_slice(&(REGION as u64).to_le_bytes());
+        payload.resize(16 + REGION, 0x65);
+        let mut image = vec![0; APPEND_START];
+        let offset = append_test_page(&mut image, VALUE, 1, &payload);
+        let end = image.len() as u64;
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        let mut source = Source::acquire(disk.clone(), &mem)
+            .unwrap()
+            .with_format(FileFormat::V2);
+        let live = mem.public_usage().live_bytes;
+        // Prefix buffer, region array, then shape cache. Retry with a fresh reader.
+        for allowed in 0..=3 {
+            let mut reader = strict_page_reader(&mem, &mut source, PAGE_IDENTITY, end);
+            reader.defer_blobs = true;
+            disk.arm(usize::MAX, Fault::Error);
+            let (result, requests) =
+                allocator.count_with_refusal(allowed, || reader.verify_shape(offset, end, 1));
+            let reads = disk.trace().unwrap();
+            assert_eq!(reads.len(), 2);
+            assert_eq!((reads[0].offset, reads[0].len), (offset, OBJECT_HEADER));
+            assert_eq!(
+                (reads[1].offset, reads[1].len),
+                (offset + OBJECT_HEADER as u64, 16)
+            );
+            if allowed < 3 {
+                assert_eq!(
+                    result.err(),
+                    Some(Error::OutOfMemory),
+                    "allowance {allowed}"
+                );
+                assert_eq!(requests, allowed + 1);
+                assert!(reader.shapes.is_empty());
+                assert_eq!(reader.objects, usize::from(allowed == 2));
+            } else {
+                let shape = result.unwrap();
+                assert_eq!(
+                    (shape.end, shape.weight, shape.depth),
+                    (end, payload.len(), 1)
+                );
+                assert_eq!(requests, 3);
+                disk.arm(0, Fault::Error);
+                let cached = allocator
+                    .with_refusal(0, || reader.verify_shape(offset, end, 1))
+                    .unwrap();
+                assert_eq!(cached.digest, shape.digest);
+                assert!(disk.trace().unwrap().is_empty());
+            }
+            drop(reader);
+            assert_eq!(mem.public_usage().live_bytes, live);
+        }
+    }
 }

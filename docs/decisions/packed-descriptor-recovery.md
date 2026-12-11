@@ -35,3 +35,9 @@ The graph-reader work and extent fixture adds one test at the end of the test mo
 | Source | SHA-256 with the graph-reader fixture |
 | --- | --- |
 | `src/storage/codec/packed.rs` | `a0a7a14a2e36daa2ce8c57d047e1ac47d6e591ed65c75146d193aed338c95a70` |
+
+The deferred allocation fixture also appends test code only.
+
+| Source | SHA-256 with the deferred allocation fixture |
+| --- | --- |
+| `src/storage/codec/packed.rs` | `cfef0d8a1b894fef68418b4189e32243c3f0d9ef436ca5c164d2aff4e821a4c0` |

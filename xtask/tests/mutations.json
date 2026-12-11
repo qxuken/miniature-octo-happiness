@@ -41450,6 +41450,28 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-deferred-alloc-prefix",
+      "file": "src/storage/codec.rs",
+      "old": "self.mem.reserve(&mut bytes, 16)?",
+      "new": "self.mem.reserve(&mut bytes, 16).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::deferred_value_verification_releases_each_refused_allocation",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-deferred-alloc-shape",
+      "file": "src/storage/codec.rs",
+      "old": ".reserve_geometric(&mut self.shapes, 1, MAX_OBJECTS)?",
+      "new": ".reserve_geometric(&mut self.shapes, 1, MAX_OBJECTS).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::deferred_value_verification_releases_each_refused_allocation",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
