@@ -4296,3 +4296,9 @@ All 37 durability tests passed in debug and release on macOS and Docker Linux ar
 Adding an alias for a materialized 5,000-byte value reused its original object without reading its two regions during commit. Constructing a separate value with the same contents added one object. Compaction relocated both objects after dropping an obsolete payload. The reopened copy yielded the expected current and retained rows and rejected a write using a Value owned by the original database.
 
 All ten paging tests passed in debug and release on macOS and Docker Linux arm64. The controls detected an extra object at offset 86,016, an unnecessary local read and a corrupt compacted graph when a source offset was reused in the destination. Archive replay verified all 12 outcomes. Three inventory entries were reconciled, leaving 78 runtime entries open. [Source and receipts](decisions/value-origin-fd97524.sha256)
+
+### Packed row edits and lookup reuse at 4ee8241
+
+The packed leaf rewrite fixture distinguished record insertion, replacement and deletion while preserving the retained rows. Streamed BLOB replacement exercised the descriptor edit arm across all three publication barriers. The page-sharing fixture detected loss of the relocation source identity across catalogs, and the identity-index fixture detected omission of the first entry while rebuilding a colliding bucket chain.
+
+All 39 enabled tests across the packed BLOB, packed directory and storage capacity targets passed in debug and release on macOS and Docker Linux arm64. Seven separately scheduled capacity and benchmark cases were skipped. Fresh archive extraction verified all 20 mutation outcomes. The inventory reconciled five entries and leaves 73 runtime decisions open. [Source and receipts](decisions/packed-edits-4ee8241.sha256)
