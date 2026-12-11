@@ -92,3 +92,7 @@ The deferred allocation fixture also appends test code only.
 | Source | SHA-256 after appending the BLOB header test |
 | --- | --- |
 | `src/storage/codec/packed.rs` | `86b3084bb4405e5d4df434983462a98685064a75fcd3798e4542a17a00299540` |
+
+| Source | SHA-256 after appending the deferred prefix selection fixture |
+| --- | --- |
+| `src/storage/codec/packed.rs` | `9bbf09e83679ba2caa3093e94f1d05372d33eb18c309dbf3056307f80039f0db` |

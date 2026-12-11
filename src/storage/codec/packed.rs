@@ -1389,4 +1389,46 @@ mod tests {
             assert_eq!((reads[0].offset, reads[0].len), (offset, OBJECT_HEADER));
         }
     }
+
+    #[test]
+    fn deferred_prefix_requires_a_witness_a_value_and_a_second_region() {
+        use crate::storage::{Fault, SimulatedDisk};
+        let mem = Memory::new(Limits::default()).unwrap();
+        let boundary = REGION - OBJECT_HEADER;
+        for (witness, kind, length, deferred) in [
+            (true, VALUE, boundary + 1, true),
+            (false, VALUE, boundary + 1, false),
+            (true, DATA, boundary + 1, false),
+            (true, VALUE, boundary, false),
+        ] {
+            // The structural object's bytes deliberately resemble a byte VALUE.
+            // Only the envelope is being verified here.
+            let mut payload = vec![0xa6; length];
+            put64(&mut payload, 0, 5);
+            put64(&mut payload, 8, (length - 16) as u64);
+            let mut image = vec![0; APPEND_START];
+            let offset = append_test_page(&mut image, kind, 1, &payload);
+            let end = image.len() as u64;
+            let disk = SimulatedDisk::from_image(&image).unwrap();
+            let mut source = Source::acquire(disk.clone(), &mem)
+                .unwrap()
+                .with_format(FileFormat::V2);
+            let mut reader = strict_page_reader(&mem, &mut source, PAGE_IDENTITY, end);
+            reader.defer_blobs = witness;
+            disk.arm(usize::MAX, Fault::Error);
+            let object = reader.object(offset, kind, end).unwrap();
+            assert_eq!(object.deferred_blob, deferred);
+            let reads = disk.trace().unwrap();
+            let mut expected_reads = vec![(offset, OBJECT_HEADER)];
+            if deferred {
+                expected_reads.push((offset + OBJECT_HEADER as u64, 16));
+            } else {
+                expected_reads.extend((offset..end).step_by(REGION).map(|at| (at, REGION)));
+            }
+            let actual: Vec<_> = reads.iter().map(|read| (read.offset, read.len)).collect();
+            assert_eq!(actual, expected_reads);
+            let expected = if deferred { &payload[..16] } else { &payload };
+            assert_eq!(&object.payload[..], expected);
+        }
+    }
 }

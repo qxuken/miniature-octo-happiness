@@ -41505,6 +41505,39 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-deferred-prefix-requires-witness",
+      "file": "src/storage/codec.rs",
+      "old": "self.defer_blobs && kind == VALUE && size > REGION as u64",
+      "new": "kind == VALUE && size > REGION as u64",
+      "test": "storage::codec::packed::tests::deferred_prefix_requires_a_witness_a_value_and_a_second_region",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-deferred-prefix-requires-kind",
+      "file": "src/storage/codec.rs",
+      "old": "self.defer_blobs && kind == VALUE && size > REGION as u64",
+      "new": "self.defer_blobs && size > REGION as u64",
+      "test": "storage::codec::packed::tests::deferred_prefix_requires_a_witness_a_value_and_a_second_region",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-deferred-prefix-requires-size",
+      "file": "src/storage/codec.rs",
+      "old": "self.defer_blobs && kind == VALUE && size > REGION as u64",
+      "new": "self.defer_blobs && kind == VALUE",
+      "test": "storage::codec::packed::tests::deferred_prefix_requires_a_witness_a_value_and_a_second_region",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
