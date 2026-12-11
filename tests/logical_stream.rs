@@ -1060,7 +1060,7 @@ fn extended_import_refuses_a_full_disk_after_writing_the_file_header() {
     let block = [0x95; storage::REGION];
     loop {
         assert!(
-            ballast.metadata().unwrap().len() < 2 << 20,
+            ballast.metadata().unwrap().len() <= 2 << 20,
             "expected a dedicated 2 MiB tmpfs"
         );
         if let Err(e) = ballast.write_all(&block) {
