@@ -477,7 +477,7 @@
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
     "tests/logical.rs": "6fdc044ed527d0df0d8aeb85873d1984415fb616d469ff0802119463a546793b",
     "tests/packed_blobs.rs": "f8eff4a0f691a5e8ed7d893ac454844af1b7932b61025e503eceb50b28234c2e",
-    "tests/packed_directory.rs": "4598227f504366d5359110baa959a5d7c7078b9e780f0ae1b6cdde41e56d658a",
+    "tests/packed_directory.rs": "63e5d2b48f865d4e78a5a5decc00d2348b8485cc00948bd73684447975041e37",
     "tests/paging.rs": "e9cd4f4f66e6d491fbef5dd850fb40bdd151e6529a7e11d5e20673baae29c36f",
     "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
     "tests/replication.rs": "f63e0752a54dc5b2cf3618071fa1a050852f76065b776cd379db2eeb18e7df23",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "598b85af6ed6523396ffc5d13ad3b259da83ee34d38c0e39fba745f28b1b9939",
+    "xtask/tests/mutations.json": "9dc955605afb435a909946b00cd3f8df357a78be7ac007f5c387a99e560b6a94",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "ded2b2912d1dd846cd31c6c0e21344d7f0f62340e2a470a4c357fd5270c73b32",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -530,7 +530,8 @@
     "docs/decisions/windows-native-import-paths.md": "edf1fa35420141fab9b4e0a1ab4a00289bad42eb1b37c8720f8061cc636d957f",
     "docs/decisions/unix-migration-refusals.md": "d0af5a3a84b30a74ea91aab6b7706b5c9b401d03920c05286e313cbb95cd537d",
     "docs/decisions/unix-binding-rechecks.md": "8741de5b25dd0ca904577a8d3afcd8731a3874c6b4a1b45095c54f3038c75872",
-    "docs/decisions/packed-descriptor-recovery.md": "21ca93ba1c44a846fe21cd9404d5ab4774a8009041586935355e8eff683cc01f"
+    "docs/decisions/packed-descriptor-recovery.md": "21ca93ba1c44a846fe21cd9404d5ab4774a8009041586935355e8eff683cc01f",
+    "docs/decisions/packed-writer-boundaries.md": "de77b4487e45cdb82087c1c109377775425e8caa24282e7a2b014b07544ab0e0"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -794,7 +795,8 @@
         "docs/decisions/storage-length-width.md",
         "docs/decisions/packed-collection-enumeration.md",
         "docs/decisions/packed-leaf-merge.md",
-        "docs/decisions/packed-descriptor-recovery.md"
+        "docs/decisions/packed-descriptor-recovery.md",
+        "docs/decisions/packed-writer-boundaries.md"
       ],
       "residual": "Checked/implicit arithmetic, delegated primitives and compiler-expanded records remain separate. Cursor conversion is scoped to qualified 64-bit ABIs; narrower targets remain delegated."
     },
@@ -85900,6 +85902,154 @@
       "mutations": [
         "r1-paging-source-identity-error",
         "r1-paging-source-identity-wrap"
+      ]
+    },
+    {
+      "name": "PACKED-BUILDER-FANOUT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "push_leaf",
+        "kind": "if",
+        "start_byte": 2180,
+        "conditions": [
+          "self.leaves.len() == FANOUT"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "writer_splits_only_past_leaf_payload_and_branch_fanout_limits"
+        }
+      ],
+      "mutations": [
+        "r1-packed-builder-fanout"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-BUILDER-FIRST-KEY",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "emit",
+        "kind": "if",
+        "start_byte": 3669,
+        "conditions": [
+          "self.count == 0"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "writer_splits_only_past_leaf_payload_and_branch_fanout_limits"
+        }
+      ],
+      "mutations": [
+        "r1-packed-builder-first-key"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-BUILDER-FINISH-LEAF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "finish_leaf",
+        "kind": "if",
+        "start_byte": 2462,
+        "conditions": [
+          "self.count == 0"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "writer_splits_only_past_leaf_payload_and_branch_fanout_limits"
+        }
+      ],
+      "mutations": [
+        "r1-packed-builder-finish-leaf"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-BUILDER-FINISH-BRANCH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "finish_branch",
+        "kind": "if",
+        "start_byte": 1112,
+        "conditions": [
+          "self.leaves.is_empty()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "writer_splits_only_past_leaf_payload_and_branch_fanout_limits"
+        }
+      ],
+      "mutations": [
+        "r1-packed-builder-finish-branch"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],

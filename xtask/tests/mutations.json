@@ -40084,6 +40084,66 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "storage::codec::paging::compact_tests::exhausted_source_ids_release_the_new_lease_and_preserve_the_last_owner"
+    },
+    {
+      "name": "r1-packed-builder-threshold",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "self.leaf.bytes.len() + row_len > LEAF_BYTES",
+      "new": "self.leaf.bytes.len() + row_len >= LEAF_BYTES",
+      "test": "packed_directory",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "writer_splits_only_past_leaf_payload_and_branch_fanout_limits"
+    },
+    {
+      "name": "r1-packed-builder-fanout",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if self.leaves.len() == FANOUT {",
+      "new": "if self.leaves.len() == FANOUT - 1 {",
+      "test": "packed_directory",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "writer_splits_only_past_leaf_payload_and_branch_fanout_limits"
+    },
+    {
+      "name": "r1-packed-builder-first-key",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if self.count == 0 {\n            self.first",
+      "new": "if true {\n            self.first",
+      "test": "packed_directory",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "writer_splits_only_past_leaf_payload_and_branch_fanout_limits"
+    },
+    {
+      "name": "r1-packed-builder-finish-leaf",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if self.count == 0 {\n            return Ok(());",
+      "new": "if true {\n            return Ok(());",
+      "test": "packed_directory",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "writer_splits_only_past_leaf_payload_and_branch_fanout_limits"
+    },
+    {
+      "name": "r1-packed-builder-finish-branch",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if self.leaves.is_empty() {",
+      "new": "if true {",
+      "test": "packed_directory",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "writer_splits_only_past_leaf_payload_and_branch_fanout_limits"
     }
   ]
 }

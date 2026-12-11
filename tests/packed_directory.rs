@@ -811,3 +811,83 @@ fn packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits() {
         assert_eq!(actual, ordered);
     }
 }
+
+#[test]
+fn writer_splits_only_past_leaf_payload_and_branch_fanout_limits() {
+    // One byte of key, plus 16 bytes of row framing and five bytes of byte-value framing.
+    const ROW_OVERHEAD: usize = 22;
+    const PAYLOAD: usize = 4096 - 64;
+
+    let check = |sizes: &[usize], expected_leaves: &[usize], expected_branches: &[usize]| {
+        let disk = SimulatedDisk::new().unwrap();
+        let db = Database::create_on_with_options(disk.clone(), [61; 16], options()).unwrap();
+        let c = db.create_collection().unwrap();
+        let empty = db.retain_snapshot(&db.snapshot()).unwrap();
+        let start = disk.durable_image().unwrap().len();
+        let mut tx = db.begin();
+        for (key, size) in sizes.iter().copied().enumerate() {
+            let key = u8::try_from(key).unwrap();
+            tx.put(c, &[key], &db.bytes(&vec![key; size]).unwrap())
+                .unwrap();
+        }
+        tx.commit().unwrap();
+        drop(tx);
+        // The live tree uses fence keys built by the writer. Reopen reconstructs them.
+        assert_eq!(
+            db.snapshot()
+                .get(c, &[0])
+                .unwrap()
+                .unwrap()
+                .as_bytes()
+                .unwrap(),
+            vec![0; sizes[0]]
+        );
+        drop(db);
+
+        let image = disk.durable_image().unwrap();
+        let (regions, tail) = image[start..].as_chunks::<4096>();
+        assert!(tail.is_empty());
+        let lengths = |kind: u32| -> Vec<usize> {
+            regions
+                .iter()
+                .filter(|b| &b[..8] == b"WDBOBJ01" && b[8..12] == kind.to_le_bytes())
+                .map(|b| {
+                    usize::try_from(u64::from_le_bytes(b[16..24].try_into().unwrap())).unwrap()
+                })
+                .collect()
+        };
+        assert_eq!(lengths(4), expected_leaves);
+        assert_eq!(
+            lengths(5),
+            expected_branches.iter().map(|n| n * 8).collect::<Vec<_>>()
+        );
+
+        let db = ReadOnlyDatabase::open_on(disk, options()).unwrap();
+        db.check().unwrap();
+        let c = db.collection_id(1);
+        assert_eq!(db.retained_snapshot(empty).unwrap().count(c), Ok(0));
+        let current = db.snapshot();
+        assert_eq!(current.count(c), Ok(sizes.len()));
+        for (key, size) in sizes.iter().copied().enumerate() {
+            let key = u8::try_from(key).unwrap();
+            let row = current.get(c, &[key]).unwrap().unwrap();
+            assert_eq!(row.as_bytes().unwrap(), vec![key; size]);
+        }
+    };
+
+    let exact = PAYLOAD - 2 * ROW_OVERHEAD;
+    check(&[0, exact], &[PAYLOAD], &[1]);
+    check(
+        &[0, exact + 1],
+        &[ROW_OVERHEAD, PAYLOAD - ROW_OVERHEAD + 1],
+        &[2],
+    );
+    check(&[PAYLOAD + 1 - ROW_OVERHEAD], &[PAYLOAD + 1], &[1]);
+    for (count, branches) in [(128, &[128][..]), (129, &[128, 1][..])] {
+        check(
+            &vec![PAYLOAD - ROW_OVERHEAD; count],
+            &vec![PAYLOAD; count],
+            branches,
+        );
+    }
+}
