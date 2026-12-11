@@ -4825,3 +4825,5 @@ The NAS mount was unavailable during this drill. Recovery from loss of the local
 ### Full-width durable history comparison at 1277b6b
 
 The [matched SQLite workload](sqlite-baseline.md#full-width-edits-at-100-offered-writes-per-second) replaced every key on every write and verified the current and 64 retained views on macOS and Docker Linux. At 100 offered writes/s, Weekend DB response p99 was 792 ms on macOS and 8.53 ms on Docker Linux. The macOS queue accounted for 771 ms at p99. These burst measurements leave sustained service rates and intended-hardware acceptance open.
+
+Two instrumented macOS repeats [timed all three barriers](sqlite-baseline.md#time-inside-macos-durability-barriers) in every edit and bookmark publication. Full sync calls accounted for 77–79% of request service time. Both unmodified control runs also exceeded the 10 ms arrival interval. The existing three-barrier protocol was used in all four runs.

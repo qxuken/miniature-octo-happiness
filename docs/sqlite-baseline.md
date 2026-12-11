@@ -384,3 +384,11 @@ At `1277b6b`, each of 128 transactions replaced **all 32 keys** with new 512-byt
 The p99 queue delay shows that the macOS Weekend DB worker fell behind the 10 ms arrivals during these bursts. Docker Linux kept pace at p99 on the same workload. The 256 samples per engine and platform are pooled nearest-rank quantiles. Queue time measures how long a scheduled request waited for the preceding request to finish. Response includes dispatch, edit and any pin due on that request. The SQLite sizes include its observed WAL and shared-memory files. Timing covers these development machines and this short schedule.
 
 The [evidence checksum](decisions/sqlite-fullwidth-1277b6b.sha256) binds the frozen source, four workers, raw samples and analysis script. The worker arguments after the fresh output path were `128 32 32 512 2 4 10000`. Fresh extraction reproduced the worker hashes and the table.
+
+### Time inside macOS durability barriers
+
+Two instrumented repeats of the full-width workload timed each successful `fcntl(F_FULLFSYNC)` in the native adapter. Each of the 256 data commits and 128 bookmark commits issued exactly three successful calls during its measured publication. The three barriers together consumed **74.1–75.4% of data commit time** and **92.2% of bookmark commit time**. No single barrier dominated. The six per-round means for the three data barriers ranged from 2.51 to 3.04 ms.
+
+Across complete write requests, including staging the edit and performing every other bookmark, the barrier calls accounted for 77.4% and 78.6% of service time. Instrumented mean service times were 16.39 and 15.12 ms. Unmodified worker runs bracketing the probes measured 14.49 and 16.41 ms. Each exceeded the 10 ms arrival interval. This explains why that schedule accumulated queue delay even with a single writer. The measured syscall elapsed time includes any scheduling delay inside the call.
+
+The probe added timestamps and stderr records in a scratch build. All four runs verified the current view and 64 retained views after reopen and maintenance. The [restored evidence](decisions/fullsync-attribution-1277b6b.sha256) includes the source archive, instrumentation patch, both executables, operation timings and verifier.
