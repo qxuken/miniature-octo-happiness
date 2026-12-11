@@ -39880,6 +39880,54 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "storage::logical::decisions::paged_v2_export_preserves_the_wire_and_stops_at_each_read_or_output_limit"
+    },
+    {
+      "name": "r1-logical-import-writer",
+      "file": "src/storage/logical.rs",
+      "old": "if let Some(writer) = writer {",
+      "new": "if let Some(writer) = writer.filter(|_| false) {",
+      "test": "storage::logical::decisions::eager_and_staged_rows_release_each_refused_allocation_and_retry_exactly",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::logical::decisions::eager_and_staged_rows_release_each_refused_allocation_and_retry_exactly"
+    },
+    {
+      "name": "r1-logical-import-tag",
+      "file": "src/storage/logical.rs",
+      "old": "if tag == Kind::Bytes as u8 {",
+      "new": "if tag == Kind::Bytes as u8 || tag == Kind::Unsigned as u8 {",
+      "test": "storage::logical::decisions::eager_and_staged_rows_release_each_refused_allocation_and_retry_exactly",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::logical::decisions::eager_and_staged_rows_release_each_refused_allocation_and_retry_exactly"
+    },
+    {
+      "name": "r1-logical-import-backing",
+      "file": "src/storage/logical.rs",
+      "old": "if let Some(stage) = stage.as_deref_mut() {",
+      "new": "if let Some(stage) = stage.as_deref_mut().filter(|_| false) {",
+      "test": "storage::logical::decisions::eager_and_staged_rows_release_each_refused_allocation_and_retry_exactly",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::logical::decisions::eager_and_staged_rows_release_each_refused_allocation_and_retry_exactly"
+    },
+    {
+      "name": "r1-logical-import-value-error",
+      "file": "src/storage/logical.rs",
+      "old": "writer.value(&key, written, self.tagged_value(1, tag)?)?",
+      "new": "writer.value(&key, written, self.tagged_value(1, tag)?).map_err(|_| Error::Busy)?",
+      "test": "storage::logical::decisions::eager_and_staged_rows_release_each_refused_allocation_and_retry_exactly",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::logical::decisions::eager_and_staged_rows_release_each_refused_allocation_and_retry_exactly"
     }
   ]
 }

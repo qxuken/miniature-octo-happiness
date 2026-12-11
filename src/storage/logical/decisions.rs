@@ -886,3 +886,90 @@ fn paged_v2_export_preserves_the_wire_and_stops_at_each_read_or_output_limit() {
     assert_eq!(result, Ok(()));
     assert_eq!(bytes.as_slice(), payload);
 }
+
+#[test]
+fn eager_and_staged_rows_release_each_refused_allocation_and_retry_exactly() {
+    use crate::memory::test_allocator::TestAllocator;
+    use crate::storage::{APPEND_START, FileCapacity, SimulatedDisk};
+    use std::sync::Arc;
+
+    let allocator = Arc::new(TestAllocator::default());
+    let mem = allocator.memory(Limits::default());
+    let format = FileFormat::Extended(FileCapacity::Unbounded);
+    // DATA revision, next collection, collection count, ID, revision, row count.
+    let mut data = ints(&[3, 2, 1, 1, 3, 3]);
+    for (key, tag, value) in [(b'a', 3, 42u64), (b'b', 5, 0), (b'c', 5, 8192)] {
+        data.extend(ints(&[1]));
+        data.push(key);
+        data.extend(ints(&[3]));
+        data.push(tag);
+        data.extend(ints(&[value]));
+        if tag == 5 {
+            data.resize(data.len() + value as usize, key);
+        }
+    }
+
+    for staged in [false, true] {
+        let trial = |allowance| {
+            let disk = SimulatedDisk::new().unwrap();
+            let mut stage = staged.then(|| codec::packed::LogicalStage {
+                source: codec::paging::Source::acquire(disk.clone(), &mem)
+                    .unwrap()
+                    .with_format(format),
+                identity: [7; 16],
+                end: APPEND_START as u64,
+            });
+            let mut reader = Reader {
+                bytes: data.as_slice(),
+                mem: &mem,
+                options: LogicalOptions::default(),
+                nodes: 0,
+            };
+            let before = allocator.requests();
+            let mut read = || reader.read_data(stage.as_mut());
+            let result = match allowance {
+                Some(n) => allocator.with_refusal(n, read),
+                None => read(),
+            };
+            let requests = allocator.requests() - before;
+            match result {
+                Ok((head, next)) => {
+                    assert!(reader.bytes.is_empty());
+                    assert_eq!(reader.nodes, 3);
+                    let collection = head.collections.get(&1u64.to_le_bytes()).unwrap();
+                    assert_eq!(collection.base.is_some(), staged);
+                    assert_eq!(collection.records.len(), if staged { 0 } else { 3 });
+                    let mut writer = Writer {
+                        bytes: ChargedVec::new(),
+                        mem: &mem,
+                        options: LogicalOptions::default(),
+                        nodes: 0,
+                    };
+                    writer.data(&head, next).unwrap();
+                    assert_eq!(writer.bytes.as_slice(), data);
+                }
+                Err(error) => {
+                    assert_eq!(error, Error::OutOfMemory);
+                    assert!(allowance.is_some());
+                }
+            }
+            assert!(disk.durable_image().unwrap().is_empty());
+            requests
+        };
+        let baseline = (mem.public_usage().live_bytes, allocator.live_bytes());
+        let requests = trial(None);
+        assert!(requests > 0);
+        for allowance in 0..requests {
+            trial(Some(allowance));
+            assert_eq!(
+                (mem.public_usage().live_bytes, allocator.live_bytes()),
+                baseline
+            );
+        }
+        assert_eq!(trial(None), requests);
+        assert_eq!(
+            (mem.public_usage().live_bytes, allocator.live_bytes()),
+            baseline
+        );
+    }
+}
