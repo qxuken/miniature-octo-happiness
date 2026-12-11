@@ -637,24 +637,95 @@ mod tests {
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux", windows))]
+    struct Scratch(std::path::PathBuf);
+
+    #[cfg(any(target_os = "macos", target_os = "linux", windows))]
+    impl Scratch {
+        fn new(label: &str) -> Self {
+            let root = std::env::temp_dir().join(format!(
+                "weekend-ffi-{label}-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            std::fs::create_dir(&root).unwrap();
+            Self(root)
+        }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux", windows))]
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux", windows))]
     #[test]
-    fn file_factories_forward_options_and_preserve_stage_errors() {
-        struct Scratch(std::path::PathBuf);
-        impl Drop for Scratch {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.0);
+    fn capacity_factories_persist_the_requested_ceiling_and_reject_unknown_codes() {
+        use std::io::Read;
+        let scratch = Scratch::new("capacity");
+        for key_limit in [false, true] {
+            for (requested, persisted) in [
+                (0, Some(0x7fff_ffff_ffff_f000u64)),
+                (67_108_864, Some(67_108_864)),
+                (268_435_456, Some(268_435_456)),
+                (1_073_741_824, Some(1_073_741_824)),
+                (1, None),
+                (u64::MAX, None),
+            ] {
+                let path = scratch.0.join(format!("{key_limit}-{requested}"));
+                let name = path.to_str().unwrap().as_bytes();
+                let mut db = ptr::dangling_mut();
+                let status = unsafe {
+                    if key_limit {
+                        wdb_file_create_with_key_limit(
+                            name.as_ptr(),
+                            name.len(),
+                            requested,
+                            ptr::null(),
+                            17,
+                            &mut db,
+                        )
+                    } else {
+                        wdb_file_create_with_capacity(
+                            name.as_ptr(),
+                            name.len(),
+                            requested,
+                            ptr::null(),
+                            &mut db,
+                        )
+                    }
+                };
+                if let Some(expected) = persisted {
+                    assert_eq!(status, 0);
+                    assert!(!db.is_null());
+                    assert_eq!(unsafe { wdb_close(db) }, 0);
+                    let mut header = [0; 56];
+                    std::fs::File::open(&path)
+                        .unwrap()
+                        .read_exact(&mut header)
+                        .unwrap();
+                    assert_eq!(&header[8..12], &4u32.to_le_bytes());
+                    assert_eq!(&header[48..56], &expected.to_le_bytes());
+                    let report =
+                        crate::storage::inspect_file(&path, crate::Limits::default()).unwrap();
+                    assert_eq!((report.format_version, report.revision), (4, 0));
+                } else {
+                    assert_eq!(status, Error::Invalid as i32);
+                    assert!(db.is_null());
+                    assert!(!path.exists());
+                }
             }
         }
-        let root = std::env::temp_dir().join(format!(
-            "weekend-ffi-file-options-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir(&root).unwrap();
-        let scratch = Scratch(root);
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux", windows))]
+    #[test]
+    fn file_factories_forward_options_and_preserve_stage_errors() {
+        let scratch = Scratch::new("file-options");
         let path = scratch.0.join("allocator.wdb");
         let name = path.to_str().unwrap().as_bytes();
         let options = CDatabaseOptions {

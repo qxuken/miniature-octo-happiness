@@ -441,3 +441,70 @@ fn contended_creation_and_reopen_do_no_io_and_preserve_the_owner() {
     owner.lock().unwrap();
     owner.unlock();
 }
+
+#[test]
+fn append_headroom_and_commit_agree_at_each_format_ceiling() {
+    use weekend_db::{
+        DatabaseOptions,
+        storage::{FileCapacity, REGION},
+    };
+
+    let options = DatabaseOptions::default;
+    let region = REGION as u64;
+    for (options, ceiling) in [
+        (options(), 1 << 26),
+        (options().with_packed_pages(), 1 << 26),
+        (options().with_file_capacity(FileCapacity::MiB64), 1 << 26),
+        (options().with_file_capacity(FileCapacity::MiB256), 1 << 28),
+        (options().with_file_capacity(FileCapacity::GiB1), 1 << 30),
+        (
+            options().with_file_capacity(FileCapacity::Unbounded),
+            0x7fff_ffff_ffff_f000,
+        ),
+    ] {
+        let disk = SimulatedDisk::new().unwrap();
+        let length = Arc::new(AtomicU64::new(u64::MAX));
+        let db = Database::create_on_with_options(
+            ReportedLength {
+                disk: disk.clone(),
+                reported: length.clone(),
+            },
+            [4; 16],
+            options,
+        )
+        .unwrap();
+        let bookmark = db.retain_snapshot(&db.snapshot()).unwrap();
+        let before = disk.durable_image().unwrap();
+        for (reported, next) in [
+            (ceiling - region, ceiling - region),
+            (ceiling - region + 1, ceiling),
+            (ceiling - 1, ceiling),
+            (ceiling, ceiling),
+        ] {
+            length.store(reported, Ordering::Relaxed);
+            let space = db.storage_space().unwrap();
+            assert_eq!(
+                (
+                    space.physical_bytes,
+                    space.next_append_offset,
+                    space.remaining_append_bytes
+                ),
+                (reported, next, ceiling - next)
+            );
+            if next == ceiling {
+                disk.arm(usize::MAX, Fault::Error);
+                assert_eq!(db.begin().commit(), Err(Error::Limit));
+                assert!(disk.trace().unwrap().is_empty());
+                assert!(!db.requires_recovery());
+            }
+        }
+        length.store(ceiling + 1, Ordering::Relaxed);
+        assert_eq!(db.begin().commit(), Err(Error::Corrupt));
+        assert!(db.requires_recovery());
+        drop(db);
+        assert_eq!(disk.durable_image().unwrap(), before);
+        let reopened = Database::open_on(disk, Limits::default()).unwrap();
+        assert_eq!(reopened.snapshot().revision(), 1);
+        assert_eq!(reopened.retained_snapshot(bookmark).unwrap().revision(), 0);
+    }
+}

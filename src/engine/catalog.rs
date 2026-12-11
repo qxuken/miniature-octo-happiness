@@ -221,3 +221,6 @@ impl<'a> IntoIterator for &'a Catalog {
         iter
     }
 }
+
+#[cfg(test)]
+mod tests;

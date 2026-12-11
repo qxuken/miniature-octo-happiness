@@ -1430,7 +1430,7 @@ mod decision_tests {
 }
 
 #[cfg(test)]
-mod metadata_decisions {
+pub(crate) mod metadata_decisions {
     use super::decision_tests::PathFixture;
     use super::*;
     use crate::{Database, storage::with_storage_diagnostics};
@@ -1462,7 +1462,7 @@ mod metadata_decisions {
         })
     }
 
-    fn probing<T>(fail: Option<(usize, i32)>, action: impl FnOnce() -> T) -> (T, usize) {
+    pub(crate) fn probing<T>(fail: Option<(usize, i32)>, action: impl FnOnce() -> T) -> (T, usize) {
         struct Reset(Option<Probe>);
         impl Drop for Reset {
             fn drop(&mut self) {

@@ -351,3 +351,203 @@ fn read_only_image_outputs_propagate_global_refusals_without_writes() {
     observer.lock().unwrap();
     observer.unlock();
 }
+
+#[cfg(all(feature = "replication", any(target_os = "macos", target_os = "linux")))]
+#[test]
+fn packed_follower_cleanup_preserves_both_slots_on_backend_allocation_refusal() {
+    use std::{fs, os::unix::net::UnixStream};
+    use weekend_db::replication::{Follower, Primary};
+    use weekend_db::storage::MemoryStore;
+
+    let dir = std::env::temp_dir().join(format!("wdb-packed-cleanup-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let mut db = Database::create_on_with_options(
+        MemoryStore::new().unwrap(),
+        [3; 16],
+        DatabaseOptions::default().with_packed_pages(),
+    )
+    .unwrap();
+    let mut primary = Primary::new(&db, [4; 16]).unwrap();
+    let enrollment = primary.enrollment();
+    let mut export = primary
+        .export_to(&mut db, MemoryStore::new().unwrap())
+        .unwrap();
+    let mut follower = Follower::create(&dir, enrollment, Limits::default()).unwrap();
+    let (tx, rx) = UnixStream::pair().unwrap();
+    let ack = std::thread::scope(|s| {
+        let server = s.spawn(|| follower.serve_authenticated(rx));
+        let ack = primary.ship(&mut export, tx).unwrap();
+        server.join().unwrap().unwrap();
+        ack
+    });
+    let active = dir.join("replica-0.wdb");
+    let inactive = dir.join("replica-1.wdb");
+    let before = fs::read(&active).unwrap();
+    fs::write(&inactive, b"leave on refusal").unwrap();
+    // The first request constructs the maintenance budget. The second boxes
+    // the already-bound packed source for graph verification.
+    for allowed in [0, 1] {
+        let (result, count) = global_requests(allowed, || follower.cleanup_inactive());
+        assert_eq!(result, Err(Error::OutOfMemory));
+        assert_eq!(count, allowed + 1);
+        assert_eq!(fs::read(&active).unwrap(), before);
+        assert_eq!(fs::read(&inactive).unwrap(), b"leave on refusal");
+        assert_eq!(follower.progress(), Ok(Some(ack)));
+    }
+    assert_eq!(follower.cleanup_inactive(), Ok(1));
+    drop(follower);
+    let reopened = Follower::open(&dir, enrollment, Limits::default()).unwrap();
+    assert_eq!(reopened.progress(), Ok(Some(ack)));
+    drop(reopened);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
+#[test]
+fn native_copy_refusals_before_graph_validation_preserve_source_and_destination() {
+    use std::fs;
+    use weekend_db::storage::{FileFormat, backup_file, migrate_file_to};
+
+    let directory = std::env::temp_dir().join(format!("wdb-copy-refusal-{}", std::process::id()));
+    fs::create_dir(&directory).unwrap();
+    let source = directory.join("source");
+    let destination = directory.join("destination");
+    let limits = Limits::default();
+    drop(Database::create_file(&source, limits).unwrap());
+    let mut image = fs::read(&source).unwrap();
+    image[0] ^= 1;
+    fs::write(&source, &image).unwrap();
+
+    for migrate in [false, true] {
+        let copy = || {
+            if migrate {
+                // Stop at the first charged page-source allocation, before
+                // the platform mutex is initialized on its first read.
+                migrate_file_to(
+                    &source,
+                    &destination,
+                    FileFormat::Packed,
+                    Limits {
+                        max_live_bytes: 0,
+                        ..limits
+                    },
+                )
+            } else {
+                backup_file(&source, &destination, limits)
+            }
+        };
+        let (baseline, requests) = global_requests(usize::MAX, copy);
+        assert_eq!(
+            baseline,
+            Err(if migrate {
+                Error::Limit
+            } else {
+                Error::UnsupportedFormat
+            })
+        );
+        assert!(requests > 0);
+        for allowance in 0..requests {
+            let (result, _) = global_requests(allowance, copy);
+            assert_eq!(result, Err(Error::OutOfMemory), "allowance {allowance}");
+            assert!(!destination.exists());
+        }
+        if migrate {
+            // The zero-headroom call stopped before allocating the shared lease.
+            // Admit that allocation, then refuse the storage layer's backend box.
+            let (result, actual) = global_requests(requests + 1, || {
+                migrate_file_to(&source, &destination, FileFormat::Packed, limits)
+            });
+            assert_eq!(result, Err(Error::OutOfMemory));
+            assert_eq!(actual, requests + 2);
+            assert_eq!(
+                migrate_file_to(&source, &destination, FileFormat::Packed, limits),
+                Err(Error::UnsupportedFormat)
+            );
+        }
+        assert_eq!(copy(), baseline);
+        assert_eq!(fs::read(&source).unwrap(), image);
+        assert!(!destination.exists());
+    }
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn inspection_releases_the_page_source_on_every_allocation_refusal() {
+    use weekend_db::storage::{backup_on, inspect_on_with_options};
+
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on(disk.clone(), [5; 16], Limits::default()).unwrap();
+    let first = db.retain_snapshot(&db.snapshot()).unwrap();
+    let second = db.retain_snapshot(&db.snapshot()).unwrap();
+    drop(db);
+    let image = disk.durable_image().unwrap();
+    let expected = inspect_on(disk.clone(), Limits::default()).unwrap();
+    assert_eq!(
+        expected
+            .retained
+            .iter()
+            .map(|row| (row.id, row.revision))
+            .collect::<Vec<_>>(),
+        [(first, 0), (second, 1)]
+    );
+
+    let allocator = Arc::new(TestAllocator::default());
+    let handle = allocator.handle();
+    let baseline_bytes = allocator.live_bytes();
+    for paged in [false, true] {
+        let inspect = || {
+            let options = DatabaseOptions::default().with_allocator(handle.clone());
+            let options = if paged {
+                options.with_paged_reads()
+            } else {
+                options
+            };
+            inspect_on_with_options(disk.clone(), options)
+        };
+        let (result, requests) = allocator.count_with_refusal(usize::MAX / 2, inspect);
+        assert_eq!(result, Ok(expected.clone()));
+        for allowed in 0..requests {
+            assert_eq!(
+                allocator.with_refusal(allowed, inspect),
+                Err(Error::OutOfMemory)
+            );
+            assert_eq!(allocator.live_bytes(), baseline_bytes);
+            let mut observer = disk.clone();
+            observer.lock().unwrap();
+            observer.unlock();
+        }
+        assert_eq!(inspect(), Ok(expected.clone()));
+    }
+
+    let mut damaged = image.clone();
+    damaged[0] ^= 1;
+    let broken = SimulatedDisk::from_image(&damaged).unwrap();
+    let limits = Limits {
+        max_live_bytes: 0,
+        ..Limits::default()
+    };
+    assert_eq!(
+        inspect_on(broken.clone(), limits),
+        Err(Error::UnsupportedFormat)
+    );
+    assert_eq!(
+        inspect_on_with_options(
+            broken.clone(),
+            DatabaseOptions::from(limits).with_paged_reads()
+        ),
+        Err(Error::Limit)
+    );
+    assert_eq!(broken.durable_image().unwrap(), damaged);
+
+    let invalid = Limits {
+        max_depth: 0,
+        ..Limits::default()
+    };
+    let destination = SimulatedDisk::new().unwrap();
+    assert_eq!(
+        backup_on(disk.clone(), destination.clone(), invalid),
+        Err(Error::Invalid)
+    );
+    assert!(destination.durable_image().unwrap().is_empty());
+    assert_eq!(disk.durable_image().unwrap(), image);
+}

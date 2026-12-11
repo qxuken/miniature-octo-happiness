@@ -302,7 +302,7 @@ impl<I: Input> Reader<'_, I> {
             }
             5 => {
                 let bytes = self.blob()?;
-                Value::bytes_new(self.mem, &bytes)
+                Value::owned_bytes(self.mem, bytes)
             }
             6 => {
                 let n = self.count(self.mem.limits().max_entries)?;
@@ -379,7 +379,7 @@ impl<I: Input> Reader<'_, I> {
                             if self.nodes > self.options.max_nodes {
                                 return Err(Error::Limit);
                             }
-                            writer.blob(&key, written, n, &mut self.bytes)?;
+                            writer.blob(&key, written, n, |buf| self.fill(buf))?;
                         } else {
                             writer.value(&key, written, self.tagged_value(1, tag)?)?;
                         }
@@ -499,13 +499,12 @@ fn parse<I: Input>(
     }
     let mut data = ChargedVec::new();
     mem.reserve(&mut data, count)?;
-    for index in 0..count {
+    for _ in 0..count {
         let (head, next) = reader.read_data(stage.as_deref_mut())?;
         if head.data_revision > data_revision
-            || (index > 0
-                && data.last().is_some_and(|(old, _): &(Shared<Head>, u64)| {
-                    old.data_revision >= head.data_revision
-                }))
+            || data.last().is_some_and(|(old, _): &(Shared<Head>, u64)| {
+                old.data_revision >= head.data_revision
+            })
         {
             return Err(Error::Corrupt);
         }
@@ -513,13 +512,13 @@ fn parse<I: Input>(
     }
     let mut referenced = ChargedVec::new();
     mem.reserve(&mut referenced, data.len())?;
-    referenced.extend((0..data.len()).map(|_| false));
+    // Only the last strictly increasing DATA revision can be current.
     let (current, next) = data
-        .iter()
-        .find(|(head, _)| head.data_revision == data_revision)
+        .last()
+        .filter(|(head, _)| head.data_revision == data_revision)
         .ok_or(Error::Corrupt)?;
-    // Strictly sorted DATA revisions put the current root last.
-    *referenced.last_mut().ok_or(Error::Corrupt)? = true;
+    referenced.resize(data.len() - 1, false);
+    referenced.push(true);
     let head = mem.shared(Head {
         revision,
         data_revision,

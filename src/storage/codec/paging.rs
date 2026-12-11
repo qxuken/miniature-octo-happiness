@@ -299,4 +299,122 @@ mod compact_tests {
             assert_eq!(byte, [7]);
         }
     }
+
+    #[test]
+    fn poisoned_source_refuses_later_io_and_releases_the_lease() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let disk = SimulatedDisk::new().unwrap();
+        let source = Source::acquire(disk.clone(), &mem).unwrap();
+        assert_eq!(source.access(|io| io.length()), Ok(0));
+        let interrupted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _: Result<()> = source.access(|_| panic!("interrupt backend operation"));
+        }));
+        assert!(interrupted.is_err());
+        assert_eq!(
+            source.access(|_| -> Result<()> { panic!("poisoned backend was accessed") }),
+            Err(Error::RecoveryRequired)
+        );
+        drop(source);
+        assert!(Source::acquire(disk, &mem).is_ok());
+    }
+
+    #[test]
+    fn cache_preparation_requires_an_index_and_reuses_existing_storage() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let graph = Graph::new(Source::acquire(SimulatedDisk::new().unwrap(), &mem).unwrap());
+        let mut cache = ChargedVec::new();
+        assert_eq!(graph.prepare_cache(&mem, &mut cache), Err(Error::Corrupt));
+        assert!(cache.is_empty());
+
+        let mut shapes = ChargedVec::new();
+        mem.reserve(&mut shapes, 1).unwrap();
+        shapes.push(Shape {
+            end: 0,
+            weight: 0,
+            depth: 0,
+            digest: 0,
+            composite: false,
+        });
+        graph.finish(ChargedVec::new(), shapes);
+        graph.prepare_cache(&mem, &mut cache).unwrap();
+        assert_eq!(cache.len(), 1);
+        let usage = mem.usage();
+        graph.prepare_cache(&mem, &mut cache).unwrap();
+        assert_eq!(mem.usage(), usage);
+    }
+
+    #[test]
+    fn directory_fence_admission_and_lookup_preserve_the_original_page() {
+        use crate::storage::Fault;
+
+        let mem = Memory::new(Limits {
+            max_collection_keys: 1,
+            ..Limits::default()
+        })
+        .unwrap();
+        let disk = SimulatedDisk::new().unwrap();
+        let source = Source::acquire(disk.clone(), &mem).unwrap();
+        let mut rows = 1u64.to_le_bytes().to_vec();
+        rows.push(b'm');
+        rows.extend(7u64.to_le_bytes());
+        rows.extend(8192u64.to_le_bytes());
+        source
+            .access(|io| crate::storage::write_all(io, 0, &rows))
+            .unwrap();
+        let mut dir = Directory::new(mem.shared(Graph::new(source)).unwrap());
+
+        assert_eq!(dir.add(&mem, 0, &rows[..8]), Err(Error::Corrupt));
+        assert!(dir.fences.is_empty());
+        dir.add(&mem, 0, &rows).unwrap();
+        assert_eq!(dir.add(&mem, 25, &rows), Err(Error::Limit));
+        assert_eq!(dir.fences.len(), 1);
+
+        disk.arm(0, Fault::Error);
+        assert_eq!(dir.find(&mem, b"a"), Ok(None));
+        assert_eq!(dir.find(&mem, b"m"), Err(Error::Io));
+        disk.clear_fault();
+        assert_eq!(dir.find(&mem, b"m"), Ok(Some((7, 8192))));
+        assert_eq!(dir.find(&mem, b"z"), Ok(None));
+    }
+
+    #[test]
+    fn directory_lookup_and_visit_require_complete_rows() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let mut rows = Vec::new();
+        for (key, revision, offset) in [(b'a', 7u64, 8192u64), (b'c', 11, 16384)] {
+            rows.extend(1u64.to_le_bytes());
+            rows.push(key);
+            rows.extend(revision.to_le_bytes());
+            rows.extend(offset.to_le_bytes());
+        }
+        // Cut the second row inside its key length, revision, or offset.
+        for end in [32, 41, 49, rows.len()] {
+            let bytes = &rows[..end];
+            let source = Source::acquire(SimulatedDisk::new().unwrap(), &mem).unwrap();
+            source
+                .access(|io| crate::storage::write_all(io, 0, bytes))
+                .unwrap();
+            let mut dir = Directory::new(mem.shared(Graph::new(source)).unwrap());
+            dir.add(&mem, 0, bytes).unwrap();
+            assert_eq!(dir.find(&mem, b"a"), Ok(Some((7, 8192))));
+            let mut visited = Vec::new();
+            let scan = dir.visit(&mem, |key, revision, offset| {
+                visited.push((key.to_vec(), revision, offset));
+                Ok(())
+            });
+            if end == rows.len() {
+                assert_eq!(dir.find(&mem, b"c"), Ok(Some((11, 16384))));
+                assert_eq!(dir.find(&mem, b"b"), Ok(None));
+                assert_eq!(scan, Ok(()));
+                assert_eq!(
+                    visited,
+                    [(b"a".to_vec(), 7, 8192), (b"c".to_vec(), 11, 16384)]
+                );
+            } else {
+                assert_eq!(dir.find(&mem, b"c"), Err(Error::Corrupt));
+                assert_eq!(scan, Err(Error::Corrupt));
+                assert_eq!(visited, [(b"a".to_vec(), 7, 8192)]);
+            }
+        }
+    }
 }

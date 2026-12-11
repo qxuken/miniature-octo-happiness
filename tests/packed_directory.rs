@@ -569,3 +569,135 @@ fn collection_cardinality_and_value_breadth_are_independent() {
     tx.put(c, b"x", &value).unwrap();
     assert_eq!(tx.commit(), Err(Error::Limit));
 }
+
+#[test]
+fn validation_read_failure_aborts_before_publication() {
+    use weekend_db::{TransactionState, Validation, storage::Fault};
+
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(disk.clone(), [37; 16], options()).unwrap();
+    fill(&db, 1);
+    drop(db);
+
+    let db = Database::open_on(disk.clone(), limits()).unwrap();
+    let collection = db.collection_id(1);
+    let key = 0u32.to_be_bytes();
+    let before = disk.durable_image().unwrap();
+    let revision = db.snapshot().revision();
+    let mut draft = db.begin_with_validation(Validation::Records);
+    draft.delete(collection, &key).unwrap();
+    disk.arm(0, Fault::Error);
+    assert_eq!(draft.commit(), Err(Error::Io));
+    assert_eq!(draft.state(), TransactionState::Aborted);
+    assert_eq!(draft.commit(), Err(Error::Closed));
+    disk.clear_fault();
+    assert!(!db.requires_recovery());
+    assert_eq!(disk.durable_image().unwrap(), before);
+    assert_eq!(db.snapshot().revision(), revision);
+    let mut retry = db.begin_with_validation(Validation::Records);
+    retry.delete(collection, &key).unwrap();
+    assert_eq!(retry.commit(), Ok(revision + 1));
+    drop(retry);
+    drop(draft);
+    drop(db);
+    let db = Database::open_on(disk, limits()).unwrap();
+    assert_eq!(db.snapshot().revision(), revision + 1);
+    assert_eq!(db.snapshot().get(db.collection_id(1), &key), Ok(None));
+}
+
+#[test]
+fn failed_packed_observation_keeps_prior_edits_and_adds_no_dependency() {
+    use weekend_db::{Validation, storage::Fault};
+
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(disk.clone(), [37; 16], options()).unwrap();
+    fill(&db, 2);
+    drop(db);
+
+    let db = Database::open_on(disk.clone(), limits()).unwrap();
+    let c = db.collection_id(1);
+    let staged = 0u32.to_be_bytes();
+    let observed = 1u32.to_be_bytes();
+    let mut draft = db.begin_with_validation(Validation::Records);
+    draft.put(c, &staged, &db.unsigned(20).unwrap()).unwrap();
+    disk.arm(0, Fault::Error);
+    assert_eq!(draft.get(c, &observed), Err(Error::Io));
+    disk.clear_fault();
+
+    let mut retry = db.begin_with_validation(Validation::Records);
+    disk.arm(0, Fault::Error);
+    assert_eq!(retry.get(c, &observed), Err(Error::Io));
+    disk.clear_fault();
+    assert_eq!(
+        retry.get(c, &observed).unwrap().unwrap().as_bytes(),
+        Ok(payload(1).as_slice())
+    );
+    let mut concurrent = db.begin();
+    concurrent
+        .put(c, &observed, &db.unsigned(21).unwrap())
+        .unwrap();
+    concurrent.commit().unwrap();
+    assert_eq!(retry.commit(), Err(Error::Conflict));
+    draft.commit().unwrap();
+    for (key, value) in [(staged, 20), (observed, 21)] {
+        assert_eq!(
+            db.snapshot().get(c, &key).unwrap().unwrap().as_u64(),
+            Ok(value)
+        );
+    }
+}
+
+#[test]
+fn packed_copy_keeps_unchanged_updated_and_deleted_rows_distinct() {
+    let disk = SimulatedDisk::new().unwrap();
+    let mut db = Database::create_on_with_options(disk.clone(), [27; 16], options()).unwrap();
+    fill(&db, 3);
+    let changed = db.collection_id(1);
+    let untouched = db.create_collection().unwrap();
+    let mut tx = db.begin();
+    tx.put(untouched, b"fixed", &db.unsigned(42).unwrap())
+        .unwrap();
+    tx.commit().unwrap();
+    drop(tx);
+    let retained = db.retain_snapshot(&db.snapshot()).unwrap();
+    let mut tx = db.begin();
+    tx.put(changed, &0u32.to_be_bytes(), &db.bytes(b"new").unwrap())
+        .unwrap();
+    tx.commit().unwrap();
+    drop(tx);
+    let mut tx = db.begin();
+    tx.delete(changed, &1u32.to_be_bytes()).unwrap();
+    tx.commit().unwrap();
+    drop(tx);
+
+    let copy = SimulatedDisk::new().unwrap();
+    db.compact_to(copy.clone()).unwrap();
+    drop(db);
+    // Physical sizes from the original packed writer for this exact edit history.
+    assert_eq!(disk.durable_image().unwrap().len(), 114688);
+    assert_eq!(copy.durable_image().unwrap().len(), 57344);
+    for store in [disk, copy] {
+        let db = Database::open_on(store, limits()).unwrap();
+        let changed = db.collection_id(1);
+        let untouched = db.collection_id(2);
+        let current = db.snapshot();
+        let old = db.retained_snapshot(retained).unwrap();
+        check_all(&old, changed, 3, false);
+        assert_eq!(current.count(changed), Ok(2));
+        assert_eq!(
+            current
+                .get(changed, &0u32.to_be_bytes())
+                .unwrap()
+                .unwrap()
+                .as_bytes(),
+            Ok(&b"new"[..])
+        );
+        assert!(current.get(changed, &1u32.to_be_bytes()).unwrap().is_none());
+        for view in [old, current] {
+            assert_eq!(
+                view.get(untouched, b"fixed").unwrap().unwrap().as_u64(),
+                Ok(42)
+            );
+        }
+    }
+}

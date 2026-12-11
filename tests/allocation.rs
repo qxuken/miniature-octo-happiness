@@ -302,3 +302,153 @@ fn failed_collection_publication_is_atomic_and_ids_are_not_reused() {
     }
     assert!(failures > 0 && successes > 0);
 }
+
+#[test]
+fn blob_replacement_survives_every_selected_allocator_refusal() {
+    use weekend_db::storage::{Crash, FileCapacity, SimulatedDisk};
+    for (size, populated) in [(12, true), (8000, true), (8000, false)] {
+        let seed = SimulatedDisk::new().unwrap();
+        let db = Database::create_on_with_options(
+            seed.clone(),
+            [13; 16],
+            DatabaseOptions::default().with_file_capacity(FileCapacity::MiB64),
+        )
+        .unwrap();
+        let id = db.create_collection().unwrap();
+        if populated {
+            db.put_blob(id, b"k", 3, &b"old"[..]).unwrap();
+        }
+        let saved = db.snapshot().revision();
+        let bookmark = db.retain_snapshot(&db.snapshot()).unwrap();
+        if populated {
+            db.put_blob(id, b"k", 3, &b"now"[..]).unwrap();
+        }
+        let previous = db.snapshot().revision();
+        drop(db);
+        let image = seed.durable_image().unwrap();
+        let payload = vec![31; size];
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        let allocator = Arc::new(TestAllocator::default());
+        let db = Database::open_on_with_options(disk, allocator.options()).unwrap();
+        let before = allocator.requests();
+        db.put_blob(db.collection_id(1), b"k", size as u64, &payload[..])
+            .unwrap();
+        let requests = allocator.requests() - before;
+        eprintln!(
+            "streamed replacement size={size} populated={populated} allocator requests={requests}"
+        );
+        assert!(requests > 0);
+        drop(db);
+        assert_eq!(allocator.live(), 0);
+        for allowed in 0..=requests {
+            let disk = SimulatedDisk::from_image(&image).unwrap();
+            let db = Database::open_on_with_options(disk.clone(), allocator.options()).unwrap();
+            let id = db.collection_id(1);
+            let result = allocator
+                .with_refusal(allowed, || db.put_blob(id, b"k", size as u64, &payload[..]));
+            let expected = if allowed == requests {
+                Ok(previous + 1)
+            } else {
+                Err(Error::OutOfMemory)
+            };
+            assert_eq!(result, expected, "size={size} allowed={allowed}");
+            assert_eq!(db.snapshot().revision(), result.unwrap_or(previous));
+            drop(db);
+            assert_eq!(allocator.live(), 0, "size={size} allowed={allowed}");
+            disk.crash(Crash::DropAll).unwrap();
+            let db = Database::open_on_with_options(disk, allocator.options()).unwrap();
+            let id = db.collection_id(1);
+            let current = db.snapshot();
+            let retained = db.retained_snapshot(bookmark).unwrap();
+            assert_eq!(current.revision(), result.unwrap_or(previous));
+            assert_eq!(retained.revision(), saved);
+            for (snapshot, bytes) in [
+                (
+                    current,
+                    if result.is_ok() {
+                        Some(&payload[..])
+                    } else {
+                        populated.then_some(b"now".as_slice())
+                    },
+                ),
+                (retained, populated.then_some(b"old".as_slice())),
+            ] {
+                let mut actual = Vec::new();
+                assert_eq!(
+                    snapshot.copy_blob(id, b"k", &mut actual),
+                    Ok(bytes.map(|v| v.len() as u64))
+                );
+                assert_eq!(actual, bytes.unwrap_or_default());
+            }
+            if result.is_err() {
+                assert_eq!(
+                    db.put_blob(id, b"k", size as u64, &payload[..]),
+                    Ok(previous + 1)
+                );
+            }
+            drop(db);
+            assert_eq!(allocator.live(), 0);
+        }
+    }
+}
+
+#[test]
+fn refused_packed_reopen_releases_lease_and_recovers_both_blob_revisions() {
+    use weekend_db::storage::{FileCapacity, SimulatedDisk};
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(
+        disk.clone(),
+        [17; 16],
+        DatabaseOptions::default().with_file_capacity(FileCapacity::MiB64),
+    )
+    .unwrap();
+    let id = db.create_collection().unwrap();
+    let old = db.put_blob(id, b"k", 8000, std::io::repeat(11)).unwrap();
+    let bookmark = db.retain_snapshot(&db.snapshot()).unwrap();
+    let current = db.put_blob(id, b"k", 8000, std::io::repeat(47)).unwrap();
+    drop(db);
+    let original = disk.durable_image().unwrap();
+    let allocator = Arc::new(TestAllocator::default());
+    for paged in [false, true] {
+        let options = || {
+            let options = allocator.options();
+            if paged {
+                options.with_paged_reads()
+            } else {
+                options
+            }
+        };
+        let open = |options| Database::open_on_with_options(disk.clone(), options);
+        let selected = options();
+        let before = allocator.requests();
+        let db = open(selected).unwrap();
+        let requests = allocator.requests() - before;
+        assert!(requests > 0);
+        drop(db);
+        for allowed in 0..=requests {
+            let selected = options();
+            let result = allocator.with_refusal(allowed, || open(selected));
+            let db = if allowed < requests {
+                assert_eq!(result.err(), Some(Error::OutOfMemory));
+                assert_eq!(allocator.live(), 0);
+                open(options()).unwrap()
+            } else {
+                result.unwrap()
+            };
+            let id = db.collection_id(1);
+            for (snapshot, revision, byte) in [
+                (db.snapshot(), current, 47),
+                (db.retained_snapshot(bookmark).unwrap(), old, 11),
+            ] {
+                let mut out = Vec::new();
+                assert_eq!(snapshot.revision(), revision);
+                assert_eq!(snapshot.copy_blob(id, b"k", &mut out), Ok(Some(8000)));
+                assert_eq!(out, vec![byte; 8000]);
+            }
+            drop(db);
+            assert_eq!(disk.durable_image().unwrap(), original);
+            assert_eq!(allocator.live(), 0);
+        }
+        eprintln!("strict packed reopen paged={paged} allocator requests={requests}");
+    }
+}

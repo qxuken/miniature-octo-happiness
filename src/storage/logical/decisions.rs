@@ -93,6 +93,7 @@ fn header_and_retention_predicates_have_independent_controls() {
 #[test]
 fn data_revision_membership_order_and_next_collection_guards() {
     for (roots, data, expected) in [
+        (vec![], vec![], Err(Error::Corrupt)),
         (vec![], vec![(8, 2)], Ok(())),
         (vec![(1, 7, 6)], vec![(6, 2), (8, 2)], Ok(())),
         (vec![], vec![(9, 2)], Err(Error::Corrupt)),
@@ -627,4 +628,211 @@ fn impossible_root_counts_stop_before_reading_data() {
     assert_eq!(parse(&mut r, [1; 16], None).err(), Some(Error::Corrupt));
     assert_eq!(r.bytes, &wire[72..wire.len() - 8]);
     assert_eq!(decoded(&stream(10, 8, 3, &[], &[(8, 2)])), Ok(()));
+}
+
+#[test]
+fn invalid_head_revision_or_bookmark_counter_stops_before_root_count() {
+    let mem = Memory::new(Limits::default()).unwrap();
+    for (revision, next_id, valid) in [(8, 1, true), (7, 1, false), (8, 0, false)] {
+        let wire = stream(revision, 8, next_id, &[], &[(8, 2)]);
+        let mut reader = Reader {
+            bytes: &wire[32..wire.len() - 8],
+            mem: &mem,
+            options: LogicalOptions::default(),
+            nodes: 0,
+        };
+        let result = parse(&mut reader, [1; 16], None);
+        if valid {
+            assert_eq!(result.unwrap().head.revision, revision);
+            assert!(reader.bytes.is_empty());
+        } else {
+            assert_eq!(result.err(), Some(Error::Corrupt));
+            assert_eq!(reader.bytes, &wire[56..wire.len() - 8]);
+        }
+    }
+}
+
+#[test]
+fn decode_checks_the_complete_stream_budget_before_validation() {
+    let mem = Memory::new(Limits::default()).unwrap();
+    let wire = stream(8, 8, 1, &[], &[(8, 2)]);
+    let options = LogicalOptions {
+        max_stream_bytes: wire.len(),
+        ..LogicalOptions::default()
+    };
+    assert_eq!(decode(&wire, &mem, options).unwrap().head.revision, 8);
+    let smaller = LogicalOptions {
+        max_stream_bytes: wire.len() - 1,
+        ..options
+    };
+    assert_eq!(decode(&wire, &mem, smaller).err(), Some(Error::Limit));
+    let mut damaged = wire;
+    damaged[0] ^= 1;
+    assert_eq!(decode(&damaged, &mem, smaller).err(), Some(Error::Limit));
+    assert_eq!(
+        decode(&damaged, &mem, options).err(),
+        Some(Error::UnsupportedFormat)
+    );
+}
+
+#[test]
+fn data_revision_order_rejects_the_first_invalid_row() {
+    let mem = Memory::new(Limits::default()).unwrap();
+    let roots = [(1, 6, 5), (2, 7, 6)];
+    for (revisions, unread) in [
+        ([5, 6, 8], 0),
+        ([9, 6, 8], 2),
+        ([5, 5, 8], 1),
+        ([5, 4, 8], 1),
+    ] {
+        let rows = revisions.map(|rev| (rev, 2));
+        let wire = stream(10, 8, 3, &roots, &rows);
+        let mut reader = Reader {
+            bytes: &wire[32..wire.len() - 8],
+            mem: &mem,
+            options: LogicalOptions::default(),
+            nodes: 0,
+        };
+        let result = parse(&mut reader, [1; 16], None);
+        if unread == 0 {
+            assert_eq!(result.unwrap().retention.entries.len(), roots.len());
+        } else {
+            assert_eq!(result.err(), Some(Error::Corrupt));
+        }
+        assert_eq!(reader.bytes.len(), unread * 24, "{revisions:?}");
+    }
+}
+
+#[test]
+fn short_byte_field_is_rejected_before_scratch_allocation() {
+    let mem = Memory::new(Limits {
+        max_live_bytes: 0,
+        ..Limits::default()
+    })
+    .unwrap();
+    let mut reader = Reader {
+        bytes: &[42][..],
+        mem: &mem,
+        options: LogicalOptions::default(),
+        nodes: 0,
+    };
+    assert_eq!(reader.raw_bytes(2).err(), Some(Error::Corrupt));
+    assert_eq!(reader.raw_bytes(1).err(), Some(Error::Limit));
+    assert_eq!(reader.bytes, &[42]);
+}
+
+#[test]
+fn logical_values_preserve_each_wire_tag_and_payload() {
+    let mem = Memory::new(Limits::default()).unwrap();
+    let bits = 0x7ff8_0000_0000_0042_u64;
+    for (tag, kind, field, tail) in [
+        (0, Kind::None, 0, &[][..]),
+        (1, Kind::Boolean, 1, &[]),
+        (2, Kind::Integer, (-42_i64) as u64, &[]),
+        (3, Kind::Unsigned, u64::MAX, &[]),
+        (4, Kind::Float, bits, &[]),
+        (5, Kind::Bytes, 2, &[0, 255]),
+        (6, Kind::Map, 0, &[]),
+        (7, Kind::List, 0, &[]),
+    ] {
+        let mut wire = vec![tag];
+        wire.extend(field.to_le_bytes());
+        wire.extend(tail);
+        let mut r = Reader {
+            bytes: wire.as_slice(),
+            mem: &mem,
+            options: LogicalOptions::default(),
+            nodes: 0,
+        };
+        let value = r.value(1).unwrap();
+        assert_eq!(value.kind(), kind);
+        assert!(r.bytes.is_empty());
+        match kind {
+            Kind::Boolean => assert!(value.as_bool().unwrap()),
+            Kind::Integer => assert_eq!(value.as_i64().unwrap(), -42),
+            Kind::Unsigned => assert_eq!(value.as_u64().unwrap(), u64::MAX),
+            Kind::Float => assert_eq!(value.as_f64().unwrap().to_bits(), bits),
+            Kind::Bytes => assert_eq!(value.as_bytes().unwrap(), tail),
+            Kind::Map | Kind::List => assert_eq!(value.len(), Ok(0)),
+            Kind::None => {}
+        }
+        let mut w = Writer {
+            bytes: ChargedVec::new(),
+            mem: &mem,
+            options: LogicalOptions::default(),
+            nodes: 0,
+        };
+        w.value(&value).unwrap();
+        assert_eq!(w.bytes.as_slice(), wire);
+    }
+    for tag in [8, 255] {
+        let wire = [tag, 0];
+        let mut r = Reader {
+            bytes: &wire[..],
+            mem: &mem,
+            options: LogicalOptions::default(),
+            nodes: 0,
+        };
+        assert_eq!(r.value(1).err(), Some(Error::Corrupt));
+        assert_eq!(r.bytes, &[0]);
+    }
+}
+
+#[test]
+fn logical_byte_value_owns_its_decode_buffer() {
+    let len = 8192;
+    let mem = Memory::new(Limits {
+        max_live_bytes: len + 1024,
+        ..Limits::default()
+    })
+    .unwrap();
+    let mut wire = vec![5];
+    wire.extend((len as u64).to_le_bytes());
+    wire.resize(wire.len() + len, 0x6a);
+    let mut reader = Reader {
+        bytes: &wire[..],
+        mem: &mem,
+        options: LogicalOptions::default(),
+        nodes: 0,
+    };
+    let value = reader.value(1).unwrap();
+    drop(wire);
+    assert_eq!(value.as_bytes().unwrap(), vec![0x6a; len]);
+    drop(value);
+    assert_eq!(mem.public_usage().live_bytes, 0);
+}
+
+#[test]
+fn packed_preflight_releases_scratch_after_each_allocation_failure() {
+    use crate::memory::test_allocator::TestAllocator;
+    use std::sync::Arc;
+    let options = LogicalOptions {
+        restore_format: FileFormat::Packed,
+        ..LogicalOptions::default()
+    };
+    let allocator = Arc::new(TestAllocator::default());
+    let mem = allocator.memory(options.limits);
+    let wire = nested_wire();
+    let mut r = Reader {
+        bytes: &wire[32..wire.len() - 8],
+        mem: &mem,
+        options,
+        nodes: 0,
+    };
+    let image = parse(&mut r, [1; 16], None).unwrap();
+    let live = mem.public_usage().live_bytes;
+    let start = allocator.requests();
+    let run = || preflight(&image, &mem, options);
+    run().unwrap();
+    let allocations = allocator.requests() - start;
+    assert!(allocations > 0);
+    for allowed in 0..allocations {
+        assert_eq!(
+            allocator.with_refusal(allowed, run),
+            Err(Error::OutOfMemory)
+        );
+        assert_eq!(mem.public_usage().live_bytes, live);
+    }
+    allocator.with_refusal(allocations, run).unwrap();
+    assert_eq!(mem.public_usage().live_bytes, live);
 }

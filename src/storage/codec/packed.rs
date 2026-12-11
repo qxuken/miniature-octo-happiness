@@ -492,6 +492,374 @@ mod tests {
     use super::*;
     use crate::Limits;
 
+    pub(super) fn strict_page_reader<'a>(
+        mem: &'a Memory,
+        src: &'a mut Source,
+        identity: [u8; 16],
+        end: u64,
+    ) -> Reader<'a> {
+        Reader {
+            packed: src.3,
+            page_cache: PageCache::new(),
+            extents: extents::Offsets::new(),
+            blobs: extents::Offsets::new(),
+            defer_blobs: false,
+            graph: None,
+            shapes: ChargedVec::new(),
+            scratch: ChargedVec::new(),
+            backend: src,
+            mem,
+            identity,
+            revision: 8,
+            cache: ChargedVec::new(),
+            regions: ChargedVec::new(),
+            region_count: (end / REGION as u64) as usize,
+            objects: 0,
+            work: 0,
+            data_cache: ChargedVec::new(),
+        }
+    }
+
+    const PAGE_IDENTITY: [u8; 16] = [93; 16];
+
+    fn append_test_page(image: &mut Vec<u8>, kind: u32, born: u64, payload: &[u8]) -> u64 {
+        let start = image.len();
+        let size = (OBJECT_HEADER + payload.len()).next_multiple_of(REGION);
+        image.resize(start + size, 0);
+        let object = &mut image[start..];
+        object[..8].copy_from_slice(b"WDBOBJ01");
+        put32(object, 8, kind);
+        put32(object, 12, VERSION);
+        put64(object, 16, payload.len() as u64);
+        put64(object, 24, born);
+        object[32..48].copy_from_slice(&PAGE_IDENTITY);
+        object[OBJECT_HEADER..OBJECT_HEADER + payload.len()].copy_from_slice(payload);
+        let digest = checksum(object, 48);
+        put64(object, 48, digest);
+        start as u64
+    }
+
+    fn test_row(key: u8, revision: u64, byte_count: usize) -> Vec<u8> {
+        let mut row = vec![1, 0, 0, 0, key];
+        row.extend_from_slice(&revision.to_le_bytes());
+        row.extend_from_slice(&(5 + byte_count as u32).to_le_bytes());
+        row.push(5); // Inline byte value.
+        row.extend_from_slice(&(byte_count as u32).to_le_bytes());
+        row.resize(row.len() + byte_count, key);
+        row
+    }
+
+    #[test]
+    fn sealed_leaf_checks_key_order_revision_and_multirow_size() {
+        use crate::storage::SimulatedDisk;
+        let mem = Memory::new(Limits::default()).unwrap();
+        let first = test_row(b'a', 1, 0);
+        let overhead = first.len();
+        let at_limit = LEAF_BYTES - 2 * overhead;
+        for (key, revision, length, two_rows, valid) in [
+            (b'b', 7, at_limit, true, true),
+            (b'a', 7, at_limit, true, false),
+            (b'b', 0, at_limit, true, false),
+            (b'b', 8, at_limit, true, false),
+            (b'b', 7, at_limit + 1, true, false),
+            (b'b', 7, LEAF_BYTES + 1 - overhead, false, true),
+        ] {
+            let mut payload = if two_rows { first.clone() } else { Vec::new() };
+            payload.extend(test_row(key, revision, length));
+            let mut image = vec![0; APPEND_START];
+            let offset = append_test_page(&mut image, LEAF, 7, &payload);
+            let end = image.len() as u64;
+            let mut source =
+                Source::acquire(SimulatedDisk::from_image(&image).unwrap(), &mem).unwrap();
+            source = source.with_format(FileFormat::Packed);
+            let mut reader = strict_page_reader(&mem, &mut source, PAGE_IDENTITY, end);
+            let result = reader.packed_leaf(offset, end);
+            if valid {
+                let leaf = result.unwrap();
+                assert_eq!(leaf.count, if two_rows { 2 } else { 1 });
+                assert_eq!((leaf.len, leaf.max_revision), (payload.len(), revision));
+                assert_eq!(leaf.first.as_slice(), &[if two_rows { b'a' } else { key }]);
+                assert_eq!(leaf.last.as_slice(), &[key]);
+            } else {
+                assert_eq!(result.err(), Some(Error::Corrupt));
+                assert!(reader.page_cache.get(offset as usize / REGION).is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn sealed_branch_checks_fanout_child_birth_and_key_order() {
+        use crate::storage::SimulatedDisk;
+        let mem = Memory::new(Limits::default()).unwrap();
+        for (count, last_key, last_born, valid) in [
+            (0, 0, 7, false),
+            (FANOUT, 127, 7, true),
+            (FANOUT + 1, 128, 7, false),
+            (2, 1, 7, true),
+            (2, 0, 7, false),
+            (2, 1, 8, false),
+        ] {
+            let mut image = vec![0; APPEND_START];
+            let mut payload = Vec::new();
+            for n in 0..count {
+                let (key, born) = if n + 1 == count {
+                    (last_key, last_born)
+                } else {
+                    (n as u8, 7)
+                };
+                let offset = append_test_page(&mut image, LEAF, born, &test_row(key, born, 1));
+                payload.extend_from_slice(&offset.to_le_bytes());
+            }
+            let off = append_test_page(&mut image, BRANCH, 7, &payload);
+            let end = image.len() as u64;
+            let mut source = Source::acquire(SimulatedDisk::from_image(&image).unwrap(), &mem)
+                .unwrap()
+                .with_format(FileFormat::Packed);
+            let mut reader = strict_page_reader(&mem, &mut source, PAGE_IDENTITY, end);
+            let result = reader.packed_branch(off, end);
+            if valid {
+                let branch = result.unwrap();
+                assert_eq!(branch.leaves.len(), count);
+                assert_eq!((branch.first(), branch.last()), (&[0][..], &[last_key][..]));
+            } else {
+                assert_eq!(result.err(), Some(Error::Corrupt));
+                assert!(reader.page_cache.get(off as usize / REGION).is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn cached_pages_check_type_and_parent_without_rereading() {
+        use crate::storage::{Fault, FileCapacity, SimulatedDisk};
+        let mem = Memory::new(Limits::default()).unwrap();
+        let mut image = vec![0; APPEND_START];
+        let leaf = append_test_page(&mut image, LEAF, 7, &test_row(b'k', 7, 1));
+        let branch = append_test_page(&mut image, BRANCH, 7, &leaf.to_le_bytes());
+        let end = image.len() as u64;
+
+        for format in [
+            FileFormat::Packed,
+            FileFormat::Extended(FileCapacity::MiB64),
+        ] {
+            let disk = SimulatedDisk::from_image(&image).unwrap();
+            let mut source = Source::acquire(disk.clone(), &mem)
+                .unwrap()
+                .with_format(format);
+            let mut reader = strict_page_reader(&mem, &mut source, PAGE_IDENTITY, end);
+            disk.arm(0, Fault::Error);
+            assert_eq!(reader.packed_leaf(0, end).err(), Some(Error::Corrupt));
+            assert_eq!(reader.packed_branch(0, end).err(), Some(Error::Corrupt));
+            assert!(disk.trace().unwrap().is_empty());
+            disk.arm(usize::MAX, Fault::Error);
+            assert_eq!(reader.packed_branch(branch, end).unwrap().leaves.len(), 1);
+            assert!(!disk.trace().unwrap().is_empty());
+
+            disk.arm(0, Fault::Error);
+            assert_eq!(reader.packed_leaf(leaf, branch).unwrap().count, 1);
+            assert_eq!(reader.packed_branch(branch, end).unwrap().first(), b"k");
+            assert_eq!(
+                reader.packed_leaf(leaf, branch - 1).err(),
+                Some(Error::Corrupt)
+            );
+            assert_eq!(
+                reader.packed_branch(branch, end - 1).err(),
+                Some(Error::Corrupt)
+            );
+            assert_eq!(reader.packed_leaf(branch, end).err(), Some(Error::Corrupt));
+            assert_eq!(reader.packed_branch(leaf, end).err(), Some(Error::Corrupt));
+            assert!(disk.trace().unwrap().is_empty());
+        }
+    }
+
+    #[test]
+    fn collection_directory_checks_totals_order_and_parent_revision() {
+        use crate::storage::{FileCapacity, SimulatedDisk};
+        let mem = Memory::new(Limits::default()).unwrap();
+        for (last_key, last_born, count, valid) in [
+            (b'c', 7, 3, true),
+            (b'b', 7, 3, false),
+            (b'c', 8, 3, false),
+            (b'c', 7, 2, false),
+            (b'c', 7, 4, false),
+        ] {
+            let mut image = vec![0; APPEND_START];
+            let mut directory = 2u64.to_le_bytes().to_vec();
+            for (rows, born) in [
+                ([test_row(b'a', 6, 1), test_row(b'b', 6, 1)].concat(), 6),
+                (test_row(last_key, 6, 1), last_born),
+            ] {
+                let leaf = append_test_page(&mut image, LEAF, 6, &rows);
+                let branch = append_test_page(&mut image, BRANCH, born, &leaf.to_le_bytes());
+                directory.extend_from_slice(&branch.to_le_bytes());
+            }
+            let end = image.len() as u64;
+            for format in [
+                FileFormat::Packed,
+                FileFormat::Extended(FileCapacity::MiB64),
+            ] {
+                for deferred in [false, true] {
+                    let mut source =
+                        Source::acquire(SimulatedDisk::from_image(&image).unwrap(), &mem)
+                            .unwrap()
+                            .with_format(format);
+                    let graph = deferred.then(|| mem.shared(Graph::new(source.clone())).unwrap());
+                    let mut reader = strict_page_reader(&mem, &mut source, PAGE_IDENTITY, end);
+                    reader.graph = graph;
+                    let mut cursor = Cursor::new(&directory);
+                    let result = reader.packed_collection(&mut cursor, end, 7, count);
+                    if valid {
+                        let collection = result.unwrap();
+                        cursor.done().unwrap();
+                        assert_eq!(collection.revision, 7);
+                        assert_eq!(collection.len(), count);
+                        assert_eq!(collection.base.is_some(), deferred);
+                        assert_eq!(collection.records.len(), if deferred { 0 } else { count });
+                    } else {
+                        assert_eq!(result.err(), Some(Error::Corrupt));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn collection_branch_count_uses_the_format_limit_before_reading_offsets() {
+        use crate::storage::{Fault, FileCapacity, SimulatedDisk};
+        let mem = Memory::new(Limits {
+            max_collection_keys: 1,
+            ..Limits::default()
+        })
+        .unwrap();
+        let disk = SimulatedDisk::new().unwrap();
+        for (format, expected) in [
+            (FileFormat::Packed, Error::Corrupt),
+            (FileFormat::Extended(FileCapacity::MiB64), Error::Limit),
+        ] {
+            let mut source = Source::acquire(disk.clone(), &mem)
+                .unwrap()
+                .with_format(format);
+            let mut reader =
+                strict_page_reader(&mem, &mut source, PAGE_IDENTITY, APPEND_START as u64);
+            let directory = [2u64.to_le_bytes(), 123u64.to_le_bytes()].concat();
+            let mut cursor = Cursor::new(&directory);
+            disk.arm(0, Fault::Error);
+            assert_eq!(
+                reader
+                    .packed_collection(&mut cursor, APPEND_START as u64, 7, 1)
+                    .err(),
+                Some(expected)
+            );
+            assert_eq!(cursor.pos, 8);
+            assert!(disk.trace().unwrap().is_empty());
+        }
+    }
+
+    #[test]
+    fn tree_load_distinguishes_inline_and_external_values_by_format() {
+        use crate::storage::{Fault, FileCapacity, SimulatedDisk};
+        let mem = Memory::new(Limits::default()).unwrap();
+        let disk = SimulatedDisk::new().unwrap();
+        let source = Source::acquire(disk.clone(), &mem).unwrap();
+        let payload = [55; 8000];
+        let (blob, _) = Blob::append_stream(
+            &mem,
+            &source,
+            APPEND_START as u64,
+            PAGE_IDENTITY,
+            1,
+            payload.len(),
+            &mut &payload[..],
+        )
+        .unwrap();
+        for format in [
+            FileFormat::V2,
+            FileFormat::Packed,
+            FileFormat::Extended(FileCapacity::MiB64),
+        ] {
+            let tree = Tree {
+                source: source.clone().with_format(format),
+                branches: ChargedVec::new(),
+            };
+            disk.arm(0, Fault::Error);
+            assert_eq!(
+                tree.load(&mem, &[5, 2, 0, 0, 0, 33, 34])
+                    .unwrap()
+                    .as_bytes()
+                    .unwrap(),
+                [33, 34]
+            );
+            assert_eq!(
+                tree.load(&mem, &blob.bytes()[..24]).err(),
+                Some(Error::Corrupt)
+            );
+            assert!(disk.trace().unwrap().is_empty());
+            if format.extended() {
+                assert_eq!(tree.load(&mem, &blob.bytes()).err(), Some(Error::Io));
+                disk.clear_fault();
+                assert_eq!(
+                    tree.load(&mem, &blob.bytes()).unwrap().as_bytes().unwrap(),
+                    payload
+                );
+            } else {
+                assert_eq!(tree.load(&mem, &blob.bytes()).err(), Some(Error::Corrupt));
+                assert!(disk.trace().unwrap().is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn packed_tags_round_trip_their_exact_wire_bytes() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let samples: &[(Kind, &[u8])] = &[
+            (Kind::None, &[0]),
+            (Kind::Boolean, &[1, 0]),
+            (Kind::Boolean, &[1, 1]),
+            (
+                Kind::Integer,
+                &[2, 0xfe, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff],
+            ),
+            (Kind::Unsigned, &[3, 1, 0, 0, 0, 0, 0, 0, 0x80]),
+            (Kind::Float, &[4, 0, 0, 0, 0, 0, 0, 0, 0x80]),
+            (Kind::Bytes, &[5, 2, 0, 0, 0, 0, 0xff]),
+            (Kind::Map, &[6, 1, 0, 0, 0, 1, 0, 0, 0, b'k', 1, 1]),
+            (Kind::List, &[7, 2, 0, 0, 0, 0, 1, 0]),
+        ];
+        for &(kind, wire) in samples {
+            let value = decode(&mem, wire).unwrap();
+            assert_eq!(value.kind(), kind);
+            match kind {
+                Kind::None => (),
+                Kind::Boolean => assert_eq!(value.as_bool(), Ok(wire[1] == 1)),
+                Kind::Integer => assert_eq!(value.as_i64(), Ok(-2)),
+                Kind::Unsigned => assert_eq!(value.as_u64(), Ok((1 << 63) + 1)),
+                Kind::Float => assert_eq!(value.as_f64().unwrap().to_bits(), 1 << 63),
+                Kind::Bytes => assert_eq!(value.as_bytes().unwrap(), [0, 0xff]),
+                Kind::Map => assert_eq!(value.map_get(b"k").unwrap().unwrap().as_bool(), Ok(true)),
+                Kind::List => {
+                    assert_eq!(value.list_get(0).unwrap().kind(), Kind::None);
+                    assert_eq!(value.list_get(1).unwrap().as_bool(), Ok(false));
+                }
+            }
+            let mut writer = Writer::new(&mem);
+            encode_value(&mut writer, &value).unwrap();
+            assert_eq!(writer.bytes.as_slice(), wire);
+        }
+        for tag in 8..=u8::MAX {
+            assert_eq!(decode(&mem, &[tag]).err(), Some(Error::Corrupt));
+        }
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn short_length_rejects_overflow_before_appending() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let mut writer = Writer::new(&mem);
+        writer.short(u32::MAX as usize).unwrap();
+        assert_eq!(writer.short(u32::MAX as usize + 1), Err(Error::Limit));
+        writer.short(1).unwrap();
+        assert_eq!(writer.bytes.as_slice(), [255, 255, 255, 255, 1, 0, 0, 0]);
+    }
+
     #[test]
     fn packed_value_and_entry_truncations_preserve_errors() {
         let mem = Memory::new(Limits::default()).unwrap();

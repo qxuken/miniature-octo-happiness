@@ -29,8 +29,12 @@ impl<T: Clone> Offsets<T> {
     pub(super) fn insert(&mut self, mem: &Memory, off: u64, v: T) -> Result<()> {
         let (mut b, mut i) = self.position(off);
         if self.0.is_empty() {
+            let mut first = ChargedVec::new();
+            mem.reserve_geometric(&mut first, 1, BLOCK)?;
+            first.push((off, v));
             mem.reserve_geometric(&mut self.0, 1, usize::MAX)?;
-            self.0.push(ChargedVec::new());
+            self.0.push(first);
+            return Ok(());
         }
         if self.0[b].get(i).is_some_and(|x| x.0 == off) {
             return Err(Error::Corrupt);
@@ -78,6 +82,95 @@ impl Offsets<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn lookup_and_free_ranges_match_an_independent_interval_list() {
+        let mem = Memory::new(crate::Limits::default()).unwrap();
+        let mut index = Offsets::new();
+        assert_eq!(index.get(0), None);
+        assert_eq!(index.check_free(0, u64::MAX), Ok(()));
+
+        // Insertion order crosses block boundaries in both directions.
+        let count = 3 * BLOCK + 1;
+        let ranges: Vec<_> = (0..count as u64)
+            .map(|n| {
+                let start = 3 + 8 * n;
+                (start, start + 1 + n % 4)
+            })
+            .collect();
+        for i in 0..count {
+            let (start, end) = ranges[i * 193 % count];
+            index.insert(&mem, start, end).unwrap();
+        }
+        for start in 0..ranges.last().unwrap().1 + 2 {
+            let expected = ranges.iter().find(|r| r.0 == start).map(|r| &r.1);
+            assert_eq!(index.get(start), expected, "lookup at {start}");
+            for length in [1, 2, 7, 17] {
+                let end = start + length;
+                let occupied = ranges.iter().any(|r| r.0 < end && start < r.1);
+                assert_eq!(
+                    index.check_free(start, end),
+                    if occupied {
+                        Err(Error::Corrupt)
+                    } else {
+                        Ok(())
+                    },
+                    "range [{start}, {end})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn allocation_refusal_leaves_offset_index_searchable_and_retryable() {
+        use crate::memory::test_allocator::TestAllocator;
+        use std::sync::Arc;
+        let allocator = Arc::new(TestAllocator::default());
+        let mem = allocator.memory(crate::Limits::default());
+        // Insert before and after the midpoint of a full block, and into an empty index.
+        for (entries, candidate) in [(0, 8), (1, 4), (BLOCK, 5), (BLOCK, 4 * BLOCK as u64)] {
+            let seed = || {
+                let mut index = Offsets::new();
+                for i in 0..entries as u64 {
+                    index.insert(&mem, 4 * i, 4 * i + 1).unwrap();
+                }
+                index
+            };
+            let cost = {
+                let mut index = seed();
+                let before = allocator.requests();
+                index.insert(&mem, candidate, candidate + 1).unwrap();
+                allocator.requests() - before
+            };
+            assert!(cost > 0);
+            for allowed in 0..cost {
+                let mut index = seed();
+                assert_eq!(
+                    allocator.with_refusal(allowed, || index.insert(
+                        &mem,
+                        candidate,
+                        candidate + 1
+                    )),
+                    Err(Error::OutOfMemory)
+                );
+                assert_eq!(index.get(candidate), None);
+                assert_eq!(index.check_free(candidate, candidate + 1), Ok(()));
+                for i in 0..entries as u64 {
+                    assert_eq!(index.get(4 * i), Some(&(4 * i + 1)));
+                }
+                index.insert(&mem, candidate, candidate + 1).unwrap();
+                assert_eq!(index.get(candidate), Some(&(candidate + 1)));
+                assert_eq!(
+                    index.check_free(candidate, candidate + 1),
+                    Err(Error::Corrupt)
+                );
+                assert_eq!(
+                    index.insert(&mem, candidate, candidate + 2),
+                    Err(Error::Corrupt)
+                );
+            }
+            assert_eq!(mem.public_usage().live_bytes, 0);
+        }
+    }
     #[test]
     fn split_blocks_reject_overlaps_from_both_neighbors() {
         let mem = Memory::new(crate::Limits::default()).unwrap();

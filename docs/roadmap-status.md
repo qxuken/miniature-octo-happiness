@@ -5,12 +5,11 @@ The [v2 paged reader](paged-reads.md) supports existing files. The [v3 packed di
 Release scope includes the local store, typed Rust, snapshot replication,
 CRDT peers and coordinator, as requested on 2026-11-09. The project uses
 `MIT OR Apache-2.0`. Cargo packages stay private with `publish = false`.
-The [immutable `e2d2268` qualification](candidate-qualification-e2d2268.md)
-records the latest same-source package, CI/sanitizer, fuzz and benchmark
-checkpoint. The [remaining-work handoff](remaining-roadmap.md) lists unfinished
-release gates. Recovery and distributed rehearsals retain their historical
-[7ec2cb5 checkpoint](candidate-qualification-7ec2cb5.md); they were not rerun
-for e2d2268. Older entries below retain their historical source and scope.
+[PR #112](https://github.com/qxuken/miniature-octo-happiness/pull/112) consolidates the current qualification work. The [remaining-work handoff](remaining-roadmap.md#follow-up-implementation-and-qualification) tracks the seven release gates. Its recent measurements cover [20,000 distinct retained revisions](remaining-roadmap.md#retained-capacity-after-root-metadata-simplification), [follower reseed and coordinator restore](remaining-roadmap.md#extended-follower-and-coordinator-maintenance-replay), and [R1 dispatch controls](remaining-roadmap.md#r1-multiway-dispatch-evidence).
+
+At `4a2fd62`, R1 reconciliation found **346 open runtime records**, 182 driver records and 7,467 tooling records. These counts track individual decisions awaiting evidence or disposition. They do not measure compiler MC/DC coverage. The largest runtime groups are object encoding and recovery in `src/storage/codec.rs` (89), packed writing (62), engine page operations (30), logical import/export (29), native file operations in `src/storage/file.rs` (28), engine operations in `src/engine.rs` (23) and paged decoding (21). The next storage batch can reuse existing compaction, allocation-failure and retained-root fixtures for the 31 records in functions named `object` and the 20 in functions named `data`. All runtime records in `encode_with_append` and `load_cached` now have a disposition. [COMMIT catalog qualification](remaining-roadmap.md#commit-catalog-layout-and-trailer-budget) · [Paged value qualification](remaining-roadmap.md#paged-value-materialization-and-cache-integrity)
+
+The [immutable `e2d2268` qualification](candidate-qualification-e2d2268.md) records package, CI/sanitizer, fuzz and benchmark evidence at that source. The [`7ec2cb5` rehearsal](candidate-qualification-7ec2cb5.md) records its own recovery and distributed workloads.
 The project name is provisional. Baseline `1e883c8` checkpoints the prior
 decision tests and first four fuzz targets.
 

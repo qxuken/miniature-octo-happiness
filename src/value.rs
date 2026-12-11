@@ -62,8 +62,7 @@ impl Value {
     }
     pub(crate) fn same_node(&self, other: &Self) -> bool {
         self.node.ptr_eq(&other.node)
-            || (self.node.disk_source != 0
-                && self.offset_in(other.node.disk_source) == Some(other.node.disk_offset))
+            || self.offset_in(other.node.disk_source) == Some(other.node.disk_offset)
     }
     pub(crate) fn node_identity(&self) -> usize {
         if self.node.disk_source == 0 {
@@ -135,7 +134,9 @@ impl Value {
         if len > mem.limits().max_bytes {
             return Err(Error::Limit);
         }
-        let weight = len.checked_add(16).ok_or(Error::Limit)?;
+        // Validated value limits are at most isize::MAX, so a saturated
+        // weight always exceeds the limit.
+        let weight = len.saturating_add(16);
         if weight > mem.limits().max_value_bytes {
             return Err(Error::Limit);
         }
@@ -296,9 +297,7 @@ impl Value {
             return Err(Error::Type);
         };
         let old = list.get(index).ok_or(Error::Bounds)?;
-        let weight = (self.weight() - old.weight())
-            .checked_add(value.weight())
-            .ok_or(Error::Limit)?;
+        let weight = (self.weight() - old.weight()).saturating_add(value.weight());
         if weight > self.mem.limits().max_value_bytes
             || value.node.depth >= self.mem.limits().max_depth
         {
@@ -313,10 +312,7 @@ impl Value {
         let Data::List(list) = &self.node.data else {
             return Err(Error::Type);
         };
-        let weight = self
-            .weight()
-            .checked_add(value.weight())
-            .ok_or(Error::Limit)?;
+        let weight = self.weight().saturating_add(value.weight());
         if weight > self.mem.limits().max_value_bytes
             || value.node.depth >= self.mem.limits().max_depth
         {
@@ -342,10 +338,7 @@ impl Value {
         if index == list.len() {
             return self.list_push(value);
         }
-        let weight = self
-            .weight()
-            .checked_add(value.weight())
-            .ok_or(Error::Limit)?;
+        let weight = self.weight().saturating_add(value.weight());
         if weight > self.mem.limits().max_value_bytes
             || value.node.depth >= self.mem.limits().max_depth
         {
@@ -573,17 +566,36 @@ mod decision_tests {
             }
         }
         for kind in [Kind::None, Kind::Map, Kind::List] {
-            assert!(Value::scalar(&mem, kind, 0).is_ok());
+            assert_eq!(Value::scalar(&mem, kind, 0).unwrap().kind(), kind);
             assert_eq!(Value::scalar(&mem, kind, 1), Err(Error::Invalid));
         }
         for bits in [0, 1] {
-            assert!(Value::scalar(&mem, Kind::Boolean, bits).is_ok());
+            assert_eq!(
+                Value::scalar(&mem, Kind::Boolean, bits).unwrap().as_bool(),
+                Ok(bits != 0)
+            );
         }
         assert_eq!(Value::scalar(&mem, Kind::Boolean, 2), Err(Error::Invalid));
         assert_eq!(Value::scalar(&mem, Kind::Bytes, 0), Err(Error::Invalid));
-        for kind in [Kind::Integer, Kind::Unsigned, Kind::Float] {
-            assert!(Value::scalar(&mem, kind, u64::MAX).is_ok());
-        }
+        assert_eq!(
+            Value::scalar(&mem, Kind::Integer, u64::MAX)
+                .unwrap()
+                .as_i64(),
+            Ok(-1)
+        );
+        assert_eq!(
+            Value::scalar(&mem, Kind::Unsigned, u64::MAX)
+                .unwrap()
+                .as_u64(),
+            Ok(u64::MAX)
+        );
+        assert_eq!(
+            Value::scalar(&mem, Kind::Float, u64::MAX)
+                .unwrap()
+                .as_f64()
+                .map(f64::to_bits),
+            Ok(u64::MAX)
+        );
     }
 }
 
@@ -622,6 +634,23 @@ mod arithmetic_decision_tests {
             child = Value::from_list(&mem, pair).unwrap();
         }
         assert_eq!(child.weight(), isize::MAX as usize - 15);
+        // The DAG has near-maximum logical weight but small physical size.
+        // Every edit crosses the value cap before copying a list path.
+        let live = mem.public_usage().live_bytes;
+        assert_eq!(child.list_push(&child), Err(Error::Limit));
+        assert_eq!(child.list_insert(0, &child), Err(Error::Limit));
+        assert_eq!(child.list_set(0, &child), Err(Error::Limit));
+        assert_eq!(mem.public_usage().live_bytes, live);
+        let cap = isize::MAX as usize;
+        let byte_mem = Memory::new(crate::Limits {
+            max_bytes: cap,
+            max_value_bytes: cap,
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(Value::bytes_weight(&byte_mem, cap - 16), Ok(cap));
+        assert_eq!(Value::bytes_weight(&byte_mem, cap - 15), Err(Error::Limit));
+        assert_eq!(Value::bytes_weight(&byte_mem, cap), Err(Error::Limit));
         let map = Map::new()
             .set(&mem, b"", previous.clone())
             .unwrap()
@@ -646,5 +675,129 @@ mod arithmetic_decision_tests {
             .push(&mem, child)
             .unwrap();
         assert_eq!(Value::from_list(&mem, list), Err(Error::Limit));
+    }
+}
+
+#[cfg(test)]
+mod container_decision_tests {
+    use super::*;
+
+    #[test]
+    fn node_identity_distinguishes_shared_handles_from_file_origins_and_hash_collisions() {
+        let mem = Memory::new(crate::Limits::default()).unwrap();
+        let fresh = || Value::scalar(&mem, Kind::Unsigned, 17).unwrap();
+        let original = fresh();
+        assert_eq!(original.offset_in(0), None);
+        assert_eq!(original.offset_in(1), None);
+        assert_eq!(original.node_identity(), original.node.identity());
+        assert!(original.same_node(&original.clone()));
+        assert!(!original.same_node(&fresh()));
+
+        let disk = fresh().with_disk_origin(1, 4096);
+        let reread = fresh().with_disk_origin(1, 4096);
+        assert_eq!(disk.offset_in(0), None);
+        assert_eq!(disk.offset_in(2), None);
+        assert_eq!(disk.offset_in(1), Some(4096));
+        assert!(disk.same_node(&reread));
+        assert_eq!(disk.node_identity(), reread.node_identity());
+        assert!(!disk.same_node(&fresh().with_disk_origin(1, 8192)));
+        assert!(!disk.same_node(&fresh().with_disk_origin(2, 4096)));
+
+        // Both aligned offsets produce the same hash with these distinct source IDs.
+        let collision = fresh().with_disk_origin(12289, 8192);
+        assert_eq!(disk.node_identity(), collision.node_identity());
+        assert!(!disk.same_node(&collision));
+        assert!(!collision.same_node(&disk));
+        assert!(!original.same_node(&disk));
+        assert!(!disk.same_node(&original));
+    }
+
+    #[test]
+    fn owned_and_copied_bytes_agree_at_the_weight_limit_and_release_refused_input() {
+        let mem = Memory::new(crate::Limits {
+            max_bytes: 3,
+            max_value_bytes: 18,
+            ..Default::default()
+        })
+        .unwrap();
+        let before = mem.public_usage().live_bytes;
+        for bytes in [b"".as_slice(), b"ab", b"abc", b"abcd"] {
+            let owned = Value::owned_bytes(&mem, mem.copy(bytes).unwrap());
+            let copied = Value::bytes_new(&mem, bytes);
+            if bytes.len() <= 2 {
+                assert_eq!(owned.as_ref().unwrap().as_bytes(), Ok(bytes));
+                assert_eq!(owned, copied);
+            } else {
+                assert_eq!(owned, Err(Error::Limit));
+                assert_eq!(copied, Err(Error::Limit));
+            }
+            drop((owned, copied));
+            assert_eq!(mem.public_usage().live_bytes, before);
+        }
+    }
+
+    #[test]
+    fn map_and_list_operations_check_the_receiver_kind() {
+        let mem = Memory::new(crate::Limits::default()).unwrap();
+        let map = Value::scalar(&mem, Kind::Map, 0).unwrap();
+        let list = Value::scalar(&mem, Kind::List, 0).unwrap();
+        let child = Value::scalar(&mem, Kind::Unsigned, 7).unwrap();
+
+        assert_eq!(list.map_get(b"k"), Err(Error::Type));
+        assert_eq!(list.map_set(b"k", &child), Err(Error::Type));
+        assert_eq!(list.map_remove(b"k"), Err(Error::Type));
+        assert_eq!(list.map_entries().err(), Some(Error::Type));
+        assert_eq!(list.map_entries_owned().err(), Some(Error::Type));
+        assert_eq!(list.map_entries_for_encoding(&mem).err(), Some(Error::Type));
+        let populated = map.map_set(b"k", &child).unwrap();
+        assert_eq!(populated.map_get(b"k"), Ok(Some(child.clone())));
+        assert_eq!(
+            populated.map_entries().unwrap(),
+            [(b"k".to_vec(), child.clone())]
+        );
+        assert!(populated.map_entries_owned().is_ok());
+        assert!(populated.map_entries_for_encoding(&mem).is_ok());
+        assert_eq!(populated.map_remove(b"k"), Ok(map.clone()));
+
+        assert_eq!(map.list_get(0), Err(Error::Type));
+        assert_eq!(map.list_set(0, &child), Err(Error::Type));
+        assert_eq!(map.list_push(&child), Err(Error::Type));
+        assert_eq!(map.list_insert(0, &child), Err(Error::Type));
+        assert_eq!(map.list_remove(0), Err(Error::Type));
+        let populated = list.list_push(&child).unwrap();
+        assert_eq!(populated.list_get(0), Ok(child.clone()));
+        assert_eq!(populated.list_set(0, &child), Ok(populated.clone()));
+        assert_eq!(list.list_insert(0, &child), Ok(populated.clone()));
+        assert_eq!(populated.list_remove(0), Ok(list));
+    }
+
+    #[test]
+    fn positional_edits_match_vec_across_tree_boundaries_and_preserve_the_source() {
+        let mem = Memory::new(crate::Limits::default()).unwrap();
+        let original: Vec<_> = (0..33).collect();
+        let mut list = Value::scalar(&mem, Kind::List, 0).unwrap();
+        for n in &original {
+            list = list
+                .list_push(&Value::scalar(&mem, Kind::Unsigned, *n).unwrap())
+                .unwrap();
+        }
+        let read = |v: &Value| -> Vec<u64> {
+            (0..v.len().unwrap())
+                .map(|i| v.list_get(i).unwrap().as_u64().unwrap())
+                .collect()
+        };
+        let inserted = Value::scalar(&mem, Kind::Unsigned, 99).unwrap();
+        for index in 0..=original.len() {
+            let mut expected = original.clone();
+            expected.insert(index, 99);
+            let edited = list.list_insert(index, &inserted).unwrap();
+            assert_eq!(read(&edited), expected);
+            if index < original.len() {
+                let mut expected = original.clone();
+                expected.remove(index);
+                assert_eq!(read(&list.list_remove(index).unwrap()), expected);
+            }
+            assert_eq!(read(&list), original);
+        }
     }
 }

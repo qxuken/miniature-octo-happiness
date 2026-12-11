@@ -189,9 +189,9 @@ fn parse_metadata(
     if slot.index != (slot.revision & 1) as usize
         || u64_at(bytes, 56) != slot.revision.saturating_sub(1)
         || slot.end > length
-        || !slot.end.is_multiple_of(REGION as u64)
         || slot.descriptor < APPEND_START as u64
         || !slot.descriptor.is_multiple_of(REGION as u64)
+        // An aligned descriptor plus one region also aligns the end.
         || slot.descriptor.checked_add(REGION as u64) != Some(slot.end)
     {
         return Err(Error::Corrupt);
@@ -1707,7 +1707,8 @@ pub(super) fn recover_after_header(
             data_cache: ChargedVec::new(),
         };
         let root = reader.object(slot.descriptor, COMMIT, slot.end)?;
-        if root.end != slot.end || root.born != slot.revision {
+        // The validated slot bounds this nonempty, region-aligned object to one region.
+        if root.born != slot.revision {
             return Err(Error::Corrupt);
         }
         let mut cursor = Cursor::new(&root.payload);
@@ -1822,6 +1823,59 @@ mod tests {
     use std::sync::Arc;
 
     const ID: [u8; 16] = *b"codec-test-00001";
+    #[test]
+    fn append_modes_preserve_all_three_parts_across_a_segment_boundary() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let disk = SimulatedDisk::new().unwrap();
+        let source = Source::acquire(disk.clone(), &mem).unwrap();
+        let mut fresh = FreshAppend::direct(source.clone(), 0);
+        fresh.window = REGION * 2;
+        let payload = vec![0x73; APPEND_SEGMENT_BYTES];
+        let expected = [&[1, 2, 3][..], &[4], &payload[..], &[5, 6]].concat();
+        for mut mode in [
+            AppendBytes::FreshFile(fresh),
+            AppendBytes::Contiguous(ChargedVec::new()),
+            AppendBytes::Segmented(ChargedVec::new()),
+        ] {
+            mode.object(&mem, [&[1], &[2], &[3]], 3, MAX_IMAGE_BYTES)
+                .unwrap();
+            if let AppendBytes::FreshFile(writer) = &mode {
+                assert_eq!(writer.pending.as_slice(), &[1, 2, 3]);
+                assert_eq!(writer.offset, 0);
+            }
+            mode.object(&mem, [&[], &[], &[]], 0, MAX_IMAGE_BYTES)
+                .unwrap();
+            mode.object(
+                &mem,
+                [&[4], &payload, &[5, 6]],
+                payload.len() + 3,
+                MAX_IMAGE_BYTES,
+            )
+            .unwrap();
+            match mode {
+                AppendBytes::FreshFile(writer) => {
+                    assert!(writer.pending.is_empty());
+                    assert_eq!(writer.offset, expected.len() as u64);
+                    let mut bytes = vec![0; expected.len()];
+                    source.access(|io| read_all(io, 0, &mut bytes)).unwrap();
+                    assert_eq!(bytes, expected);
+                }
+                AppendBytes::Contiguous(bytes) => assert_eq!(bytes.as_slice(), expected),
+                AppendBytes::Segmented(segments) => {
+                    assert_eq!(segments.len(), 2);
+                    assert_eq!(segments[0].as_slice(), &expected[..APPEND_SEGMENT_BYTES]);
+                    assert_eq!(segments[1].as_slice(), &expected[APPEND_SEGMENT_BYTES..]);
+                }
+            }
+        }
+        let mut mode = AppendBytes::FreshFile(FreshAppend::direct(source, 0));
+        disk.arm(0, crate::storage::Fault::Error);
+        assert_eq!(
+            mode.object(&mem, [&[7], &[], &[]], 1, MAX_IMAGE_BYTES),
+            Err(Error::Io)
+        );
+    }
+
     #[test]
     fn compact_window_exact_fit_and_one_byte_overflow() {
         let mem = Memory::new(Limits::default()).unwrap();
@@ -3489,6 +3543,67 @@ mod tests {
     }
 
     #[test]
+    fn header_capacity_checks_use_the_persisted_profile_before_slot_io() {
+        use crate::storage::FileCapacity;
+
+        struct HeaderOnly {
+            bytes: [u8; REGION],
+            length: u64,
+        }
+        impl ByteStore for HeaderOnly {
+            fn lock(&mut self) -> Result<()> {
+                Ok(())
+            }
+            fn unlock(&mut self) {}
+            fn length(&mut self) -> Result<u64> {
+                Ok(self.length)
+            }
+            fn read(&mut self, offset: u64, out: &mut [u8]) -> Result<usize> {
+                assert_eq!(offset, 0);
+                out.copy_from_slice(&self.bytes);
+                Ok(out.len())
+            }
+            fn write(&mut self, _: u64, _: &[u8]) -> Result<usize> {
+                unreachable!()
+            }
+            fn sync(&mut self) -> Result<()> {
+                unreachable!()
+            }
+        }
+
+        for (format, capacity, objects) in [
+            (FileFormat::V2, 1 << 26, MAX_OBJECTS as u64),
+            (FileFormat::Packed, 1 << 26, MAX_OBJECTS as u64),
+            (FileFormat::Extended(FileCapacity::MiB256), 1 << 28, 0),
+        ] {
+            let mut image = HeaderOnly {
+                bytes: file_header([3; 16], format),
+                length: capacity,
+            };
+            assert_eq!(u64_at(&image.bytes, 56), objects);
+            let header = read_header(&mut image).unwrap();
+            assert_eq!(
+                (header.packed, header.length, header.identity),
+                (format, capacity, [3; 16])
+            );
+            image.length += 1;
+            assert!(matches!(read_header(&mut image), Err(Error::Corrupt)));
+            image.length = capacity;
+            put64(&mut image.bytes, 56, objects ^ 1);
+            resign(&mut image.bytes, 0, REGION, 64);
+            assert!(matches!(read_header(&mut image), Err(Error::Corrupt)));
+        }
+
+        let mut unknown = HeaderOnly {
+            bytes: file_header([3; 16], FileFormat::Extended(FileCapacity::GiB1)),
+            length: APPEND_START as u64,
+        };
+        put64(&mut unknown.bytes, 48, (1 << 30) - 1);
+        resign(&mut unknown.bytes, 0, REGION, 64);
+        assert!(matches!(read_header(&mut unknown), Err(Error::Corrupt)));
+    }
+
+    #[test]
     fn absent_or_torn_metadata_obeys_the_surviving_witness() {
         let original = fixture();
         for (case, torn) in [("zeroed region", false), ("bad checksum", true)] {
@@ -3518,6 +3633,7 @@ mod tests {
             UnalignedEnd,
             BeforeAppend,
             UnalignedDescriptor,
+            UnalignedPair,
             DescriptorEnd,
         }
         use Change::*;
@@ -3538,6 +3654,7 @@ mod tests {
                 ("unaligned end", UnalignedEnd),
                 ("descriptor before append start", BeforeAppend),
                 ("unaligned descriptor", UnalignedDescriptor),
+                ("unaligned descriptor and matching end", UnalignedPair),
                 ("descriptor/end relation", DescriptorEnd),
             ] {
                 let mut image = original.clone();
@@ -3564,6 +3681,10 @@ mod tests {
                         put64(bytes, 48, APPEND_START as u64);
                     }
                     UnalignedDescriptor => put64(bytes, 40, descriptor + 1),
+                    UnalignedPair => {
+                        put64(bytes, 40, descriptor - 1);
+                        put64(bytes, 48, end - 1);
+                    }
                     DescriptorEnd => put64(bytes, 48, end - REGION as u64),
                     Byte(field) => bytes[field] ^= 1,
                 }
@@ -3594,6 +3715,17 @@ mod tests {
         let reopened =
             Database::open_on(disk.clone(), Limits::default()).map(|db| db.snapshot().revision());
         assert_eq!(reopened, expected, "{case}");
+        let paged_revision = |image: &[u8]| {
+            let pages = SimulatedDisk::from_image(image).unwrap();
+            let options = crate::DatabaseOptions::default().with_paged_reads();
+            let revision = Database::open_on_with_options(pages.clone(), options)
+                .map(|db| db.snapshot().revision());
+            if revision.is_err() {
+                assert_eq!(pages.durable_image().unwrap(), image, "{case}");
+            }
+            revision
+        };
+        assert_eq!(paged_revision(&image), expected, "paged: {case}");
         let trace = disk.trace().unwrap();
         if expected.is_err() {
             assert_eq!(disk.durable_image().unwrap(), image, "{case}");
@@ -3606,6 +3738,7 @@ mod tests {
             // The same damaged object bytes still allow the older root to
             // open when the newest slot itself is absent.
             image[(1 + index) * REGION..(2 + index) * REGION].fill(0);
+            assert_eq!(paged_revision(&image), Ok(newest - 1), "paged: {case}");
             let older = SimulatedDisk::from_image(&image).unwrap();
             let db = Database::open_on(older, Limits::default()).unwrap();
             assert_eq!(db.snapshot().revision(), newest - 1, "{case}");
@@ -3698,6 +3831,164 @@ mod tests {
         put64(&mut retained, old_flag + OBJECT_HEADER + 8, 2);
         resign(&mut retained, old_flag, size, 48);
         check_newest_graph(&retained, 4, Err(Error::Corrupt), "retained-only value");
+    }
+
+    #[test]
+    fn shared_child_shape_obeys_independent_weight_and_depth_limits() {
+        let disk = SimulatedDisk::new().unwrap();
+        let db = Database::create_on(disk.clone(), ID, Limits::default()).unwrap();
+        let id = db.create_collection().unwrap();
+        let child = db
+            .list()
+            .unwrap()
+            .list_push(&db.integer(7).unwrap())
+            .unwrap();
+        let parent = db.list().unwrap().list_push(&child).unwrap();
+        let mut edit = db.begin();
+        // Binary key order visits and caches the child before its parent.
+        edit.put(id, b"a", &child).unwrap();
+        edit.put(id, b"b", &parent).unwrap();
+        assert_eq!(edit.commit(), Ok(2));
+        let image = disk.durable_image().unwrap();
+        for (weight, depth, expected) in [
+            (48, 3, Ok(2)),
+            (47, 3, Err(Error::Limit)),
+            (48, 2, Err(Error::Limit)),
+        ] {
+            let limits = Limits {
+                max_value_bytes: weight,
+                max_depth: depth,
+                ..Limits::default()
+            };
+            let store = SimulatedDisk::from_image(&image).unwrap();
+            let view = crate::ReadOnlyDatabase::open_on(store.clone(), limits.into());
+            assert_eq!(
+                view.as_ref()
+                    .map(|r| r.snapshot().revision())
+                    .map_err(|e| *e),
+                expected
+            );
+            if let Ok(view) = view {
+                assert_eq!(view.check(), Ok(()));
+                let value = view
+                    .snapshot()
+                    .get(view.collection_id(1), b"b")
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(
+                    value.list_get(0).unwrap().list_get(0).unwrap().as_i64(),
+                    Ok(7)
+                );
+            }
+            assert_eq!(store.durable_image().unwrap(), image);
+        }
+    }
+
+    #[test]
+    fn retained_bytes_obey_open_limits_before_deferred_payload_verification() {
+        let disk = SimulatedDisk::new().unwrap();
+        let db = Database::create_on(disk.clone(), ID, Limits::default()).unwrap();
+        let collection = db.create_collection().unwrap();
+        // Both DATA and VALUE span multiple regions. Only the value exceeds the tight limit.
+        let key = vec![b'k'; REGION];
+        let payload = vec![0xa5; 2 * REGION];
+        let mut insert = db.begin();
+        insert
+            .put(collection, &key, &db.bytes(&payload).unwrap())
+            .unwrap();
+        assert_eq!(insert.commit(), Ok(2));
+        let bookmark = db.retain_snapshot(&db.snapshot()).unwrap();
+        let mut remove = db.begin();
+        remove.delete(collection, &key).unwrap();
+        assert_eq!(remove.commit(), Ok(4));
+        let clean = disk.durable_image().unwrap();
+        let mut large_values = spans(&clean)
+            .into_iter()
+            .filter(|&(_, size, kind)| size > REGION && kind == VALUE);
+        let (offset, size, _) = large_values.next().unwrap();
+        assert_eq!(large_values.next(), None);
+        let open = |image: &[u8], max_bytes| {
+            let disk = SimulatedDisk::from_image(image).unwrap();
+            let limits = Limits {
+                max_bytes,
+                ..Limits::default()
+            };
+            crate::ReadOnlyDatabase::open_on(disk, limits.into())
+        };
+        for witnessed in [false, true] {
+            let mut image = clean.clone();
+            if !witnessed {
+                image[3 * REGION..4 * REGION].fill(0);
+            }
+            assert_eq!(open(&image, payload.len() - 1).err(), Some(Error::Limit));
+            let view = open(&image, payload.len()).unwrap();
+            let id = view.collection_id(1);
+            assert!(view.snapshot().get(id, &key).unwrap().is_none());
+            let old = view.retained_snapshot(bookmark).unwrap();
+            assert_eq!(old.revision(), 2);
+            assert_eq!(
+                old.get(id, &key).unwrap().unwrap().as_bytes(),
+                Ok(payload.as_slice())
+            );
+            assert_eq!(view.check(), Ok(()));
+
+            image[offset + OBJECT_HEADER + 16] ^= 1;
+            if witnessed {
+                let view = open(&image, payload.len()).unwrap();
+                let id = view.collection_id(1);
+                assert_eq!(view.check(), Err(Error::Corrupt));
+                assert_eq!(
+                    view.retained_snapshot(bookmark)
+                        .unwrap()
+                        .get(id, &key)
+                        .err(),
+                    Some(Error::Corrupt)
+                );
+            } else {
+                assert_eq!(open(&image, payload.len()).err(), Some(Error::Corrupt));
+            }
+        }
+        let mut wrong_length = clean.clone();
+        put64(
+            &mut wrong_length,
+            offset + OBJECT_HEADER + 8,
+            payload.len() as u64 - 1,
+        );
+        resign(&mut wrong_length, offset, size, 48);
+        assert_eq!(
+            open(&wrong_length, payload.len()).err(),
+            Some(Error::Corrupt)
+        );
+    }
+
+    #[test]
+    fn scalar_payload_rules_agree_in_eager_and_paged_recovery() {
+        let (disk, db) = fixture_store();
+        let previous_end = disk.durable_image().unwrap().len();
+        let mut edit = db.begin();
+        edit.put(db.collection_id(1), b"probe", &db.unsigned(2).unwrap())
+            .unwrap();
+        assert_eq!(edit.commit(), Ok(3));
+        let clean = disk.durable_image().unwrap();
+        let mut new_values = spans(&clean)
+            .into_iter()
+            .filter(|&(offset, _, kind)| offset >= previous_end && kind == VALUE);
+        let (value, size, _) = new_values.next().unwrap();
+        assert_eq!(new_values.next(), None);
+        for (tag, bits, expected) in [
+            (0, 0, Ok(3)),
+            (0, 1, Err(Error::Corrupt)),
+            (2, 1, Ok(3)),
+            (1, 1, Ok(3)),
+            (1, 2, Err(Error::Corrupt)),
+            (2, 2, Ok(3)),
+        ] {
+            let mut image = clean.clone();
+            put64(&mut image, value + OBJECT_HEADER, tag);
+            put64(&mut image, value + OBJECT_HEADER + 8, bits);
+            resign(&mut image, value, size, 48);
+            check_newest_graph(&image, 3, expected, &format!("tag={tag} bits={bits}"));
+        }
     }
 
     #[test]
@@ -4834,6 +5125,11 @@ mod tests {
         ] {
             assert_eq!(align(n), expected);
         }
+        let last_region = u64::MAX - u64::MAX % REGION as u64;
+        assert_eq!(align_to(last_region - 1, last_region), Ok(last_region));
+        assert_eq!(align_to(last_region, last_region), Ok(last_region));
+        assert_eq!(align_to(last_region, last_region - 1), Err(Error::Limit));
+        assert_eq!(align_to(last_region + 1, u64::MAX), Err(Error::Limit));
         let mut c = Cursor::new(&[7, 8]);
         assert_eq!(c.take(0), Ok(&[][..]));
         assert_eq!(c.done(), Err(Error::Corrupt));
@@ -5212,6 +5508,546 @@ mod tests {
                     crate::storage::IoKind::Write | crate::storage::IoKind::Sync
                 )));
             }
+        }
+    }
+
+    #[test]
+    fn retained_revision_words_preserve_budget_errors_and_retry_bytes() {
+        let mem = Memory::new(Limits {
+            max_live_bytes: 64 * 1024,
+            ..Limits::default()
+        })
+        .unwrap();
+        let head = mem
+            .shared(Head {
+                revision: 4,
+                data_revision: 1,
+                collections: Map::new(),
+            })
+            .unwrap();
+        let mut catalog = Catalog::default();
+        catalog
+            .push(
+                &mem,
+                Retained {
+                    id: 3,
+                    next_collection: 1,
+                    head: head.clone(),
+                },
+            )
+            .unwrap();
+        let link = catalog.root.as_ref().unwrap();
+        let mut encoder = Encoder::new(
+            &mem,
+            ID,
+            5,
+            APPEND_START as u64,
+            AppendBytes::Contiguous(ChargedVec::new()),
+            None,
+            CacheState::Owned(ValueCache::new()),
+            CacheState::Owned(DataCache::new()),
+        );
+        let data = encoder.data(&head, 1).unwrap();
+        let start = encoder.end;
+        let baseline = mem.usage().0;
+        // A 40-byte allowance fits the old 16-byte buffer and its exact 24-byte
+        // replacement. The next word needs 24 + 32. At 72 bytes the same
+        // boundary occurs two words later, after the DATA offset (32 + 40).
+        for headroom in [40, 72] {
+            let mut ballast = ChargedVec::<u8>::new();
+            mem.reserve(
+                &mut ballast,
+                mem.limits().max_live_bytes - baseline - headroom,
+            )
+            .unwrap();
+            let charged = mem.usage().0;
+            assert_eq!(encoder.catalog_page(link, false).err(), Some(Error::Limit));
+            assert_eq!(encoder.end, start);
+            assert_eq!(mem.usage().0, charged);
+            drop(ballast);
+            assert_eq!(mem.usage().0, baseline);
+        }
+        let retry = encoder.catalog_page(link, false).unwrap();
+        assert_eq!(retry.offset, start);
+        let AppendBytes::Contiguous(bytes) = &encoder.bytes else {
+            unreachable!()
+        };
+        let at = (start - APPEND_START as u64) as usize + OBJECT_HEADER;
+        let expected: Vec<_> = [0_u64, 1, 3, 4, data, 1]
+            .into_iter()
+            .flat_map(u64::to_le_bytes)
+            .collect();
+        assert_eq!(&bytes[at..at + expected.len()], expected.as_slice());
+    }
+
+    #[test]
+    fn encoder_finishes_fresh_file_and_releases_its_window_before_publication() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let head = Head {
+            revision: 0,
+            data_revision: 0,
+            collections: Map::new(),
+        };
+        let retention = Retention {
+            next_id: 1,
+            entries: Catalog::default(),
+        };
+        let start = APPEND_START as u64;
+        let staged = encode(&mem, &head, 1, ID, start, None, None, &retention).unwrap();
+        let AppendBytes::Contiguous(expected) = staged.bytes else {
+            unreachable!()
+        };
+        let source = Source::acquire(SimulatedDisk::new().unwrap(), &mem).unwrap();
+        let mut writer = FreshAppend::direct(source.clone(), start);
+        writer.window = APPEND_SEGMENT_BYTES;
+        let candidate = encode_with_append(
+            &mem,
+            &head,
+            1,
+            ID,
+            start,
+            None,
+            None,
+            &retention,
+            AppendBytes::FreshFile(writer),
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            (candidate.descriptor, candidate.end),
+            (staged.descriptor, staged.end)
+        );
+        let mut actual = vec![0; expected.len()];
+        source
+            .access(|io| read_all(io, start, &mut actual))
+            .unwrap();
+        assert_eq!(actual, expected.as_slice());
+        let live = mem.public_usage().live_bytes;
+        drop(candidate.bytes);
+        assert_eq!(mem.public_usage().live_bytes, live);
+    }
+
+    #[test]
+    fn data_cache_pruning_preserves_reachable_offsets_and_append_bytes() {
+        use crate::storage::FileCapacity;
+        let allocator = Arc::new(TestAllocator::default());
+        let mem = allocator.memory(Limits::default());
+        let head = |revision| Head {
+            revision,
+            data_revision: revision,
+            collections: Map::new(),
+        };
+        let current = head(1000);
+        let mut retained = Catalog::default();
+        for (id, revision) in [(1, 3), (2, 67), (3, 3)] {
+            retained
+                .push(
+                    &mem,
+                    Retained {
+                        id,
+                        head: mem.shared(head(revision)).unwrap(),
+                        next_collection: 1,
+                    },
+                )
+                .unwrap();
+        }
+        let retention = Retention {
+            next_id: 4,
+            entries: retained,
+        };
+        let start = (APPEND_START + 100 * REGION) as u64;
+        let offset = |revision: u64| APPEND_START as u64 + revision * REGION as u64;
+        let extended = FileFormat::Extended(FileCapacity::MiB64);
+        let mut reference = None;
+        // Three bookmarks set the pruning threshold at 72 entries.
+        for (format, count, pruned) in [
+            (extended, 72, false),
+            (extended, 73, true),
+            (FileFormat::Packed, 73, false),
+        ] {
+            let source = Source::acquire(SimulatedDisk::new().unwrap(), &mem)
+                .unwrap()
+                .with_format(format);
+            let mut entries = ChargedVec::new();
+            mem.reserve(&mut entries, count).unwrap();
+            for revision in (0..count as u64).rev() {
+                entries.push(DataEntry {
+                    revision,
+                    next_collection: 1,
+                    offset: offset(revision),
+                });
+            }
+            let old = mem
+                .shared(DataCache::from_entries(&mem, entries).unwrap())
+                .unwrap();
+            let encode = || {
+                encode_with_append(
+                    &mem,
+                    &current,
+                    1,
+                    ID,
+                    start,
+                    None,
+                    Some(&old),
+                    &retention,
+                    AppendBytes::Contiguous(ChargedVec::new()),
+                    Some(source.clone()),
+                )
+            };
+            let baseline = mem.public_usage().live_bytes;
+            let before = allocator.requests();
+            let candidate = encode().unwrap();
+            let allocations = allocator.requests() - before;
+            let cache = &candidate.data_cache;
+            assert_eq!(cache.entries.len(), if pruned { 3 } else { count + 1 });
+            for (revision, expected) in [(3, offset(3)), (67, offset(67)), (1000, start)] {
+                let i = cache.index.get(revision, &cache.entries).unwrap();
+                assert_eq!(cache.entries[i].offset, expected);
+            }
+            assert_eq!(cache.index.get(0, &cache.entries).is_none(), pruned);
+            let AppendBytes::Contiguous(bytes) = &candidate.bytes else {
+                unreachable!()
+            };
+            if format == extended {
+                if let Some(expected) = &reference {
+                    assert_eq!(bytes.as_slice(), expected);
+                } else {
+                    reference = Some(bytes.as_slice().to_vec());
+                }
+            }
+            drop(candidate);
+            if pruned {
+                for allowance in 0..allocations {
+                    assert_eq!(
+                        allocator.with_refusal(allowance, encode).err(),
+                        Some(Error::OutOfMemory)
+                    );
+                    assert_eq!(mem.public_usage().live_bytes, baseline);
+                }
+                assert_eq!(old.entries.len(), count);
+                assert!(encode().is_ok());
+            }
+        }
+    }
+
+    #[test]
+    fn retained_commit_layout_switches_at_the_format_and_count_boundaries() {
+        use crate::storage::FileCapacity;
+        let mem = Memory::new(Limits::default()).unwrap();
+        let head = mem
+            .shared(Head {
+                revision: 1,
+                data_revision: 1,
+                collections: Map::new(),
+            })
+            .unwrap();
+        let start = APPEND_START as u64;
+        let extended = FileFormat::Extended(FileCapacity::MiB64);
+        for (format, count, paged) in [
+            (extended, 0_u64, false),
+            (extended, 1, true),
+            (FileFormat::V2, 1, false),
+            (FileFormat::V2, 64, false),
+            (FileFormat::V2, 65, true),
+        ] {
+            let source = Source::acquire(SimulatedDisk::new().unwrap(), &mem)
+                .unwrap()
+                .with_format(format);
+            let mut entries = Catalog::default();
+            for id in 1..=count {
+                entries
+                    .push(
+                        &mem,
+                        Retained {
+                            id,
+                            head: head.clone(),
+                            next_collection: 1,
+                        },
+                    )
+                    .unwrap();
+            }
+            let retention = Retention {
+                next_id: count + 1,
+                entries,
+            };
+            let candidate = encode_with_append(
+                &mem,
+                &head,
+                1,
+                ID,
+                start,
+                None,
+                None,
+                &retention,
+                AppendBytes::Contiguous(ChargedVec::new()),
+                format.extended().then_some(source),
+            )
+            .unwrap();
+            assert_eq!(candidate.rebased_retention.is_some(), paged);
+            let AppendBytes::Contiguous(bytes) = &candidate.bytes else {
+                unreachable!()
+            };
+            let descriptor = &bytes[(candidate.descriptor - start) as usize..];
+            assert_eq!(u32_at(descriptor, 8), COMMIT);
+            let mut words = vec![1, start, 1, count + 1];
+            if paged {
+                let root = candidate
+                    .rebased_retention
+                    .as_ref()
+                    .unwrap()
+                    .entries
+                    .root
+                    .as_ref()
+                    .unwrap()
+                    .offset;
+                assert!(root > start && root < candidate.descriptor);
+                assert_eq!(
+                    u32_at(&bytes[(root - start) as usize..], 8),
+                    catalog::CATALOG
+                );
+                words.extend([u64::MAX, count, root]);
+            } else {
+                words.push(count);
+                for id in 1..=count {
+                    words.extend([id, 1, start, 1]);
+                }
+            }
+            let payload: Vec<_> = words.into_iter().flat_map(u64::to_le_bytes).collect();
+            assert_eq!(u64_at(descriptor, 16), payload.len() as u64);
+            assert_eq!(
+                &descriptor[OBJECT_HEADER..OBJECT_HEADER + payload.len()],
+                payload
+            );
+        }
+    }
+
+    #[test]
+    fn paged_commit_count_and_root_word_preserve_budget_errors() {
+        use crate::storage::FileCapacity;
+        let mem = Memory::new(Limits {
+            max_live_bytes: 1 << 20,
+            ..Limits::default()
+        })
+        .unwrap();
+        let head = mem
+            .shared(Head {
+                revision: 1,
+                data_revision: 1,
+                collections: Map::new(),
+            })
+            .unwrap();
+        let source = Source::acquire(SimulatedDisk::new().unwrap(), &mem)
+            .unwrap()
+            .with_format(FileFormat::Extended(FileCapacity::MiB64));
+        let mut entries = Catalog::default();
+        entries
+            .push(
+                &mem,
+                Retained {
+                    id: 1,
+                    head: head.clone(),
+                    next_collection: 1,
+                },
+            )
+            .unwrap();
+        let retention = Retention {
+            next_id: 2,
+            entries,
+        };
+        let first = encode_with_append(
+            &mem,
+            &head,
+            1,
+            ID,
+            APPEND_START as u64,
+            None,
+            None,
+            &retention,
+            AppendBytes::Contiguous(ChargedVec::new()),
+            Some(source.clone()),
+        )
+        .unwrap();
+        let retained = first.rebased_retention.as_ref().unwrap();
+        let encode = || {
+            encode_with_append(
+                &mem,
+                &head,
+                1,
+                ID,
+                first.end,
+                Some(&first.cache),
+                Some(&first.data_cache),
+                retained,
+                AppendBytes::Contiguous(ChargedVec::new()),
+                Some(source.clone()),
+            )
+        };
+        let baseline = mem.public_usage().live_bytes;
+        // A reused catalog writes the marker, count and root after four words.
+        // The marker grows 32 to 40 bytes when geometric growth cannot fit.
+        // The count needs 40 + 48 live bytes and the root needs 48 + 56.
+        for headroom in [80, 92] {
+            let mut ballast = ChargedVec::<u8>::new();
+            mem.reserve(
+                &mut ballast,
+                mem.limits().max_live_bytes - baseline - headroom,
+            )
+            .unwrap();
+            let charged = mem.public_usage().live_bytes;
+            assert_eq!(encode().err(), Some(Error::Limit), "headroom={headroom}");
+            assert_eq!(mem.public_usage().live_bytes, charged);
+            drop(ballast);
+            assert_eq!(mem.public_usage().live_bytes, baseline);
+        }
+        let retry = encode().unwrap();
+        assert_eq!(retry.descriptor, first.end);
+        assert!(retry.data_cache.ptr_eq(&first.data_cache));
+        assert_eq!(
+            retry
+                .rebased_retention
+                .unwrap()
+                .entries
+                .root
+                .unwrap()
+                .offset,
+            retained.entries.root.as_ref().unwrap().offset
+        );
+    }
+
+    #[test]
+    fn paged_value_cache_preserves_shared_children_and_skips_io_on_hits() {
+        let (disk, db) = fixture_store();
+        drop(db);
+        let mem = Memory::new(Limits::default()).unwrap();
+        let source = Source::acquire(disk.clone(), &mem).unwrap();
+        let old = recover_with_pages(&mut source.clone(), &mem, Some(source)).unwrap();
+        let collection = old.head.collections.get(&1u64.to_le_bytes()).unwrap();
+        let crate::engine::Backing::Legacy(directory) =
+            &collection.base.as_ref().unwrap().directory
+        else {
+            unreachable!()
+        };
+        let graph = &directory.graph;
+        let (_, bytes_off) = directory.find(&mem, b"b").unwrap().unwrap();
+        let (_, map_off) = directory.find(&mem, b"a").unwrap().unwrap();
+        let baseline = mem.public_usage().live_bytes;
+        let mut cache = ChargedVec::new();
+        let scalar = graph.load_cached(&mem, bytes_off, &mut cache).unwrap();
+        assert_eq!(scalar.as_bytes(), Ok(b"payload".as_slice()));
+        assert!(cache.is_empty());
+        drop(scalar);
+        assert_eq!(mem.public_usage().live_bytes, baseline);
+
+        for prepare in [false, true] {
+            let mut cache = ChargedVec::new();
+            if prepare {
+                graph.prepare_cache(&mem, &mut cache).unwrap();
+            }
+            let map = graph.load_cached(&mem, map_off, &mut cache).unwrap();
+            let bytes = map.map_get(b"a").unwrap().unwrap();
+            let nested = map.map_get(b"b").unwrap().unwrap().list_get(0).unwrap();
+            assert!(nested.same_node(&bytes));
+            disk.arm(0, crate::storage::Fault::Error);
+            assert_eq!(
+                graph.load_cached(&mem, map_off + 1, &mut cache).err(),
+                Some(Error::Corrupt)
+            );
+            assert!(
+                graph
+                    .load_cached(&mem, map_off, &mut cache)
+                    .unwrap()
+                    .same_node(&map)
+            );
+            assert!(
+                graph
+                    .load_cached(&mem, bytes_off, &mut cache)
+                    .unwrap()
+                    .same_node(&bytes)
+            );
+            assert!(disk.trace().unwrap().is_empty());
+            disk.clear_fault();
+            let live = mem.public_usage().live_bytes;
+            let slots = cache.len() * size_of::<Option<Value>>();
+            drop(cache);
+            assert_eq!(live - mem.public_usage().live_bytes, slots);
+        }
+        assert_eq!(mem.public_usage().live_bytes, baseline);
+    }
+
+    #[test]
+    fn paged_value_validates_the_shape_index_before_reading() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let disk = SimulatedDisk::new().unwrap();
+        let source = Source::acquire(disk.clone(), &mem).unwrap();
+        let off = REGION as u64;
+        let shape = Shape {
+            end: off - 1,
+            weight: 0,
+            depth: 0,
+            digest: 0,
+            composite: false,
+        };
+        disk.arm(0, crate::storage::Fault::Error);
+        let missing = Graph::new(source.clone());
+        assert_eq!(missing.load(&mem, off).err(), Some(Error::Corrupt));
+        for (regions, shapes) in [
+            (&[][..], &[][..]),
+            (&[0, 1][..], &[][..]),
+            (&[0, 2][..], &[][..]),
+            (&[0, 2][..], std::slice::from_ref(&shape)),
+        ] {
+            let graph = Graph::new(source.clone());
+            graph.finish(
+                fork_vec(&mem, regions, 8).unwrap(),
+                fork_vec(&mem, shapes, 8).unwrap(),
+            );
+            assert_eq!(graph.load(&mem, off).err(), Some(Error::Corrupt));
+        }
+        assert!(disk.trace().unwrap().is_empty());
+    }
+
+    #[test]
+    fn paged_value_checks_header_and_computed_digest_then_payload_bounds_and_padding() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let original = fixture();
+        let (off, size, _) = spans(&original)
+            .into_iter()
+            .find(|&(at, _, k)| k == VALUE && u64_at(&original, at + OBJECT_HEADER) == 1)
+            .unwrap();
+        let digest = u64_at(&original, off + 48);
+        let read = |image: &[u8], expected_digest| {
+            let source = Source::acquire(SimulatedDisk::from_image(image).unwrap(), &mem).unwrap();
+            let graph = Graph::new(source);
+            let mut regions = ChargedVec::new();
+            mem.reserve(&mut regions, off / REGION + 1).unwrap();
+            regions.resize(off / REGION + 1, 0);
+            regions[off / REGION] = 2;
+            let shape = Shape {
+                end: (off + size) as u64,
+                weight: 1,
+                depth: 1,
+                digest: expected_digest,
+                composite: false,
+            };
+            graph.finish(regions, fork_vec(&mem, &[shape], 1).unwrap());
+            graph.load(&mem, off as u64)?.as_bool()
+        };
+        assert_eq!(read(&original, digest), Ok(true));
+        let mut header = original.clone();
+        put64(&mut header, off + 48, digest ^ 1);
+        assert_eq!(read(&header, digest), Err(Error::Corrupt));
+        let mut content = original.clone();
+        put64(&mut content, off + OBJECT_HEADER + 8, 0);
+        assert_eq!(read(&content, digest), Err(Error::Corrupt));
+        for padded in [false, true] {
+            let mut image = original.clone();
+            if padded {
+                image[off + size - 1] = 1;
+            } else {
+                put64(&mut image, off + 16, size as u64);
+            }
+            resign(&mut image, off, size, 48);
+            assert_eq!(read(&image, u64_at(&image, off + 48)), Err(Error::Corrupt));
         }
     }
 }

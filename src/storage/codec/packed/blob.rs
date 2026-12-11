@@ -126,6 +126,20 @@ impl Blob {
         length: usize,
         input: &mut dyn std::io::Read,
     ) -> Result<(Blob, u64)> {
+        Self::append_chunks(mem, dst, offset, identity, born, length, |buf| {
+            input.read_exact(buf).map_err(|_| Error::Io)
+        })
+    }
+
+    pub(super) fn append_chunks(
+        mem: &Memory,
+        dst: &Source,
+        offset: u64,
+        identity: [u8; 16],
+        born: u64,
+        length: usize,
+        mut fill: impl FnMut(&mut [u8]) -> Result<()>,
+    ) -> Result<(Blob, u64)> {
         let len = length as u64;
         let end = Self::extent(len, offset, dst)?;
         let mut header = [0; OBJECT_HEADER];
@@ -153,7 +167,7 @@ impl Blob {
                 bytes.len()
             };
             let n = (payload_end - pos).min(room.min(bytes.len()) as u64) as usize;
-            input.read_exact(&mut bytes[..n]).map_err(|_| Error::Io)?;
+            fill(&mut bytes[..n])?;
             digest = update_crc(digest, &bytes[..n]);
             dst.access(|io| write_all(io, pos, &bytes[..n]))?;
             pos += n as u64;
@@ -412,6 +426,354 @@ mod tests {
                     }
                 );
             }
+        }
+    }
+
+    #[test]
+    fn blob_read_limits_and_io_preserve_error_and_delivery_order() {
+        use crate::storage::Fault;
+        let writer = Memory::new(Limits::default()).unwrap();
+        let disk = SimulatedDisk::new().unwrap();
+        let mut src = Source::acquire(disk.clone(), &writer).unwrap();
+        let payload = vec![7; WINDOW + 1];
+        let (blob, end) = Blob::append_stream(
+            &writer,
+            &src,
+            0,
+            [4; 16],
+            7,
+            payload.len(),
+            &mut &payload[..],
+        )
+        .unwrap();
+
+        let limited = |max_bytes, max_live_bytes| {
+            Memory::new(Limits {
+                max_bytes,
+                max_live_bytes,
+                ..Limits::default()
+            })
+            .unwrap()
+        };
+        let too_long = limited(WINDOW, usize::MAX);
+        disk.arm(usize::MAX, Fault::Error);
+        assert_eq!(blob.read(&mut src, &too_long).err(), Some(Error::Limit));
+        assert_eq!(
+            blob.visit(&src, &too_long, |_, _| panic!("oversized value delivered")),
+            Err(Error::Limit)
+        );
+        assert!(disk.trace().unwrap().is_empty());
+
+        let too_little = limited(payload.len(), WINDOW - 1);
+        let mut chunks = Vec::new();
+        assert_eq!(
+            blob.visit(&src, &too_little, |data, is_payload| {
+                chunks.push((data.len(), is_payload));
+                Ok(())
+            }),
+            Err(Error::Limit)
+        );
+        assert_eq!(chunks, [(OBJECT_HEADER, false)]);
+        assert_eq!(disk.trace().unwrap().len(), 1);
+
+        disk.arm(0, Fault::Error);
+        assert_eq!(blob.read(&mut src, &writer).err(), Some(Error::Io));
+        disk.clear_fault();
+        let (born, actual) = blob.read(&mut src, &writer).unwrap();
+        assert_eq!(born, 7);
+        assert_eq!(actual.as_slice(), payload);
+
+        chunks.clear();
+        let exact = limited(payload.len(), WINDOW);
+        blob.visit(&src, &exact, |data, is_payload| {
+            chunks.push((data.len(), is_payload));
+            if is_payload {
+                assert!(data.iter().all(|&byte| byte == 7));
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(
+            chunks,
+            [
+                (OBJECT_HEADER, false),
+                (WINDOW, true),
+                (1, true),
+                (end as usize - OBJECT_HEADER - payload.len(), false)
+            ]
+        );
+    }
+
+    #[test]
+    fn verify_blob_rechecks_descriptor_extent_and_revision_on_cache_hits() {
+        use crate::storage::{Fault, FileCapacity};
+        let mem = Memory::new(Limits::default()).unwrap();
+        let disk = SimulatedDisk::new().unwrap();
+        let format = FileFormat::Extended(FileCapacity::MiB64);
+        let mut src = Source::acquire(disk.clone(), &mem)
+            .unwrap()
+            .with_format(format);
+        let payload = [31; 8000];
+        let identity = [6; 16];
+        let (blob, end) = Blob::append_stream(
+            &mem,
+            &src,
+            APPEND_START as u64,
+            identity,
+            7,
+            payload.len(),
+            &mut &payload[..],
+        )
+        .unwrap();
+        let mut reader = super::super::tests::strict_page_reader(&mem, &mut src, identity, end);
+
+        disk.arm(0, Fault::Error);
+        assert_eq!(reader.verify_blob(blob, end, 7), Err(Error::Io));
+        assert!(reader.blobs.get(blob.offset).is_none());
+        disk.arm(usize::MAX, Fault::Error);
+        assert_eq!(reader.verify_blob(blob, end, 7), Ok(()));
+        assert!(!disk.trace().unwrap().is_empty());
+
+        disk.arm(0, Fault::Error);
+        for (candidate, parent, revision, expected) in [
+            (blob, end, 7, Ok(())),
+            (
+                Blob {
+                    digest: blob.digest ^ 1,
+                    ..blob
+                },
+                end,
+                7,
+                Err(Error::Corrupt),
+            ),
+            (blob, end - 1, 7, Err(Error::Corrupt)),
+            (blob, end, 6, Err(Error::Corrupt)),
+            (blob, end, 8, Ok(())),
+        ] {
+            assert_eq!(reader.verify_blob(candidate, parent, revision), expected);
+            assert!(disk.trace().unwrap().is_empty());
+        }
+
+        // All three admission checks must run before charging the declared size.
+        let tight = Memory::new(Limits {
+            max_bytes: LEAF_BYTES - 1,
+            ..Limits::default()
+        })
+        .unwrap();
+        reader.mem = &tight;
+        reader.packed = FileFormat::Packed;
+        assert_eq!(reader.verify_blob(blob, end, 7), Err(Error::Corrupt));
+        reader.packed = format;
+        assert_eq!(
+            reader.verify_blob(blob, blob.offset, 7),
+            Err(Error::Corrupt)
+        );
+        assert_eq!(
+            reader.verify_blob(
+                Blob {
+                    len: LEAF_BYTES as u64,
+                    ..blob
+                },
+                end,
+                7
+            ),
+            Err(Error::Corrupt)
+        );
+        assert_eq!(reader.verify_blob(blob, end, 7), Err(Error::Limit));
+        assert!(disk.trace().unwrap().is_empty());
+    }
+
+    #[test]
+    fn cold_blob_cache_releases_each_refused_allocation() {
+        use crate::memory::test_allocator::TestAllocator;
+        use crate::storage::FileCapacity;
+        use std::sync::Arc;
+        let allocator = Arc::new(TestAllocator::default());
+        let mem = allocator.memory(Limits::default());
+        let mut src = Source::acquire(SimulatedDisk::new().unwrap(), &mem)
+            .unwrap()
+            .with_format(FileFormat::Extended(FileCapacity::MiB64));
+        let identity = [11; 16];
+        let payload = [61; 8000];
+        let (blob, end) = Blob::append_stream(
+            &mem,
+            &src,
+            APPEND_START as u64,
+            identity,
+            7,
+            payload.len(),
+            &mut &payload[..],
+        )
+        .unwrap();
+        let live = mem.public_usage().live_bytes;
+        let requests = {
+            let mut reader = super::super::tests::strict_page_reader(&mem, &mut src, identity, end);
+            let before = allocator.requests();
+            reader.verify_blob(blob, end, 7).unwrap();
+            allocator.requests() - before
+        };
+        assert!(requests > 0);
+        for allowed in 0..=requests {
+            let mut reader = super::super::tests::strict_page_reader(&mem, &mut src, identity, end);
+            let result = allocator.with_refusal(allowed, || reader.verify_blob(blob, end, 7));
+            if allowed == requests {
+                assert_eq!(result, Ok(()));
+                assert!(reader.blobs.get(blob.offset).is_some());
+                assert_eq!(
+                    allocator.with_refusal(0, || reader.verify_blob(blob, end, 7)),
+                    Ok(())
+                );
+            } else {
+                assert_eq!(result, Err(Error::OutOfMemory));
+                assert!(reader.blobs.get(blob.offset).is_none());
+            }
+            drop(reader);
+            assert_eq!(mem.public_usage().live_bytes, live);
+        }
+    }
+
+    #[test]
+    fn packed_copy_and_logical_visit_stop_at_the_first_invalid_row() {
+        use crate::storage::Fault;
+        fn row(key: u8, raw: &[u8]) -> Vec<u8> {
+            let mut bytes = vec![1, 0, 0, 0, key];
+            bytes.extend_from_slice(&7u64.to_le_bytes());
+            bytes.extend_from_slice(&(raw.len() as u32).to_le_bytes());
+            bytes.extend_from_slice(raw);
+            bytes
+        }
+        let mem = Memory::new(Limits::default()).unwrap();
+        let valid = row(b'a', &[5, 1, 0, 0, 0, 42]);
+        for (second, expected) in [
+            (row(b'b', &[5, 1, 0, 0, 0, 43]), Ok(())),
+            (vec![1, 0, 0], Err(Error::Corrupt)),
+            (row(b'b', &[TAG]), Err(Error::Corrupt)),
+            (row(b'b', &[1, 2]), Err(Error::Corrupt)),
+        ] {
+            // Seal the leaf payload so malformed rows reach the row decoder.
+            let payload = [valid.as_slice(), second.as_slice()].concat();
+            let mut image = vec![0; OBJECT_HEADER];
+            image.extend_from_slice(&payload);
+            let disk = SimulatedDisk::from_image(&image).unwrap();
+            let source = Source::acquire(disk.clone(), &mem).unwrap();
+            let end = image.len() as u64;
+            let leaf = mem
+                .shared(Leaf {
+                    first: mem.copy(b"a").unwrap(),
+                    last: mem.copy(b"b").unwrap(),
+                    offset: 0,
+                    end,
+                    len: payload.len(),
+                    digest: crc(&payload),
+                    count: 2,
+                    max_revision: 7,
+                    born: 7,
+                })
+                .unwrap();
+            let mut leaves = ChargedVec::new();
+            mem.reserve(&mut leaves, 1).unwrap();
+            leaves.push(leaf);
+            let mut branches = ChargedVec::new();
+            mem.reserve(&mut branches, 1).unwrap();
+            branches.push(
+                mem.shared(Branch {
+                    offset: end,
+                    end,
+                    born: 7,
+                    leaves,
+                })
+                .unwrap(),
+            );
+            let tree = Tree { source, branches };
+            let mut rows = Vec::new();
+            disk.arm(0, Fault::Error);
+            assert_eq!(
+                tree.visit_logical(&mem, |_, _, _| panic!("failed leaf delivered")),
+                Err(Error::Io)
+            );
+            disk.clear_fault();
+            let result = tree.visit_logical(&mem, |key, revision, value| {
+                let LogicalValue::Inline(value) = value else {
+                    panic!("unexpected BLOB")
+                };
+                rows.push((key.to_vec(), revision, value.as_bytes()?.to_vec()));
+                Ok(())
+            });
+            assert_eq!(result, expected);
+            let mut wanted = vec![(b"a".to_vec(), 7, vec![42])];
+            if expected.is_ok() {
+                wanted.push((b"b".to_vec(), 7, vec![43]));
+            }
+            assert_eq!(rows, wanted);
+            rows.clear();
+            let result = tree.visit(&mem, |key, record| {
+                rows.push((
+                    key.to_vec(),
+                    record.revision,
+                    record.value.as_bytes()?.to_vec(),
+                ));
+                Ok(())
+            });
+            assert_eq!(result, expected);
+            assert_eq!(rows, wanted);
+            let found = tree.find(&mem, b"b").map(|row| {
+                let value = row.unwrap().value;
+                value.as_bytes().unwrap().to_vec()
+            });
+            assert_eq!(found, expected.map(|()| vec![43]));
+            let mut out = vec![17];
+            assert_eq!(
+                tree.copy_blob(&mem, b"b", &mut out),
+                expected.map(|()| Some(1))
+            );
+            if expected.is_ok() {
+                assert_eq!(out, [17, 43]);
+            } else {
+                assert_eq!(out, [17]);
+            }
+            // A changed leaf must be rejected before even its first valid row is exposed.
+            tree.source
+                .access(|io| write_all(io, (OBJECT_HEADER + valid.len() - 1) as u64, &[43]))
+                .unwrap();
+            assert_eq!(tree.find(&mem, b"a").err(), Some(Error::Corrupt));
+            assert_eq!(
+                tree.visit(&mem, |_, _| panic!("changed leaf delivered")),
+                Err(Error::Corrupt)
+            );
+        }
+    }
+
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn materialized_blob_checks_signed_extent_before_allocation() {
+        use crate::memory::test_allocator::TestAllocator;
+        use crate::storage::Fault;
+        use std::sync::Arc;
+        let allocator = Arc::new(TestAllocator::default());
+        let mem = allocator.memory(Limits {
+            max_bytes: isize::MAX as usize,
+            max_value_bytes: isize::MAX as usize,
+            ..Limits::default()
+        });
+        let disk = SimulatedDisk::new().unwrap();
+        let mut src = Source::acquire(disk.clone(), &mem).unwrap();
+        disk.arm(0, Fault::Error);
+        let last = (i64::MAX as u64 / REGION as u64) * REGION as u64;
+        for (len, error, requests) in [
+            (last - OBJECT_HEADER as u64, Error::OutOfMemory, 1),
+            (last - OBJECT_HEADER as u64 + 1, Error::Limit, 0),
+            (u64::MAX, Error::Limit, 0),
+        ] {
+            let descriptor = Blob {
+                offset: 0,
+                len,
+                digest: 0,
+            };
+            let (result, attempts) =
+                allocator.count_with_refusal(0, || descriptor.read(&mut src, &mem));
+            assert_eq!(result.err(), Some(error));
+            assert_eq!(attempts, requests);
+            assert!(disk.trace().unwrap().is_empty());
         }
     }
 

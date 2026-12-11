@@ -176,10 +176,12 @@ impl<I: Images> Receiver<I> {
         if self.manifest.requires_recovery() {
             return Err(Error::RecoveryRequired);
         }
-        Ok(self
-            .installed
+        Ok(self.selected_receipt())
+    }
+    fn selected_receipt(&self) -> Option<DurableAck> {
+        self.installed
             .as_ref()
-            .map(|(s, _)| s.offer.ack(self.enrollment)))
+            .map(|(s, _)| s.offer.ack(self.enrollment))
     }
     fn handle(&mut self, channel: &mut (impl Read + Write)) -> Result<wire::Reply> {
         let progress = self.progress()?;
@@ -329,13 +331,10 @@ mod native {
             enrollment.validate()?;
             limits.validate()?;
             let images = Directory::new(directory.as_ref())?;
-            if fs::read_dir(&images.0)
-                .map_err(io_error)?
-                .next()
-                .transpose()
-                .map_err(io_error)?
-                .is_some()
-            {
+            let mut entries = fs::read_dir(&images.0).map_err(io_error)?;
+            #[cfg(test)]
+            let mut entries = decision_tests::with_entry_fault(&mut entries);
+            if entries.next().transpose().map_err(io_error)?.is_some() {
                 return Err(Error::AlreadyExists);
             }
             let manifest = Database::create_on(
@@ -383,7 +382,7 @@ mod native {
                 durable_ack: if requires_recovery {
                     None
                 } else {
-                    self.progress()?
+                    self.0.selected_receipt()
                 },
                 requires_recovery,
                 manifest_bytes,
@@ -425,6 +424,8 @@ mod native {
                     Err(error) => return Err(io_error(error)),
                     Ok(metadata) if !metadata.file_type().is_file() => return Err(Error::Invalid),
                     Ok(_) => {
+                        #[cfg(test)]
+                        decision_tests::before_inactive_unlink(&path);
                         fs::remove_file(path).map_err(io_error)?;
                         removed += 1;
                     }
@@ -447,7 +448,7 @@ mod native {
             drop(self);
             Database::compact_file(manifest, Limits::default())?;
             let mut follower = Self::open(directory, enrollment, limits)?;
-            follower.set_max_transfer_bytes(limit)?;
+            follower.0.max_transfer_bytes = limit;
             Ok(follower)
         }
         /// The last verified read view remains available if an installation
@@ -468,6 +469,109 @@ mod native {
         use crate::storage::{Fault, SimulatedDisk};
         use std::sync::atomic::{AtomicU64, Ordering};
         static NEXT: AtomicU64 = AtomicU64::new(0);
+        thread_local! {
+            static FAIL_ENTRY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+            static REPLACE_INACTIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+        }
+
+        pub(super) fn with_entry_fault(
+            entries: &mut fs::ReadDir,
+        ) -> impl Iterator<Item = io::Result<fs::DirEntry>> {
+            let fault = FAIL_ENTRY
+                .replace(false)
+                .then(|| Err(io::Error::from(io::ErrorKind::PermissionDenied)));
+            fault.into_iter().chain(entries)
+        }
+
+        pub(super) fn before_inactive_unlink(path: &Path) {
+            if REPLACE_INACTIVE.replace(false) {
+                fs::rename(path, path.with_extension("saved")).unwrap();
+                fs::create_dir(path).unwrap();
+                fs::write(path.join("keep"), b"new occupant").unwrap();
+            }
+        }
+
+        #[test]
+        fn late_directory_entry_and_unlink_failures_preserve_retry() {
+            let root =
+                std::env::temp_dir().join(format!("weekend-follower-entry-{}", std::process::id()));
+            fs::create_dir(&root).unwrap();
+            let enrollment = Enrollment {
+                stream_id: [5; 16],
+                file_identity: [6; 16],
+            };
+            let limits = Limits::default();
+            FAIL_ENTRY.set(true);
+            assert_eq!(
+                Follower::create(&root, enrollment, limits).err(),
+                Some(Error::Io)
+            );
+            assert!(!FAIL_ENTRY.get());
+            assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+            drop(Follower::create(&root, enrollment, limits).unwrap());
+            let manifest = root.join("replica-manifest.wdb");
+            let manifest_bytes = fs::read(&manifest).unwrap();
+            let mut follower = Follower::open(&root, enrollment, limits).unwrap();
+            let inactive = root.join("replica-0.wdb");
+            fs::write(&inactive, b"staging").unwrap();
+            REPLACE_INACTIVE.set(true);
+            assert_eq!(follower.cleanup_inactive(), Err(Error::Io));
+            assert!(!REPLACE_INACTIVE.get());
+            assert_eq!(fs::read(inactive.join("keep")).unwrap(), b"new occupant");
+            drop(follower);
+            assert_eq!(fs::read(&manifest).unwrap(), manifest_bytes);
+            let mut reopened = Follower::open(&root, enrollment, limits).unwrap();
+            assert_eq!(reopened.progress(), Ok(None));
+            assert_eq!(reopened.cleanup_inactive(), Err(Error::Invalid));
+            fs::remove_dir_all(&inactive).unwrap();
+            fs::rename(inactive.with_extension("saved"), &inactive).unwrap();
+            assert_eq!(fs::read(&inactive).unwrap(), b"staging");
+            assert_eq!(reopened.cleanup_inactive(), Ok(1));
+            drop(reopened);
+            fs::remove_dir_all(root).unwrap();
+        }
+
+        #[test]
+        fn maintenance_preserves_errors_from_native_metadata_lookups() {
+            let root = std::env::temp_dir().join(format!(
+                "weekend-follower-metadata-{}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            fs::create_dir(&root).unwrap();
+            let enrollment = Enrollment {
+                stream_id: [1; 16],
+                file_identity: [2; 16],
+            };
+            let mut follower = Follower::create(&root, enrollment, Limits::default()).unwrap();
+            let empty = root.join("unpopulated");
+            fs::create_dir(&empty).unwrap();
+            // Change the adapter path while keeping the real manifest lease and bytes intact.
+            follower.0.images = Directory::new(&empty).unwrap();
+            assert_eq!(follower.status().err(), Some(Error::NotFound));
+            assert_eq!(
+                follower.0.images.check_manifest_headroom(),
+                Err(Error::NotFound)
+            );
+            assert_eq!(follower.cleanup_inactive(), Ok(0));
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            {
+                let file = root.join("ordinary-file");
+                fs::write(&file, b"keep").unwrap();
+                follower.0.images = Directory(file.clone());
+                assert_eq!(follower.cleanup_inactive(), Err(Error::Io));
+                assert_eq!(fs::read(&file).unwrap(), b"keep");
+            }
+            follower.0.images = Directory::new(&root).unwrap();
+            assert_eq!(follower.status().unwrap().durable_ack, None);
+            assert_eq!(follower.0.images.check_manifest_headroom(), Ok(()));
+            drop(follower);
+            let reopened = Follower::open(&root, enrollment, Limits::default()).unwrap();
+            assert_eq!(reopened.progress(), Ok(None));
+            drop(reopened);
+            fs::remove_dir_all(root).unwrap();
+        }
+
         #[test]
         fn native_admission_and_defensive_status_decisions() {
             let root = std::env::temp_dir().join(format!(
@@ -510,6 +614,12 @@ mod native {
                 follower.status().unwrap().durable_ack,
                 Some(installed.offer.ack(enrollment))
             );
+            follower.0.replica_limits = Limits {
+                max_depth: 0,
+                ..limits
+            };
+            assert_eq!(follower.cleanup_inactive(), Err(Error::Invalid));
+            follower.0.replica_limits = limits;
             let disk = SimulatedDisk::new().unwrap();
             let manifest = Database::create_on(disk.clone(), [1; 16], limits).unwrap();
             disk.arm(0, Fault::Error);
@@ -522,6 +632,16 @@ mod native {
             assert_eq!(status.selected_slot, Some(0));
             assert_eq!(follower.progress(), Err(Error::RecoveryRequired));
             assert!(follower.replica().is_some());
+            let inactive = root.join("replica-1.wdb");
+            fs::write(&inactive, b"keep until recovery").unwrap();
+            assert_eq!(follower.cleanup_inactive(), Err(Error::RecoveryRequired));
+            assert_eq!(fs::read(&inactive).unwrap(), b"keep until recovery");
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            assert_eq!(
+                follower.compact_manifest().err(),
+                Some(Error::RecoveryRequired)
+            );
+            #[cfg(windows)]
             drop(follower);
             fs::remove_dir_all(root).unwrap();
         }

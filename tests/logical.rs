@@ -244,3 +244,45 @@ fn version_one_fixture_replays_with_current_and_retained_values() {
         Ok(11)
     );
 }
+
+#[test]
+fn logical_copy_preserves_lease_and_io_errors_and_can_retry() {
+    let limits = Limits::default();
+    let bytes = include_bytes!("fixtures/logical-v1.bin").as_slice();
+    let source = SimulatedDisk::new().unwrap();
+    storage::import_logical_on(bytes, source.clone(), limits).unwrap();
+    let image = source.durable_image().unwrap();
+    let owner = Database::open_on(source.clone(), limits).unwrap();
+    assert_eq!(
+        storage::export_logical_on(source.clone(), limits),
+        Err(Error::Busy)
+    );
+    assert_eq!(
+        storage::import_logical_on(bytes, source.clone(), limits),
+        Err(Error::Busy)
+    );
+    drop(owner);
+
+    source.arm(0, storage::Fault::Error);
+    assert_eq!(
+        storage::export_logical_on(source.clone(), limits),
+        Err(Error::Io)
+    );
+    assert_eq!(source.trace().unwrap().len(), 1);
+    assert_eq!(source.trace().unwrap()[0].kind, IoKind::Length);
+    assert_eq!(
+        storage::export_logical_on(source.clone(), limits).unwrap(),
+        bytes
+    );
+    assert_eq!(source.durable_image().unwrap(), image);
+
+    let target = SimulatedDisk::new().unwrap();
+    target.arm(0, storage::Fault::Error);
+    assert_eq!(
+        storage::import_logical_on(bytes, target.clone(), limits),
+        Err(Error::Io)
+    );
+    assert!(target.durable_image().unwrap().is_empty());
+    storage::import_logical_on(bytes, target.clone(), limits).unwrap();
+    assert_eq!(storage::export_logical_on(target, limits).unwrap(), bytes);
+}

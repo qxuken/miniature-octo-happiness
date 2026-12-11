@@ -4,7 +4,7 @@ The [execution status](roadmap-status.md) tracks the full scope including
 distributed features and remaining gates. Cargo packages stay private.
 The [PR roadmap](production-pr-roadmap.md) sequences 23 implementation and
 qualification batches for the private release.
-The [current PR checkpoint](candidate-qualification-e2d2268.md) consolidates the
+The [e2d2268 checkpoint](candidate-qualification-e2d2268.md) consolidates the
 named four-platform packages, CI/sanitizer checks and benchmark/fuzz evidence.
 The [unfinished-work handoff](remaining-roadmap.md) lists the next implementation,
 qualification, device and owner steps. Fresh operational workloads retain their
@@ -464,6 +464,12 @@ leases, short transfers, copy and fresh recovery through the public API.
 | Soak and reproducibility | Run long-lived mixed read/write, retain/release, maintenance, and restart workloads under concurrency. Check retained-state and resource budgets throughout, save failing schedules, and replay failures against the candidate |
 | Performance and scale | Set budgets for one real checkpoint-heavy application before release. Measure p50/p95/p99 commit and reopen, RSS and stack, bytes per edit, history growth, conflict/retry rate, compaction pause and space, backup/restore time, and follower lag if shipped. Include worst-case parser work and compare SQLite under matched durability and retained-history semantics |
 | Support and release | Independently review durability assumptions and all unsafe boundaries. Resolve reproduced data-loss, UB, or resource-exhaustion findings in the shipped profile. Replay the corpus and verify support, incident response, upgrade, backup, restore and rollback instructions with a fresh consumer. Track exceptions with an owner and a bounded support claim |
+
+The Windows write-through profile covers process interruption and the
+external ledger's detection of lost acknowledged commits and damaged retained data.
+Physical power loss on Windows remains untested. The reproducible hosted run
+and the optional hardware procedure are recorded in the
+[Windows harness calibration](windows-power-cut.md).
 
 Recovery must preserve each acknowledged commit under the declared
 storage model and return a whole allowed revision for interrupted

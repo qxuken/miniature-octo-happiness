@@ -63,3 +63,34 @@ impl ReadOnlyDatabase {
         self.db.memory_usage()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::SimulatedDisk;
+
+    #[test]
+    fn full_check_binds_both_identity_and_slot_to_the_open_view() {
+        fn reader(identity: [u8; 16], advance: bool) -> ReadOnlyDatabase {
+            let disk = SimulatedDisk::new().unwrap();
+            let db = Database::create_on(disk.clone(), identity, Limits::default()).unwrap();
+            if advance {
+                db.begin().commit().unwrap();
+            }
+            drop(db);
+            ReadOnlyDatabase::open_on(disk, DatabaseOptions::default()).unwrap()
+        }
+        let mut view = reader([1; 16], false);
+        for (identity, advance, expected) in [
+            ([1; 16], false, Ok(())),
+            ([2; 16], false, Err(crate::Error::Corrupt)),
+            ([1; 16], true, Err(crate::Error::Corrupt)),
+        ] {
+            let replacement = reader(identity, advance);
+            assert_eq!(replacement.identity != view.identity, identity != [1; 16]);
+            assert_eq!(replacement.slot != view.slot, advance);
+            view.source = replacement.source;
+            assert_eq!(view.check(), expected);
+        }
+    }
+}

@@ -1123,3 +1123,237 @@ fn live_capture_rejects_unusable_sources_before_writing_the_destination() {
     assert_eq!(source.snapshot().revision(), revision);
     assert_eq!(source.retained_ids().unwrap(), [retained]);
 }
+
+#[test]
+fn native_follower_factories_preserve_admission_errors_before_publication() {
+    use weekend_db::replication::Enrollment;
+
+    let root = Directory::new();
+    let missing = root.0.join("missing");
+    let regular = root.0.join("sentinel");
+    fs::write(&regular, b"keep").unwrap();
+    let enrollment = Enrollment {
+        stream_id: [1; 16],
+        file_identity: [2; 16],
+    };
+    let limits = Limits::default();
+    for (path, enrollment, limits, expected) in [
+        (
+            &missing,
+            Enrollment {
+                file_identity: [0; 16],
+                ..enrollment
+            },
+            limits,
+            Error::Invalid,
+        ),
+        (
+            &missing,
+            enrollment,
+            Limits {
+                max_depth: 0,
+                ..limits
+            },
+            Error::Invalid,
+        ),
+        (&missing, enrollment, limits, Error::NotFound),
+        (&regular, enrollment, limits, Error::Invalid),
+    ] {
+        assert_eq!(
+            Follower::create(path, enrollment, limits).err(),
+            Some(expected)
+        );
+        assert_eq!(
+            Follower::open(path, enrollment, limits).err(),
+            Some(expected)
+        );
+    }
+    assert_eq!(
+        Follower::create(&root.0, enrollment, limits).err(),
+        Some(Error::AlreadyExists)
+    );
+    assert_eq!(fs::read(&regular).unwrap(), b"keep");
+    assert!(!root.0.join("replica-manifest.wdb").exists());
+    fs::remove_file(regular).unwrap();
+    assert_eq!(
+        Follower::open(&root.0, enrollment, limits).err(),
+        Some(Error::NotFound)
+    );
+    let follower = Follower::create(&root.0, enrollment, limits).unwrap();
+    assert_eq!(follower.progress(), Ok(None));
+    drop(follower);
+    let reopened = Follower::open(&root.0, enrollment, limits).unwrap();
+    assert_eq!(reopened.progress(), Ok(None));
+}
+
+#[test]
+fn native_slot_replacement_preserves_a_refused_directory_and_installs_on_retry() {
+    use weekend_db::storage::MemoryStore;
+
+    let dir = Directory::new();
+    let mut db =
+        Database::create_on(MemoryStore::new().unwrap(), [3; 16], Limits::default()).unwrap();
+    let mut primary = Primary::new(&db, [4; 16]).unwrap();
+    let enrollment = primary.enrollment();
+    let mut follower = Follower::create(&dir.0, enrollment, Limits::default()).unwrap();
+    let mut image = primary
+        .export_to(&mut db, MemoryStore::new().unwrap())
+        .unwrap();
+
+    let slot = dir.0.join("replica-0.wdb");
+    fs::create_dir(&slot).unwrap();
+    fs::write(slot.join("keep"), b"untouched").unwrap();
+    assert_eq!(
+        exchange(&mut follower, |socket| primary.ship(&mut image, socket)),
+        (Err(Error::Io), Err(Error::Io))
+    );
+    assert_eq!(follower.progress(), Ok(None));
+    assert_eq!(fs::read(slot.join("keep")).unwrap(), b"untouched");
+    drop(follower);
+    let mut follower = Follower::open(&dir.0, enrollment, Limits::default()).unwrap();
+    assert_eq!(follower.progress(), Ok(None));
+
+    fs::remove_file(slot.join("keep")).unwrap();
+    fs::remove_dir(&slot).unwrap();
+    fs::write(&slot, b"partial staging file").unwrap();
+    let (receipt, served) = exchange(&mut follower, |socket| primary.ship(&mut image, socket));
+    served.unwrap();
+    let receipt = receipt.unwrap();
+    assert_eq!(receipt.revision, image.revision());
+    assert_eq!(follower.status().unwrap().selected_slot, Some(0));
+    drop(follower);
+    let reopened = Follower::open(&dir.0, enrollment, Limits::default()).unwrap();
+    assert_eq!(reopened.progress(), Ok(Some(receipt)));
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn follower_manifest_compaction_preserves_admission_and_surfaces_reopen_errors() {
+    use weekend_db::storage::{APPEND_START, MemoryStore};
+
+    let dir = Directory::new();
+    let mut db =
+        Database::create_on(MemoryStore::new().unwrap(), [5; 16], Limits::default()).unwrap();
+    let mut primary = Primary::new(&db, [6; 16]).unwrap();
+    let enrollment = primary.enrollment();
+    let limits = Limits::default();
+    let mut follower = Follower::create(&dir.0, enrollment, limits).unwrap();
+    let mut image = primary
+        .export_to(&mut db, MemoryStore::new().unwrap())
+        .unwrap();
+    let (receipt, served) = exchange(&mut follower, |socket| primary.ship(&mut image, socket));
+    served.unwrap();
+    let receipt = receipt.unwrap();
+    follower
+        .set_max_transfer_bytes(APPEND_START as u64)
+        .unwrap();
+    let mut follower = follower.compact_manifest().unwrap();
+    db.create_collection().unwrap();
+    let mut next = primary
+        .export_to(&mut db, MemoryStore::new().unwrap())
+        .unwrap();
+    assert_eq!(
+        exchange(&mut follower, |socket| primary.ship(&mut next, socket)),
+        (Err(Error::Limit), Err(Error::Limit))
+    );
+    assert_eq!(follower.progress(), Ok(Some(receipt)));
+
+    let selected = dir.0.join("replica-0.wdb");
+    let saved = dir.0.join("saved-image");
+    fs::rename(&selected, &saved).unwrap();
+    assert_eq!(follower.compact_manifest().err(), Some(Error::Corrupt));
+    fs::rename(&saved, &selected).unwrap();
+    let reopened = Follower::open(&dir.0, enrollment, limits).unwrap();
+    assert_eq!(reopened.progress(), Ok(Some(receipt)));
+
+    let manifest = dir.0.join("replica-manifest.wdb");
+    let saved = dir.0.join("saved-manifest");
+    fs::rename(&manifest, &saved).unwrap();
+    assert_eq!(reopened.compact_manifest().err(), Some(Error::NotFound));
+    fs::rename(&saved, &manifest).unwrap();
+    let reopened = Follower::open(&dir.0, enrollment, limits).unwrap();
+    assert_eq!(reopened.progress(), Ok(Some(receipt)));
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn follower_cleanup_checks_selected_path_and_lease_before_unlinking() {
+    use weekend_db::{DatabaseOptions, storage::MemoryStore};
+    for packed in [false, true] {
+        let dir = Directory::new();
+        let opts = DatabaseOptions::default();
+        let opts = if packed {
+            opts.with_packed_pages()
+        } else {
+            opts
+        };
+        let mut db =
+            Database::create_on_with_options(MemoryStore::new().unwrap(), [3; 16], opts).unwrap();
+        let mut primary = Primary::new(&db, [4; 16]).unwrap();
+        let mut image = primary
+            .export_to(&mut db, MemoryStore::new().unwrap())
+            .unwrap();
+        let limits = Limits::default();
+        let enrollment = primary.enrollment();
+        let mut follower = Follower::create(&dir.0, enrollment, limits).unwrap();
+        let (receipt, served) = exchange(&mut follower, |socket| primary.ship(&mut image, socket));
+        served.unwrap();
+        let receipt = receipt.unwrap();
+        let active = dir.0.join("replica-0.wdb");
+        let inactive = dir.0.join("replica-1.wdb");
+        let saved = dir.0.join("selected-backup");
+        fs::write(&inactive, b"preserve until verified").unwrap();
+        if !packed {
+            let lease = Database::open_file(&active, limits).unwrap();
+            assert_eq!(follower.cleanup_inactive(), Err(Error::Busy));
+            drop(lease);
+        }
+        fs::rename(&active, &saved).unwrap();
+        assert_eq!(
+            follower.cleanup_inactive(),
+            Err(if packed { Error::Busy } else { Error::NotFound })
+        );
+        assert_eq!(fs::read(&inactive).unwrap(), b"preserve until verified");
+        fs::rename(&saved, &active).unwrap();
+        assert_eq!(follower.cleanup_inactive(), Ok(1));
+        assert!(!inactive.exists());
+        drop(follower);
+        let reopened = Follower::open(&dir.0, enrollment, limits).unwrap();
+        assert_eq!(reopened.progress(), Ok(Some(receipt)));
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[path = "support/descriptor_limit.rs"]
+mod descriptor_limit;
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn follower_enrollment_retries_after_directory_descriptor_exhaustion() {
+    use weekend_db::replication::Enrollment;
+    const CHILD: &str = "WDB_TEST_FOLLOWER_DIRECTORY_DESCRIPTORS";
+    const TEST: &str = "follower_enrollment_retries_after_directory_descriptor_exhaustion";
+    const RECEIPT: &str = "enrollment recovered after descriptor exhaustion";
+    if std::env::var_os(CHILD).is_none() {
+        let dir = Directory::new();
+        descriptor_limit::run_worker(TEST, (CHILD, "1"), &dir.0, RECEIPT);
+        return;
+    }
+    let dir = std::env::current_dir().unwrap();
+    let enrollment = Enrollment {
+        stream_id: [1; 16],
+        file_identity: [2; 16],
+    };
+    let limits = Limits::default();
+    let descriptors = descriptor_limit::fill_table();
+    let failed = Follower::create(&dir, enrollment, limits);
+    drop(descriptors);
+    assert_eq!(failed.err(), Some(Error::Io));
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
+    drop(Follower::create(&dir, enrollment, limits).unwrap());
+    assert_eq!(
+        Follower::open(&dir, enrollment, limits).unwrap().progress(),
+        Ok(None)
+    );
+    println!("{RECEIPT}");
+}

@@ -35,9 +35,9 @@ source, platform, feature mask and workload scope.
 | R1 | The [merged-main inventory refresh and named control batch](r1-qualification.md) records every source and an explicit per-record reconciliation result. Current engine TX-V1, admin export, typed, CRDT and snapshot controls are repeatable. PR #2's 16 checks pass, including native Windows. The [Cargo catalog](decision-inventory-catalog.md) expands discovery to all 21 manifests/fourteen workspaces and 66 non-test targets, preserving zero-record targets and binding per-target scope and historical eligibility. | **R1 remains open:** reconcile the individual G queue in the [current ledger](decisions/current.md), plus generated/compiler, delegated/native and tooling obligations. Source reference discovery and a finite guard batch do not close the full per-decision requirement. The reconciliation ledger retains remaining standalone and tooling decisions, with coverage limited to the named controls and qualified contexts. |
 | R2 | The [operational refresh](r2-qualification.md) qualifies engine `6b657e5`: 39 operator outcomes on each Mac/Linux lane, 30 authenticated Study rounds/six paired restarts, and 31 snapshot installations/32 polls with four reconciled lost replies. PR #3's final head passes all 19 checks, including native Windows's 41 operator outcomes. The [pending-pair matrix](coordinator-pending-restore.md) adds unresolved intents, a second lost reply and fresh current/retained observers; PR #4 head `7df2dc2` passes all 19 checks. PR #5 head `2bc8e79` passes all 22 checks, including post-download private package recovery. The [two-writer handoff](coordinator-operator-handoff.md#hosted-native-follow-up-at-pr-6) passes both CLI profiles on native macOS, Linux and Windows: six independently audited 85-outcome runs at PR #6 head `3de695f`, whose full 22-check set is green. The frozen macOS/Docker Linux result retains controller `f5287e6` and selected CLIs `2bc8e79`. | **R2 remains open:** qualify other promised delivered-artifact/deployment profiles and obtain actual operator/deployment acceptance. Current/retained roots, exact receipts and repeat-sync stability remain required. Local commit and follower durable acknowledgment stay separate. Authority selection, external endpoint fencing and intended-account qualification remain explicit deployment duties. |
 | R3 | Qualify deployment workloads and resource budgets for the proposed Linux server/macOS client. The [near-cap cache checkpoint](serialization-cache-forks.md) measures fresh-open index construction and affected cache forks on shared and independent graphs with 64 data revisions. Extend this with broader full-width histories and longer contention and maintenance schedules on intended hardware. | Measure p50/p95/p99 response and queue latency, commit rate, RSS/stack, disk growth, maintenance pauses, restore time, recovery point and follower lag. Compare the matched SQLite durability/history profile. Agree on budgets before claiming service limits; accelerated logical months are not wall-clock soaks. |
-| R4 | Select the supported API/ABI/disk/wire/CLI version window and qualify its release endpoints, including schema/index and policy migration, upgrade, rejection and rollback. | Exact historical/candidate binaries and original locked inputs pass every promised direction, preserving original files, retained schemas and identities. Existing pinned version pairs do not imply arbitrary compatibility. Future format converters require their own qualification. |
+| R4 | The first deployment has no predecessor release. Verify the current private release endpoints, supported image formats, schema/index and policy migration, rejection and recovery. Qualify specific upgrade or rollback paths when a released predecessor exists. | Exact historical/candidate binaries and original locked inputs pass every promised direction, preserving original files, retained schemas and identities. Existing pinned version pairs do not imply arbitrary compatibility. Future format converters require their own qualification. |
 | R5 | Close remaining native deployment profiles. Exercise promised Windows administrative/service workflows under the intended ordinary account, permissions and ACLs; run each additional advertised architecture/filesystem combination. | Native exact-artifact traces, interruption/error outcomes and restoration evidence identify the actual account, filesystem and toolchain. Existing Windows NTFS, owner-quota and delivered-DLL passes retain their named scope. |
-| R6 | The [November 25 dependency and notice review](locked-dependency-review-afffd2d.md) scanned all 14 locks, checked all 142 registry version checksums and yank flags, and compared 272 notice files across 16 delivered packages with their sources. | Recheck the final release's exact lockfiles, feature sets, toolchains and delivered materials. Legal, support and release approvals remain open. |
+| R6 | The [November 25 dependency and notice review](locked-dependency-review-afffd2d.md) scanned all 14 locks, checked all 142 registry version checksums and yank flags, and compared 272 notice files across 16 delivered packages with their sources. The [December 10 refresh](#december-10-lockfile-and-crate-checksum-review) rescanned all 14 locks and verified the 141 registry package checksums at `ced9fd6`. | Recheck the final release's exact lockfiles, feature sets, toolchains and delivered materials. Legal, support and release approvals remain open. |
 | R7 | Freeze the eventual release and consolidate its final evidence, including the follow-up workloads. Establish durable off-machine proof custody, retention and restoration ownership. | One immutable release source binds its promised package/platform, sanitizer, fuzz, decision, compatibility and operational results. Fresh extraction validates the index and reruns the verifier. The local PR proof is a checkpoint, not a retention service. |
 
 The [fuzz acceptance table](production-acceptance-audit.md#fuzz-and-dynamic-analysis-acceptance)
@@ -590,8 +590,12 @@ All R1 and R2–R7 completion gates above remain open.
 - [ ] Accept coordinator slot assignment, client journaling/receipt retirement,
   stale-restore policy, fixed CRDT roster/policy migration and raw reserved-row
   ownership rules.
-- [ ] Qualify actual device power interruption and deployed storage cache/flush
-  behavior. Simulators, process kills, containers and CI do not close this gate.
+- [x] Calibrate the Windows write-through harness against a lost acknowledged
+  commit and damage confined to a retained snapshot. Native Windows CI passed
+  the [external-ledger calibration](windows-power-cut.md). A physical power
+  cut is outside the selected Windows qualification scope.
+- [ ] For any deployment that promises survival of physical power loss, qualify
+  its actual device, cache settings and flush behavior before making that claim.
 - [ ] Approve support/security response commitments, license/notice review,
   proof custody and the final release checklist.
 
@@ -3014,3 +3018,1023 @@ The batch closes **192 runtime records**, reducing the open inventory from **1,2
 On macOS with Rust 1.100.0, all 192 named mutations produced the intended test failure in debug and release at their respective code commits. The engine library and six integration targets passed 313 tests per profile, and all 12 mutation-registry tests passed in each profile. Four opt-in capacity benchmarks were skipped. Formatting, strict Clippy and decision reconciliation passed.
 
 To repeat the mutation groups, run `cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case r1-runtime-prefix-` and repeat with `--release`. The other prefixes are `r1-runtime-encode-` and `r1-runtime-visit-`. The largest remaining runtime groups are the physical codec (174), engine pages (95), follower (90) and packed writer (88).
+
+### R1 follower manifest recovery and native admission
+
+At `9cd9d5c`, 32 named mutations cover 28 previously open decisions in the follower. The reconciled runtime queue falls from 1,041 to **1,013**, including 62 in the follower. The inventory still has 182 driver gaps and 7,443 tooling gaps. These counts describe source-level controls. Compiler-measured MC/DC and release qualification remain open.
+
+| Boundary | Observed result |
+| --- | --- |
+| Recover the manifest | The active record accepts either valid slot in exactly 49 bytes. A malformed offer, width or slot yields `Corrupt`. Changing either enrollment identity yields `ForeignStore`. A missing selected image yields `Corrupt`, while an unavailable image preserves its underlying error. |
+| Create or reopen a follower | Invalid enrollment and invalid limits reject before filesystem access. A missing directory, a regular file, a missing manifest and a nonempty enrollment directory produce their specified errors. A pre-existing sentinel survives refusal. |
+| Admit a transfer | The setter accepts both endpoints. Rejected settings preserve the prior limit. A valid offer one byte over that limit returns `Limit` before creating a slot or issuing a receipt. At the exact limit it installs, and the receipt survives reopen. |
+| Maintain the follower | Exact reserved manifest headroom admits the next selection. Cleanup verifies the selected image before removing inactive regular files, accepts an absent slot, and rejects an inactive directory. |
+
+On macOS arm64 with Rust 1.100.0, all 32 mutations were caught in both debug and release on the clean code commit. Each profile also passed 265 engine tests, 12 replication integration tests and 13 mutation-registry tests. The opt-in release manifest-growth drill completed 81 installations: the capped follower reopened at revision 84 (1,044,480 manifest bytes), and the reseeded follower reopened at revision 85 (73,728 manifest bytes). The drill verified both retained roots. The optional paging benchmark was skipped. Formatting, strict Clippy and source reconciliation passed.
+
+To reproduce the exact mutation selection in a clean checkout of the code commit:
+
+```sh
+mkdir -p target/r1
+jq -r '.cases[].name | select(test("^r1-follower-(manifest|native|factory)-"))' xtask/tests/mutations.json > target/r1/follower-cases.txt
+cargo +1.100.0 xtask mutations --toolchain 1.100.0 --cases-file target/r1/follower-cases.txt --output target/r1/follower-debug
+cargo +1.100.0 xtask mutations --toolchain 1.100.0 --cases-file target/r1/follower-cases.txt --release --output target/r1/follower-release
+cargo +1.100.0 test --release --offline --locked --all-features -p weekend-db --test replication native_manifest_growth_and_reseed_preserve_receipts -- --ignored --exact --nocapture
+```
+
+### R1 follower installation, enrollment and staging recovery
+
+The reconciled inventory at `fc154d5` has **973 open runtime decisions**, down from 1,013. Of those, 22 remain in the native follower adapter. They cover directory enumeration and manifest creation, headroom and status queries, cleanup of owned and paged images, and manifest compaction and reopen. The driver and tooling queues remain at 182 and 7,443.
+
+| Code commit | Mutation prefix | Named mutations caught per profile | Evidence |
+| --- | --- | ---: | --- |
+| `65c8a5b` | `r1-follower-install-` | 24 | Record a healthy installation with a retained root, then fail each staged image operation in turn. The trace ends at the injected failure, the manifest receives no I/O, and reopening recovers the previous receipt, current value and bookmark. Retrying with fresh staging installs the expected revision. Separate cases distinguish missing, invalid-budget and busy image acquisition. |
+| `53997fe` | `r1-follower-enroll-` | 6 | A manifest I/O error, a 31-byte value limit or a zero-write limit stops enrollment. After simulated interruption each incomplete manifest rejects reopen. Healthy enrollment reopens with empty progress. An incomplete selected record rejects reopen. |
+| `fc154d5` | `r1-follower-slot-` | 9 | A nonempty directory at the reserved staging path survives a refused installation, and progress is still empty after reopen. A subsequent attempt can replace a stale regular file and recover the new durable receipt. Existing cleanup and headroom cases distinguish both physical slots and preserve the selected image. |
+
+Each code commit passed its named mutations in debug and release on macOS arm64 with Rust 1.100.0. At the final code commit each profile passed 268 library tests, 13 replication integration tests and 13 mutation-registry tests. The optional paging benchmark and manifest-growth drill were skipped in these suites. Formatting, strict Clippy and inventory reconciliation passed. These results qualify the named source decisions and simulated failures.
+
+To repeat one row, check out its code commit and run the command below with its prefix in both profiles:
+
+```sh
+cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case r1-follower-install-
+cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case r1-follower-install- --release
+```
+
+### R1 native follower maintenance
+
+On `da95f9d` the runtime queue fell from 973 to **954**. Seventeen additional decisions have mutation controls. Two error paths were removed: status now samples manifest health once, and compaction transfers the previously validated admission ceiling when reopening the same follower. The range check at the public setter still applies. Driver and tooling gaps remain at 182 and 7,443.
+
+Cleanup checks differ for packed images, which hold a source lease, and owned images, which reopen the selected slot. Tests remove the selected pathname, contend on the owned file, and inject metadata errors during open and subsequent lease claim. They verify that the inactive bytes survive each refusal, restore the selected path, retry cleanup and reopen with the original receipt. The original contention test missed the lease-claim mutation because file open rejected first. The revised test fails metadata reads at each stage independently.
+
+Enrollment now has a child-process test that exhausts a 64-descriptor table. It checks the exact error, verifies that the enrollment directory is empty, releases the descriptors, enrolls again and reopens. The compaction test verifies that an oversized new offer still rejects after compaction, a missing selected image fails reopen, and a missing manifest fails the compaction itself. Restoring the files recovers the prior receipt.
+
+Rust 1.100.0 on arm64 macOS caught all 20 selected mutations at `ea4f57b` and the descriptor mutation at `da95f9d`, in both debug and release. At the latter commit, each profile passed 270 engine, 16 replication and 13 mutation-registry tests. Docker Linux arm64 passed 280 engine and 16 replication tests per profile. It also caught the four directory-descriptor, owned-lease, manifest-create and manifest-initialize mutations in both profiles. Docker's writable disk filled during the initial build, so the successful Linux runs used tmpfs for build and runtime files. The opt-in paging and manifest-growth benchmarks were skipped. Formatting, strict Clippy and inventory reconciliation passed on macOS.
+
+To reproduce the macOS mutation selections together at `da95f9d`, run the following and repeat with `--release`:
+
+```sh
+cargo +1.100.0 xtask mutations --toolchain 1.100.0 \
+  --case r1-follower-maintenance- --case r1-follower-maintained- \
+  --case r1-follower-install-recovery-required --case r1-follower-descriptor-
+```
+
+Three native follower decisions remain open: an error returned while iterating an already opened directory, allocation of the backend box for a verified packed source, and failure to unlink a regular inactive slot after metadata inspection. Opening a directory, verifying the packed binding and rejecting an inactive directory have separate evidence.
+
+### R1 follower error propagation and snapshot commands
+
+The runtime queue fell from 954 to **909**. All three previously open decisions in `src/replication/follower.rs` and 42 of the 46 outstanding decisions in the native replica CLI now have source-level evidence. The inventory at `0f2e68d` reconciled 11,991 decisions across 239 files with zero failures. Driver and tooling gaps remain at 182 and 7,443.
+
+| Code commit | Selection for `cargo +1.100.0 xtask mutations --toolchain 1.100.0` | macOS controls caught per profile |
+| --- | --- | ---: |
+| `a26bb0b` | `--case r1-follower-last- --case r1-follower-descriptor- --case r1-follower-factory-nonempty` | 5 |
+| `d69a658` | `--case r1-replica-command-` | 39 |
+| `0f2e68d` | `--case r1-replica-verb- --case r1-follower-last-` | 17 |
+
+Run each selection once in debug and again with `--release`. The three commits add 56 distinct mutation controls. The follower tests distinguish failure to open a directory from failure to read its first entry, and refusal of the packed backend allocation from refusal of its budget allocation. Another test replaces the inactive regular file with a directory between inspection and unlink. It verifies that cleanup reports the error, the directory survives, the manifest remains unchanged, and retry and reopen recover the expected follower receipt. Docker Linux arm64 caught the same five first-row controls in both profiles.
+
+The CLI tests cover command dispatch, configuration, error propagation and receipt reporting. Unknown commands at argument counts zero through ten exercise guard fallthrough without creating files. Separate checks distinguish an unsuccessful transfer from receipt delivery and exercise a successful retry. Four native CLI inventory entries remain open: the top-level slice match, hexadecimal conversion after input validation, applying the validated transfer limit, and primary construction in the poll path.
+
+At `0f2e68d`, macOS arm64 passed 271 engine tests, seven allocator-routing tests, 16 replication tests, 80 replica CLI tests and 13 registry tests in each profile. The opt-in paging benchmark and manifest-growth drill were skipped. These results cover the named decisions and failure cases. Compiler-generated branches and deployment qualification remain separate roadmap items.
+
+A clean Docker Linux arm64 checkout of the same commit passed 281 engine, seven allocator-routing, 16 replication and 80 CLI tests per profile, and caught the successful-retry mutation in both profiles. Build and runtime files used tmpfs. Strict Clippy and formatting passed on macOS.
+
+### R1 snapshot arguments, file capacity and storage rejection paths
+
+The snapshot CLI test checks all 128 ASCII bytes at each of 32 positions against independently constructed identity bytes or the exact validation error. A separate test compares CLI and follower admission immediately below, at and above each transfer boundary, then reopens and confirms that the follower has no durable receipt. The process-level test rejects an oversized transfer before staging and permits it under the default limit. The CLI dispatch record has a directed control. The fallible conversion after hex validation, primary construction during poll and the setter after range validation remain open residuals.
+
+The format test checks both directions against literal wire versions and byte ceilings, including the largest aligned signed file offset. Unknown versions and the neighbors of each extended capacity code reject. The header reader test provides only the first region and advertises a logical length. It accepts the exact persisted ceiling, rejects one byte beyond it, distinguishes malformed extended capacity from an unsupported version, and checks each format's object-count field after recomputing the checksum. This tests admission without allocating a capacity-sized image.
+
+For the nested storage expressions, the existing fixtures already vary one field at a time. Each new table selects the original all-valid row and the rows for its own terms, with all later terms held false. The tests and mutations are shared with the enclosing decision. Counting the additional source records does not add independent executions to the evidence.
+
+| Commit | Debug and release mutation selection | Cases per profile |
+| --- | --- | ---: |
+| `8648301` | `--case r1-replica-boundary-` | 3 |
+| `3821dbc` | `--case r1-storage-format-` | 9 |
+| `7b63351` | `--case r1-metadata-header-` | 10 |
+| `b824aa2` | `--case r1-header-profile-` | 4 |
+| `4b4b33d` | New ledger rows for metadata, graph, catalog and collection checks | 21 |
+| `0ea03af` | New ledger rows for compaction, paths, replica verification, packed reads and logical import | 28 |
+
+For either ledger-only selection in the last two rows, check out the indicated commit. The following command extracts the exact case list from the newly bound rows. Repeat the xtask command with `--release`.
+
+```sh
+git show HEAD^:docs/decisions/current-scope.json > /tmp/wdb-previous-ledger.json
+jq -r --slurpfile prev /tmp/wdb-previous-ledger.json '
+  ($prev[0].controls | map(.name) | INDEX(.)) as $old |
+  [.controls[] | select($old[.name] == null) | .mutations[]] | unique[]
+' docs/decisions/current-scope.json > /tmp/wdb-prefix-cases
+cargo +1.100.0 xtask mutations --toolchain 1.100.0 --cases-file /tmp/wdb-prefix-cases
+```
+
+The final inventory reconciled 11,991 decisions with zero failures. The open runtime count fell from 909 to **861**, with 182 driver and 7,443 tooling gaps still open. On arm64 macOS the engine passed 273 tests per profile, including the serialization golden fixtures, and the registry passed 13 tests. The snapshot CLI passed 82 tests per profile. At `0ea03af`, Docker Linux arm64 passed 283 engine and 82 CLI tests per profile. The opt-in engine paging benchmark was skipped. These checks exercise source-level decisions and named workloads.
+
+Each of the six clean macOS commit checkouts caught every selected mutation in both profiles, for 75 detections per profile. Sixteen cases were new and 59 reused existing tests and mutations.
+
+### R1 campaign selection for historical controls
+
+Ten mutations referenced by the decision ledger predate the `r1-` name prefix. The planner found changes to those cases, then discarded them while building the job lists. Both the affected plan and full campaign now take the union of explicitly named R1 mutations and ledger-bound mutations. The original mutation names continue to work with xtask. The ten reinstated cases cover eight configuration predicates, shared refcount overflow and failure at each namespace publication barrier.
+
+The full plan at `a352431` produced 88 profile jobs. An independent comparison with the registry found exactly 2,706 Linux, 2,645 macOS and 32 Windows cases in each profile, with no repeated cases on a platform. For the registry and ledger change at `18bbc40` alone, the plan produced four jobs. Both profiles select ten Linux cases and the native namespace replacement case on macOS. Windows retains its coordinator-only mutation campaign. Changing the planner itself selects the full plan.
+
+The ten cases now pin a single test and a single production occurrence. For the six nested limit expressions, the existing allocation test starts at the inclusive limits, then varies one input at a time. The projected decision tables reuse the exact test and its existing mutations. To replay the ten cases at `18bbc40`, run the commands below and repeat the xtask command with `--release`.
+
+```sh
+jq -r '.controls[].mutations[] | select(startswith("r1-") | not)' \
+  docs/decisions/current-scope.json | sort -u > /tmp/wdb-historical-cases
+cargo +1.100.0 xtask mutations --toolchain 1.100.0 --cases-file /tmp/wdb-historical-cases
+```
+
+Rust 1.100.0 caught all ten controls in debug and release on arm64 macOS and Docker Linux at `18bbc40`. At `680d66f`, each macOS profile passed 261 xtask tests. The two opt-in APFS drills and the delivered replica-progress fixture were skipped. Formatting and strict xtask Clippy passed. The source inventory reconciled 11,998 decisions across 239 files with zero failures. Open runtime decisions fell from 861 to **855**. The seven new planner decisions are recorded under tooling, bringing that queue to 7,450. Driver gaps remain at 182.
+
+### R1 paged collection overlays and scan budgets
+
+The test fixtures reopen real simulated images in both the legacy paged reader and the packed reader. One fixture edits a private copy of the reopened collection. It inserts keys before, between and after backing keys, overwrites one backing value, and deletes another. Stopping the visitor at each key must return the original error, expose precisely the expected prefix and leave the durable image and original snapshot intact.
+
+At the four-key limit an independent ordered map supplies expected keys, values and per-record revisions after each edit. Overwriting a present key succeeds. Adding a fifth key rejects. Deleting, deleting again, reinserting and finally removing a disk-backed key exercises the difference between a deleted backing row and a new in-memory row.
+
+Materializing four one-byte keys succeeds at the exact scan budget. At one byte less, both row APIs fail before copying any keys. A caller-supplied key copy can fail at any of the four positions. The caller sees its original error, copying stops there and the scratch charge returns to zero. An empty logical collection with a backing directory succeeds at a zero transaction-byte budget.
+
+A separate legacy image has values A, A, B, A at four successive keys. The simulator records exactly three value-object reads at offsets A, B, A. Failing each read separately yields zero, two and three delivered keys respectively. Clearing the fault restores the complete scan with identical durable bytes. This exercises the one-value scan cache and records which I/O errors reach the caller.
+
+| Code commit | Mutation prefix | Cases per profile |
+| --- | --- | ---: |
+| `0f5c069` | `r1-paged-merge-` | 11 |
+| `158fe2c` | `r1-page-edit-` | 14 |
+| `f781e6d` | `r1-page-materialize-` | 8 |
+| `634e3e5` | `r1-page-alias-` | 7 |
+
+To reproduce a row, check out its commit and run `cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case PREFIX` in debug and again with `--release`. The final test module is at `src/engine/pages/tests.rs`.
+
+The full hosted plan for the preceding planner correction at `5d014eb` was compared with the local plan. The matrix and all shard case lists matched byte for byte across the 88 profile jobs. This comparison covers the selection artifact. Execution results belong to the [hosted engine checks](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48063321261).
+
+All 40 selected mutations were caught in debug and release on clean arm64 macOS checkouts. At `a5bd4f8` the inventory reconciled 11,998 decisions with zero failures. The open runtime queue fell from 855 to **814** and the page module from 95 to **54**. The driver and tooling counts remain 182 and 7,450. Remaining page decisions include streaming BLOB operations, allocation and I/O residuals, and compound edit and alias conditions.
+
+At that same commit each macOS profile passed 277 engine, six paging, seven storage-capacity and 13 mutation-registry tests. Each Docker Linux arm64 profile passed 287 engine, six paging and seven storage-capacity tests. Both platforms skipped the opt-in native paging benchmark and five native capacity workloads. Formatting and strict engine Clippy passed.
+
+### R1 streaming BLOB admission and publication
+
+The public BLOB tests exercise the 4,032-byte inline boundary, disk-backed reads, short input, partial output, file-format selection, collection capacity and the remaining persisted extent. A declared 64 MiB payload cannot fit in a nonempty 64 MiB file. That refusal preserves the input cursor, durable image and current revision. A smaller retry succeeds.
+
+The simulator interrupts each of the three flushes during replacement of an 8,000-byte value. The original handle still shows its previous revision and requires recovery. After reopening, the tests compare the current and bookmarked values byte for byte and retry from the recovered revision.
+
+| Failed flush | Caller receives | Pending writes dropped | Pending writes persisted |
+| --- | --- | --- | --- |
+| Appended objects | Io | Previous revision | Previous revision |
+| Root slot | OutcomeUnknown | Previous revision | Replacement revision |
+| Witness | OutcomeUnknown | Replacement revision | Replacement revision |
+
+The retained root survives all six outcomes. A separate sweep fails each I/O operation before the first flush and checks that the trace stops at the failed operation.
+
+The selected allocator makes 60 requests to replace a 12-byte inline value, 47 to replace an 8,000-byte value and 42 to insert the first 8,000-byte value into an empty collection. Each sweep refuses allocation from one request onward, verifies the returned error and previous data after reopen, and retries successfully. The provider has zero live allocations after the handles are dropped. Two initial staging mutants survived the populated-collection sweep because patching an existing tree had already finished its leaf and branch. First insertion exercises both outstanding page writes.
+
+At `9f5536d` each arm64 macOS profile passed 279 engine, six allocation, 25 durability and 13 packed BLOB tests. Each Docker Linux arm64 profile passed 289 engine tests and the same three integration suites. Both profiles skipped the opt-in paging benchmark on each platform.
+
+| Code commit | Mutation prefix | Caught per profile on arm64 macOS |
+| --- | --- | ---: |
+| `7b5750a` | `r1-snapshot-blob-` | 18 |
+| `9f5536d` | `r1-blob-allocator-` | 6 |
+| `9f5536d` | `r1-blob-stage-` | 9 |
+| `cf4f4a9` | `r1-blob-append-` | 6 |
+
+At each listed commit, run `cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case PREFIX` and repeat with `--release`. All 39 controls were caught in both profiles on clean checkouts. The local affected plan against `a7b5920` also selected earlier controls sharing modified fixtures, for 118 cases in each of the two Linux profile jobs.
+
+The source inventory at `cf4f4a9` reconciled 11,998 decisions in 239 files with zero failures. Open runtime decisions fell from 814 to **775**. The driver queue remains at 182 and the tooling queue at 7,450. The inventory separately reports 5,179 blind spots. Compiler-measured MC/DC remains open.
+
+### R1 BLOB transfer windows and cached object verification
+
+With a store that advertises 1 MiB writes, a 4 MiB upload takes five payload writes under a 64 MiB engine budget and 68 under a 128 KiB budget. The two durable images match byte for byte. With only 32 KiB available, both a 64 KiB upload and the 4 MiB upload return `Limit` before reading their input or writing to the store. The same open handle can immediately commit a small value.
+
+On reads, a 65,537-byte payload and a 64 KiB buffer produce a header, 65,536 payload bytes, one more payload byte, then padding. Reducing the live budget by one byte allows the header callback but refuses the buffer before any payload callback. Reducing the declared value limit rejects both streamed and materialized reads before any storage I/O. A materialized read also preserves a backend I/O error and succeeds on retry.
+
+The verification fixture first fails a cold object read. It checks that the failure leaves the cache empty, then reads the object successfully. On subsequent cache hits the descriptor digest, parent extent and row revision must each match their independent bounds. Each mismatch rejects without reading the object again. Separate rows cover format, offset and minimum BLOB length using a restricted value budget so the order of the admission checks is observable.
+
+On a reopened reader, a sink ending three bytes into the second transfer window receives precisely that prefix of the current or retained value. Both copies retry successfully. The inline row is also tested with a partial sink. Integer and missing rows leave the sink untouched. Logical export reuses the canonical round trip and per-call sink-failure sweep to verify payload-only delivery and error propagation.
+
+| Code commit | Mutation prefix | Controls |
+| --- | --- | ---: |
+| `e4982f7` | `r1-blob-window-` | 5 |
+| `2d4e871` | `r1-blob-reader-` | 7 |
+| `8884232` | `r1-blob-verify-` | 9 |
+| `7d903d1` | `r1-blob-copy-` | 6 |
+| `938cc51` | `r1-blob-logical-` | 3 |
+
+Run `cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case PREFIX` at the listed commit and repeat with `--release`. The cache admission and reuse controls also bind the nested short-circuit decisions to the same independent condition pairs.
+
+All 30 mutations were caught in both profiles on clean arm64 macOS checkouts with Rust 1.100.0. At `7d903d1`, each macOS profile passed 281 engine, six allocation, 25 durability, 14 packed BLOB and 13 mutation-registry tests. Docker Linux arm64 passed 291 engine tests and the same three storage integration suites per profile. At `938cc51` the seven default logical-stream tests passed in both profiles on both platforms. These runs skipped the opt-in paging benchmark and the native greater-than-1-GiB logical round trip. Formatting and strict engine Clippy passed.
+
+At `938cc51` the inventory reconciled 11,998 decisions across 239 files with zero failures. The runtime gap count fell from 775 to **743**, with 13 still open in the packed BLOB module. These include length conversions, cache insertion and malformed row decoding. The driver and tooling queues remain 182 and 7,450. The local PR plan against `762eb14` selected 95 cases for each Linux profile.
+
+### R1 offset-index insertion failures and packed row decoding
+
+Refusing an allocation during the first insertion into an empty offset index exposed a panic. The index had published an empty block before reserving space for its first entry. A subsequent lookup indexed the nonexistent first element. The fix constructs the populated block privately and links it only when the directory has space. If either allocation fails, the empty index can immediately be searched and retried.
+
+The regression refuses every allocation on first insertion, ordinary growth, and insertion into either half of a full 128-entry block. After refusal it checks every prior entry and the candidate's absence, retries on the same index, and checks duplicate and overlap rejection. A separate sweep verifies that a cold BLOB read never caches an incompletely verified object and that destroying the reader releases its allocation charges. A warm hit needs no allocation.
+
+A two-row leaf with a valid payload checksum isolates row decoding from leaf checksum validation. Logical traversal returns the first row and stops on a truncated entry, an undersized BLOB descriptor or a malformed inline value. Point copy preserves the original sink on each failure. A separate I/O failure rejects the leaf before delivering a row.
+
+On 64-bit hosts the materialized read test passes the largest BLOB payload whose aligned extent fits the signed file-offset ceiling to a refusing allocator. The allocator sees exactly one request. One more payload byte returns `Limit` before any allocation or I/O.
+
+| Code commit | Mutation prefix | Cases per profile |
+| --- | --- | ---: |
+| `3133b14` | `r1-packed-invalid-row-` | 6 |
+| `58cf36b` | `r1-packed-cold-cache-`, `r1-offset-insert-` | 10 |
+| `f74dce6` | `r1-packed-read-extent-` | 1 |
+| `7bd791e` | `r1-offset-early-publication` | 1 |
+
+Run `cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case PREFIX` at the listed commit and repeat with `--release`. The last control restores the original first-insertion code.
+
+Five packed BLOB error exits still lack runtime pairs. On the qualified 64-bit hosts, every `u64` fits in `usize`, so three descriptor-length conversions succeed for every input. The aligned extent also fits in `usize` because its ceiling is `i64::MAX`. The remaining checked addition of a 64-byte header follows the value-weight check, which has already established that payload length plus 16 fits the configured signed-size limit. These bounds explain why the failure outcomes cannot be exercised on those hosts. The ledger keeps the five records open for a reviewed static disposition.
+
+At `73bbd03` a public strict reopen of a database with two 8,000-byte BLOB revisions made 61 selected-allocator requests. Refusing each in turn returned `OutOfMemory`, released the lease and all provider allocations, and allowed immediate reopen of the same disk. The fixture checked the current and bookmarked revisions and payload bytes after each retry, and verified that the durable image still matched the starting image. The sweep passed in debug and release on arm64 macOS and Docker Linux.
+
+At `f74dce6` both profiles passed 285 engine tests on macOS and 295 on Docker Linux. Each also passed six allocation, 25 durability, seven logical-stream, 14 packed BLOB and seven storage-capacity tests, including both serialization golden fixtures in the engine suite. One paging benchmark, the greater-than-1-GiB logical round trip and five opt-in native capacity workloads were skipped per profile. Each platform subsequently passed all seven allocation tests with the public reopen sweep.
+
+The separate native macOS release run of `dense_over_four_gib_with_bounded_reader` passed at `73bbd03`. Its 4,328,771,584-byte file opened in 3.89 ms and fully checked in 2.77 s. Peak engine memory was 1,068,181 bytes under the 64 MiB limit. It verified all 4,096 records were counted in the bookmark, sampled four retained values including the replaced key, checked the current replacement, and rejected migration to a 64 MiB file. These timings are from one run.
+
+All 18 named mutations were caught in both profiles on clean macOS checkouts. Docker Linux also caught the mutation restoring the original panic in both profiles. The inventory at `73bbd03` reconciled 11,999 source decisions across 239 files with zero failures. The extra decision accounts for reserving storage for the first block before publication. Open runtime decisions fell from 743 to **727**. The driver and tooling queues remain 182 and 7,450. The affected plan selects 123 cases for each Linux profile.
+
+### R1 packed directory verification and offset lookups
+
+An independent sorted interval list checks every queried offset around 385 disjoint extents inserted out of order. Four query lengths exercise gaps, exact endpoints, overlap with a predecessor and overlap across block boundaries. The empty index accepts the full free range.
+
+The packed-page fixtures use complete checksummed objects. A leaf rejects duplicate keys, zero revisions and revisions newer than its birth. A two-row payload fits at 4,032 bytes and rejects at 4,033. A single row of 4,033 bytes remains valid. A branch accepts its 128th child and rejects its 129th, an empty child list, overlapping child key ranges and a child born after the branch. Dense and sparse verification caches both reject a wrong page type or a parent bound one byte too small without another storage read.
+
+The collection fixture uses two branches with three rows. Both the owned and page-backed reader validate the row sum, branch ordering and branch birth, and the test checks which representation contains the records. Format 3 and format 4 apply their respective branch-count limits before consuming an offset. Point reads, scans and logical visits reject a modified leaf before delivering its first otherwise-valid row. A malformed second row preserves the prefix already delivered to scan visitors.
+
+Explicit byte fixtures cover every inline value tag, including a negative integer, a high-bit unsigned value, negative floating-point zero, a map and a list. Unknown inline tags are rejected. Encoding each decoded value reproduces the original bytes. The four-byte length writer accepts its maximum and rejects the next length without modifying its output.
+
+| Code commit | Mutation prefixes | Cases per profile |
+| --- | --- | ---: |
+| `3a5fc2f` | `r1-offset-search-` | 3 |
+| `70e2129` | `r1-leaf-admission-` | 5 |
+| `f11fcbf` | `r1-branch-admission-`, `r1-branch-cache-validation-`, `r1-leaf-cache-validation-` | 12 |
+| `55f37ab` | `r1-packed-directory-count-`, `r1-packed-directory-{revision,range,accumulate,total,graph}` | 7 |
+| `5659adc` | `r1-packed-row-read-`, `r1-packed-load-format-` | 7 |
+| `f823c9c` | `r1-packed-wire-` | 15 |
+
+For each row, run `cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case PREFIX` at the listed commit and repeat with `--release`. The five directory suffixes in braces are separate case names. The local affected plan against `5c55456` selects 233 cases, split into Linux shards of 117 and 116 cases in each profile.
+
+The hosted selection artifacts for [PR #108](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48065108148) and [PR #109](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48067680064) matched the local matrices and case lists byte for byte, with 44 and 118 cases per profile respectively.
+
+A separate LLVM condition campaign on clean `f823c9c` used `cargo +1.100.0 xtask coverage --mode condition --scope library --toolchain nightly-2026-11-25` on arm64 macOS. The partial, branch-complete and complete calibration fixtures passed. The all-feature core run passed 294 unit tests with one opt-in benchmark skipped. LLVM 23.1.6 reported the following totals, including in-source unit tests.
+
+| Measured scope | Branch outcomes | Lines |
+| --- | ---: | ---: |
+| Core library | 2,021 / 2,349 | 21,813 / 23,540 |
+| `codec/extents.rs` | 22 / 22 | 158 / 158 |
+| `codec/packed.rs` | 115 / 118 | 902 / 904 |
+| `codec/packed/blob.rs` | 88 / 104 | 719 / 752 |
+
+In `packed.rs` the three unobserved outcomes were the natural loop exit in point lookup, the rejection of a leaf whose maximum row revision exceeds the collection revision, and the failure arm of a unit-test fixture's packed-backing assertion. For a verified nonempty leaf, point lookup either finds the key or encounters a greater key by the last row. The verifier bounds each row by the leaf birth, the leaf by the branch birth and the branch by the collection revision. These observations identify candidates for static review. LLVM's condition export reported zero MC/DC entries.
+
+On macOS, all 49 controls were caught in debug and release on the clean code commits above. At `f823c9c` both profiles passed 294 core tests on macOS and 304 on Docker Linux. Both platforms also passed seven allocation, 25 durability, seven logical-stream, 14 packed BLOB and seven storage-capacity tests per profile; the opt-in paging, large logical-stream and native capacity workloads were skipped. Formatting and strict Clippy passed. Reconciliation at `fd25a49` selects the nested decoder by its qualified owner and reports zero failures across 11,999 decisions. Runtime gaps fell from 727 to **686**, with no open source decisions in the offset index. Driver and tooling gaps remain 182 and 7,450.
+
+The consolidated review branch contains the original commits from PRs #102 through #111 and this batch. Against main `6a4824b`, the planner selects one full 94-job R1 campaign because the combined changes include the planner itself.
+
+### R6 dependency refresh after the consolidated checkpoint
+
+A fresh RustSec scan of all fourteen locks at `c8cd173` found three advisories for the locked versions of `serde_json` and a yank warning for `pin-project-lite` in the standalone Loom workspace. The refresh selects `serde_json` 1.0.157 in xtask, the SQLite comparator and the decision inventory, and `pin-project-lite` 0.2.19 in the Loom lock. Seven Cargo input hashes changed in the R1 ledger. [Frozen advisory database](https://github.com/RustSec/advisory-db/tree/35cac1c5054654c38bccc4e77818412dd03f1f3d)
+
+To reproduce, check out that database revision and run `cargo audit --db "$db" --no-fetch --json --deny warnings --file "$lock"` for every path in `git ls-files '*Cargo.lock'`. With cargo-audit 0.22.2, all fourteen updated reports recorded 1,629 advisories scanned, zero vulnerability findings and zero warnings. Registry yank status can change after this check.
+
+On macOS arm64, both debug and release passed 270 xtask tests (three ignored) and 35 decision-inventory tests. The SQLite comparator ran 16 commits in each profile and restored four history points with matching oracle digest 13124110062413060252. The Loom ownership, budget and FFI campaign passed its positive and fail-required controls. The final private release still needs a fresh dependency scan and delivered-notice review.
+
+On Docker Linux arm64, clean dependency-update commit `02485ae` passed 302 xtask tests (one ignored), 35 decision-inventory tests and four SQLite comparator tests per profile in debug and release. The offline build used vendored locked dependencies and tmpfs because the Docker disk was full.
+
+### R1 snapshot digest length ceiling
+
+At `a4845eb`, the new boundary test passes the exact transfer ceiling and one byte above it to the snapshot digest function with a locked, empty backend. At the ceiling, the request reaches the backend length check and returns `Corrupt`. Above the ceiling, it returns `Limit`. This exercises the admission boundary without creating a maximum-size file. On arm64 macOS and Docker Linux, debug and release caught both mutations (excluding the ceiling and bypassing the guard). To repeat, run `cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case r1-snapshot-digest-ceiling` and repeat with `--release`. Reconciliation found zero failures and 685 open runtime decisions, down from 686.
+
+### R1 explicit salvage
+
+At `364bc68`, 13 mutation controls cover 12 decisions in explicit salvage. The read cases cover backend errors, overreported byte counts, offset overflow and the intersection used to mask the unselected root and witnesses. The recovery cases exercise admission, source leasing and sizing, choosing between two verified roots in either revision order, rejecting an image without a verified root, and errors during destination creation, copying and final verification. The final-read regression derives its fault position from a successful copy and checks that it occurs after the last destination sync.
+
+Run `cargo +1.100.0 xtask mutations --toolchain 1.100.0 --case r1-salvage-` and repeat with `--release`. Both macOS arm64 and Docker Linux arm64 caught all 13 controls in each profile. Reconciliation reports zero failures across 11,999 decisions and 673 open runtime decisions. The salvage module still has four open records covering two loops, recovery result dispatch and opening the native source file.
+
+At `195c7fb`, the native salvage test also checks that an absent source returns `NotFound` and leaves the requested destination absent. Debug and release on macOS and Docker Linux both caught `r1-salvage-native-source-open`, which substitutes a different error. Reconciliation leaves 672 runtime decisions open, including the three salvage loop and dispatch records.
+
+The complete workspace at clean `3c4eb00` passed `cargo +1.100.0 test --offline --locked --workspace --all-features` in debug and release. Each profile passed 1,234 tests on arm64 macOS and 1,281 on arm64 Docker Linux, with 18 ignored per platform. The first Linux run placed test data on tmpfs, which returned EOPNOTSUPP when the compaction tests set POSIX ACLs. Both complete Linux runs subsequently used an ext4 volume for test data and tmpfs for builds. macOS also passed workspace formatting and all-target, all-feature Clippy with warnings denied. Hosted R1 results remain bound to their tested PR head.
+
+### R7 native package inputs and release uploads
+
+On PR #112 test merge `811d5df`, independent restoration matched all payload hashes in the combined-feature Linux x64 (45 files) and Windows x64 (52 files) private packages. The Linux source inventory matched all 1,120 committed inputs byte for byte. In the Windows inventory, 858 input hashes matched after LF-to-CRLF conversion and the remaining 262 matched directly. The native job now disables automatic Windows checkout conversion before fetching the source, consistent with the package-recovery job. A clean checkout with that configuration reproduced all 1,120 committed input hashes locally. Native Windows execution of the revised job remains pending.
+
+The separate raw-library uploads had also included Rust procedural macro libraries from workspace builds on both systems. The new selection step explicitly requires the engine shared library and C header, plus the Windows import library. The extracted Linux and Windows uploads and a local macOS release build produced the intended path lists. All 14 missing-file and empty-file controls failed before exporting paths. Actionlint 1.7.12 passed. These checks cover the named CI artifacts. The final four-platform release package matrix remains open.
+
+At clean `a0484ab`, all four feature masks passed private packaging with Odin on arm64 macOS and Docker Linux. The combined-feature package also built its Rust-source consumer. Fresh extraction matched all 1,120 source inputs for each package. Payload counts per platform were 22 files for base, 42 for replication, 33 for CRDT and 1,205 for both with Rust source. All 24 restored C, C++ and Odin consumers ran successfully. The Linux replay used an ext4 volume for its database files.
+
+To reproduce each platform, run `cargo +1.100.0 xtask package --odin --output <new-dir>` for the base package. Repeat in new directories with `--features replication`, `--features crdt`, and `--features crdt,replication --rust-source`. Check the exact source, feature mask, payload hashes and relocation result in each manifest. This eight-package checkpoint leaves the two x64 lanes and the isolated Rust-source profile open for same-source qualification.
+
+The macOS combined-feature package at `a0484ab` also passed the maintained `--rust-source-isolated` profile using the pinned Linux Rust 1.100.0 image. Separate offline builds of the extracted macOS and Linux source packages ran in read-only containers with networking disabled and the checkout absent. With the four locked registry dependencies provided separately, both produced the same arm64 release consumer (SHA-256 `404d39075775c5e1f5c3034a03dbca0b2301beff104803ded7cf203fb1a127a9`). Both consumers passed typed index/update, committed CRDT resolution, repeat-sync and wire round trip. An empty-cache control failed on the missing `proc-macro2` dependency. Registry dependencies remain external to the delivered source.
+
+### R1 read-only admission and full verification
+
+At `bbc165b`, read-only open preserves errors from invalid options, lease contention, missing paths and damaged images. Existing current/retained BLOB corruption tests cover propagation from full verification. An additional full-check fixture substitutes independently verified sources with the same identity and slot, a different identity only, and a different slot only. Only the first passes. Both macOS arm64 and Docker Linux arm64 caught all eight `r1-read-only-` mutations in debug and release. Reconciliation found zero failures and 664 open runtime decisions, with no open source decision in `src/engine/read_only.rs`.
+
+Compared with the hosted plan at `c8cd173`, the local full campaign at `bbc165b` retains every original case and adds the 24 snapshot, salvage and read-only controls on Linux and macOS. Each profile selects 2,906 Linux, 2,845 macOS and 32 Windows cases across the same 94 jobs.
+
+### R6 dependency notices in restored arm64 packages
+
+For the eight restored packages built at `a0484ab`, each dependency manifest and notice was compared byte-for-byte or by SHA-256 with its source. For registry dependencies, the check opened the original 14 distinct Cargo archives after matching their checksums against both Cargo.lock and the delivered inventories. Local manifests and notices were checked against the frozen checkout or the delivered Rust source tree, according to the inventory scope.
+
+On each of macOS and Linux the base, replication, CRDT and combined profiles accounted for 2, 22, 13 and 57 notice files respectively. All 188 comparisons passed, including file lengths and recorded digests. These counts include the separate Rust-source inventory in the combined package. Windows packages, toolchain attribution and release-owner legal review remain separate R6 gates.
+
+For the same eight packages, all ten copies of Rust’s `COPYRIGHT-library.html` matched the corresponding arm64 Rust 1.100.0 sysroot byte-for-byte, including both combined Rust-source packages. All eight packaged Odin LICENSE files matched the corresponding installed Odin distribution. Linux reference files came from the read-only qualification toolchain volume. This verifies the shipped notice bytes on these two platforms. Windows and release-owner approval remain open.
+
+### R1 native maintenance admission
+
+Inspection with options, backup and format migration each propagate two distinct errors. With a missing source and an invalid depth limit they return `Invalid`. Correcting only the limit changes the result to `NotFound`. Both calls leave the directory empty. The successful native paths inspect revision 4 and retained revision 2, restore a verified backup, and migrate retained history between formats.
+
+All seven inspection tests passed in debug and release on arm64 macOS and Docker Linux. Six named `r1-maintenance-admission-` mutations changed the propagated error at one call site apiece. All 24 mutant runs reached the expected assertion and failed on the changed error. macOS ran the mutations at `6e006d6`; Linux repeated them at `54ed7e1`, which also adds the successful inspection assertion and ledger selectors. A Linux release build on a host bind mount failed while writing a compiler archive. Rebuilding in container tmpfs with test files on a Docker volume passed. The source inventory at `54ed7e1` reconciled 11,999 decisions with zero inventory failures. Runtime gaps fell from 664 to 658. Native Windows execution on the combined head remains pending.
+
+### R1 root-slot and witness layout
+
+At `664d6aa` recovery checks descriptor alignment once. With a 4,096-byte region, an aligned descriptor and a successful checked addition equal to the recorded end imply end alignment. If addition overflows or the sum differs from the recorded end, recovery rejects the record. A Z3 5.3.3 check over two unrestricted 64-bit offsets found no counterexample to removing the separate end-alignment test. The query compared the two acceptance predicates with the same unsigned non-overflow condition on both sides.
+
+The recovery test covers both slot and witness metadata. Shifting both offsets down one byte preserves their distance and stays within the physical file, isolating the alignment check. Six mutation controls cover parity, predecessor, physical length, descriptor floor, descriptor alignment and the checked end relation. All 24 runs on macOS and Docker Linux in debug and release failed at the expected recovery assertions. Both golden codec tests passed in all four runs. All 53 codec unit tests also passed on macOS in both profiles.
+
+The reviewed inventory at `dbed814` has 11,998 decisions and 653 remaining runtime gaps, down from 11,999 and 658. The six-condition guard and its four- and five-condition prefixes have directed pairs. One redundant decision was removed.
+
+The full workspace run caught a stale mutation selector after removal of the redundant alignment check. The value-cache mutation had selected the fifth of six occurrences of an alignment expression. At `72a7acf` it selects the unique cache lookup directly. Its baseline passed and the mutant failed on both platforms in both profiles. The full offline all-features workspace then passed with 1,241 tests per profile on arm64 macOS and 1,288 on Docker Linux, with 19 ignored in each run. The source inventory still reports 653 runtime gaps. Windows MSVC type checks passed for all core library test targets in both profiles. Native Windows execution on the combined head remains pending.
+
+### R1 witness comparison during root selection
+
+At `5eedf70` the existing four recovery cases also qualify the outer OR and inner AND separately. An older witness or an exact match reopens revision 2. A newer witness or a witness with the selected revision but different descriptor and end returns `Corrupt` and preserves the image. The same three mutation cases ran on macOS and Docker Linux in debug and release. All 12 reached the expected assertions. Reusing these controls adds no cases to the CI matrix. The inventory reports 651 remaining runtime gaps and zero inventory failures.
+
+### Extended follower and coordinator maintenance replay
+
+At `5eedf70` three opt-in release tests passed on arm64 macOS and Docker Linux. After 81 installs the old follower manifest occupied 1,044,480 bytes against its 1,048,576-byte limit. Reopen, poll and duplicate delivery returned its durable receipt for revision 84. The primary committed revision 85 locally, and the capped follower refused it without changing its files. The reseeded follower then returned its own durable receipt for revision 85 with a 73,728-byte manifest. Both platforms verified the selected image digest and retained revision 2.
+
+Both coordinator workloads reached revision 1,155 after 1,152 writes and nine maintenance cycles. Restoring the coordinator and its two client journals preserved receipts and duplicate retry behavior. In the ninth cycle the verified coordinator copy shrank from 2,142,208 to 45,056 bytes and each journal from 1,605,632 to 32,768 bytes. Journal write latency including the client process had p50/p95 of 38.172/43.823 ms on macOS and 4.336/9.451 ms on Docker Linux. These measurements describe the development host and its Linux VM. Native Windows and deployment-account qualification remain open.
+
+### Retained capacity after root metadata simplification
+
+At `5eedf70` the release-mode capacity test checked every bookmark ID, retained revision and value after reopening the original and again after compaction. With zero bookmarks, 10,000 bookmarks sharing one root, and 20,000 distinct retained revisions, the same one-key edit appended exactly 16,384 bytes on both platforms. The 20,000-revision compacted image was 248,446,976 bytes. Peak charged memory was 40,257,764 bytes on macOS and 40,257,748 on Linux, within the 67,108,864-byte cap. Publication kept three syncs per operation and compaction kept three destination syncs.
+
+The shared/distinct workloads took 72.7/608.7 seconds on arm64 macOS and 402.1/257.2 seconds on Docker Linux. The Docker data volume was full, so the Linux test used a fresh 6 GiB ext4 filesystem on a host-backed loop image. The image was unmounted and removed after verification. These timings include the development host’s storage and overlapping runs.
+
+### R1 multiway dispatch evidence
+
+An audit of 24 match expressions with named source controls at `5eedf70` found 13 runtime expressions with three or more arms. Their two-row Boolean tables did not identify a control for every arm. At `7fbcfe8` the inventory retains the existing references and counts these partially evidenced decisions as gaps until a reviewed mapping lists every source arm in order with its own named mutation. The checker verifies labels, distinct names and registry references. Semantic correspondence between a mutation and its arm requires source and execution review.
+
+The persisted format version is the first completed mapping. V2, packed and extended return 2, 3 and 4 respectively. Changing each result independently failed the expected version assertion in debug and release on macOS and Linux (12 mutant runs at `e4c1002`). The inventory checker's 36 tests passed on both platforms in both profiles, including omitted, reordered and duplicate controls. The audit now reports 663 runtime gaps, comprising the earlier 651 and 12 newly exposed partial matches. The full campaign still plans 94 jobs.
+
+At `b363bb5` three further format matches have mappings for all 13 source arms: four in capacity selection, four in version decoding, and five in extended-capacity decoding. The existing golden test checks all six supported version/capacity combinations, unknown versions, and invalid capacities around each accepted value. Seven existing controls and six new ones changed each arm independently. All 52 mutant runs reached a format assertion in debug and release on macOS and Docker Linux. The inventory reports 660 runtime gaps, including nine partially evidenced multiway matches. The campaign remains at 94 jobs.
+
+At `cb4e5c8` the packed-value codec maps all eight encoding arms, six tag-decoding arms and three numeric-kind arms to distinct controls within each match. The existing wire fixture checks decoded types and values as well as the exact encoded bytes. Three new controls change the decoded null, numeric payload and byte payload independently. In all four macOS/Linux debug/release runs the baseline passed and all 17 mutants failed in the wire test. The container-tag swap made a valid fixture return `Corrupt`; the other 16 failed equality assertions. The reviewed inventory has 657 runtime gaps, six of them previously named multiway matches with partial arm evidence. All 13 registry checks passed and the full campaign still selects 94 jobs.
+
+At `069d477` the packed point-lookup fixture distinguishes all three comparisons against a requested key. With rows `b` and `d`, dropping the equal row or stopping at the lesser row loses the hit for `d`. Returning the greater row incorrectly reports a hit for the absent key `c`. All 12 mutant runs reached these expected failures in debug and release on macOS and Docker Linux. The separate reversed-comparison control remains registered. The reviewed inventory has 656 runtime gaps, including five partially evidenced multiway matches.
+
+At `615a487` all three outcomes of removing a stale follower slot and all four outcomes of checking inactive-slot metadata are mapped to existing controls. The tests distinguish an absent path, a removable regular file, a directory and a metadata I/O failure. They verify that refusing a directory preserves it, retry installs the intended snapshot, and cleanup of the inactive file preserves the selected receipt across reopen. All 28 mutant runs failed in the expected follower tests on macOS and Docker Linux in debug and release. The inventory now reports 654 runtime gaps, including three partially evidenced multiway matches. This mapping adds no mutation cases or CI jobs.
+
+At `08c89bf`, six controls exercise all three count-option arms and all three transfer-option arms. The count tests distinguish the default, an explicit count and the usage error. The transfer tests check the default byte ceiling and verify that a ceiling at either end consumes only its own two arguments, leaving the exchange count intact. All 24 mutant runs reached their expected test assertions in debug and release on macOS and Docker Linux. The inventory now reports 652 runtime gaps, including one partially evidenced multiway match in replication command dispatch.
+
+At `6314953`, the replication CLI dispatch maps help, eleven command verbs and the unknown-command fallback to thirteen individual controls. The fallback control makes an unknown invocation succeed and is caught by the command-shape test. The other controls reuse existing help, credential, follower-maintenance, capture and network admission tests. All 52 mutant runs reached their intended assertions on macOS and Docker Linux in debug and release. This closes the last partially mapped runtime match from the 13-expression audit. The inventory still lists 651 runtime gaps, 182 driver gaps and 7,463 tooling gaps. The full R1 campaign plan remains at 94 profile jobs.
+
+### R1 follower replies before and after upload
+
+At `6103c53`, eight arm controls cover the three reply decisions in `Primary::poll` and `Primary::ship`. A poll can report an empty follower before any progress. An installed receipt goes through the sender's identity, revision and previous-receipt checks. Before upload, an exact or newer verified receipt may finish the exchange immediately. A ready reply starts the transfer. After upload, only the exact expected receipt succeeds. The tests compare bytes sent, rejected replies and the last accepted follower receipt. Five new controls and three existing controls reached their expected test assertions in all 32 debug/release runs on macOS and Docker Linux. The reviewed inventory at this source has 648 runtime gaps.
+
+### R1 explicit salvage candidate selection
+
+At `9f20050`, six controls exercise the last three open source decisions in `src/storage/salvage.rs`. Removing the final witness mask or extending it into the following region changes the bytes returned by the candidate view. Ending the slot scan early loses the later verified revision. The result-dispatch tests check both reported revisions, recover the other complete root after corruption, and reject an unsupported image without creating a usable destination. All 24 debug/release mutant runs reached their expected assertions on macOS and Docker Linux. At this source, the inventory has zero open runtime records in this file and 645 across the project.
+
+### R1 native compaction setup and CRC table generation
+
+At `fe4d975`, six existing controls distinguish successful native compaction from invalid limits, allocator refusal while constructing the observer or copy budget, and a poisoned observer. Setup failure preserves the original bytes, directory contents and allocator balance. A successful retry reopens at revision 1. The poison control changes the returned error from `Panic` to `Io` and fails the return-value assertion after the deliberate test panic has been caught.
+
+The seventh control moves the CRC table generator's polynomial decision from bit 63 to bit 62. The independent bit recurrence checks every one-byte input, every byte at each of the eight word positions, and incremental splits. All 28 debug/release runs on macOS and Docker Linux caught the intended mutation. Linux used ext4 for native compaction. This mapping reused the registered cases, and the full campaign plan remains at 94 profile jobs. The reviewed runtime gap count is 638.
+
+### R1 V2 value encoding and cache lookup
+
+At `a6f6f3d`, ten existing mutations cover all eight VALUE payload kinds and independent hits in the VALUE and DATA encoder caches. The scalar and byte cases check reopened values; the map and list controls change encoded counts and fail the golden lifecycle check. The cache controls disable reuse at each lookup independently. All 40 mutant runs reached codec test assertions on macOS and Linux in debug and release. Inventory reconciliation initially rejected the stale release-contract hash. After refreshing that reference at `dcd3460`, it reported 635 runtime gaps.
+
+### R1 packed transaction reads and saved replica recovery
+
+At `5eec742`, a failed packed record observation returns the underlying I/O error. A concurrent edit to that key leaves the draft's earlier write committable. A second draft that retries the read successfully observes the key and conflicts with that same concurrent edit. Both committed values are checked. The saved-export controls force the wrong error during header read, graph recovery and propagation to the replica caller. The existing read-failure sweep checks exact I/O prefixes, unchanged source bytes, the sender's revision bound, and the absence of a new follower receipt. All 16 mutant runs reached the expected assertions on macOS and Docker Linux in debug and release. The inventory at this source has 631 runtime gaps.
+
+### R1 reconciliation runtime
+
+The checker previously parsed a Rust file for each referenced test. At `a674efa`, the same 2,538 test references span 82 files. Reconciliation parses each referenced file once per invocation, checks test names within that file and uses the source bytes validated against the manifest. A regression checks repeated references, a same-named test in a different file, duplicate names and stale pins across invocations.
+
+Running the old and new debug checkers consecutively on the same clean macOS checkout took 112.65 and 33.47 seconds (93.37 and 31.80 seconds of user CPU). These are single development-host measurements. Both reports contained the same 12,014 decisions, 239 source files, 5,180 blind spots, zero discovery failures and identical per-decision reconciliations. Only the checker identity and resulting report hashes differed. All 37 checker tests passed in debug and release on macOS and Docker Linux. The mutation registry tests and strict checker Clippy also passed on macOS.
+
+An independent Docker Linux build at `a674efa` produced byte-identical inventory and review JSON to the macOS build at that source. Their SHA-256 hashes are `8d605118e960dc77f6d0746075beeeb401de2e14a86ee22023ad50d840a783fd` (inventory) and `f9106c57a5e802e56545dd04a66d3a0ce7fcdc11baf6731416e284ee78c8b3ae` (review).
+
+At the clean integrated source `1084944`, the full workspace with all features passed in debug and release. Each macOS arm64 run passed 1,242 tests and each Docker Linux arm64 run passed 1,289, with 19 ignored in each profile. The Linux runs used ext4 for runtime files. Workspace formatting and strict all-target, all-feature Clippy passed on macOS. This checkpoint includes the packed observation retry regression and the cached inventory checker. The later FFI changes have a separate test scope.
+
+### R1 C capacity selection and status translation
+
+At `655bc90`, both C creation functions persisted the requested capacity for all four valid codes. Zero selected the signed-offset ceiling aligned to 4 KiB. Tests closed each handle, checked the literal version and capacity bytes, and independently reopened and verified revision zero. Unsupported capacity codes returned `Invalid`, cleared the output handle and left the path absent. Separate exported transaction calls returned success, contained an adapter panic, and preserved the subsequent recovery-required status.
+
+All 32 mutation runs reached the expected header or status assertions in debug and release on macOS and Docker Linux. The Windows MSVC target compiled the engine library and tests; native execution of these new tests remains pending. The inventory has 629 open runtime decisions, including Windows UTF-8 path error propagation. The full planner now emits 96 profile jobs.
+
+### R1 physical append position and preparation failures
+
+At `b35a613`, the publication test adds a 37-byte unpublished tail to a V2 or packed file, then commits an edit. The first append begins at the next 4 KiB boundary after the physical end. The sentinel tail is unchanged, publication uses three flushes, and reopening returns the new value and the bookmarked old value. Substituting the last committed end for the physical length fails the offset assertion. A separate length-error control checks writer poisoning.
+
+The creation allocation sweep now covers packed and V2 files. Refused packed source ownership, wrapper allocation and empty graph encoding preserve the original error, write no bytes and release the lease. Creation interruption checks all four protected regions and the caller's final status. A packed commit allocation sweep verifies failed candidate construction preserves the prior image, then retries successfully. All 36 debug/release mutation runs reached their expected assertions on macOS and Docker Linux. Five controls per profile reached the shared allocator's assertion that an actual refusal must produce `OutOfMemory`. The inventory at this source records 621 runtime gaps.
+
+### Shared append-offset validation
+
+At `ec46316`, the space report and publication use the same physical length and region rounding. Each caller retains its length-read error policy. For each of six format/capacity profiles, the tests exercise the last full region, a partial final region, the exact ceiling and one byte beyond. A write that cannot fit returns `Limit` and leaves the writer healthy. A physical length above the ceiling returns `Corrupt` and poisons the writer. The current and retained roots remain verifiable.
+
+The durability, headroom, packed-directory and storage-decision suites passed 51 tests per profile on macOS and Docker Linux in debug and release (two ignored per profile). All eight selected mutation controls were caught in each run, 32 results total. An independent release-mode comparison against `b35a613` produced 18 byte-identical database images across three formats and unpublished tails of 0, 1, 37, 4095, 4096 and 4097 bytes. Each image reopened with its expected current and retained values. For unsigned 64-bit lengths bounded by a 4 KiB-aligned ceiling no greater than the signed file-offset maximum, Z3 found no rounding overflow, backwards offset or offset beyond that ceiling. The reconciled inventory records 619 open runtime decisions.
+
+### Packed reopen allocation and lease recovery
+
+At `c0cabe3`, opening the two-revision BLOB fixture took 61 allocator requests with default reads and 60 with explicit paged reads. Each mode refused every request in turn, then exercised the first successful open. Every refusal returned `OutOfMemory` and released the lease and all selected-allocator allocations. Immediate retry reopened the expected current and retained revisions, each with its own 8,000-byte payload. Closing left the durable image byte-identical to the fixture.
+
+The sweep passed in debug and release on macOS and Docker Linux. Two controls change the error returned from acquiring the initial paged source or sharing the recovered packed source. All eight mutant runs failed at the allocator's refusal-status assertion. The reconciled ledger has 617 open runtime decisions.
+
+### Hosted plan, inventory and library coverage at `e27e376`
+
+For [engine run 48103813667](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48103813667), the downloaded plan, inventory and coverage archives matched GitHub's SHA-256 digests. A clean checkout of the PR head reproduced the entire plan against base `6a4824b` and all four inventory/review files byte for byte. There are 48 distinct shard lists. Each profile selects 2,962 Linux controls, 2,901 macOS controls and 32 Windows controls. No control repeats within a platform/profile. The combined debug and release plan comprises 96 jobs. These are selection counts. Worker execution is tracked separately. The inventory at the hosted head has 619 open runtime decisions.
+
+The Linux library coverage job passed 310 tests with one ignored. LLVM measured 22,600 of 24,300 lines (93.00%) across 48 files in this library-only test invocation. The tested merge commit and PR head share Git tree `10dd9ff73ec2c121ac9dcbdbf6041859e5a30d08`; all 393 source hashes in the artifact matched the independent checkout. Integration-suite and MC/DC outcomes have separate evidence.
+
+### Native recovery evidence at `e27e376`
+
+Six Linux x64 and Windows x64 recovery archives from [run 48103813667](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48103813667) matched GitHub's SHA-256 digests. The delivered coordinator source package used merge commit `3d48cf6`, which has the same tree as the PR head. Every manifest-listed file matched its digest (1,197 Linux files and 1,204 Windows files). Each platform's post-download manifest matched the one exercised before upload. The retained CLI, driver and recovery logs also matched their evidence hashes.
+
+All 32 coordinator observations matched the expected results across two platforms, debug/release, before/after download and four interruption schedules. With prefix 0, both forwarding schedules recovered revision 5, value 42 and receipt sequence 1. With prefix 1, both recovered revision 6, value 99 and sequence 2. Losing the second reply and replaying locally preserved two retained roots and the originals.
+
+The four operator rehearsals exercised frozen engine binaries from `2bc8e79` with the current consumer. Physical recovery returned revision 4/value 21 and retained revision 2/value 11. Coordinated handoff rejected a stale server and mixed journals. Local acknowledgments 6 and 7 survived and the recovered value reached 111. Running this operator rehearsal against the final release binaries on all three native platforms remains a release gate.
+
+### PR-head operator recovery on ARM64
+
+Both the engine binaries and the operator consumer were built from `e27e376` on native macOS ARM64 and Docker Linux ARM64. The Linux database and journals ran on an ext4 volume. All 85 observations per rehearsal passed in debug and release, including intentional refusals and service interruptions. Each of the four evidence records matched 286 artifact hashes, including the selected admin, coordinator and consumer binaries.
+
+Physical restore recovered revision 4/value 21 and retained revision 2/value 11. The coordinated handoff restored writer slots 0 and 1023 at revision 5, preserved both local acknowledgments through revision 7/value 111, and rejected a mixed journal set, a stale server and the retired credential. The Linux container ran as root, so its read-only checks establish byte preservation only. Intended-account acceptance, native Windows execution with these engine binaries and final release qualification remain open.
+
+An additional Docker Linux ARM64 run used the identical `e27e376` admin and coordinator executables on ext4 as UID/GID 65534, with no supplementary groups, no effective capabilities and no privilege escalation. All 85 operator observations passed per profile. After recovery, both `O_WRONLY` and `O_RDWR` opens of the owned mode-0400 original returned `EACCES`. The original and its backup still shared SHA-256 `8f5e84945f6e4ce9bbe76a621c71b5f9c6652b33f4ec0a5b36f96d4a0713b2d5`. Evidence hashes are `8e21f4833db8892fb152e677a52d6d2ceb381b97080a1d91fe92c204b37aa3f7` (debug) and `ed9e8aeaabe4a053be6923c02eacb1b8b0f8c64a1eda84684c91158d81bc6b46` (release). Deployment acceptance still requires the intended account and filesystem.
+
+### Bounded fuzz campaign at `e27e376`
+
+[Linux x64 ASan run 48103813984](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48103813984) passed all 22 targets and 55 debug seed/model regression tests. Of 20,707 libFuzzer executions, 20 targets completed 1,000 each. The 20-second time budget ended schema/index migration at 355 and adversarial tree keys at 352. The archive matched GitHub's SHA-256 `d94789098a3ccd9b12b4d928d07006f3294560b6a069a3c4b79652f62604f53c`. Restoring its tarball and rerunning `xtask verify-fuzz` against merge commit `3d48cf6` reproduced the hosted verification JSON byte for byte, including the input inventory (393 files, 257 seed hashes) and target log hashes. On separate copies the verifier rejected an inflated completed count and an unexpected file in the crash-artifact directory.
+
+A supplementary macOS ARM64 ASan run on PR head `e27e376` used pinned nightly-2026-11-12, the corresponding restored Linux corpora and committed seeds. Both time-limited targets completed 1,000 runs with empty crash-artifact directories. Migration took 14 seconds and tree keys took 22 seconds, excluding compilation. Extended release-candidate fuzzing remains a separate gate.
+
+### Windows maintenance quota images reopened on macOS
+
+The NTFS owner-quota artifact from [run 48103813667](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48103813667) matched GitHub's SHA-256 `6d2e816601441ec7f2a65b6137487b57ad6a98d19aa889f5b30e423992c476e0`. All 112 retained artifact hashes and six fixture inputs matched. Backup, restore and compact-copy each stopped at 8 MiB with native write error 112. The physical volume still had space. Fresh processes reopened the source and backup at revision 212 with all 64 bookmarks while the quota remained full. After raising the limit, each retry preserved and rejected the partial destination and produced an output matching the backup at a fresh path.
+
+Fresh macOS ARM64 processes built from `e27e376` opened copies of the two actual Windows images. The advanced source recovered revision 213 and the backup recovered revision 212. Both verified every bookmarked revision, bulk payload, nested value and writer cell against the fixture. All four logical digests per image matched the Windows observations, and both files remained byte-identical to the downloaded images after reopen.
+
+### Linux quota, inode exhaustion and writeback at `e27e376`
+
+The Linux x64 quota archive from [run 48103813667](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48103813667) matched SHA-256 `c7cbc333abdb0fea993c2f058908b7cc12d73f21a65776952c29f6382bc969a7`. Its 14 reports passed cleanup. All 4,409 artifact digest entries matched their archived bytes, and the 1,120 source entries in every report matched the PR-head tree.
+
+During a user quota refusal (errno 122), a data sync failure (errno 5), or a root-slot sync failure (errno 5), the writer reported revision 3. The first fresh observer reopened revision 3. Retry advanced to revision 4. With a witness sync failure (errno 5), the caller received an error but a fresh observer already recovered revision 4, which remained stable on the next open. The bookmark stayed at revision 2 in every case.
+
+The 12 maintenance campaigns exercised 24 operations across block and inode quota, inode exhaustion, namespace publication and writeback boundaries. Fresh macOS ARM64 processes reopened copies of all 24 archived final source/backup images with the PR-head fixture. Each source reached revision 213, each backup remained at 212, and all 64 retained revisions and four logical digests matched the Linux observations. Every image remained byte-identical to its recorded artifact hash after reopen.
+
+### Hosted Windows mutation evidence at `e27e376`
+
+Both Windows coordinator shards in [run 48103813667](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48103813667) completed their exact 32 selected controls. An independent archive check matched both GitHub digests, the PR commit/tree, each selected case name and all 128 baseline/mutant executable hashes. In both profiles, each baseline transcript contained the exact named passing test and each mutant transcript contained the exact failing test and one occurrence of its registered assertion. The command records matched the transcript hashes, recorded the expected exit (0 or 101) and confirmed process cleanup. This closes the Windows portion of this particular 96-job campaign.
+
+### Recovered COMMIT extent and birth revision
+
+At `5b7d052`, recovery uses the already validated slot and object bounds to establish the COMMIT extent. Slot admission requires checked `descriptor + 4096 == slot.end`. An object with a 64-byte header occupies at least one whole region, and its checked end must be at or below the supplied slot end. Therefore a successful COMMIT read ends exactly at the slot end. Z3 found no counterexample over integer offsets and positive region counts. Removing either the slot equality or the read bound admitted a counterexample. The separate birth-revision check remains necessary: a valid revision-3 root opens, while changing only its birth revision to 2 and repairing the checksum returns corruption before DATA is read.
+
+The 26 durability tests per profile passed in debug and release on macOS and Docker Linux. The three serialization tests passed in both macOS profiles. All 16 runs of the four controls for slot end, object bound, read error propagation and birth revision detected the mutation. The inventory reconciled 12,011 decisions and records 615 open runtime decisions.
+
+### Hosted address sanitizer and atomic model at `e27e376`
+
+In [run 48103813667](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48103813667), the Linux x64 all-features workspace under ASan passed 1,292 tests across 73 result summaries, with 19 ignored. The separate C/Rust job exercised the memory, threads and file C consumers against an instrumented Rust library. Its valid calibration cases exited successfully; both invalid calibrations emitted an AddressSanitizer report and exited 86.
+
+The atomic model passed its shared-ownership, FFI-handle and budget baselines. All five deliberately broken variants exited 101 and reached the expected assertions for final-owner visibility, reservation or rollback, budget admission and peak sampling. The two archived bundles matched GitHub's digests. Across their three reports, all 33 process records matched their retained logs and cleanup results, and all 393 reported source hashes per report matched the PR-head checkout.
+
+### Native Windows workspace and delivered DLL at `e27e376`
+
+The [native Windows x64 job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48103813667/job/147610311165) passed 1,050 workspace tests per debug/release profile with 17 ignored. The per-profile logs confirm native execution of both C capacity factories, adapter panic and recovery status, UTF-8 path handling, and append headroom at all format ceilings. This supplies the native execution previously pending for those C factories and status checks.
+
+The C and Odin publication fault archives matched GitHub's digests. Independent verification matched 132 C artifact hashes and 1,300 Odin fault-campaign hashes. In each campaign, the DLL actually loaded before and after each operation matched the relocated package DLL, source, feature mask and ABI. Both consumers reproduced the six cases: the healthy commit used three flushes and reopened revision 4. In the five failure cases the writer still showed revision 3, and fresh processes reopened revisions 3, 4, 4, 3 and 3 respectively in mode order. Every case finished at revision 4 with retained revision 2.
+
+The Odin full-NTFS report independently matched its 1,245 artifact hashes. A write failed with native code 112. At zero free bytes a fresh observer recovered revision 3, and after removing ballast retry reached revision 4 with retained revision 2. The private volume was detached and removed.
+
+### Lost follower response and manifest reseed at `e27e376`
+
+The Windows x64 authenticated progress and manifest archives from [run 48103813667](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48103813667) matched GitHub's digests. All 68 progress artifact hashes matched. After the proxy discarded 79 TLS response bytes, the sender still reported local revision 3 and unknown follower progress. A fresh poll after restart reported durable revision 3. When the primary advanced to revision 4, the follower still reported 3 until a later poll confirmed 4. A subsequent refused poll returned unknown and preserved 4 as the last observed durable revision.
+
+After 81 installations, the capped Windows manifest occupied 1,044,480 bytes. Fresh macOS ARM64 CLI processes built from `e27e376` reopened the downloaded directories before and after cleanup, reporting revision 84 in slot 0 in both cases. The replacement directory reported revision 85 in slot 1 with a 73,728-byte manifest. Each reported digest matched the complete selected slot file, and all ten archived files remained byte-identical after inspection.
+
+### Local Darwin ThreadSanitizer at `e27e376`
+
+The hosted macOS ThreadSanitizer job was cancelled before runner acquisition. The local macOS ARM64 run built the workflow's pinned runtime and used nightly-2026-11-12 with instrumented std. Errno reuse exited cleanly; both deliberate race cases produced ThreadSanitizer data-race reports. The clean PR-head workspace, including xtask, then passed 1,245 tests with 19 ignored across 73 result summaries and no sanitizer warning. All eight supervised commands verified cleanup. Runtime SHA-256 was `76318c98e02db32dd62889ce3b1aff11434f3f210bd7cc7f16d05c957838f568`; evidence SHA-256 was `6d3a3724a6c0c3140c15e1a9788ef7212305cdf21ade5c39bc2856c459ccf3fc`. Hosted rerun status is tracked separately on the PR.
+
+### Recovery of cached DATA referenced by a retained catalog page
+
+At `54580c4`, the current root and a retained catalog leaf can share a DATA object when its end precedes or equals the referring page and its revision matches. One regression copies DATA beyond the catalog leaf but before COMMIT, points both references at the copy, and recomputes all affected checksums. The current root successfully reads the copy. Recovery then rejects the retained reference with `Corrupt` before any write or sync, preserving the image. Clearing only the invalid newest slot reopens the intact revision 0. A separate existing case keeps the extent valid and changes the expected revision to isolate the second rejection condition.
+
+All 27 durability tests passed per profile in debug and release on macOS and Docker Linux. All 16 runs of the cache-hit, miss, parent-bound and revision controls detected their mutations. Removing the parent bound specifically caused the corrupted database to open in all four runs. The inventory now has 612 open runtime decisions.
+
+### Retained catalog page admission at `178aed6`
+
+Recovery opened revision 34 with 34 bookmarks at each of the twelve legal nonzero radix shifts from 5 through 60. The fixture checks the complete ID list and reopens revision 0 through the first and last IDs in each leaf. A root shift outside the allowed range or radix returned `Corrupt` before either child was read. An empty left leaf and a child newer than its parent also returned `Corrupt` before the right leaf was read. The durable bytes survived each rejected open unchanged.
+
+The root starts with a parent shift of 64. Every admitted shift must be a multiple of five and strictly less than its parent's shift, so the largest reachable shift is 60. Removing the separate upper-bound check preserves the accepted set. Z3 found no counterexample to this implication and found one when either the parent ceiling or divisibility constraint was removed.
+
+On macOS ARM64 and Docker Linux ARM64, debug and release each passed 27 durability tests and one bookmark-capacity test. The two opt-in capacity benchmarks were skipped. Five named controls were caught in all four runs, covering empty pages, parent shift, radix divisibility, parent birth revision and wire-width conversion. The inventory reconciled 12,010 decisions with zero extraction failures and 606 runtime decisions still open.
+
+### Consolidated candidate checks at `d8f55e0`
+
+The macOS ARM64 workspace passed 1,246 tests in each of debug and release with 19 ignored per profile. All five candidate compatibility profiles from the release workflow passed against its pinned historical sources. In both API transfer directions the follower reopened at revision 4 with retained revision 2 after the primary advanced locally to 5. The snapshot CLI wrong-pin case kept the follower at 3 while local capture reached 4. Typed migration recovered the unchanged precommit image after interruption, preserved unknown fields through a historical edit, and restored the old indexes and write behavior from backup.
+
+The hosted 96-job R1 plan and all 48 case lists matched the local plan byte for byte. Both review files and both inventory files also matched. Each profile selected 2,970 Linux, 2,909 macOS and 32 Windows controls. The hosted Linux coverage report measured 22,599 of 24,299 lines across 48 files with 310 tests passed and one ignored. Every measured file hash matched the PR head. The plan, review and coverage archives matched their GitHub digests. The inventory has 606 open runtime decisions. [Engine checks](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48114136268)
+
+The same run's six Linux and Windows operator, coordinator recovery and post-download archives matched GitHub's digests. Every file in the delivered coordinator manifests matched (1,197 on Linux and 1,204 on Windows). Both profiles on both platforms verified all four combinations of pending journal prefix and forwarded request with a second lost reply, stable local replay, two retained roots and unchanged originals. The operator checks used the workflow's frozen CLIs from `2bc8e79`.
+
+Windows backup, restore and compact-copy each reached the NTFS owner quota at 8 MiB with native error 112. All 112 archived file digests matched. Under full quota both source and backup reopened at revision 212 with 64 bookmarks. A separate macOS release build from the PR head reopened copies of the Windows advanced source (revision 213) and backup (revision 212). Both matched the four Windows logical digests, verified all 64 bookmarks and preserved every input byte. Windows tested merge commit `8dc8aef`, which shares the PR head's Git tree.
+
+The [bounded fuzz campaign](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48114136256) passed its 55 replay tests and completed 20,672 executions across 22 targets. The downloaded ZIP matched GitHub's SHA-256. Re-verifying its restored tar archive against the test merge commit reproduced the hosted report byte for byte. The coordinator, schema migration and tree-key targets reached their time limits at 979, 359 and 334 executions. Separate macOS ARM64 ASan runs at the PR head used the restored corpora and committed seeds. Each completed 1,000 executions with an empty crash-artifact directory.
+
+### Retained catalog row validation
+
+At `96ff2bb`, a two-leaf catalog exercises both the first ID of a new radix group and subsequent IDs in that leaf. Duplicating the preceding ID, using the exclusive next ID, crossing into a different group within a leaf or retaining the leaf's birth revision each makes recovery return `Corrupt`. A retained revision immediately below the birth revision opens successfully. The 28 durability tests passed on macOS and Docker Linux in debug and release. All 20 mutation runs caught their injected change.
+
+At `27749b0`, a revision-3 database retains revision 2 and value 42. One checksum-valid edit lowers only the bookmark revision to 1. Another points the current root at genuine revision-1 DATA and preserves the revision-2 bookmark. The two cases independently establish that retained DATA cannot be newer than either its bookmark or the current DATA. Removing the corresponding bound opened each invalid image in all four platform/profile runs. The intact reader rejected both and preserved their bytes. All 29 durability tests and seven controls passed in each run. The reconciled inventory has 599 open runtime decisions.
+
+### Retained catalog branches, page reuse and compaction
+
+At `2b61bcf`, fresh opens accepted sibling radix groups 0 and 31 under one parent. Making the groups equal or moving the second group to 32 independently returned `Corrupt`. A branch reduced to one child was rejected before reading that child, even with a consistent descriptor count. Adding one byte to either a leaf or a branch payload also returned `Corrupt`. All 31 durability tests passed and all four mutations were caught in both profiles on macOS and Docker Linux.
+
+At `f82015b`, the retained DATA image allowed a next collection ID below or equal to the current ceiling of 2. Raising only the retained ceiling to 3 rejected the image without changing it. The 32 durability tests passed and the page-kind, row-accounting and collection-ceiling controls were caught in all four runs.
+
+At `d9a16e8`, a commit at revision 35 reused the complete existing catalog. Adding bookmark 35 at revision 36 reused the left leaf at the identical offset with identical bytes and appended the changed right leaf and a new root. Compaction preserved the source bytes and wrote a smaller destination. Reopening that destination recovered all 35 bookmarks, including both leaf groups and their original revisions. Both profiles passed 33 durability tests plus 15 macOS or 16 Linux compaction tests, and all five mutation controls were caught per run. The Docker Linux compaction suite used an ext4 runtime volume after tmpfs returned `EOPNOTSUPP` in its two ACL tests.
+
+At `09a459e`, a cached DATA reference isolates two budget failures during leaf encoding. With 40 bytes of headroom the bookmark ID fits but its revision does not. With 72 bytes the DATA offset fits but its revision does not. Each refusal returned `Limit`, reclaimed all scratch charges and left the append offset unchanged. Releasing the reserved memory allowed retry at the original offset with all six expected little-endian words. Both error-remapping mutants returned `Busy` in place of `Limit` in each profile.
+
+All 54 mutations bound to the 52 source decisions in `src/storage/codec/catalog.rs` were caught on macOS ARM64 and Docker Linux ARM64 in both debug and release (216 results). All 712 command records verified cleanup. The library and durability suites passed 334 tests per macOS profile and 344 per Linux profile with one opt-in library benchmark ignored per run. These are source-decision and mutation results; compiler MC/DC remains separately tracked.
+
+### In-memory bookmark tree allocation failures
+
+At `9a300f6`, a sorted model follows 20 sparse bookmark IDs from 1 to `u64::MAX - 1`, spanning all five-bit radix levels. The test refuses each successive allocation during insertion and deletion and retries against the same catalog. After each refusal, the live charge, ordered IDs, lookup results and saved root remain intact. Deletions remove alternating IDs, empty the current tree, preserve the complete saved version, and release all tree charges when that version drops. All 18 allocation and lookup error mutations were caught in both profiles on macOS ARM64 and Docker Linux ARM64.
+
+At `4f86db0`, the sorted model also reconstructs the expected branch shift and child groups from the surviving IDs after every edit. This detects stale siblings, incorrect branch collapse, wrong lookup and traversal order, and premature or missing iterator exhaustion. All 23 additional controls were caught in debug and release on both platforms (92 mutation results, 296 supervised commands). The library and retention suites passed 313 tests per macOS profile and 323 per Linux profile with one opt-in benchmark ignored on each. The reconciled inventory now binds all 41 in-memory catalog decisions and all 52 retained-page codec decisions. Across the runtime, 548 decisions still lack individual evidence.
+
+To reproduce the complete retained-page selection at `09a459e`, select the case names with `jq -r '.cases[] | select(.file == "src/storage/codec/catalog.rs") | .name' xtask/tests/mutations.json`. Save them one per line and pass the file to `cargo +1.100.0 xtask mutations --toolchain 1.100.0 --cases-file <file> --output <new-directory>`. Repeat with `--release` and a fresh output directory. The sparse in-memory model uses the `r1-bookmark-tree-` prefix at `4f86db0`.
+
+### Storage format selection and reopen
+
+At `dd9b315`, the same simulated disk checks cover V2, Packed and Extended (64 MiB). Creating revision 0 and copying revision 7 exercise the choice between writing the header first and streaming a packed copy. Reopening with and without a supplied page source checks which source identity the writer retains, compares the durable image before the edit, and verifies that revision 1 reopens after three syncs.
+
+The six controls in `src/storage/mod.rs` with names beginning `r1-storage-format-` were caught on macOS ARM64 and Docker Linux ARM64 in debug and release. All 96 supervised commands verified cleanup. In each profile the library and durability suites passed 337 tests on macOS and 347 on Linux, with one opt-in benchmark ignored on each. The inventory now has individual dispositions for all seven previously open decisions in this file, leaving 541 runtime gaps across the repository.
+
+### Native backup and migration allocation boundary
+
+A competing database handle makes native read-only open return `Busy` before backup or migration can claim the storage lease. In the first debug mutation run at `76dbfad`, remapping an error at either later call survived that test. The allocation-refusal test at `7894ed0` uses a damaged source for backup and zero live-byte headroom for migration. It exercises refusal after the native open succeeds, checks the exact error, and retries against the original bytes with no destination present.
+
+A separate macOS ARM64 experiment at Rust 1.100.0 exposed a process-wide allocation outside the engine budget. When migration was allowed to reach the first read of the page source, refusing the seventh Global request aborted the process. The native crash report traced the 64-byte request through `Source::length`, `Source::access` and the standard library's lazy pthread mutex initialization. The zero-headroom migration case ends before this mutex is first used. Recoverable process-wide allocator exhaustion during that first macOS lock remains an open qualification limitation.
+
+At `7894ed0`, the seven `r1-native-inspection-` controls were caught in debug and release on macOS ARM64 and Docker Linux ARM64. Each of the four clean-source reports matched the seven requested cases, with 27 supervised commands and verified cleanup per report. The library, allocator routing and inspection suites passed 319 tests per macOS profile and 329 per Linux profile, with one opt-in library benchmark ignored on each. Windows qualification for this batch remains pending.
+
+At `76ec089`, eager and paged inspection returned the same two ordered bookmarks after every recoverable allocation refusal. Each refusal released the lease and all selected-allocator scratch. A damaged header with zero live-byte headroom distinguished the paths: eager inspection reached the header and returned `UnsupportedFormat`, while paged inspection returned `Limit` before reading it. All eight `r1-inspection-options-` controls were caught on macOS ARM64 and Docker Linux ARM64 in debug and release. All 120 command records verified cleanup. The library, allocator routing and inspection suites passed 320 tests per macOS profile and 330 per Linux profile, with one opt-in benchmark ignored per run.
+
+At `387825b`, migration admitted the shared page lease and then refused the allocation that boxes its storage backend. It returned `OutOfMemory`, released the lease, and left the destination absent. Retrying reached the damaged source header and returned `UnsupportedFormat`. The error-remapping mutation was caught in all four macOS and Linux profiles. The reconciled inventory has no individually open decisions in `src/storage/inspection.rs` and 525 individually open runtime decisions across the repository.
+
+### Value containers and positional edits
+
+At `5e598d1`, the type tests cover all eleven map and list operations, including owned scan rows and borrowed encoder entries. The positional test compares insertion and removal against a Rust vector at every legal position in a 33-element list, crossing two radix boundaries, then rereads the previous root. All 13 `r1-value-container-` controls were caught in debug and release on macOS ARM64 and Docker Linux ARM64. All 180 supervised commands verified cleanup.
+
+At `715b74f`, each of the eight public kinds returned its expected discriminant. The tests verified the payload and exact wrong-kind error for each scalar accessor (including the sign bit of negative zero), plus byte, map and list lengths. All 22 `r1-value-accessor-` controls were caught in both profiles on both platforms.
+
+At `f9fa9d6`, scalar construction preserved the signed and floating-point bit patterns, copied and owned bytes agreed at both limits, refused owned buffers returned their live charge, and list construction counted every child. All 11 `r1-value-constructor-` mutations were caught on macOS ARM64 and Docker Linux ARM64 in debug and release.
+
+At `28e45b2`, file-origin comparison uses the existing offset lookup to reject untagged values. The regression distinguishes shared memory handles, separately decoded nodes from the same source and offset, and unequal nodes with deliberately colliding identity hashes. Both serialization golden tests and the index collision test passed. All 14 identity and equality controls (including two existing collection controls) were caught in debug and release on macOS ARM64 and Docker Linux ARM64.
+
+At `f316da0`, byte and list edits enforce their existing validated weight cap after saturating addition. A shared-child DAG reached a logical weight of `isize::MAX - 15` without a large physical allocation. Oversized append, insertion and replacement returned `Limit` with the original live charge. The byte-weight test admitted exactly `isize::MAX` including its 16-byte overhead and rejected one additional byte. All four arithmetic controls were caught in both profiles on both platforms.
+
+### Retained descriptor recovery
+
+At `15c2b23`, revision 34 reopened with all 34 bookmarks. Clearing only its slot and witness selected revision 33 with its 33 bookmarks. Keeping the newest slot in place and truncating its resealed descriptor at each payload length from 32 through 55 bytes returned `Corrupt` in both read modes, with the durable image unchanged. All eight `r1-recovery-catalog-` controls were caught in macOS ARM64 and Docker Linux ARM64 debug and release. They cover root-selection error propagation, inline and paged counts and rows, the remaining row count, and initialization of the paged recovery graph.
+
+### Hash-tree lookup and edits
+
+At `acf4b69`, a sparse map places siblings at all sixteen hash nibbles and stores two distinct keys with the same complete hash. Each saved version returns exactly its keys. Traversal visits every key once and propagates an error at every possible stopping position without calling the visitor again. The eight lookup and traversal controls were caught on macOS ARM64 and Docker Linux ARM64 in debug and release.
+
+At `17acd40`, the map capacity, full-hash collision, path sharing and allocation-refusal tests caught all seven selected insertion and removal controls in the same four profiles. Six reuse existing registry cases. Both batches together produced 60 caught mutations and 232 supervised commands with verified cleanup.
+
+At `c101e92`, the list test checks every slot in saved versions of lengths 16, 17, 256, 257, 4096 and 4097 after replacement, tail removal and append. It compares edited, shortened and restored versions independently. The older clear-path test inspects the underlying tail to detect a stale slot even when ordinary lookup would reject its index. All eight `r1-list-shape-` controls were caught on macOS ARM64 and Docker Linux ARM64 in debug and release.
+
+### Allocator and scan-budget boundaries
+
+At `f58298f`, all 24 controls for exact and geometric growth, fallback, provider and budget ownership, and output transfer were caught in debug and release on macOS ARM64 and Docker Linux ARM64. Each profile passed the library, allocation and allocator-routing suites with 329 tests on macOS and 339 on Linux. Each skipped one benchmark. The refusal tests checked the original contents and live charge after failed growth.
+
+At `c90100a`, a one-byte vector with spare capacity accepted three more bytes without allocating. An injected refusal on a larger, representable request returned `OutOfMemory`. Adding `usize::MAX` to the existing length returned `Limit` and preserved the original byte and capacity. The exact test caught `memory-reservation-count-overflow` in debug and release on macOS ARM64 and Docker Linux ARM64.
+
+At `e78923b`, the row-budget arithmetic test modeled the cached row count and visited a real key. It admitted a total of exactly `usize::MAX` bytes, then rejected both an extra header and an extra key byte with `Limit`. Debug and release on macOS ARM64 and Docker Linux ARM64 caught both error-mapping mutations. This exercises arithmetic at the word boundary without constructing a database of that size.
+
+### File region alignment
+
+At `17595ec`, alignment succeeded at the final representable region and for the byte immediately before it. It returned `Limit` for a capacity one byte below that region and when rounding up would overflow `u64`. The existing alignment-overflow mutation was caught in debug and release on macOS ARM64 and Docker Linux ARM64.
+
+### Paged value graph recovery
+
+At `971f0bd`, the eager and paged readers both reopened revision 3 of the valid nested map/list fixture. Resealed objects with duplicate map keys or a trailing scalar byte returned `Corrupt` and preserved the durable image. Clearing the newest slot after clearing its witness allowed the unchanged older graph to reopen at revision 2. All three map/list dispatch, key ordering and payload-end controls were caught in debug and release on macOS ARM64 and Docker Linux ARM64.
+
+At `c9800c9`, six resealed scalar payloads exercised the null-tag, null-bits, Boolean-tag and Boolean-bits conditions independently. Both recovery modes admitted the integer controls and valid null and Boolean values at revision 3. Both rejected a nonzero null payload and Boolean payload 2. All four mutations were caught in both profiles on macOS ARM64 and Docker Linux ARM64. The original Docker Linux release library run also reported an intermittent last-close lock failure. Its scalar mutation run was completed separately on the same source.
+
+At `9871685`, revision 4 retained a two-region byte value reachable only from revision 2. Read-only open enforced the exact payload length under both witness states. Reducing the byte limit by one returned `Limit`. Altering a payload byte with its checksum unchanged returned `Corrupt` on lookup and full check with the witness present, and during open with the witness absent. A resealed inconsistent length prefix failed at open. All three deferred-read controls were caught in debug and release on macOS ARM64 and Docker Linux ARM64.
+
+### Linux last-close lock check
+
+At `3e23a7a`, the kernel lock test runs in an isolated test subprocess. It holds a duplicate of the locked file description, closes the original, checks that a second open still gets `Busy`, and then acquires the lock immediately after the duplicate closes. This avoids the interval in which an unrelated test's subprocess can inherit a descriptor before exec. On Docker Linux ARM64 the parallel library and allocation suites passed nine consecutive times per profile (342 tests passed and one benchmark ignored per run).
+
+The changed Linux test file invalidated the whole-file match for five historical runtime records. The current ledger therefore reopens the errno match, identity retry iteration, UID/GID comparison prefix, and the source and destination xattr loops. Their historical test results remain available in the Linux primitives and metadata ledgers.
+
+The `3e23a7a` Linux run also caught the lock mutation and all seven scalar and retained-byte recovery mutations in each profile. The two reports cover 62 supervised commands with verified cleanup.
+
+### Shared value limits during recovery
+
+At `7b34ad0`, the first directory row introduced a list and the next row referenced the same list as a nested child. Paged recovery and full check admitted revision 2 at exactly 48 logical bytes and depth 3. Lowering only the byte limit to 47 or only the depth limit to 2 returned `Limit` and preserved the image. All three cache reuse, weight and depth mutations were caught in debug and release on macOS ARM64 and Docker Linux ARM64.
+
+### Linux filesystem decision requalification
+
+At `b7c4c9f`, the current ledger binds the five reopened Linux decisions directly to exact tests. Docker Linux ARM64 debug and release caught all 12 controls covering the errno match (including all three codes in its invalid-path arm), the three-attempt identity limit, source and destination attribute iteration, and the independent UID and GID comparisons.
+
+### Logical stream I/O boundaries
+
+At `c7ac332`, the logical payload reader preserved its remaining length and CRC when a reader returned an error or reported more bytes than requested. A successful retry completed the CRC for the original sequence. The output sink rejected excess and overflowing counts before writing or changing its CRC. Declared lengths below 80 consumed no input, while an 80-byte frame with the wrong magic stopped after its first word. All four controls were caught in debug and release on macOS ARM64 and Docker Linux ARM64.
+
+At `a5276b3`, an occupied source returned `Busy` before export wrote any bytes. After closing the writer, zero live-byte allowance reached source acquisition and returned `Limit` with empty output. Retrying with the normal budget reproduced the golden logical stream exactly. In both legacy and extended import, an extra payload byte remained unread together with the checksum and the staging directory was removed. Both mutations were caught in debug and release on macOS ARM64 and Docker Linux ARM64.
+
+At `6de8bf8`, the trailer reader observed a private image containing staged data for extended format. For V2 and packed format, image creation waited until after the trailer check. Injecting a name collision at that point returned `AlreadyExists` and removed the private staging directory. Clean retries in all three formats reopened current revision 5 and retained revision 3 with their distinct byte payloads. All three staging controls were caught in debug and release on macOS ARM64 and Docker Linux ARM64.
+
+On the hosted qualification of `d8f55e0`, macOS release shards 8 and 21 reached the 120-second baseline deadline while Cargo was still compiling xtask and the fuzz workspace respectively. Both archived stdout logs were empty. The pristine Cargo baseline now has a bounded ten-minute deadline for compilation and test execution. Mutant runs retain their two-minute deadline and still require the selected assertion to fail.
+
+The completed hosted run reported 97 successes, two baseline compilation timeouts, 14 cancelled macOS jobs and one skip. GitHub annotated every cancelled job as unable to acquire a hosted runner. On macOS ARM64 at `e5eab89`, both affected optimized baselines completed from an isolated cold build, both named mutations were caught, and process cleanup was verified. The complete registry tests, decision reconciliation and workspace all-targets Clippy checks also passed locally.
+
+On `c7bb206`, the native Windows job passed the RNG, compatibility, quota, maintenance and publication-fault checks, then reached its 30-minute job deadline while optimized workspace tests were still passing. The Windows C/C++ build and 20-case exact-DLL trace were skipped. The native Windows job now has a 50-minute budget. Completion of the exact-DLL trace still requires a hosted run with that workflow change.
+
+At `5daf306`, a logical import that reaches EOF in a byte body returns `Corrupt` in all three restore formats. The extended format previously returned `Io`. The regression truncates both a 16-byte inline value and an 8,192-byte external value. Neither case publishes a destination. Debug and release on macOS ARM64 and Docker Linux ARM64 caught all five affected mutations and passed 24 logical stream and packed BLOB tests per configuration. Each skipped the separate greater-than-1-GiB capacity run.
+
+The hosted bounded fuzz run for `c7bb206` passed 55 replay tests and completed 20,790 executions across all 22 targets. Schema/index migration completed 446 executions and adversarial tree keys completed 344 within their time budgets. The other 20 targets each completed 1,000. Independent extraction of the campaign tar and verification against GitHub's tested merge commit `b7382a1` reproduced the hosted report byte for byte. Its Git tree matches the PR head. [Bounded fuzz evidence](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48558417175)
+
+### PR #112 Windows quota recovery on the pre-timeout-fix head
+
+Windows artifact 16411173295 from [engine run 48558417161](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48558417161) passed independent verification of 112 file hashes and six fixture input hashes. Backup, restore and compact-copy each reported native error 112 after writing 8 MiB. Each retry preserved the partial file, rejected it as a database and produced output matching the backup.
+
+Fresh macOS ARM64 release processes built from `c7bb206` reopened copies of the Windows advanced source at revision 213 and the backup at revision 212. Both verified all 64 bookmarks and matched the four logical digests recorded on Windows. The entire SHA-256 of each image remained unchanged after reopen. The delivered-DLL trace on the replacement PR head is still a separate gate.
+
+### Logical import DATA revision order
+
+On `cd99844`, logical import uses the presence of the previous row to check ordering. A directed test accepts revisions 5, 6, 8 and verifies the parser stops at the first future, duplicate or descending revision. Measuring the unread suffix distinguishes immediate rejection from a later retained-root membership failure. The decision inventory now reports 413 open runtime records, down from 416.
+
+In clean macOS ARM64 and Docker Linux checkouts, debug and release each caught all three ordering mutations and all three existing loop mutations affected by the edit. All four configurations passed the library, allocation and allocator-routing suites. The evidence verifier checked all 24 mutation command records per configuration, including cleanup.
+
+On the preceding PR head `2679273`, [bounded fuzzing](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350819) passed. Extracting the uploaded tar and re-running the verifier against GitHub's tested merge commit `291c86c` reproduced its report byte for byte. The merge commit and PR head had the same Git tree.
+
+### Current DATA membership and follower manifest recovery
+
+On `5ccab32`, logical import selects the last DATA row after checking strict order and the upper revision bound. It requires an exact revision match before marking that row as referenced. This removes a linear search and an unreachable empty-marker error. The library, allocation and allocator-routing suites passed in debug and release on macOS ARM64 and Docker Linux. Each configuration caught all six selected mutations, including accepting a missing current revision, accepting an orphan and rejecting a valid current root. The inventory reports 412 open runtime records.
+
+The Windows follower-manifest artifact from [PR #112](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745) contains follower directories from before cleanup, after cleanup and after reseeding. Fresh macOS release CLI processes built from the hosted PR head `2679273` reopened copies of all three. Before and after cleanup the follower reported durable revision 84 in slot 0 with a 1,044,480-byte manifest requiring maintenance. The replacement reported durable revision 85 in slot 1 with a 73,728-byte manifest. All three receipts matched the SHA-256 of the selected image and the Windows report. Reading status preserved every file in each directory.
+
+### Logical BLOB limits in retained and current DATA
+
+On `6927e3d`, the stream test restores two distinct 8,192-byte BLOBs with exactly eight logical nodes and a value-weight limit of 8,208 bytes. It verifies the retained and current payloads after reopen. Reducing either limit by one returns `Limit` before reading the rejected BLOB body and removes the staging directory. Export at seven nodes stops before the last BLOB tag. A separate reader test under a zero-byte scratch budget distinguishes a truncated field (`Corrupt`) from a complete field requiring allocation (`Limit`).
+
+Clean macOS ARM64 and Docker Linux builds passed the library and logical-stream suites in debug and release. Each configuration caught all seven mutation controls and verified subprocess cleanup. The inventory reports 408 open runtime records.
+
+The [native macOS job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745/job/149290564693) on hosted head `2679273` was cancelled with zero steps and an empty runner name. GitHub annotated it as unassigned after multiple acquisition attempts and reported a macOS ARM64 capacity constraint. Native macOS qualification on that head remains outstanding.
+
+### Linux maintenance recovery on hosted PR head 2679273
+
+The [Linux quota artifact](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745/artifacts/16424596021) matched GitHub's ZIP SHA-256 `5aff3f267fd2e005cde00096c6d89a6ff417655f71f945622631c9dfb4b2a35a`. All 14 campaign reports recorded qualification and cleanup. Independent verification matched 4,409 artifact hash entries, the native and maintenance fixture binaries, and 1,121 source file hashes against the archived merge source and the PR-head checkout.
+
+The 12 maintenance campaigns covered 24 operations. Fresh macOS release processes built from `2679273` reopened all 24 Linux source and backup images. Every advanced source recovered revision 213 and every backup recovered revision 212. Each reopen verified all 64 bookmarks, reproduced the four Linux logical digests and preserved the input file's SHA-256.
+
+The [native Windows job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745/job/149290563734) completed in 29m57s with the extended deadline. A separate audit of [the delivered-DLL trace artifact](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745/artifacts/16426748093) matched 170 trace artifact hashes, 52 package hashes and 24 source inputs. The C and C++ DLL copies both matched the packaged DLL SHA-256 `390f5eaef2c63e3e28e92f3d8694c7e98b13f3157b248e886d056f42f54fc583`. For each language, all five accepted cases reproduced the expected transcript, including the 134-cell trace. All five rejected cases exited with status 3 and empty standard output.
+
+### Hosted R1 plan and first Linux shard audit on 2679273
+
+Changes to the mutation runner, planner, decision inventory and engine workflow selected the full campaign. An independent comparison against the registry and ledger at `2679273` verified the exact contents and ordering of every shard list in the [hosted plan](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745/artifacts/16422834284). Each profile covers 3,192 eligible Linux cases in 25 shards, 3,131 macOS cases in 25 shards and 32 Windows coordinator cases in one shard.
+
+The first 15 audited Linux artifacts cover debug shards 0, 7–11, 13 and 23, and release shards 0, 3–6, 10 and 19. All 1,023 debug and 895 release mutations produced a passing baseline and an observed failing test on the modified source. For 1,470 outcomes the registry specifies an exact test and its named output changed from passing to failing. The other outcomes used the registered test suites. The audit also matched all 1,121 copied source hashes to the checkout, checked the before/after clean commands, and reconciled 7,618 command reports with their process records and captured byte counts. These are partial results from the [engine run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745).
+
+### Logical value wire dispatch and byte-buffer ownership
+
+On `6f4c7f2`, the logical reader transfers its charged byte buffer directly into the decoded value. An 8,192-byte value now decodes under a 9,216-byte live budget, remains readable after dropping the input, and releases the entire charge on drop. Reinstating the second payload allocation fails this test.
+
+Fixed wire examples verify all eight tags, little-endian scalar payloads including the exact floating-point NaN bits, and rejection of unknown tags before consuming the payload. All 13 encoder and decoder arm mutations were caught in debug and release on macOS ARM64 and Docker Linux. The library, logical-stream and logical integration suites passed in all four configurations, including the frozen logical-v1 fixture. The reconciled runtime inventory has 406 open records.
+
+### Logical copy failure boundaries
+
+On `aedb1f5`, the frozen logical-v1 fixture exercises both ends of a byte-store copy. With the source leased, export and import into that source both return `Busy`. After releasing the lease, a failed first length query propagates `Io`; retry reproduces the fixture and leaves the source byte-identical. An independent length failure on the empty destination returns `Io` and leaves it empty. Retrying import then re-exporting reproduces the fixture, including its retained root.
+
+A packed preflight sweep refuses each allocator request in turn, checks `OutOfMemory` and verifies scratch usage returns to its entry level. The existing shared-value expansion test independently detects errors during final restore validation. All five propagation mutations were caught on clean macOS ARM64 and Docker Linux builds in debug and release; the library and both logical integration suites passed. The runtime inventory reports 401 open records.
+
+The local macOS ARM64 workspace release run on `aedb1f5` exposed a fixture timing failure. A malformed replica description returned the test process deadline error before the parser rejection could be observed. On `cbdd9a1`, the shared fixture allows 30 seconds for non-timing checks. The timeout-specific tests still set their own deadlines and the CLI defaults are unchanged. The full macOS `cargo xtask check --skip-odin` rerun passed, including workspace debug and release, CLI and C consumers. Both profiles observed the expected parser rejection and timeout outcomes. Docker Linux passed the replication progress test group in both profiles. This local run supplements the still-unassigned hosted macOS check.
+
+The follow-up audit on `2679273` reconciled 36 of the 50 planned Linux profile shards, including the 15 previously audited. The cumulative totals are 2,681 debug and 1,916 release mutation outcomes, 18,269 command records and 3,516 named assertions with both the original pass and the modified failure present in the captured output. The unaudited debug shards at this checkpoint were 1, 5, 16 and 21. The unaudited release shards were 2, 8, 9, 12, 14, 16, 17, 18, 20 and 22. [Hosted R1 plan and initial verification](#hosted-r1-plan-and-first-linux-shard-audit-on-2679273)
+
+### Object append dispatch and segment boundaries
+
+At `7701bdc`, a regression test appends identical three-part objects using fresh-file, contiguous-buffer and segmented-buffer writers. It checks a buffered prefix, empty parts, a payload crossing the 64 KiB segment boundary and the exact byte order in each destination. A fresh-file write error propagates to the caller. The existing budget fallback test distinguishes successful buffering, a limit-triggered prefix drain and allocator refusal.
+
+All 11 selected mutation controls were caught in debug and release on macOS ARM64 and Docker Linux. The library, allocation and compaction suites passed in all four configurations, including byte-for-byte compact copies, retained roots and failed-copy recovery. The reconciliation now leaves 393 runtime records, including 106 in the storage codec and 31 in its object functions.
+
+### Complete Linux debug mutation evidence on 2679273
+
+All 25 Linux debug shards from [engine run 48585350745](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745) passed independent transcript review. The 3,192 selected cases exactly cover the planned Linux registry. The audit reconstructed each Cargo invocation from its case, matched it with a passing baseline, checked the captured failure and exit code 101, and verified cleanup. To check the retained report bytes after download, run the following from the repository root.
+
+```sh
+evidence=$(mktemp -d)
+gh run download 48585350745 --repo qxuken/miniature-octo-happiness \
+  --pattern 'r1-ubuntu-latest-debug-*-1' --dir "$evidence"
+index="$PWD/docs/decisions/r1-linux-debug-2679273.sha256"
+(cd "$evidence" && shasum -a 256 -c "$index")
+```
+
+At this checkpoint the same audit had also verified 2,426 Linux release outcomes and 378 macOS outcomes (252 debug and 126 release). Across the 47 shards, 4,584 outcomes had named assertions with matching pass/fail transcripts and 23,829 command records matched their captured process reports. These results apply to the hosted PR head. The [Linux debug checksum index](decisions/r1-linux-debug-2679273.sha256) identifies the 25 extracted reports.
+
+### Packed directory reuse and overlay selection
+
+At `9628699`, six new mutation controls exercised local page reuse, copying pages into another image, and application of updates and deletions. All six were caught in debug and release on native macOS and Docker Linux. The regression checks unchanged siblings, updates and deletions against both current and retained views after compaction and reopen. A byte-for-byte comparison with the preceding implementation matched both the primary image (114,688 bytes, SHA-256 `596e31fcf40fd2f0a0ab13b717af37270f32d08552f31beedf50c46101da0481`) and the compacted image (57,344 bytes, SHA-256 `3bbf899694d6eeb56f55cac9874f1d53d5e5de922f545e2888cf636f090df22a`).
+
+Both release workloads used a 64 MiB reader budget and verified the current and retained rows. The one-key edit appended 16,384 bytes at one million keys and 20,480 bytes at ten million keys on both platforms. At ten million keys the retained and current revisions were 4884 and 4886. Timings are single observations during concurrent build activity.
+
+| Platform | Keys | Read-only reopen | Full check | Peak charged reader bytes |
+| --- | ---: | ---: | ---: | ---: |
+| macOS | 1,000,000 | 134 ms | 138 ms | 4,416,216 |
+| Linux | 1,000,000 | 114 ms | 113 ms | 4,416,208 |
+| macOS | 10,000,000 | 1.211 s | 1.213 s | 49,456,408 |
+| Linux | 10,000,000 | 1.132 s | 1.125 s | 49,456,400 |
+
+The source inventory now records 377 open runtime decisions, down from 393 after simplifying the dispatch and adding the controls.
+
+The local archive `target/archived-proof/packed-directory-9628699.tar.gz` contains the four mutation transcripts, captured images, capacity logs, inventory and test commands. Extraction verified the four report files and both image comparisons. The [checksum index](decisions/packed-directory-9628699.sha256) records the archive digest on the first line and selected extracted files below it. The NAS copy is pending.
+
+### Windows coordinator mutation transcripts on 2679273
+
+All 32 planned Windows coordinator cases passed transcript review in both debug and release. Each original executable passed its exact test. Each changed executable failed the same test with exit 101 and the diagnostic specified by the coordinator oracle. The audit reconstructed each single source replacement from the registry, compared all patch files to those bytes, and matched the 128 archived executable hashes. Across both profiles all 274 captured output pairs matched their command reports. Both reports matched the same 1,121 frozen source file hashes.
+
+The downloaded [debug archive](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745/artifacts/16426415985) matched GitHub SHA-256 `fdfcc124b942505a9c6be80fdad4b852361f5b8e30d5cc0bcceb2581f4029b37`. The [release archive](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745/artifacts/16425790728) matched `a336776851b238f9c8b8f245168f402ef0c7ee959136e065f49d21b9a1e6281e`. The [report checksums](decisions/r1-windows-2679273.sha256) identify the extracted evidence files.
+
+### Complete Linux release mutation evidence on 2679273
+
+All 25 Linux release shards in [run 48585350745](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745) passed. Independent transcript review found every one of the 3,192 planned controls exactly once. For the 2,433 controls with a named test, that test passed on pristine source and failed on the mutant. The other 759 controls produced the registered suite's expected failing exit after a passing baseline. The audit matched 12,688 command records to captured output and process reports, verified cleanup and reconciled all 1,121 copied source hashes. Linux debug and release now account for 6,384 verified outcomes on this head.
+
+The [release checksum index](decisions/r1-linux-release-2679273.sha256) identifies all 25 extracted reports. To replay the digest check, use the debug download instructions above with artifact pattern `r1-ubuntu-latest-release-*-1` and index `docs/decisions/r1-linux-release-2679273.sha256`.
+
+### Fresh append completion before publication
+
+At `024781a`, the finalization regression compares the staged candidate to a buffered file candidate before publication. Both produce the same descriptor, end offset and DATA/COMMIT bytes. Dropping the file writer after encoding releases zero additional charged bytes. Skipping the final drain caused the read at the candidate offset to return an I/O error. Rejecting staged output failed the in-memory reference encoding. Retaining the empty window through finalization held 8,192 extra charged bytes until the writer was dropped.
+
+All three controls failed the intended named test on native macOS and Docker Linux in both debug and release. The library and five integration suites passed in each profile (383 tests on macOS and 394 on Linux, with eight ignored per run). The inventory reconciled 375 open runtime decisions. The local archive `target/archived-proof/encoder-finalization-024781a.tar.gz` contains 194 files verified after extraction. The [checksum index](decisions/encoder-finalization-024781a.sha256) identifies the archive, four mutation reports, baseline logs and inventory review.
+
+### Pruning stale DATA offsets during encoding
+
+At `38b10a2`, a directed encoder test starts with three bookmarks, including two for the same DATA revision. Extended format preserves the cache at exactly 72 entries and prunes at 73. Packed format preserves it at 73. On the pruned path the current revision was absent and had to be appended. The two distinct retained revisions kept their original offsets, the duplicate bookmark shared its DATA entry, and an unrelated revision disappeared from the index. The extended-format append bytes matched across the threshold.
+
+Refusing each allocation in the pruning encode returned the expected out-of-memory error, restored live-byte accounting, and preserved the original cache for retry. Nine controls covered format selection, the threshold, iteration, hits and misses, sorting, deduplication and propagation of the two allocation errors. All nine failed the intended named test in debug and release on native macOS and Docker Linux. In each profile the library and five integration suites passed 384 tests on macOS and 395 on Linux, with eight ignored per platform. The source review now has 368 open runtime decisions.
+
+The full local macOS `cargo +1.100.0 xtask check` also passed on this commit, including debug and release workspace tests, the renamed consumer, the native ABI checks, and both Odin examples linked to the Rust shared library and static wgpu-native. The [archive checksum index](decisions/data-cache-pruning-38b10a2.sha256) identifies the per-profile reports, platform test logs, full macOS log and reviewed inventory. The local proof archive is `target/archived-proof/data-cache-pruning-38b10a2.tar.gz`.
+
+### COMMIT catalog layout and trailer budget
+
+At `92246c7` the catalog layout test compares every little-endian COMMIT payload word against the expected fields. With extended format, zero bookmarks produce an inline count of zero and one bookmark produces a page reference. With v2, one and 64 bookmarks remain inline. At 65 bookmarks v2 writes the marker, count and an offset pointing to a preceding CATALOG object. The existing cache-sharing test distinguishes construction of each empty cache from reuse of its acknowledged cache. Eight controls exercise the two cache inputs, empty catalog handling, format choice and count threshold.
+
+At `35442d0` the encoder reuses an existing catalog page. With 80 bytes of budget headroom the count word returns `Limit`. With 92 bytes the count fits and the root-offset word returns `Limit`. Translating either failure to `Invalid` failed the assertion at its respective headroom. The charged bytes return to baseline after each refusal and the successful retry reuses the original catalog offset and DATA cache.
+
+The two batches caught all ten controls in native macOS and Docker Linux debug and release, for 40 verified mutant outcomes. All four configurations passed the library, compaction, allocation, packed-directory, packed-BLOB and storage-capacity baseline suites at both commits. Reconciliation found zero open runtime records in `encode_with_append` and 360 across the runtime. The two local proof archives are under `target/archived-proof/`. Their indexes identify the archives and the extracted reports. [Catalog layout checksums](decisions/commit-catalog-layout-92246c7.sha256) · [Trailer checksums](decisions/commit-trailer-35442d0.sha256)
+
+### December 10 lockfile and crate checksum review
+
+All 14 tracked lockfiles at `ced9fd6` passed cargo-audit 0.22.2 against 1,640 advisories on December 10, 2026. Every report recorded zero vulnerabilities and zero warnings, with empty ignore, target-architecture and target-OS lists and no severity filter. Each of the 141 distinct locked registry package versions had a cached crate archive matching its lockfile checksum. [Frozen RustSec database](https://github.com/RustSec/advisory-db/tree/b6bd079d7ce4e1ea314929f0f34728f9a4bef488)
+
+Fresh extraction of `target/archived-proof/dependency-scan-ced9fd6.tar.gz` restored the scanner, database, lock inputs and reports. All 14 reruns reproduced stdout and stderr byte for byte. The [checksum index](decisions/dependency-scan-ced9fd6.sha256) identifies the archive and its contents. The release gate still requires review of the final source, package notices and approvals.
+
+### Paged value materialization and cache integrity
+
+At `c637d61`, the test recovers an actual v2 directory and materializes the same map with a preallocated and an initially empty value cache. A standalone byte value leaves the cache empty. Both map reads share the byte node also referenced by the nested list. Re-reading either cached object issues zero backend operations with an I/O failure armed. An unaligned request for the same region still returns `Corrupt`. Dropping the cache releases exactly the allocation for its slots in both paths.
+
+At `ced9fd6`, directed tests distinguish an absent index, an unmapped region, an interior-region marker, an unknown shape and an end before the requested offset. Each returns `Corrupt` before I/O. An intact boolean from the v2 fixture loads successfully. Changing only the stored digest or only the boolean payload fails the respective digest check. Independently resealed fixtures with an oversized payload length or nonzero padding also fail.
+
+Across both batches all 14 controls failed their named tests on native macOS and Docker Linux in debug and release, for 56 verified mutant outcomes. Both commits passed the library, compaction, allocation, packed-directory, packed-BLOB and storage-capacity baseline suites in all four configurations. No runtime decisions in `load_cached` remain open in the ledger. The inventory has 346 open runtime decisions overall. The [cache checksum index](decisions/paged-value-cache-c637d61.sha256) and [integrity checksum index](decisions/paged-value-integrity-ced9fd6.sha256) identify the two extracted and verified proof archives under `target/archived-proof/`.
+
+### Combined x64 package notices and portable inventory paths
+
+Fresh downloads of the combined replication/CRDT packages from run 48585350745 matched GitHub’s ZIP digests. Both packages identify merge commit `291c86c`, whose Git tree matches PR head `2679273`. The audit matched all 1,121 source inputs per package and all 45 Linux and 52 Windows payload hashes. On each platform the 15 package entries supplied 31 notice files. Each declared license, package manifest and delivered notice matched its source, including 13 distinct checksummed registry archives. The two standard-library notices matched the previously verified Rust 1.100.0 notice digest. These artifacts contain C and C++ consumers. [Linux x64 package](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745/artifacts/16423179802) · [Windows x64 package](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745/artifacts/16425768868)
+
+The Windows notice inventory used backslashes for packaged file paths. Reading it directly on macOS failed to locate the first notice. Interpreting the paths as Windows paths allowed all 31 comparisons to pass. At `4a2fd62` the collector emits slash-separated paths for both destination files and source-relative references. The nested-license regression passed in debug and release on macOS and Docker Linux. A fresh private macOS arm64 combined package passed relocation and ABI checks. Independent review matched its 47 payloads, 1,132 source inputs and 33 package notices. Native Windows execution of the new producer and final release notice approval remain pending.
+
+A fresh extraction of the local archive `target/archived-proof/x64-notices-4a2fd62.tar.gz` reproduced the three package audits. The [checksum index](decisions/x64-notices-4a2fd62.sha256) records the archive, both downloaded ZIPs, producer manifest and verification inputs.
+
+### Restored arm64 delivery packages at 4a2fd62
+
+The portable notice-path producer at `4a2fd62` built eight private packages on macOS arm64 and Docker Linux arm64. Each platform built base, replication, CRDT and combined feature masks, all with Odin bindings. The combined packages also included Rust source. Fresh extraction verified every payload digest, exact ABI feature mask, source identity and all 1,132 source input hashes per package. The four profiles contained 22, 42, 33 and 1,217 payload files per platform. All 24 restored C, C++ and Odin consumers ran successfully, including allocation failure and retained-file reopen checks.
+
+The first Linux attempt stopped at the Odin link step in the plain Rust image. The successful run used the image containing Clang with the same pinned Rust 1.100.0 toolchain and Odin compiler. Independent extraction also detected AppleDouble metadata entries in the initial macOS proof tarballs. Repacking with filesystem metadata disabled produced exactly the manifest file set. All twelve macOS consumer runs passed again from those archives.
+
+The notice audit verified 188 package notices against their source bytes, ten Rust standard-library notices against the corresponding toolchains, and eight Odin licenses and compiler hashes. Both extracted Rust source packages built in read-only, network-disabled Linux containers with four separately supplied, checksummed registry crates. Both binaries passed the typed index/update, committed CRDT policy, repeat-sync and wire checks. Their SHA-256 was `fd175b10ded3936de036de9bbfd8e73ff662c1cb5c4a87248dd580ac6a1d3c75`. Both empty-cache builds failed to resolve dependencies as expected.
+
+Fresh extraction of the local `target/archived-proof/arm-packages-4a2fd62.tar.gz` reproduced the manifest and notice audits. The [checksum index](decisions/arm-packages-4a2fd62.sha256) identifies the eight delivered archives and isolated build logs. Native Linux x64 and Windows x64 qualification of all four profiles on this source and off-machine proof custody remain pending.
+
+### Native x64 delivery evidence for PR #112
+
+Both minimum-Rust controllers reported success on clean merge source `291c86c4ed0fd98832f91d074a4e008785ffe187` in [run 48585350745](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745). Each supplied a combined package and three isolated feature profiles (base, replication and CRDT). Independent replay downloaded each ZIP, compared its SHA-256 with the Actions artifact digest, then hashed every file named in the controller's `artifact_sha256` inventory. Windows inventory paths were interpreted as Windows paths.
+
+| Native lane | Artifact ID | ZIP SHA-256 | Files present and matching |
+| --- | --- | --- | ---: |
+| Windows x64, NTFS | 16426800270 | `8e882a91c9055ed9fa1e7bb483a12838c541cd570b17e85ab5e8818d6f5fd214` | 2,803 / 2,803 |
+| Linux x64, ext4 | 16425951407 | `bbfc0961a9e0ca900798d67806b73e110cc244f1d6e98714d800b07535c62ec8` | 5,066 / 5,066 |
+
+These digests bind the evidence to the hosted merge source. The subsequent portable notice-path change still requires native x64 delivery qualification on the release candidate.
+
+### Darwin TSan workspace deadline on PR #112
+
+The [failed TSan job on main](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48016209530/job/147305772896) hit the workspace command deadline at 2,400.54 seconds. Its retained process report records verified cleanup. Compilation took 2 minutes 37 seconds. The last test output shows five of six xtask supervision tests completed and the suite still running. The [TSan job on the PR merge source](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745/job/149290573224) passed calibration and the complete workspace in 37 minutes 54 seconds.
+
+The TSan workspace now has 45 minutes inside the existing 55-minute job. Calibration, race diagnostics, workspace coverage, cleanup and artifact upload keep their existing checks. ASan keeps its 20-minute workspace deadline. The hosted pass above used the prior 40-minute deadline.
+
+### Four-platform private delivery and bounded fuzzing at 291c86c
+
+The maintained verifier accepted all 16 private packages against the Git archive of `291c86c4ed0fd98832f91d074a4e008785ffe187`. The macOS arm64 and Docker Linux arm64 lanes rebuilt with Rust 1.100.0. Linux built and ran the accepted campaign on ext4. The x64 lanes came from the hosted run identified above. Each lane passed debug and release workspace checks, the combined package's 134-cell trace, and package checks for base, replication and CRDT. The controller inventories contained 5,071 files on macOS arm64, 5,074 on Linux arm64, 5,066 on Linux x64 and 2,803 on Windows x64.
+
+The same verifier invocation bound the [bounded fuzz campaign](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350819) to the source archive. All 22 targets completed, with 21,053 executions in total. Restore the four lane directories and the fuzz tar, preserving its empty artifact directories, then run:
+
+```sh
+cargo +1.100.0 xtask verify-delivery \
+  --source 291c86c4ed0fd98832f91d074a4e008785ffe187 \
+  --matrix "$matrix" --require-isolated --fuzz "$fuzz/ci"
+```
+
+The [checksum index](decisions/private-delivery-291c86c.sha256) covers both downloaded ZIPs, both arm64 tarballs, the fuzz tar, the JSON verifier report and their local archive. Extraction of `target/archived-proof/private-delivery-291c86c.tar.gz` reproduced every member digest. This checkpoint qualifies the hosted merge source. Final candidate qualification and the extended fuzz campaign remain open.
+
+### Snapshot reopen mode and visitor error propagation
+
+At `28576d4`, the same two-byte v2 value distinguishes eager and paged reopen. Arming a read failure after eager reopen still returns the exact bytes. After paged reopen the copy returns `Io` with the destination intact, then succeeds after clearing the fault. A read failure during paged reopen returns `Io` and a retry opens the image. The test caught forcing either mode and changing the paged open error to `Invalid`. All 32 packed BLOB, paging and retention tests passed in each configuration. [Reopen proof checksum](decisions/open-mode-28576d4.sha256)
+
+At `baa6423`, visiting an empty valid collection succeeds. A collection ID from a different database returns `ForeignStore`, and an absent ID from the same database returns `NotFound`. Neither error invokes the visitor. Independently translating either error to `Invalid` failed the named assertion. All 26 engine decision and transaction tests passed in each configuration. [Visitor proof checksum](decisions/snapshot-visit-baa6423.sha256)
+
+Both batches ran in debug and release on arm64 macOS and Docker Linux. Replaying the restored receipts verified the clean source, exact baseline tests, all 20 expected mutant failures and process cleanup. The reconciled inventory now has 342 open runtime decisions, down from 346. Driver and tooling gaps remain at 182 and 7,467 respectively.
+
+### Darwin TSan replay at d7507bb
+
+The updated controller ran the full instrumented workspace in 1,907.35 seconds on native macOS arm64. All 73 test summaries passed (1,296 tests passed and 19 were ignored). The supervision test still running at the deadline on main completed successfully. The errno-reuse calibration exited zero, and both deliberate races produced the expected diagnostic and SIGABRT. The controller confirmed the pinned runtime digest after execution and all four process reports confirmed cleanup. [Replay archive checksum](decisions/macos-tsan-d7507bb.sha256)
+
+On the earlier hosted source, engine attempt 1 completed 109 jobs successfully and skipped one. Ten macOS jobs were cancelled with runner ID zero and no test steps. The 91 completed Linux and macOS R1 profile shards supplied 45,787 command receipts for independent review. Linux ran 3,192 controls per profile. The completed macOS shards ran 2,505 debug and 2,631 release controls. Nine macOS R1 shards received no runner in this attempt. [Hosted engine run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745)
+
+The [native macOS retry](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48585350745/job/149583973056) acquired a runner and passed on the same source, including maintenance exhaustion, interruption and native consumer checks. The nine cancelled R1 profile shards still need qualification on the integrated head.
+
+### Integrated private delivery at db6b4c9
+
+The clean merge source `db6b4c90ae4b759cea73ba0d658af3760015106a` has the same Git tree as PR head `ac4cffc`. Rust 1.100.0 built the four arm64 package profiles on native macOS and Docker Linux/ext4. The corresponding x64 packages came from the [Windows minimum-Rust job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48670881460/job/149596275416) and the [Linux minimum-Rust job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48670881460/job/149596275523).
+
+Fresh extraction and `verify-delivery --require-isolated` verified all 16 private packages, both workspace test profiles per lane and each combined package's 134-cell trace against the Git archive. Removing one notice from the extracted Windows base package rejected the inventory. Restoring its bytes reproduced the original verifier report exactly. A separate check compared all 368 notice entries across 164 package records with local source or checksum-pinned registry archives. It read Windows notice paths directly as portable relative paths.
+
+The [bounded ASan run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48670881474) completed 20,699 executions across all 22 targets. Re-verifying its restored tar reproduced the hosted report byte for byte. Stable Rust passed the same 55 deterministic replay tests in debug and release on both arm64 platforms. The [checksum index](decisions/private-delivery-db6b4c9.sha256) covers the delivery archives, notices, fuzz artifact, replay logs and verifier reports in `target/archived-proof/private-delivery-db6b4c9.tar.gz`.
+
+The hosted R1 plan matched the locally generated matrix and case lists byte for byte. Its registry calls for 3,279 controls per Linux profile, 3,218 per macOS profile and 32 per Windows profile. Both Windows profiles passed independent receipt verification, including cleanup and source provenance for all 137 commands per profile. A planned count grants no execution credit.
+
+### Transaction validation at 9d67161
+
+The existing transaction decision table catches skipping collection observations, skipping point observations and accepting the removal of a point's collection. A new packed-directory test injects an I/O failure while validation rereads an observed key. The commit returns `Io`, closes the draft as aborted, preserves the exact durable image and revision, and leaves the writer usable. Retrying the deletion in a fresh transaction publishes exactly once and reopens with the key absent. Translating the validation read failure to `Conflict` fails this test.
+
+On macOS and Docker Linux arm64, debug and release each passed 23 transaction and packed-directory tests and caught all four mutants. Two opt-in capacity workloads were excluded by their normal ignore markers. Archive replay checked the exact named baseline and mutant results, source identity and process cleanup. All four previously open decisions in `Transaction::validate` now have directed evidence. The source inventory has 338 open runtime decisions. [Validation proof checksum](decisions/validated-observations-9d67161.sha256)
+
+### Transaction overlays and cache reuse
+
+At `ab5f332`, 26 transaction and engine decision tests passed per profile on macOS and Docker Linux arm64. Six existing controls distinguish first and repeat point observations, a staged read from a base read, and an update to an existing draft from the first assignment. [Overlay proof checksum](decisions/overlay-branches-ab5f332.sha256)
+
+At `4451bc2`, the debug and release baselines each passed 298 tests on macOS and 308 on Linux, with one ignored per run. Disabling recovered-value cache reuse changed an expected allocation refusal into a corruption error. Discarding a successful cache fork left the cache borrowed and reached the owned-state assertion. Across both batches, all 32 named mutant executions failed as expected and fresh archive extraction reproduced the checks. Reusing these pairs for five outer branch decisions reduced open runtime decisions from 338 to 333. [Cache proof checksum](decisions/cache-branches-4451bc2.sha256)
+
+### Extended campaign and microbenchmarks at db6b4c9
+
+On macOS arm64, all 22 AddressSanitizer targets passed with seed 3 and 1,410,844 completed executions. Each target ran up to 100,000 inputs or 120 seconds with a 10-second per-input timeout and 2,048 MiB RSS limit. Ten reached the input cap. The retained corpus has 7,927 generated files. Each libFuzzer content-addressed filename matched its bytes, and a fresh extraction verified independent SHA-256 digests for every file and each of the 22 executed binaries.
+
+Three release benchmark samples on the same source covered 17 cases. Median time per operation was 8.83 ms for a fully synchronized commit, 9.18 ms for a retained-history commit, 4.75 ms for reopening that history and 27.74 ms for compaction retaining history. The summary CSV retains every case and its observed range. The host's default Rust 1.99.1 refused the benchmark build before execution. All three recorded samples used Rust 1.100.0.
+
+The local archive `target/archived-proof/extended-campaign-db6b4c9.tar.zst` contains the tested Git source pack, executables, corpora, process records, benchmark samples and stable replay logs. After extraction, the maintained delivery verifier checked the extended campaign and benchmarks against the four-platform, 16-package matrix. Its JSON matched the original report byte for byte. Off-machine custody and final release qualification remain open. [Extended campaign checksums](decisions/extended-campaign-db6b4c9.sha256)
+
+### Map depth and byte-slice input invariants
+
+Four [reviewed input invariants](decisions/value-input-invariants.md) reduce the open runtime count from 333 to 329. Three concern depth recomputation in an edited map, where traversal can propagate only callback errors and the depth callback always succeeds. The fourth concerns the maximum byte length of a valid Rust slice. Comparing all 11,995 inventory records changed only these four dispositions. They carry invariant status and earn no independent decision-pair credit. The cache batch's macOS and Linux logs also confirm that both profiles passed the nested-depth and visitor early-exit regressions.
+
+### Hosted TSan confirmation at db6b4c9
+
+The [macOS arm64 TSan job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48670881460/job/149596275616) passed on the PR merge source. The workspace command took 2,336.23 seconds and reported 1,296 passes, 19 ignored and zero failures in 73 summaries. Both deliberate races produced the expected TSan diagnostic and SIGABRT. The errno-reuse control exited successfully. Artifact review matched all 394 source hashes to the frozen checkout, verified all eight command receipts and checked the recorded runtime digest against the runtime build manifest. The [downloaded artifact](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48670881460/artifacts/16470083239) matched GitHub's SHA-256. [Local archive checksum](decisions/hosted-tsan-db6b4c9.sha256)
+
+### Page source error propagation at 639eeab
+
+The packed-reopen allocation sweep detected the boxed backend refusal on the fourth selected-provider request and the shared lease refusal on the fifth. On each real refusal the unmodified implementation returned `OutOfMemory`, released its allocations, reopened the same disk and recovered the original bytes of both the current and retained BLOBs. A separate paged read test observed `Io` on an injected read failure, cleared the fault and read the value through the same database.
+
+Changing any of these three propagated errors to `Invalid` failed its designated test. Both debug and release passed all 14 allocation and paging tests on macOS arm64 and Docker Linux arm64. Fresh archive extraction verified the named failures and process cleanup for all 12 mutant executions. The inventory has 326 open runtime decisions. [Paging source proof checksum](decisions/paging-source-639eeab.sha256)
+
+### Paged backend lease ownership at 4c9b438
+
+A second paged opener must receive `Busy` while the first database holds the backend lease. The refused opener makes zero unlock calls. Its competitor can still read the retained map. Dropping that snapshot leaves the lease active, dropping its database unlocks exactly once, and a successful reopen and close performs the second unlock. The durable image remains byte-identical.
+
+All 15 paging and allocation tests passed on macOS arm64 and Docker Linux arm64 in debug and release. All four configurations detected each of three changes: translating lock contention to `Invalid`, unconditionally unlocking a refused lease and skipping the successful owner's unlock. Fresh archive replay verified the designated failing assertion for each change. The inventory has 324 open runtime decisions. [Lease proof checksum](decisions/paged-lock-4c9b438.sha256)
+
+### Hosted Linux ASan and atomic models at db6b4c9
+
+The x86-64 workspace ASan run passed 1,343 tests in 73 summaries with 19 ignored. The shared-runtime C/Rust run passed the memory, thread and file consumers; each language's valid control succeeded and its invalid control emitted an ASan diagnostic with the designated exit code 86. The ownership, FFI and budget models passed their baselines. All five broken model controls reached their designated failing processes. Independent artifact review checked all 33 command receipts, log sizes, cleanup and the 394 pinned source inputs in each report. The two downloaded ZIP files matched the digests supplied by GitHub. [Hosted archive checksums](decisions/hosted-asan-db6b4c9.sha256)
+
+### Compatibility endpoints exercised at db6b4c9
+
+On macOS arm64 and Docker Linux arm64, two independent builds from the candidate commit ran the storage, snapshot and typed profiles. Each storage writer produced revision 4 and retained revision 2. Both readers reopened both images and rejected the unsupported format with the original bytes intact. Both snapshot directions recovered follower revision 4 with retained revision 2 while the primary advanced locally to 5. The duplicate follower receipt matched the first receipt and its digest matched an independent export. The typed V1 and V2 fixtures checked interruption before commit, preservation of new and unknown fields through a legacy edit, migration completion, and old indexes and writes after restoring the backup.
+
+The hosted Windows NTFS run used the same controller source with the workflow's frozen historical endpoint pairs. The typed, storage and snapshot reports passed. The snapshot CLI shipped revisions 3, 4 and 5. A wrong peer pin left the follower at 3 after local capture of 4. The Study peers reopened with both retained roots and converged at revisions 8 and 8; repeat synchronization preserved those revisions. The record for these Windows lanes applies to their named historical binaries. A same-source candidate endpoint run on Windows remains open.
+
+Fresh extraction verified 176 Windows command receipts across six reports and 416 recorded file hashes, plus 86 commands and 305 file hashes per arm64 platform. The endpoint audit checked the executed fixture and identity executable hashes, Git archive commit IDs and the original Cargo.lock blob IDs for the three core profiles. The archive contains the four original hosted ZIPs and the arm64 evidence and executables. [Compatibility proof checksum](decisions/compatibility-db6b4c9.sha256)
+
+### Historical endpoints against the integrated candidate
+
+All five release compatibility profiles passed with `db6b4c9` as the new endpoint on native macOS arm64 and Docker Linux arm64. Storage, snapshot wire and typed migration ran against their historical fixtures. The authenticated snapshot CLI paired the candidate with `315068f`, and the Study CLI paired it with `fb80989`. Linux compiled and ran with networking disabled, using the original lockfiles and vendored dependencies.
+
+The snapshot CLI's three acknowledged revisions (3, 4 and 5) matched the three independently exported file digests. The wrong-pin attempt captured primary revision 4 locally while the follower remained durable at revision 3. Its files were unchanged. Study recovered both retained roots and converged to total 36, goal 80, limit 20 and lessons 1–4. Repeated synchronization and restart preserved each run's revisions: 7/7 on macOS and 9/9 on Linux.
+
+The restored archive verified 555 declared file hashes and 169 command receipts per platform, including the Study worker and its parent receipt digest. All ten historical/candidate source tar files matched byte for byte across platforms. Native Windows release qualification of the candidate against these historical endpoints remains open. [Five-profile archive checksum](decisions/release-compat-db6b4c9.sha256)
+
+### Candidate operator recovery at db6b4c9
+
+Native macOS arm64 and isolated Docker Linux arm64 ran the 85-outcome incident rehearsal against the candidate's debug and release admin and coordinator binaries. The physical fixture reopened at revision 4 with value 21 and retained revision 2 with value 11. Its logical export matched the frozen input byte for byte. A stale restore reported that it was behind at revision 3; restoring the corresponding journal aligned revision 4 and allowed the next write at revision 5.
+
+A fresh observer read revision 5 and value 77 from the handoff checkpoint, with journals for slots 0 and 1023. After continuing on the restored set, the observer read revision 7 and value 111. Both offline journal acknowledgments reported their exact committed revisions, 6 and 7. The mixed journal set and the old credential were rejected. The drill uses synthetic authority selection; intended-account acceptance and external fencing remain deployment gates.
+
+On the hosted x86-64 Linux and Windows lanes, the same controller exercised the frozen `2bc8e79` admin and coordinator binaries in both profiles. Fresh extraction verified 680 command receipts across the eight runs, executable and fixture hashes, the three backup digests per handoff, and the final observer output. The local Linux container ran as root. Native Windows execution of the candidate binaries and intended-account acceptance remain open. [Operator recovery archive checksum](decisions/operator-recovery-db6b4c9.sha256)
+
+### Authenticated snapshot month at db6b4c9
+
+The native macOS/APFS primary and Docker Linux/ext4 follower completed 30 logical days, 31 snapshot installations, 32 polls and 63 authenticated exchanges on the same candidate. Each daily heartbeat made the local revision one higher than the follower's durable receipt. Shipment replies were lost on days 7, 14, 21 and 28. Polling recovered the captured revision on every one of those days. The final transfer closed the gap at revision 93. On reopen the follower verified 31 retained views, and its selected 36,851,712-byte image matched the final export byte for byte.
+
+Across the 30 daily rows, commit times at p50/p95/p99 were 12.873/28.448/38.806 ms, capture times were 106.883/192.474/193.886 ms, and poll times were 1.203/2.078/2.080 ms (nearest rank; p99 is the slowest observation). These observations apply to this accelerated local workload. Fresh extraction verified all 36 supervised commands, 124 file hashes, four executed binaries, the independent CSV schedule and the durable receipt. The controller removed private credentials and retired its owned Docker container and volume. [Snapshot month archive checksum](decisions/snapshot-month-db6b4c9.sha256)
+
+### Study peer convergence at db6b4c9
+
+A macOS/APFS peer and a Docker Linux/ext4 peer made independent offline edits during each of 30 rounds. Every round checked the locally committed revisions, remote acknowledgment counters, convergence and repeat sync. Six paired process interruptions reopened the exact previously observed state. At the final reopen both peers were at revision 67 with 1,395 minutes, goal 230, limit 10 and lessons 2 through 61. Acknowledgment counters restart with the peer process; the database revision survived each restart.
+
+The independent replay recomputed the expected record for every round from the editing schedule, checked both database digests, all 14 peer exits, 59 supervised commands and both executed binary hashes. The original private evidence verified all 233 file entries. The restored archive reproduced the public evidence, omitting only the two synthetic private key files. Docker cleanup passed. [Study month archive checksum](decisions/study-month-db6b4c9.sha256)
+
+### Linux server and macOS client workload at db6b4c9
+
+The 30-day accelerated workload completed in 48.69 seconds with a 16 MiB engine budget per peer. It covered 480 task edits, 60 conflicts and retries, 120 sync sessions and eight interrupted processes. Both peers retained 30 checkpoints and finished with counter 1,830, goal 120, session limit 20 and completed IDs 0–59. Each final daily image was 6,668,288 bytes. The largest phase-reported engine peak was 1,580,059 bytes.
+
+| Platform | Transaction p50 / p95 / p99 (ms) | Reopen p50 / p95 / p99 (ms) |
+|---|---:|---:|
+| Docker Linux arm64 server | 0.581 / 0.983 / 1.103 | 4.554 / 7.934 / 7.986 |
+| Native macOS arm64 client | 8.352 / 10.055 / 10.128 | 9.324 / 11.545 / 12.294 |
+
+Each row uses 56 successful transaction samples and 30 verify-phase reopens. Percentiles use the workload controller's sorted zero-based index. The two backup operations took 23.675 and 27.252 ms; the two restores took 20.554 and 28.189 ms. Fresh archive replay checked 1,373 file hashes, all 452 command receipts and the daily output used to recompute the timing figures. The archive retains the native worker and the controller's recorded Linux executable digest. Deployment hardware, service targets and sustained wall-clock operation remain open. [Workload proof checksum](decisions/workload-month-db6b4c9.sha256)
+
+### Paced writes against SQLite at db6b4c9
+
+At 100 offered writes per second with a retained root every second commit, the macOS database worker queued 374 of 384 requests across three rounds. Linux queued three. Each round started with a fresh database, wrote batches of eight 256-byte values over 128 keys, and checked all 64 retained roots. Both engines reproduced digest `414107962869247620` after maintenance. SQLite used WAL with synchronous FULL. The macOS SQLite worker enabled fullfsync and checkpoint_fullfsync.
+
+| Platform and engine | Queued / 384 | Commit p99 (ms) | Queue p99 (ms) | Response p99 (ms) | Largest sampled worker RSS (KiB) |
+|---|---:|---:|---:|---:|---:|
+| macOS arm64, weekend-db | 374 | 33.355 | 568.726 | 579.810 | 15,600 |
+| macOS arm64, SQLite | 0 | 3.458 | 0 | 7.565 | 6,304 |
+| Docker Linux arm64, weekend-db | 3 | 4.922 | 0 | 8.140 | 10,596 |
+| Docker Linux arm64, SQLite | 5 | 4.779 | 0.662 | 10.662 | 6,748 |
+
+Response includes waiting for the previous request and service of the scheduled transaction and retention work. Percentiles use nearest rank across pooled raw samples. RSS sampling was enabled and yields observed lower bounds. The local macOS result places this offered load outside the demonstrated low-queue range for this history profile. The desktop and its Linux VM do not establish service limits on intended hardware. Fresh archive replay verified the worker binaries, complete artifact inventories, process receipts and percentiles recalculated from each request's timestamps. [Paced comparison proof checksum](decisions/arrival-comparison-db6b4c9.sha256)
+
+At 40 offered writes per second the macOS worker queued 72 of 384 requests, with p99 queue time falling to 2.085 ms. Docker Linux queued zero. The workload, retention interval and source were the same as at 100/s. The two sampled rates leave the precise saturation point open.
+
+| Platform and engine | Queued / 384 | Commit p99 (ms) | Queue p99 (ms) | Response p99 (ms) | Largest sampled worker RSS (KiB) |
+|---|---:|---:|---:|---:|---:|
+| macOS arm64, weekend-db | 72 | 11.042 | 2.085 | 27.085 | 15,600 |
+| macOS arm64, SQLite | 0 | 3.343 | 0 | 12.116 | 7,040 |
+| Docker Linux arm64, weekend-db | 0 | 8.490 | 0 | 14.429 | 7,048 |
+| Docker Linux arm64, SQLite | 0 | 3.950 | 0 | 13.565 | 6,896 |
+
+Fresh archive replay verified both workers on each platform, all 12 round receipts and the retained-history digest. The verifier recomputed commit, queue and response percentiles from the raw samples using the 25 ms arrival period. [40/s comparison proof checksum](decisions/arrival-40-db6b4c9.sha256)
+
+### Paged source and cache decisions at 7c4b4d2
+
+After an operation unwinds while holding the source mutex, a later access returns RecoveryRequired before calling the backend. Dropping the source releases the disk lease and a fresh acquisition succeeds. An empty value cache reports Corrupt before graph initialization. After initialization it acquires one slot for one shape, and a second preparation preserves both live and peak allocation counts.
+
+Four named controls change the poison error, change the missing-index error, and force each outcome of the empty-cache predicate. All four were caught in debug and release on native macOS and Docker Linux arm64. Fresh archive replay checked each clean exact-test baseline, mutant assertion, cleanup receipt and restored source result. Current-source reconciliation covers 11,995 decisions with 321 runtime, 182 driver and 7,467 tooling gaps. [Paged decision proof checksum](decisions/paged-state-7c4b4d2.sha256)
+
+### Directory fence admission and lookup at 268da01
+
+A truncated first key returns Corrupt before the directory acquires a fence. With one valid fence and a one-key limit, adding another returns Limit and preserves the original page. A lookup before the first key leaves a pending simulator read fault untouched. Looking up the first key encounters that fault, then returns the original revision and offset after the fault clears. Looking beyond the last row returns no match.
+
+Five named controls cover key parsing, fence capacity, the two partition outcomes and page-read error propagation. Each control failed its exact assertion in debug and release on both native macOS and Docker Linux arm64. The first Linux launch raced the proof checkout and exited before building. The completed run checked the exact revision before cloning. Fresh archive replay verified the original receipts, mutant failures and baseline results. Four runtime decisions are reconciled, leaving 317 runtime, 182 driver and 7,467 tooling gaps. [Directory fence proof checksum](decisions/page-fences-268da01.sha256)
+
+### Hosted Linux debug control receipts at ac4cffc
+
+All 3,279 planned Linux debug controls completed across 26 shards. Independent archive replay checked the ordered selection for every shard, 1,138 source hashes, 13,056 process receipts and 2,520 exact-filter witnesses. This evidence covers the hosted PR head ac4cffc. [Archived Linux debug campaign checksum](decisions/hosted-r1-linux-debug-ac4cffc.sha256)
+
+### Exploratory Floyd measurement on macOS arm64
+
+Floyd 0.4.0 measured 25 conditions in 23 decisions across 1,310 discovered Cargo tests with all features. The run found independence evidence for 22 conditions and listed 1,611 unsupported-shape function entries. The two storage findings are test-helper predicates selecting VALUE spans; the tooling finding is the Odin binding check-only dispatch. Transaction conflict validation and the project's standalone coverage calibration fixture were outside the tool's supported shapes. These findings leave whole-workspace MC/DC coverage unknown.
+
+The summary records af2c93e, whose only changes since 7c4b4d2 were documentation and a proof checksum. The archive includes the per-member reports, calibration runs and combined summary. [Exploratory measurement checksum](decisions/floyd-workspace-af2c93e.sha256)
+
+### Directory row parsing at e465246 and Odin check-only dispatch at f4bf020
+
+Point lookup and ordered traversal each propagate Corrupt for a partial key length, revision or value offset in the second row. The complete first row remains readable. The traversal callback receives only complete rows. A full two-row page returns both original keys, revisions and offsets. The fixture calls the directory parser directly with a matching page checksum so all six controls exercise row parsing. All six mutants failed their exact assertion in debug and release on macOS and Docker Linux arm64. Archive replay verified the four clean-source campaigns. Current reconciliation leaves 311 runtime, 182 driver and 7,467 tooling gaps. [Directory row proof checksum](decisions/page-rows-e465246.sha256)
+
+The Odin binding test now calls the public xtask dispatch for both generation and check-only operation. It verifies successful checking of CRLF text and byte-for-byte preservation of drifted bindings when checking fails. The native macOS test passed in debug and release. A fresh targeted Floyd 0.4.0 run observed independence for the single check_only condition at f4bf020. The two earlier storage test-helper findings remain outstanding. [Odin dispatch measurement checksum](decisions/odin-dispatch-f4bf020.sha256)
+
+### Storage fixture selection and Floyd replay at c5fe26c
+
+Both storage fixtures now require exactly one matching VALUE span. The retained snapshot uses a 4,096-byte key and an 8,192-byte payload, so the fixture distinguishes a multi-region DATA object from a multi-region VALUE even when both satisfy the size predicate. The scalar fixture examines every appended span and excludes non-VALUE objects in the new extent. All 65 codec tests passed in both debug and release on macOS and Docker Linux arm64. Seven existing mutation controls failed their intended assertions in each of the four runs.
+
+The five Floyd 0.4.0 reports cover 1,312 discovered tests on macOS arm64. Floyd reported independence evidence for all 25 measurable conditions in 23 decisions, including the two span selectors and the Odin dispatch. Archive replay checked each reported pair against its truth table and observations. For a short-circuited operand, every completion consistent with the observation had to yield the observed result. Floyd listed 1,612 unsupported-shape entries. The runtime ledger still has 311 gaps, and workspace-wide MC/DC remains unknown. [Restored campaign checksum](decisions/span-selectors-c5fe26c.sha256)

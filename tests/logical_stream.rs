@@ -483,7 +483,203 @@ fn stream_envelope_checks_length_version_payload_and_trailer_independently() {
     check(&extra, wire.len(), opts, Error::Corrupt);
     // An extra payload byte belongs before the checksum. The parser must
     // detect it before reading the trailer or attempting publication.
-    extra.insert(wire.len() - 8, 1);
-    check(&extra, wire.len() + 1, options(), Error::Corrupt);
+    let payload_end = wire.len() - 8;
+    let mut framed = wire.to_vec();
+    framed.insert(payload_end, 1);
+    for format in [FileFormat::V2, options().restore_format] {
+        let mut input = framed.as_slice();
+        let options = LogicalOptions {
+            restore_format: format,
+            ..options()
+        };
+        assert_eq!(
+            storage::import_logical_stream(&mut input, framed.len(), &path, options).err(),
+            Some(Error::Corrupt)
+        );
+        assert_eq!(input, &framed[payload_end..]);
+        assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 0);
+    }
     storage::import_logical_stream(wire, wire.len(), &path, opts).unwrap();
+}
+
+#[test]
+fn export_requires_the_source_lease_before_writing_any_logical_bytes() {
+    let dir = Trial::new("export-lease");
+    let path = dir.0.join("source");
+    let wire = include_bytes!("fixtures/logical-v1.bin").as_slice();
+    storage::import_logical_stream(wire, wire.len(), &path, options()).unwrap();
+    let db = Database::open_file(&path, Limits::default()).unwrap();
+    let mut out = Vec::new();
+    assert_eq!(
+        storage::export_logical_stream(&path, &mut out, options()).err(),
+        Some(weekend_db::Error::Busy)
+    );
+    assert!(out.is_empty());
+    drop(db);
+    let mut limited = options();
+    limited.limits.max_live_bytes = 0;
+    assert_eq!(
+        storage::export_logical_stream(&path, &mut out, limited).err(),
+        Some(weekend_db::Error::Limit)
+    );
+    assert!(out.is_empty());
+    storage::export_logical_stream(&path, &mut out, options()).unwrap();
+    assert_eq!(out, wire);
+}
+
+#[test]
+fn logical_import_stages_extended_rows_before_reading_the_trailer() {
+    struct AtTrailer<'a, F> {
+        remaining: &'a [u8],
+        inspect: Option<F>,
+    }
+    impl<F: FnOnce()> Read for AtTrailer<'_, F> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            if self.remaining.len() == 8 {
+                self.inspect.take().unwrap()();
+            }
+            self.remaining.read(buf)
+        }
+    }
+
+    let dir = Trial::new("stage-order");
+    let source = dir.0.join("source");
+    let destination = dir.0.join("restored");
+    seed(&source, 8192);
+    let mut wire = Vec::new();
+    storage::export_logical_stream(&source, &mut wire, options()).unwrap();
+    for format in [FileFormat::V2, FileFormat::Packed, options().restore_format] {
+        let extended = format == options().restore_format;
+        let opts = LogicalOptions {
+            restore_format: format,
+            ..options()
+        };
+        // In the non-streaming formats, refuse the late create once, then retry.
+        let attempts: &[bool] = if extended { &[false] } else { &[true, false] };
+        for &refuse in attempts {
+            let inspect = || {
+                assert!(!destination.exists());
+                let stages: Vec<_> = fs::read_dir(&dir.0)
+                    .unwrap()
+                    .map(Result::unwrap)
+                    .filter(|entry| {
+                        entry
+                            .file_name()
+                            .to_string_lossy()
+                            .starts_with(".wdb-import-")
+                    })
+                    .collect();
+                assert_eq!(stages.len(), 1);
+                let image = stages[0].path().join("image");
+                if extended {
+                    assert!(fs::metadata(image).unwrap().len() >= 8192);
+                } else {
+                    assert!(!image.exists());
+                    if refuse {
+                        File::create_new(image).unwrap();
+                    }
+                }
+            };
+            let mut input = AtTrailer {
+                remaining: &wire,
+                inspect: Some(inspect),
+            };
+            let result = storage::import_logical_stream(&mut input, wire.len(), &destination, opts);
+            assert!(input.inspect.is_none());
+            if refuse {
+                assert_eq!(result.err(), Some(weekend_db::Error::AlreadyExists));
+                assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
+            } else {
+                assert_eq!(result.unwrap().bytes, wire.len());
+                assert_eq!(
+                    storage::inspect_file(&destination, opts.limits)
+                        .unwrap()
+                        .format_version,
+                    format.version()
+                );
+                verify(&destination, 8192);
+                fs::remove_file(&destination).unwrap();
+            }
+        }
+    }
+}
+
+#[test]
+fn truncated_byte_payloads_report_corruption_in_each_restore_format() {
+    use weekend_db::Error;
+    let dir = Trial::new("short-byte-body");
+    let source = dir.0.join("source");
+    let destination = dir.0.join("destination");
+    for n in [16, 8192] {
+        seed(&source, n);
+        let mut wire = Vec::new();
+        storage::export_logical_stream(&source, &mut wire, options()).unwrap();
+        let body = wire
+            .windows(n)
+            .position(|bytes| bytes.iter().all(|b| *b == 0x35))
+            .unwrap();
+        for format in [FileFormat::V2, FileFormat::Packed, options().restore_format] {
+            let opts = LogicalOptions {
+                restore_format: format,
+                ..options()
+            };
+            assert_eq!(
+                storage::import_logical_stream(
+                    &wire[..body + n - 1],
+                    wire.len(),
+                    &destination,
+                    opts
+                )
+                .err(),
+                Some(Error::Corrupt),
+                "format={format:?} bytes={n}"
+            );
+            assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
+        }
+        fs::remove_file(&source).unwrap();
+    }
+}
+
+#[test]
+fn streamed_blob_node_and_weight_limits_stop_before_the_body() {
+    use weekend_db::Error;
+    let dir = Trial::new("blob-admission");
+    let source = dir.0.join("source");
+    let destination = dir.0.join("restored");
+    let len = 8192;
+    seed(&source, len);
+    let mut wire = Vec::new();
+    let mut opts = options();
+    opts.limits.max_value_bytes = len + 16;
+    opts.max_nodes = 8; // Two DATA revisions, each with map/list/scalar and BLOB.
+    let exported = storage::export_logical_stream(&source, &mut wire, opts).unwrap();
+    assert_eq!(exported.nodes, opts.max_nodes);
+    let restored =
+        storage::import_logical_stream(&wire[..], wire.len(), &destination, opts).unwrap();
+    assert_eq!(restored.nodes, exported.nodes);
+    verify(&destination, len);
+    fs::remove_file(&destination).unwrap();
+
+    for (nodes, weight, first_body_byte) in [(7, len + 16, 0xc1), (8, len + 15, 0x35)] {
+        let mut limited = opts;
+        limited.max_nodes = nodes;
+        limited.limits.max_value_bytes = weight;
+        let mut input = wire.as_slice();
+        assert_eq!(
+            storage::import_logical_stream(&mut input, wire.len(), &destination, limited).err(),
+            Some(Error::Limit)
+        );
+        assert_eq!(&input[..len], vec![first_body_byte; len]);
+        assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
+    }
+
+    opts.max_nodes -= 1;
+    let mut partial = Vec::new();
+    assert_eq!(
+        storage::export_logical_stream(&source, &mut partial, opts).err(),
+        Some(Error::Limit)
+    );
+    assert!(wire.starts_with(&partial));
+    // The BLOB value tag and length are emitted only after node admission.
+    assert_eq!(&wire[partial.len() + 9..][..len], vec![0xc1; len]);
 }

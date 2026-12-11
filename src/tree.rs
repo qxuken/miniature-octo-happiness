@@ -609,6 +609,30 @@ mod tests {
     }
 
     #[test]
+    fn row_budget_distinguishes_header_and_key_size_overflow() {
+        let mem = Memory::new(Default::default()).unwrap();
+        let header = std::mem::size_of::<(Vec<u8>, u64)>();
+        let rows = usize::MAX / header;
+        let remaining = usize::MAX % header;
+        // Model only the cached row count to exercise arithmetic at usize::MAX.
+        // Each visited key and its backing allocation are real.
+        let with_count = |key_len| {
+            let mut map = Map::new().set(&mem, &vec![0; key_len], 1u64).unwrap();
+            map.len = rows;
+            map
+        };
+        let mut exact = with_count(remaining);
+        assert_eq!(exact.check_row_budget::<u64>(usize::MAX), Ok(()));
+        exact.len += 1;
+        assert_eq!(exact.check_row_budget::<u64>(usize::MAX), Err(Error::Limit));
+        let extra_key_byte = with_count(remaining + 1);
+        assert_eq!(
+            extra_key_byte.check_row_budget::<u64>(usize::MAX),
+            Err(Error::Limit)
+        );
+    }
+
+    #[test]
     fn ordered_row_budget_and_allocation_failures_preserve_tree() {
         assert_eq!(Map::<u64>::new().check_row_budget::<u64>(0), Ok(()));
         let source = Memory::new(Default::default()).unwrap();
@@ -840,6 +864,98 @@ mod decision_tests {
         assert!(matches!(list.set(&mem, 258, 999), Err(Error::Bounds)));
         assert_eq!(list.set(&mem, 257, 999).unwrap().get(257), Some(&999));
     }
+    #[test]
+    fn list_edits_preserve_every_slot_at_three_radix_boundaries() {
+        let mem = Memory::new(crate::Limits {
+            max_entries: 4097,
+            ..Default::default()
+        })
+        .unwrap();
+        let mut list = List::new();
+        let mut saved = Vec::new();
+        for i in 0..4097 {
+            list = list.push(&mem, i).unwrap();
+            if [16, 17, 256, 257, 4096, 4097].contains(&list.len()) {
+                saved.push(list.clone());
+            }
+        }
+        for version in saved {
+            let last = version.len() - 1;
+            let mut edited = version.clone();
+            let positions = [0, 15, 16, 255, 256, 4095, last];
+            for i in positions.into_iter().filter(|i| *i <= last) {
+                edited = edited.set(&mem, i, i + 8192).unwrap();
+            }
+            let shorter = edited.pop(&mem).unwrap();
+            let restored = shorter.push(&mem, last).unwrap();
+            for i in 0..version.len() {
+                let expected = if positions.contains(&i) { i + 8192 } else { i };
+                assert_eq!(version.get(i), Some(&i));
+                assert_eq!(edited.get(i), Some(&expected));
+                assert_eq!(shorter.get(i), (i < last).then_some(&expected));
+                assert_eq!(
+                    restored.get(i),
+                    Some(if i == last { &last } else { &expected })
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn sparse_map_lookup_and_visitation_cover_shared_prefixes_and_full_collisions() {
+        let mem = Memory::new(Default::default()).unwrap();
+        let mut map = Map::new();
+        let mut expected = Vec::new();
+        assert_eq!(map.get_hashed(&[0], 0), None);
+        // Force one sibling at each of the sixteen nibbles, plus two keys
+        // with the same complete hash. Save every version before extending it.
+        let hashes = [0, 0]
+            .into_iter()
+            .chain((0..16).map(|level| 1_u64 << (4 * level)));
+        let mut versions = Vec::new();
+        for (id, hash) in hashes.enumerate() {
+            versions.push(map.clone());
+            map = map.set_hashed(&mem, &[id as u8], id, hash).unwrap();
+            expected.push((id as u8, hash));
+        }
+        versions.push(map);
+        for (count, version) in versions.iter().enumerate() {
+            for &(id, hash) in &expected {
+                assert_eq!(
+                    version.get_hashed(&[id], hash).copied(),
+                    (usize::from(id) < count).then_some(usize::from(id))
+                );
+                assert_eq!(version.get_hashed(&[id], hash ^ u64::MAX), None);
+            }
+            let mut visited = Vec::new();
+            version
+                .visit(&mut |key, value| {
+                    assert_eq!(key, &[*value as u8]);
+                    visited.push(*value);
+                    Ok(())
+                })
+                .unwrap();
+            let mut sorted = visited.clone();
+            sorted.sort_unstable();
+            assert_eq!(sorted, (0..count).collect::<Vec<_>>());
+            for stop in 0..count {
+                let mut prefix = Vec::new();
+                assert_eq!(
+                    version.visit(&mut |_, value| {
+                        prefix.push(*value);
+                        if prefix.len() == stop + 1 {
+                            Err(Error::Io)
+                        } else {
+                            Ok(())
+                        }
+                    }),
+                    Err(Error::Io)
+                );
+                assert_eq!(prefix, visited[..=stop]);
+            }
+        }
+    }
+
     #[test]
     fn visit_error_stops_before_later_items_and_empty_visit_never_calls() {
         let mem = Memory::new(Default::default()).unwrap();

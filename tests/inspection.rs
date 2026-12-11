@@ -174,6 +174,9 @@ fn native_backup_restore_and_check_run_in_independent_processes() {
     let restored = directory.0.join("restored.wdb");
     let image = fixture();
     fs::write(&source, &image).unwrap();
+    let info = storage::inspect_file_with_options(&source, Limits::default().into()).unwrap();
+    assert_eq!(info.revision, 4);
+    assert_eq!(info.retained[0].revision, 2);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -217,12 +220,48 @@ fn native_backup_restore_and_check_run_in_independent_processes() {
         storage::inspect_file(&restored, Limits::default()),
         Err(Error::Busy)
     );
-    drop(db);
-    let broken = directory.0.join("broken.wdb");
     let absent = directory.0.join("must-not-exist.wdb");
-    fs::write(&broken, b"corrupt").unwrap();
-    assert!(storage::restore_file(&broken, &absent, Limits::default()).is_err());
+    let limits = Limits::default();
+    let format = storage::FileFormat::Packed;
+    assert_eq!(storage::inspect_file(&absent, limits), Err(Error::NotFound));
+    assert_eq!(
+        storage::backup_file(&restored, &absent, limits),
+        Err(Error::Busy)
+    );
+    assert_eq!(
+        storage::migrate_file_to(&restored, &absent, format, limits),
+        Err(Error::Busy)
+    );
     assert!(!absent.exists());
+    drop(db);
+
+    let broken = directory.0.join("broken.wdb");
+    let mut damaged = image.clone();
+    damaged[0] ^= 1;
+    fs::write(&broken, &damaged).unwrap();
+    assert_eq!(
+        storage::restore_file(&broken, &absent, limits),
+        Err(Error::UnsupportedFormat)
+    );
+    assert_eq!(
+        storage::migrate_file_to(&broken, &absent, format, limits),
+        Err(Error::UnsupportedFormat)
+    );
+    assert!(!absent.exists());
+    assert_eq!(fs::read(&broken).unwrap(), damaged);
+
+    let before = fs::read(&backup).unwrap();
+    assert_eq!(
+        storage::migrate_file_to(&source, &backup, format, limits),
+        Err(Error::AlreadyExists)
+    );
+    assert_eq!(fs::read(&backup).unwrap(), before);
+    storage::migrate_file_to(&source, &absent, format, limits).unwrap();
+    let migrated = storage::inspect_file(&absent, limits).unwrap();
+    assert_eq!(migrated.identity, info.identity);
+    assert_eq!(migrated.revision, info.revision);
+    assert_eq!(migrated.retained, info.retained);
+    assert_eq!(fs::read(&source).unwrap(), image);
 }
 
 #[test]
@@ -267,4 +306,38 @@ fn backup_verification_read_failure_returns_no_receipt_for_a_durable_copy() {
     );
     verify_rows(retry);
     unchanged(&source, &image);
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
+#[test]
+fn native_maintenance_validates_limits_before_accessing_missing_source() {
+    let directory =
+        std::env::temp_dir().join(format!("weekend-inspection-limits-{}", std::process::id()));
+    std::fs::create_dir(&directory).unwrap();
+    let source = directory.join("missing");
+    let destination = directory.join("output");
+    let invalid = Limits {
+        max_depth: 0,
+        ..Limits::default()
+    };
+    for (limits, expected) in [
+        (invalid, Error::Invalid),
+        (Limits::default(), Error::NotFound),
+    ] {
+        assert_eq!(
+            storage::inspect_file_with_options(&source, limits.into()).err(),
+            Some(expected)
+        );
+        assert_eq!(
+            storage::backup_file(&source, &destination, limits).err(),
+            Some(expected)
+        );
+        assert_eq!(
+            storage::migrate_file_to(&source, &destination, storage::FileFormat::Packed, limits)
+                .err(),
+            Some(expected)
+        );
+        assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 0);
+    }
+    std::fs::remove_dir(directory).unwrap();
 }

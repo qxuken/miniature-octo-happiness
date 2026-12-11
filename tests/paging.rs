@@ -185,15 +185,18 @@ fn full_check_is_read_only_refusals_release_the_lease_and_failed_reads_retry() {
 }
 
 // Change bytes supplied by reads only, preserving the source and its lease.
-struct Flip {
+struct ObservedDisk {
     disk: SimulatedDisk,
     offset: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    unlocks: std::sync::Arc<std::sync::atomic::AtomicUsize>,
 }
-impl ByteStore for Flip {
+impl ByteStore for ObservedDisk {
     fn lock(&mut self) -> weekend_db::Result<()> {
         self.disk.lock()
     }
     fn unlock(&mut self) {
+        self.unlocks
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.disk.unlock()
     }
     fn length(&mut self) -> weekend_db::Result<u64> {
@@ -224,9 +227,10 @@ fn disk_reads_verify_page_and_nested_value_bytes_against_open_time_checksums() {
     let disk = SimulatedDisk::from_image(&original).unwrap();
     let at = Arc::new(AtomicU64::new(u64::MAX));
     let db = Database::open_on_with_options(
-        Flip {
+        ObservedDisk {
             disk: disk.clone(),
             offset: at.clone(),
+            unlocks: Default::default(),
         },
         paged(),
     )
@@ -412,4 +416,68 @@ fn paged_reads_open_and_visit_distinct_blobs_below_the_eager_budget() {
         .unwrap();
     assert_eq!(count, 8);
     assert!(view.memory_usage().peak_bytes <= limits.max_live_bytes);
+}
+
+#[test]
+fn read_only_open_validates_options_before_acquiring_the_source() {
+    use weekend_db::ReadOnlyDatabase;
+    let disk = SimulatedDisk::new().unwrap();
+    let writer = Database::create_on(disk.clone(), [83; 16], Limits::default()).unwrap();
+    let invalid = Limits {
+        max_depth: 0,
+        ..Limits::default()
+    };
+    assert_eq!(
+        ReadOnlyDatabase::open_on(disk.clone(), invalid.into()).err(),
+        Some(Error::Invalid)
+    );
+    assert_eq!(
+        ReadOnlyDatabase::open_on(disk.clone(), paged()).err(),
+        Some(Error::Busy)
+    );
+    drop(writer);
+    assert_eq!(
+        ReadOnlyDatabase::open_on(disk, paged()).unwrap().check(),
+        Ok(())
+    );
+}
+
+#[test]
+fn paged_source_unlocks_once_and_only_after_successful_acquisition() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicU64, AtomicUsize, Ordering},
+    };
+
+    let original = fixture();
+    let disk = SimulatedDisk::from_image(&original).unwrap();
+    let unlocks = Arc::new(AtomicUsize::new(0));
+    let open = || {
+        Database::open_on_with_options(
+            ObservedDisk {
+                disk: disk.clone(),
+                offset: Arc::new(AtomicU64::new(u64::MAX)),
+                unlocks: unlocks.clone(),
+            },
+            paged(),
+        )
+    };
+
+    let db = open().unwrap();
+    let collection = db.collection_id(1);
+    let snapshot = db.retained_snapshot(1).unwrap();
+    assert_eq!(open().err(), Some(Error::Busy));
+    assert_eq!(unlocks.load(Ordering::Relaxed), 0);
+    assert_eq!(
+        snapshot.get(collection, &[6]).unwrap().unwrap().len(),
+        Ok(2)
+    );
+    drop(snapshot);
+    assert_eq!(unlocks.load(Ordering::Relaxed), 0);
+    drop(db);
+    assert_eq!(unlocks.load(Ordering::Relaxed), 1);
+
+    drop(open().unwrap());
+    assert_eq!(unlocks.load(Ordering::Relaxed), 2);
+    assert_eq!(disk.durable_image().unwrap(), original);
 }

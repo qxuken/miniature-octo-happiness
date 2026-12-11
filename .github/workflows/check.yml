@@ -163,8 +163,11 @@ jobs:
       matrix:
         os: [macos-latest, ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 50 || 30 }}
     steps:
+      - name: Preserve committed bytes for Windows package source hashes
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
       - name: Install Rust
         run: rustup toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy
@@ -496,17 +499,31 @@ jobs:
           name: weekend-db-private-${{ runner.os }}-${{ runner.arch }}
           if-no-files-found: warn
           path: target/private-package/
+      - name: Select release shared library and C header
+        id: release_files
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux) files=(target/release/libweekend_db.so) ;;
+            macOS) files=(target/release/libweekend_db.dylib) ;;
+            Windows) files=(target/release/weekend_db.dll target/release/weekend_db.dll.lib) ;;
+            *) exit 1 ;;
+          esac
+          files+=(include/weekend_db.h)
+          for file in "${files[@]}"; do
+            test -s "$file" || { echo "Missing or empty release file $file" >&2; exit 1; }
+          done
+          {
+            echo 'paths<<EOF'
+            printf '%s\n' "${files[@]}"
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
       - name: Save release shared library and C header
         uses: actions/upload-artifact@v7
         with:
           name: weekend-db-${{ runner.os }}-${{ runner.arch }}
           if-no-files-found: error
-          path: |
-            target/release/*.dylib
-            target/release/*.so
-            target/release/*.dll
-            target/release/*.dll.lib
-            include/weekend_db.h
+          path: ${{ steps.release_files.outputs.paths }}
       - name: Enforce native Windows RNG mutation results
         if: always() && runner.os == 'Windows' && steps.windows_rng_mutations.outcome == 'failure'
         run: exit 1

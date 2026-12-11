@@ -66,7 +66,6 @@ impl Reader<'_> {
         let count = c.count(FANOUT)?;
         if count == 0
             || shift >= parent_shift
-            || shift > 60
             || !shift.is_multiple_of(5)
             || object.born > parent_born
         {

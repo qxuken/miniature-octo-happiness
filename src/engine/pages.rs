@@ -355,3 +355,6 @@ impl Snapshot<'_> {
             .transpose()
     }
 }
+
+#[cfg(test)]
+mod tests;

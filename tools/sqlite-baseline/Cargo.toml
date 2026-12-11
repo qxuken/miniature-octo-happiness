@@ -17,7 +17,7 @@ weekend-db = { path = "../..", optional = true }
 anyhow = { version = "1.0.104", optional = true }
 libc = { version = "0.2.191", optional = true }
 rusqlite = { version = "0.41.1", default-features = false, features = ["backup", "fallible_uint"], optional = true }
-serde_json = { version = "1.0.154", optional = true }
+serde_json = { version = "1.0.157", optional = true }
 
 [[bin]]
 name = "weekend-sqlite-baseline"

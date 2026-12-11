@@ -566,6 +566,10 @@ fn image_u64(bytes: &[u8], at: usize) -> u64 {
     u64::from_le_bytes(bytes[at..at + 8].try_into().unwrap())
 }
 
+fn set_image_u64(bytes: &mut [u8], at: usize, value: u64) {
+    bytes[at..at + 8].copy_from_slice(&value.to_le_bytes());
+}
+
 fn image_crc64(bytes: &[u8]) -> u64 {
     let mut crc = 0_u64;
     for &byte in bytes {
@@ -1209,11 +1213,16 @@ fn interrupted_initial_creation_has_no_prior_acknowledged_state() {
 
 #[test]
 fn creation_allocation_failures_precede_writes_and_release_the_lease() {
+    check_creation_refusals(std::convert::identity);
+    check_creation_refusals(DatabaseOptions::with_packed_pages);
+}
+
+fn check_creation_refusals(configure: fn(DatabaseOptions) -> DatabaseOptions) {
     let mut refused_during_preparation = false;
     for allowance in 0..64 {
         let disk = SimulatedDisk::new().unwrap();
         let allocator = Arc::new(TestAllocator::default());
-        let options = allocator.options();
+        let options = configure(allocator.options());
         disk.arm(usize::MAX, Fault::Error);
         let result = allocator.with_refusal(allowance, || {
             Database::create_on_with_options(disk.clone(), ID, options)
@@ -1851,8 +1860,7 @@ fn repeated_recovery_failures_preserve_retained_roots_and_acknowledged_floor() {
     }
 }
 
-#[test]
-fn retained_catalog_rejects_resealed_invalid_pages_and_root_counts() {
+fn two_leaf_retained_catalog_image() -> Vec<u8> {
     use weekend_db::storage::FileCapacity;
     let disk = SimulatedDisk::new().unwrap();
     let db = Database::create_on_with_options(
@@ -1867,11 +1875,393 @@ fn retained_catalog_rejects_resealed_invalid_pages_and_root_counts() {
     }
     drop(held);
     drop(db);
+    disk.durable_image().unwrap()
+}
+
+#[test]
+fn retained_catalog_leaf_checks_ids_and_revision_at_the_row_boundary() {
+    let valid = two_leaf_retained_catalog_image();
+    let commit = valid.len() - REGION;
+    let branch = image_u64(&valid, commit + OBJECT_HEADER_BYTES + 48) as usize;
+    let leaf = image_u64(&valid, branch + OBJECT_HEADER_BYTES + 24) as usize;
+    let born = image_u64(&valid, leaf + 24);
+    // The second leaf holds IDs 32, 33 and 34. Its first ID crosses the
+    // radix boundary from the initial previous=0 sentinel.
+    let last = leaf + OBJECT_HEADER_BYTES + 16 + 2 * 32;
+    assert_eq!(image_u64(&valid, last), 34);
+    assert_eq!(image_u64(&valid, last + 8), 0);
+    for (next_id, id, revision, accepted) in [
+        (35_u64, 34_u64, 0, true),
+        (35, 34, born - 1, true),
+        (35, 33, 0, false),    // duplicate the preceding row
+        (34, 34, 0, false),    // next_id is exclusive
+        (65, 64, 0, false),    // ordered, but starts another radix group
+        (35, 34, born, false), // a bookmark must predate its leaf
+    ] {
+        let mut image = valid.clone();
+        let next = commit + OBJECT_HEADER_BYTES + 24;
+        image[next..next + 8].copy_from_slice(&next_id.to_le_bytes());
+        image[last..last + 8].copy_from_slice(&id.to_le_bytes());
+        image[last + 8..last + 16].copy_from_slice(&revision.to_le_bytes());
+        for page in [commit, leaf] {
+            resign_object(&mut image[page..page + REGION]);
+        }
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        let result = Database::open_on(disk.clone(), Limits::default());
+        if accepted {
+            let reopened = result.unwrap();
+            assert_eq!(reopened.snapshot().revision(), 34);
+            assert_eq!(
+                reopened.retained_ids().unwrap(),
+                (1..35).collect::<Vec<_>>()
+            );
+            assert_eq!(reopened.retained_snapshot(34).unwrap().revision(), revision);
+        } else {
+            assert_eq!(
+                result.err(),
+                Some(Error::Corrupt),
+                "row {id}/{next_id} at {revision}"
+            );
+        }
+        assert_eq!(disk.durable_image().unwrap(), image);
+    }
+}
+
+#[test]
+fn retained_catalog_data_revision_fits_both_bookmark_and_current_head() {
+    use weekend_db::storage::FileCapacity;
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(
+        disk.clone(),
+        ID,
+        DatabaseOptions::default().with_file_capacity(FileCapacity::MiB64),
+    )
+    .unwrap();
+    let c = db.create_collection().unwrap();
+    let before_put = disk.durable_image().unwrap();
+    let older_data = image_u64(
+        &before_put,
+        before_put.len() - REGION + OBJECT_HEADER_BYTES + 8,
+    );
+    let mut tx = db.begin();
+    tx.put(c, b"k", &db.unsigned(42).unwrap()).unwrap();
+    assert_eq!(tx.commit(), Ok(2));
+    drop(tx);
+    assert_eq!(db.retain_snapshot(&db.snapshot()), Ok(1));
+    drop(db);
+
     let valid = disk.durable_image().unwrap();
+    let commit = valid.len() - REGION;
+    let leaf = image_u64(&valid, commit + OBJECT_HEADER_BYTES + 48) as usize;
+    let bookmark_revision = leaf + OBJECT_HEADER_BYTES + 24;
+    let current_ref = commit + OBJECT_HEADER_BYTES + 8;
+    let data_revision = current_ref + 8;
+    assert_eq!(image_u64(&valid, bookmark_revision), 2);
+    assert_eq!(image_u64(&valid, data_revision), 2);
+    assert_eq!(image_u64(&valid, bookmark_revision + 16), 2);
+
+    let baseline = open(&SimulatedDisk::from_image(&valid).unwrap());
+    assert_eq!(baseline.snapshot().revision(), 3);
+    let held = baseline.retained_snapshot(1).unwrap();
+    assert_eq!(held.revision(), 2);
+    assert_eq!(
+        held.get(baseline.collection_id(1), b"k")
+            .unwrap()
+            .unwrap()
+            .as_u64(),
+        Ok(42)
+    );
+
+    for lower_current in [false, true] {
+        let mut image = valid.clone();
+        let changed_page = if lower_current {
+            // Select a real earlier DATA image with the same collection ID limit.
+            image[current_ref..current_ref + 8].copy_from_slice(&older_data.to_le_bytes());
+            image[data_revision..data_revision + 8].copy_from_slice(&1_u64.to_le_bytes());
+            commit
+        } else {
+            image[bookmark_revision..bookmark_revision + 8].copy_from_slice(&1_u64.to_le_bytes());
+            leaf
+        };
+        resign_object(&mut image[changed_page..changed_page + REGION]);
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        assert_eq!(
+            Database::open_on(disk.clone(), Limits::default()).err(),
+            Some(Error::Corrupt)
+        );
+        assert!(
+            disk.trace()
+                .unwrap()
+                .iter()
+                .any(|e| e.kind == IoKind::Read && e.offset == leaf as u64)
+        );
+        assert_eq!(disk.durable_image().unwrap(), image);
+    }
+}
+
+#[test]
+fn retained_catalog_reuses_only_persisted_pages_and_relocates_both_leaf_groups() {
+    fn pages(image: &[u8]) -> [usize; 3] {
+        let commit = image.len() - REGION;
+        let root = image_u64(image, commit + OBJECT_HEADER_BYTES + 48) as usize;
+        let left = image_u64(image, root + OBJECT_HEADER_BYTES + 16) as usize;
+        let right = image_u64(image, root + OBJECT_HEADER_BYTES + 24) as usize;
+        [root, left, right]
+    }
+
+    let original = two_leaf_retained_catalog_image();
+    let disk = SimulatedDisk::from_image(&original).unwrap();
+    let mut db = open(&disk);
+    let old = pages(&original);
+
+    assert_eq!(db.begin().commit(), Ok(35));
+    let unchanged = disk.durable_image().unwrap();
+    assert_eq!(pages(&unchanged), old);
+
+    assert_eq!(db.retain_snapshot(&db.snapshot()), Ok(35));
+    let edited = disk.durable_image().unwrap();
+    let [root, left, right] = pages(&edited);
+    assert_eq!(left, old[1]);
+    assert_eq!(&edited[left..left + REGION], &original[left..left + REGION]);
+    assert!(right >= unchanged.len() && root > right);
+
+    let target = SimulatedDisk::new().unwrap();
+    db.compact_to(target.clone()).unwrap();
+    assert_eq!(disk.durable_image().unwrap(), edited);
+    let compacted = target.durable_image().unwrap();
+    assert!(compacted.len() < edited.len());
+    let [root, left, right] = pages(&compacted);
+    assert!(left < root && right < root && root < compacted.len() - REGION);
+    let copy = open(&target);
+    assert_eq!(copy.snapshot().revision(), 36);
+    assert_eq!(copy.retained_ids().unwrap(), (1..=35).collect::<Vec<_>>());
+    for id in 1..=34 {
+        assert_eq!(copy.retained_snapshot(id).unwrap().revision(), 0);
+    }
+    assert_eq!(copy.retained_snapshot(35).unwrap().revision(), 35);
+}
+
+#[test]
+fn retained_catalog_branch_requires_ordered_groups_with_one_parent_prefix() {
+    let valid = two_leaf_retained_catalog_image();
+    let commit = valid.len() - REGION;
+    let branch = image_u64(&valid, commit + OBJECT_HEADER_BYTES + 48) as usize;
+    let second = image_u64(&valid, branch + OBJECT_HEADER_BYTES + 24) as usize;
+    // With shift 5, groups 0 and 31 still share a parent. Group 32 starts another.
+    for (first_id, accepted) in [(32_u64, true), (992, true), (4, false), (1024, false)] {
+        let mut image = valid.clone();
+        for i in 0..3 {
+            set_image_u64(
+                &mut image,
+                second + OBJECT_HEADER_BYTES + 16 + 32 * i,
+                first_id + i as u64,
+            );
+        }
+        set_image_u64(
+            &mut image,
+            commit + OBJECT_HEADER_BYTES + 24,
+            35.max(first_id + 3),
+        );
+        for page in [commit, second] {
+            resign_object(&mut image[page..page + REGION]);
+        }
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        let result = Database::open_on(disk.clone(), Limits::default());
+        if accepted {
+            let db = result.unwrap();
+            assert_eq!(db.snapshot().revision(), 34);
+            assert_eq!(
+                db.retained_ids().unwrap(),
+                (1..32).chain(first_id..first_id + 3).collect::<Vec<_>>()
+            );
+            for id in [1, 31, first_id, first_id + 2] {
+                assert_eq!(db.retained_snapshot(id).unwrap().revision(), 0);
+            }
+        } else {
+            assert_eq!(
+                result.err(),
+                Some(Error::Corrupt),
+                "second leaf starts at {first_id}"
+            );
+        }
+        assert_eq!(disk.durable_image().unwrap(), image);
+    }
+}
+
+#[test]
+fn retained_catalog_branch_requires_two_children_and_exact_payloads() {
+    let valid = two_leaf_retained_catalog_image();
+    let commit = valid.len() - REGION;
+    let branch = image_u64(&valid, commit + OBJECT_HEADER_BYTES + 48) as usize;
+    let leaf = image_u64(&valid, branch + OBJECT_HEADER_BYTES + 16) as usize;
+    for page in [branch, leaf] {
+        let mut image = valid.clone();
+        let len = image_u64(&image, page + 16);
+        set_image_u64(&mut image, page + 16, len + 1);
+        resign_object(&mut image[page..page + REGION]);
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        assert_eq!(
+            Database::open_on(disk.clone(), Limits::default()).err(),
+            Some(Error::Corrupt)
+        );
+        assert_eq!(disk.durable_image().unwrap(), image);
+    }
+
+    // Keep the root count and payload length consistent with the sole surviving child.
+    let mut image = valid.clone();
+    set_image_u64(&mut image, commit + OBJECT_HEADER_BYTES + 40, 31);
+    set_image_u64(&mut image, branch + 16, 24);
+    set_image_u64(&mut image, branch + OBJECT_HEADER_BYTES + 8, 1);
+    set_image_u64(&mut image, branch + OBJECT_HEADER_BYTES + 24, 0);
+    for page in [commit, branch] {
+        resign_object(&mut image[page..page + REGION]);
+    }
+    let disk = SimulatedDisk::from_image(&image).unwrap();
+    assert_eq!(
+        Database::open_on(disk.clone(), Limits::default()).err(),
+        Some(Error::Corrupt)
+    );
+    assert!(
+        disk.trace()
+            .unwrap()
+            .iter()
+            .all(|e| e.kind != IoKind::Read || e.offset != leaf as u64)
+    );
+    assert_eq!(disk.durable_image().unwrap(), image);
+}
+
+#[test]
+fn retained_catalog_collection_ceiling_cannot_exceed_the_current_ceiling() {
+    use weekend_db::storage::FileCapacity;
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(
+        disk.clone(),
+        ID,
+        DatabaseOptions::default().with_file_capacity(FileCapacity::MiB64),
+    )
+    .unwrap();
+    assert_eq!(db.retain_snapshot(&db.snapshot()), Ok(1));
+    db.create_collection().unwrap();
+    drop(db);
+    let valid = disk.durable_image().unwrap();
+    let commit = valid.len() - REGION;
+    let current = image_u64(&valid, commit + OBJECT_HEADER_BYTES + 8) as usize;
+    let leaf = image_u64(&valid, commit + OBJECT_HEADER_BYTES + 48) as usize;
+    let retained = image_u64(&valid, leaf + OBJECT_HEADER_BYTES + 32) as usize;
+    assert_eq!(image_u64(&valid, current + OBJECT_HEADER_BYTES + 8), 2);
+    assert_eq!(image_u64(&valid, retained + OBJECT_HEADER_BYTES + 8), 1);
+    for ceiling in [1_u64, 2, 3] {
+        let mut image = valid.clone();
+        set_image_u64(&mut image, retained + OBJECT_HEADER_BYTES + 8, ceiling);
+        resign_object(&mut image[retained..retained + REGION]);
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        let result = Database::open_on(disk.clone(), Limits::default());
+        if ceiling <= 2 {
+            let reopened = result.unwrap();
+            assert_eq!(reopened.snapshot().revision(), 2);
+            assert_eq!(reopened.retained_snapshot(1).unwrap().revision(), 0);
+        } else {
+            assert_eq!(result.err(), Some(Error::Corrupt));
+        }
+        assert_eq!(disk.durable_image().unwrap(), image);
+    }
+}
+
+#[test]
+fn retained_catalog_rejects_resealed_invalid_pages_and_root_counts() {
+    let valid = two_leaf_retained_catalog_image();
     let commit = valid.len() - REGION;
     let root = image_u64(&valid, commit + 64 + 48) as usize;
     let left = image_u64(&valid, root + 64 + 16) as usize;
     let right = image_u64(&valid, root + 64 + 24) as usize;
+    // The root branches between IDs 1..31 and three IDs in a second leaf.
+    // Move that second group to exercise every legal nonzero radix shift.
+    for shift in (5..=60).step_by(5) {
+        let mut image = valid.clone();
+        let first = 1_u64 << shift;
+        let mut field = |page: usize, position: usize, word: u64| {
+            let at = page + OBJECT_HEADER_BYTES + position;
+            image[at..at + 8].copy_from_slice(&word.to_le_bytes());
+        };
+        field(root, 0, shift);
+        field(commit, 24, first + 3);
+        for i in 0..3 {
+            field(right, 16 + 32 * i, first + i as u64);
+        }
+        for page in [commit, root, right] {
+            resign_object(&mut image[page..page + REGION]);
+        }
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        let reopened = open(&disk);
+        assert_eq!(reopened.snapshot().revision(), 34);
+        assert_eq!(
+            reopened.retained_ids().unwrap(),
+            (1..32).chain(first..first + 3).collect::<Vec<_>>()
+        );
+        for id in [1, 31, first, first + 2] {
+            assert_eq!(reopened.retained_snapshot(id).unwrap().revision(), 0);
+        }
+    }
+    for shift in [
+        6_u64,
+        59,
+        61,
+        62,
+        63,
+        64,
+        65,
+        u32::MAX as u64,
+        u32::MAX as u64 + 1,
+    ] {
+        let mut image = valid.clone();
+        let start = root + OBJECT_HEADER_BYTES;
+        image[start..start + 8].copy_from_slice(&shift.to_le_bytes());
+        resign_object(&mut image[root..root + REGION]);
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        assert_eq!(
+            Database::open_on(disk.clone(), Limits::default()).err(),
+            Some(Error::Corrupt),
+            "shift {shift}"
+        );
+        assert!(
+            disk.trace().unwrap().iter().all(|e| match e.kind {
+                IoKind::Length => true,
+                IoKind::Read => ![left as u64, right as u64].contains(&e.offset),
+                _ => false,
+            }),
+            "shift {shift} reached a child or changed the image"
+        );
+        assert_eq!(disk.durable_image().unwrap(), image);
+    }
+    for empty_leaf in [true, false] {
+        let mut image = valid.clone();
+        if empty_leaf {
+            image[left + 16..left + 24].copy_from_slice(&16_u64.to_le_bytes());
+            image[left + OBJECT_HEADER_BYTES + 8..left + REGION].fill(0);
+            resign_object(&mut image[left..left + REGION]);
+        } else {
+            // Both children are newer than the resealed parent.
+            image[root + 24..root + 32].copy_from_slice(&1_u64.to_le_bytes());
+            resign_object(&mut image[root..root + REGION]);
+        }
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        assert_eq!(
+            Database::open_on(disk.clone(), Limits::default()).err(),
+            Some(Error::Corrupt)
+        );
+        let trace = disk.trace().unwrap();
+        assert!(
+            trace
+                .iter()
+                .any(|e| e.kind == IoKind::Read && e.offset == left as u64)
+        );
+        assert!(
+            !trace
+                .iter()
+                .any(|e| e.kind == IoKind::Read && e.offset == right as u64)
+        );
+        assert_eq!(disk.durable_image().unwrap(), image);
+    }
     for (page, field, value) in [
         (commit, 40, 33),
         (commit, 40, 35),
@@ -1895,5 +2285,190 @@ fn retained_catalog_rejects_resealed_invalid_pages_and_root_counts() {
             Some(Error::Corrupt),
             "page={page} field={field} value={value}"
         );
+    }
+}
+
+#[test]
+fn commit_appends_after_an_unaligned_unpublished_tail_in_both_formats() {
+    for options in [
+        DatabaseOptions::default(),
+        DatabaseOptions::default().with_packed_pages(),
+    ] {
+        let disk = SimulatedDisk::new().unwrap();
+        let db = Database::create_on_with_options(disk.clone(), ID, options).unwrap();
+        let collection = db.create_collection().unwrap();
+        let mut tx = db.begin();
+        tx.put(collection, b"k", &db.unsigned(10).unwrap()).unwrap();
+        tx.commit().unwrap();
+        drop(tx);
+        let bookmark = db.retain_snapshot(&db.snapshot()).unwrap();
+        drop(db);
+
+        let mut image = disk.durable_image().unwrap();
+        let old_end = image.len();
+        image.extend_from_slice(&[0xa5; 37]);
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        let db = open(&disk);
+        let collection = db.collection_id(1);
+        let mut tx = db.begin();
+        tx.put(collection, b"k", &db.unsigned(20).unwrap()).unwrap();
+        disk.arm(usize::MAX, Fault::Error);
+        let revision = tx.commit().unwrap();
+        let trace = disk.trace().unwrap();
+        let [first_sync, _, _] = commit_barriers(&trace);
+        let first_append = trace[..first_sync]
+            .iter()
+            .find(|event| event.kind == IoKind::Write)
+            .unwrap();
+        assert_eq!(
+            first_append.offset,
+            image.len().next_multiple_of(REGION) as u64
+        );
+        assert_eq!(
+            &disk.durable_image().unwrap()[old_end..image.len()],
+            &image[old_end..]
+        );
+        drop(tx);
+        drop(db);
+        let db = open(&disk);
+        let c = db.collection_id(1);
+        assert_eq!(db.snapshot().revision(), revision);
+        assert_eq!(
+            db.snapshot().get(c, b"k").unwrap().unwrap().as_u64(),
+            Ok(20)
+        );
+        assert_eq!(
+            db.retained_snapshot(bookmark)
+                .unwrap()
+                .get(c, b"k")
+                .unwrap()
+                .unwrap()
+                .as_u64(),
+            Ok(10)
+        );
+    }
+}
+
+#[test]
+fn cached_data_still_has_to_precede_its_retained_catalog_page() {
+    use weekend_db::storage::FileCapacity;
+
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(
+        disk.clone(),
+        ID,
+        DatabaseOptions::default().with_file_capacity(FileCapacity::MiB64),
+    )
+    .unwrap();
+    assert_eq!(db.retain_snapshot(&db.snapshot()), Ok(1));
+    drop(db);
+    let mut image = disk.durable_image().unwrap();
+    let commit = image.len() - REGION;
+    let data = image_u64(&image, commit + OBJECT_HEADER_BYTES + 8) as usize;
+    let catalog = image_u64(&image, commit + OBJECT_HEADER_BYTES + 48) as usize;
+    assert_eq!(
+        image_u64(&image, catalog + OBJECT_HEADER_BYTES + 32),
+        data as u64
+    );
+    assert!(data + REGION <= catalog && catalog + REGION <= commit);
+    let healthy = open(&SimulatedDisk::from_image(&image).unwrap());
+    assert_eq!(healthy.snapshot().revision(), 1);
+    assert_eq!(healthy.retained_snapshot(1).unwrap().revision(), 0);
+    drop(healthy);
+
+    // Move COMMIT one region forward and place a copy of DATA in the vacated
+    // region. Both references still agree on DATA's identity and revision.
+    image.extend_from_within(commit..commit + REGION);
+    image.copy_within(data..data + REGION, commit);
+    let new_commit = commit + REGION;
+    for (page, field) in [(new_commit, 8), (catalog, 32)] {
+        let offset = page + OBJECT_HEADER_BYTES + field;
+        image[offset..offset + 8].copy_from_slice(&(commit as u64).to_le_bytes());
+        resign_object(&mut image[page..page + REGION]);
+    }
+    let end = image.len() as u64;
+    let slot = &mut image[2 * REGION..3 * REGION];
+    slot[40..48].copy_from_slice(&(new_commit as u64).to_le_bytes());
+    slot[48..56].copy_from_slice(&end.to_le_bytes());
+    slot[64..72].fill(0);
+    let crc = image_crc64(slot);
+    slot[64..72].copy_from_slice(&crc.to_le_bytes());
+    image[4 * REGION..5 * REGION].fill(0);
+
+    let disk = SimulatedDisk::from_image(&image).unwrap();
+    assert_eq!(
+        Database::open_on(disk.clone(), Limits::default()).err(),
+        Some(Error::Corrupt)
+    );
+    let trace = disk.trace().unwrap();
+    assert!(
+        trace
+            .iter()
+            .any(|e| e.kind == IoKind::Read && e.offset == catalog as u64)
+    );
+    assert!(
+        trace
+            .iter()
+            .all(|e| !matches!(e.kind, IoKind::Write | IoKind::Sync))
+    );
+    assert_eq!(disk.durable_image().unwrap(), image);
+
+    image[2 * REGION..3 * REGION].fill(0);
+    let older = open(&SimulatedDisk::from_image(&image).unwrap());
+    assert_eq!(older.snapshot().revision(), 0);
+    assert!(older.retained_ids().unwrap().is_empty());
+}
+
+#[test]
+fn paged_bookmark_descriptor_requires_a_complete_count_and_page_offset() {
+    let valid = two_leaf_retained_catalog_image();
+    let commit = valid.len() - REGION;
+    assert_eq!(image_u64(&valid, commit + 16), 56);
+    assert_eq!(
+        image_u64(&valid, commit + OBJECT_HEADER_BYTES + 32),
+        u64::MAX
+    );
+    assert_eq!(image_u64(&valid, commit + OBJECT_HEADER_BYTES + 40), 34);
+
+    for paged_reads in [false, true] {
+        let options = || {
+            let options = DatabaseOptions::default();
+            if paged_reads {
+                options.with_paged_reads()
+            } else {
+                options
+            }
+        };
+        let db =
+            Database::open_on_with_options(SimulatedDisk::from_image(&valid).unwrap(), options())
+                .unwrap();
+        assert_eq!(db.snapshot().revision(), 34);
+        assert_eq!(db.retained_ids().unwrap(), (1..=34).collect::<Vec<_>>());
+        drop(db);
+
+        let mut older = valid.clone();
+        older[REGION..2 * REGION].fill(0);
+        older[3 * REGION..4 * REGION].fill(0);
+        let db =
+            Database::open_on_with_options(SimulatedDisk::from_image(&older).unwrap(), options())
+                .unwrap();
+        assert_eq!(db.snapshot().revision(), 33);
+        assert_eq!(db.retained_ids().unwrap(), (1..=33).collect::<Vec<_>>());
+        drop(db);
+
+        for length in 32..56 {
+            let mut image = valid.clone();
+            let descriptor = &mut image[commit..commit + REGION];
+            descriptor[16..24].copy_from_slice(&(length as u64).to_le_bytes());
+            descriptor[OBJECT_HEADER_BYTES + length..].fill(0);
+            resign_object(descriptor);
+            let disk = SimulatedDisk::from_image(&image).unwrap();
+            assert_eq!(
+                Database::open_on_with_options(disk.clone(), options()).err(),
+                Some(Error::Corrupt),
+                "payload length {length}, paged reads {paged_reads}"
+            );
+            assert_eq!(disk.durable_image().unwrap(), image);
+        }
     }
 }

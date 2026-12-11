@@ -124,6 +124,34 @@ fn affected(
     Ok(Selection { full, names })
 }
 
+// Historical controls keep their original CLI names. A ledger reference brings
+// those mutations into R1 alongside the explicitly named r1-* cases.
+fn campaign_cases<'a>(
+    registry: &'a Registry,
+    ledger: &Ledger,
+    selection: &Selection,
+) -> Result<Vec<(&'a str, &'a Value)>> {
+    let mut bound = BTreeSet::new();
+    for control in &ledger.controls {
+        for mutation in control["mutations"]
+            .as_array()
+            .context("missing control mutations")?
+        {
+            bound.insert(mutation.as_str().context("missing mutation name")?);
+        }
+    }
+    let mut selected = Vec::new();
+    for case in &registry.cases {
+        let n = name(case)?;
+        if (n.starts_with("r1-") || bound.contains(n))
+            && (selection.full || selection.names.contains(n))
+        {
+            selected.push((n, case));
+        }
+    }
+    Ok(selected)
+}
+
 #[derive(Serialize)]
 struct Job<'a> {
     os: &'a str,
@@ -169,14 +197,11 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
         }
     };
     fs::create_dir_all(&opts.output)?;
+    let campaign = campaign_cases(&registry, &ledger, &sel)?;
     let mut jobs = Vec::new();
     for os in ["ubuntu-latest", "macos-latest", "windows-latest"] {
         let mut names = Vec::new();
-        for case in &registry.cases {
-            let n = name(case)?;
-            if !n.starts_with("r1-") || (!sel.full && !sel.names.contains(n)) {
-                continue;
-            }
+        for &(n, case) in &campaign {
             let eligible = match os {
                 "ubuntu-latest" => case["os"] != "macos",
                 "macos-latest" => case["os"] != "linux" && (sel.full || darwin_case(case)),
@@ -228,6 +253,44 @@ mod tests {
             reference_files: BTreeMap::new(),
         }
     }
+    #[test]
+    fn ledger_bound_cases_survive_full_and_affected_planning() {
+        let mut registry = registry();
+        registry.cases.extend([
+            json!({"name":"memory-depth-zero","file":"src/memory.rs"}),
+            json!({"name":"standalone-check","file":"src/memory.rs"}),
+        ]);
+        let mut ledger = ledger();
+        ledger.controls.push(json!({
+            "name":"LIMITS",
+            "tests":[{"file":"tests/allocation.rs"}],
+            "mutations":["memory-depth-zero"]
+        }));
+        let selected = |s: &Selection| {
+            campaign_cases(&registry, &ledger, s)
+                .unwrap()
+                .into_iter()
+                .map(|(n, _)| n)
+                .collect::<Vec<_>>()
+        };
+        let full = Selection {
+            full: true,
+            names: BTreeSet::new(),
+        };
+        assert_eq!(selected(&full), ["r1-a", "r1-ab", "memory-depth-zero"]);
+        for file in ["src/memory.rs", "tests/allocation.rs"] {
+            let affected = affected(
+                &registry,
+                &ledger,
+                &registry,
+                &ledger,
+                &BTreeSet::from([file]),
+            )
+            .unwrap();
+            assert_eq!(selected(&affected), ["memory-depth-zero"]);
+        }
+    }
+
     #[test]
     fn selection_tracks_case_content_source_and_oracles() {
         let old = registry();

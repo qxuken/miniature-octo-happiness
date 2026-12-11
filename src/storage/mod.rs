@@ -193,11 +193,7 @@ impl Storage {
     pub(crate) fn space(&mut self) -> Result<StorageSpace> {
         self.guard()?;
         let physical_bytes = self.backend.length()?;
-        if physical_bytes < self.end || physical_bytes > self.format.capacity() {
-            self.poisoned = true;
-            return Err(Error::Corrupt);
-        }
-        let next_append_offset = codec::align_to(physical_bytes, self.format.capacity())?;
+        let next_append_offset = self.next_append_offset(physical_bytes)?;
         Ok(StorageSpace {
             revision: self.revision,
             physical_bytes,
@@ -207,6 +203,16 @@ impl Storage {
             remaining_append_bytes: self.format.capacity() - next_append_offset,
         })
     }
+    fn next_append_offset(&mut self, physical_bytes: u64) -> Result<u64> {
+        if physical_bytes < self.end || physical_bytes > self.format.capacity() {
+            self.poisoned = true;
+            return Err(Error::Corrupt);
+        }
+        // Every file capacity is region-aligned and fits in a signed file offset.
+        // Rounding an admitted length up therefore fits both the capacity and u64.
+        Ok(physical_bytes.next_multiple_of(REGION as u64))
+    }
+
     pub(crate) fn identity(&self) -> [u8; 16] {
         self.identity
     }
@@ -528,11 +534,7 @@ impl Storage {
                 return Err(Error::Io);
             }
         };
-        if length < self.end || length > self.format.capacity() {
-            self.poisoned = true;
-            return Err(Error::Corrupt);
-        }
-        let start = codec::align_to(length, self.format.capacity())?;
+        let start = self.next_append_offset(length)?;
         let candidate = if let Some(s) = &self.packed {
             codec::encode_with_append(
                 mem,
@@ -1230,4 +1232,152 @@ mod decision_tests {
             }
         }
     }
+
+    #[test]
+    fn creation_selects_the_format_and_streams_only_offline_packed_copies() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let retention = Retention {
+            next_id: 1,
+            entries: Default::default(),
+        };
+        for format in [
+            FileFormat::V2,
+            FileFormat::Packed,
+            FileFormat::Extended(FileCapacity::MiB64),
+        ] {
+            for revision in [0, 7] {
+                let disk = SimulatedDisk::new().unwrap();
+                let head = Head {
+                    revision,
+                    data_revision: revision,
+                    collections: Map::new(),
+                };
+                disk.arm(usize::MAX, Fault::Error);
+                let storage = Storage::create_format(
+                    disk.clone(),
+                    &mem,
+                    &head,
+                    1,
+                    [1; 16],
+                    &retention,
+                    format,
+                )
+                .unwrap();
+                let trace = disk.trace().unwrap();
+                let first = trace
+                    .iter()
+                    .find(|event| event.kind == IoKind::Write)
+                    .unwrap();
+                let packed = format != FileFormat::V2;
+                assert_eq!(
+                    first.offset,
+                    if packed && revision != 0 {
+                        APPEND_START as u64
+                    } else {
+                        0
+                    }
+                );
+                assert_eq!(
+                    trace
+                        .iter()
+                        .filter(|event| event.kind == IoKind::Sync)
+                        .count(),
+                    3
+                );
+                assert_eq!(storage.format, format);
+                assert_eq!(storage.packed.is_some(), packed);
+                drop(storage);
+                let (_, head, _, _) = Storage::open(disk, &mem).unwrap();
+                assert_eq!(head.revision, revision);
+            }
+        }
+    }
+
+    #[test]
+    fn reopen_preserves_supplied_source_identity_and_selects_the_matching_writer() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let retention = Retention {
+            next_id: 1,
+            entries: Default::default(),
+        };
+        for format in [
+            FileFormat::V2,
+            FileFormat::Packed,
+            FileFormat::Extended(FileCapacity::MiB64),
+        ] {
+            let initial = SimulatedDisk::new().unwrap();
+            let head = Head {
+                revision: 0,
+                data_revision: 0,
+                collections: Map::new(),
+            };
+            drop(
+                Storage::create_format(
+                    initial.clone(),
+                    &mem,
+                    &head,
+                    1,
+                    [1; 16],
+                    &retention,
+                    format,
+                )
+                .unwrap(),
+            );
+            let original = initial.durable_image().unwrap();
+            for provide_source in [false, true] {
+                let disk = SimulatedDisk::from_image(&original).unwrap();
+                let (opened, supplied_id) = if provide_source {
+                    let source = codec::paging::Source::acquire(disk.clone(), &mem).unwrap();
+                    let id = source.id();
+                    (
+                        Storage::open_impl(source.clone(), &mem, Some(source)),
+                        Some(id),
+                    )
+                } else {
+                    (Storage::open(disk.clone(), &mem), None)
+                };
+                let (mut storage, recovered, _, _) = opened.unwrap();
+                let id = storage.cache.as_ref().unwrap().source_id;
+                assert_eq!(recovered.revision, 0);
+                assert_eq!(storage.format, format);
+                let packed = format != FileFormat::V2;
+                if let Some(expected) = supplied_id {
+                    assert_eq!(id, expected);
+                } else {
+                    assert_eq!(id != 0, packed);
+                }
+                assert_eq!(
+                    storage.packed.as_ref().map(|s| s.id()),
+                    packed.then_some(id)
+                );
+                assert_eq!(disk.durable_image().unwrap(), original);
+                let next = Head {
+                    revision: 1,
+                    data_revision: 1,
+                    collections: Map::new(),
+                };
+                disk.arm(usize::MAX, Fault::Error);
+                storage.persist(&mem, &next, 1, &retention).unwrap();
+                assert_eq!(storage.rebased.is_some(), packed);
+                assert_eq!(
+                    disk.trace()
+                        .unwrap()
+                        .iter()
+                        .filter(|e| e.kind == IoKind::Sync)
+                        .count(),
+                    3
+                );
+                drop(storage);
+                let (_, current, _, _) = Storage::open(disk, &mem).unwrap();
+                assert_eq!(current.revision, 1);
+            }
+        }
+    }
 }
+
+#[cfg(all(
+    test,
+    feature = "replication",
+    any(target_os = "macos", target_os = "linux")
+))]
+pub(crate) use file::metadata_decisions::probing as probe_native_metadata;

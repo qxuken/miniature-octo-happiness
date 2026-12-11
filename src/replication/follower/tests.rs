@@ -123,6 +123,30 @@ fn native_transfer_windows_preserve_the_durable_receipt() {
     assert_eq!(chunks, expected);
 
     let mut follower = Follower::create(&replica_dir, export.enrollment, limits).unwrap();
+    let minimum = crate::storage::APPEND_START as u64;
+    let maximum = crate::replication::MAX_TRANSFER_BYTES;
+    assert_eq!(follower.set_max_transfer_bytes(minimum), Ok(()));
+    assert_eq!(follower.set_max_transfer_bytes(maximum), Ok(()));
+    follower
+        .set_max_transfer_bytes(export.offer.length - 1)
+        .unwrap();
+    for invalid in [minimum - 1, maximum + 1] {
+        assert_eq!(
+            follower.set_max_transfer_bytes(invalid),
+            Err(Error::Invalid)
+        );
+    }
+    let mut refused = Exchange::request(export.enrollment, Some(export.offer));
+    assert_eq!(
+        follower.serve_authenticated(&mut refused),
+        Err(Error::Limit)
+    );
+    assert_eq!(refused.terminal_reply(), Err(Error::Limit));
+    assert_eq!(follower.progress(), Ok(None));
+    assert!(!replica_dir.join("replica-0.wdb").exists());
+    follower
+        .set_max_transfer_bytes(export.offer.length)
+        .unwrap();
     let mut exchange = Exchange::offer(&mut export);
     follower.serve_authenticated(&mut exchange).unwrap();
     assert_eq!(exchange.largest_read, receive_window);
@@ -868,6 +892,12 @@ fn installed_record_length_slot_and_offer_guards() {
     let mut bytes = [0; 49];
     bytes[9..17].copy_from_slice(&(crate::storage::APPEND_START as u64).to_le_bytes());
     assert!(Installed::decode(&bytes).is_ok());
+    // Keep the slot and offer valid so only the record width differs.
+    for width in [48, 50] {
+        let mut resized = bytes.to_vec();
+        resized.resize(width, 0);
+        assert!(matches!(Installed::decode(&resized), Err(Error::Corrupt)));
+    }
     bytes[0] = 1;
     assert!(Installed::decode(&bytes).is_ok());
     bytes[0] = 2;
@@ -901,6 +931,14 @@ fn manifest_enrollment_and_missing_selected_image_reject_without_fallback() {
     for (bytes, error) in [
         (vec![0; 31], Some(Error::Corrupt)),
         (pair.clone(), None),
+        (
+            {
+                let mut incomplete = pair.clone();
+                incomplete.push(0);
+                incomplete
+            },
+            Some(Error::Corrupt),
+        ),
         (
             {
                 let mut b = pair.clone();
@@ -1005,4 +1043,205 @@ fn manifest_and_image_open_preserve_non_not_found_errors() {
         Receiver::open(manifest, Denied, fixture.enrollment, limits),
         Err(Error::Busy)
     ));
+}
+
+#[test]
+fn candidate_io_failures_leave_manifest_and_retained_receipt_intact() {
+    let mut fixture = Fixture::with_exports(true);
+    let (mut receiver, _, _, candidate) = fixture.start();
+    let next = fixture.next.offer.ack(fixture.enrollment);
+    assert_eq!(
+        Exchange::offer(&mut fixture.next).serve(&mut receiver),
+        Ok(Some(next))
+    );
+    let steps = candidate.trace().unwrap();
+    for kind in [IoKind::Length, IoKind::Write, IoKind::Sync, IoKind::Read] {
+        assert!(steps.iter().any(|event| event.kind == kind));
+    }
+    drop(receiver);
+
+    for (index, event) in steps.iter().enumerate() {
+        let (mut receiver, manifest, slots, candidate) = fixture.start();
+        candidate.arm(index, Fault::Error);
+        let mut exchange = Exchange::offer(&mut fixture.next);
+        assert_eq!(
+            exchange.serve(&mut receiver),
+            Err(Error::Io),
+            "{index}: {event:?}"
+        );
+        assert_eq!(exchange.terminal_reply(), Err(Error::Io));
+        assert_eq!(candidate.trace().unwrap(), steps[..=index]);
+        assert!(manifest.trace().unwrap().is_empty());
+        check_retained(&receiver, fixture.first_ack, 1);
+        drop(receiver);
+        candidate.crash(Crash::DropAll).unwrap();
+        manifest.crash(Crash::DropAll).unwrap();
+        assert_eq!(manifest.durable_image().unwrap(), fixture.manifest);
+        let mut reopened = fixture.reopen(&manifest, &slots);
+        check_retained(&reopened, fixture.first_ack, 1);
+        reopened.images.0[1] = Some(SimulatedDisk::new().unwrap());
+        assert_eq!(
+            Exchange::offer(&mut fixture.next).serve(&mut reopened),
+            Ok(Some(next))
+        );
+        check_retained(&reopened, next, 2);
+    }
+}
+
+#[test]
+fn follower_acquisition_failures_preserve_the_old_selection() {
+    let mut fixture = Fixture::with_exports(true);
+    let (mut receiver, manifest, slots, mut candidate) = fixture.start();
+    let invalid = Limits {
+        max_depth: 0,
+        ..Limits::default()
+    };
+    receiver.images.0[1] = None;
+    for error in [Error::NotFound, Error::Invalid, Error::Busy] {
+        if error == Error::Invalid {
+            receiver.images = slots.clone();
+            receiver.replica_limits = invalid;
+        }
+        if error == Error::Busy {
+            receiver.replica_limits = Limits::default();
+            candidate.lock().unwrap();
+        }
+        let mut offer = Exchange::request(fixture.enrollment, Some(fixture.next.offer));
+        assert_eq!(offer.serve(&mut receiver), Err(error));
+        assert!(manifest.trace().unwrap().is_empty());
+        check_retained(&receiver, fixture.first_ack, 1);
+    }
+    candidate.unlock();
+    drop(receiver);
+    let mut selected = slots.0[0].clone().unwrap();
+    for error in [Error::Invalid, Error::Busy, Error::Io] {
+        let mut limits = Limits::default();
+        match error {
+            Error::Invalid => limits = invalid,
+            Error::Busy => selected.lock().unwrap(),
+            Error::Io => selected.arm(0, Fault::Error),
+            _ => unreachable!(),
+        }
+        let db = Database::open_on(manifest.clone(), Limits::default()).unwrap();
+        assert_eq!(
+            Receiver::open(db, slots.clone(), fixture.enrollment, limits).err(),
+            Some(error)
+        );
+        if error == Error::Busy {
+            selected.unlock();
+        }
+    }
+    assert_eq!(manifest.durable_image().unwrap(), fixture.manifest);
+    assert_eq!(selected.durable_image().unwrap(), fixture.image);
+    let mut reopened = fixture.reopen(&manifest, &slots);
+    check_retained(&reopened, fixture.first_ack, 1);
+    let next = fixture.next.offer.ack(fixture.enrollment);
+    assert_eq!(
+        Exchange::offer(&mut fixture.next).serve(&mut reopened),
+        Ok(Some(next))
+    );
+    check_retained(&reopened, next, 2);
+}
+
+#[test]
+fn enrollment_failures_never_expose_an_empty_receipt_as_durable() {
+    let enrollment = Enrollment {
+        stream_id: [1; 16],
+        file_identity: [2; 16],
+    };
+    let defaults = Limits::default();
+    for (limits, inject_io, expected) in [
+        (defaults, true, Some(Error::Io)),
+        (
+            Limits {
+                max_value_bytes: 31,
+                ..defaults
+            },
+            false,
+            Some(Error::Limit),
+        ),
+        (
+            Limits {
+                max_writes: 0,
+                ..defaults
+            },
+            false,
+            Some(Error::Limit),
+        ),
+        (defaults, false, None),
+    ] {
+        let disk = SimulatedDisk::new().unwrap();
+        let manifest = Database::create_on(disk.clone(), enrollment.stream_id, limits).unwrap();
+        if inject_io {
+            disk.arm(0, Fault::Error);
+        }
+        let created = Receiver::create(manifest, Slots::default(), enrollment, defaults);
+        assert_eq!(created.as_ref().err().copied(), expected);
+        drop(created);
+        disk.crash(Crash::DropAll).unwrap();
+        let manifest = Database::open_on(disk, defaults).unwrap();
+        let reopened = Receiver::open(manifest, Slots::default(), enrollment, defaults);
+        match expected {
+            Some(_) => assert_eq!(reopened.err(), Some(Error::Corrupt)),
+            None => assert_eq!(reopened.unwrap().progress(), Ok(None)),
+        }
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn native_metadata_refusals_during_enrollment_and_cleanup_preserve_recovery() {
+    use crate::storage::probe_native_metadata;
+    let root = std::env::temp_dir().join(format!(
+        "wdb-follower-metadata-refusals-{}",
+        std::process::id()
+    ));
+    std::fs::create_dir(&root).unwrap();
+    let mut fixture = Fixture::new();
+    let limits = Limits::default();
+    let enroll = fixture.enrollment;
+    // Opening the manifest checks the file and both inode identities. Claiming it checks
+    // the identities again. A subsequent fresh enrollment must be able to acquire its lease.
+    for index in 0..5 {
+        let dir = root.join(index.to_string());
+        std::fs::create_dir(&dir).unwrap();
+        let (result, calls) =
+            probe_native_metadata(Some((index, 5)), || Follower::create(&dir, enroll, limits));
+        assert_eq!(
+            result.err(),
+            Some(Error::Io),
+            "enrollment metadata index {index}"
+        );
+        assert_eq!(calls, index + 1);
+        assert!(Follower::open(&dir, enroll, limits).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::create_dir(&dir).unwrap();
+        assert_eq!(
+            Follower::create(&dir, enroll, limits).unwrap().progress(),
+            Ok(None)
+        );
+    }
+    let dir = root.join("installed");
+    std::fs::create_dir(&dir).unwrap();
+    let mut follower = Follower::create(&dir, enroll, limits).unwrap();
+    let mut transfer = Exchange::offer(&mut fixture.first);
+    follower.serve_authenticated(&mut transfer).unwrap();
+    let expected = Ok(Some(fixture.first_ack));
+    assert_eq!(transfer.terminal_reply(), expected);
+    let inactive = dir.join("replica-1.wdb");
+    std::fs::write(&inactive, b"keep").unwrap();
+    for index in 0..5 {
+        let (result, calls) =
+            probe_native_metadata(Some((index, 5)), || follower.cleanup_inactive());
+        assert_eq!(result, Err(Error::Io), "cleanup metadata index {index}");
+        assert_eq!(calls, index + 1);
+        assert_eq!(std::fs::read(&inactive).unwrap(), b"keep");
+        assert_eq!(follower.progress(), expected);
+    }
+    assert_eq!(follower.cleanup_inactive(), Ok(1));
+    drop(follower);
+    let reopened = Follower::open(&dir, enroll, limits).unwrap();
+    assert_eq!(reopened.progress(), expected);
+    drop(reopened);
+    std::fs::remove_dir_all(root).unwrap();
 }

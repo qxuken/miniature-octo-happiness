@@ -789,3 +789,29 @@ fn expanded_logical_capacity() {
     assert_eq!(restored.snapshot().count(c), Ok(140));
     println!("logical_bytes={} logical_nodes={}", stream.len(), 70 * 252);
 }
+
+#[test]
+fn read_only_file_validates_limits_before_opening_the_path() {
+    let dir = Dir::new();
+    let path = dir.path("read-only");
+    let invalid = Limits {
+        max_depth: 0,
+        ..limits()
+    };
+    assert_eq!(
+        ReadOnlyDatabase::open_file(&path, invalid.into()).err(),
+        Some(Error::Invalid)
+    );
+    assert_eq!(
+        ReadOnlyDatabase::open_file(&path, limits().into()).err(),
+        Some(Error::NotFound)
+    );
+    assert!(!path.exists());
+    fixture(&path);
+    assert_eq!(
+        ReadOnlyDatabase::open_file(&path, limits().into())
+            .unwrap()
+            .check(),
+        Ok(())
+    );
+}

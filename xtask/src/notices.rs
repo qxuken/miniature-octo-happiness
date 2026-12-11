@@ -124,6 +124,13 @@ fn candidates(
     }
     Ok((paths, problems))
 }
+fn inventory_path(path: &Path) -> Result<String> {
+    Ok(path
+        .to_str()
+        .context("notice inventory path must be UTF-8")?
+        .replace(std::path::MAIN_SEPARATOR, "/"))
+}
+
 struct Copies<'a> {
     destination: &'a Path,
     total: u64,
@@ -139,7 +146,7 @@ impl Copies<'_> {
         let target = self.destination.join(relative);
         fs::create_dir_all(target.parent().unwrap())?;
         fs::copy(source, &target)?;
-        Ok(json!({"file":relative,"sha256":sha(&target)?,"bytes":size}))
+        Ok(json!({"file":inventory_path(relative)?,"sha256":sha(&target)?,"bytes":size}))
     }
 }
 pub fn collect(
@@ -212,7 +219,7 @@ pub fn collect(
                     .join(index.to_string())
                     .join(path.file_name().context("notice file name")?),
             )?;
-            file["source_relative_path"] = json!(path.strip_prefix(boundary)?);
+            file["source_relative_path"] = json!(inventory_path(path.strip_prefix(boundary)?)?);
             file["source_scope"] = json!(if *boundary == package_root {
                 "package"
             } else {
@@ -271,7 +278,12 @@ mod tests {
         let package = root.join("package");
         fs::create_dir(&package).unwrap();
         fs::write(package.join("Cargo.toml"), "[package]\nname=\"sample\"\n").unwrap();
-        fs::write(package.join("LICENSE-MIT"), "example attribution text").unwrap();
+        fs::create_dir(package.join("licenses")).unwrap();
+        fs::write(
+            package.join("licenses/LICENSE-MIT"),
+            "example attribution text",
+        )
+        .unwrap();
         let source = "registry+https://example.invalid/index";
         let mut item = json!({"id":"opaque-sample-id","name":"sample","version":"1.0.0","manifest_path":package.join("Cargo.toml"),"source":source,"license":"MIT","license_file":null});
         let mut unused = item.clone();
@@ -298,6 +310,9 @@ mod tests {
         assert_eq!(inventory["packages"].as_array().unwrap().len(), 1);
         assert_eq!(inventory["packages"][0]["checksum"], "abc123");
         let record = &inventory["packages"][0]["notice_files"][0];
+        assert_eq!(record["source_relative_path"], "licenses/LICENSE-MIT");
+        let folder = format!("{:x}", Sha256::digest(b"opaque-sample-id"));
+        assert_eq!(record["file"], format!("packages/{folder}/0/LICENSE-MIT"));
         let copied = root.join("output").join(record["file"].as_str().unwrap());
         assert_eq!(
             fs::read_to_string(&copied).unwrap(),
