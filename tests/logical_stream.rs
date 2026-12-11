@@ -988,7 +988,7 @@ fn moved_publication_parent_refuses_import_and_allows_verified_retry() {
 fn extended_import_recovers_after_staged_create_runs_out_of_descriptors() {
     const CHILD: &str = "WDB_TEST_STAGED_CREATE_FD_LIMIT";
     if std::env::var_os(CHILD).is_none() {
-        let status = Command::new("/bin/sh")
+        let output = Command::new("/bin/sh")
             .args(["-c", "ulimit -n 64 && exec \"$@\"", "staged-create"])
             .arg(std::env::current_exe().unwrap())
             .args([
@@ -996,9 +996,15 @@ fn extended_import_recovers_after_staged_create_runs_out_of_descriptors() {
                 "extended_import_recovers_after_staged_create_runs_out_of_descriptors",
             ])
             .env(CHILD, "1")
-            .status()
+            .output()
             .unwrap();
-        assert!(status.success());
+        assert!(
+            output.status.success(),
+            "descriptor-limit child {}: stdout {:?}, stderr {:?}",
+            output.status,
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
+        );
         return;
     }
 

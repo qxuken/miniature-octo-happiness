@@ -508,7 +508,7 @@
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
     "xtask/tests/mutations.json": "d2d56cc1156b9223ec86da8c8fb1f4a41a4f09ccd414f54445e08895a6246217",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
-    "tests/logical_stream.rs": "074cda70e11223f866cb990c877b507671e03277228e746e68fa96a6181bd2e1",
+    "tests/logical_stream.rs": "3491c7dd06fbf5798435461b868f08e2f65a6e83d08c6661cb398b20acbcd945",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
     "src/storage/salvage/decisions.rs": "86dd9aaa3669c28fa2cd4098f6adc2caacf850a6ab8d13d02f151a567e21e009",
     "src/storage/codec.rs": "98d08ecef386fc8a81a2194b7482192e1b147b8d228007a20c44309cb1effdf4",
