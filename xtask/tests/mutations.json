@@ -43240,6 +43240,90 @@
       "exact_test": "ledger_tests::worker_replies_require_a_complete_line_and_preserve_protocol_bytes",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-power-controller-ack-phase",
+      "file": "tools/power_cut/main.rs",
+      "old": "if matches!(phase, \"complete\" | \"ack\")",
+      "new": "if phase == \"complete\"",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "controller_records_only_verified_receipts_and_cut_markers",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-controller-wrong-ack",
+      "file": "tools/power_cut/main.rs",
+      "old": "if reply != expected_ack(n)",
+      "new": "if reply == expected_ack(n)",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "controller_records_only_verified_receipts_and_cut_markers",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-controller-wrong-boundary",
+      "file": "tools/power_cut/main.rs",
+      "old": "else if reply != format!(\"BOUNDARY {phase}\")",
+      "new": "else if reply == format!(\"BOUNDARY {phase}\")",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "controller_records_only_verified_receipts_and_cut_markers",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-controller-cut-marker",
+      "file": "tools/power_cut/main.rs",
+      "old": "if phase != \"complete\"",
+      "new": "if phase == \"ack\"",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "controller_records_only_verified_receipts_and_cut_markers",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-controller-post-cut-reply",
+      "file": "tools/power_cut/main.rs",
+      "old": "if input.read_line(&mut line)? != 0",
+      "new": "if input.read_line(&mut line)? == 0",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "controller_records_only_verified_receipts_and_cut_markers",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-controller-exit-phase",
+      "file": "tools/power_cut/main.rs",
+      "old": "if cut == \"complete\" && !status.success()",
+      "new": "if !status.success()",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "controller_records_only_verified_receipts_and_cut_markers",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-controller-exit-status",
+      "file": "tools/power_cut/main.rs",
+      "old": "if cut == \"complete\" && !status.success()",
+      "new": "if cut == \"complete\"",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "controller_records_only_verified_receipts_and_cut_markers",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

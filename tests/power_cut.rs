@@ -316,3 +316,106 @@ fn controller_keeps_a_disconnected_workers_partial_ack_out_of_the_ledger() {
         b"WDB-CUT-1 51\nREADY 51 native\nSEND 1\n"
     );
 }
+
+#[test]
+fn controller_records_only_verified_receipts_and_cut_markers() {
+    let dir = std::env::temp_dir().join(format!("wdb-controller-replies-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let _cleanup = RemoveDirectory(&dir);
+    let script = dir.join(if cfg!(windows) {
+        "worker.ps1"
+    } else {
+        "worker.sh"
+    });
+    let worker = if cfg!(windows) {
+        r#"param($phase, $reply, $extra, $code)
+[Console]::WriteLine('READY 51 native')
+if ([Console]::ReadLine() -ne "1 $phase") { exit 23 }
+[Console]::WriteLine($reply)
+if ($extra -eq 'extra') { [Console]::WriteLine('unexpected') }
+exit ([int]$code)
+"#
+    } else {
+        r#"printf 'READY 51 native\n'
+read -r request && test "$request" = "1 $1" || exit 23
+printf '%s\n' "$2"
+if test "$3" = extra; then printf 'unexpected\n'; fi
+exit "$4"
+"#
+    };
+    fs::write(&script, worker).unwrap();
+    let ack = "ACK 1 3 0";
+    let receipt = "ACK 1 3 0\n";
+    let ack_cut = "ACK 1 3 0\nCUT 1 ack\n";
+    let boundary = "BOUNDARY before-2";
+    let boundary_cut = "CUT 1 before-2\n";
+    for (phase, reply, extra, code, error, suffix) in [
+        ("complete", ack, "-", "0", None, receipt),
+        ("complete", ack, "-", "7", Some("worker failed"), receipt),
+        (
+            "complete",
+            "ACK 1 4 0",
+            "-",
+            "0",
+            Some("unexpected reply"),
+            "",
+        ),
+        ("ack", ack, "-", "7", None, ack_cut),
+        ("ack", boundary, "-", "0", Some("unexpected reply"), ""),
+        ("before-2", boundary, "-", "0", None, boundary_cut),
+        (
+            "before-2",
+            "BOUNDARY after-2",
+            "-",
+            "0",
+            Some("unexpected boundary"),
+            "",
+        ),
+        ("before-2", ack, "-", "0", Some("unexpected boundary"), ""),
+        (
+            "before-2",
+            boundary,
+            "extra",
+            "0",
+            Some("unexpected response after cut marker"),
+            boundary_cut,
+        ),
+    ] {
+        let log = dir.join("ledger");
+        let mut args = vec!["drive", log.to_str().unwrap(), "51", "1", phase];
+        if cfg!(windows) {
+            args.extend([
+                "powershell.exe",
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+            ]);
+        } else {
+            args.push("sh");
+        }
+        args.extend([script.to_str().unwrap(), phase, reply, extra, code]);
+        let result = run(&args);
+        assert_eq!(
+            result.status.success(),
+            error.is_none(),
+            "{args:?} {result:?}"
+        );
+        if let Some(reason) = error {
+            assert!(
+                String::from_utf8_lossy(&result.stderr).contains(reason),
+                "{args:?} {result:?}"
+            );
+        }
+        assert_eq!(
+            fs::read_to_string(&log).unwrap(),
+            format!("WDB-CUT-1 51\nREADY 51 native\nSEND 1\n{suffix}")
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&result.stdout).contains("CUT_READY"),
+            suffix.contains("CUT ")
+        );
+        fs::remove_file(log).unwrap();
+    }
+}
