@@ -903,3 +903,83 @@ read -r request && test "$request" = '1 complete' && printf 'ACK 1 3 0\n'"#
     let verify = invoke(&["verify".as_ref(), ledger.as_ref(), db.as_ref()]);
     assert!(verify.status.success(), "{verify:?}");
 }
+
+#[test]
+fn two_worker_cycles_reopen_with_exact_receipts_payloads_and_bookmarks() {
+    // Fixed FNV-1a fingerprints over all 32 KiB, derived independently of the worker.
+    let edits: [(u64, u64); 4] = [
+        (1, 0xdb2f94e3fda7a388),
+        (3, 0xa6abccbf795bf7d0),
+        (5, 0x1f6b2732e553bc92),
+        (7, 0x1010245be946e430),
+    ];
+    let dir = std::env::temp_dir().join(format!("wdb-worker-cycles-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let _cleanup = RemoveDirectory(&dir);
+    let mode = if cfg!(windows) {
+        "write-through"
+    } else {
+        "native"
+    };
+    let mut receipts = format!("WDB-CUT-1 451\nREADY 451 {mode}\n");
+    // (last command, ACK id, retained id and the step whose data it preserves).
+    for (step, ack_id, retained) in [
+        (1, 0, None),
+        (2, 1, Some((1, 1))),
+        (3, 0, Some((1, 1))),
+        (4, 1, None),
+        (5, 0, None),
+        (6, 2, Some((2, 5))),
+        (7, 0, Some((2, 5))),
+        (8, 2, None),
+    ] {
+        let db_path = dir.join(format!("trial-{step}"));
+        let log_path = dir.join(format!("ledger-{step}"));
+        let db = db_path.to_str().unwrap();
+        let log = log_path.to_str().unwrap();
+        pass(&["init", db, "451"]);
+        pass(&[
+            "drive",
+            log,
+            "451",
+            &step.to_string(),
+            "complete",
+            BIN,
+            "worker",
+            db,
+        ]);
+        receipts.push_str(&format!("SEND {step}\nACK {step} {} {ack_id}\n", step + 2));
+        assert_eq!(fs::read_to_string(log).unwrap(), receipts);
+
+        let view = ReadOnlyDatabase::open_file(&db_path, Limits::default().into()).unwrap();
+        view.check().unwrap();
+        let c = view.collection_id(1);
+        let check = |root: weekend_db::Snapshot<'_>, through: u64| {
+            assert_eq!(root.revision(), through + 2);
+            let applied = &edits[..through.div_ceil(2) as usize];
+            assert_eq!(root.count(c).unwrap(), applied.len() + 2);
+            assert_eq!(root.get(c, b"trial").unwrap().unwrap().as_u64(), Ok(451));
+            for &(edit, _) in applied {
+                assert_eq!(
+                    root.get(c, &edit.to_be_bytes()).unwrap().unwrap().as_u64(),
+                    Ok(edit)
+                );
+            }
+            let current = root.get(c, b"current").unwrap().unwrap();
+            let bytes = current.as_bytes().unwrap();
+            assert_eq!(bytes.len(), 32 * 1024);
+            let fingerprint = bytes.iter().fold(0xcbf29ce484222325u64, |h, &b| {
+                (h ^ u64::from(b)).wrapping_mul(0x100000001b3)
+            });
+            assert_eq!(fingerprint, applied.last().unwrap().1);
+        };
+        check(view.snapshot(), step);
+        let ids = view.retained_ids().unwrap();
+        if let Some((id, through)) = retained {
+            assert_eq!(ids, [id]);
+            check(view.retained_snapshot(id).unwrap(), through);
+        } else {
+            assert!(ids.is_empty());
+        }
+    }
+}

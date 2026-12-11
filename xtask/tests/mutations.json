@@ -43840,6 +43840,78 @@
       "exact_test": "cli_dispatch_checks_commands_and_numbers_before_creating_files",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-power-cycle-payload-first-word",
+      "file": "tools/power_cut/main.rs",
+      "old": "in bytes.as_chunks_mut::<8>().0 {",
+      "new": "in bytes.as_chunks_mut::<8>().0.iter_mut().skip(1) {",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "two_worker_cycles_reopen_with_exact_receipts_payloads_and_bookmarks",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-cycle-payload-step",
+      "file": "tools/power_cut/main.rs",
+      "old": "6364136223846793005).wrapping_add(1)",
+      "new": "6364136223846793005).wrapping_add(3)",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "two_worker_cycles_reopen_with_exact_receipts_payloads_and_bookmarks",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-cycle-receipt-id",
+      "file": "tools/power_cut/main.rs",
+      "old": "if edit(n) { 0 } else { bookmark(n) }",
+      "new": "if edit(n) { bookmark(n) } else { 0 }",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "two_worker_cycles_reopen_with_exact_receipts_payloads_and_bookmarks",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-cycle-mode",
+      "file": "tools/power_cut/main.rs",
+      "old": "let mode = if cfg!(windows)",
+      "new": "let mode = if !cfg!(windows)",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "two_worker_cycles_reopen_with_exact_receipts_payloads_and_bookmarks",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-cycle-edit",
+      "file": "tools/power_cut/main.rs",
+      "old": "let id = if edit(n) {",
+      "new": "let id = if !edit(n) {",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "two_worker_cycles_reopen_with_exact_receipts_payloads_and_bookmarks",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-cycle-retain",
+      "file": "tools/power_cut/main.rs",
+      "old": "} else if n % 4 == 2 {",
+      "new": "} else if n % 4 == 0 {",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "two_worker_cycles_reopen_with_exact_receipts_payloads_and_bookmarks",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

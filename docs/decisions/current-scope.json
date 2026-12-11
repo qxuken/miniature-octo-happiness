@@ -479,7 +479,7 @@
     "tests/packed_blobs.rs": "58dfb9d3dc8491d0d590a9a0c118d9cc835ca961a6b865f22b9f9e8d2987b0e9",
     "tests/packed_directory.rs": "241a23cd7c66aa2fe76c0d88d44753a4dcd65b13a3c7d9cebd5d386c0ded4c75",
     "tests/paging.rs": "45045f5690f751e9524d7ca5328df61d36d48c7be922fbf7e5b9db04063a8f48",
-    "tests/power_cut.rs": "cbf01acdaeaecfe57d9cc4aaa39715217cebb99c47930dfad0c8090aab25f250",
+    "tests/power_cut.rs": "c32f2567c0977d84555b9a05762f902e157e93173fe427017b5708347310951b",
     "tests/replication.rs": "f63e0752a54dc5b2cf3618071fa1a050852f76065b776cd379db2eeb18e7df23",
     "tests/retention.rs": "8a690d6cf617e7677b0afca176cbab9f73c29af4e5a34700aff2c318b6319b53",
     "tests/salvage.rs": "1d9d7ce33fb29d6c9d5200752351db8b231f837f29b6db97f6a36781d1239773",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "bf54f900cac26d5de97efde094a73800fad8621aa9c8c0cacb28145ec84c8695",
+    "xtask/tests/mutations.json": "56d9a69e91610b48905cf6587b85e2362b7db2a52a4b4bb859d60273d4d776b2",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -95246,6 +95246,192 @@
       "disposition": "propagation_control",
       "mutations": [
         "r1-power-cli-drive-phase"
+      ]
+    },
+    {
+      "name": "POWER-CYCLE-958",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "payload",
+        "kind": "for_iteration",
+        "start_byte": 958,
+        "conditions": [
+          "bytes.as_chunks_mut::<8>().0"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/power_cut.rs",
+          "name": "two_worker_cycles_reopen_with_exact_receipts_payloads_and_bookmarks"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-power-cycle-payload-first-word",
+        "r1-power-cycle-payload-step"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-CYCLE-1587",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "expected_ack",
+        "kind": "if",
+        "start_byte": 1587,
+        "conditions": [
+          "edit(n)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/power_cut.rs",
+          "name": "two_worker_cycles_reopen_with_exact_receipts_payloads_and_bookmarks"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-power-cycle-receipt-id"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-CYCLE-2111",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "worker",
+        "kind": "if",
+        "start_byte": 2111,
+        "conditions": [
+          "cfg!(windows)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/power_cut.rs",
+          "name": "two_worker_cycles_reopen_with_exact_receipts_payloads_and_bookmarks"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-power-cycle-mode"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-CYCLE-2777",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "worker",
+        "kind": "if",
+        "start_byte": 2777,
+        "conditions": [
+          "edit(n)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/power_cut.rs",
+          "name": "two_worker_cycles_reopen_with_exact_receipts_payloads_and_bookmarks"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-power-cycle-edit"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-CYCLE-3009",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "worker",
+        "kind": "if",
+        "start_byte": 3009,
+        "conditions": [
+          "n % 4 == 2"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/power_cut.rs",
+          "name": "two_worker_cycles_reopen_with_exact_receipts_payloads_and_bookmarks"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-power-cycle-retain"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],
