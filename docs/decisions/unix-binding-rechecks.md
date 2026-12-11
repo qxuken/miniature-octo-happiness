@@ -7,6 +7,7 @@ The adapter unit suite separately covers a held lease across duplicate descripto
 | Source | SHA-256 |
 | --- | --- |
 | `src/storage/file.rs` | `cdd258ff78fe988260577017ad4ba8cfc88b0fe0873e23579448b2bd86552dcf` |
+| `src/storage/file.rs` after appending the single-link device fixture | `2c28d0b5128d77b38e329da00658c22f127437ba47c79ac71f34d6c4fda37c61` |
 
 | Status | Target | Position | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |

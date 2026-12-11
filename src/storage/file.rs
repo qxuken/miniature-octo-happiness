@@ -1757,3 +1757,34 @@ mod clone_decisions {
         }
     }
 }
+
+#[cfg(test)]
+mod namespace_identity_tests {
+    use super::*;
+
+    #[test]
+    fn identical_single_link_device_is_refused_by_both_namespace_checks() {
+        let fixture = super::decision_tests::PathFixture::new("identical-device");
+        let regular = fixture.0.join("regular");
+        std::fs::write(&regular, b"").unwrap();
+        for (path, regular_file) in [(regular.as_path(), true), (Path::new("/dev/null"), false)] {
+            let location = Location::new(path).unwrap();
+            let expected = File::open(path).unwrap();
+            let descriptor = expected.metadata().unwrap();
+            let named = location.open_flags(0).unwrap().metadata().unwrap();
+            assert_eq!(
+                (named.dev(), named.ino()),
+                (descriptor.dev(), descriptor.ino())
+            );
+            assert_eq!(named.nlink(), 1);
+            assert_eq!(named.is_file(), regular_file);
+            if regular_file {
+                assert_eq!(location.check_lease(&expected), Ok(()));
+                assert_eq!(location.matches(&expected), Ok(()));
+            } else {
+                assert_eq!(location.check_lease(&expected), Err(Error::Busy));
+                assert_eq!(location.matches(&expected), Err(Error::Invalid));
+            }
+        }
+    }
+}

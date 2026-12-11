@@ -41910,6 +41910,28 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "extended_import_propagates_backend_allocation_failure_after_eof"
+    },
+    {
+      "name": "r1-unix-recheck-file-type",
+      "file": "src/storage/file.rs",
+      "old": "if actual.is_file() && actual.dev()",
+      "new": "if actual.dev()",
+      "test": "storage::file::namespace_identity_tests::identical_single_link_device_is_refused_by_both_namespace_checks",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-unix-matches-file-type",
+      "file": "src/storage/file.rs",
+      "old": "if actual.is_file()\n            && actual.dev()",
+      "new": "if actual.dev()",
+      "test": "storage::file::namespace_identity_tests::identical_single_link_device_is_refused_by_both_namespace_checks",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
