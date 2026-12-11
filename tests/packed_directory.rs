@@ -1061,3 +1061,55 @@ fn packed_edit_refusals_preserve_shared_branches_and_retry_prefix_and_tail_rows(
         }
     }
 }
+
+#[test]
+fn refusal_during_first_branch_split_preserves_full_retained_branch() {
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(disk.clone(), [41; 16], options()).unwrap();
+    let collection = db.create_collection().unwrap();
+    let original = [0x65; 4000];
+    let value = db.bytes(&original).unwrap();
+    let mut tx = db.begin();
+    for key in 0..128u16 {
+        tx.put(collection, &key.to_be_bytes(), &value).unwrap();
+    }
+    tx.commit().unwrap();
+    drop(tx);
+    let bookmark = db.retain_snapshot(&db.snapshot()).unwrap();
+    let revision = db.snapshot().revision();
+    drop(db);
+
+    let added = [0x76; 4000];
+    retry_packed_commit_after_each_refusal(&disk, revision, |db, tx| {
+        tx.put(
+            db.collection_id(collection.as_u64()),
+            &128u16.to_be_bytes(),
+            &db.bytes(&added).unwrap(),
+        )
+        .unwrap();
+    });
+    let db = Database::open_on_with_options(disk, options()).unwrap();
+    let collection = db.collection_id(collection.as_u64());
+    for (snapshot, count) in [
+        (db.snapshot(), 129),
+        (db.retained_snapshot(bookmark).unwrap(), 128),
+    ] {
+        assert_eq!(snapshot.count(collection), Ok(count));
+        for key in 0..128u16 {
+            assert_eq!(
+                snapshot
+                    .get(collection, &key.to_be_bytes())
+                    .unwrap()
+                    .unwrap()
+                    .as_bytes()
+                    .unwrap(),
+                original
+            );
+        }
+        let last = snapshot.get(collection, &128u16.to_be_bytes()).unwrap();
+        assert_eq!(
+            last.as_ref().map(|v| v.as_bytes().unwrap()),
+            (count == 129).then_some(added.as_slice())
+        );
+    }
+}

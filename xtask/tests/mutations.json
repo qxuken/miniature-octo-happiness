@@ -41060,6 +41060,18 @@
       "occurrence": 4,
       "package": "weekend-db",
       "exact_test": "packed_edit_refusals_preserve_shared_branches_and_retry_prefix_and_tail_rows"
+    },
+    {
+      "name": "r1-packed-first-branch-split-refusal",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "self.finish_branch()?",
+      "new": "self.finish_branch().map_err(|_| Error::Corrupt)?",
+      "test": "packed_directory",
+      "target": "--test",
+      "matches": 2,
+      "occurrence": 1,
+      "package": "weekend-db",
+      "exact_test": "refusal_during_first_branch_split_preserves_full_retained_branch"
     }
   ]
 }

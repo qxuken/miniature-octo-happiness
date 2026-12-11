@@ -477,7 +477,7 @@
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
     "tests/logical.rs": "6fdc044ed527d0df0d8aeb85873d1984415fb616d469ff0802119463a546793b",
     "tests/packed_blobs.rs": "58dfb9d3dc8491d0d590a9a0c118d9cc835ca961a6b865f22b9f9e8d2987b0e9",
-    "tests/packed_directory.rs": "cd0308c8fd5b62a026605c1c853f2421a22824a7e7ccb6fc86ec0e4f20cecb05",
+    "tests/packed_directory.rs": "5d60c494ad58675f954027f865feff3647202ebd49b2544371015f66c9942015",
     "tests/paging.rs": "7fac6669ee22b49427c0f1af5f6bc474193d91224c2936a9bad26f8821685b37",
     "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
     "tests/replication.rs": "f63e0752a54dc5b2cf3618071fa1a050852f76065b776cd379db2eeb18e7df23",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "d646d135fac7d1960af6cbf126f31f2cd5ca822ee895326a15a232ceb42205e0",
+    "xtask/tests/mutations.json": "ad1cd9e0bef7aba93ab7e88991a462109ca2a77b8a6e2e54df9cb067fbca651d",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "a4156c705ca00a203f162e411c3133b512f4d72f2e5e1a68cdf0588437827cd1",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -88424,6 +88424,29 @@
       ],
       "mutations": [
         "r1-packed-edit-refusal-empty-tree"
+      ]
+    },
+    {
+      "name": "R1-PACKED-FIRST-BRANCH-SPLIT-REFUSAL",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "push_leaf",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.finish_branch()"
+        ],
+        "start_byte": 2245
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "refusal_during_first_branch_split_preserves_full_retained_branch"
+        }
+      ],
+      "mutations": [
+        "r1-packed-first-branch-split-refusal"
       ]
     }
   ],
