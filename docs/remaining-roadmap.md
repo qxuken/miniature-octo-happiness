@@ -4290,3 +4290,9 @@ All three cache-filtered codec tests passed in debug and release on macOS and Do
 For legacy and packed databases, the simulator refused the first write after 64 KiB of a 163,857-byte value's commit append. The trace ended at the refused write, before the first barrier. After persisting the pending writes, reopening returned revision 3 with the prior value in both current and retained roots. Retry committed revision 4, and backup preserved all payload bytes and retained revision 2. A healthy append wrote a contiguous range through the exact physical end.
 
 All 37 durability tests passed in debug and release on macOS and Docker Linux arm64. Fresh archive extraction verified all 16 outcomes for the contiguous, segmented and direct-file arms and the segment loop. The archive includes the final decision manifest used to regenerate the inventory, which leaves 81 runtime entries open. [Source and receipts](decisions/candidate-append-c3ab239.sha256)
+
+### Paged value origins across commit and compaction at fd97524
+
+Adding an alias for a materialized 5,000-byte value reused its original object without reading its two regions during commit. Constructing a separate value with the same contents added one object. Compaction relocated both objects after dropping an obsolete payload. The reopened copy yielded the expected current and retained rows and rejected a write using a Value owned by the original database.
+
+All ten paging tests passed in debug and release on macOS and Docker Linux arm64. The controls detected an extra object at offset 86,016, an unnecessary local read and a corrupt compacted graph when a source offset was reused in the destination. Archive replay verified all 12 outcomes. Three inventory entries were reconciled, leaving 78 runtime entries open. [Source and receipts](decisions/value-origin-fd97524.sha256)
