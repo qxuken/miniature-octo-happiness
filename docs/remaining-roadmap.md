@@ -4302,3 +4302,9 @@ All ten paging tests passed in debug and release on macOS and Docker Linux arm64
 The packed leaf rewrite fixture distinguished record insertion, replacement and deletion while preserving the retained rows. Streamed BLOB replacement exercised the descriptor edit arm across all three publication barriers. The page-sharing fixture detected loss of the relocation source identity across catalogs, and the identity-index fixture detected omission of the first entry while rebuilding a colliding bucket chain.
 
 All 39 enabled tests across the packed BLOB, packed directory and storage capacity targets passed in debug and release on macOS and Docker Linux arm64. Seven separately scheduled capacity and benchmark cases were skipped. Fresh archive extraction verified all 20 mutation outcomes. The inventory reconciled five entries and leaves 73 runtime decisions open. [Source and receipts](decisions/packed-edits-4ee8241.sha256)
+
+### Packed DATA growth at 134a362
+
+Thirteen collections, three empty, place four distinct fields at allocation boundaries. After 8, 16, 32 and 64 serialized words the next field is respectively a collection ID, branch count, row count and branch offset. The test refused each allocation in a commit to the last collection. Every refusal returned OutOfMemory, kept the acknowledged revision and preserved the entire file. Retry reproduced an independent successful commit byte for byte. Reopen checked the row counts and payloads in all thirteen current and retained collections.
+
+All 15 enabled packed-directory tests passed in debug and release on macOS and Docker Linux arm64. The million-key and ten-million-key capacity benchmarks were skipped. Four controls changed the returned error at the four growth sites; each was caught in every run. Fresh archive extraction verified all 16 outcomes. There are 69 open runtime decisions. [Source and receipts](decisions/catalog-growth-134a362.sha256)
