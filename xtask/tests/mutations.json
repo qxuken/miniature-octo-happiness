@@ -39928,6 +39928,78 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "storage::logical::decisions::eager_and_staged_rows_release_each_refused_allocation_and_retry_exactly"
+    },
+    {
+      "name": "r1-packed-rewrite-prefix",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "while let Some((&e, rest)) = edits.split_first()",
+      "new": "while let Some((&e, rest)) = edits.split_first().filter(|_| false)",
+      "test": "packed_directory",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits"
+    },
+    {
+      "name": "r1-packed-rewrite-prefix-equal",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "&& e.0 < r.key",
+      "new": "&& e.0 <= r.key",
+      "test": "packed_directory",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits"
+    },
+    {
+      "name": "r1-packed-rewrite-match",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if let Some((&e, rest)) = edits.split_first()",
+      "new": "if let Some((&e, rest)) = edits.split_first().filter(|_| false)",
+      "test": "packed_directory",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits"
+    },
+    {
+      "name": "r1-packed-rewrite-match-different",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "&& e.0 == r.key",
+      "new": "&& e.0 != r.key",
+      "test": "packed_directory",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits"
+    },
+    {
+      "name": "r1-packed-rewrite-tail",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "for &e in edits {\n            self.edit(e)?;\n        }\n        self.finish_leaf()",
+      "new": "for &e in edits.iter().take(0) {\n            self.edit(e)?;\n        }\n        self.finish_leaf()",
+      "test": "packed_directory",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits"
+    },
+    {
+      "name": "r1-packed-rewrite-reuse",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if in_leaf.is_empty() {",
+      "new": "if false && in_leaf.is_empty() {",
+      "test": "packed_directory",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits"
     }
   ]
 }

@@ -477,7 +477,7 @@
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
     "tests/logical.rs": "6fdc044ed527d0df0d8aeb85873d1984415fb616d469ff0802119463a546793b",
     "tests/packed_blobs.rs": "f8eff4a0f691a5e8ed7d893ac454844af1b7932b61025e503eceb50b28234c2e",
-    "tests/packed_directory.rs": "e5db3e770ac2b44bfaf4eafb137ade3ad8a975b604683ff5905543c56d55bfe0",
+    "tests/packed_directory.rs": "a03c6f450c64a76efdddaf670b64824eb5493eeb99416ebf4562ffdcc3c48cf1",
     "tests/paging.rs": "e9cd4f4f66e6d491fbef5dd850fb40bdd151e6529a7e11d5e20673baae29c36f",
     "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
     "tests/replication.rs": "f63e0752a54dc5b2cf3618071fa1a050852f76065b776cd379db2eeb18e7df23",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "51a110eef823f915ab845ed0b7a2623b4e27ca3398f65d5e349d120a1ddb9904",
+    "xtask/tests/mutations.json": "74583ededfff34abdda345ddf37978b46dc7eed518cfb71e77241b79e64e0824",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4df4dab35872270fd053a54d0f5aac6c066573966ac1a505b1a1133afd61d6d4",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -524,7 +524,8 @@
     "docs/decisions/radix-shape-invariants.md": "801b73c9a522cc129a1d6ad320cc7bf1359d45407f48eeaf583f104c0f47d29a",
     "docs/decisions/logical-paged-export.md": "a3186626dcd597f0d40cc189ea141d4443530296045120a90a48a6fa4a3eec03",
     "docs/decisions/logical-import-rows.md": "55affe346b32c7e3e6eb7d240795c6a659391a3985c82f74fd66fdb2be058ba0",
-    "docs/decisions/packed-collection-enumeration.md": "f847ffbb3ce8286daaff773665e4870c5d2a87b31d48e32fe952723f856b3f70"
+    "docs/decisions/packed-collection-enumeration.md": "f847ffbb3ce8286daaff773665e4870c5d2a87b31d48e32fe952723f856b3f70",
+    "docs/decisions/packed-leaf-merge.md": "f374547ad55bd7c473994873020ba5a954b35b30f01e40aafd482ed7b295be5b"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -785,7 +786,8 @@
         "docs/decisions/encoder-value-invariants.md",
         "docs/decisions/packed-promotion-pairs.md",
         "docs/decisions/storage-length-width.md",
-        "docs/decisions/packed-collection-enumeration.md"
+        "docs/decisions/packed-collection-enumeration.md",
+        "docs/decisions/packed-leaf-merge.md"
       ],
       "residual": "Checked/implicit arithmetic, delegated primitives and compiler-expanded records remain separate. Cursor conversion is scoped to qualified 64-bit ABIs; narrower targets remain delegated."
     },
@@ -85709,6 +85711,117 @@
       ],
       "mutations": [
         "r1-logical-import-value-error"
+      ]
+    },
+    {
+      "name": "PACKED-REWRITE-PREFIX-PRESENT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "rewrite",
+        "kind": "pattern_test",
+        "start_byte": 5162,
+        "conditions": [
+          "edits.split_first()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits"
+        }
+      ],
+      "mutations": [
+        "r1-packed-rewrite-prefix"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-REWRITE-MATCH-PRESENT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "rewrite",
+        "kind": "pattern_test",
+        "start_byte": 5340,
+        "conditions": [
+          "edits.split_first()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits"
+        }
+      ],
+      "mutations": [
+        "r1-packed-rewrite-match"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-REWRITE-REUSE-LEAF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "patch",
+        "kind": "if",
+        "start_byte": 6504,
+        "conditions": [
+          "in_leaf.is_empty()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits"
+        }
+      ],
+      "mutations": [
+        "r1-packed-rewrite-reuse"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],

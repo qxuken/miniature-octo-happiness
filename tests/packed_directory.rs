@@ -742,3 +742,70 @@ fn publication_installs_the_directory_returned_by_the_writer() {
         );
     }
 }
+
+#[test]
+fn packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits() {
+    use std::collections::BTreeMap;
+
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(disk.clone(), [43; 16], options()).unwrap();
+    let c = db.create_collection().unwrap();
+    // Two of these rows fit in a leaf. The third starts the next leaf.
+    let original: BTreeMap<u8, Vec<u8>> = (1..=7).map(|i| (i * 32, vec![i; 1400])).collect();
+    let mut tx = db.begin();
+    for (&key, bytes) in original.iter().rev() {
+        tx.put(c, &[key], &db.bytes(bytes).unwrap()).unwrap();
+    }
+    tx.commit().unwrap();
+    drop(tx);
+    let retained = db.retain_snapshot(&db.snapshot()).unwrap();
+    let before = disk.durable_image().unwrap();
+    let leaf_count = |bytes: &[u8]| {
+        bytes
+            .chunks_exact(4096)
+            .filter(|block| block[8..12] == 4u32.to_le_bytes())
+            .count()
+    };
+    assert_eq!(leaf_count(&before), 4);
+
+    let mut expected = original.clone();
+    let mut tx = db.begin();
+    // Insert after the final key, delete a leaf's first row, add a prefix,
+    // replace an existing row, and insert between rows in the first leaf.
+    for (key, byte) in [
+        (255, Some(9)),
+        (160, None),
+        (0, Some(10)),
+        (64, Some(11)),
+        (48, Some(12)),
+    ] {
+        if let Some(byte) = byte {
+            tx.put(c, &[key], &db.bytes(&[byte]).unwrap()).unwrap();
+            expected.insert(key, vec![byte]);
+        } else {
+            tx.delete(c, &[key]).unwrap();
+            expected.remove(&key);
+        }
+    }
+    tx.commit().unwrap();
+    drop(tx);
+    drop(db);
+
+    let after = disk.durable_image().unwrap();
+    assert_eq!(leaf_count(&after[before.len()..]), 3);
+    let db = Database::open_on(disk, limits()).unwrap();
+    let c = db.collection_id(1);
+    for (snapshot, model) in [
+        (db.snapshot(), expected),
+        (db.retained_snapshot(retained).unwrap(), original),
+    ] {
+        let actual: Vec<_> = snapshot
+            .scan(c)
+            .unwrap()
+            .into_iter()
+            .map(|(key, value)| (key, value.as_bytes().unwrap().to_vec()))
+            .collect();
+        let ordered: Vec<_> = model.into_iter().map(|(k, v)| (vec![k], v)).collect();
+        assert_eq!(actual, ordered);
+    }
+}
