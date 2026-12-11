@@ -4529,3 +4529,9 @@ Forcing either reader mode for both operations broke the test on macOS and Docke
 All 22 targets ran, completing 1,321,600 executions in total. Nine reached 100,000 executions. The remaining targets finished below that count with the 120-second libFuzzer time budget configured. All target processes exited zero. Four targets saved slow inputs, so the offline verifier rejected the campaign. Each saved input completed 100 replays with its original instrumented binary. This run remains recorded as a failed release gate.
 
 An independent archive restore matched each target to the frozen manifest, checked its actual completion line, command status, process cleanup and unchanged source, seeds and lockfile. It also recovered the four inputs and their replay transcripts. The subsequent campaign uses the corrected live verdict from 5435075. [Frozen source, complete campaign, generated corpora, slow inputs and verifier refusal](decisions/extended-observations-ba6a89d.sha256)
+
+### Packed DATA rebasing for a current and retained head at aeb79c0
+
+Two heads at revisions 1 and 2 shared the same collection and DATA revision. With the encoder at revision 2, both writes returned the same offset and emitted identical object bytes. Only the current head produced a replacement in-memory directory with the packed collection. Its additional allocator requests matched an independently measured singleton map insertion plus one shared head.
+
+Forcing or suppressing either the collection insertion or the head replacement failed the fixture in debug and release on macOS and Docker Linux arm64. Restoring the archive reproduced all four evidence directories, covering 16 mutation outcomes. The inventory at this source leaves 32 runtime, 182 driver and 7,470 tooling gaps. [Source, decision controls and transcripts](decisions/packed-rebase-aeb79c0.sha256)
