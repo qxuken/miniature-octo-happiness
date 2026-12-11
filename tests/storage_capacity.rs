@@ -91,6 +91,7 @@ fn migrate_keeps_history_identity_and_next_ids() {
         FileFormat::Extended(FileCapacity::MiB256),
         FileFormat::Extended(FileCapacity::GiB1),
         FileFormat::Extended(FileCapacity::MiB64),
+        FileFormat::V2,
     ]
     .into_iter()
     .enumerate()

@@ -41310,6 +41310,18 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-encode-data-omit-paged-base",
+      "file": "src/storage/codec.rs",
+      "old": "if c.base.is_some() {",
+      "new": "if c.base.is_some() && false {",
+      "test": "storage_capacity",
+      "target": "--test",
+      "exact_test": "migrate_keeps_history_identity_and_next_ids",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

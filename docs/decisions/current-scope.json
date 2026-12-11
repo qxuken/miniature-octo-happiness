@@ -485,7 +485,7 @@
     "tests/salvage.rs": "1d9d7ce33fb29d6c9d5200752351db8b231f837f29b6db97f6a36781d1239773",
     "tests/schema.rs": "1c560b21d176392a589dd217972438f2064556c02c0d367e40fccca9ab819e50",
     "tests/schema_decisions.rs": "ca5f9e7a26c635791848e70365c4f21be59bf38ab2d6117579ec69a954b8fb07",
-    "tests/storage_capacity.rs": "d5cfd998bb29731cfeeaa99aa501494b9340353fcd84459c627946b8cd824cc5",
+    "tests/storage_capacity.rs": "94f7b2e98e26d6684881066851014404f1fb22402995adc915583822de9ed66a",
     "tests/storage_decisions.rs": "2d64d154500b97ad26c7966fc4c554dae2cab7fe8743c8a6b8399d59b7cf6394",
     "tests/support/allocator.rs": "2d6f5f1cb4082252ee807d1303e35044b4dd9162df404bee73f01e49b18e0400",
     "tests/support/bytestore_contract.rs": "bf48ba939e043e05e30b6f8d0fb52eac5aa3c947126be1181512477fa7bd4d78",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "e4e1f4a8b488d666a274d4f59964d8dfa82b19e47c0d2f0c7e17d9d1770d2547",
+    "xtask/tests/mutations.json": "20a06db6d684b82078dcad7c6a93cedc7b7b7f3b26b6062693cb56e82a8d1e65",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "a4156c705ca00a203f162e411c3133b512f4d72f2e5e1a68cdf0588437827cd1",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -88757,6 +88757,43 @@
       ],
       "mutations": [
         "r1-encode-data-skip-packed-directory"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ENCODER-DATA-PAGED-BASE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "data",
+        "kind": "if",
+        "conditions": [
+          "c.base.is_some()"
+        ],
+        "start_byte": 27707
+      },
+      "tests": [
+        {
+          "file": "tests/storage_capacity.rs",
+          "name": "migrate_keeps_history_identity_and_next_ids"
+        }
+      ],
+      "mutations": [
+        "r1-encode-data-omit-paged-base"
       ],
       "table": [
         {
