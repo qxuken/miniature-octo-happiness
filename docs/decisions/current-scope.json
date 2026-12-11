@@ -479,7 +479,7 @@
     "tests/packed_blobs.rs": "58dfb9d3dc8491d0d590a9a0c118d9cc835ca961a6b865f22b9f9e8d2987b0e9",
     "tests/packed_directory.rs": "241a23cd7c66aa2fe76c0d88d44753a4dcd65b13a3c7d9cebd5d386c0ded4c75",
     "tests/paging.rs": "45045f5690f751e9524d7ca5328df61d36d48c7be922fbf7e5b9db04063a8f48",
-    "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
+    "tests/power_cut.rs": "5a4d15e834447c74d2b7788ac8beed804cd1e75047b10566d536437fde8aff66",
     "tests/replication.rs": "f63e0752a54dc5b2cf3618071fa1a050852f76065b776cd379db2eeb18e7df23",
     "tests/retention.rs": "11c115957acdf8988ac377fbf9765a73fcdfb8815d0eef2f0292a62f8d95752a",
     "tests/salvage.rs": "1d9d7ce33fb29d6c9d5200752351db8b231f837f29b6db97f6a36781d1239773",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "139346216b0e5b9af0916e231447be8a0f2b4643796dfece0561f86f444f9374",
+    "xtask/tests/mutations.json": "3d0a95f187b1755d3ae78de4edef25a258f5019e7935aa775214344681572d90",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "7f3069238b5a991dbebd5225613e8da5eb876c1a445742dbd7ded160f1bb3fc3",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -91279,6 +91279,80 @@
       "disposition": "propagation_control",
       "mutations": [
         "r1-power-barrier-sync-error"
+      ]
+    },
+    {
+      "name": "POWER-PARK-SELECTED-BOUNDARY",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/barrier.rs",
+        "owner": "park_if",
+        "kind": "if",
+        "conditions": [
+          "cut == Some((n, after))"
+        ],
+        "start_byte": 1648
+      },
+      "tests": [
+        {
+          "file": "tests/power_cut.rs",
+          "name": "parked_worker_reopens_at_each_publication_flush"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-power-park-selected-boundary"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-PARK-REPORTED-SIDE",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/barrier.rs",
+        "owner": "park_if",
+        "kind": "if",
+        "conditions": [
+          "after"
+        ],
+        "start_byte": 1696
+      },
+      "tests": [
+        {
+          "file": "tests/power_cut.rs",
+          "name": "parked_worker_reopens_at_each_publication_flush"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-power-park-reported-side"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],

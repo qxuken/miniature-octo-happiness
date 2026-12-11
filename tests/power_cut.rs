@@ -117,6 +117,8 @@ fn parked_worker_reopens_at_each_publication_flush() {
         writeln!(input, "3 {phase}").unwrap();
         ledger.push_str("SEND 3\n");
         let reply = lines.next().unwrap().unwrap();
+        child.kill().unwrap();
+        child.wait().unwrap();
         if phase == "ack" {
             assert_eq!(reply, "ACK 3 5 0");
             ledger.push_str("ACK 3 5 0\n");
@@ -124,8 +126,6 @@ fn parked_worker_reopens_at_each_publication_flush() {
             assert_eq!(reply, format!("BOUNDARY {phase}"));
         }
         ledger.push_str(&format!("CUT 3 {phase}\n"));
-        child.kill().unwrap();
-        child.wait().unwrap();
         let log = dir.join("ledger");
         fs::write(&log, ledger).unwrap();
         pass(&["verify", log.to_str().unwrap(), db]);

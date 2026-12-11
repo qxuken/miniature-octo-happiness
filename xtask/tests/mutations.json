@@ -42292,6 +42292,30 @@
       "exact_test": "barrier::tests::only_armed_native_flushes_count_and_sync_errors_reach_the_caller",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-power-park-selected-boundary",
+      "file": "tools/power_cut/barrier.rs",
+      "old": "if cut == Some((n, after))",
+      "new": "if cut == Some((n, after)) && n != 3",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "parked_worker_reopens_at_each_publication_flush",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-park-reported-side",
+      "file": "tools/power_cut/barrier.rs",
+      "old": "if after { \"after\" } else { \"before\" }",
+      "new": "if after { \"before\" } else { \"after\" }",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "parked_worker_reopens_at_each_publication_flush",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }
