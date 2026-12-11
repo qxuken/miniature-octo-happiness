@@ -3891,7 +3891,8 @@
       "target": "--lib",
       "occurrence": 1,
       "matches": 1,
-      "package": "weekend-db"
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::value_index_collisions_wrap_growth_and_first_identity_match"
     },
     {
       "name": "r1-cache-value-rehash-first",
@@ -40915,6 +40916,42 @@
       "occurrence": 1,
       "package": "weekend-db",
       "exact_test": "a_paged_alias_reuses_its_value_offset_only_inside_the_source_image"
+    },
+    {
+      "name": "r1-packed-edit-arm-blob",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "Change::Blob(blob) => return self.emit(key, self.born, &blob.bytes()),",
+      "new": "Change::Blob(_) => return Err(Error::Invalid),",
+      "test": "packed_blobs",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db",
+      "exact_test": "streamed_replacement_reports_each_failed_barrier_and_recovers_the_selected_blob"
+    },
+    {
+      "name": "r1-packed-edit-arm-record",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "Change::Record(record) => record,",
+      "new": "Change::Record(record) => record.filter(|_| false),",
+      "test": "packed_directory",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits"
+    },
+    {
+      "name": "r1-packed-edit-arm-delete",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if let Some(r) = record {",
+      "new": "if record.is_none() { return Err(Error::Invalid); }\n        if let Some(r) = record {",
+      "test": "packed_directory",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits"
     }
   ]
 }

@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "c7039333ea85b0e0e599938be1fbf88d0aeeb5230647cca64f16e4b9f22f42a7",
+    "xtask/tests/mutations.json": "96b6d770dee821ea47a19c3b3eab567363ddc1f28c9c260cf19824d8b99d2ea4",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "a4156c705ca00a203f162e411c3133b512f4d72f2e5e1a68cdf0588437827cd1",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -88021,6 +88021,188 @@
       "mutations": [
         "r1-paged-value-origin-read-local",
         "r1-paged-value-origin-reuse-foreign"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-EDIT-128-MATCH",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "edit",
+        "kind": "match",
+        "conditions": [
+          "change"
+        ],
+        "start_byte": 4007
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "streamed_replacement_reports_each_failed_barrier_and_recovers_the_selected_blob"
+        },
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits"
+        }
+      ],
+      "mutations": [
+        "r1-packed-edit-arm-blob",
+        "r1-packed-edit-arm-record"
+      ],
+      "arms": [
+        "Change :: Blob (blob)",
+        "Change :: Record (record)"
+      ]
+    },
+    {
+      "name": "PACKED-EDIT-132-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "edit",
+        "kind": "if",
+        "conditions": [
+          "let Some(r) = record"
+        ],
+        "start_byte": 4170
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits"
+        }
+      ],
+      "mutations": [
+        "r1-packed-edit-arm-record",
+        "r1-packed-edit-arm-delete"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-EDIT-132-PATTERN_TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "edit",
+        "kind": "pattern_test",
+        "conditions": [
+          "record"
+        ],
+        "start_byte": 4173
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits"
+        }
+      ],
+      "mutations": [
+        "r1-packed-edit-arm-record",
+        "r1-packed-edit-arm-delete"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-EDIT-257-FOR_ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "reserve",
+        "kind": "for_iteration",
+        "conditions": [
+          "cache.iter().enumerate()"
+        ],
+        "start_byte": 8539
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec.rs",
+          "name": "value_index_collisions_wrap_growth_and_first_identity_match"
+        }
+      ],
+      "mutations": [
+        "r1-cache-value-rehash-visit"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-EDIT-397-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "select",
+        "kind": "if",
+        "conditions": [
+          "self.source != source"
+        ],
+        "start_byte": 13509
+      },
+      "tests": [
+        {
+          "file": "tests/storage_capacity.rs",
+          "name": "shared_pages_are_relocated_once_across_catalogs"
+        }
+      ],
+      "mutations": [
+        "r1-capacity-relocate-source"
       ],
       "table": [
         {
