@@ -4563,3 +4563,9 @@ All six mutations were caught in debug and release on macOS and Docker Linux arm
 Eager decoding and shape verification each cached a sealed scalar at the maximum allowed depth. With I/O refused, both reused it at that depth and rejected depth plus one, a parent equal to the child offset, and an unaligned offset mapping to the same cached region. Each lookup produced an empty I/O trace. The eager reader checks alignment on its cache lookup and falls through to object validation. The shape reader checks alignment in its entry guard.
 
 Removing either depth check or the shape alignment check admitted an invalid reference. Changing just the parent-order diagnostic returned Invalid in place of Corrupt for both readers. These two mutations distinguish the entry guard from later object and cache bounds that also reject a child at its parent offset. All 20 mutation runs failed their directed assertions on macOS and Docker Linux arm64 in debug and release. Fresh extraction reproduced the four result directories. [Frozen source, input pairs and mutation evidence](decisions/cached-guards-2dc8cdf.sha256)
+
+### Owned packed rows after a cached branch lookup at a6c8e27
+
+A unit fixture supplied branch metadata directly to isolate the second row parser that constructs owned values. A leaf with a truncated row and a leaf with a short BLOB descriptor each had a matching payload checksum. Both cases returned Corrupt after exactly one leaf-body read. A valid leaf with the same key produced the expected three-byte value. This exercises error propagation below the branch cache. Ordinary recovery also parses rows earlier when it first verifies the leaf.
+
+Changing either propagated error to Invalid caused the fixture to fail in debug and release on macOS and Docker Linux arm64. Fresh extraction reproduced all eight mutation outcomes. [Source and materialization evidence](decisions/owned-rows-a6c8e27.sha256)
