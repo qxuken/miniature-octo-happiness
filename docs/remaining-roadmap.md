@@ -3917,3 +3917,9 @@ Four [reviewed input invariants](decisions/value-input-invariants.md) reduce the
 ### Hosted TSan confirmation at db6b4c9
 
 The [macOS arm64 TSan job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48670881460/job/149596275616) passed on the PR merge source. The workspace command took 2,336.23 seconds and reported 1,296 passes, 19 ignored and zero failures in 73 summaries. Both deliberate races produced the expected TSan diagnostic and SIGABRT. The errno-reuse control exited successfully. Artifact review matched all 394 source hashes to the frozen checkout, verified all eight command receipts and checked the recorded runtime digest against the runtime build manifest. The [downloaded artifact](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48670881460/artifacts/16470083239) matched GitHub's SHA-256. [Local archive checksum](decisions/hosted-tsan-db6b4c9.sha256)
+
+### Page source error propagation at 639eeab
+
+The packed-reopen allocation sweep detected the boxed backend refusal on the fourth selected-provider request and the shared lease refusal on the fifth. On each real refusal the unmodified implementation returned `OutOfMemory`, released its allocations, reopened the same disk and recovered the original bytes of both the current and retained BLOBs. A separate paged read test observed `Io` on an injected read failure, cleared the fault and read the value through the same database.
+
+Changing any of these three propagated errors to `Invalid` failed its designated test. Both debug and release passed all 14 allocation and paging tests on macOS arm64 and Docker Linux arm64. Fresh archive extraction verified the named failures and process cleanup for all 12 mutant executions. The inventory has 326 open runtime decisions. [Paging source proof checksum](decisions/paging-source-639eeab.sha256)
