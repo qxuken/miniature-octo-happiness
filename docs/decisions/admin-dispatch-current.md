@@ -36,3 +36,12 @@ compaction and scripted lock and write failures check the propagated errors.
 | D | weekend-db::weekend-admin | tools/admin.rs:90:81– | 3811..3812 | try_propagation | run | A1 |
 | P | weekend-db::weekend-admin | tools/admin.rs:218:5– | 8078..8080 | if | main | A1 |
 | C | weekend-db::weekend-admin | tools/admin.rs:218:8– | 8081..8084 | pattern_test | main | A1 |
+
+### Linux metadata and final sync failures
+
+At `1c6b690` the native CLI recorded the successful syscall for each file descriptor, replayed the same operation with EIO injected at that call, and verified the failure on the expected file. Failing the input metadata read returned `Io` before import created a destination. Failing the final output sync returned `Io` without a success message, although the bytes were already readable. Both operations then succeeded on retry and reproduced the golden stream. Each substitution that remapped the error to `Invalid` failed the status assertion in debug and release on Linux arm64. [Restored evidence checksum](admin-stream-io-1c6b690.sha256)
+
+| Status | Target | Position | Bytes | Kind | Owner | Evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| E | weekend-db::weekend-admin | tools/admin.rs:174:67– | 7021..7022 | try_propagation | run | EIO on fsync for the exported file, followed by successful retry. |
+| E | weekend-db::weekend-admin | tools/admin.rs:179:87– | 7274..7275 | try_propagation | run | EIO on statx for the opened logical input, followed by successful retry. |
