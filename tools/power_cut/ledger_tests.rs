@@ -244,3 +244,62 @@ fn step_zero_has_only_the_seed_and_a_retain_keeps_the_prior_edits_payload() {
     check_root(&db, db.snapshot(), 51, 2).unwrap();
     check_root(&db, db.retained_snapshot(1).unwrap(), 51, 1).unwrap();
 }
+
+#[test]
+fn verify_reports_ledger_open_full_check_and_missing_seed_errors() {
+    use super::{Database, ReadOnlyDatabase, init, options, payload, verify};
+    use weekend_db::Error;
+    let log = TrialFile::new("preflight-ledger");
+    let image = TrialFile::new("preflight-image");
+    let result = || verify(&log.0, &image.0);
+    assert_eq!(
+        result()
+            .unwrap_err()
+            .downcast_ref::<std::io::Error>()
+            .unwrap()
+            .kind(),
+        std::io::ErrorKind::NotFound
+    );
+    log.write("WDB-CUT-1 51\nREADY 51 native\n");
+    assert_eq!(result().unwrap_err().downcast_ref(), Some(&Error::NotFound));
+    drop(Database::create_file_with_options(&image.0, options()).unwrap());
+    assert_eq!(result().unwrap_err().to_string(), "missing seed");
+    {
+        let db = Database::open_file_with_options(&image.0, options()).unwrap();
+        let collection = db.create_collection().unwrap();
+        db.drop_collection(collection).unwrap();
+    }
+    // At the expected revision, a valid image can still lack collection one.
+    assert_eq!(result().unwrap_err().downcast_ref(), Some(&Error::NotFound));
+    fs::remove_file(&image.0).unwrap();
+    init(&image.0, 51).unwrap();
+    result().unwrap();
+
+    let mut bytes = Vec::new();
+    for part in 1..=32 {
+        bytes.extend(payload(51, part));
+    }
+    {
+        let db = Database::open_file_with_options(&image.0, options()).unwrap();
+        let mut tx = db.begin();
+        tx.put(db.collection_id(1), b"current", &db.bytes(&bytes).unwrap())
+            .unwrap();
+        tx.commit().unwrap();
+    }
+    let marker = &bytes[16_384..16_416];
+    let mut raw = fs::read(&image.0).unwrap();
+    let offsets: Vec<_> = raw
+        .windows(marker.len())
+        .enumerate()
+        .filter_map(|(i, w)| (w == marker).then_some(i))
+        .collect();
+    assert_eq!(offsets.len(), 1);
+    raw[offsets[0]] ^= 1;
+    fs::write(&image.0, raw).unwrap();
+    {
+        // Bind the error to the full check after a successful witnessed open.
+        let db = ReadOnlyDatabase::open_file(&image.0, options()).unwrap();
+        assert_eq!(db.check(), Err(Error::Corrupt));
+    }
+    assert_eq!(result().unwrap_err().downcast_ref(), Some(&Error::Corrupt));
+}

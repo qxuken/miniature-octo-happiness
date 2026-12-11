@@ -42808,6 +42808,66 @@
       "exact_test": "ledger_tests::step_zero_has_only_the_seed_and_a_retain_keeps_the_prior_edits_payload",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-power-verify-ledger",
+      "file": "tools/power_cut/main.rs",
+      "old": "= ledger(log)?;",
+      "new": "= ledger(log).map_err(|_| \"ledger failed\")?;",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::verify_reports_ledger_open_full_check_and_missing_seed_errors",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-verify-open",
+      "file": "tools/power_cut/main.rs",
+      "old": "ReadOnlyDatabase::open_file(path, options())?",
+      "new": "ReadOnlyDatabase::open_file(path, options()).map_err(|_| \"open failed\")?",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::verify_reports_ledger_open_full_check_and_missing_seed_errors",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-verify-graph",
+      "file": "tools/power_cut/main.rs",
+      "old": "db.check()?;",
+      "new": "let _ = db.check();",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::verify_reports_ledger_open_full_check_and_missing_seed_errors",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-verify-seed",
+      "file": "tools/power_cut/main.rs",
+      "old": "ok_or(\"missing seed\")?",
+      "new": "ok_or(\"wrong seed\")?",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::verify_reports_ledger_open_full_check_and_missing_seed_errors",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-verify-collection",
+      "file": "tools/power_cut/main.rs",
+      "old": "snap.count(c)?",
+      "new": "snap.count(c).map_err(|_| \"count failed\")?",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::verify_reports_ledger_open_full_check_and_missing_seed_errors",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }
