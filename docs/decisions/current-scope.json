@@ -87727,6 +87727,78 @@
           "outcome": true
         }
       ]
+    },
+    {
+      "name": "DECODE-VALUE-DISPATCH",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "decode_value",
+        "kind": "match",
+        "conditions": [
+          "tag"
+        ],
+        "start_byte": 36895
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "real_codec_roundtrip_scalars_binary_and_shared_nested_values"
+        },
+        {
+          "file": "tests/durability.rs",
+          "name": "value_objects_require_complete_payloads"
+        }
+      ],
+      "mutations": [
+        "r1-value-dispatch-scalar",
+        "r1-value-dispatch-bytes",
+        "r1-value-dispatch-map",
+        "r1-value-dispatch-list",
+        "r1-value-dispatch-unknown"
+      ],
+      "arms": [
+        "0 ..= 4",
+        "5",
+        "6",
+        "7",
+        "_"
+      ]
+    },
+    {
+      "name": "DECODE-VALUE-KIND",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "decode_value",
+        "kind": "match",
+        "conditions": [
+          "tag"
+        ],
+        "start_byte": 36987
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "real_codec_roundtrip_scalars_binary_and_shared_nested_values"
+        }
+      ],
+      "mutations": [
+        "r1-value-kind-none",
+        "r1-value-kind-boolean",
+        "r1-value-kind-integer",
+        "r1-value-kind-unsigned",
+        "r1-value-kind-float"
+      ],
+      "arms": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "_"
+      ]
     }
   ],
   "cargo_scope": {
