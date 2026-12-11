@@ -42868,6 +42868,42 @@
       "exact_test": "ledger_tests::verify_reports_ledger_open_full_check_and_missing_seed_errors",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-power-read-trial",
+      "file": "tools/power_cut/main.rs",
+      "old": "snap.get(c, b\"trial\")?",
+      "new": "snap.get(c, b\"trial\").map_err(|_| weekend_db::Error::Invalid)?",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::root_field_reads_propagate_io_failures_after_full_verification",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-read-edit",
+      "file": "tools/power_cut/main.rs",
+      "old": "snap\n            .get(c, &edit.to_be_bytes())?",
+      "new": "snap\n            .get(c, &edit.to_be_bytes()).map_err(|_| weekend_db::Error::Invalid)?",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::root_field_reads_propagate_io_failures_after_full_verification",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-read-payload",
+      "file": "tools/power_cut/main.rs",
+      "old": "snap\n            .get(c, b\"current\")?",
+      "new": "snap\n            .get(c, b\"current\").map_err(|_| weekend_db::Error::Invalid)?",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::root_field_reads_propagate_io_failures_after_full_verification",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

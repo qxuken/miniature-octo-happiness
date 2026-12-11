@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "ea8fe91c781cc23ded3a58e513b3b584e93a28540cf7a8979c5d47f0e63d9fe4",
+    "xtask/tests/mutations.json": "9d48fb0e31fb6dcd6b5aade95f8c593b34128b85788bb9d985cbc22f7de9c7a5",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "7f3069238b5a991dbebd5225613e8da5eb876c1a445742dbd7ded160f1bb3fc3",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -544,7 +544,7 @@
     "src/storage/codec/paging_bench.rs": "f7b0f6640c190b51f850b69e527203020c920235e056cf7a161a33b7db0bf15e",
     "docs/decisions/native-logical-publication.md": "7bfd0860b34b5b4c818609bb16f7ec4c63a945a15761d44ae4bcd84cbf241d6d",
     "xtask/tests/mutations-windows-logical.json": "43ab33770072d180b989f2f1ef980c42ff9045524d1bc1995680cd70556c4f19",
-    "tools/power_cut/ledger_tests.rs": "dfb17f8078f8899a91f1614712c81e7bfcd768fa79a4620c0baab2311e81f31c"
+    "tools/power_cut/ledger_tests.rs": "6d719cde7737c35dbff007263a406a102d37a4e57e269983544e297e18c1b724"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -93086,6 +93086,75 @@
       "disposition": "propagation_control",
       "mutations": [
         "r1-power-verify-collection"
+      ]
+    },
+    {
+      "name": "POWER-READ-TRIAL",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "check_root",
+        "kind": "try_propagation",
+        "start_byte": 7889,
+        "conditions": [
+          "snap.get(c, b\"trial\")"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "root_field_reads_propagate_io_failures_after_full_verification"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-power-read-trial"
+      ]
+    },
+    {
+      "name": "POWER-READ-EDIT",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "check_root",
+        "kind": "try_propagation",
+        "start_byte": 8111,
+        "conditions": [
+          "snap\n            .get(c, &edit.to_be_bytes())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "root_field_reads_propagate_io_failures_after_full_verification"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-power-read-edit"
+      ]
+    },
+    {
+      "name": "POWER-READ-PAYLOAD",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "check_root",
+        "kind": "try_propagation",
+        "start_byte": 8380,
+        "conditions": [
+          "snap\n            .get(c, b\"current\")"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "root_field_reads_propagate_io_failures_after_full_verification"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-power-read-payload"
       ]
     }
   ],

@@ -303,3 +303,64 @@ fn verify_reports_ledger_open_full_check_and_missing_seed_errors() {
     }
     assert_eq!(result().unwrap_err().downcast_ref(), Some(&Error::Corrupt));
 }
+
+#[test]
+fn root_field_reads_propagate_io_failures_after_full_verification() {
+    use super::{Database, ReadOnlyDatabase, check_root, options, payload};
+    use weekend_db::{
+        Error,
+        storage::{Fault, IoKind, SimulatedDisk},
+    };
+    let disk = SimulatedDisk::new().unwrap();
+    {
+        let db = Database::create_on_with_options(disk.clone(), [51; 16], options()).unwrap();
+        let c = db.create_collection().unwrap();
+        let mut seed = db.begin();
+        seed.put(c, b"trial", &db.unsigned(51).unwrap()).unwrap();
+        seed.commit().unwrap();
+        let mut edit = db.begin();
+        edit.put(c, &1u64.to_be_bytes(), &db.unsigned(1).unwrap())
+            .unwrap();
+        edit.put(c, b"current", &db.bytes(&payload(51, 1)).unwrap())
+            .unwrap();
+        edit.commit().unwrap();
+    }
+    let open = || {
+        let db = ReadOnlyDatabase::open_on(disk.clone(), options()).unwrap();
+        db.check().unwrap();
+        db
+    };
+    let mut reads = Vec::new();
+    {
+        let db = open();
+        disk.arm(usize::MAX, Fault::Error);
+        for key in [b"trial".as_slice(), &1u64.to_be_bytes(), b"current"] {
+            let start = disk.trace().unwrap().len();
+            db.snapshot()
+                .get(db.collection_id(1), key)
+                .unwrap()
+                .unwrap();
+            let trace = disk.trace().unwrap();
+            let read = trace[start..]
+                .iter()
+                .position(|e| e.kind == IoKind::Read)
+                .expect("field lookup reads the image")
+                + start;
+            reads.push((read, trace[read]));
+        }
+        disk.clear_fault();
+    }
+    for (step, event) in reads {
+        let db = open();
+        disk.arm(step, Fault::Error);
+        assert_eq!(
+            check_root(&db, db.snapshot(), 51, 1)
+                .unwrap_err()
+                .downcast_ref(),
+            Some(&Error::Io)
+        );
+        assert_eq!(disk.trace().unwrap().last(), Some(&event));
+        disk.clear_fault();
+        check_root(&db, db.snapshot(), 51, 1).unwrap();
+    }
+}
