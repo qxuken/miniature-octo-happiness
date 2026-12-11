@@ -525,7 +525,8 @@
     "docs/decisions/logical-paged-export.md": "a3186626dcd597f0d40cc189ea141d4443530296045120a90a48a6fa4a3eec03",
     "docs/decisions/logical-import-rows.md": "55affe346b32c7e3e6eb7d240795c6a659391a3985c82f74fd66fdb2be058ba0",
     "docs/decisions/packed-collection-enumeration.md": "f847ffbb3ce8286daaff773665e4870c5d2a87b31d48e32fe952723f856b3f70",
-    "docs/decisions/packed-leaf-merge.md": "f374547ad55bd7c473994873020ba5a954b35b30f01e40aafd482ed7b295be5b"
+    "docs/decisions/packed-leaf-merge.md": "f374547ad55bd7c473994873020ba5a954b35b30f01e40aafd482ed7b295be5b",
+    "docs/decisions/windows-ffi-path.md": "26803983c03756c72dd32b19b934322cdd51302d0d48e2b30682dc3f549293ff"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -727,7 +728,8 @@
         "docs/decisions/ffi-file-factories-current.md",
         "examples/support/file_allocator_contract.h",
         "docs/decisions/ffi-transaction-reads-current.md",
-        "docs/decisions/runtime-identity-current.md"
+        "docs/decisions/runtime-identity-current.md",
+        "docs/decisions/windows-ffi-path.md"
       ],
       "residual": "Generated export templates, pointer/lifetime contracts and per-ABI outcomes retain supplemental scope."
     },

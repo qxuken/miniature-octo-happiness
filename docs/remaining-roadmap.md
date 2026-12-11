@@ -4111,3 +4111,16 @@ Both release runs exported and restored 1,073,766,896 bytes and eight logical no
 | Docker Linux arm64 | 2.172 s | 2.531 s | 87,998 B | 87,998 B |
 
 The packed-copy regression also passed in debug and release on both hosts, checking replaced, deleted and unchanged rows and the retained revision. Three reviewed packed-encoder invariants leave 228 open runtime decisions. [Source ledger](decisions/packed-collection-enumeration.md) · [Restored source and receipts checksum](decisions/large-logical-687ee34.sha256)
+
+### Packed leaf rewrites at 604ed08 and hosted Windows path decoding
+
+The four-leaf test applied inserts before, between and after existing keys, replaced a value and deleted the first key in a leaf. It checked exactly three appended leaves and all ordered current and retained rows after reopen. All 13 regular packed-directory tests passed and six mutations were caught in each debug and release run on macOS and Docker Linux arm64. The two capacity cases ran separately in release. At one million keys the follower reopened its durable acknowledgment and verified both revisions, including after backup and restore. At ten million keys the reader checked the full graph and every row in both revisions. Measurements are individual runs.
+
+| Keys | Host | Read-only reopen | Full check | Point lookup p50 / p99 | Reader peak | One-key append |
+|---:|---|---:|---:|---:|---:|---:|
+| 1,000,000 | macOS | 124.8 ms | 127.1 ms | 4.42 / 6.13 µs | 4,416,216 B | 16,384 B |
+| 1,000,000 | Docker Linux | 111.6 ms | 113.7 ms | 4.54 / 7.83 µs | 4,416,208 B | 16,384 B |
+| 10,000,000 | macOS | 1.249 s | 1.260 s | 4.75 / 7.88 µs | 49,456,408 B | 20,480 B |
+| 10,000,000 | Docker Linux | 1.133 s | 1.159 s | 5.13 / 9.25 µs | 49,456,400 B | 20,480 B |
+
+Eight packed-writer records changed disposition. Separately, the hosted Windows job at integration commit 270e52b passed the FFI path test in debug and release, including invalid UTF-8. Its FFI source blob matches this branch. This closes the last runtime gap in src/ffi.rs and leaves 219 open runtime decisions across the workspace. [Leaf merge ledger](decisions/packed-leaf-merge.md) · [Restored capacity and mutation proof](decisions/packed-leaf-merge-604ed08.sha256) · [Windows path evidence](decisions/windows-ffi-path.md) · [Restored Windows log checksum](decisions/windows-ffi-path-270e52b.sha256)
