@@ -66,6 +66,33 @@ jobs:
             cargo +1.100.0 test --locked -p weekend-db "${args[@]}" --test admin_decisions
             cargo +1.100.0 test --locked -p weekend-db "${args[@]}" --test logical_stream admin_ -- --nocapture
           done
+      - name: Detect a Windows compact guard that rejects or accepts every command
+        shell: bash
+        run: |
+          set -euo pipefail
+          src=tools/admin.rs
+          # Each build starts from the checked-out source. Match only the Windows arm.
+          for guard in false true; do
+            git show "HEAD:$src" | sed "s/\[command, _\] if command == \"compact\"/[command, _] if $guard/" > "$src"
+            grep -F "[command, _] if $guard =>" "$src"
+            if [[ "$guard" == false ]]; then
+              assertion='output.stderr.starts_with(b"UnsupportedPlatform")'
+            else
+              assertion='unknown.stderr.starts_with(b"Invalid")'
+            fi
+            for mode in debug release; do
+              args=()
+              if [[ "$mode" == release ]]; then args+=(--release); fi
+              log="$RUNNER_TEMP/compact-$guard-$mode.log"
+              status=0
+              cargo +1.100.0 test --locked -p weekend-db "${args[@]}" --test admin_decisions > "$log" 2>&1 || status=$?
+              cat "$log"
+              [[ "$status" == 101 ]]
+              grep -F "assertion failed: $assertion" "$log"
+              grep -F '0 passed; 1 failed' "$log"
+            done
+          done
+          git restore -- "$src"
   windows-power-cut:
     if: inputs.profile == 'windows-power-cut' || inputs.profile == 'full'
     runs-on: windows-latest
