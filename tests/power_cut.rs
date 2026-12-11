@@ -757,3 +757,149 @@ fn controller_checks_identity_and_keeps_the_last_ack_when_a_worker_disconnects()
         fs::remove_file(&log).unwrap();
     }
 }
+
+#[test]
+fn cli_dispatch_checks_commands_and_numbers_before_creating_files() {
+    let dir = std::env::temp_dir().join(format!("wdb-power-cli-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let _cleanup = RemoveDirectory(&dir);
+    let file = dir.join("trial");
+    let ledger = dir.join("ledger");
+    let db = file.to_str().unwrap();
+    let log = ledger.to_str().unwrap();
+    let seed = "18446744073709551615";
+    for (args, reason) in [
+        (vec![], "usage: power-cut"),
+        (vec!["unknown", db], "usage: power-cut"),
+        (vec!["unknown", db, "51"], "usage: power-cut"),
+        (
+            vec!["unknown", log, "51", "1", "complete", BIN],
+            "usage: power-cut",
+        ),
+        (vec!["init", db, "18446744073709551616"], "PosOverflow"),
+        (
+            vec!["drive", log, "bad", "1", "complete", BIN],
+            "InvalidDigit",
+        ),
+        (
+            vec!["drive", log, seed, "bad", "complete", BIN],
+            "InvalidDigit",
+        ),
+    ] {
+        let result = run(&args);
+        assert_eq!(result.status.code(), Some(1), "{result:?}");
+        assert!(result.stdout.is_empty());
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains(reason),
+            "{result:?}"
+        );
+        assert!(!file.exists() && !ledger.exists());
+    }
+    #[cfg(unix)]
+    let invalid = {
+        use std::os::unix::ffi::OsStringExt;
+        std::ffi::OsString::from_vec(vec![0xff])
+    };
+    #[cfg(windows)]
+    let invalid = {
+        use std::os::windows::ffi::OsStringExt;
+        std::ffi::OsString::from_wide(&[0xd800])
+    };
+    for (args, at) in [
+        (vec!["init", db, seed], 2),
+        (vec!["drive", log, seed, "1", "complete", BIN], 2),
+        (vec!["drive", log, seed, "1", "complete", BIN], 3),
+        (vec!["drive", log, seed, "1", "complete", BIN], 4),
+    ] {
+        let mut args: Vec<std::ffi::OsString> = args.into_iter().map(Into::into).collect();
+        args[at] = invalid.clone();
+        let result = Command::new(BIN).args(args).output().unwrap();
+        assert_eq!(result.status.code(), Some(1), "{result:?}");
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains("expected UTF-8"),
+            "{result:?}"
+        );
+        assert!(!file.exists() && !ledger.exists());
+    }
+    pass(&["init", db, seed]);
+    let ready = run(&["worker", db]);
+    assert!(ready.status.success());
+    let mode = if cfg!(windows) {
+        "write-through"
+    } else {
+        "native"
+    };
+    assert_eq!(
+        String::from_utf8(ready.stdout).unwrap().trim_end(),
+        format!("READY {seed} {mode}")
+    );
+    pass(&["drive", log, seed, "1", "complete", BIN, "worker", db]);
+    pass(&["verify", log, db]);
+    assert_eq!(
+        fs::read_to_string(ledger).unwrap(),
+        format!("WDB-CUT-1 {seed}\nREADY {seed} {mode}\nSEND 1\nACK 1 3 0\n")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn cli_preserves_native_path_and_child_argument_bytes() {
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+    let dir = std::env::temp_dir().join(format!("wdb-native-cli-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let _cleanup = RemoveDirectory(&dir);
+    let db = dir.join(OsStr::from_bytes(b"trial-\xff"));
+    let ledger = dir.join(OsStr::from_bytes(b"ledger-\xfe"));
+    let invalid = OsStr::from_bytes(b"\xff");
+    let invoke = |args: &[&OsStr]| Command::new(BIN).args(args).output().unwrap();
+    let ascii_ledger = dir.join("child-ledger");
+    let child = invoke(&[
+        "drive".as_ref(),
+        ascii_ledger.as_ref(),
+        "51".as_ref(),
+        "1".as_ref(),
+        "complete".as_ref(),
+        "sh".as_ref(),
+        "-c".as_ref(),
+        r#"test "$1" = "$(printf '\377')" || exit 23
+printf 'READY 51 native\n'
+read -r request && test "$request" = '1 complete' && printf 'ACK 1 3 0\n'"#
+            .as_ref(),
+        "worker".as_ref(),
+        invalid,
+    ]);
+    assert!(child.status.success(), "{child:?}");
+    assert_eq!(
+        fs::read(ascii_ledger).unwrap(),
+        b"WDB-CUT-1 51\nREADY 51 native\nSEND 1\nACK 1 3 0\n"
+    );
+    let init = invoke(&["init".as_ref(), db.as_ref(), "51".as_ref()]);
+    #[cfg(target_os = "macos")]
+    if !init.status.success() {
+        // APFS rejects malformed UTF-8 filenames with EILSEQ.
+        assert_eq!(
+            fs::File::create_new(&db).unwrap_err().raw_os_error(),
+            Some(92)
+        );
+        assert_eq!(init.status.code(), Some(1));
+        assert_eq!(
+            String::from_utf8(init.stderr).unwrap().trim_end(),
+            "Error: Io"
+        );
+        return;
+    }
+    assert!(init.status.success(), "{init:?}");
+    let driven = invoke(&[
+        "drive".as_ref(),
+        ledger.as_ref(),
+        "51".as_ref(),
+        "1".as_ref(),
+        "complete".as_ref(),
+        BIN.as_ref(),
+        "worker".as_ref(),
+        db.as_ref(),
+    ]);
+    assert!(driven.status.success(), "{driven:?}");
+    let verify = invoke(&["verify".as_ref(), ledger.as_ref(), db.as_ref()]);
+    assert!(verify.status.success(), "{verify:?}");
+}

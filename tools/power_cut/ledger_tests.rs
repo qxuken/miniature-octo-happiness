@@ -400,7 +400,7 @@ fn controller_validates_inputs_before_creating_a_fresh_ledger_and_starting_the_w
     let log = TrialFile::new("drive-admission");
     // Use a missing sibling so every host reports NotFound for process creation.
     let executable = log.0.with_extension("missing-worker.exe");
-    let command = [executable.to_str().unwrap().to_owned()];
+    let command = [executable.clone().into_os_string()];
     assert!(!executable.exists());
     for (steps, args) in [(0, &command[..]), (4097, &command), (1, &[][..])] {
         let err = super::drive(&log.0, 51, steps, "complete", args).unwrap_err();

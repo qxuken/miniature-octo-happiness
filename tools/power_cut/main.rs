@@ -123,7 +123,13 @@ fn response(input: &mut impl BufRead) -> Result<String> {
     Ok(protocol_line(&line, "truncated worker reply")?.to_owned())
 }
 
-fn drive(path: &Path, seed: u64, count: u64, cut: &str, command: &[String]) -> Result<()> {
+fn drive(
+    path: &Path,
+    seed: u64,
+    count: u64,
+    cut: &str,
+    command: &[std::ffi::OsString],
+) -> Result<()> {
     if !(1..=4096).contains(&count) || command.is_empty() {
         return Err("expected 1..4096 steps and a worker command".into());
     }
@@ -295,14 +301,26 @@ fn verify(log: &Path, path: &Path) -> Result<()> {
 }
 
 fn main() -> Result<()> {
-    let args: Vec<_> = env::args().skip(1).collect();
+    let args: Vec<_> = env::args_os().skip(1).collect();
     match args.as_slice() {
-        [cmd,path,seed] if cmd=="init" => init(path.as_ref(),seed.parse()?),
-        [cmd,path] if cmd=="worker" => worker(path.as_ref()),
-        [cmd,log,path] if cmd=="verify" => verify(log.as_ref(),path.as_ref()),
-        [cmd,log,seed,count,cut,command @ ..] if cmd=="drive" => drive(log.as_ref(),seed.parse()?,count.parse()?,cut,command),
+        [cmd, path, seed] if cmd == "init" => init(path.as_ref(), cli_text(seed)?.parse()?),
+        [cmd, path] if cmd == "worker" => worker(path.as_ref()),
+        [cmd, log, path] if cmd == "verify" => verify(log.as_ref(), path.as_ref()),
+        [cmd, log, seed, count, cut, command @ ..] if cmd == "drive" => drive(
+            log.as_ref(),
+            cli_text(seed)?.parse()?,
+            cli_text(count)?.parse()?,
+            cli_text(cut)?,
+            command,
+        ),
         _ => Err("usage: power-cut init DB SEED | worker DB | drive LEDGER SEED STEPS PHASE COMMAND [ARGS...] | verify LEDGER RECOVERED_DB".into())
     }
+}
+
+fn cli_text(value: &std::ffi::OsStr) -> Result<&str> {
+    value
+        .to_str()
+        .ok_or_else(|| "expected UTF-8 for a number or phase".into())
 }
 
 fn protocol_line<'a>(line: &'a str, truncated: &'static str) -> Result<&'a str> {
