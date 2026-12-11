@@ -75,11 +75,17 @@ fn worker(path: &Path) -> Result<()> {
     };
     println!("READY {seed} {mode}");
     io::stdout().flush()?;
-    for (i, line) in io::stdin().lock().lines().enumerate() {
-        let line = line?;
+    let mut input = io::stdin().lock();
+    let mut buffer = String::new();
+    for expected in 1u64.. {
+        buffer.clear();
+        if input.read_line(&mut buffer)? == 0 {
+            break;
+        }
+        let line = protocol_line(&buffer, "truncated worker request")?;
         let (seq, phase) = line.split_once(' ').ok_or("invalid request")?;
         let n = seq.parse::<u64>()?;
-        if n != i as u64 + 1 {
+        if n != expected {
             return Err("sequence mismatch".into());
         }
         hook.arm(phase)?;
@@ -113,7 +119,7 @@ fn response(input: &mut impl BufRead) -> Result<String> {
     if input.read_line(&mut line)? == 0 {
         return Err("worker disconnected".into());
     }
-    parse_worker_reply_line(&line)
+    Ok(protocol_line(&line, "truncated worker reply")?.to_owned())
 }
 
 fn drive(path: &Path, seed: u64, count: u64, cut: &str, command: &[String]) -> Result<()> {
@@ -298,9 +304,9 @@ fn main() -> Result<()> {
     }
 }
 
-fn parse_worker_reply_line(line: &str) -> Result<String> {
-    let content = line.strip_suffix('\n').ok_or("truncated worker reply")?;
-    Ok(content.strip_suffix('\r').unwrap_or(content).to_owned())
+fn protocol_line<'a>(line: &'a str, truncated: &'static str) -> Result<&'a str> {
+    let content = line.strip_suffix('\n').ok_or(truncated)?;
+    Ok(content.strip_suffix('\r').unwrap_or(content))
 }
 
 #[cfg(test)]

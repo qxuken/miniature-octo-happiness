@@ -426,3 +426,71 @@ exit "$4"
         fs::remove_file(log).unwrap();
     }
 }
+
+#[test]
+fn worker_rejects_invalid_requests_without_advancing_the_database() {
+    use std::{io::Write, process::Stdio};
+
+    let dir = std::env::temp_dir().join(format!("wdb-worker-input-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let _cleanup = RemoveDirectory(&dir);
+    let file = dir.join("trial");
+    let db = file.to_str().unwrap();
+    pass(&["init", db, "51"]);
+    let ready = if cfg!(windows) {
+        "READY 51 write-through"
+    } else {
+        "READY 51 native"
+    };
+    for (input, error) in [
+        (&b""[..], None),
+        (&b"1 complete"[..], Some("truncated worker request")),
+        (&b"1 complete\r"[..], Some("truncated worker request")),
+        (&b"1\n"[..], Some("invalid request")),
+        (&b"x complete\n"[..], Some("InvalidDigit")),
+        (&b"2 complete\n"[..], Some("sequence mismatch")),
+        (&b"1 before-4\n"[..], Some("phase must be complete")),
+        (&b"\xff\n"[..], Some("InvalidData")),
+        (&b"1 complete\r\n"[..], None),
+    ] {
+        let mut child = Command::new(BIN)
+            .args(["worker", db])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(input).unwrap();
+        let result = child.wait_with_output().unwrap();
+        assert_eq!(
+            result.status.success(),
+            error.is_none(),
+            "{input:?} {result:?}"
+        );
+        if let Some(message) = error {
+            assert!(
+                String::from_utf8_lossy(&result.stderr).contains(message),
+                "{input:?} {result:?}"
+            );
+        }
+        let committed = input == b"1 complete\r\n";
+        let output = String::from_utf8(result.stdout).unwrap();
+        let mut lines = output.lines();
+        assert_eq!(lines.next(), Some(ready));
+        assert_eq!(lines.next(), committed.then_some("ACK 1 3 0"));
+        assert_eq!(lines.next(), None);
+        let view = ReadOnlyDatabase::open_file(&file, Limits::default().into()).unwrap();
+        assert_eq!(view.snapshot().revision(), if committed { 3 } else { 2 });
+        assert_eq!(
+            view.snapshot()
+                .get(view.collection_id(1), b"current")
+                .unwrap()
+                .is_some(),
+            committed
+        );
+    }
+    let stale = run(&["worker", db]);
+    assert!(!stale.status.success());
+    assert!(stale.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&stale.stderr).contains("worker requires a fresh trial"));
+}
