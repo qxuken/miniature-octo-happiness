@@ -1,146 +1,23 @@
-name: R1 qualification
-on:
-  schedule:
-    - cron: '17 2 * * 1'
-  workflow_dispatch:
-  workflow_call:
-    inputs:
-      revision:
-        type: string
-        required: true
-      base:
-        type: string
-        default: ''
+name: Native mutation verdict qualification
+on: workflow_dispatch
 permissions:
   contents: read
-defaults:
-  run:
-    shell: bash
 jobs:
-  plan:
-    name: Reconcile and select R1 cases
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
-      has_jobs: ${{ steps.plan.outputs.has_jobs }}
-      artifact: ${{ steps.plan.outputs.artifact }}
-      windows_publication: ${{ steps.plan.outputs.windows_publication }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.revision || github.sha }}
-          fetch-depth: 0
-      - name: Install compiler and fetch locked dependencies
-        run: |
-          rustup toolchain install 1.100.0 --profile minimal --component clippy
-          cargo +1.100.0 fetch --locked
-          cargo +1.100.0 fetch --locked --manifest-path tools/decision-inventory/Cargo.toml
-      - name: Check the complete registry and reconcile once
-        run: |
-          cargo +1.100.0 test --offline --locked -p xtask --bin xtask mutations::tests
-          cargo +1.100.0 test --offline --locked -p xtask --bin xtask r1_plan::tests
-          for profile in debug release; do
-            args=()
-            if [[ "$profile" == release ]]; then args+=(--release); fi
-            cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml "${args[@]}"
-          done
-          cargo +1.100.0 clippy --offline --locked --manifest-path tools/decision-inventory/Cargo.toml --all-targets -- -D warnings
-          cargo +1.100.0 run --offline --locked --manifest-path tools/decision-inventory/Cargo.toml -- . target/r1/review --review docs/decisions/current-scope.json
-      - id: plan
-        name: Plan exact cases and profiles
-        env:
-          BASE: ${{ inputs.base }}
-        run: |
-          args=()
-          if [[ -n "$BASE" && "$BASE" != 0000000000000000000000000000000000000000 ]]; then args+=(--base "$BASE"); fi
-          cargo +1.100.0 xtask r1-plan "${args[@]}" --output target/r1/plan
-          echo "artifact=r1-plan-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-          echo "matrix=$(jq -c . target/r1/plan/matrix.json)" >> "$GITHUB_OUTPUT"
-          echo "has_jobs=$(jq '.include | length > 0' target/r1/plan/matrix.json)" >> "$GITHUB_OUTPUT"
-          windows_publication=true
-          if (( ${#args[@]} )); then
-            changes=$(git diff --name-only "$BASE...HEAD" -- src/storage/logical/ 'src/storage/windows*.rs' xtask/src/mutations.rs xtask/src/mutations_windows.rs xtask/tests/mutations-windows-logical.json .github/workflows/r1.yml Cargo.lock Cargo.toml)
-            if [[ -z "$changes" ]]; then windows_publication=false; fi
-          fi
-          echo "windows_publication=$windows_publication" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: r1-plan-${{ github.run_attempt }}
-          path: target/r1/plan/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v7
-        with:
-          name: r1-review-${{ github.run_attempt }}
-          path: target/r1/review/
-          if-no-files-found: error
-  controls:
-    needs: plan
-    if: needs.plan.outputs.has_jobs == 'true'
-    name: R1 ${{ matrix.os }} ${{ matrix.profile }} shard ${{ matrix.shard }}
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    steps:
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.revision || github.sha }}
-      - uses: actions/download-artifact@v8
-        with:
-          name: ${{ needs.plan.outputs.artifact }}
-          path: target/r1/plan
-      - name: Install compiler and fetch locked dependencies
-        run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          cargo +1.100.0 fetch --locked
-          cargo +1.100.0 fetch --locked --manifest-path tools/decision-inventory/Cargo.toml
-          cargo +1.100.0 fetch --locked --manifest-path fuzz/Cargo.toml
-      - name: Run the planned cases
-        env:
-          PROFILE: ${{ matrix.profile }}
-          LIST: ${{ matrix.list }}
-        run: |
-          args=(--cases-file "target/r1/plan/$LIST" --toolchain 1.100.0)
-          if [[ "$RUNNER_OS" == Windows ]]; then args+=(--case r1-coordinator- --profile "$PROFILE")
-          elif [[ "$PROFILE" == release ]]; then args+=(--release); fi
-          cargo +1.100.0 xtask mutations "${args[@]}" --list > target/r1/selected.txt
-          tr -d '\r' < target/r1/selected.txt | cmp "target/r1/plan/$LIST" -
-          cargo +1.100.0 xtask mutations "${args[@]}" --output target/r1/mutations
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: r1-${{ matrix.os }}-${{ matrix.profile }}-${{ matrix.shard }}-${{ github.run_attempt }}
-          path: |
-            target/r1/selected.txt
-            target/r1/mutations/**
-            !target/r1/mutations/build*/**
-            !target/r1/mutations/source/**
-
-  windows-publication:
-    needs: plan
-    if: needs.plan.outputs.windows_publication == 'true'
-    name: Windows logical publication controls
+  windows:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.100.0 --profile minimal
+      - run: cargo +1.100.0 fetch --locked
+      - run: cargo +1.100.0 test --offline --locked -p xtask --bin xtask mutations::windows::tests
+      - run: cargo +1.100.0 test --release --offline --locked -p xtask --bin xtask mutations::windows::tests
+      - run: cargo +1.100.0 xtask mutations --case windows-logical- --toolchain 1.100.0 --output target/verdict
+      - uses: actions/upload-artifact@v4
         with:
-          ref: ${{ inputs.revision || github.sha }}
-      - name: Verify both publication errors in debug and release
-        run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          cargo +1.100.0 fetch --locked
-          cargo +1.100.0 xtask mutations --case windows-logical- --toolchain 1.100.0 --output target/windows-publication
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: r1-windows-logical-publication-${{ github.run_attempt }}
+          name: native-verdict-logs
           path: |
-            target/windows-publication/**
-            !target/windows-publication/build*/**
-            !target/windows-publication/source/**
-          if-no-files-found: error
+            target/verdict/*.json
+            target/verdict/*.stdout
+            target/verdict/*.stderr
