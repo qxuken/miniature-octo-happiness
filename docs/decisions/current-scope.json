@@ -479,7 +479,7 @@
     "tests/packed_blobs.rs": "58dfb9d3dc8491d0d590a9a0c118d9cc835ca961a6b865f22b9f9e8d2987b0e9",
     "tests/packed_directory.rs": "241a23cd7c66aa2fe76c0d88d44753a4dcd65b13a3c7d9cebd5d386c0ded4c75",
     "tests/paging.rs": "45045f5690f751e9524d7ca5328df61d36d48c7be922fbf7e5b9db04063a8f48",
-    "tests/power_cut.rs": "5a4d15e834447c74d2b7788ac8beed804cd1e75047b10566d536437fde8aff66",
+    "tests/power_cut.rs": "ab7891c47d4bc1bcce4094ce0f72f48ae9c5bdd0082c41f299e6f7d40374a2ac",
     "tests/replication.rs": "f63e0752a54dc5b2cf3618071fa1a050852f76065b776cd379db2eeb18e7df23",
     "tests/retention.rs": "11c115957acdf8988ac377fbf9765a73fcdfb8815d0eef2f0292a62f8d95752a",
     "tests/salvage.rs": "1d9d7ce33fb29d6c9d5200752351db8b231f837f29b6db97f6a36781d1239773",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "3d0a95f187b1755d3ae78de4edef25a258f5019e7935aa775214344681572d90",
+    "xtask/tests/mutations.json": "3cd2d957b5cedcd6a166a7faff09e1544c5f0e3c1988e32d427aaf23fcca2e8f",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "7f3069238b5a991dbebd5225613e8da5eb876c1a445742dbd7ded160f1bb3fc3",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -91339,6 +91339,377 @@
       "disposition": "directed_source_pair",
       "mutations": [
         "r1-power-park-reported-side"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-CUT-RANGE-6903-1",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "ledger",
+        "kind": "try_propagation",
+        "start_byte": 6903,
+        "conditions": [
+          "barrier::validate(phase)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/power_cut.rs",
+          "name": "cut_ledger_accepts_exactly_the_allowed_recovered_steps"
+        },
+        {
+          "file": "tests/power_cut.rs",
+          "name": "terminal_cut_requires_a_sent_step_matching_receipt_state_and_end_of_ledger"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-power-cut-range-phase"
+      ]
+    },
+    {
+      "name": "POWER-CUT-RANGE-6918-4",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "ledger",
+        "kind": "if",
+        "start_byte": 6918,
+        "conditions": [
+          "sent == 0",
+          "phase == \"complete\"",
+          "(phase == \"ack\") != (sent == acknowledged)",
+          "lines.next().is_some()"
+        ]
+      },
+      "disposition": "directed_source_pair",
+      "tests": [
+        {
+          "file": "tests/power_cut.rs",
+          "name": "cut_ledger_accepts_exactly_the_allowed_recovered_steps"
+        },
+        {
+          "file": "tests/power_cut.rs",
+          "name": "terminal_cut_requires_a_sent_step_matching_receipt_state_and_end_of_ledger"
+        }
+      ],
+      "mutations": [
+        "r1-power-cut-range-unsent",
+        "r1-power-cut-range-complete",
+        "r1-power-cut-range-receipt",
+        "r1-power-cut-range-trailing"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-CUT-RANGE-6921-2",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "ledger",
+        "kind": "short_circuit_or",
+        "start_byte": 6921,
+        "conditions": [
+          "sent == 0",
+          "phase == \"complete\""
+        ]
+      },
+      "disposition": "directed_source_pair",
+      "tests": [
+        {
+          "file": "tests/power_cut.rs",
+          "name": "cut_ledger_accepts_exactly_the_allowed_recovered_steps"
+        },
+        {
+          "file": "tests/power_cut.rs",
+          "name": "terminal_cut_requires_a_sent_step_matching_receipt_state_and_end_of_ledger"
+        }
+      ],
+      "mutations": [
+        "r1-power-cut-range-unsent",
+        "r1-power-cut-range-complete"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-CUT-RANGE-6921-3",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "ledger",
+        "kind": "short_circuit_or",
+        "start_byte": 6921,
+        "conditions": [
+          "sent == 0",
+          "phase == \"complete\"",
+          "(phase == \"ack\") != (sent == acknowledged)"
+        ]
+      },
+      "disposition": "directed_source_pair",
+      "tests": [
+        {
+          "file": "tests/power_cut.rs",
+          "name": "cut_ledger_accepts_exactly_the_allowed_recovered_steps"
+        },
+        {
+          "file": "tests/power_cut.rs",
+          "name": "terminal_cut_requires_a_sent_step_matching_receipt_state_and_end_of_ledger"
+        }
+      ],
+      "mutations": [
+        "r1-power-cut-range-unsent",
+        "r1-power-cut-range-complete",
+        "r1-power-cut-range-receipt"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-CUT-RANGE-6921-4",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "ledger",
+        "kind": "short_circuit_or",
+        "start_byte": 6921,
+        "conditions": [
+          "sent == 0",
+          "phase == \"complete\"",
+          "(phase == \"ack\") != (sent == acknowledged)",
+          "lines.next().is_some()"
+        ]
+      },
+      "disposition": "directed_source_pair",
+      "tests": [
+        {
+          "file": "tests/power_cut.rs",
+          "name": "cut_ledger_accepts_exactly_the_allowed_recovered_steps"
+        },
+        {
+          "file": "tests/power_cut.rs",
+          "name": "terminal_cut_requires_a_sent_step_matching_receipt_state_and_end_of_ledger"
+        }
+      ],
+      "mutations": [
+        "r1-power-cut-range-unsent",
+        "r1-power-cut-range-complete",
+        "r1-power-cut-range-receipt",
+        "r1-power-cut-range-trailing"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-CUT-RANGE-8891-1",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "verify",
+        "kind": "match",
+        "start_byte": 8891,
+        "conditions": [
+          "terminal.as_deref()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/power_cut.rs",
+          "name": "cut_ledger_accepts_exactly_the_allowed_recovered_steps"
+        }
+      ],
+      "disposition": "match_arm_control",
+      "arms": [
+        "Some (\"before-1\" | \"after-1\")",
+        "Some (\"after-3\")",
+        "_"
+      ],
+      "mutations": [
+        "r1-power-cut-range-early",
+        "r1-power-cut-range-witness",
+        "r1-power-cut-range-pending"
+      ]
+    },
+    {
+      "name": "POWER-CUT-RANGE-9073-1",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "verify",
+        "kind": "if",
+        "start_byte": 9073,
+        "conditions": [
+          "!allowed.contains(&n)"
+        ]
+      },
+      "disposition": "directed_source_pair",
+      "tests": [
+        {
+          "file": "tests/power_cut.rs",
+          "name": "cut_ledger_accepts_exactly_the_allowed_recovered_steps"
+        }
+      ],
+      "mutations": [
+        "r1-power-cut-range-outside"
       ],
       "table": [
         {

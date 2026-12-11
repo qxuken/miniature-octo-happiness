@@ -132,3 +132,88 @@ fn parked_worker_reopens_at_each_publication_flush() {
     }
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn cut_ledger_accepts_exactly_the_allowed_recovered_steps() {
+    let dir = std::env::temp_dir().join(format!("wdb-cut-ranges-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    struct Cleanup<'a>(&'a Path);
+    impl Drop for Cleanup<'_> {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(self.0);
+        }
+    }
+    let _cleanup = Cleanup(&dir);
+
+    // Each image is a valid database from the same trial. Steps two and three
+    // share bookmark one, and step four has released it.
+    let mut images = Vec::new();
+    for n in 1..=4 {
+        let db = dir.join(format!("db-{n}"));
+        let receipts = dir.join(format!("receipts-{n}"));
+        pass(&["init", db.to_str().unwrap(), "451"]);
+        pass(&[
+            "drive",
+            receipts.to_str().unwrap(),
+            "451",
+            &n.to_string(),
+            "complete",
+            BIN,
+            "worker",
+            db.to_str().unwrap(),
+        ]);
+        images.push(db);
+    }
+    let log = dir.join("cut.ledger");
+    let prefix = "WDB-CUT-1 451\nREADY 451 native\nSEND 1\nACK 1 3 0\nSEND 2\nACK 2 4 1\nSEND 3\n";
+    for (terminal, first, last) in [
+        ("", 2, 3),
+        ("CUT 3 before-1\n", 2, 2),
+        ("CUT 3 after-1\n", 2, 2),
+        ("CUT 3 before-2\n", 2, 3),
+        ("CUT 3 after-2\n", 2, 3),
+        ("CUT 3 before-3\n", 2, 3),
+        ("CUT 3 after-3\n", 3, 3),
+        ("ACK 3 5 0\nCUT 3 ack\n", 3, 3),
+    ] {
+        fs::write(&log, format!("{prefix}{terminal}")).unwrap();
+        for (n, image) in (1..=4).zip(&images) {
+            let args = ["verify", log.to_str().unwrap(), image.to_str().unwrap()];
+            if (first..=last).contains(&n) {
+                pass(&args);
+            } else {
+                reject(
+                    args[1],
+                    args[2],
+                    &format!("recovered step {n}, ledger permits {first}..={last}"),
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn terminal_cut_requires_a_sent_step_matching_receipt_state_and_end_of_ledger() {
+    let log = std::env::temp_dir().join(format!("wdb-invalid-cut-{}.ledger", std::process::id()));
+    let path = log.to_str().unwrap();
+    for (entries, reason) in [
+        ("CUT 0 ack\n", "invalid terminal cut"),
+        ("SEND 1\nCUT 1 complete\n", "invalid terminal cut"),
+        ("SEND 1\nCUT 1 ack\n", "invalid terminal cut"),
+        (
+            "SEND 1\nACK 1 3 0\nCUT 1 before-1\n",
+            "invalid terminal cut",
+        ),
+        ("SEND 1\nCUT 1 before-1\nSEND 2\n", "invalid terminal cut"),
+        ("SEND 1\nCUT 1 after-4\n", "phase must be complete"),
+    ] {
+        fs::write(&log, format!("WDB-CUT-1 451\nREADY 451 native\n{entries}")).unwrap();
+        // Verify must reject the ledger before it tries to open the database.
+        let result = run(&["verify", path, path]);
+        fs::remove_file(&log).unwrap();
+        assert!(
+            !result.status.success() && String::from_utf8_lossy(&result.stderr).contains(reason),
+            "{entries:?}: {result:?}"
+        );
+    }
+}

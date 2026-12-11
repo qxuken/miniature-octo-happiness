@@ -42316,6 +42316,114 @@
       "exact_test": "parked_worker_reopens_at_each_publication_flush",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-power-cut-range-early",
+      "file": "tools/power_cut/main.rs",
+      "old": "=> acknowledged..=acknowledged,",
+      "new": "=> acknowledged..=sent,",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "cut_ledger_accepts_exactly_the_allowed_recovered_steps",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-cut-range-witness",
+      "file": "tools/power_cut/main.rs",
+      "old": "=> sent..=sent,",
+      "new": "=> acknowledged..=sent,",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "cut_ledger_accepts_exactly_the_allowed_recovered_steps",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-cut-range-pending",
+      "file": "tools/power_cut/main.rs",
+      "old": "_ => acknowledged..=sent,",
+      "new": "_ => sent..=sent,",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "cut_ledger_accepts_exactly_the_allowed_recovered_steps",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-cut-range-outside",
+      "file": "tools/power_cut/main.rs",
+      "old": "if !allowed.contains(&n)",
+      "new": "if false",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "cut_ledger_accepts_exactly_the_allowed_recovered_steps",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-cut-range-unsent",
+      "file": "tools/power_cut/main.rs",
+      "old": "if sent == 0\n",
+      "new": "if false\n",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "terminal_cut_requires_a_sent_step_matching_receipt_state_and_end_of_ledger",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-cut-range-complete",
+      "file": "tools/power_cut/main.rs",
+      "old": "|| phase == \"complete\"",
+      "new": "|| false",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "terminal_cut_requires_a_sent_step_matching_receipt_state_and_end_of_ledger",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-cut-range-receipt",
+      "file": "tools/power_cut/main.rs",
+      "old": "|| (phase == \"ack\") != (sent == acknowledged)",
+      "new": "|| false",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "terminal_cut_requires_a_sent_step_matching_receipt_state_and_end_of_ledger",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-cut-range-trailing",
+      "file": "tools/power_cut/main.rs",
+      "old": "|| lines.next().is_some()",
+      "new": "|| false",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "terminal_cut_requires_a_sent_step_matching_receipt_state_and_end_of_ledger",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-cut-range-phase",
+      "file": "tools/power_cut/main.rs",
+      "old": "barrier::validate(phase)?;",
+      "new": "let _ = barrier::validate(phase);",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "power_cut",
+      "exact_test": "terminal_cut_requires_a_sent_step_matching_receipt_state_and_end_of_ledger",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }
