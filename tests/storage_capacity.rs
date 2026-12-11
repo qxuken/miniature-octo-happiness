@@ -974,7 +974,9 @@ fn migration_preserves_large_rows_across_inline_and_blob_formats() {
         assert_eq!(fs::read(&source).unwrap(), before);
         let image = fs::read(&destination).unwrap();
         let found = image
-            .chunks_exact(storage::REGION)
+            .as_chunks::<{ storage::REGION }>()
+            .0
+            .iter()
             .filter(|region| &region[..8] == b"WDBOBJ01" && region[8..12] == 6u32.to_le_bytes())
             .count();
         assert_eq!(found, blobs, "destination {format:?}");
