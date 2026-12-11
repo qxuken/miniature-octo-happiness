@@ -819,3 +819,38 @@ fn copying_packed_rows_preserves_sink_prefix_and_retained_values() {
     assert_eq!(full, b"abc");
     assert_eq!(disk.durable_image().unwrap(), image);
 }
+
+#[test]
+fn unrepresentable_blob_requests_preserve_current_and_retained_revisions() {
+    let (disk, bookmark) = fixture(8000, true);
+    let original = disk.durable_image().unwrap();
+    let limits = Limits {
+        max_bytes: isize::MAX as usize,
+        max_value_bytes: isize::MAX as usize,
+        ..Limits::default()
+    };
+    let db = Database::open_on(disk.clone(), limits).unwrap();
+    let c = db.collection_id(1);
+    let revision = db.snapshot().revision();
+    for length in [isize::MAX as u64, isize::MAX as u64 + 1, u64::MAX] {
+        let mut input = &b"unread"[..];
+        disk.arm(0, storage::Fault::Error);
+        assert_eq!(db.put_blob(c, b"a", length, &mut input), Err(Error::Limit));
+        assert_eq!(input, b"unread");
+        assert!(disk.trace().unwrap().is_empty());
+        disk.clear_fault();
+    }
+    drop(db);
+    assert_eq!(disk.durable_image().unwrap(), original);
+    let db = Database::open_on(disk, limits).unwrap();
+    let c = db.collection_id(1);
+    assert_eq!(db.snapshot().revision(), revision);
+    for (view, byte) in [
+        (db.snapshot(), 29),
+        (db.retained_snapshot(bookmark).unwrap(), 23),
+    ] {
+        let mut payload = Vec::new();
+        assert_eq!(view.copy_blob(c, b"a", &mut payload), Ok(Some(8000)));
+        assert_eq!(payload, vec![byte; 8000]);
+    }
+}

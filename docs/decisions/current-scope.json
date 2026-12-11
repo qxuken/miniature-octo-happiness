@@ -476,7 +476,7 @@
     "tests/linux_architecture.rs": "45f6c0859c890fe3540f3f322f0d1d5d41aff762eb116066fe07ec0143a36e2e",
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
     "tests/logical.rs": "6fdc044ed527d0df0d8aeb85873d1984415fb616d469ff0802119463a546793b",
-    "tests/packed_blobs.rs": "0f8c7e52f73c511999486c6579165487b5dcedf59098e98c548fcc0e39a7ef77",
+    "tests/packed_blobs.rs": "f8eff4a0f691a5e8ed7d893ac454844af1b7932b61025e503eceb50b28234c2e",
     "tests/packed_directory.rs": "0ffb65259c43c28868886d0c0836f4d3b028ef0f4b83db2283586472cef4d853",
     "tests/paging.rs": "e9cd4f4f66e6d491fbef5dd850fb40bdd151e6529a7e11d5e20673baae29c36f",
     "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
@@ -516,7 +516,8 @@
     "docs/decisions/value-input-invariants.md": "b2d73ab3e486d8db5aa9233dea1388c66a1dc06a03bf50c44834bc707fb3e2fb",
     "src/storage/codec/paging.rs": "16a17b6f849d76b5602a6dca266b34666d1176bddb2985fa33df2afc2d3aee91",
     "docs/decisions/encoder-value-invariants.md": "f3442b57e4178c246e5537e409d1f4dcb6e4a1dfa32f12eb2f978311a037f62b",
-    "docs/decisions/packed-promotion-pairs.md": "4ad298055c0148f4bf2ad0eff8e63a0348940ccae3ee387451ffb3a6bdc2ebde"
+    "docs/decisions/packed-promotion-pairs.md": "4ad298055c0148f4bf2ad0eff8e63a0348940ccae3ee387451ffb3a6bdc2ebde",
+    "docs/decisions/storage-length-width.md": "02e2d023de6bb839d0e6faf4a055f8b5a9f751c5a9c43f9e2dadab9e0cb2cd9c"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -613,7 +614,8 @@
         "docs/decisions/typed-index-allocator-current.md",
         "docs/decisions/replica-decode-current.md",
         "src/engine/catalog/tests.rs",
-        "docs/decisions/encoder-value-invariants.md"
+        "docs/decisions/encoder-value-invariants.md",
+        "docs/decisions/storage-length-width.md"
       ],
       "residual": "Native/callback error combinations and implicit/library branches retain their scoped dispositions."
     },
@@ -770,7 +772,8 @@
         "docs/decisions/codec-crc-current.md",
         "docs/decisions/codec-recovery-offsets-current.md",
         "docs/decisions/encoder-value-invariants.md",
-        "docs/decisions/packed-promotion-pairs.md"
+        "docs/decisions/packed-promotion-pairs.md",
+        "docs/decisions/storage-length-width.md"
       ],
       "residual": "Checked/implicit arithmetic, delegated primitives and compiler-expanded records remain separate. Cursor conversion is scoped to qualified 64-bit ABIs; narrower targets remain delegated."
     },
@@ -874,7 +877,8 @@
         "docs/decisions/logical-storage-current.md",
         "src/storage/logical/decisions.rs",
         "docs/decisions/inspection-backup-current.md",
-        "docs/decisions/encoder-value-invariants.md"
+        "docs/decisions/encoder-value-invariants.md",
+        "docs/decisions/storage-length-width.md"
       ],
       "residual": "Complete-root salvage and known format/version profiles do not imply arbitrary partial salvage/conversion."
     },
