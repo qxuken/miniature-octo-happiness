@@ -4242,3 +4242,9 @@ On macOS arm64 and Docker Linux arm64, debug and release each passed three fixtu
 | packed_blobs | partial_compact_batch_never_publishes_and_a_fresh_retry_is_exact |
 | packed_blobs | copied_shared_blob_keeps_birth_of_older_retained_row |
 | storage_capacity | shared_pages_are_relocated_once_across_catalogs |
+
+### Mixed inline and BLOB rows during compaction at 1e83f32
+
+A format-4 fixture interleaves three short inline values with two BLOB descriptors. It retains revision 2, replaces the second BLOB, and backs up revision 4. After reopening and performing a full check, it compares all five values in each snapshot, including the 9,000-byte retained BLOB and its 10,000-byte replacement.
+
+Four controls exercise stopping after the first row, parsing past the final row, skipping later BLOBs and bypassing relocation. Each caused backup to return Corrupt. All 16 packed BLOB tests and all four controls passed their expected outcomes in debug and release on macOS and Docker Linux arm64. Archive replay verified all 16 mutation verdicts. The loop and the inline/BLOB choice account for three inventory entries because the latter includes its pattern test. The inventory has 106 open runtime decisions. [Source and receipts](decisions/mixed-relocation-1e83f32.sha256)
