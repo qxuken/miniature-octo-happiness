@@ -3910,4 +3910,10 @@ Three release benchmark samples on the same source covered 17 cases. Median time
 
 The local archive `target/archived-proof/extended-campaign-db6b4c9.tar.zst` contains the tested Git source pack, executables, corpora, process records, benchmark samples and stable replay logs. After extraction, the maintained delivery verifier checked the extended campaign and benchmarks against the four-platform, 16-package matrix. Its JSON matched the original report byte for byte. Off-machine custody and final release qualification remain open. [Extended campaign checksums](decisions/extended-campaign-db6b4c9.sha256)
 
+### Map depth and byte-slice input invariants
+
 Four [reviewed input invariants](decisions/value-input-invariants.md) reduce the open runtime count from 333 to 329. Three concern depth recomputation in an edited map, where traversal can propagate only callback errors and the depth callback always succeeds. The fourth concerns the maximum byte length of a valid Rust slice. Comparing all 11,995 inventory records changed only these four dispositions. They carry invariant status and earn no independent decision-pair credit. The cache batch's macOS and Linux logs also confirm that both profiles passed the nested-depth and visitor early-exit regressions.
+
+### Hosted TSan confirmation at db6b4c9
+
+The [macOS arm64 TSan job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48670881460/job/149596275616) passed on the PR merge source. The workspace command took 2,336.23 seconds and reported 1,296 passes, 19 ignored and zero failures in 73 summaries. Both deliberate races produced the expected TSan diagnostic and SIGABRT. The errno-reuse control exited successfully. Artifact review matched all 394 source hashes to the frozen checkout, verified all eight command receipts and checked the recorded runtime digest against the runtime build manifest. The [downloaded artifact](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48670881460/artifacts/16470083239) matched GitHub's SHA-256. [Local archive checksum](decisions/hosted-tsan-db6b4c9.sha256)
