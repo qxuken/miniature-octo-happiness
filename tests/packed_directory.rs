@@ -891,3 +891,89 @@ fn writer_splits_only_past_leaf_payload_and_branch_fanout_limits() {
         );
     }
 }
+
+#[test]
+fn packed_catalog_growth_refusals_leave_the_file_exactly_retryable() {
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(disk.clone(), [39; 16], options()).unwrap();
+    // DATA starts with three words. Each collection takes four more, plus
+    // one pointer for a nonempty collection in this fixture. At 8, 16, 32
+    // and 64 words the next field is an ID, branch count, row count or pointer.
+    let populated = [
+        true, true, false, false, false, true, true, true, true, true, true, true, true,
+    ];
+    for present in populated {
+        let c = db.create_collection().unwrap();
+        if present {
+            let mut tx = db.begin();
+            tx.put(c, b"key", &db.bytes(b"before").unwrap()).unwrap();
+            tx.commit().unwrap();
+        }
+    }
+    let old = db.retain_snapshot(&db.snapshot()).unwrap();
+    let revision = db.snapshot().revision();
+    drop(db);
+    let image = disk.durable_image().unwrap();
+    let allocator = std::sync::Arc::new(allocator::TestAllocator::default());
+    let open = |disk: &SimulatedDisk| {
+        Database::open_on_with_options(disk.clone(), options().with_allocator(allocator.handle()))
+            .unwrap()
+    };
+    let edit = |db: &Database, allowance| {
+        let mut tx = db.begin();
+        tx.put(db.collection_id(13), b"key", &db.bytes(b"after").unwrap())
+            .unwrap();
+        let before = allocator.requests();
+        let result = match allowance {
+            Some(n) => allocator.with_refusal(n, || tx.commit()),
+            None => tx.commit(),
+        };
+        (result, allocator.requests() - before)
+    };
+    let reference = SimulatedDisk::from_image(&image).unwrap();
+    let db = open(&reference);
+    let (result, requests) = edit(&db, None);
+    assert_eq!(result, Ok(revision + 1));
+    assert!(requests > 0);
+    drop(db);
+    let expected = reference.durable_image().unwrap();
+    let db = open(&disk);
+    for allowed in 0..requests {
+        assert_eq!(
+            edit(&db, Some(allowed)).0,
+            Err(Error::OutOfMemory),
+            "allocation {allowed}"
+        );
+        assert_eq!(db.snapshot().revision(), revision);
+        assert!(disk.durable_image().unwrap() == image);
+    }
+    assert_eq!(edit(&db, Some(requests)).0, Ok(revision + 1));
+    drop(db);
+    assert!(disk.durable_image().unwrap() == expected);
+    let db = open(&disk);
+    for (snapshot, last) in [
+        (db.snapshot(), b"after".as_slice()),
+        (db.retained_snapshot(old).unwrap(), b"before"),
+    ] {
+        for (i, &present) in populated.iter().enumerate() {
+            let c = db.collection_id(i as u64 + 1);
+            assert_eq!(snapshot.count(c), Ok(usize::from(present)));
+            if present {
+                let bytes = if i + 1 == populated.len() {
+                    last
+                } else {
+                    b"before"
+                };
+                assert_eq!(
+                    snapshot
+                        .get(c, b"key")
+                        .unwrap()
+                        .unwrap()
+                        .as_bytes()
+                        .unwrap(),
+                    bytes
+                );
+            }
+        }
+    }
+}

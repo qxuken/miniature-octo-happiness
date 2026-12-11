@@ -40952,6 +40952,54 @@
       "occurrence": 1,
       "package": "weekend-db",
       "exact_test": "packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits"
+    },
+    {
+      "name": "r1-packed-catalog-growth-id",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "w.int(id)?",
+      "new": "w.int(id).map_err(|_| Error::Corrupt)?",
+      "test": "packed_directory",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_catalog_growth_refusals_leave_the_file_exactly_retryable"
+    },
+    {
+      "name": "r1-packed-catalog-growth-row-count",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "w.int(c.len() as u64)?",
+      "new": "w.int(c.len() as u64).map_err(|_| Error::Corrupt)?",
+      "test": "packed_directory",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_catalog_growth_refusals_leave_the_file_exactly_retryable"
+    },
+    {
+      "name": "r1-packed-catalog-growth-branch-count",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "w.int(tree.branches.len() as u64)?",
+      "new": "w.int(tree.branches.len() as u64).map_err(|_| Error::Corrupt)?",
+      "test": "packed_directory",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_catalog_growth_refusals_leave_the_file_exactly_retryable"
+    },
+    {
+      "name": "r1-packed-catalog-growth-pointer",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "w.int(b.offset)?",
+      "new": "w.int(b.offset).map_err(|_| Error::Corrupt)?",
+      "test": "packed_directory",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_catalog_growth_refusals_leave_the_file_exactly_retryable"
     }
   ]
 }
