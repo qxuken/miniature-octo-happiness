@@ -1034,3 +1034,93 @@ fn extended_import_recovers_after_staged_create_runs_out_of_descriptors() {
     storage::import_logical_stream(&wire[..], wire.len(), &destination, options()).unwrap();
     verify(&destination, 8192);
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires a dedicated 2 MiB Linux tmpfs"]
+fn extended_import_refuses_a_full_disk_after_writing_the_file_header() {
+    use storage::{NativeIoCategory, NativeIoOperation};
+    let parent =
+        PathBuf::from(std::env::var_os("WDB_IMPORT_SPACE_VOLUME").expect("scratch volume"));
+    let path = parent.join(format!("wdb-import-full-{}", std::process::id()));
+    fs::create_dir(&path).unwrap();
+    let dir = Trial(path);
+    let destination = dir.0.join("restored");
+    let wire = include_bytes!("fixtures/logical-v1.bin").as_slice();
+    let opts = options();
+    storage::import_logical_stream(wire, wire.len(), &destination, opts).unwrap();
+    let mut header = [0; storage::REGION];
+    File::open(&destination)
+        .unwrap()
+        .read_exact(&mut header)
+        .unwrap();
+    fs::remove_file(&destination).unwrap();
+
+    let mut ballast = File::create_new(dir.0.join("ballast")).unwrap();
+    let block = [0x95; storage::REGION];
+    loop {
+        assert!(
+            ballast.metadata().unwrap().len() < 2 << 20,
+            "expected a dedicated 2 MiB tmpfs"
+        );
+        if let Err(e) = ballast.write_all(&block) {
+            assert_eq!(e.kind(), io::ErrorKind::StorageFull);
+            break;
+        }
+    }
+    let full = ballast.metadata().unwrap().len();
+    let mut witnessed = false;
+    for blocks in 1..=full / storage::REGION as u64 {
+        ballast
+            .set_len(full - blocks * storage::REGION as u64)
+            .unwrap();
+        let mut staged = None;
+        let mut input = AtTrailer {
+            remaining: wire,
+            inspect: Some(|| {
+                let stage = fs::read_dir(&dir.0)
+                    .unwrap()
+                    .map(|e| e.unwrap().path())
+                    .find(|p| p.is_dir())
+                    .unwrap();
+                staged = Some(File::open(stage.join("image")).unwrap());
+            }),
+        };
+        let result = storage::with_native_diagnostics(|| {
+            storage::import_logical_stream(&mut input, wire.len(), &destination, opts)
+        });
+        let failure = match result {
+            Ok(_) => break,
+            Err(failure) => failure,
+        };
+        assert!(!destination.exists());
+        assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
+        if let Some(mut image) = staged {
+            let mut prefix = [0; 3 * storage::REGION];
+            if image.read_exact(&mut prefix).is_ok()
+                && prefix[..storage::REGION] == header
+                && prefix[storage::REGION..].iter().all(|&b| b == 0)
+            {
+                let diag = failure.native.unwrap();
+                assert_eq!(diag.category, NativeIoCategory::DiskFull);
+                assert_eq!(diag.operation, NativeIoOperation::Write);
+                assert_eq!(failure.error, weekend_db::Error::Io);
+                println!(
+                    "verified full disk after header and before root slots with {blocks} blocks released"
+                );
+                witnessed = true;
+                break;
+            }
+        }
+    }
+    assert!(
+        witnessed,
+        "expected ENOSPC after the header and before either root slot"
+    );
+    drop(ballast);
+    fs::remove_file(dir.0.join("ballast")).unwrap();
+    storage::import_logical_stream(wire, wire.len(), &destination, opts).unwrap();
+    let mut out = Vec::new();
+    storage::export_logical_stream(&destination, &mut out, opts).unwrap();
+    assert_eq!(out, wire);
+}
