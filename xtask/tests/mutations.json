@@ -43204,6 +43204,42 @@
       "exact_test": "bounded_admin_export_propagates_the_destination_write_failure",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-power-reply-eof",
+      "file": "tools/power_cut/main.rs",
+      "old": "input.read_line(&mut line)? == 0",
+      "new": "input.read_line(&mut line)? != 0",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::worker_replies_require_a_complete_line_and_preserve_protocol_bytes",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-reply-read",
+      "file": "tools/power_cut/main.rs",
+      "old": "if input.read_line(&mut line)? == 0",
+      "new": "if input.read_line(&mut line).map_err(|_| io::Error::other(\"read failed\"))? == 0",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::worker_replies_require_a_complete_line_and_preserve_protocol_bytes",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-reply-terminator",
+      "file": "tools/power_cut/main.rs",
+      "old": "line.strip_suffix('\\n').ok_or(\"truncated worker reply\")?",
+      "new": "line.strip_suffix('\\n').unwrap_or(line)",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::worker_replies_require_a_complete_line_and_preserve_protocol_bytes",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

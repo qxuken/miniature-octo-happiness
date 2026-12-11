@@ -364,3 +364,31 @@ fn root_field_reads_propagate_io_failures_after_full_verification() {
         check_root(&db, db.snapshot(), 51, 1).unwrap();
     }
 }
+
+#[test]
+fn worker_replies_require_a_complete_line_and_preserve_protocol_bytes() {
+    use super::response;
+
+    for ending in ["\n", "\r\n"] {
+        let lines = format!("READY 51 native{ending}ACK 1 3 0{ending}");
+        let mut input = lines.as_bytes();
+        assert_eq!(response(&mut input).unwrap(), "READY 51 native");
+        assert_eq!(response(&mut input).unwrap(), "ACK 1 3 0");
+        assert_eq!(
+            response(&mut input).unwrap_err().to_string(),
+            "worker disconnected"
+        );
+    }
+    for partial in ["READY 51 native", "ACK 1 3 0", "BOUNDARY data\r"] {
+        assert_eq!(
+            response(&mut partial.as_bytes()).unwrap_err().to_string(),
+            "truncated worker reply"
+        );
+    }
+    assert_eq!(response(&mut &b"ACK 1 3 0 \n"[..]).unwrap(), "ACK 1 3 0 ");
+    let invalid = response(&mut &b"\xff\n"[..]).unwrap_err();
+    assert_eq!(
+        invalid.downcast_ref::<std::io::Error>().unwrap().kind(),
+        std::io::ErrorKind::InvalidData
+    );
+}

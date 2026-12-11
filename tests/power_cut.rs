@@ -287,3 +287,32 @@ fn verifier_requires_the_bookmark_set_for_the_acknowledged_step() {
         }
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn controller_keeps_a_disconnected_workers_partial_ack_out_of_the_ledger() {
+    let dir = std::env::temp_dir().join(format!("wdb-partial-ack-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let _cleanup = RemoveDirectory(&dir);
+    let log = dir.join("ledger");
+    let result = run(&[
+        "drive",
+        log.to_str().unwrap(),
+        "51",
+        "1",
+        "complete",
+        "sh",
+        "-c",
+        r#"printf 'READY 51 native\n'; read -r request && test "$request" = "1 complete" && printf 'ACK 1 3 0'"#,
+    ]);
+    assert!(!result.status.success());
+    assert!(
+        String::from_utf8(result.stderr)
+            .unwrap()
+            .contains("truncated worker reply")
+    );
+    assert_eq!(
+        fs::read(log).unwrap(),
+        b"WDB-CUT-1 51\nREADY 51 native\nSEND 1\n"
+    );
+}

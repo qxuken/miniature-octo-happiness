@@ -149,7 +149,7 @@
     "tools/incident-recovery/src/main.rs": "81995d6a7ade96e89cc1068e41b724fbab2508798a67a5b6cd96792bd0fa5431",
     "tools/monthly_workload.rs": "693a87afddca4922dea6504ce7df666691c991011db24a6d282c1e0470e36ebf",
     "tools/power_cut/barrier.rs": "fb5860f3aa58c0a5d693bc9c1189385b3c6c89314946ae4466bed68d99b37ff3",
-    "tools/power_cut/main.rs": "cb3dc54af8aa118672ff38fee4f1445513074182f93c06592b742fb0063c5a0f",
+    "tools/power_cut/main.rs": "4bfadaf754a0cffcb0a2ddce2ba5ddb7341e7e12a650bb3e69948e45ffc75cb8",
     "tools/quota/fixture.rs": "04758e5f7ba804c3348f9f6602d51679dd348d52e2c1edc9a66bf42f5de958aa",
     "tools/quota/windows_identity.rs": "922a2a19d3c1733d4a60367ea4b8b3854d6769720d11aca82ce22843245d0030",
     "tools/replica-progress-fixture/src/main.rs": "35cabc9d12739c2ba6b4bb6fdd193b7eef867c7d5bf3540388d4080d967830f3",
@@ -479,7 +479,7 @@
     "tests/packed_blobs.rs": "58dfb9d3dc8491d0d590a9a0c118d9cc835ca961a6b865f22b9f9e8d2987b0e9",
     "tests/packed_directory.rs": "241a23cd7c66aa2fe76c0d88d44753a4dcd65b13a3c7d9cebd5d386c0ded4c75",
     "tests/paging.rs": "45045f5690f751e9524d7ca5328df61d36d48c7be922fbf7e5b9db04063a8f48",
-    "tests/power_cut.rs": "a88db0c6f8361e9a0bb29522fe14e8e0b86c3725a9ba04ab48c40f6661d7029b",
+    "tests/power_cut.rs": "a992252bf8e17ece84f28dc989016902e238ce3cd2cf180c1e9e9a0740a4a454",
     "tests/replication.rs": "f63e0752a54dc5b2cf3618071fa1a050852f76065b776cd379db2eeb18e7df23",
     "tests/retention.rs": "11c115957acdf8988ac377fbf9765a73fcdfb8815d0eef2f0292a62f8d95752a",
     "tests/salvage.rs": "1d9d7ce33fb29d6c9d5200752351db8b231f837f29b6db97f6a36781d1239773",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "eaada63bcf34546638b8626dafb11034dbe9861ed3de3824a034b0620d6220f8",
+    "xtask/tests/mutations.json": "6cba48cf002e6dcd2c5f0195ab22e74433156427e6e20916740449e1e882b553",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -544,7 +544,7 @@
     "src/storage/codec/paging_bench.rs": "f7b0f6640c190b51f850b69e527203020c920235e056cf7a161a33b7db0bf15e",
     "docs/decisions/native-logical-publication.md": "7bfd0860b34b5b4c818609bb16f7ec4c63a945a15761d44ae4bcd84cbf241d6d",
     "xtask/tests/mutations-windows-logical.json": "43ab33770072d180b989f2f1ef980c42ff9045524d1bc1995680cd70556c4f19",
-    "tools/power_cut/ledger_tests.rs": "6d719cde7737c35dbff007263a406a102d37a4e57e269983544e297e18c1b724"
+    "tools/power_cut/ledger_tests.rs": "04901c4381e39b7d1dda08f2808f64113702d05eca4a93f9e5eeefe366e96468"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -591,7 +591,7 @@
     "weekend-db::memory": 29,
     "weekend-db::native_faults": 9,
     "weekend-db::native_quota": 16,
-    "weekend-db::power-cut": 135,
+    "weekend-db::power-cut": 136,
     "weekend-db::raw_tasks": 37,
     "weekend-db::recovery_scale": 15,
     "weekend-db::simulated": 19,
@@ -93920,6 +93920,89 @@
       "disposition": "propagation_control",
       "mutations": [
         "r1-admin-bounded-export-write-error"
+      ]
+    },
+    {
+      "name": "POWER-REPLY-EOF",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "response",
+        "kind": "if",
+        "start_byte": 3281,
+        "conditions": [
+          "input.read_line(&mut line)? == 0"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "worker_replies_require_a_complete_line_and_preserve_protocol_bytes"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-power-reply-eof"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-REPLY-READ",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "response",
+        "kind": "try_propagation",
+        "start_byte": 3310,
+        "conditions": [
+          "input.read_line(&mut line)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "worker_replies_require_a_complete_line_and_preserve_protocol_bytes"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-power-reply-read"
+      ]
+    },
+    {
+      "name": "POWER-REPLY-TERMINATOR",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "parse_worker_reply_line",
+        "kind": "try_propagation",
+        "start_byte": 10419,
+        "conditions": [
+          "line.strip_suffix('\\n').ok_or(\"truncated worker reply\")"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "worker_replies_require_a_complete_line_and_preserve_protocol_bytes"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-power-reply-terminator"
       ]
     }
   ],

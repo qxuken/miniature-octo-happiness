@@ -113,7 +113,7 @@ fn response(input: &mut impl BufRead) -> Result<String> {
     if input.read_line(&mut line)? == 0 {
         return Err("worker disconnected".into());
     }
-    Ok(line.trim_end().to_owned())
+    parse_worker_reply_line(&line)
 }
 
 fn drive(path: &Path, seed: u64, count: u64, cut: &str, command: &[String]) -> Result<()> {
@@ -296,6 +296,11 @@ fn main() -> Result<()> {
         [cmd,log,seed,count,cut,command @ ..] if cmd=="drive" => drive(log.as_ref(),seed.parse()?,count.parse()?,cut,command),
         _ => Err("usage: power-cut init DB SEED | worker DB | drive LEDGER SEED STEPS PHASE COMMAND [ARGS...] | verify LEDGER RECOVERED_DB".into())
     }
+}
+
+fn parse_worker_reply_line(line: &str) -> Result<String> {
+    let content = line.strip_suffix('\n').ok_or("truncated worker reply")?;
+    Ok(content.strip_suffix('\r').unwrap_or(content).to_owned())
 }
 
 #[cfg(test)]
