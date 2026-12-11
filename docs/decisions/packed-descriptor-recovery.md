@@ -1,0 +1,19 @@
+# Packed descriptor admission and owned recovery
+
+The width fixture changes both the row length and the leaf payload length, maintains zero padding and reseals the leaf. Widths 24 and 26 bracket the 25-byte BLOB descriptor. Read-only and writable opens return Corrupt after reading the leaf, before reading the referenced BLOB. The simulator's durable image stays identical. A control changes the propagated parse error to Invalid.
+
+The allocation and read-failure fixture recovers the same mixed inline and external rows with paged and owned storage. It compares the current revision and two bookmarks, including the complete 8,000-byte values. Two controls disable BLOB recognition separately during leaf verification and owned materialization.
+
+Every accepted row revision is at most its leaf birth revision. Each branch admits leaves only through its own birth revision, and the collection admits branches only through its revision. A cached leaf or branch contains these already-checked values, so the maximum row revision cannot exceed the collection revision at the subsequent guard.
+
+| Source | SHA-256 |
+| --- | --- |
+| `src/storage/codec/packed.rs` | `a36deaa92575c22a3ddc080377ee39e56af00bdd4cc5c82fa0628bb6ebcc8d34` |
+
+| Status | Target | Position | Bytes | Kind | Owner | Evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| E | weekend-db::weekend_db | src/storage/codec/packed.rs:339:13– | 10233..10235 | if | packed_leaf | The mixed fixture verifies both inline and external values. The verified-tag control forces inline decoding of a BLOB. |
+| C | weekend-db::weekend_db | src/storage/codec/packed.rs:339:16– | 10236..10239 | pattern_test | packed_leaf | Descriptor presence selects the enclosing if-let arm. |
+| I | weekend-db::weekend_db | src/storage/codec/packed.rs:435:17– | 13591..13593 | if | packed_collection | The checked chain is row revision ≤ leaf birth ≤ branch birth ≤ collection revision. |
+| E | weekend-db::weekend_db | src/storage/codec/packed.rs:453:40– | 14471..14473 | if | packed_collection | Owned recovery reads scalar and BLOB values and returns their exact contents. The owned-tag control disables the BLOB arm. |
+| C | weekend-db::weekend_db | src/storage/codec/packed.rs:453:43– | 14474..14477 | pattern_test | packed_collection | The optional descriptor selects the owned-value constructor or inline decoder. |

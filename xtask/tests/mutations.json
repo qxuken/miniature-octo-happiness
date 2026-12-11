@@ -40024,6 +40024,42 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "verify_binding_requires_a_claim_and_rechecks_the_current_name"
+    },
+    {
+      "name": "r1-packed-descriptor-width",
+      "file": "src/storage/codec/packed.rs",
+      "old": "Blob::parse(r.value)?",
+      "new": "Blob::parse(r.value).map_err(|_| Error::Invalid)?",
+      "test": "storage_capacity",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 2,
+      "package": "weekend-db",
+      "exact_test": "resealed_blob_descriptors_reject_bad_bounds_digest_length_and_revision"
+    },
+    {
+      "name": "r1-packed-descriptor-verified-tag",
+      "file": "src/storage/codec/packed.rs",
+      "old": "Blob::parse(r.value)?",
+      "new": "Blob::parse(r.value)?.filter(|_| false)",
+      "test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 2,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents"
+    },
+    {
+      "name": "r1-packed-descriptor-owned-tag",
+      "file": "src/storage/codec/packed.rs",
+      "old": "Blob::parse(r.value)?",
+      "new": "Blob::parse(r.value)?.filter(|_| false)",
+      "test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents",
+      "target": "--lib",
+      "occurrence": 2,
+      "matches": 2,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::tests::packed_recovery_refusals_preserve_image_and_root_contents"
     }
   ]
 }

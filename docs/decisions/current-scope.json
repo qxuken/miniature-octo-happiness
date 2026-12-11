@@ -485,7 +485,7 @@
     "tests/salvage.rs": "1d9d7ce33fb29d6c9d5200752351db8b231f837f29b6db97f6a36781d1239773",
     "tests/schema.rs": "1c560b21d176392a589dd217972438f2064556c02c0d367e40fccca9ab819e50",
     "tests/schema_decisions.rs": "ca5f9e7a26c635791848e70365c4f21be59bf38ab2d6117579ec69a954b8fb07",
-    "tests/storage_capacity.rs": "dcdd1fc4143e1d595e9b478fa5faf6e26f1705a2c989abfa2411b193d94101da",
+    "tests/storage_capacity.rs": "15326958e8ebd1dd8666b91df58bd7ab2e17bf91504c21fd341ba76fc6065516",
     "tests/storage_decisions.rs": "2d64d154500b97ad26c7966fc4c554dae2cab7fe8743c8a6b8399d59b7cf6394",
     "tests/support/allocator.rs": "2d6f5f1cb4082252ee807d1303e35044b4dd9162df404bee73f01e49b18e0400",
     "tests/support/bytestore_contract.rs": "bf48ba939e043e05e30b6f8d0fb52eac5aa3c947126be1181512477fa7bd4d78",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "f831f3a1e81d9a7ce271ba85f849f8101e048f5e9a4b857a3277b28c55a03330",
+    "xtask/tests/mutations.json": "a8a24a78721c626582f5e49ea98bf52782f95cbdb53224bcd4cd625626649d5f",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "ded2b2912d1dd846cd31c6c0e21344d7f0f62340e2a470a4c357fd5270c73b32",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -529,7 +529,8 @@
     "docs/decisions/windows-ffi-path.md": "26803983c03756c72dd32b19b934322cdd51302d0d48e2b30682dc3f549293ff",
     "docs/decisions/windows-native-import-paths.md": "edf1fa35420141fab9b4e0a1ab4a00289bad42eb1b37c8720f8061cc636d957f",
     "docs/decisions/unix-migration-refusals.md": "d0af5a3a84b30a74ea91aab6b7706b5c9b401d03920c05286e313cbb95cd537d",
-    "docs/decisions/unix-binding-rechecks.md": "8741de5b25dd0ca904577a8d3afcd8731a3874c6b4a1b45095c54f3038c75872"
+    "docs/decisions/unix-binding-rechecks.md": "8741de5b25dd0ca904577a8d3afcd8731a3874c6b4a1b45095c54f3038c75872",
+    "docs/decisions/packed-descriptor-recovery.md": "21ca93ba1c44a846fe21cd9404d5ab4774a8009041586935355e8eff683cc01f"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -792,7 +793,8 @@
         "docs/decisions/packed-promotion-pairs.md",
         "docs/decisions/storage-length-width.md",
         "docs/decisions/packed-collection-enumeration.md",
-        "docs/decisions/packed-leaf-merge.md"
+        "docs/decisions/packed-leaf-merge.md",
+        "docs/decisions/packed-descriptor-recovery.md"
       ],
       "residual": "Checked/implicit arithmetic, delegated primitives and compiler-expanded records remain separate. Cursor conversion is scoped to qualified 64-bit ABIs; narrower targets remain delegated."
     },
@@ -85853,6 +85855,28 @@
       ],
       "mutations": [
         "r1-unix-binding-claim"
+      ]
+    },
+    {
+      "name": "PACKED-LEAF-DESCRIPTOR-WIDTH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "packed_leaf",
+        "kind": "try_propagation",
+        "conditions": [
+          "Blob::parse(r.value)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/storage_capacity.rs",
+          "name": "resealed_blob_descriptors_reject_bad_bounds_digest_length_and_revision"
+        }
+      ],
+      "mutations": [
+        "r1-packed-descriptor-width"
       ]
     }
   ],

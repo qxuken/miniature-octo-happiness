@@ -605,6 +605,39 @@ fn resealed_blob_descriptors_reject_bad_bounds_digest_length_and_revision() {
     let leaf = object(4);
     let desc = leaf + 64 + 4 + 4 + 8 + 4;
     assert_eq!(clean[desc], 8);
+    // Keep the row and object framing valid so only the descriptor width is wrong.
+    let payload_len = u64::from_le_bytes(clean[leaf + 16..leaf + 24].try_into().unwrap());
+    assert_eq!(leaf + 64 + payload_len as usize, desc + 25);
+    for width in [24u32, 26] {
+        let mut image = clean.clone();
+        image[desc - 4..desc].copy_from_slice(&width.to_le_bytes());
+        image[leaf + 16..leaf + 24]
+            .copy_from_slice(&(payload_len - 25 + u64::from(width)).to_le_bytes());
+        image[desc + 24] = 0; // Canonical zero padding on the shorter row.
+        seal(&mut image[leaf..leaf + 4096], 48);
+        for read_only in [false, true] {
+            let disk = SimulatedDisk::from_image(&image).unwrap();
+            disk.arm(usize::MAX, storage::Fault::Error);
+            let error = if read_only {
+                ReadOnlyDatabase::open_on(disk.clone(), limits().into()).err()
+            } else {
+                Database::open_on(disk.clone(), limits()).err()
+            };
+            assert_eq!(error, Some(Error::Corrupt), "width={width}");
+            let trace = disk.trace().unwrap();
+            assert!(
+                trace
+                    .iter()
+                    .any(|e| e.kind == storage::IoKind::Read && e.offset == leaf as u64)
+            );
+            assert!(
+                !trace
+                    .iter()
+                    .any(|e| e.kind == storage::IoKind::Read && e.offset == blob as u64)
+            );
+            assert_eq!(disk.durable_image().unwrap(), image);
+        }
+    }
     let blob_size = (64 + 8000usize).next_multiple_of(4096);
     for case in [
         "forward",
