@@ -1004,3 +1004,40 @@ fn migration_preserves_large_rows_across_inline_and_blob_formats() {
         source = destination;
     }
 }
+
+#[cfg(all(unix, feature = "fault-injection"))]
+#[test]
+fn v2_replacement_reads_paged_values_after_stabilization_only_for_migration() {
+    use storage::{CompactionEvent, CompactionStep};
+
+    fn refuse_late_read() -> impl FnMut(CompactionEvent) -> weekend_db::Result<()> {
+        let mut wrote_witness = false;
+        move |event| {
+            if event.step == CompactionStep::SourceWrite && event.after {
+                wrote_witness = true;
+            }
+            if wrote_witness && event.step == CompactionStep::SourceRead && !event.after {
+                return Err(Error::Io);
+            }
+            Ok(())
+        }
+    }
+
+    let dir = Dir::new();
+    let source = dir.path("source");
+    let (bookmark, revision, identity) = fixture(&source);
+    let image = fs::read(&source).unwrap();
+    // Both operations retain V2. Specifying an explicit format selects the
+    // paged source, which must load values again while preparing the copy.
+    assert_eq!(
+        storage::migrate_file_with_hook(&source, FileFormat::V2, limits(), refuse_late_read())
+            .unwrap_err(),
+        Error::Io
+    );
+    assert_eq!(fs::read(&source).unwrap(), image);
+    expected(&source, bookmark, revision, identity, FileFormat::V2);
+    storage::compact_file_with_hook(&source, limits(), refuse_late_read()).unwrap();
+    expected(&source, bookmark, revision, identity, FileFormat::V2);
+    storage::migrate_file(&source, FileFormat::V2, limits()).unwrap();
+    expected(&source, bookmark, revision, identity, FileFormat::V2);
+}

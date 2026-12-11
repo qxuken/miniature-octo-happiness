@@ -485,7 +485,7 @@
     "tests/salvage.rs": "1d9d7ce33fb29d6c9d5200752351db8b231f837f29b6db97f6a36781d1239773",
     "tests/schema.rs": "1c560b21d176392a589dd217972438f2064556c02c0d367e40fccca9ab819e50",
     "tests/schema_decisions.rs": "ca5f9e7a26c635791848e70365c4f21be59bf38ab2d6117579ec69a954b8fb07",
-    "tests/storage_capacity.rs": "fe9c1d45363c5c35193ce22abf1dc08764240e0a1dde5c9e794253388c347ae9",
+    "tests/storage_capacity.rs": "93a54c313e4292498206850df57615143bbff5fdd7eaf719fd8d9ab1711d730f",
     "tests/storage_decisions.rs": "2d64d154500b97ad26c7966fc4c554dae2cab7fe8743c8a6b8399d59b7cf6394",
     "tests/support/allocator.rs": "2d6f5f1cb4082252ee807d1303e35044b4dd9162df404bee73f01e49b18e0400",
     "tests/support/bytestore_contract.rs": "bf48ba939e043e05e30b6f8d0fb52eac5aa3c947126be1181512477fa7bd4d78",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "c63e9c87b8b7b0e39d2512680fd6d8bf26ccc488bae4a943f21bd74d05ce0f10",
+    "xtask/tests/mutations.json": "b078a987e6ee93fca914f8e5e7d8fb3e20a756fa25782d600b283b13c54c62e8",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "86f1448018f7c138b6e5d312f58da63d248e34062ce5acb6bcc81f6b06704847",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -89445,6 +89445,44 @@
       ],
       "mutations": [
         "r1-logical-publication-parent-open"
+      ]
+    },
+    {
+      "name": "NATIVE-REPLACEMENT-SOURCE-READER",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/file.rs",
+        "owner": "replace_file_impl",
+        "kind": "if",
+        "conditions": [
+          "format.is_some()"
+        ],
+        "start_byte": 18367
+      },
+      "tests": [
+        {
+          "file": "tests/storage_capacity.rs",
+          "name": "v2_replacement_reads_paged_values_after_stabilization_only_for_migration"
+        }
+      ],
+      "mutations": [
+        "r1-native-replacement-always-paged",
+        "r1-native-replacement-always-eager"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],

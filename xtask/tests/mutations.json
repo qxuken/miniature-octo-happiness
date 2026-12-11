@@ -41550,6 +41550,30 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "moved_publication_parent_refuses_import_and_allows_verified_retry"
+    },
+    {
+      "name": "r1-native-replacement-always-paged",
+      "file": "src/storage/file.rs",
+      "old": "if format.is_some() {",
+      "new": "if true {",
+      "test": "storage_capacity",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "v2_replacement_reads_paged_values_after_stabilization_only_for_migration"
+    },
+    {
+      "name": "r1-native-replacement-always-eager",
+      "file": "src/storage/file.rs",
+      "old": "if format.is_some() {",
+      "new": "if false {",
+      "test": "storage_capacity",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "v2_replacement_reads_paged_values_after_stabilization_only_for_migration"
     }
   ]
 }
