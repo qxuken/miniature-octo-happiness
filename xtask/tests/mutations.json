@@ -41000,6 +41000,66 @@
       "occurrence": 1,
       "package": "weekend-db",
       "exact_test": "packed_catalog_growth_refusals_leave_the_file_exactly_retryable"
+    },
+    {
+      "name": "r1-packed-edit-refusal-flush-leaf",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "self.finish_leaf()?",
+      "new": "self.finish_leaf().map_err(|_| Error::Corrupt)?",
+      "test": "packed_directory",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_edit_refusals_preserve_shared_branches_and_retry_prefix_and_tail_rows"
+    },
+    {
+      "name": "r1-packed-edit-refusal-prefix",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "self.edit(e)?",
+      "new": "self.edit(e).map_err(|_| Error::Corrupt)?",
+      "test": "packed_directory",
+      "target": "--test",
+      "matches": 4,
+      "occurrence": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_edit_refusals_preserve_shared_branches_and_retry_prefix_and_tail_rows"
+    },
+    {
+      "name": "r1-packed-edit-refusal-tail",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "self.edit(e)?",
+      "new": "self.edit(e).map_err(|_| Error::Corrupt)?",
+      "test": "packed_directory",
+      "target": "--test",
+      "matches": 4,
+      "occurrence": 3,
+      "package": "weekend-db",
+      "exact_test": "packed_edit_refusals_preserve_shared_branches_and_retry_prefix_and_tail_rows"
+    },
+    {
+      "name": "r1-packed-edit-refusal-shared-branch",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "self.push_branch(b.clone())?",
+      "new": "self.push_branch(b.clone()).map_err(|_| Error::Corrupt)?",
+      "test": "packed_directory",
+      "target": "--test",
+      "matches": 1,
+      "occurrence": 1,
+      "package": "weekend-db",
+      "exact_test": "packed_edit_refusals_preserve_shared_branches_and_retry_prefix_and_tail_rows"
+    },
+    {
+      "name": "r1-packed-edit-refusal-empty-tree",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "self.edit(e)?",
+      "new": "self.edit(e).map_err(|_| Error::Corrupt)?",
+      "test": "packed_directory",
+      "target": "--test",
+      "matches": 4,
+      "occurrence": 4,
+      "package": "weekend-db",
+      "exact_test": "packed_edit_refusals_preserve_shared_branches_and_retry_prefix_and_tail_rows"
     }
   ]
 }

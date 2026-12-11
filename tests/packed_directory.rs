@@ -892,6 +892,49 @@ fn writer_splits_only_past_leaf_payload_and_branch_fanout_limits() {
     }
 }
 
+fn retry_packed_commit_after_each_refusal(
+    disk: &SimulatedDisk,
+    revision: u64,
+    prepare: impl Fn(&Database, &mut weekend_db::Transaction<'_>),
+) {
+    let image = disk.durable_image().unwrap();
+    let allocator = std::sync::Arc::new(allocator::TestAllocator::default());
+    let open = |disk: &SimulatedDisk| {
+        Database::open_on_with_options(disk.clone(), options().with_allocator(allocator.handle()))
+            .unwrap()
+    };
+    let edit = |db: &Database, allowance| {
+        let mut tx = db.begin();
+        prepare(db, &mut tx);
+        let before = allocator.requests();
+        let result = match allowance {
+            Some(n) => allocator.with_refusal(n, || tx.commit()),
+            None => tx.commit(),
+        };
+        (result, allocator.requests() - before)
+    };
+    let reference = SimulatedDisk::from_image(&image).unwrap();
+    let db = open(&reference);
+    let (result, requests) = edit(&db, None);
+    assert_eq!(result, Ok(revision + 1));
+    assert!(requests > 0);
+    drop(db);
+    let expected = reference.durable_image().unwrap();
+    let db = open(disk);
+    for allowed in 0..requests {
+        assert_eq!(
+            edit(&db, Some(allowed)).0,
+            Err(Error::OutOfMemory),
+            "allocation {allowed}"
+        );
+        assert_eq!(db.snapshot().revision(), revision);
+        assert!(disk.durable_image().unwrap() == image);
+    }
+    assert_eq!(edit(&db, Some(requests)).0, Ok(revision + 1));
+    drop(db);
+    assert!(disk.durable_image().unwrap() == expected);
+}
+
 #[test]
 fn packed_catalog_growth_refusals_leave_the_file_exactly_retryable() {
     let disk = SimulatedDisk::new().unwrap();
@@ -913,44 +956,11 @@ fn packed_catalog_growth_refusals_leave_the_file_exactly_retryable() {
     let old = db.retain_snapshot(&db.snapshot()).unwrap();
     let revision = db.snapshot().revision();
     drop(db);
-    let image = disk.durable_image().unwrap();
-    let allocator = std::sync::Arc::new(allocator::TestAllocator::default());
-    let open = |disk: &SimulatedDisk| {
-        Database::open_on_with_options(disk.clone(), options().with_allocator(allocator.handle()))
-            .unwrap()
-    };
-    let edit = |db: &Database, allowance| {
-        let mut tx = db.begin();
+    retry_packed_commit_after_each_refusal(&disk, revision, |db, tx| {
         tx.put(db.collection_id(13), b"key", &db.bytes(b"after").unwrap())
             .unwrap();
-        let before = allocator.requests();
-        let result = match allowance {
-            Some(n) => allocator.with_refusal(n, || tx.commit()),
-            None => tx.commit(),
-        };
-        (result, allocator.requests() - before)
-    };
-    let reference = SimulatedDisk::from_image(&image).unwrap();
-    let db = open(&reference);
-    let (result, requests) = edit(&db, None);
-    assert_eq!(result, Ok(revision + 1));
-    assert!(requests > 0);
-    drop(db);
-    let expected = reference.durable_image().unwrap();
-    let db = open(&disk);
-    for allowed in 0..requests {
-        assert_eq!(
-            edit(&db, Some(allowed)).0,
-            Err(Error::OutOfMemory),
-            "allocation {allowed}"
-        );
-        assert_eq!(db.snapshot().revision(), revision);
-        assert!(disk.durable_image().unwrap() == image);
-    }
-    assert_eq!(edit(&db, Some(requests)).0, Ok(revision + 1));
-    drop(db);
-    assert!(disk.durable_image().unwrap() == expected);
-    let db = open(&disk);
+    });
+    let db = Database::open_on_with_options(disk, options()).unwrap();
     for (snapshot, last) in [
         (db.snapshot(), b"after".as_slice()),
         (db.retained_snapshot(old).unwrap(), b"before"),
@@ -974,6 +984,80 @@ fn packed_catalog_growth_refusals_leave_the_file_exactly_retryable() {
                     bytes
                 );
             }
+        }
+    }
+}
+
+#[test]
+fn packed_edit_refusals_preserve_shared_branches_and_retry_prefix_and_tail_rows() {
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(disk.clone(), [40; 16], options()).unwrap();
+    let many = db.create_collection().unwrap();
+    let single = db.create_collection().unwrap();
+    let empty = db.create_collection().unwrap();
+    let wide = [0x51; 4000];
+    let mut tx = db.begin();
+    // One row per leaf, with the last key alone in the second branch.
+    let value = db.bytes(&wide).unwrap();
+    for i in 0..129u16 {
+        tx.put(many, &i.to_be_bytes(), &value).unwrap();
+    }
+    tx.put(single, b"m", &db.bytes(b"middle").unwrap()).unwrap();
+    tx.commit().unwrap();
+    drop(tx);
+    let old = db.retain_snapshot(&db.snapshot()).unwrap();
+    let revision = db.snapshot().revision();
+    drop(db);
+    let prefix = [0xa1; 4010];
+    let tail = [0xb2; 4011];
+    retry_packed_commit_after_each_refusal(&disk, revision, |db, tx| {
+        for (id, key, bytes) in [
+            (
+                many.as_u64(),
+                128u16.to_be_bytes().as_slice(),
+                b"changed".as_slice(),
+            ),
+            (single.as_u64(), b"a", prefix.as_slice()),
+            (single.as_u64(), b"z", tail.as_slice()),
+            (empty.as_u64(), b"first", b"inserted"),
+        ] {
+            tx.put(db.collection_id(id), key, &db.bytes(bytes).unwrap())
+                .unwrap();
+        }
+    });
+    let db = Database::open_on_with_options(disk, options()).unwrap();
+    for (snapshot, changed) in [
+        (db.snapshot(), true),
+        (db.retained_snapshot(old).unwrap(), false),
+    ] {
+        let many = db.collection_id(many.as_u64());
+        let single = db.collection_id(single.as_u64());
+        let empty = db.collection_id(empty.as_u64());
+        assert_eq!(snapshot.count(many), Ok(129));
+        for i in 0..129u16 {
+            let expected = if changed && i == 128 {
+                b"changed".as_slice()
+            } else {
+                wide.as_slice()
+            };
+            assert_eq!(
+                snapshot
+                    .get(many, &i.to_be_bytes())
+                    .unwrap()
+                    .unwrap()
+                    .as_bytes()
+                    .unwrap(),
+                expected
+            );
+        }
+        for (id, key, expected) in [
+            (single, b"m".as_slice(), Some(b"middle".as_slice())),
+            (single, b"a", changed.then_some(prefix.as_slice())),
+            (single, b"z", changed.then_some(tail.as_slice())),
+            (empty, b"first", changed.then_some(b"inserted")),
+        ] {
+            let found = snapshot.get(id, key).unwrap();
+            assert_eq!(found.as_ref().map(|v| v.as_bytes().unwrap()), expected);
         }
     }
 }
