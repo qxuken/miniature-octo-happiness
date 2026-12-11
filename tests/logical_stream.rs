@@ -1130,3 +1130,78 @@ fn extended_import_refuses_a_full_disk_after_writing_the_file_header() {
     storage::export_logical_stream(&destination, &mut out, opts).unwrap();
     assert_eq!(out, wire);
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires strace with getrandom fault injection"]
+fn import_propagates_entropy_failure_before_creating_a_stage() {
+    const TEST: &str = "import_propagates_entropy_failure_before_creating_a_stage";
+    const CHILD: &str = "WDB_TEST_ENTROPY_CHILD_DIRECTORY";
+    let wire = include_bytes!("fixtures/logical-v1.bin").as_slice();
+    if let Some(dir) = std::env::var_os(CHILD) {
+        let mut input = io::Cursor::new(wire);
+        let failure = storage::with_native_diagnostics(|| {
+            storage::import_logical_stream(
+                &mut input,
+                wire.len(),
+                Path::new(&dir).join("image"),
+                options(),
+            )
+        })
+        .unwrap_err();
+        let native = failure.native.unwrap();
+        assert_eq!(native.operation, storage::NativeIoOperation::Random);
+        assert_eq!(native.raw_os_error, Some(5)); // Linux EIO
+        assert_eq!(input.position(), 32);
+        assert_eq!(fs::read_dir(dir).unwrap().count(), 0);
+        assert_eq!(failure.error, weekend_db::Error::Io);
+        return;
+    }
+
+    let trial = Trial::new("entropy-refusal");
+    let parent = trial.0.join("restore");
+    fs::create_dir(&parent).unwrap();
+    let trace = trial.0.join("getrandom.log");
+    let output = Command::new(std::env::var_os("WDB_STRACE").unwrap_or_else(|| "strace".into()))
+        .args([
+            "-f",
+            "-qq",
+            "-e",
+            "trace=getrandom",
+            "-e",
+            "inject=getrandom:error=EIO",
+            "-o",
+        ])
+        .arg(&trace)
+        .arg(std::env::current_exe().unwrap())
+        .args(["--ignored", "--exact", TEST])
+        .env(CHILD, &parent)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "traced child {}: stdout {:?}, stderr {:?}",
+        output.status,
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let child_stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        child_stdout
+            .lines()
+            .any(|line| line == format!("test {TEST} ... ok"))
+    );
+    assert!(
+        fs::read_to_string(trace)
+            .unwrap()
+            .lines()
+            .any(|line| line.contains("getrandom(")
+                && line.contains("EIO")
+                && line.contains("INJECTED"))
+    );
+    let destination = parent.join("image");
+    storage::import_logical_stream(wire, wire.len(), &destination, options()).unwrap();
+    let mut out = Vec::new();
+    storage::export_logical_stream(&destination, &mut out, options()).unwrap();
+    assert_eq!(out, wire);
+}
