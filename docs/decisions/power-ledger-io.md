@@ -18,3 +18,13 @@ Debug and release caught eight source substitutions that replaced each named err
 | E | weekend-db::power-cut | tools/power_cut/main.rs:165:44– | 5228..5229 | try_propagation | drive | ACK failure follows worker command delivery and prevents CUT. |
 | E | weekend-db::power-cut | tools/power_cut/main.rs:170:65– | 5483..5484 | try_propagation | drive | CUT failure prevents CUT_READY. |
 | E | weekend-db::power-cut | tools/power_cut/main.rs:186:11– | 6030..6031 | try_propagation | drive | Controller propagates the recording failure after child cleanup. |
+
+## Native worker publication errors
+
+At `90bd6e7`, the Linux controller-side test traced fsyncs between the actual worker READY and each ACK. Independent EIO injections at all three database flushes of edit, retain, overwrite and release preserved every preceding receipt and suppressed the in-flight receipt. The verifier accepted the reopened file against the resulting ledger. The six error substitutions replaced Io or OutcomeUnknown in each of the three worker publication calls. [Restored evidence checksum](power-worker-sync-90bd6e7.sha256)
+
+| Status | Target | Position | Bytes | Kind | Owner | Evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:97:24– | 2977..2978 | try_propagation | worker | Edit commit propagates first-flush Io and later OutcomeUnknown before ACK. |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:100:47– | 3071..3072 | try_propagation | worker | Retain failure suppresses the receipt and recovery checks the exact bookmark set. |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:102:45– | 3134..3135 | try_propagation | worker | Release failure suppresses the receipt and recovery checks whether bookmark one remains. |
