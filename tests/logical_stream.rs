@@ -850,3 +850,66 @@ fn restore_budget_refusals_leave_no_published_database() {
         fs::remove_file(&destination).unwrap();
     }
 }
+
+#[test]
+fn staged_restore_keeps_the_last_inline_byte_and_streams_the_next() {
+    let dir = Trial::new("stage-inline-boundary");
+    let source = dir.0.join("source");
+    let restored = dir.0.join("restored");
+    // A format-4 region is 4096 bytes with a 64-byte object header.
+    for (length, expected_blobs) in [(4031, 0), (4032, 0), (4033, 2)] {
+        seed(&source, length);
+        let mut wire = Vec::new();
+        storage::export_logical_stream(&source, &mut wire, options()).unwrap();
+        storage::import_logical_stream(wire.as_slice(), wire.len(), &restored, options()).unwrap();
+        let image = fs::read(&restored).unwrap();
+        let blobs: Vec<_> = image
+            .as_chunks::<4096>()
+            .0
+            .iter()
+            .filter(|region| &region[..8] == b"WDBOBJ01" && region[8..12] == 6u32.to_le_bytes())
+            .collect();
+        assert_eq!(blobs.len(), expected_blobs, "restored length {length}");
+        for blob in blobs {
+            assert_eq!(blob[16..24], (length as u64).to_le_bytes());
+        }
+        verify(&restored, length);
+        let mut exported = Vec::new();
+        storage::export_logical_stream(&restored, &mut exported, options()).unwrap();
+        assert_eq!(exported, wire);
+        fs::remove_file(&source).unwrap();
+        fs::remove_file(&restored).unwrap();
+    }
+}
+
+#[test]
+fn staged_inline_restore_cleans_up_after_budget_refusals() {
+    let dir = Trial::new("inline-budget");
+    let source = dir.0.join("source");
+    let restored = dir.0.join("restored");
+    seed(&source, 4032);
+    let mut wire = Vec::new();
+    storage::export_logical_stream(&source, &mut wire, options()).unwrap();
+    let import = |budget| {
+        let mut opts = options();
+        opts.limits.max_live_bytes = budget;
+        storage::import_logical_stream(wire.as_slice(), wire.len(), &restored, opts)
+    };
+    let peak = import(options().limits.max_live_bytes)
+        .unwrap()
+        .peak_engine_bytes;
+    fs::remove_file(&restored).unwrap();
+    // Replay a finite range of limits for this image. Different architectures
+    // may charge different sizes for the same staging structures.
+    for budget in (0..peak).step_by(512) {
+        assert_eq!(
+            import(budget).err(),
+            Some(weekend_db::Error::Limit),
+            "budget {budget}"
+        );
+        assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
+        assert!(!restored.exists());
+    }
+    import(peak).unwrap();
+    verify(&restored, 4032);
+}

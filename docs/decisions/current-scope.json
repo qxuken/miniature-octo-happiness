@@ -506,9 +506,9 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "e7e261cb75c25229742a0ca4afcc9311a6ba174136f6e4bf781ce87e47cac3ba",
+    "xtask/tests/mutations.json": "06b98182e9638c7e41afbeed923d68d485cbaa96a6ce9f6d2dd62ccc6fd70c81",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
-    "tests/logical_stream.rs": "ca04e4a4e7a4790eb832c37ab9f2c6603565227c6edcefb0ded09310e8ac2f50",
+    "tests/logical_stream.rs": "a4156c705ca00a203f162e411c3133b512f4d72f2e5e1a68cdf0588437827cd1",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
     "src/storage/salvage/decisions.rs": "86dd9aaa3669c28fa2cd4098f6adc2caacf850a6ab8d13d02f151a567e21e009",
     "src/storage/codec.rs": "98d08ecef386fc8a81a2194b7482192e1b147b8d228007a20c44309cb1effdf4",
@@ -535,7 +535,8 @@
     "docs/decisions/logical-format-and-replication-admission.md": "6d0076d71b8ed8444e3b9be78e769641e492cd724d1222ee798db41b9b484ba9",
     "docs/decisions/windows-logical-path-refusals.md": "0c7c83c75b81bc0e2b8661739069a8a93f8027c656b155da068a0115f43b470c",
     "docs/decisions/engine-page-read-and-revision.md": "72545157d639f33fbe76638e252bb0da2e6c7c8c6bf706d07a3549788e44a17d",
-    "docs/decisions/compact-direct-offset.md": "36a6a4f3f0bcd4afbe08224115fea216f73fffdc130455e74ff1081b39934483"
+    "docs/decisions/compact-direct-offset.md": "36a6a4f3f0bcd4afbe08224115fea216f73fffdc130455e74ff1081b39934483",
+    "docs/decisions/logical-stage-writer.md": "b6aae37ae2bed510405ac774a25ea687f4c204cd2671114e92263b337cd81715"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -802,7 +803,8 @@
         "docs/decisions/packed-leaf-merge.md",
         "docs/decisions/packed-descriptor-recovery.md",
         "docs/decisions/packed-writer-boundaries.md",
-        "docs/decisions/compact-direct-offset.md"
+        "docs/decisions/compact-direct-offset.md",
+        "docs/decisions/logical-stage-writer.md"
       ],
       "residual": "Checked/implicit arithmetic, delegated primitives and compiler-expanded records remain separate. Cursor conversion is scoped to qualified 64-bit ABIs; narrower targets remain delegated."
     },
@@ -87531,6 +87533,66 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "R1-LOGICAL-RESTORE-LAST-INLINE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "blob",
+        "kind": "if",
+        "conditions": [
+          "len <= LEAF_BYTES"
+        ],
+        "start_byte": 18518
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "staged_restore_keeps_the_last_inline_byte_and_streams_the_next"
+        }
+      ],
+      "mutations": [
+        "r1-logical-restore-last-inline"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "R1-LOGICAL-RESTORE-INLINE-VALUE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "blob",
+        "kind": "try_propagation",
+        "conditions": [
+          "Value::bytes_new(e.mem, &bytes[..len])"
+        ],
+        "start_byte": 18686
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "staged_inline_restore_cleans_up_after_budget_refusals"
+        }
+      ],
+      "mutations": [
+        "r1-logical-restore-inline-value"
       ]
     }
   ],

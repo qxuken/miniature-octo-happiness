@@ -40720,6 +40720,30 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "compact_mixed_rows_relocates_every_blob_and_keeps_inline_neighbors"
+    },
+    {
+      "name": "r1-logical-restore-last-inline",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if len <= LEAF_BYTES {",
+      "new": "if len < LEAF_BYTES {",
+      "test": "logical_stream",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "staged_restore_keeps_the_last_inline_byte_and_streams_the_next"
+    },
+    {
+      "name": "r1-logical-restore-inline-value",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "Value::bytes_new(e.mem, &bytes[..len])?",
+      "new": "Value::bytes_new(e.mem, &bytes[..len]).map_err(|_| Error::Corrupt)?",
+      "test": "logical_stream",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "staged_inline_restore_cleans_up_after_budget_refusals"
     }
   ]
 }
