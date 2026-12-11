@@ -392,3 +392,47 @@ fn worker_replies_require_a_complete_line_and_preserve_protocol_bytes() {
         std::io::ErrorKind::InvalidData
     );
 }
+
+#[test]
+fn controller_validates_inputs_before_creating_a_fresh_ledger_and_starting_the_worker() {
+    use std::io::{Error, ErrorKind};
+
+    let log = TrialFile::new("drive-admission");
+    // Use a missing sibling so every host reports NotFound for process creation.
+    let executable = log.0.with_extension("missing-worker.exe");
+    let command = [executable.to_str().unwrap().to_owned()];
+    assert!(!executable.exists());
+    for (steps, args) in [(0, &command[..]), (4097, &command), (1, &[][..])] {
+        let err = super::drive(&log.0, 51, steps, "complete", args).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "expected 1..4096 steps and a worker command"
+        );
+        assert!(!log.0.exists());
+    }
+    let err = super::drive(&log.0, 51, 1, "before-4", &command).unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "phase must be complete, ack, before-1..3 or after-1..3"
+    );
+    assert!(!log.0.exists());
+
+    log.write("existing evidence\n");
+    let err = super::drive(&log.0, 51, 1, "complete", &command).unwrap_err();
+    assert_eq!(
+        err.downcast_ref::<Error>().unwrap().kind(),
+        ErrorKind::AlreadyExists
+    );
+    assert_eq!(fs::read(&log.0).unwrap(), b"existing evidence\n");
+    fs::remove_file(&log.0).unwrap();
+
+    for steps in [1, 4096] {
+        let err = super::drive(&log.0, 51, steps, "complete", &command).unwrap_err();
+        assert_eq!(
+            err.downcast_ref::<Error>().unwrap().kind(),
+            ErrorKind::NotFound
+        );
+        assert_eq!(fs::read(&log.0).unwrap(), b"WDB-CUT-1 51\n");
+        fs::remove_file(&log.0).unwrap();
+    }
+}

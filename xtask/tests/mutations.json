@@ -43324,6 +43324,78 @@
       "exact_test": "controller_records_only_verified_receipts_and_cut_markers",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-power-admission-lower",
+      "file": "tools/power_cut/main.rs",
+      "old": "!(1..=4096).contains(&count)",
+      "new": "!(0..=4096).contains(&count)",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::controller_validates_inputs_before_creating_a_fresh_ledger_and_starting_the_worker",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-admission-upper",
+      "file": "tools/power_cut/main.rs",
+      "old": "!(1..=4096).contains(&count)",
+      "new": "!(1..=4097).contains(&count)",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::controller_validates_inputs_before_creating_a_fresh_ledger_and_starting_the_worker",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-admission-empty",
+      "file": "tools/power_cut/main.rs",
+      "old": "|| command.is_empty()",
+      "new": "|| false",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::controller_validates_inputs_before_creating_a_fresh_ledger_and_starting_the_worker",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-admission-phase",
+      "file": "tools/power_cut/main.rs",
+      "old": "barrier::validate(cut)?",
+      "new": "barrier::validate(cut).map_err(|_| \"invalid cut\")?",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::controller_validates_inputs_before_creating_a_fresh_ledger_and_starting_the_worker",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-admission-exclusive",
+      "file": "tools/power_cut/main.rs",
+      "old": "OpenOptions::new().write(true).create_new(true).open(path)?",
+      "new": "OpenOptions::new().write(true).create_new(true).open(path).map_err(|_| \"ledger unavailable\")?",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::controller_validates_inputs_before_creating_a_fresh_ledger_and_starting_the_worker",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-admission-spawn",
+      "file": "tools/power_cut/main.rs",
+      "old": ".stdout(Stdio::piped())\n        .spawn()?",
+      "new": ".stdout(Stdio::piped())\n        .spawn().map_err(|_| \"worker unavailable\")?",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::controller_validates_inputs_before_creating_a_fresh_ledger_and_starting_the_worker",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "9445717bee4a4734248909e22b6631b9ae0c0a4e081a3945ec6a1c48a02c8830",
+    "xtask/tests/mutations.json": "3b74fe977e0720bae59f26f029fc71985bc32c0ed3428fc4e633a82d538602fb",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -544,7 +544,7 @@
     "src/storage/codec/paging_bench.rs": "f7b0f6640c190b51f850b69e527203020c920235e056cf7a161a33b7db0bf15e",
     "docs/decisions/native-logical-publication.md": "7bfd0860b34b5b4c818609bb16f7ec4c63a945a15761d44ae4bcd84cbf241d6d",
     "xtask/tests/mutations-windows-logical.json": "43ab33770072d180b989f2f1ef980c42ff9045524d1bc1995680cd70556c4f19",
-    "tools/power_cut/ledger_tests.rs": "04901c4381e39b7d1dda08f2808f64113702d05eca4a93f9e5eeefe366e96468"
+    "tools/power_cut/ledger_tests.rs": "27b6fd98f552576aa7d39f8f69093f7f8f2cd5286b9c67b8104d2253d581a1dd"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -94243,6 +94243,124 @@
           ],
           "outcome": false
         }
+      ]
+    },
+    {
+      "name": "POWER-ADMISSION-3509",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "drive",
+        "kind": "if",
+        "start_byte": 3509,
+        "conditions": [
+          "!(1..=4096).contains(&count)",
+          "command.is_empty()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "controller_validates_inputs_before_creating_a_fresh_ledger_and_starting_the_worker"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-power-admission-lower",
+        "r1-power-admission-upper",
+        "r1-power-admission-empty"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "POWER-ADMISSION-3671",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "drive",
+        "kind": "try_propagation",
+        "start_byte": 3671,
+        "conditions": [
+          "barrier::validate(cut)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "controller_validates_inputs_before_creating_a_fresh_ledger_and_starting_the_worker"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-power-admission-phase"
+      ]
+    },
+    {
+      "name": "POWER-ADMISSION-3753",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "drive",
+        "kind": "try_propagation",
+        "start_byte": 3753,
+        "conditions": [
+          "OpenOptions::new().write(true).create_new(true).open(path)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "controller_validates_inputs_before_creating_a_fresh_ledger_and_starting_the_worker"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-power-admission-exclusive"
+      ]
+    },
+    {
+      "name": "POWER-ADMISSION-3966",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "drive",
+        "kind": "try_propagation",
+        "start_byte": 3966,
+        "conditions": [
+          "Command::new(&command[0])\n        .args(&command[1..])\n        .stdin(Stdio::piped())\n        .stdout(Stdio::piped())\n        .spawn()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "controller_validates_inputs_before_creating_a_fresh_ledger_and_starting_the_worker"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-power-admission-spawn"
       ]
     }
   ],
