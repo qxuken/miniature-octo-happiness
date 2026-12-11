@@ -43168,6 +43168,30 @@
       "exact_test": "admin_maintenance_copies_reopen_with_current_and_retained_fixture_values",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-admin-ops-dispatch-backup",
+      "file": "tools/admin.rs",
+      "old": "command == \"backup\" || command == \"restore\"",
+      "new": "command == \"restore\"",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "logical_stream",
+      "exact_test": "admin_maintenance_copies_reopen_with_current_and_retained_fixture_values",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-admin-ops-dispatch-restore",
+      "file": "tools/admin.rs",
+      "old": "command == \"backup\" || command == \"restore\"",
+      "new": "command == \"backup\"",
+      "package": "weekend-db",
+      "target": "--test",
+      "test": "logical_stream",
+      "exact_test": "admin_maintenance_copies_reopen_with_current_and_retained_fixture_values",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }
