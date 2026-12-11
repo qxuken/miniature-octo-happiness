@@ -506,10 +506,10 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "6e7dc5c8affcac26c595fc71c2f3b2c4554966ddc6f5c7ee5199b75b5c4ca0c9",
+    "xtask/tests/mutations.json": "c4b082f4c147a3290a1bb2142cc56e63aa06c77a1ffefab48d4521b4b0422699",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "bebef1a50a7f065fcfffbe0e6d8dfe12d6e2b90498ff337a3a0c3525f2cc67c3",
-    "src/engine/pages/tests.rs": "38347e09baa4cc90527c61ae1db29b316345e5aba071f91fc467fd7d373f1b15",
+    "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
     "src/storage/salvage/decisions.rs": "86dd9aaa3669c28fa2cd4098f6adc2caacf850a6ab8d13d02f151a567e21e009",
     "src/storage/codec.rs": "98d08ecef386fc8a81a2194b7482192e1b147b8d228007a20c44309cb1effdf4",
     "src/engine/catalog/tests.rs": "ffed105c348e1aee3be570ca68d8752e551cd0d00a769003e0fdcbbb15027af0",
@@ -86421,6 +86421,128 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "PAGED-SCRATCH-HIDE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/pages.rs",
+        "owner": "edit",
+        "kind": "try_propagation",
+        "conditions": [
+          "b.deleted.set_record(mem, key, ())"
+        ],
+        "start_byte": 4544
+      },
+      "tests": [
+        {
+          "file": "src/engine/pages/tests.rs",
+          "name": "refused_paged_edit_and_scan_allocations_release_scratch_and_allow_retry"
+        }
+      ],
+      "mutations": [
+        "r1-paged-scratch-hide"
+      ]
+    },
+    {
+      "name": "PAGED-SCRATCH-UNHIDE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/pages.rs",
+        "owner": "edit",
+        "kind": "try_propagation",
+        "conditions": [
+          "b.deleted.remove(mem, key)"
+        ],
+        "start_byte": 4666
+      },
+      "tests": [
+        {
+          "file": "src/engine/pages/tests.rs",
+          "name": "refused_paged_edit_and_scan_allocations_release_scratch_and_allow_retry"
+        }
+      ],
+      "mutations": [
+        "r1-paged-scratch-unhide"
+      ]
+    },
+    {
+      "name": "PAGED-SCRATCH-OUTPUT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/pages.rs",
+        "owner": "paged_rows",
+        "kind": "try_propagation",
+        "conditions": [
+          "mem.reserve(&mut out, self.len())"
+        ],
+        "start_byte": 8197
+      },
+      "tests": [
+        {
+          "file": "src/engine/pages/tests.rs",
+          "name": "refused_paged_edit_and_scan_allocations_release_scratch_and_allow_retry"
+        }
+      ],
+      "mutations": [
+        "r1-paged-scratch-output"
+      ]
+    },
+    {
+      "name": "PAGED-SCRATCH-WIDTH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/pages.rs",
+        "owner": "paged_rows",
+        "kind": "try_propagation",
+        "conditions": [
+          "self\n            .len()\n            .checked_mul(std::mem::size_of::<(Vec<u8>, Value)>())\n            .ok_or(Error::Limit)"
+        ],
+        "start_byte": 7825
+      },
+      "tests": [
+        {
+          "file": "src/engine/pages/tests.rs",
+          "name": "materialization_checks_the_total_before_copy_and_preserves_key_errors"
+        }
+      ],
+      "mutations": [
+        "r1-paged-scratch-width"
+      ]
+    },
+    {
+      "name": "PAGED-SCRATCH-VISITOR",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/pages.rs",
+        "owner": "visit_values",
+        "kind": "match",
+        "conditions": [
+          "row"
+        ],
+        "start_byte": 6939
+      },
+      "tests": [
+        {
+          "file": "src/engine/pages/tests.rs",
+          "name": "merged_rows_stop_at_each_visitor_error_and_preserve_the_backing"
+        }
+      ],
+      "mutations": [
+        "r1-paged-scratch-memory",
+        "r1-paged-scratch-packed",
+        "r1-paged-scratch-disk"
+      ],
+      "arms": [
+        "Row :: Memory (r)",
+        "Row :: Packed (r)",
+        "Row :: Disk { graph , offset , .. }"
       ]
     }
   ],

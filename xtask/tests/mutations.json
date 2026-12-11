@@ -40288,6 +40288,90 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "engine::pages::tests::edit_reads_backing_only_when_it_can_change_key_membership"
+    },
+    {
+      "name": "r1-paged-scratch-hide",
+      "file": "src/engine/pages.rs",
+      "old": "b.deleted.set_record(mem, key, ())?",
+      "new": "b.deleted.set_record(mem, key, ()).map_err(|_| Error::Invalid)?",
+      "test": "engine::pages::tests::refused_paged_edit_and_scan_allocations_release_scratch_and_allow_retry",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "engine::pages::tests::refused_paged_edit_and_scan_allocations_release_scratch_and_allow_retry"
+    },
+    {
+      "name": "r1-paged-scratch-unhide",
+      "file": "src/engine/pages.rs",
+      "old": "b.deleted.remove(mem, key)?",
+      "new": "b.deleted.remove(mem, key).map_err(|_| Error::Invalid)?",
+      "test": "engine::pages::tests::refused_paged_edit_and_scan_allocations_release_scratch_and_allow_retry",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "engine::pages::tests::refused_paged_edit_and_scan_allocations_release_scratch_and_allow_retry"
+    },
+    {
+      "name": "r1-paged-scratch-output",
+      "file": "src/engine/pages.rs",
+      "old": "mem.reserve(&mut out, self.len())?",
+      "new": "mem.reserve(&mut out, self.len()).map_err(|_| Error::Invalid)?",
+      "test": "engine::pages::tests::refused_paged_edit_and_scan_allocations_release_scratch_and_allow_retry",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "engine::pages::tests::refused_paged_edit_and_scan_allocations_release_scratch_and_allow_retry"
+    },
+    {
+      "name": "r1-paged-scratch-width",
+      "file": "src/engine/pages.rs",
+      "old": ".checked_mul(std::mem::size_of::<(Vec<u8>, Value)>())\n            .ok_or(Error::Limit)?",
+      "new": ".checked_mul(std::mem::size_of::<(Vec<u8>, Value)>())\n            .ok_or(Error::Invalid)?",
+      "test": "engine::pages::tests::materialization_checks_the_total_before_copy_and_preserves_key_errors",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "engine::pages::tests::materialization_checks_the_total_before_copy_and_preserves_key_errors"
+    },
+    {
+      "name": "r1-paged-scratch-memory",
+      "file": "src/engine/pages.rs",
+      "old": "Row::Memory(r) => visit(key, &r.value),",
+      "new": "Row::Memory(_) => Ok(()),",
+      "test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing"
+    },
+    {
+      "name": "r1-paged-scratch-packed",
+      "file": "src/engine/pages.rs",
+      "old": "Row::Packed(r) => visit(key, &r.value),",
+      "new": "Row::Packed(_) => Ok(()),",
+      "test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing"
+    },
+    {
+      "name": "r1-paged-scratch-disk",
+      "file": "src/engine/pages.rs",
+      "old": "visit(key, &v)?;\n                last =",
+      "new": "let _ = key;\n                last =",
+      "test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing"
     }
   ]
 }

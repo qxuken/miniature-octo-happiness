@@ -51,6 +51,14 @@ fn merged_rows_stop_at_each_visitor_error_and_preserve_the_backing() {
             (b'z', 26, revision),
         ];
         assert_eq!(draft.len(), expected.len());
+        let mut values = Vec::new();
+        draft
+            .visit_values(&db.mem, |key, value| {
+                values.push((key[0], value.as_u64()?));
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(values, expected.map(|(k, v, _)| (k, v)));
         let before = disk.durable_image().unwrap();
         let no_scratch = Memory::new(Limits {
             max_live_bytes: 0,
@@ -200,6 +208,13 @@ fn materialization_checks_the_total_before_copy_and_preserves_key_errors() {
         let snapshot = db.snapshot();
         let base = collection(&snapshot.head, id).unwrap();
         let original = disk.durable_image().unwrap();
+        // Inject an internal cardinality that cannot fit a materialized row array.
+        let mut oversized = base.clone();
+        oversized.base.as_mut().unwrap().len = usize::MAX;
+        assert!(matches!(
+            oversized.paged_rows::<u8>(&db.mem, |_| panic!("copied despite size overflow")),
+            Err(Error::Limit)
+        ));
         let row_bytes = 4 * std::mem::size_of::<(Vec<u8>, Value)>();
         let budget = |max_transaction_bytes| {
             Memory::new(Limits {
@@ -646,6 +661,73 @@ fn edit_reads_backing_only_when_it_can_change_key_membership() {
                 put.then_some(99)
             );
         }
+        assert_eq!(snapshot.get(id, b"b").unwrap().unwrap().as_u64(), Ok(2));
+        assert_eq!(disk.durable_image().unwrap(), image);
+    }
+}
+
+#[test]
+fn refused_paged_edit_and_scan_allocations_release_scratch_and_allow_retry() {
+    use crate::memory::test_allocator::TestAllocator;
+    use std::sync::Arc;
+
+    for options in [
+        DatabaseOptions::default().with_paged_reads(),
+        DatabaseOptions::default().with_packed_pages(),
+    ] {
+        let (disk, db, id, revision) = reopened_rows(options);
+        let snapshot = db.snapshot();
+        let base = collection(&snapshot.head, id).unwrap();
+        let image = disk.durable_image().unwrap();
+        let value = db.unsigned(42).unwrap();
+        let allocator = Arc::new(TestAllocator::default());
+        let mem = Memory::with_allocator(Limits::default(), allocator.handle()).unwrap();
+        let mut hidden = base.clone();
+        for key in b"bdfh" {
+            hidden.edit(&mem, &[*key], None, revision + 1).unwrap();
+        }
+        let sweep = |operation: &mut dyn FnMut() -> Result<()>| {
+            let live = (mem.usage().0, allocator.live_bytes());
+            let start = allocator.requests();
+            operation().unwrap();
+            let requests = allocator.requests() - start;
+            assert!(requests > 0);
+            for allowed in 0..=requests {
+                let result = allocator.with_refusal(allowed, &mut *operation);
+                assert_eq!(
+                    result,
+                    if allowed == requests {
+                        Ok(())
+                    } else {
+                        Err(Error::OutOfMemory)
+                    }
+                );
+                assert_eq!((mem.usage().0, allocator.live_bytes()), live);
+            }
+        };
+        for (source, replacement, expected_len) in [(base, None, 3), (&hidden, Some(&value), 1)] {
+            sweep(&mut || {
+                // As in scan_records and publish, an error drops the private clone.
+                let mut draft = source.clone();
+                draft.edit(&mem, b"b", replacement, revision + 2)?;
+                assert_eq!(draft.len(), expected_len);
+                assert_eq!(
+                    draft.records.get(b"b").map(|r| r.revision),
+                    replacement.map(|_| revision + 2)
+                );
+                Ok(())
+            });
+        }
+        sweep(&mut || {
+            let rows = base.rows_owned(&mem)?;
+            assert_eq!(rows.len(), 4);
+            for ((key, value), expected) in rows.as_slice().iter().zip(b"bdfh") {
+                assert_eq!(key.as_slice(), &[*expected]);
+                assert_eq!(value.as_u64(), Ok(u64::from(*expected - b'a' + 1)));
+            }
+            Ok(())
+        });
+        assert_eq!(hidden.len(), 0);
         assert_eq!(snapshot.get(id, b"b").unwrap().unwrap().as_u64(), Ok(2));
         assert_eq!(disk.durable_image().unwrap(), image);
     }
