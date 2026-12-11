@@ -4056,3 +4056,11 @@ The six paging tests passed and all four named mutations failed their intended a
 ### Windows coordinator controls on hosted head 1b5bb9b
 
 Independent replay of both native Windows artifacts checked 32 baseline and mutant pairs per profile, 137 process receipts per profile, the planned selection, 1,165 copied-source hashes, the individual patched source files and the SHA-256 of every retained PE executable. All 64 mutant executions across debug and release failed their expected coordinator assertion, and the baseline executions passed. [Hosted Windows proof checksum](decisions/windows-r1-1b5bb9b.sha256)
+
+### Packed BLOB promotion decision at cc1af27
+
+Four fresh databases each contain one record. The physical BLOB count and reopened value isolate the format, kind and strict threshold decisions. The scalar case uses a masking pair because a scalar has no byte length. Four named mutations failed at their intended witnesses in both debug and release on macOS and Docker Linux arm64. Fresh archive replay checked each baseline, mutant and process receipt. Three overlapping source records were reconciled, bringing the runtime gap count to 276. [Decision pairs](decisions/packed-promotion-pairs.md) · [Campaign checksum](decisions/promotion-pairs-cc1af27.sha256)
+
+### Hosted Linux R1 campaign at 1b5bb9b
+
+All 3,308 planned cases completed in each profile across 52 Linux debug and release shards. Fresh archive replay checked the selected order, 1,165 copied-source hashes, 26,344 command receipts and 5,098 exact-test witnesses. The hosted source predates the directory search and isolated promotion follow-ups. [Hosted campaign checksum](decisions/hosted-r1-linux-1b5bb9b.sha256)
