@@ -4260,3 +4260,9 @@ Two controls changed the inline threshold and the error returned when constructi
 The simulator refused every write in the final leaf and branch, starting from a fresh destination for each refusal. Each attempt returned Io immediately, left the staging offset at APPEND_START, released its scratch allocations and produced no durable bytes. Each same-stage retry reproduced the healthy write sequence and complete two-region append. Looking up the retried row returned revision 5 and its full 32-byte payload.
 
 The existing eager/staged allocation sweep also detected a changed error from allocating the final tree owner. All 21 logical decision tests passed in debug and release on macOS and Docker Linux arm64. Fresh archive extraction verified all 12 mutation outcomes for the three sites left open by the budget sweep. The inventory now has 100 open runtime decisions. [Source and receipts](decisions/stage-finish-6e587d0.sha256)
+
+### Recovery region bounds and packed row sizes at 0ab2924
+
+Six defensive error returns and one coupled condition have source-level bounds. These cover the legacy region table before and after object validation, the legacy object-count threshold, consumption of the paged retained-catalog marker, and size arithmetic for encoded objects, packed rows and byte-value weights. The proofs depend on the admitted file length, the parent bound on every child and the encoder's actual input limits. [Decision proofs](decisions/recovery-extent-bounds.md)
+
+All 66 codec unit tests passed in debug and release on macOS and Docker Linux arm64. They include overlap rejection in both traversal orders, final-region append, signed truncated catalog payloads and cursor position after a short read. Inventory regeneration leaves 93 runtime entries open. [Qualified source and four test logs](decisions/extent-bounds-0ab2924.sha256)

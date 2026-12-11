@@ -536,7 +536,8 @@
     "docs/decisions/windows-logical-path-refusals.md": "0c7c83c75b81bc0e2b8661739069a8a93f8027c656b155da068a0115f43b470c",
     "docs/decisions/engine-page-read-and-revision.md": "72545157d639f33fbe76638e252bb0da2e6c7c8c6bf706d07a3549788e44a17d",
     "docs/decisions/compact-direct-offset.md": "36a6a4f3f0bcd4afbe08224115fea216f73fffdc130455e74ff1081b39934483",
-    "docs/decisions/logical-stage-writer.md": "b6aae37ae2bed510405ac774a25ea687f4c204cd2671114e92263b337cd81715"
+    "docs/decisions/logical-stage-writer.md": "b6aae37ae2bed510405ac774a25ea687f4c204cd2671114e92263b337cd81715",
+    "docs/decisions/recovery-extent-bounds.md": "2bfd83676333b8c0dcad64a6076ac9ee6784c623bb0001bfdb82a471883729c3"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -804,7 +805,8 @@
         "docs/decisions/packed-descriptor-recovery.md",
         "docs/decisions/packed-writer-boundaries.md",
         "docs/decisions/compact-direct-offset.md",
-        "docs/decisions/logical-stage-writer.md"
+        "docs/decisions/logical-stage-writer.md",
+        "docs/decisions/recovery-extent-bounds.md"
       ],
       "residual": "Checked/implicit arithmetic, delegated primitives and compiler-expanded records remain separate. Cursor conversion is scoped to qualified 64-bit ABIs; narrower targets remain delegated."
     },

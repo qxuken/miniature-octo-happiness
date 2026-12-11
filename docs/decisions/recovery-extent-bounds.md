@@ -1,0 +1,30 @@
+# Recovery extent and row-size bounds
+
+Recovery admits the file length against the format capacity before selecting a slot. The selected slot ends at its aligned descriptor plus one region and fits in the admitted file. The reader starts the COMMIT at this bound. For ordinary and retained roots, each child object is bounded by the offset of its already admitted parent. Before accessing either region table, object checks that its end fits the bound. Dividing its aligned offset and end by REGION therefore gives an ordered range within the selected slot's region count.
+
+Legacy formats allocate their region table at exactly that count on first registration. Every successful object registration marks at least one previously free region. Five metadata regions precede the first possible object. Even a completely full legacy image can therefore register at most MAX_OBJECTS minus five objects. Extended images use an extent index and can pass MAX_OBJECTS, but the legacy-format operand is then false.
+
+The retained-catalog marker is recognized by comparing an eight-byte slice with the sentinel. Between the successful comparison and the following integer read there is no change to the cursor or its input. A truncated marker cannot enter the paged branch. The count and root offset following a complete marker still require independent length checks.
+
+The object encoder receives a byte slice. A Rust allocation backing a valid slice cannot exceed isize::MAX bytes. Adding the fixed 64-byte object header to its length fits usize on each supported target. During shape verification the byte-value arm starts with weight 16, and the admitted byte count is bounded by Limits::validate at isize::MAX. The later configured weight limit still applies.
+
+The packed writer emits three kinds of raw row data. A BLOB descriptor has 25 bytes, a freshly encoded value is bounded by Writer::add at 64 MiB, and an unchanged row comes from one cursor over a verified leaf. For the first two paths, adding a valid key slice length and 16 bytes of framing fits usize on the supported targets. For the last path, the cursor has already consumed those exact 16 framing bytes and both slices from a single allocation.
+
+| Source | SHA-256 |
+| --- | --- |
+| `src/storage/codec.rs` | `98d08ecef386fc8a81a2194b7482192e1b147b8d228007a20c44309cb1effdf4` |
+| `src/storage/codec/packed/write.rs` | `8c33b5e83c910ec93f76a246fdc35b432c32ae0d53810d84e35753ee065be687` |
+| `src/memory.rs` | `b2e1aa960a4d82734fa69152883861eacf4978d7905cfdc864532b1cc70d511f` |
+| `src/storage/format.rs` | `191b6c08c36ba851507870d723712c01e8705191de8fe0b018c3d4ec5a164528` |
+| `src/storage/codec/packed.rs` | `a36deaa92575c22a3ddc080377ee39e56af00bdd4cc5c82fa0628bb6ebcc8d34` |
+| `src/storage/codec/catalog.rs` | `438ca0d59dbd851b5f605fb728c5c40877378e069d27bc092fdc95444dc2fbc0` |
+
+| Status | Target | Position | Bytes | Kind | Owner | Evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| I | weekend-db::weekend_db | src/storage/codec.rs:682:33– | 22716..22717 | try_propagation | object_with_crc | A valid payload slice plus the fixed header fits usize. |
+| C | weekend-db::weekend_db | src/storage/codec.rs:1193:12– | 40231..40285 | short_circuit_and | object | Reaching the object threshold requires an extended image, which fixes the legacy operand to false. |
+| I | weekend-db::weekend_db | src/storage/codec.rs:1198:43– | 40473..40474 | try_propagation | object | The nonempty region table spans the selected slot. The verified end fits the parent bound. |
+| I | weekend-db::weekend_db | src/storage/codec.rs:1284:39– | 44318..44319 | try_propagation | object | Registration uses the same validated range, allocating the full slot table first if necessary. |
+| I | weekend-db::weekend_db | src/storage/codec.rs:1370:73– | 47732..47733 | try_propagation | verify_shape | The initial weight and the admitted byte count fit usize when added. |
+| I | weekend-db::weekend_db | src/storage/codec.rs:1727:25– | 60757..60758 | try_propagation | recover_after_header | Selecting the paged branch already read the same eight bytes without consuming them. |
+| I | weekend-db::weekend_db | src/storage/codec/packed/write.rs:110:33– | 3380..3381 | try_propagation | emit | Every emit caller supplies either bounded encoded data or slices of one previously consumed row. |
