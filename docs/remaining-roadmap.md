@@ -3969,3 +3969,14 @@ Across the 30 daily rows, commit times at p50/p95/p99 were 12.873/28.448/38.806 
 A macOS/APFS peer and a Docker Linux/ext4 peer made independent offline edits during each of 30 rounds. Every round checked the locally committed revisions, remote acknowledgment counters, convergence and repeat sync. Six paired process interruptions reopened the exact previously observed state. At the final reopen both peers were at revision 67 with 1,395 minutes, goal 230, limit 10 and lessons 2 through 61. Acknowledgment counters restart with the peer process; the database revision survived each restart.
 
 The independent replay recomputed the expected record for every round from the editing schedule, checked both database digests, all 14 peer exits, 59 supervised commands and both executed binary hashes. The original private evidence verified all 233 file entries. The restored archive reproduced the public evidence, omitting only the two synthetic private key files. Docker cleanup passed. [Study month archive checksum](decisions/study-month-db6b4c9.sha256)
+
+### Linux server and macOS client workload at db6b4c9
+
+The 30-day accelerated workload completed in 48.69 seconds with a 16 MiB engine budget per peer. It covered 480 task edits, 60 conflicts and retries, 120 sync sessions and eight interrupted processes. Both peers retained 30 checkpoints and finished with counter 1,830, goal 120, session limit 20 and completed IDs 0–59. Each final daily image was 6,668,288 bytes. The largest phase-reported engine peak was 1,580,059 bytes.
+
+| Platform | Transaction p50 / p95 / p99 (ms) | Reopen p50 / p95 / p99 (ms) |
+|---|---:|---:|
+| Docker Linux arm64 server | 0.581 / 0.983 / 1.103 | 4.554 / 7.934 / 7.986 |
+| Native macOS arm64 client | 8.352 / 10.055 / 10.128 | 9.324 / 11.545 / 12.294 |
+
+Each row uses 56 successful transaction samples and 30 verify-phase reopens. Percentiles use the workload controller's sorted zero-based index. The two backup operations took 23.675 and 27.252 ms; the two restores took 20.554 and 28.189 ms. Fresh archive replay checked 1,373 file hashes, all 452 command receipts and the daily output used to recompute the timing figures. The archive retains the native worker and the controller's recorded Linux executable digest. Deployment hardware, service targets and sustained wall-clock operation remain open. [Workload proof checksum](decisions/workload-month-db6b4c9.sha256)
