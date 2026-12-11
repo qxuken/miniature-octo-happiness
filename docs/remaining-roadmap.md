@@ -4647,3 +4647,17 @@ At `85ac49d` the harness selected all six flush boundaries, accepted both non-pa
 At `61bbe91` the existing process-interruption test killed and reaped the worker immediately after reading the boundary response. It reopened the current and retained roots at each flush boundary. Skipping flush three produced an unexpected acknowledgment, and reversing the side reported the wrong boundary. Both substitutions failed the specific reply assertion in all four lanes. Restoring the two archives reproduced the original results. These process-interruption tests qualify the harness. Physical power loss remains outside the tested scope. [Process interruption evidence checksum](decisions/power-park-61bbe91.sha256)
 
 All 11 decision records in the barrier module now have evidence. Across 12,001 inventoried records, R1 has zero open runtime records, 155 open driver records and 7,473 open tooling records.
+
+### External acknowledgment ledger and permitted recovery revisions
+
+At `b1aba2a`, four independently built, valid database images from the same trial represented steps 1–4. The verifier read each image against eight ledger endings for step 3. It accepted exactly 12 of the 32 combinations. For each accepted image it checked current contents and the expected bookmark set. For each refusal it reported the recovered step and the permitted interval.
+
+| Ledger ending | Permitted recovered steps |
+| --- | --- |
+| SEND 3 without a reply | 2 or 3 |
+| CUT before or after flush 1 | 2 |
+| CUT before or after flush 2, or before flush 3 | 2 or 3 |
+| CUT after flush 3 | 3 |
+| ACK 3 followed by its cut marker | 3 |
+
+The parser accepted both worker identities and all 4,096 sequential receipts. It rejected step 4,097, a second outstanding send, a duplicate or incorrect receipt, malformed headers, invalid cuts and entries after a terminal cut. The 20 parser decisions now have named controls. Across parser and verifier, 22 substitutions failed their named tests in macOS and Docker Linux debug and release (88 outcomes). The range controls changed the set of accepted images. The [restored archive checksum](decisions/power-ledger-b1aba2a.sha256) binds the source and four campaigns. The reconciled ledger has 133 open driver records and 7,473 open tooling records. Native Windows execution on this source remains outstanding.
