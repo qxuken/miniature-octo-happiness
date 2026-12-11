@@ -4569,3 +4569,9 @@ Removing either depth check or the shape alignment check admitted an invalid ref
 A unit fixture supplied branch metadata directly to isolate the second row parser that constructs owned values. A leaf with a truncated row and a leaf with a short BLOB descriptor each had a matching payload checksum. Both cases returned Corrupt after exactly one leaf-body read. A valid leaf with the same key produced the expected three-byte value. This exercises error propagation below the branch cache. Ordinary recovery also parses rows earlier when it first verifies the leaf.
 
 Changing either propagated error to Invalid caused the fixture to fail in debug and release on macOS and Docker Linux arm64. Fresh extraction reproduced all eight mutation outcomes. [Source and materialization evidence](decisions/owned-rows-a6c8e27.sha256)
+
+### Object admission and extended fuzz replay
+
+At `312301f` the object admission fixture exercises new and occupied regions in both formats. It seeds the reader count at the legacy boundary to isolate its defensive cap. Four mutation controls were caught in debug and release on both macOS and Docker Linux (16 outcomes). The [archive checksum](decisions/object-admission-312301f.sha256) identifies the source and results.
+
+At `5435075` the extended macOS address-sanitizer campaign completed 1,350,280 executions across 22 targets. The offline verifier accepted the restored evidence. The [archive checksum](decisions/extended-fuzz-5435075.sha256) covers the campaign and verifier result. Off-machine custody remains pending.
