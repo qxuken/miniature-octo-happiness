@@ -38,3 +38,12 @@ The Linux test injects one EIO per process, first checking which file descriptor
 | E | weekend-db::power-cut | tools/power_cut/main.rs:41:65– | 1244..1245 | try_propagation | init | File creation and initial publication propagate Io or OutcomeUnknown across flushes 1–5. |
 | E | weekend-db::power-cut | tools/power_cut/main.rs:42:35– | 1281..1282 | try_propagation | init | Collection creation propagates the exact error at flushes 6–8. |
 | E | weekend-db::power-cut | tools/power_cut/main.rs:45:16– | 1375..1376 | try_propagation | init | Seed commit propagates the exact error at flushes 9–11. |
+
+## Worker closes its request pipe
+
+At 3f67e6b, a worker consumed request 1, closed its request pipe, then returned ACK 1. This orders the close before request 2. The controller returned the native broken-pipe error, preserved SEND 2 after ACK 1, and emitted no cut marker. Ignoring the failed write changed the diagnostic to worker disconnect and failed the test in both profiles on macOS and Linux arm64. The subsequent flush operates on a concrete std::process::ChildStdin. In the pinned Rust 1.100.0 standard library it forwards to the implementation for a shared reference, which returns Ok(()) unconditionally on every target. Recheck this invariant on a toolchain or output-type change. The archive includes the standard library source and rustc revision. [Restored evidence checksum](power-request-pipe-3f67e6b.sha256)
+
+| Status | Target | Position | Bytes | Kind | Owner | Evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| E | weekend-db::power-cut | tools/power_cut/main.rs:158:44– | 4912..4913 | try_propagation | drive | Broken request pipe after receipt 1 propagates before the controller tries to read receipt 2. |
+| I | weekend-db::power-cut | tools/power_cut/main.rs:159:27– | 4941..4942 | try_propagation | drive | Rust 1.100.0 ChildStdin flush always succeeds. Real delivery errors occur on the preceding write. |

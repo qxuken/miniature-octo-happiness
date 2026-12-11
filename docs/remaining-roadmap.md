@@ -4761,3 +4761,7 @@ The native x86-64 Linux run also passed all 12 worker failure points and all 15 
 On Linux arm64, debug and release injected EIO at each of the eleven flushes in trial initialization. Three failures produced an unreadable image. The other eight reopened at the expected revision with the expected witness, collection contents and zero bookmarks. Both profiles caught all six changes to the command's error reporting. These runs exercise process exit and immediate reopen in the same kernel. The reconciled inventory has zero open runtime, 19 open driver and 7,473 open tooling records. [Decision rows and restored evidence](decisions/power-ledger-io.md#trial-initialization)
 
 Hosted x86-64 Linux also passed all eleven initialization failures in debug and release. [Hosted qualification](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48893934756/job/150367460248)
+
+### Loss of the worker request pipe at 3f67e6b
+
+The controller preserves the first receipt and the second SEND if the worker closes its request pipe between commands. All 25 standard harness tests passed on macOS and Docker Linux arm64 in debug and release. Each build detected a controller that discarded the write error. Inspection of Rust 1.100.0 established that flushing the unbuffered ChildStdin always returns success. The source ledger has zero runtime, 17 driver and 7,473 tooling records open. [Decision rows and restored evidence](decisions/power-ledger-io.md#worker-closes-its-request-pipe)
