@@ -701,3 +701,44 @@ fn packed_copy_keeps_unchanged_updated_and_deleted_rows_distinct() {
         }
     }
 }
+
+#[test]
+fn publication_installs_the_directory_returned_by_the_writer() {
+    for packed in [false, true] {
+        let disk = SimulatedDisk::new().unwrap();
+        let db = Database::create_on_with_options(
+            disk.clone(),
+            [42; 16],
+            if packed { options() } else { limits().into() },
+        )
+        .unwrap();
+        let c = db.create_collection().unwrap();
+        let before = db.snapshot();
+        let mut tx = db.begin();
+        let value = db.integer(37).unwrap();
+        tx.put(c, b"key", &value).unwrap();
+        let revision = tx.commit().unwrap();
+
+        // An unmodified reader must go through the new packed directory.
+        // The eager format keeps the same value directly in the published head.
+        disk.arm(usize::MAX, storage::Fault::Error);
+        assert_eq!(db.snapshot().get(c, b"key"), Ok(Some(value.clone())));
+        let reads = disk.trace().unwrap();
+        assert_eq!(
+            reads.iter().any(|e| e.kind == storage::IoKind::Read),
+            packed
+        );
+        disk.clear_fault();
+        assert_eq!(before.get(c, b"key"), Ok(None));
+        assert_eq!(db.snapshot().revision(), revision);
+        drop(tx);
+        drop(before);
+        drop(db);
+        let reopened = Database::open_on(disk, limits()).unwrap();
+        assert_eq!(reopened.snapshot().revision(), revision);
+        assert_eq!(
+            reopened.snapshot().get(reopened.collection_id(1), b"key"),
+            Ok(Some(value))
+        );
+    }
+}

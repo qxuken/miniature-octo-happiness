@@ -39808,6 +39808,30 @@
       "target": "--lib",
       "matches": 1,
       "occurrence": 1
+    },
+    {
+      "name": "r1-publication-drop-rebased-directory",
+      "file": "src/engine.rs",
+      "old": "if let Some(new) = storage.as_mut().and_then(|s| s.rebased.take()) {\n            head = new;\n        }",
+      "new": "if let Some(new) = storage.as_mut().and_then(|s| s.rebased.take()) {\n            drop(new);\n        }",
+      "test": "packed_directory",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "publication_installs_the_directory_returned_by_the_writer"
+    },
+    {
+      "name": "r1-publication-drop-eager-head",
+      "file": "src/engine.rs",
+      "old": "if let Some(new) = storage.as_mut().and_then(|s| s.rebased.take()) {\n            head = new;\n        }",
+      "new": "if let Some(new) = storage.as_mut().and_then(|s| s.rebased.take()) {\n            head = new;\n        } else {\n            head = state.head.clone();\n        }",
+      "test": "packed_directory",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "publication_installs_the_directory_returned_by_the_writer"
     }
   ]
 }

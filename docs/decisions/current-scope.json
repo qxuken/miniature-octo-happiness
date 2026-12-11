@@ -477,7 +477,7 @@
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
     "tests/logical.rs": "6fdc044ed527d0df0d8aeb85873d1984415fb616d469ff0802119463a546793b",
     "tests/packed_blobs.rs": "f8eff4a0f691a5e8ed7d893ac454844af1b7932b61025e503eceb50b28234c2e",
-    "tests/packed_directory.rs": "0ffb65259c43c28868886d0c0836f4d3b028ef0f4b83db2283586472cef4d853",
+    "tests/packed_directory.rs": "e5db3e770ac2b44bfaf4eafb137ade3ad8a975b604683ff5905543c56d55bfe0",
     "tests/paging.rs": "e9cd4f4f66e6d491fbef5dd850fb40bdd151e6529a7e11d5e20673baae29c36f",
     "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
     "tests/replication.rs": "f63e0752a54dc5b2cf3618071fa1a050852f76065b776cd379db2eeb18e7df23",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "16973be68df56058d6063ec64eea9fb417312031f92231769e12779c8ef612d9",
+    "xtask/tests/mutations.json": "99f4c46efc7243fb48e7b47b6d811914c7c89e8ac749f5bb1dc1158dd72222be",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4df4dab35872270fd053a54d0f5aac6c066573966ac1a505b1a1133afd61d6d4",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -519,7 +519,8 @@
     "docs/decisions/packed-promotion-pairs.md": "4ad298055c0148f4bf2ad0eff8e63a0348940ccae3ee387451ffb3a6bdc2ebde",
     "docs/decisions/storage-length-width.md": "02e2d023de6bb839d0e6faf4a055f8b5a9f751c5a9c43f9e2dadab9e0cb2cd9c",
     "docs/decisions/draft-catalog-lookups.md": "52cf6d60efa1cc0e3563943c67f5f0c9642bb83f8dd0461d9d8532daa4bea961",
-    "docs/decisions/draft-application-outcomes.md": "92e79174f4658d3445b60134667987528fd0b077a4b0952b5d53f2b72a81a1e7"
+    "docs/decisions/draft-application-outcomes.md": "92e79174f4658d3445b60134667987528fd0b077a4b0952b5d53f2b72a81a1e7",
+    "docs/decisions/published-directory.md": "95a148e3feb93822cb6336159d54a5352ef6972d6849d49a875b67efa21cc1a1"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -619,7 +620,8 @@
         "docs/decisions/encoder-value-invariants.md",
         "docs/decisions/storage-length-width.md",
         "docs/decisions/draft-catalog-lookups.md",
-        "docs/decisions/draft-application-outcomes.md"
+        "docs/decisions/draft-application-outcomes.md",
+        "docs/decisions/published-directory.md"
       ],
       "residual": "Native/callback error combinations and implicit/library branches retain their scoped dispositions."
     },
@@ -85435,6 +85437,44 @@
         "Ok (_)",
         "Err (Error :: Conflict | Error :: Io)",
         "Err (_)"
+      ]
+    },
+    {
+      "name": "INSTALL-PUBLISHED-DIRECTORY",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine.rs",
+        "owner": "publish",
+        "kind": "pattern_test",
+        "start_byte": 2938,
+        "conditions": [
+          "storage.as_mut().and_then(|s| s.rebased.take())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "publication_installs_the_directory_returned_by_the_writer"
+        }
+      ],
+      "mutations": [
+        "r1-publication-drop-rebased-directory",
+        "r1-publication-drop-eager-head"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],
