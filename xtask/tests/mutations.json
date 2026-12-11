@@ -41472,6 +41472,39 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-graph-large-alignment-kind",
+      "file": "src/storage/codec.rs",
+      "old": "if kind == packed::blob::BLOB && self.packed.extended() {",
+      "new": "if self.packed.extended() {",
+      "test": "storage::codec::packed::tests::deferred_object_header_uses_extended_capacity_only_for_blobs",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-graph-large-alignment-format",
+      "file": "src/storage/codec.rs",
+      "old": "if kind == packed::blob::BLOB && self.packed.extended() {",
+      "new": "if kind == packed::blob::BLOB && !self.packed.extended() {",
+      "test": "storage::codec::packed::tests::deferred_object_header_uses_extended_capacity_only_for_blobs",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-graph-large-alignment-error",
+      "file": "src/storage/codec.rs",
+      "old": "align_to(length, self.packed.capacity()).map_err(|_| Error::Corrupt)?",
+      "new": "align_to(length, self.packed.capacity()).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::tests::deferred_object_header_uses_extended_capacity_only_for_blobs",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

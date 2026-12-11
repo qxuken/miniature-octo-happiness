@@ -1343,4 +1343,50 @@ mod tests {
             assert_eq!(mem.public_usage().live_bytes, live);
         }
     }
+
+    #[test]
+    fn deferred_object_header_uses_extended_capacity_only_for_blobs() {
+        use crate::storage::{Fault, FileCapacity, SimulatedDisk};
+        let mem = Memory::new(Limits::default()).unwrap();
+        let extended = FileFormat::Extended(FileCapacity::MiB256);
+        let offset = APPEND_START as u64;
+        let first_large_size = MAX_IMAGE_BYTES as u64 + 1;
+        for (format, kind, length, accepted) in [
+            (extended, blob::BLOB, first_large_size, true),
+            (extended, VALUE, first_large_size, false),
+            (FileFormat::V2, blob::BLOB, first_large_size, false),
+            (extended, blob::BLOB, extended.capacity() - offset, true),
+            (extended, blob::BLOB, extended.capacity() + 1, false),
+        ] {
+            // Exercise header admission in isolation. Any access to the absent body fails.
+            let mut image = vec![0; APPEND_START + OBJECT_HEADER];
+            let header = &mut image[APPEND_START..];
+            header[..8].copy_from_slice(b"WDBOBJ01");
+            put32(header, 8, kind);
+            put32(header, 12, VERSION);
+            put64(header, 16, length - OBJECT_HEADER as u64);
+            header[32..48].copy_from_slice(&PAGE_IDENTITY);
+            let disk = SimulatedDisk::from_image(&image).unwrap();
+            let mut source = Source::acquire(disk.clone(), &mem)
+                .unwrap()
+                .with_format(format);
+            let mut reader =
+                strict_page_reader(&mem, &mut source, PAGE_IDENTITY, format.capacity());
+            reader.defer_blobs = true;
+            disk.arm(1, Fault::Error);
+            let result = reader.object(offset, kind, format.capacity());
+            if accepted {
+                let object = result.unwrap();
+                assert!(object.deferred_blob);
+                assert_eq!(object.end, offset + length.next_multiple_of(REGION as u64));
+                assert_eq!(reader.extents.get(offset), Some(&object.end));
+            } else {
+                assert_eq!(result.err(), Some(Error::Corrupt));
+                assert!(reader.extents.get(offset).is_none());
+            }
+            let reads = disk.trace().unwrap();
+            assert_eq!(reads.len(), 1);
+            assert_eq!((reads[0].offset, reads[0].len), (offset, OBJECT_HEADER));
+        }
+    }
 }
