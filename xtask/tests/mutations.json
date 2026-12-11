@@ -40000,6 +40000,30 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits"
+    },
+    {
+      "name": "r1-unix-binding-claim",
+      "file": "src/storage/file.rs",
+      "old": "self.check()?;\n        self.location.check_lease(&self.file)",
+      "new": "self.location.check_lease(&self.file)",
+      "test": "files",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "verify_binding_requires_a_claim_and_rechecks_the_current_name"
+    },
+    {
+      "name": "r1-unix-binding-name",
+      "file": "src/storage/file.rs",
+      "old": "self.check()?;\n        self.location.check_lease(&self.file)",
+      "new": "self.check()",
+      "test": "files",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "verify_binding_requires_a_claim_and_rechecks_the_current_name"
     }
   ]
 }

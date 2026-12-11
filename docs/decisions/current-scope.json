@@ -470,7 +470,7 @@
     "tests/crdt.rs": "640453983ad46e445c360fd75a90e1cd5e81ccb3e9ba3df69c9aa305eb2e38ef",
     "tests/durability.rs": "8c5afda34f5b9ab67a83d3d48fe80ddde0bf613be5fcc12731a35e4cd88b4b6f",
     "tests/engine_decisions.rs": "db773b5becf49d0fec60ade92531b1da6fbff9c5e5c77fb26c9789902f2f5ec8",
-    "tests/files.rs": "43eb35eab3e6c0dca33eb7d7c32c4f217ffa637b2dbdc0bf42d8a00ff1c08e37",
+    "tests/files.rs": "328a223cf01635b0d531c67396a5bcb1dc032c6138410145ab8f972824c6edf8",
     "tests/headroom.rs": "4dea2b456d23b13ee03dda1f942c9c695e7c3ee0c3177455de0bd37652ebab15",
     "tests/inspection.rs": "804db5d31e280637a7413b7e684e8a14676ea1b10e7274b773d3f0a350df2251",
     "tests/linux_architecture.rs": "45f6c0859c890fe3540f3f322f0d1d5d41aff762eb116066fe07ec0143a36e2e",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "74583ededfff34abdda345ddf37978b46dc7eed518cfb71e77241b79e64e0824",
+    "xtask/tests/mutations.json": "f831f3a1e81d9a7ce271ba85f849f8101e048f5e9a4b857a3277b28c55a03330",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "ded2b2912d1dd846cd31c6c0e21344d7f0f62340e2a470a4c357fd5270c73b32",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -528,7 +528,8 @@
     "docs/decisions/packed-leaf-merge.md": "f374547ad55bd7c473994873020ba5a954b35b30f01e40aafd482ed7b295be5b",
     "docs/decisions/windows-ffi-path.md": "26803983c03756c72dd32b19b934322cdd51302d0d48e2b30682dc3f549293ff",
     "docs/decisions/windows-native-import-paths.md": "edf1fa35420141fab9b4e0a1ab4a00289bad42eb1b37c8720f8061cc636d957f",
-    "docs/decisions/unix-migration-refusals.md": "d0af5a3a84b30a74ea91aab6b7706b5c9b401d03920c05286e313cbb95cd537d"
+    "docs/decisions/unix-migration-refusals.md": "d0af5a3a84b30a74ea91aab6b7706b5c9b401d03920c05286e313cbb95cd537d",
+    "docs/decisions/unix-binding-rechecks.md": "8741de5b25dd0ca904577a8d3afcd8731a3874c6b4a1b45095c54f3038c75872"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -840,7 +841,8 @@
         "docs/decisions/windows-open-flow-current.md",
         "docs/decisions/windows-native-path-entry-current.md",
         "docs/decisions/windows-native-import-paths.md",
-        "docs/decisions/unix-migration-refusals.md"
+        "docs/decisions/unix-migration-refusals.md",
+        "docs/decisions/unix-binding-rechecks.md"
       ],
       "residual": "Kernel outcomes, coupled pathname predicates, unsupported ABIs and physical power loss remain separate from callback controls."
     },
@@ -85829,6 +85831,28 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "UNIX-BINDING-CLAIM",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/file.rs",
+        "owner": "verify_binding",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.check()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/files.rs",
+          "name": "verify_binding_requires_a_claim_and_rechecks_the_current_name"
+        }
+      ],
+      "mutations": [
+        "r1-unix-binding-claim"
       ]
     }
   ],
