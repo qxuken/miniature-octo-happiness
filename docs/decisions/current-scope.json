@@ -493,7 +493,7 @@
     "tests/support/logical_checksum.rs": "f1392079f42ab47c950eae7c43fa44ad0c7bbf579fc4b09c100ab5c3a62359a6",
     "tests/transactions.rs": "3d0be314c9f5dbd6cfdd6c1a4b3094d607f723bf36f52e45b152d0a747b6c4f0",
     "tests/value_decisions.rs": "f5b457d9102ecccea420d999d978404f15e9abdcb2c538650ac5e2714673c74f",
-    "tests/values.rs": "276d663f34af6978ed44dcf9c5a6a28cad628ce2fdf13a5de25dd677bd11fbf6",
+    "tests/values.rs": "bba395169f1e2d25a43266f71e9a176a49c4d1fa9066b0ff95dbb746cdfbe928",
     "tools/atomic-model/README.md": "55f17083b7a7325939f8553d0eb9842f9a90fe05d45f311a6c29106497949419",
     "tools/decision-inventory/tests/catalog.rs": "dc0a58ac413a2506155d9593a22fa2828f1d85ee1f13ab23f628967583890d24",
     "tools/incident-recovery/src/main.rs": "81995d6a7ade96e89cc1068e41b724fbab2508798a67a5b6cd96792bd0fa5431",

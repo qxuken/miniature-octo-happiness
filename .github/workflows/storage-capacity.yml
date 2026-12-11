@@ -32,7 +32,7 @@ jobs:
       - run: rustup toolchain install 1.100.0 --profile minimal
       - run: cargo +1.100.0 test --release --locked -p weekend-db --test bookmark_capacity -- --include-ignored --test-threads=1 --nocapture
   collection-keys:
-    if: inputs.profile == 'collection-keys' || inputs.profile == 'full'
+    if: inputs.profile == 'collection-keys' || inputs.profile == 'full' || github.event_name == 'push'
     strategy:
       fail-fast: false
       matrix:
@@ -42,7 +42,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install 1.100.0 --profile minimal
-      - run: cargo +1.100.0 test --release --locked -p weekend-db --test packed_directory ten_million_distinct_packed_values -- --exact --ignored --nocapture
+      - name: Qualify packed directories at one and ten million keys
+        run: cargo +1.100.0 test --release --locked --all-features -p weekend-db --test packed_directory -- --ignored --test-threads=1 --nocapture
       - run: cargo +1.100.0 test --release --locked --all-features -p weekend-db --test values list_reaches_the_maximum_entry_limit_with_all_radix_paths_readable -- --exact --ignored --nocapture
   logical-stream:
     if: inputs.profile == 'logical-stream' || inputs.profile == 'full'
@@ -93,15 +94,14 @@ jobs:
           sudo mount -o loop "$RUNNER_TEMP/capacity.ext4" "$RUNNER_TEMP/capacity-quota"
           sudo chown "$(id -u):$(id -g)" "$RUNNER_TEMP/capacity-quota"
           echo "WDB_MIGRATION_QUOTA_VOLUME=$RUNNER_TEMP/capacity-quota" >> "$GITHUB_ENV"
-      - name: Transfer windows, publication barriers and stalled follower retry
-        run: |
-          cargo +1.100.0 test --release --locked -p weekend-db --all-features --lib
-          cargo +1.100.0 test --release --locked -p weekend-replicate --bin weekend-replicate stalled_authenticated_upload_preserves_the_previous_receipt
+      - name: Transfer windows and publication barriers
+        run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --lib
+      - name: Stalled follower retry
+        run: cargo +1.100.0 test --release --locked -p weekend-replicate --bin weekend-replicate stalled_authenticated_upload_preserves_the_previous_receipt
       - run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --test packed_directory --test storage_capacity --test packed_blobs
-      - run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --test packed_directory -- --ignored --nocapture
       - run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --test storage_capacity -- --ignored --nocapture --test-threads=1
       - name: Qualify 10,000 shared bookmarks and 20,000 distinct revisions
-        run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --test bookmark_capacity -- --ignored --nocapture
+        run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --test bookmark_capacity -- --ignored --test-threads=1 --nocapture
       - name: Release the quota volume
         if: always() && runner.os == 'Linux'
         shell: bash
