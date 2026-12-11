@@ -24,6 +24,9 @@ replication = ["dep:sha2"]
 sha2 = { version = "0.10.9", default-features = false, optional = true }
 weekend-db-macros = { path = "crates/weekend-db-macros", optional = true }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = { version = "0.2", default-features = false }
+
 [[bin]]
 name = "benchmark"
 path = "tools/benchmark.rs"

@@ -37,13 +37,6 @@ pub(super) const OPEN_CREATE: c_int = 0x40 | 0x80; // O_CREAT | O_EXCL
 unsafe extern "C" {
     fn flock(fd: c_int, operation: c_int) -> c_int;
     fn getrandom(buffer: *mut c_void, len: usize, flags: u32) -> isize;
-    fn renameat2(
-        from_dir: c_int,
-        from: *const c_char,
-        to_dir: c_int,
-        to: *const c_char,
-        flags: u32,
-    ) -> c_int;
     fn fchown(fd: c_int, owner: u32, group: u32) -> c_int;
     fn flistxattr(fd: c_int, list: *mut c_char, size: usize) -> isize;
     fn fgetxattr(fd: c_int, name: *const c_char, value: *mut c_void, size: usize) -> isize;
@@ -122,15 +115,17 @@ fn identity_with(
     Err(Error::Io)
 }
 pub(super) fn exchange(from_dir: &File, from: &[u8], to_dir: &File, to: &[u8]) -> Result<()> {
-    // RENAME_EXCHANGE = 2. Both NUL-terminated names are held in one directory.
+    // Call the kernel directly because musl does not export a renameat2 wrapper.
+    // Both NUL-terminated names are held in one directory.
     // Unsupported kernels/filesystems fail; no unlink/rename fallback or retry.
     if unsafe {
-        renameat2(
+        libc::syscall(
+            libc::SYS_renameat2,
             from_dir.as_raw_fd(),
-            from.as_ptr().cast(),
+            from.as_ptr(),
             to_dir.as_raw_fd(),
-            to.as_ptr().cast(),
-            2,
+            to.as_ptr(),
+            libc::RENAME_EXCHANGE,
         )
     } == 0
     {
