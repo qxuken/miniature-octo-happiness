@@ -40780,6 +40780,42 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "storage::logical::decisions::eager_and_staged_rows_release_each_refused_allocation_and_retry_exactly"
+    },
+    {
+      "name": "r1-witness-prefix-single-region",
+      "file": "src/storage/codec.rs",
+      "old": "kind == VALUE && size > REGION as u64",
+      "new": "kind == VALUE && size >= REGION as u64",
+      "test": "paging",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "witnessed_open_defers_only_byte_values_larger_than_one_region"
+    },
+    {
+      "name": "r1-witness-prefix-read-error",
+      "file": "src/storage/codec.rs",
+      "old": "read_all(self.backend, offset + OBJECT_HEADER as u64, &mut prefix)?",
+      "new": "read_all(self.backend, offset + OBJECT_HEADER as u64, &mut prefix).map_err(|_| Error::Corrupt)?",
+      "test": "paging",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "witnessed_open_defers_only_byte_values_larger_than_one_region"
+    },
+    {
+      "name": "r1-witness-prefix-type-tag",
+      "file": "src/storage/codec.rs",
+      "old": "if u64_at(&prefix, 0) == 5 {",
+      "new": "if u64_at(&prefix, 0) >= 5 {",
+      "test": "paging",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "witnessed_open_defers_only_byte_values_larger_than_one_region"
     }
   ]
 }

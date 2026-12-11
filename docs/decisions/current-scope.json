@@ -478,7 +478,7 @@
     "tests/logical.rs": "6fdc044ed527d0df0d8aeb85873d1984415fb616d469ff0802119463a546793b",
     "tests/packed_blobs.rs": "58dfb9d3dc8491d0d590a9a0c118d9cc835ca961a6b865f22b9f9e8d2987b0e9",
     "tests/packed_directory.rs": "63e5d2b48f865d4e78a5a5decc00d2348b8485cc00948bd73684447975041e37",
-    "tests/paging.rs": "e9cd4f4f66e6d491fbef5dd850fb40bdd151e6529a7e11d5e20673baae29c36f",
+    "tests/paging.rs": "a5a3fe16e3200bec44587bc9b1ca209f4776422885798699e2eca81b007e1300",
     "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
     "tests/replication.rs": "f63e0752a54dc5b2cf3618071fa1a050852f76065b776cd379db2eeb18e7df23",
     "tests/retention.rs": "11c115957acdf8988ac377fbf9765a73fcdfb8815d0eef2f0292a62f8d95752a",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "1cedc69650ccacd2c8950f6d456bd2cad4084463d023dde2c1de297cc06521c0",
+    "xtask/tests/mutations.json": "951f3802c96986c0604716cb5007a18cfcdb17e298065561eee531f25b07d8e6",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "a4156c705ca00a203f162e411c3133b512f4d72f2e5e1a68cdf0588437827cd1",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -537,7 +537,8 @@
     "docs/decisions/engine-page-read-and-revision.md": "72545157d639f33fbe76638e252bb0da2e6c7c8c6bf706d07a3549788e44a17d",
     "docs/decisions/compact-direct-offset.md": "36a6a4f3f0bcd4afbe08224115fea216f73fffdc130455e74ff1081b39934483",
     "docs/decisions/logical-stage-writer.md": "b6aae37ae2bed510405ac774a25ea687f4c204cd2671114e92263b337cd81715",
-    "docs/decisions/recovery-extent-bounds.md": "2bfd83676333b8c0dcad64a6076ac9ee6784c623bb0001bfdb82a471883729c3"
+    "docs/decisions/recovery-extent-bounds.md": "2bfd83676333b8c0dcad64a6076ac9ee6784c623bb0001bfdb82a471883729c3",
+    "docs/decisions/witness-prefix-and-cached-parents.md": "191a82e5e11207c09c009092936ad463c050763d9bfc90df5019b6534dac8ce1"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -806,7 +807,8 @@
         "docs/decisions/packed-writer-boundaries.md",
         "docs/decisions/compact-direct-offset.md",
         "docs/decisions/logical-stage-writer.md",
-        "docs/decisions/recovery-extent-bounds.md"
+        "docs/decisions/recovery-extent-bounds.md",
+        "docs/decisions/witness-prefix-and-cached-parents.md"
       ],
       "residual": "Checked/implicit arithmetic, delegated primitives and compiler-expanded records remain separate. Cursor conversion is scoped to qualified 64-bit ABIs; narrower targets remain delegated."
     },
@@ -87664,6 +87666,66 @@
       ],
       "mutations": [
         "r1-logical-finish-tree"
+      ]
+    },
+    {
+      "name": "R1-WITNESS-PREFIX-READ-ERROR",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "try_propagation",
+        "conditions": [
+          "read_all(self.backend, offset + OBJECT_HEADER as u64, &mut prefix)"
+        ],
+        "start_byte": 41638
+      },
+      "tests": [
+        {
+          "file": "tests/paging.rs",
+          "name": "witnessed_open_defers_only_byte_values_larger_than_one_region"
+        }
+      ],
+      "mutations": [
+        "r1-witness-prefix-read-error"
+      ]
+    },
+    {
+      "name": "R1-WITNESS-PREFIX-TYPE-TAG",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "if",
+        "conditions": [
+          "u64_at(&prefix, 0) == 5"
+        ],
+        "start_byte": 41653
+      },
+      "tests": [
+        {
+          "file": "tests/paging.rs",
+          "name": "witnessed_open_defers_only_byte_values_larger_than_one_region"
+        }
+      ],
+      "mutations": [
+        "r1-witness-prefix-type-tag"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],
