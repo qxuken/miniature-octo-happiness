@@ -2472,3 +2472,65 @@ fn paged_bookmark_descriptor_requires_a_complete_count_and_page_offset() {
         }
     }
 }
+
+#[test]
+fn full_retained_leaf_accepts_its_last_byte_and_rejects_one_more_before_body_io() {
+    use weekend_db::storage::FileCapacity;
+
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(
+        disk.clone(),
+        ID,
+        DatabaseOptions::default().with_file_capacity(FileCapacity::MiB64),
+    )
+    .unwrap();
+    let id = db.create_collection().unwrap();
+    let payload = [0x73; 1500];
+    let mut tx = db.begin();
+    tx.put(id, b"payload", &db.bytes(&payload).unwrap())
+        .unwrap();
+    let revision = tx.commit().unwrap();
+    drop(tx);
+    let held = db.snapshot();
+    for bookmark in 1..=63 {
+        assert_eq!(db.retain_snapshot(&held), Ok(bookmark));
+    }
+    drop(held);
+    drop(db);
+    let mut image = disk.durable_image().unwrap();
+    let commit = image.len() - REGION;
+    let branch = image_u64(&image, commit + OBJECT_HEADER_BYTES + 48) as usize;
+    let leaf = image_u64(&image, branch + OBJECT_HEADER_BYTES + 24) as usize;
+    const FULL_LEAF: u64 = 16 + 32 * 32;
+    assert_eq!(image_u64(&image, leaf + 16), FULL_LEAF);
+
+    let reopened = Database::open_on(disk, Limits::default()).unwrap();
+    assert_eq!(reopened.snapshot().revision(), revision + 63);
+    for bookmark in 1..=63 {
+        let snap = reopened.retained_snapshot(bookmark).unwrap();
+        assert_eq!(snap.revision(), revision);
+        assert_eq!(
+            snap.get(reopened.collection_id(id.as_u64()), b"payload")
+                .unwrap()
+                .unwrap()
+                .as_bytes(),
+            Ok(payload.as_slice())
+        );
+    }
+    drop(reopened);
+    set_image_u64(&mut image, leaf + 16, FULL_LEAF + 1);
+    resign_object(&mut image[leaf..leaf + REGION]);
+    let disk = SimulatedDisk::from_image(&image).unwrap();
+    assert_eq!(
+        Database::open_on(disk.clone(), Limits::default()).err(),
+        Some(Error::Corrupt)
+    );
+    let trace = disk.trace().unwrap();
+    let reads: Vec<_> = trace
+        .iter()
+        .filter(|e| e.kind == IoKind::Read && e.offset == leaf as u64)
+        .map(|e| e.len)
+        .collect();
+    assert_eq!(reads, [OBJECT_HEADER_BYTES]);
+    assert_eq!(disk.durable_image().unwrap(), image);
+}

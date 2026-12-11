@@ -40372,6 +40372,138 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "engine::pages::tests::merged_rows_stop_at_each_visitor_error_and_preserve_the_backing"
+    },
+    {
+      "name": "r1-graph-body-catalog-kind",
+      "file": "src/storage/codec.rs",
+      "old": "kind == catalog::CATALOG && payload_len >",
+      "new": "payload_len >",
+      "test": "durability",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "full_retained_leaf_accepts_its_last_byte_and_rejects_one_more_before_body_io"
+    },
+    {
+      "name": "r1-graph-body-catalog-size",
+      "file": "src/storage/codec.rs",
+      "old": "kind == catalog::CATALOG && payload_len >",
+      "new": "kind == catalog::CATALOG && payload_len >=",
+      "test": "durability",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "full_retained_leaf_accepts_its_last_byte_and_rejects_one_more_before_body_io"
+    },
+    {
+      "name": "r1-graph-body-catalog-preflight",
+      "file": "src/storage/codec.rs",
+      "old": "kind == catalog::CATALOG && payload_len >",
+      "new": "kind == catalog::CATALOG && payload_len > 1 +",
+      "test": "durability",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "full_retained_leaf_accepts_its_last_byte_and_rejects_one_more_before_body_io"
+    },
+    {
+      "name": "r1-graph-body-defer",
+      "file": "src/storage/codec.rs",
+      "old": "self.defer_blobs && kind == packed::blob::BLOB",
+      "new": "false && kind == packed::blob::BLOB",
+      "test": "storage_capacity",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "resealed_blob_descriptors_reject_bad_bounds_digest_length_and_revision"
+    },
+    {
+      "name": "r1-graph-body-defer-kind",
+      "file": "src/storage/codec.rs",
+      "old": "self.defer_blobs && kind == packed::blob::BLOB",
+      "new": "self.defer_blobs && (kind == packed::blob::BLOB || kind == COMMIT)",
+      "test": "storage_capacity",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "resealed_blob_descriptors_reject_bad_bounds_digest_length_and_revision"
+    },
+    {
+      "name": "r1-graph-body-strict",
+      "file": "src/storage/codec.rs",
+      "old": "if !deferred_blob && kind == packed::blob::BLOB",
+      "new": "if kind == packed::blob::BLOB",
+      "test": "storage_capacity",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "resealed_blob_descriptors_reject_bad_bounds_digest_length_and_revision"
+    },
+    {
+      "name": "r1-graph-body-strict-kind",
+      "file": "src/storage/codec.rs",
+      "old": "if !deferred_blob && kind == packed::blob::BLOB",
+      "new": "if !deferred_blob && false && kind == packed::blob::BLOB",
+      "test": "storage_capacity",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "resealed_blob_descriptors_reject_bad_bounds_digest_length_and_revision"
+    },
+    {
+      "name": "r1-graph-body-chunks",
+      "file": "src/storage/codec.rs",
+      "old": "while pos < size {",
+      "new": "while pos + window < size {",
+      "test": "storage_capacity",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "resealed_blob_descriptors_reject_bad_bounds_digest_length_and_revision"
+    },
+    {
+      "name": "r1-graph-body-padding",
+      "file": "src/storage/codec.rs",
+      "old": "if chunk[payload..].iter().any(|&b| b != 0)",
+      "new": "if chunk[payload..].iter().any(|&b| b == 255)",
+      "test": "storage_capacity",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "resealed_blob_descriptors_reject_bad_bounds_digest_length_and_revision"
+    },
+    {
+      "name": "r1-graph-body-digest",
+      "file": "src/storage/codec.rs",
+      "old": "if digest != u64_at(&header, 48)",
+      "new": "if false && digest != u64_at(&header, 48)",
+      "test": "storage_capacity",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "resealed_blob_descriptors_reject_bad_bounds_digest_length_and_revision"
+    },
+    {
+      "name": "r1-graph-body-deferred-body",
+      "file": "src/storage/codec.rs",
+      "old": "} else if !deferred_blob {",
+      "new": "} else {",
+      "test": "storage_capacity",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "resealed_blob_descriptors_reject_bad_bounds_digest_length_and_revision"
     }
   ]
 }

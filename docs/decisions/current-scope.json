@@ -468,7 +468,7 @@
     "tests/compaction.rs": "0782b9f41e2b904aadccccff77e4ec3fc2b2e414ea4e5485d83dec1f2f5cf2f0",
     "tests/concurrency.rs": "2455b3fc5fc857a26753d3182ebd2186f2322222a07dabcd09df8e1baffb8774",
     "tests/crdt.rs": "640453983ad46e445c360fd75a90e1cd5e81ccb3e9ba3df69c9aa305eb2e38ef",
-    "tests/durability.rs": "8c5afda34f5b9ab67a83d3d48fe80ddde0bf613be5fcc12731a35e4cd88b4b6f",
+    "tests/durability.rs": "8a1b1b0d76af824b78fd47d4cb92857ee4ba03987c95d768b97d27eeaa6ab8fc",
     "tests/engine_decisions.rs": "db773b5becf49d0fec60ade92531b1da6fbff9c5e5c77fb26c9789902f2f5ec8",
     "tests/files.rs": "328a223cf01635b0d531c67396a5bcb1dc032c6138410145ab8f972824c6edf8",
     "tests/headroom.rs": "4dea2b456d23b13ee03dda1f942c9c695e7c3ee0c3177455de0bd37652ebab15",
@@ -485,7 +485,7 @@
     "tests/salvage.rs": "1d9d7ce33fb29d6c9d5200752351db8b231f837f29b6db97f6a36781d1239773",
     "tests/schema.rs": "1c560b21d176392a589dd217972438f2064556c02c0d367e40fccca9ab819e50",
     "tests/schema_decisions.rs": "ca5f9e7a26c635791848e70365c4f21be59bf38ab2d6117579ec69a954b8fb07",
-    "tests/storage_capacity.rs": "15326958e8ebd1dd8666b91df58bd7ab2e17bf91504c21fd341ba76fc6065516",
+    "tests/storage_capacity.rs": "7d95e36dae4c8f8b6fcd581611f994823b2a5a569a76b6d7d58bb7cee2034cbf",
     "tests/storage_decisions.rs": "2d64d154500b97ad26c7966fc4c554dae2cab7fe8743c8a6b8399d59b7cf6394",
     "tests/support/allocator.rs": "2d6f5f1cb4082252ee807d1303e35044b4dd9162df404bee73f01e49b18e0400",
     "tests/support/bytestore_contract.rs": "bf48ba939e043e05e30b6f8d0fb52eac5aa3c947126be1181512477fa7bd4d78",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "c4b082f4c147a3290a1bb2142cc56e63aa06c77a1ffefab48d4521b4b0422699",
+    "xtask/tests/mutations.json": "b2bec5cb5058a880d4562e3535b02ed08f6f0b9f7052a3c9d33ab406d337f547",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "bebef1a50a7f065fcfffbe0e6d8dfe12d6e2b90498ff337a3a0c3525f2cc67c3",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -86543,6 +86543,396 @@
         "Row :: Memory (r)",
         "Row :: Packed (r)",
         "Row :: Disk { graph , offset , .. }"
+      ]
+    },
+    {
+      "name": "GRAPH-BODY-1172-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "if",
+        "conditions": [
+          "kind == catalog::CATALOG",
+          "payload_len > 16 + crate::engine::catalog::FANOUT * 32"
+        ],
+        "start_byte": 39337
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "full_retained_leaf_accepts_its_last_byte_and_rejects_one_more_before_body_io"
+        }
+      ],
+      "mutations": [
+        "r1-graph-body-catalog-kind",
+        "r1-graph-body-catalog-size",
+        "r1-graph-body-catalog-preflight"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "GRAPH-BODY-1172-SHORT-CIRCUIT-AND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "kind == catalog::CATALOG",
+          "payload_len > 16 + crate::engine::catalog::FANOUT * 32"
+        ],
+        "start_byte": 39340
+      },
+      "tests": [
+        {
+          "file": "tests/durability.rs",
+          "name": "full_retained_leaf_accepts_its_last_byte_and_rejects_one_more_before_body_io"
+        }
+      ],
+      "mutations": [
+        "r1-graph-body-catalog-kind",
+        "r1-graph-body-catalog-size",
+        "r1-graph-body-catalog-preflight"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "GRAPH-BODY-1219-SHORT-CIRCUIT-AND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "self.defer_blobs",
+          "kind == packed::blob::BLOB"
+        ],
+        "start_byte": 41382
+      },
+      "tests": [
+        {
+          "file": "tests/storage_capacity.rs",
+          "name": "resealed_blob_descriptors_reject_bad_bounds_digest_length_and_revision"
+        }
+      ],
+      "mutations": [
+        "r1-graph-body-defer",
+        "r1-graph-body-defer-kind"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "GRAPH-BODY-1232-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "if",
+        "conditions": [
+          "!deferred_blob",
+          "kind == packed::blob::BLOB"
+        ],
+        "start_byte": 41988
+      },
+      "tests": [
+        {
+          "file": "tests/storage_capacity.rs",
+          "name": "resealed_blob_descriptors_reject_bad_bounds_digest_length_and_revision"
+        }
+      ],
+      "mutations": [
+        "r1-graph-body-strict",
+        "r1-graph-body-strict-kind"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "GRAPH-BODY-1232-SHORT-CIRCUIT-AND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "!deferred_blob",
+          "kind == packed::blob::BLOB"
+        ],
+        "start_byte": 41991
+      },
+      "tests": [
+        {
+          "file": "tests/storage_capacity.rs",
+          "name": "resealed_blob_descriptors_reject_bad_bounds_digest_length_and_revision"
+        }
+      ],
+      "mutations": [
+        "r1-graph-body-strict",
+        "r1-graph-body-strict-kind"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "GRAPH-BODY-1243-WHILE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "while",
+        "conditions": [
+          "pos < size"
+        ],
+        "start_byte": 42431
+      },
+      "tests": [
+        {
+          "file": "tests/storage_capacity.rs",
+          "name": "resealed_blob_descriptors_reject_bad_bounds_digest_length_and_revision"
+        }
+      ],
+      "mutations": [
+        "r1-graph-body-chunks"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "GRAPH-BODY-1249-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "if",
+        "conditions": [
+          "chunk[payload..].iter().any(|&b| b != 0)"
+        ],
+        "start_byte": 42741
+      },
+      "tests": [
+        {
+          "file": "tests/storage_capacity.rs",
+          "name": "resealed_blob_descriptors_reject_bad_bounds_digest_length_and_revision"
+        }
+      ],
+      "mutations": [
+        "r1-graph-body-padding"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "GRAPH-BODY-1255-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "if",
+        "conditions": [
+          "digest != u64_at(&header, 48)"
+        ],
+        "start_byte": 42967
+      },
+      "tests": [
+        {
+          "file": "tests/storage_capacity.rs",
+          "name": "resealed_blob_descriptors_reject_bad_bounds_digest_length_and_revision"
+        }
+      ],
+      "mutations": [
+        "r1-graph-body-digest"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "GRAPH-BODY-1259-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "object",
+        "kind": "if",
+        "conditions": [
+          "!deferred_blob"
+        ],
+        "start_byte": 43102
+      },
+      "tests": [
+        {
+          "file": "tests/storage_capacity.rs",
+          "name": "resealed_blob_descriptors_reject_bad_bounds_digest_length_and_revision"
+        }
+      ],
+      "mutations": [
+        "r1-graph-body-deferred-body"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],

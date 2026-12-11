@@ -639,6 +639,46 @@ fn resealed_blob_descriptors_reject_bad_bounds_digest_length_and_revision() {
         }
     }
     let blob_size = (64 + 8000usize).next_multiple_of(4096);
+    for damage in ["none", "payload", "padding"] {
+        let mut image = clean.clone();
+        match damage {
+            "payload" => image[blob + 64] ^= 1,
+            "padding" => {
+                // Authenticate the new digest in both places. Zero padding is a
+                // separate invariant even when the checksum and descriptor agree.
+                image[blob + blob_size - 1] = 1;
+                let digest = seal(&mut image[blob..blob + blob_size], 48);
+                image[desc + 17..desc + 25].copy_from_slice(&digest.to_le_bytes());
+                seal(&mut image[leaf..leaf + 4096], 48);
+            }
+            _ => {}
+        }
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        disk.arm(usize::MAX, storage::Fault::Error);
+        let db = ReadOnlyDatabase::open_on(disk.clone(), limits().into()).unwrap();
+        let reads_body = || {
+            disk.trace().unwrap().iter().any(|e| {
+                e.kind == storage::IoKind::Read
+                    && e.offset >= (blob + 64) as u64
+                    && e.offset < (blob + blob_size) as u64
+            })
+        };
+        assert!(!reads_body());
+        let expected = if damage == "none" {
+            Ok(())
+        } else {
+            Err(Error::Corrupt)
+        };
+        assert_eq!(db.check(), expected);
+        assert!(reads_body());
+        drop(db);
+        assert_eq!(
+            Database::open_on(disk.clone(), limits()).map(drop),
+            expected
+        );
+        assert_eq!(disk.durable_image().unwrap(), image);
+    }
+
     for case in [
         "forward",
         "unaligned",
