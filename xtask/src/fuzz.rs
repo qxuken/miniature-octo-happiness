@@ -527,6 +527,8 @@ pub fn verify(root: &Path, source: &str, tree: &Path) -> Result<Value> {
             "fuzz corpus, seeds or artifact path mismatch {name}"
         );
         directory(&root.join(&name))?;
+        directory(&root.join(&name).join("corpus"))
+            .with_context(|| format!("checking retained {name}/corpus directory"))?;
         let artifacts = root.join(&name).join("artifacts");
         directory(&artifacts)
             .with_context(|| format!("checking retained {name}/artifacts directory"))?;
@@ -662,6 +664,7 @@ mod tests {
         );
         for name in ["first", "second"] {
             fs::create_dir_all(root.join(name).join("artifacts")).unwrap();
+            fs::create_dir(root.join(name).join("corpus")).unwrap();
             let mut argv = json!([
                 "cargo",
                 "+nightly",
@@ -873,6 +876,24 @@ mod tests {
                 .contains("artifacts present")
         );
         fs::remove_file(root.join("first/artifacts/crash")).unwrap();
+        let corpus = root.join("first/corpus");
+        fs::remove_dir(&corpus).unwrap();
+        assert!(
+            check(&report)
+                .unwrap_err()
+                .to_string()
+                .contains("first/corpus")
+        );
+        fs::write(&corpus, "not a directory").unwrap();
+        assert!(
+            check(&report)
+                .unwrap_err()
+                .to_string()
+                .contains("first/corpus")
+        );
+        fs::remove_file(&corpus).unwrap();
+        fs::create_dir(&corpus).unwrap();
+        assert!(check(&report).is_ok());
         fs::write(tree.join("fuzz/seeds/first/input"), "changed seed").unwrap();
         // A recomputed enclosing report cannot replace the archive's seed bytes.
         assert!(check(&report).unwrap_err().to_string().contains("seeds"));
