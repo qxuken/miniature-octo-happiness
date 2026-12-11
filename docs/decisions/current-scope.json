@@ -463,7 +463,7 @@
     "src/storage/mod.rs": "bd413224bf22d138e6ec857770ad6375d30a9ba59aec90aae18812b46aa5822c",
     "tests/admin_decisions.rs": "52d6edddba79b65e4861177c10c1c6743b50d73c9c6c07ab29d5a4b54dc1b6e1",
     "tests/allocation.rs": "7de50c7d03e792e65e7ee71250ddc25bc28432bfd6d18aa5e160a26c87855ff5",
-    "tests/allocator_routing.rs": "d69f70de665c454a3a07a8e6638d0cffd2c4ac7ff1c05b8f0cb2c8dd57199819",
+    "tests/allocator_routing.rs": "8866cafb197ca846a2c589fcfa5085cf4b7974f469c2dd7eb2887097aeb70306",
     "tests/bytestore.rs": "40bf48f20083f6dca4ffa29f63284d11e5789dcb142ecc11ab2f5ff5be03a8cd",
     "tests/compaction.rs": "0782b9f41e2b904aadccccff77e4ec3fc2b2e414ea4e5485d83dec1f2f5cf2f0",
     "tests/concurrency.rs": "2455b3fc5fc857a26753d3182ebd2186f2322222a07dabcd09df8e1baffb8774",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "178f9814ea424582720a6b45e21aa7b0c7392cb720d41ba0ff3baa3a79a378f1",
+    "xtask/tests/mutations.json": "90e26f8112e281475ae041bfc83ee3d7a1ae3b1ceff8d84e9e829dd38db3a051",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "a4156c705ca00a203f162e411c3133b512f4d72f2e5e1a68cdf0588437827cd1",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -88612,6 +88612,52 @@
         "Step :: RemoveOld",
         "Step :: SyncCleanupDirectory",
         "Step :: SyncCleanupFile"
+      ]
+    },
+    {
+      "name": "R1-MIGRATION-SETUP-CAPTURED-HOOK",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/file.rs",
+        "owner": "migrate_file_with_hook",
+        "kind": "try_propagation",
+        "conditions": [
+          "instrumentation.boxed(hook)"
+        ],
+        "start_byte": 17178
+      },
+      "tests": [
+        {
+          "file": "tests/allocator_routing.rs",
+          "name": "hooked_migration_releases_setup_allocations_before_retry"
+        }
+      ],
+      "mutations": [
+        "r1-migration-setup-captured-hook"
+      ]
+    },
+    {
+      "name": "R1-MIGRATION-SETUP-OPERATION-BUDGET",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/file.rs",
+        "owner": "migrate_file_with_hook",
+        "kind": "try_propagation",
+        "conditions": [
+          "Memory::new(limits)"
+        ],
+        "start_byte": 17340
+      },
+      "tests": [
+        {
+          "file": "tests/allocator_routing.rs",
+          "name": "hooked_migration_releases_setup_allocations_before_retry"
+        }
+      ],
+      "mutations": [
+        "r1-migration-setup-operation-budget"
       ]
     }
   ],

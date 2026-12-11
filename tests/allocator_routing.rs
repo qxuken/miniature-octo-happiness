@@ -551,3 +551,70 @@ fn inspection_releases_the_page_source_on_every_allocation_refusal() {
     assert!(destination.durable_image().unwrap().is_empty());
     assert_eq!(disk.durable_image().unwrap(), image);
 }
+
+#[cfg(all(unix, feature = "fault-injection"))]
+#[test]
+fn hooked_migration_releases_setup_allocations_before_retry() {
+    use std::{
+        fs,
+        sync::atomic::{AtomicUsize, Ordering},
+    };
+    use weekend_db::storage::{FileFormat, migrate_file_with_hook};
+
+    let limits = Limits::default();
+    let dir = std::env::temp_dir().join(format!("wdb-hooked-migration-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let path = dir.join("source");
+    let db = Database::create_file(&path, limits).unwrap();
+    let id = db.create_collection().unwrap();
+    for value in [1, 2] {
+        let mut tx = db.begin();
+        tx.put(id, b"row", &db.integer(value).unwrap()).unwrap();
+        tx.commit().unwrap();
+        if value == 1 {
+            assert_eq!(db.retain_snapshot(&db.snapshot()).unwrap(), 1);
+        }
+    }
+    let revision = db.snapshot().revision();
+    drop(db);
+    let original = fs::read(&path).unwrap();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let migrate = || {
+        let observed = calls.clone();
+        migrate_file_with_hook(&path, FileFormat::Packed, limits, move |_| {
+            observed.fetch_add(1, Ordering::Relaxed);
+            Ok(())
+        })
+    };
+    // Instrumentation budget, captured hook, shared hook, then the operation budget.
+    for allowed in 0..4 {
+        let (result, count) = global_requests(allowed, migrate);
+        assert_eq!(
+            result.unwrap_err(),
+            Error::OutOfMemory,
+            "allowance {allowed}"
+        );
+        assert_eq!(count, allowed + 1);
+        assert_eq!(Arc::strong_count(&calls), 1);
+        assert_eq!(calls.load(Ordering::Relaxed), 0);
+        assert_eq!(fs::read(&path).unwrap(), original);
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+    }
+    migrate().unwrap();
+    assert!(calls.load(Ordering::Relaxed) > 0);
+    assert_eq!(Arc::strong_count(&calls), 1);
+    let db = Database::open_file(&path, limits).unwrap();
+    let collection = db.collection_id(id.as_u64());
+    for (snapshot, rev, value) in [
+        (db.snapshot(), revision, 2),
+        (db.retained_snapshot(1).unwrap(), 2, 1),
+    ] {
+        assert_eq!(snapshot.revision(), rev);
+        assert_eq!(
+            snapshot.get(collection, b"row").unwrap().unwrap().as_i64(),
+            Ok(value)
+        );
+    }
+    drop(db);
+    fs::remove_dir_all(dir).unwrap();
+}

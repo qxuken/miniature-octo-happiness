@@ -41252,6 +41252,30 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "files::file_errors_at_every_observation_preserve_a_whole_canonical_store"
+    },
+    {
+      "name": "r1-migration-setup-captured-hook",
+      "file": "src/storage/file.rs",
+      "old": "instrumentation.boxed(hook)?",
+      "new": "instrumentation.boxed(hook).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "test": "allocator_routing",
+      "target": "--test",
+      "exact_test": "hooked_migration_releases_setup_allocations_before_retry",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-migration-setup-operation-budget",
+      "file": "src/storage/file.rs",
+      "old": "Memory::new(limits)?",
+      "new": "Memory::new(limits).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "test": "allocator_routing",
+      "target": "--test",
+      "exact_test": "hooked_migration_releases_setup_allocations_before_retry",
+      "matches": 4,
+      "occurrence": 3
     }
   ]
 }
