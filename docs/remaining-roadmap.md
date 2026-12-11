@@ -4138,3 +4138,7 @@ The migration regression passed in debug and release on macOS arm64 and Docker L
 ### Unix pathname binding and retry at 1a2515e
 
 The public adapter test checks a held inode through rename, replacement, restoration by hard link and explicit unlock. Removing the claim check or the pathname recheck failed the test in debug and release on macOS and Docker Linux arm64. The native unit suite passed 20 tests per macOS profile and 21 per Linux profile. The audit changed 13 runtime records, leaving 191 open. Device and type independence for the composite identity predicates remains open. [Binding decisions](decisions/unix-binding-rechecks.md) · [Restored source and receipts checksum](decisions/unix-binding-1a2515e.sha256)
+
+### Packed descriptor recovery at 1c03992
+
+Writable and read-only recovery rejected validly framed leaves containing 24-byte or 26-byte BLOB descriptors. The trace reached the leaf, never requested the BLOB at its offset, and the durable image stayed byte-identical. The existing mixed-value fixture checked all 8,000 BLOB bytes and the inline scalar in the current and two retained roots across paged and owned recovery. Three controls were detected in each debug and release profile on macOS and Docker Linux arm64. Fresh extraction reproduced all twelve results. Six records changed disposition, leaving 185 open runtime decisions. [Recovery ledger](decisions/packed-descriptor-recovery.md) · [Restored proof checksum](decisions/packed-descriptors-1c03992.sha256)
