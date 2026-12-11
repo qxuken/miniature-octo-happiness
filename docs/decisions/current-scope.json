@@ -107,7 +107,7 @@
     "src/replication/mod.rs": "c7f680b469a49649d7123e7dd04ee2658b0f9e232de2682436476a0e9ac73419",
     "src/replication/wire.rs": "5cf5678754772352d27f094f0920607bf07db9e39dbf56a7f44535b7acf3c693",
     "src/schema.rs": "66bb396906513bf771b53627bbfeccc9da8a719bb3667df996677398f17170b8",
-    "src/storage/codec.rs": "b483768c9a73f2448b9b72f975afdcd15c03b8d11c0a8598282e7210ee967180",
+    "src/storage/codec.rs": "151d6d7945d071203d85fa27893bbd4cb79379283be66a5f6ba947dd15b20b3b",
     "src/storage/codec/catalog.rs": "438ca0d59dbd851b5f605fb728c5c40877378e069d27bc092fdc95444dc2fbc0",
     "src/storage/codec/extents.rs": "cfb17b5b2fe53383b8419b1411ff5d8e0d9a4b6a6521e0306e87e38fe3163b99",
     "src/storage/codec/packed.rs": "a36deaa92575c22a3ddc080377ee39e56af00bdd4cc5c82fa0628bb6ebcc8d34",
@@ -511,7 +511,7 @@
     "tests/logical_stream.rs": "4df4dab35872270fd053a54d0f5aac6c066573966ac1a505b1a1133afd61d6d4",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
     "src/storage/salvage/decisions.rs": "86dd9aaa3669c28fa2cd4098f6adc2caacf850a6ab8d13d02f151a567e21e009",
-    "src/storage/codec.rs": "b483768c9a73f2448b9b72f975afdcd15c03b8d11c0a8598282e7210ee967180",
+    "src/storage/codec.rs": "151d6d7945d071203d85fa27893bbd4cb79379283be66a5f6ba947dd15b20b3b",
     "src/engine/catalog/tests.rs": "ffed105c348e1aee3be570ca68d8752e551cd0d00a769003e0fdcbbb15027af0",
     "docs/decisions/value-input-invariants.md": "b2d73ab3e486d8db5aa9233dea1388c66a1dc06a03bf50c44834bc707fb3e2fb",
     "src/storage/codec/paging.rs": "184a6c5e3806eadb19f536c72348ed84f2ff56b7590bd82a7de656de6acc4713"

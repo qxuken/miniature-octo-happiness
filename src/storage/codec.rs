@@ -3889,21 +3889,24 @@ mod tests {
         let disk = SimulatedDisk::new().unwrap();
         let db = Database::create_on(disk.clone(), ID, Limits::default()).unwrap();
         let collection = db.create_collection().unwrap();
+        // Both DATA and VALUE span multiple regions. Only the value exceeds the tight limit.
+        let key = vec![b'k'; REGION];
         let payload = vec![0xa5; 2 * REGION];
         let mut insert = db.begin();
         insert
-            .put(collection, b"k", &db.bytes(&payload).unwrap())
+            .put(collection, &key, &db.bytes(&payload).unwrap())
             .unwrap();
         assert_eq!(insert.commit(), Ok(2));
         let bookmark = db.retain_snapshot(&db.snapshot()).unwrap();
         let mut remove = db.begin();
-        remove.delete(collection, b"k").unwrap();
+        remove.delete(collection, &key).unwrap();
         assert_eq!(remove.commit(), Ok(4));
         let clean = disk.durable_image().unwrap();
-        let (offset, size, _) = spans(&clean)
+        let mut large_values = spans(&clean)
             .into_iter()
-            .find(|&(_, size, kind)| size > REGION && kind == VALUE)
-            .unwrap();
+            .filter(|&(_, size, kind)| size > REGION && kind == VALUE);
+        let (offset, size, _) = large_values.next().unwrap();
+        assert_eq!(large_values.next(), None);
         let open = |image: &[u8], max_bytes| {
             let disk = SimulatedDisk::from_image(image).unwrap();
             let limits = Limits {
@@ -3920,11 +3923,11 @@ mod tests {
             assert_eq!(open(&image, payload.len() - 1).err(), Some(Error::Limit));
             let view = open(&image, payload.len()).unwrap();
             let id = view.collection_id(1);
-            assert!(view.snapshot().get(id, b"k").unwrap().is_none());
+            assert!(view.snapshot().get(id, &key).unwrap().is_none());
             let old = view.retained_snapshot(bookmark).unwrap();
             assert_eq!(old.revision(), 2);
             assert_eq!(
-                old.get(id, b"k").unwrap().unwrap().as_bytes(),
+                old.get(id, &key).unwrap().unwrap().as_bytes(),
                 Ok(payload.as_slice())
             );
             assert_eq!(view.check(), Ok(()));
@@ -3937,7 +3940,7 @@ mod tests {
                 assert_eq!(
                     view.retained_snapshot(bookmark)
                         .unwrap()
-                        .get(id, b"k")
+                        .get(id, &key)
                         .err(),
                     Some(Error::Corrupt)
                 );
@@ -3967,10 +3970,11 @@ mod tests {
             .unwrap();
         assert_eq!(edit.commit(), Ok(3));
         let clean = disk.durable_image().unwrap();
-        let (value, size, _) = spans(&clean)
+        let mut new_values = spans(&clean)
             .into_iter()
-            .find(|&(offset, _, kind)| offset >= previous_end && kind == VALUE)
-            .unwrap();
+            .filter(|&(offset, _, kind)| offset >= previous_end && kind == VALUE);
+        let (value, size, _) = new_values.next().unwrap();
+        assert_eq!(new_values.next(), None);
         for (tag, bits, expected) in [
             (0, 0, Ok(3)),
             (0, 1, Err(Error::Corrupt)),
