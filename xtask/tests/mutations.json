@@ -39832,6 +39832,54 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "publication_installs_the_directory_returned_by_the_writer"
+    },
+    {
+      "name": "r1-logical-v2-paged-row-key",
+      "file": "src/storage/logical.rs",
+      "old": "self.blob(row_key)?;\n                        self.int(row.revision())?;",
+      "new": "self.blob(row_key).map_err(|_| Error::Busy)?;\n                        self.int(row.revision())?;",
+      "test": "storage::logical::decisions::paged_v2_export_preserves_the_wire_and_stops_at_each_read_or_output_limit",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::logical::decisions::paged_v2_export_preserves_the_wire_and_stops_at_each_read_or_output_limit"
+    },
+    {
+      "name": "r1-logical-v2-paged-row-revision",
+      "file": "src/storage/logical.rs",
+      "old": "self.int(row.revision())?",
+      "new": "self.int(row.revision()).map_err(|_| Error::Busy)?",
+      "test": "storage::logical::decisions::paged_v2_export_preserves_the_wire_and_stops_at_each_read_or_output_limit",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::logical::decisions::paged_v2_export_preserves_the_wire_and_stops_at_each_read_or_output_limit"
+    },
+    {
+      "name": "r1-logical-v2-paged-value-load",
+      "file": "src/storage/logical.rs",
+      "old": "row.load(self.mem)?",
+      "new": "row.load(self.mem).map_err(|_| Error::Busy)?",
+      "test": "storage::logical::decisions::paged_v2_export_preserves_the_wire_and_stops_at_each_read_or_output_limit",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::logical::decisions::paged_v2_export_preserves_the_wire_and_stops_at_each_read_or_output_limit"
+    },
+    {
+      "name": "r1-logical-v2-paged-traversal",
+      "file": "src/storage/logical.rs",
+      "old": "collection.visit_paged(self.mem, |row_key, row| {\n                        self.blob(row_key)?;\n                        self.int(row.revision())?;\n                        self.value(&row.load(self.mem)?)\n                    })?",
+      "new": "collection.visit_paged(self.mem, |row_key, row| {\n                        self.blob(row_key)?;\n                        self.int(row.revision())?;\n                        self.value(&row.load(self.mem)?)\n                    }).map_err(|_| Error::Busy)?",
+      "test": "storage::logical::decisions::paged_v2_export_preserves_the_wire_and_stops_at_each_read_or_output_limit",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::logical::decisions::paged_v2_export_preserves_the_wire_and_stops_at_each_read_or_output_limit"
     }
   ]
 }

@@ -459,7 +459,7 @@
     "src/replication/follower/tests.rs": "10e5eef85102ee7f088894a76aadfa08f1d521a02133020bbeddc5811f9e10b7",
     "src/replication/tests.rs": "488f539e6bfec06b58445ffa935e6ace6274c84de6e8075350faa38963bcdc8b",
     "src/storage/file.rs": "cdd258ff78fe988260577017ad4ba8cfc88b0fe0873e23579448b2bd86552dcf",
-    "src/storage/logical/decisions.rs": "782a415a4ded100cb0431de021577ea219d7ed487cc5de14deabd85e5c3ef7ca",
+    "src/storage/logical/decisions.rs": "db876a76a6367f9cc3907ea077a18f027309c22af8c29599b3debead4e5a8f6f",
     "src/storage/mod.rs": "bd413224bf22d138e6ec857770ad6375d30a9ba59aec90aae18812b46aa5822c",
     "tests/admin_decisions.rs": "52d6edddba79b65e4861177c10c1c6743b50d73c9c6c07ab29d5a4b54dc1b6e1",
     "tests/allocation.rs": "7de50c7d03e792e65e7ee71250ddc25bc28432bfd6d18aa5e160a26c87855ff5",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "99f4c46efc7243fb48e7b47b6d811914c7c89e8ac749f5bb1dc1158dd72222be",
+    "xtask/tests/mutations.json": "5fda1f2f60de6309a09c599f3cd21e7861f2dc72d78bd1de4cc6cbf5f9ae0ef7",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4df4dab35872270fd053a54d0f5aac6c066573966ac1a505b1a1133afd61d6d4",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -521,7 +521,8 @@
     "docs/decisions/draft-catalog-lookups.md": "52cf6d60efa1cc0e3563943c67f5f0c9642bb83f8dd0461d9d8532daa4bea961",
     "docs/decisions/draft-application-outcomes.md": "92e79174f4658d3445b60134667987528fd0b077a4b0952b5d53f2b72a81a1e7",
     "docs/decisions/published-directory.md": "95a148e3feb93822cb6336159d54a5352ef6972d6849d49a875b67efa21cc1a1",
-    "docs/decisions/radix-shape-invariants.md": "801b73c9a522cc129a1d6ad320cc7bf1359d45407f48eeaf583f104c0f47d29a"
+    "docs/decisions/radix-shape-invariants.md": "801b73c9a522cc129a1d6ad320cc7bf1359d45407f48eeaf583f104c0f47d29a",
+    "docs/decisions/logical-paged-export.md": "a3186626dcd597f0d40cc189ea141d4443530296045120a90a48a6fa4a3eec03"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -886,7 +887,8 @@
         "src/storage/logical/decisions.rs",
         "docs/decisions/inspection-backup-current.md",
         "docs/decisions/encoder-value-invariants.md",
-        "docs/decisions/storage-length-width.md"
+        "docs/decisions/storage-length-width.md",
+        "docs/decisions/logical-paged-export.md"
       ],
       "residual": "Complete-root salvage and known format/version profiles do not imply arbitrary partial salvage/conversion."
     },
@@ -85477,6 +85479,98 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "LOGICAL-V2-PAGED-ROW-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/logical.rs",
+        "owner": "data",
+        "kind": "try_propagation",
+        "start_byte": 5192,
+        "conditions": [
+          "self.blob(row_key)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "paged_v2_export_preserves_the_wire_and_stops_at_each_read_or_output_limit"
+        }
+      ],
+      "mutations": [
+        "r1-logical-v2-paged-row-key"
+      ]
+    },
+    {
+      "name": "LOGICAL-V2-PAGED-ROW-REVISION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/logical.rs",
+        "owner": "data",
+        "kind": "try_propagation",
+        "start_byte": 5243,
+        "conditions": [
+          "self.int(row.revision())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "paged_v2_export_preserves_the_wire_and_stops_at_each_read_or_output_limit"
+        }
+      ],
+      "mutations": [
+        "r1-logical-v2-paged-row-revision"
+      ]
+    },
+    {
+      "name": "LOGICAL-V2-PAGED-VALUE-LOAD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/logical.rs",
+        "owner": "data",
+        "kind": "try_propagation",
+        "start_byte": 5300,
+        "conditions": [
+          "row.load(self.mem)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "paged_v2_export_preserves_the_wire_and_stops_at_each_read_or_output_limit"
+        }
+      ],
+      "mutations": [
+        "r1-logical-v2-paged-value-load"
+      ]
+    },
+    {
+      "name": "LOGICAL-V2-PAGED-TRAVERSAL",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/logical.rs",
+        "owner": "data",
+        "kind": "try_propagation",
+        "start_byte": 5325,
+        "conditions": [
+          "collection.visit_paged(self.mem, |row_key, row| {\n                        self.blob(row_key)?;\n                        self.int(row.revision())?;\n                        self.value(&row.load(self.mem)?)\n                    })"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/logical/decisions.rs",
+          "name": "paged_v2_export_preserves_the_wire_and_stops_at_each_read_or_output_limit"
+        }
+      ],
+      "mutations": [
+        "r1-logical-v2-paged-traversal"
       ]
     }
   ],

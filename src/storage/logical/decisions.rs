@@ -836,3 +836,53 @@ fn packed_preflight_releases_scratch_after_each_allocation_failure() {
     allocator.with_refusal(allocations, run).unwrap();
     assert_eq!(mem.public_usage().live_bytes, live);
 }
+
+#[test]
+fn paged_v2_export_preserves_the_wire_and_stops_at_each_read_or_output_limit() {
+    use crate::storage::{Fault, IoKind, SimulatedDisk};
+
+    let wire = include_bytes!("../../../tests/fixtures/logical-v1.bin");
+    let payload = &wire[..wire.len() - 8];
+    let mem = Memory::new(Limits::default()).unwrap();
+    let disk = SimulatedDisk::new().unwrap();
+    import_logical_on(wire, disk.clone(), Limits::default()).unwrap();
+    let source = codec::paging::Source::acquire(disk.clone(), &mem).unwrap();
+    let recovered = codec::recover_read_only(source, &mem, false).unwrap();
+    let export = |limit| {
+        let mut writer = Writer {
+            bytes: ChargedVec::new(),
+            mem: &mem,
+            options: LogicalOptions {
+                max_stream_bytes: limit,
+                ..LogicalOptions::default()
+            },
+            nodes: 0,
+        };
+        let result = write_image(&mut writer, &recovered);
+        (result, writer.bytes)
+    };
+
+    disk.arm(usize::MAX, Fault::Error);
+    let (result, bytes) = export(payload.len());
+    assert_eq!(result, Ok(()));
+    assert_eq!(bytes.as_slice(), payload);
+    let reads = disk.trace().unwrap();
+    assert!(!reads.is_empty());
+    assert!(reads.iter().all(|event| event.kind == IoKind::Read));
+    for step in 0..reads.len() {
+        disk.arm(step, Fault::Error);
+        let (result, prefix) = export(payload.len());
+        assert_eq!(result, Err(Error::Io), "read {step}");
+        assert!(payload.starts_with(&prefix));
+        assert_eq!(disk.trace().unwrap(), reads[..=step]);
+    }
+    disk.clear_fault();
+    for limit in 0..payload.len() {
+        let (result, prefix) = export(limit);
+        assert_eq!(result, Err(Error::Limit), "output limit {limit}");
+        assert!(prefix.len() <= limit && payload.starts_with(&prefix));
+    }
+    let (result, bytes) = export(payload.len());
+    assert_eq!(result, Ok(()));
+    assert_eq!(bytes.as_slice(), payload);
+}
