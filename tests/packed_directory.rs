@@ -1113,3 +1113,45 @@ fn refusal_during_first_branch_split_preserves_full_retained_branch() {
         );
     }
 }
+
+#[test]
+fn one_key_edit_uses_the_selected_directory_encoding() {
+    for packed in [false, true] {
+        let disk = SimulatedDisk::new().unwrap();
+        let opts = if packed { options() } else { limits().into() };
+        let db = Database::create_on_with_options(disk.clone(), [86; 16], opts).unwrap();
+        let c = db.create_collection().unwrap();
+        let empty = db.retain_snapshot(&db.snapshot()).unwrap();
+        let start = disk.durable_image().unwrap().len();
+        let mut tx = db.begin();
+        tx.put(c, b"k", &db.unsigned(42).unwrap()).unwrap();
+        tx.commit().unwrap();
+        drop(tx);
+        drop(db);
+
+        let image = disk.durable_image().unwrap();
+        let (regions, tail) = image[start..].as_chunks::<{ storage::REGION }>();
+        assert!(tail.is_empty());
+        let kinds: Vec<_> = regions
+            .iter()
+            .map(|region| {
+                assert_eq!(&region[..8], b"WDBOBJ01");
+                u32::from_le_bytes(region[8..12].try_into().unwrap())
+            })
+            .collect();
+        // Packed rows inline the scalar in a leaf and branch. V2 emits a VALUE.
+        let expected: &[u32] = if packed { &[4, 5, 2, 3] } else { &[1, 2, 3] };
+        assert_eq!(kinds, expected, "packed={packed}");
+        let view = ReadOnlyDatabase::open_on(disk, limits().into()).unwrap();
+        view.check().unwrap();
+        let c = view.collection_id(1);
+        assert_eq!(
+            view.snapshot().get(c, b"k").unwrap().unwrap().as_u64(),
+            Ok(42)
+        );
+        assert_eq!(
+            view.retained_snapshot(empty).unwrap().get(c, b"k").unwrap(),
+            None
+        );
+    }
+}
