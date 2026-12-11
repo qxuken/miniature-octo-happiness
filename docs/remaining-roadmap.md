@@ -4815,3 +4815,9 @@ A second replay compared every recorded Cargo argument vector with its case and 
 | Whole target | 56 | 59 |
 
 To repeat this check, extract the selection replay over the restored mutation-verdict archive and run `python3 check-selections.py .`. Its output must match `selection-counts.json`.
+
+### Local evidence custody at 5284978
+
+The [archive inventory](decisions/local-proof-inventory-5284978.sha256) covers 171 payloads totaling 3,861,022,478 bytes. It includes all 108 entries from the previous drill and 63 newer payloads totaling 539,096,780 bytes. Each expected digest came from a previously tracked checksum. macOS and a network-isolated Linux arm64 container each read all 171 files from the same local storage and matched every digest. A separate pass decompressed the newer tar payloads and checked the ZIP members. To verify a copied directory, run `shasum -a 256 -c /path/to/local-proof-inventory-5284978.sha256` inside it.
+
+The NAS mount was unavailable during this drill. Recovery from loss of the local drive still requires a copy on independent storage and a checksum verification from that copy.
