@@ -49,3 +49,7 @@ The first three columns have independent pairs with the first row. Removing any 
 | Status | Target | Position | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
 | C | weekend-db::weekend_db | src/storage/codec.rs:1220:9– | 41438..41440 | if | object | Witness mode, VALUE kind and multi-region size each change prefix selection. Multi-region size implies the fourth operand whenever evaluated. |
+
+| Source | SHA-256 after appending the branch cap and rewrite fixtures |
+| --- | --- |
+| `src/storage/codec/packed/write.rs` | `7fecf41a5945e7a8316f9849e7afc1482d21456ea8e3215603d9ba7c7aaafc82` |

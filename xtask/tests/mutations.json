@@ -41662,6 +41662,39 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-branch-builder-extended",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if self.encoder.packed.as_ref().is_some_and(|s| s.3.extended()) {",
+      "new": "if true {",
+      "test": "storage::codec::packed::write::builder_tests::branch_accumulation_selects_the_limit_from_the_output_format",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-branch-builder-legacy",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if self.encoder.packed.as_ref().is_some_and(|s| s.3.extended()) {",
+      "new": "if false {",
+      "test": "storage::codec::packed::write::builder_tests::branch_accumulation_selects_the_limit_from_the_output_format",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-branch-builder-row-error",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "entry(mem, &mut rows)?",
+      "new": "entry(mem, &mut rows).map_err(|_| Error::Invalid)?",
+      "test": "storage::codec::packed::write::builder_tests::rewrite_refuses_truncated_framing_before_emitting_and_retries_exactly",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

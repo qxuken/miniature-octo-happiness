@@ -13,3 +13,7 @@ LogicalStage::collection constructs the encoder with a FreshFile destination. It
 | Source | SHA-256 after appending the BLOB relocation fixture |
 | --- | --- |
 | `src/storage/codec/packed/write.rs` | `48549c5d91f2de1a953bcc523b93dc35bfd37b13a9401e42a83f0357d1fd2a01` |
+
+| Source | SHA-256 after appending the branch cap and rewrite fixtures |
+| --- | --- |
+| `src/storage/codec/packed/write.rs` | `7fecf41a5945e7a8316f9849e7afc1482d21456ea8e3215603d9ba7c7aaafc82` |
