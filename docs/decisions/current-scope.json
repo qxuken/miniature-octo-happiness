@@ -506,9 +506,9 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "092a8668f7a02a2688bbc036413d0550cf1d9aaf080f3a474631ed9960dd27fb",
+    "xtask/tests/mutations.json": "e17fe07c41ad41e58af3c08da9a1ad30d55acf228ba09c18216d50fc7ae70f2a",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
-    "tests/logical_stream.rs": "bd7dbf044db1975c2caa66e35dd2a8b440ed0d525e0990f777ea0817ab32dbb6",
+    "tests/logical_stream.rs": "cda2066eaa51453ea10113185b3dc9ce2ff08594260d907e690cbd4ad0ce634b",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
     "src/storage/salvage/decisions.rs": "86dd9aaa3669c28fa2cd4098f6adc2caacf850a6ab8d13d02f151a567e21e009",
     "src/storage/codec.rs": "98d08ecef386fc8a81a2194b7482192e1b147b8d228007a20c44309cb1effdf4",
@@ -93897,6 +93897,29 @@
       "disposition": "propagation_control",
       "mutations": [
         "r1-admin-ops-restore-error"
+      ]
+    },
+    {
+      "name": "ADMIN-BOUNDED-WRITE-ERROR",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "try_propagation",
+        "start_byte": 8106,
+        "conditions": [
+          "export_bytes(&mut file, &bytes)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "bounded_admin_export_propagates_the_destination_write_failure"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-admin-bounded-export-write-error"
       ]
     }
   ],

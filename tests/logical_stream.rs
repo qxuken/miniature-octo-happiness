@@ -1448,3 +1448,31 @@ fn admin_maintenance_copies_reopen_with_current_and_retained_fixture_values() {
     #[cfg(windows)]
     reject_admin(migrate(&db, "v3"), Error::UnsupportedPlatform);
 }
+
+#[cfg(unix)]
+#[test]
+fn bounded_admin_export_propagates_the_destination_write_failure() {
+    let trial = Trial::new("admin-export-write");
+    let input = trial.0.join("input");
+    let db = trial.0.join("db");
+    let refused = trial.0.join("refused");
+    let wire = include_bytes!("fixtures/logical-v1.bin").as_slice();
+    fs::write(&input, wire).unwrap();
+    assert!(invoke_admin("import", &input, &db, &[]).status.success());
+
+    // Restrict only the child. Ignoring SIGXFSZ makes the write return EFBIG.
+    let failed = Command::new("sh")
+        .args(["-c", "trap '' XFSZ && ulimit -f 0 && exec \"$@\"", "sh"])
+        .arg(env!("CARGO_BIN_EXE_weekend-admin"))
+        .arg("export")
+        .arg(&db)
+        .arg(&refused)
+        .output()
+        .unwrap();
+    reject_admin(failed, weekend_db::Error::Io);
+    assert_eq!(fs::metadata(&refused).unwrap().len(), 0);
+
+    let retry = trial.0.join("retry");
+    assert!(invoke_admin("export", &db, &retry, &[]).status.success());
+    assert_eq!(fs::read(retry).unwrap(), wire);
+}
