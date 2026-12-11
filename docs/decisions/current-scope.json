@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "f0de2c9d786b030357cedfc17df7ebbf0b934371b99ebf8c9cf1fe6ab43d5c20",
+    "xtask/tests/mutations.json": "40c5856808b40984aa3b4814ef836e0f9d3cbb906d5a0edcfe471fc5e6f9af0d",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "a4156c705ca00a203f162e411c3133b512f4d72f2e5e1a68cdf0588437827cd1",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -88905,7 +88905,7 @@
         },
         {
           "file": "tests/packed_directory.rs",
-          "name": "packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits"
+          "name": "one_replacement_appends_only_the_path_in_a_multibranch_directory"
         },
         {
           "file": "tests/storage_capacity.rs",
@@ -88962,7 +88962,7 @@
         },
         {
           "file": "tests/packed_directory.rs",
-          "name": "packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits"
+          "name": "one_replacement_appends_only_the_path_in_a_multibranch_directory"
         },
         {
           "file": "tests/storage_capacity.rs",
@@ -88996,6 +88996,38 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "PACKED-COLLECTION-BASE-ARMS",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "packed_collection",
+        "kind": "match",
+        "conditions": [
+          "&c.base"
+        ],
+        "start_byte": 7035
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "one_key_edit_uses_the_selected_directory_encoding"
+        },
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "one_replacement_appends_only_the_path_in_a_multibranch_directory"
+        }
+      ],
+      "mutations": [
+        "r1-packed-base-arm-packed",
+        "r1-packed-base-arm-other"
+      ],
+      "arms": [
+        "Some (Base { directory : Backing :: Packed (tree) , deleted , .. })",
+        "_"
       ]
     }
   ],

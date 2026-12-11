@@ -41366,7 +41366,7 @@
       "new": "if c.base.is_some() {",
       "test": "packed_directory",
       "target": "--test",
-      "exact_test": "packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits",
+      "exact_test": "one_replacement_appends_only_the_path_in_a_multibranch_directory",
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
@@ -41379,6 +41379,30 @@
       "test": "storage_capacity",
       "target": "--test",
       "exact_test": "migration_preserves_large_rows_across_inline_and_blob_formats",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-base-arm-packed",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "}) => {\n                let same_source",
+      "new": "}) if false => {\n                let same_source",
+      "test": "packed_directory",
+      "target": "--test",
+      "exact_test": "one_replacement_appends_only_the_path_in_a_multibranch_directory",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-base-arm-other",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "_ => None,\n        };\n        let mut build",
+      "new": "_ => return Err(Error::Invalid),\n        };\n        let mut build",
+      "test": "packed_directory",
+      "target": "--test",
+      "exact_test": "one_key_edit_uses_the_selected_directory_encoding",
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
