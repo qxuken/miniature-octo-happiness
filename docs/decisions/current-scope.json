@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "e4e321dfa6fe3d81e4f2f791e0f96e09bf2621c61f69b6ef09ff86c8bb7efe22",
+    "xtask/tests/mutations.json": "a0f611300b2a59a48e244ceb88cc1ba4ebb8a1bf798abede51d66ba89707e255",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "86f1448018f7c138b6e5d312f58da63d248e34062ce5acb6bcc81f6b06704847",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -89694,6 +89694,42 @@
       ],
       "mutations": [
         "r1-packed-branch-builder-row-error"
+      ]
+    },
+    {
+      "name": "V2-DATA-ROW-ENCODING",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec.rs",
+        "owner": "data",
+        "kind": "match",
+        "conditions": [
+          "row"
+        ],
+        "start_byte": 27863
+      },
+      "tests": [
+        {
+          "file": "tests/paging.rs",
+          "name": "a_paged_alias_reuses_its_value_offset_only_inside_the_source_image"
+        },
+        {
+          "file": "tests/storage_capacity.rs",
+          "name": "migrate_keeps_history_identity_and_next_ids"
+        }
+      ],
+      "mutations": [
+        "r1-v2-data-row-memory",
+        "r1-v2-data-row-packed",
+        "r1-v2-data-row-same-source",
+        "r1-v2-data-row-other-source"
+      ],
+      "arms": [
+        "crate :: engine :: Row :: Memory (r)",
+        "crate :: engine :: Row :: Packed (r)",
+        "crate :: engine :: Row :: Disk { graph , offset , .. }",
+        "crate :: engine :: Row :: Disk { graph , offset , .. }"
       ]
     }
   ],

@@ -41695,6 +41695,54 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-v2-data-row-memory",
+      "file": "src/storage/codec.rs",
+      "old": "crate::engine::Row::Memory(r) => self.value(&r.value)?",
+      "new": "crate::engine::Row::Memory(_) => return Err(Error::Invalid)",
+      "test": "paging",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "a_paged_alias_reuses_its_value_offset_only_inside_the_source_image"
+    },
+    {
+      "name": "r1-v2-data-row-packed",
+      "file": "src/storage/codec.rs",
+      "old": "crate::engine::Row::Packed(r) => self.value(&r.value)?",
+      "new": "crate::engine::Row::Packed(_) => return Err(Error::Invalid)",
+      "test": "storage_capacity",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "migrate_keeps_history_identity_and_next_ids"
+    },
+    {
+      "name": "r1-v2-data-row-same-source",
+      "file": "src/storage/codec.rs",
+      "old": "if graph.source_id() == self.cache.source_id =>\n                        {\n                            offset",
+      "new": "if graph.source_id() == self.cache.source_id =>\n                        {\n                            0",
+      "test": "paging",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "a_paged_alias_reuses_its_value_offset_only_inside_the_source_image"
+    },
+    {
+      "name": "r1-v2-data-row-other-source",
+      "file": "src/storage/codec.rs",
+      "old": "let v = graph.load_cached(self.mem, offset, &mut self.copied)?;\n                            self.value(&v)?",
+      "new": "offset",
+      "test": "paging",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "a_paged_alias_reuses_its_value_offset_only_inside_the_source_image"
     }
   ]
 }
