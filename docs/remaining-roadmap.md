@@ -4046,3 +4046,13 @@ Starting from the merged #112 inventory, source review reconciled 26 error-propa
 Formats 2, 3 and 4 produced identical logical bytes for a shared history containing every value kind. Reimport recovered a retained map, the exact NaN bits, a current 33-element list and an 8 KiB byte record. In the physical image, a 4,032-byte value stayed inline in format 4, a 4,033-byte value became a BLOB in format 4, and that same value stayed inline in format 3. Four named mutants verified the format, kind and size gates, including disabled promotion. The compound promotion decision remains open for formal MC/DC reconciliation.
 
 On native macOS arm64, 364 baseline tests passed in each of debug and release. Docker Linux arm64 passed 374 in each profile. Each lane had one ignored test. Fresh archive replay verified all four exact-test mutant failures per lane, their clean baselines, process cleanup and source revision. [Campaign checksum](decisions/encoder-dispatch-5aa8190.sha256)
+
+### Directory search order and allocation retry at 1d9b653
+
+With the fence slot already reserved, the selected allocator refused the only request made while copying the first key. Directory construction returned OutOfMemory, published zero fences and retained the same allocation total. Retrying installed the fence. Separate lookup controls distinguish returning the matching row, stopping at the first greater key and advancing past a smaller key. The fixture includes a partial trailing row so an unnecessary read changes the observed result.
+
+The six paging tests passed and all four named mutations failed their intended assertion in debug and release on native macOS and Docker Linux arm64. Restored receipts bind each profile to the clean source revision. The ledger now has 279 runtime gaps, including source identity exhaustion in this module. [Directory search proof checksum](decisions/directory-search-1d9b653.sha256)
+
+### Windows coordinator controls on hosted head 1b5bb9b
+
+Independent replay of both native Windows artifacts checked 32 baseline and mutant pairs per profile, 137 process receipts per profile, the planned selection, 1,165 copied-source hashes, the individual patched source files and the SHA-256 of every retained PE executable. All 64 mutant executions across debug and release failed their expected coordinator assertion, and the baseline executions passed. [Hosted Windows proof checksum](decisions/windows-r1-1b5bb9b.sha256)
