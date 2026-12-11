@@ -40672,6 +40672,54 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "restore_budget_refusals_leave_no_published_database"
+    },
+    {
+      "name": "r1-mixed-row-first-only",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "while pos < raw.len() {",
+      "new": "while pos == 0 && pos < raw.len() {",
+      "test": "packed_blobs",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "compact_mixed_rows_relocates_every_blob_and_keeps_inline_neighbors"
+    },
+    {
+      "name": "r1-mixed-row-past-end",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "while pos < raw.len() {",
+      "new": "while pos <= raw.len() {",
+      "test": "packed_blobs",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "compact_mixed_rows_relocates_every_blob_and_keeps_inline_neighbors"
+    },
+    {
+      "name": "r1-mixed-row-skip-later",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if let Some(blob) = blob {",
+      "new": "if let Some(blob) = blob.filter(|_| pos == cursor.pos) {",
+      "test": "packed_blobs",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "compact_mixed_rows_relocates_every_blob_and_keeps_inline_neighbors"
+    },
+    {
+      "name": "r1-mixed-row-no-relocation",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if tree.source.3.extended() {",
+      "new": "if false && tree.source.3.extended() {",
+      "test": "packed_blobs",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "compact_mixed_rows_relocates_every_blob_and_keeps_inline_neighbors"
     }
   ]
 }

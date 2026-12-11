@@ -476,7 +476,7 @@
     "tests/linux_architecture.rs": "45f6c0859c890fe3540f3f322f0d1d5d41aff762eb116066fe07ec0143a36e2e",
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
     "tests/logical.rs": "6fdc044ed527d0df0d8aeb85873d1984415fb616d469ff0802119463a546793b",
-    "tests/packed_blobs.rs": "f8eff4a0f691a5e8ed7d893ac454844af1b7932b61025e503eceb50b28234c2e",
+    "tests/packed_blobs.rs": "58dfb9d3dc8491d0d590a9a0c118d9cc835ca961a6b865f22b9f9e8d2987b0e9",
     "tests/packed_directory.rs": "63e5d2b48f865d4e78a5a5decc00d2348b8485cc00948bd73684447975041e37",
     "tests/paging.rs": "e9cd4f4f66e6d491fbef5dd850fb40bdd151e6529a7e11d5e20673baae29c36f",
     "tests/power_cut.rs": "43510f198806d2403e5073ed977bd33a8dd95158a5f6311a51a569a78bdebe0c",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "e4c9d9a59db098346e3de7c8a308c2cdb4199c2876323222e2afd82b0f56d655",
+    "xtask/tests/mutations.json": "e7e261cb75c25229742a0ca4afcc9311a6ba174136f6e4bf781ce87e47cac3ba",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "ca04e4a4e7a4790eb832c37ab9f2c6603565227c6edcefb0ded09310e8ac2f50",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -87419,6 +87419,118 @@
       ],
       "mutations": [
         "r1-logical-stage-install"
+      ]
+    },
+    {
+      "name": "MIXED-ROW-408-WHILE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "relocate_blobs",
+        "kind": "while",
+        "conditions": [
+          "pos < raw.len()"
+        ],
+        "start_byte": 13820
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "compact_mixed_rows_relocates_every_blob_and_keeps_inline_neighbors"
+        }
+      ],
+      "mutations": [
+        "r1-mixed-row-first-only",
+        "r1-mixed-row-past-end"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "MIXED-ROW-413-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "relocate_blobs",
+        "kind": "if",
+        "conditions": [
+          "let Some(blob) = blob"
+        ],
+        "start_byte": 14047
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "compact_mixed_rows_relocates_every_blob_and_keeps_inline_neighbors"
+        }
+      ],
+      "mutations": [
+        "r1-mixed-row-skip-later"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "MIXED-ROW-413-PATTERN-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "relocate_blobs",
+        "kind": "pattern_test",
+        "conditions": [
+          "blob"
+        ],
+        "start_byte": 14050
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "compact_mixed_rows_relocates_every_blob_and_keeps_inline_neighbors"
+        }
+      ],
+      "mutations": [
+        "r1-mixed-row-skip-later"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],
