@@ -113,7 +113,7 @@
     "src/storage/codec/packed.rs": "a36deaa92575c22a3ddc080377ee39e56af00bdd4cc5c82fa0628bb6ebcc8d34",
     "src/storage/codec/packed/blob.rs": "98c768913a3830d32053f7d9877baefa44151adbbd4ece74ffec9476e96f5927",
     "src/storage/codec/packed/write.rs": "8c33b5e83c910ec93f76a246fdc35b432c32ae0d53810d84e35753ee065be687",
-    "src/storage/codec/paging.rs": "0e5ba13d7d721fab658a6503e1c975530f500e1cc4954d0f3c86211caf4e6ae8",
+    "src/storage/codec/paging.rs": "184a6c5e3806eadb19f536c72348ed84f2ff56b7590bd82a7de656de6acc4713",
     "src/storage/diagnostics.rs": "1387cc634a599b19426b4fd2c83ac6b014f3fd25018cb72f37b4b74b637a89eb",
     "src/storage/file.rs": "cdd258ff78fe988260577017ad4ba8cfc88b0fe0873e23579448b2bd86552dcf",
     "src/storage/format.rs": "191b6c08c36ba851507870d723712c01e8705191de8fe0b018c3d4ec5a164528",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "520111038871cf105cff742318d59433143ef499273bb6a0dfe83915c8234e02",
+    "xtask/tests/mutations.json": "4011cb40affd8a6cfcb8aa4b0cb41b9e679f4b801ae7d67dec49d0388a2af607",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4df4dab35872270fd053a54d0f5aac6c066573966ac1a505b1a1133afd61d6d4",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
@@ -514,7 +514,7 @@
     "src/storage/codec.rs": "b483768c9a73f2448b9b72f975afdcd15c03b8d11c0a8598282e7210ee967180",
     "src/engine/catalog/tests.rs": "ffed105c348e1aee3be570ca68d8752e551cd0d00a769003e0fdcbbb15027af0",
     "docs/decisions/value-input-invariants.md": "b2d73ab3e486d8db5aa9233dea1388c66a1dc06a03bf50c44834bc707fb3e2fb",
-    "src/storage/codec/paging.rs": "0e5ba13d7d721fab658a6503e1c975530f500e1cc4954d0f3c86211caf4e6ae8"
+    "src/storage/codec/paging.rs": "184a6c5e3806eadb19f536c72348ed84f2ff56b7590bd82a7de656de6acc4713"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -85192,6 +85192,144 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "PAGE-ROW-FIND-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/paging.rs",
+        "owner": "find",
+        "kind": "try_propagation",
+        "start_byte": 7764,
+        "conditions": [
+          "c.key(mem.limits().max_bytes)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/paging.rs",
+          "name": "directory_lookup_and_visit_require_complete_rows"
+        }
+      ],
+      "mutations": [
+        "r1-page-row-find-key"
+      ]
+    },
+    {
+      "name": "PAGE-ROW-FIND-REVISION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/paging.rs",
+        "owner": "find",
+        "kind": "try_propagation",
+        "start_byte": 7796,
+        "conditions": [
+          "c.int()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/paging.rs",
+          "name": "directory_lookup_and_visit_require_complete_rows"
+        }
+      ],
+      "mutations": [
+        "r1-page-row-find-revision"
+      ]
+    },
+    {
+      "name": "PAGE-ROW-FIND-OFFSET",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/paging.rs",
+        "owner": "find",
+        "kind": "try_propagation",
+        "start_byte": 7828,
+        "conditions": [
+          "c.int()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/paging.rs",
+          "name": "directory_lookup_and_visit_require_complete_rows"
+        }
+      ],
+      "mutations": [
+        "r1-page-row-find-offset"
+      ]
+    },
+    {
+      "name": "PAGE-ROW-VISIT-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/paging.rs",
+        "owner": "visit",
+        "kind": "try_propagation",
+        "start_byte": 8406,
+        "conditions": [
+          "c.key(mem.limits().max_bytes)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/paging.rs",
+          "name": "directory_lookup_and_visit_require_complete_rows"
+        }
+      ],
+      "mutations": [
+        "r1-page-row-visit-key"
+      ]
+    },
+    {
+      "name": "PAGE-ROW-VISIT-REVISION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/paging.rs",
+        "owner": "visit",
+        "kind": "try_propagation",
+        "start_byte": 8416,
+        "conditions": [
+          "c.int()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/paging.rs",
+          "name": "directory_lookup_and_visit_require_complete_rows"
+        }
+      ],
+      "mutations": [
+        "r1-page-row-visit-revision"
+      ]
+    },
+    {
+      "name": "PAGE-ROW-VISIT-OFFSET",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/paging.rs",
+        "owner": "visit",
+        "kind": "try_propagation",
+        "start_byte": 8426,
+        "conditions": [
+          "c.int()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/paging.rs",
+          "name": "directory_lookup_and_visit_require_complete_rows"
+        }
+      ],
+      "mutations": [
+        "r1-page-row-visit-offset"
       ]
     }
   ],

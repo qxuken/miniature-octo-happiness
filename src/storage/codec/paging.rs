@@ -376,4 +376,45 @@ mod compact_tests {
         assert_eq!(dir.find(&mem, b"m"), Ok(Some((7, 8192))));
         assert_eq!(dir.find(&mem, b"z"), Ok(None));
     }
+
+    #[test]
+    fn directory_lookup_and_visit_require_complete_rows() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let mut rows = Vec::new();
+        for (key, revision, offset) in [(b'a', 7u64, 8192u64), (b'c', 11, 16384)] {
+            rows.extend(1u64.to_le_bytes());
+            rows.push(key);
+            rows.extend(revision.to_le_bytes());
+            rows.extend(offset.to_le_bytes());
+        }
+        // Cut the second row inside its key length, revision, or offset.
+        for end in [32, 41, 49, rows.len()] {
+            let bytes = &rows[..end];
+            let source = Source::acquire(SimulatedDisk::new().unwrap(), &mem).unwrap();
+            source
+                .access(|io| crate::storage::write_all(io, 0, bytes))
+                .unwrap();
+            let mut dir = Directory::new(mem.shared(Graph::new(source)).unwrap());
+            dir.add(&mem, 0, bytes).unwrap();
+            assert_eq!(dir.find(&mem, b"a"), Ok(Some((7, 8192))));
+            let mut visited = Vec::new();
+            let scan = dir.visit(&mem, |key, revision, offset| {
+                visited.push((key.to_vec(), revision, offset));
+                Ok(())
+            });
+            if end == rows.len() {
+                assert_eq!(dir.find(&mem, b"c"), Ok(Some((11, 16384))));
+                assert_eq!(dir.find(&mem, b"b"), Ok(None));
+                assert_eq!(scan, Ok(()));
+                assert_eq!(
+                    visited,
+                    [(b"a".to_vec(), 7, 8192), (b"c".to_vec(), 11, 16384)]
+                );
+            } else {
+                assert_eq!(dir.find(&mem, b"c"), Err(Error::Corrupt));
+                assert_eq!(scan, Err(Error::Corrupt));
+                assert_eq!(visited, [(b"a".to_vec(), 7, 8192)]);
+            }
+        }
+    }
 }

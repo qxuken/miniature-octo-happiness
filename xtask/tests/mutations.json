@@ -39640,6 +39640,78 @@
       "matches": 1,
       "package": "weekend-db",
       "exact_test": "storage::codec::paging::compact_tests::directory_fence_admission_and_lookup_preserve_the_original_page"
+    },
+    {
+      "name": "r1-page-row-find-key",
+      "file": "src/storage/codec/paging.rs",
+      "old": "let k = c.key(mem.limits().max_bytes)?;",
+      "new": "let k = c.key(mem.limits().max_bytes).map_err(|_| Error::Invalid)?;",
+      "test": "storage::codec::paging::compact_tests::directory_lookup_and_visit_require_complete_rows",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::paging::compact_tests::directory_lookup_and_visit_require_complete_rows"
+    },
+    {
+      "name": "r1-page-row-find-revision",
+      "file": "src/storage/codec/paging.rs",
+      "old": "let rev = c.int()?;",
+      "new": "let rev = c.int().map_err(|_| Error::Invalid)?;",
+      "test": "storage::codec::paging::compact_tests::directory_lookup_and_visit_require_complete_rows",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::paging::compact_tests::directory_lookup_and_visit_require_complete_rows"
+    },
+    {
+      "name": "r1-page-row-find-offset",
+      "file": "src/storage/codec/paging.rs",
+      "old": "let off = c.int()?;",
+      "new": "let off = c.int().map_err(|_| Error::Invalid)?;",
+      "test": "storage::codec::paging::compact_tests::directory_lookup_and_visit_require_complete_rows",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::paging::compact_tests::directory_lookup_and_visit_require_complete_rows"
+    },
+    {
+      "name": "r1-page-row-visit-key",
+      "file": "src/storage/codec/paging.rs",
+      "old": "f(c.key(mem.limits().max_bytes)?, c.int()?, c.int()?)?;",
+      "new": "f(c.key(mem.limits().max_bytes).map_err(|_| Error::Invalid)?, c.int()?, c.int()?)?;",
+      "test": "storage::codec::paging::compact_tests::directory_lookup_and_visit_require_complete_rows",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::paging::compact_tests::directory_lookup_and_visit_require_complete_rows"
+    },
+    {
+      "name": "r1-page-row-visit-revision",
+      "file": "src/storage/codec/paging.rs",
+      "old": "f(c.key(mem.limits().max_bytes)?, c.int()?, c.int()?)?;",
+      "new": "f(c.key(mem.limits().max_bytes)?, c.int().map_err(|_| Error::Invalid)?, c.int()?)?;",
+      "test": "storage::codec::paging::compact_tests::directory_lookup_and_visit_require_complete_rows",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::paging::compact_tests::directory_lookup_and_visit_require_complete_rows"
+    },
+    {
+      "name": "r1-page-row-visit-offset",
+      "file": "src/storage/codec/paging.rs",
+      "old": "f(c.key(mem.limits().max_bytes)?, c.int()?, c.int()?)?;",
+      "new": "f(c.key(mem.limits().max_bytes)?, c.int()?, c.int().map_err(|_| Error::Invalid)?)?;",
+      "test": "storage::codec::paging::compact_tests::directory_lookup_and_visit_require_complete_rows",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "storage::codec::paging::compact_tests::directory_lookup_and_visit_require_complete_rows"
     }
   ]
 }
