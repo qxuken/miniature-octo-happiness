@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "b6e1685abec05973bcd1aaa07df6d147aa610d58a207ffb99f939ca0cd09e834",
+    "xtask/tests/mutations.json": "178f9814ea424582720a6b45e21aa7b0c7392cb720d41ba0ff3baa3a79a378f1",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "a4156c705ca00a203f162e411c3133b512f4d72f2e5e1a68cdf0588437827cd1",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -88576,6 +88576,42 @@
       "mutations": [
         "r1-shape-weight-child-error",
         "r1-shape-weight-child-wrap"
+      ]
+    },
+    {
+      "name": "UNIX-REPLACEMENT-PUBLICATION-STEPS",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/file.rs",
+        "owner": "replace_file_impl",
+        "kind": "match",
+        "conditions": [
+          "step"
+        ],
+        "start_byte": 20227
+      },
+      "tests": [
+        {
+          "file": "tests/compaction.rs",
+          "name": "file_errors_at_every_observation_preserve_a_whole_canonical_store"
+        }
+      ],
+      "mutations": [
+        "r1-native-replace-dispatch-exchange",
+        "r1-native-replace-dispatch-sync-directory",
+        "r1-native-replace-stage-dispatch",
+        "r1-native-replace-dispatch-remove-old",
+        "r1-native-replace-dispatch-cleanup-directory",
+        "r1-native-replace-dispatch-cleanup-file"
+      ],
+      "arms": [
+        "Step :: Exchange",
+        "Step :: SyncDirectory",
+        "Step :: SyncReplacement",
+        "Step :: RemoveOld",
+        "Step :: SyncCleanupDirectory",
+        "Step :: SyncCleanupFile"
       ]
     }
   ],

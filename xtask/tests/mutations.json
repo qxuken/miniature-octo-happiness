@@ -41192,6 +41192,66 @@
       "matches": 1,
       "occurrence": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-native-replace-dispatch-exchange",
+      "file": "src/storage/file.rs",
+      "old": "observer.call(CompactionStep::Exchange,",
+      "new": "observer.call(CompactionStep::CopyMetadata,",
+      "test": "compaction",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "files::file_errors_at_every_observation_preserve_a_whole_canonical_store"
+    },
+    {
+      "name": "r1-native-replace-dispatch-sync-directory",
+      "file": "src/storage/file.rs",
+      "old": "observer.call(CompactionStep::SyncDirectory,",
+      "new": "observer.call(CompactionStep::CopyMetadata,",
+      "test": "compaction",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "files::file_errors_at_every_observation_preserve_a_whole_canonical_store"
+    },
+    {
+      "name": "r1-native-replace-dispatch-remove-old",
+      "file": "src/storage/file.rs",
+      "old": "observer.call(CompactionStep::RemoveOld,",
+      "new": "observer.call(CompactionStep::CopyMetadata,",
+      "test": "compaction",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "files::file_errors_at_every_observation_preserve_a_whole_canonical_store"
+    },
+    {
+      "name": "r1-native-replace-dispatch-cleanup-directory",
+      "file": "src/storage/file.rs",
+      "old": "observer.call(CompactionStep::SyncCleanupDirectory,",
+      "new": "observer.call(CompactionStep::CopyMetadata,",
+      "test": "compaction",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "files::file_errors_at_every_observation_preserve_a_whole_canonical_store"
+    },
+    {
+      "name": "r1-native-replace-dispatch-cleanup-file",
+      "file": "src/storage/file.rs",
+      "old": "observer.call(CompactionStep::SyncCleanupFile,",
+      "new": "observer.call(CompactionStep::CopyMetadata,",
+      "test": "compaction",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "files::file_errors_at_every_observation_preserve_a_whole_canonical_store"
     }
   ]
 }
