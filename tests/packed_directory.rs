@@ -761,8 +761,10 @@ fn packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits() {
     let retained = db.retain_snapshot(&db.snapshot()).unwrap();
     let before = disk.durable_image().unwrap();
     let leaf_count = |bytes: &[u8]| {
-        bytes
-            .chunks_exact(4096)
+        let (regions, tail) = bytes.as_chunks::<4096>();
+        assert!(tail.is_empty());
+        regions
+            .iter()
             .filter(|block| block[8..12] == 4u32.to_le_bytes())
             .count()
     };
