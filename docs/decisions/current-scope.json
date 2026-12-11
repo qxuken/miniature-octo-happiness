@@ -340,7 +340,7 @@
     "docs/decisions/native-replacement-current.md": "800b23b2b83bbfe0bab145c394d216469573974aa8e32cbc66812e01fda1a5c3",
     "docs/decisions/native-storage.md": "0bdafa8a9733a3ecb60625dff2d0298fe1653759b3a1fa6a54968e191e843af8",
     "docs/decisions/operations.md": "a4fddf27ab8fec2bc7f834536244ede88cca96fdb54fd3dc67eefb4e13111e3a",
-    "docs/decisions/provider-ownership-current.md": "f92b393f49dec2717f17f5f87a5bb6f011ba169209ce7de2b9f0b50c9ae2351f",
+    "docs/decisions/provider-ownership-current.md": "6b67019226057a429d4189499385c5676262666341d63cf290990afa06f847a9",
     "docs/decisions/public-allocation-hook-retirement.md": "71ac72f87c00067760cd04e746f65636f4ea6b1a19deb14cd1ec89bc583fc0fa",
     "docs/decisions/record-derive-current.md": "aeaebc7fefbf270bb253d89a5e597f81dca25c21ff44fc7d4fab0871cd307f6a",
     "docs/decisions/replacement.md": "51ca29d454cde7576cccb39e147449bd5dd5c1b47a53d308c2f52287a3754317",
@@ -493,7 +493,7 @@
     "tests/support/logical_checksum.rs": "f1392079f42ab47c950eae7c43fa44ad0c7bbf579fc4b09c100ab5c3a62359a6",
     "tests/transactions.rs": "3d0be314c9f5dbd6cfdd6c1a4b3094d607f723bf36f52e45b152d0a747b6c4f0",
     "tests/value_decisions.rs": "f5b457d9102ecccea420d999d978404f15e9abdcb2c538650ac5e2714673c74f",
-    "tests/values.rs": "c93575a92084db933f4a51713e91af598c85efdebcaf9f1ccf6e0d1c2c98306f",
+    "tests/values.rs": "276d663f34af6978ed44dcf9c5a6a28cad628ce2fdf13a5de25dd677bd11fbf6",
     "tools/atomic-model/README.md": "55f17083b7a7325939f8553d0eb9842f9a90fe05d45f311a6c29106497949419",
     "tools/decision-inventory/tests/catalog.rs": "dc0a58ac413a2506155d9593a22fa2828f1d85ee1f13ab23f628967583890d24",
     "tools/incident-recovery/src/main.rs": "81995d6a7ade96e89cc1068e41b724fbab2508798a67a5b6cd96792bd0fa5431",
@@ -520,7 +520,8 @@
     "docs/decisions/storage-length-width.md": "02e2d023de6bb839d0e6faf4a055f8b5a9f751c5a9c43f9e2dadab9e0cb2cd9c",
     "docs/decisions/draft-catalog-lookups.md": "52cf6d60efa1cc0e3563943c67f5f0c9642bb83f8dd0461d9d8532daa4bea961",
     "docs/decisions/draft-application-outcomes.md": "92e79174f4658d3445b60134667987528fd0b077a4b0952b5d53f2b72a81a1e7",
-    "docs/decisions/published-directory.md": "95a148e3feb93822cb6336159d54a5352ef6972d6849d49a875b67efa21cc1a1"
+    "docs/decisions/published-directory.md": "95a148e3feb93822cb6336159d54a5352ef6972d6849d49a875b67efa21cc1a1",
+    "docs/decisions/radix-shape-invariants.md": "801b73c9a522cc129a1d6ad320cc7bf1359d45407f48eeaf583f104c0f47d29a"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -696,7 +697,8 @@
         "tests/value_decisions.rs",
         "tests/values.rs",
         "docs/decisions/rust-output-allocation.md",
-        "docs/decisions/tree-current.md"
+        "docs/decisions/tree-current.md",
+        "docs/decisions/radix-shape-invariants.md"
       ],
       "residual": "Invariant and delegated dispositions retain the exact valid-structure domain.",
       "single_source_ledgers": [
