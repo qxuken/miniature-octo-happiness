@@ -43964,8 +43964,8 @@
     {
       "name": "r1-power-output-ready",
       "file": "tools/power_cut/main.rs",
-      "old": "report(format_args!(\"READY {seed} {mode}\"))?",
-      "new": "report(format_args!(\"READY {seed} {mode}\")).map_err(|_| io::Error::other(\"report failed\"))?",
+      "old": "write_report(&mut output, format_args!(\"READY {seed} {mode}\"))?",
+      "new": "write_report(&mut output, format_args!(\"READY {seed} {mode}\")).map_err(|_| io::Error::other(\"report failed\"))?",
       "package": "weekend-db",
       "target": "--test",
       "test": "power_cut",
@@ -43976,8 +43976,8 @@
     {
       "name": "r1-power-output-ack",
       "file": "tools/power_cut/main.rs",
-      "old": "report(format_args!(\"{}\", ack(n, db.snapshot().revision(), id)))?",
-      "new": "report(format_args!(\"{}\", ack(n, db.snapshot().revision(), id))).map_err(|_| io::Error::other(\"report failed\"))?",
+      "old": "write_report(\n            &mut output,\n            format_args!(\"{}\", ack(n, db.snapshot().revision(), id)),\n        )?",
+      "new": "write_report(\n            &mut output,\n            format_args!(\"{}\", ack(n, db.snapshot().revision(), id)),\n        ).map_err(|_| io::Error::other(\"report failed\"))?",
       "package": "weekend-db",
       "target": "--test",
       "test": "power_cut",
@@ -44078,6 +44078,42 @@
       "target": "--bin",
       "test": "power-cut",
       "exact_test": "ledger_tests::refused_trial_writes_preserve_the_database_and_retry_from_the_same_root",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-receipt-seed",
+      "file": "tools/power_cut/main.rs",
+      "old": "prepare_seed(&db, c, seed)?",
+      "new": "prepare_seed(&db, c, seed).map_err(|_| weekend_db::Error::Invalid)?",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::seed_preparation_failure_leaves_an_empty_collection_on_reopen",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-receipt-edit",
+      "file": "tools/power_cut/main.rs",
+      "old": "prepare_edit(&db, c, seed, n)?",
+      "new": "prepare_edit(&db, c, seed, n).map_err(|_| weekend_db::Error::Invalid)?",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::worker_receipts_require_a_prepared_edit_and_three_observed_flushes",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-power-receipt-count",
+      "file": "tools/power_cut/main.rs",
+      "old": "hook.finished()?",
+      "new": "let _ = hook.finished()",
+      "package": "weekend-db",
+      "target": "--bin",
+      "test": "power-cut",
+      "exact_test": "ledger_tests::worker_receipts_require_a_prepared_edit_and_three_observed_flushes",
       "occurrence": 1,
       "matches": 1
     }

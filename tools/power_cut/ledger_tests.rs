@@ -92,7 +92,7 @@ fn verification_checks_current_and_retained_payloads_independently() {
     );
     for (damage_current, damage_retained) in [(false, false), (true, false), (false, true)] {
         let image = TrialFile::new("payload-image");
-        init(&image.0, 51).unwrap();
+        init(&image.0, 51, options()).unwrap();
         let db = Database::open_file_with_options(&image.0, options()).unwrap();
         let c = db.collection_id(1);
         for (step, damage) in [(1u64, damage_retained), (3, damage_current)] {
@@ -224,7 +224,7 @@ fn root_checks_distinguish_revision_count_seed_keys_types_and_edit_values() {
 fn step_zero_has_only_the_seed_and_a_retain_keeps_the_prior_edits_payload() {
     use super::{Database, ReadOnlyDatabase, check_root, init, options, payload};
     let image = TrialFile::new("zero-to-retain");
-    init(&image.0, 51).unwrap();
+    init(&image.0, 51, options()).unwrap();
     {
         let db = ReadOnlyDatabase::open_file(&image.0, options()).unwrap();
         check_root(&db, db.snapshot(), 51, 0).unwrap();
@@ -272,7 +272,7 @@ fn verify_reports_ledger_open_full_check_and_missing_seed_errors() {
     // At the expected revision, a valid image can still lack collection one.
     assert_eq!(result().unwrap_err().downcast_ref(), Some(&Error::NotFound));
     fs::remove_file(&image.0).unwrap();
-    init(&image.0, 51).unwrap();
+    init(&image.0, 51, options()).unwrap();
     result().unwrap();
 
     let mut bytes = Vec::new();
@@ -581,5 +581,81 @@ fn refused_trial_writes_preserve_the_database_and_retry_from_the_same_root() {
         fs::remove_file(&path.0).unwrap();
         assert_eq!(allocator.live(), 0);
         println!("trial staging edit={edit}: {requests} refused allocation prefixes");
+    }
+}
+
+#[test]
+fn seed_preparation_failure_leaves_an_empty_collection_on_reopen() {
+    use super::{ReadOnlyDatabase, init, options};
+    use weekend_db::Error;
+    let image = TrialFile::new("seed-write-limit");
+    let mut opts = options();
+    opts.limits.max_writes = 0;
+    let err = init(&image.0, 51, opts).unwrap_err();
+    assert_eq!(err.downcast_ref::<Error>(), Some(&Error::Limit));
+    let db = ReadOnlyDatabase::open_file(&image.0, options()).unwrap();
+    db.check().unwrap();
+    assert_eq!(db.snapshot().revision(), 1);
+    assert_eq!(db.snapshot().count(db.collection_id(1)), Ok(0));
+    assert!(db.retained_ids().unwrap().is_empty());
+}
+
+#[test]
+fn worker_receipts_require_a_prepared_edit_and_three_observed_flushes() {
+    use super::{Database, ReadOnlyDatabase, barrier, check_root, init, options, serve};
+    use weekend_db::Error;
+    let mode = if cfg!(windows) {
+        "write-through"
+    } else {
+        "native"
+    };
+    for (label, max_writes, observe, steps) in [
+        ("draft-limit", 1, true, 0),
+        ("unobserved", 2, false, 1),
+        ("observed", 2, true, 2),
+    ] {
+        let image = TrialFile::new(label);
+        init(&image.0, 51, options()).unwrap();
+        let mut opts = options();
+        opts.limits.max_writes = max_writes;
+        let (db, hook) = if observe {
+            let (store, hook) = barrier::open(&image.0).unwrap();
+            (Database::open_on_with_options(store, opts).unwrap(), hook)
+        } else {
+            // Publish normally on disk but bypass the harness's flush observer.
+            (
+                Database::open_file_with_options(&image.0, opts).unwrap(),
+                barrier::Hook::default(),
+            )
+        };
+        let mut output = Vec::new();
+        let result = serve(db, hook, &b"1 complete\n2 complete\n"[..], &mut output);
+        let ready = format!("READY 51 {mode}\n");
+        match steps {
+            0 => assert_eq!(
+                result.unwrap_err().downcast_ref::<Error>(),
+                Some(&Error::Limit)
+            ),
+            1 => assert_eq!(
+                result.unwrap_err().to_string(),
+                "publication did not issue exactly three flushes"
+            ),
+            _ => result.unwrap(),
+        }
+        let receipts = if steps == 2 {
+            "ACK 1 3 0\nACK 2 4 1\n"
+        } else {
+            ""
+        };
+        assert_eq!(output, format!("{ready}{receipts}").as_bytes());
+        let db = ReadOnlyDatabase::open_file(&image.0, options()).unwrap();
+        db.check().unwrap();
+        check_root(&db, db.snapshot(), 51, steps).unwrap();
+        if steps == 2 {
+            assert_eq!(db.retained_ids().unwrap(), [1]);
+            check_root(&db, db.retained_snapshot(1).unwrap(), 51, 1).unwrap();
+        } else {
+            assert!(db.retained_ids().unwrap().is_empty());
+        }
     }
 }

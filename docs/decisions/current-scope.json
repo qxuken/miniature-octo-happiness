@@ -149,7 +149,7 @@
     "tools/incident-recovery/src/main.rs": "81995d6a7ade96e89cc1068e41b724fbab2508798a67a5b6cd96792bd0fa5431",
     "tools/monthly_workload.rs": "693a87afddca4922dea6504ce7df666691c991011db24a6d282c1e0470e36ebf",
     "tools/power_cut/barrier.rs": "35390de78aaa8d2e40e24b6e4ebe62a9db2b7a3ffffd0a36cfed69812a9dbc79",
-    "tools/power_cut/main.rs": "4b7bfbb72d83ed651443d599139ee0fbdf6e0906e7a81713d9a615b74063c81b",
+    "tools/power_cut/main.rs": "ba32586c5a5117362ad07854ecfe449c0b3ad97081b27938464f99df443f9531",
     "tools/quota/fixture.rs": "04758e5f7ba804c3348f9f6602d51679dd348d52e2c1edc9a66bf42f5de958aa",
     "tools/quota/windows_identity.rs": "922a2a19d3c1733d4a60367ea4b8b3854d6769720d11aca82ce22843245d0030",
     "tools/replica-progress-fixture/src/main.rs": "35cabc9d12739c2ba6b4bb6fdd193b7eef867c7d5bf3540388d4080d967830f3",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "c38b0219c186543fa36ecd59e55c86075dc19ad79e5d0264ba02c68cfccce31d",
+    "xtask/tests/mutations.json": "2c8b9287cee2eb35b6470f1c0aed3b96c77149986b3a9f1cbeb293e9ecfc2d1a",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -544,9 +544,9 @@
     "src/storage/codec/paging_bench.rs": "f7b0f6640c190b51f850b69e527203020c920235e056cf7a161a33b7db0bf15e",
     "docs/decisions/native-logical-publication.md": "7bfd0860b34b5b4c818609bb16f7ec4c63a945a15761d44ae4bcd84cbf241d6d",
     "xtask/tests/mutations-windows-logical.json": "43ab33770072d180b989f2f1ef980c42ff9045524d1bc1995680cd70556c4f19",
-    "tools/power_cut/ledger_tests.rs": "f2a5300d8fa312940b0b80b1cd8ec43e668ef488d3bbaac759bc1e102f94db84",
-    "docs/decisions/power-ledger-io.md": "cf0b608398e80b9a6fb91aea785c3903bb3bf4e95ed8c8994f83ef0b6302bf24",
-    "docs/decisions/verifier-bookmarks.md": "37d16ea9ad181f91c84107e315029229c8c5b731408562d1529c78c5f8b11919"
+    "tools/power_cut/ledger_tests.rs": "57f20bba266cbe44911bcc77da3d5529c1761957a2ed6f10c74fb66d615e089d",
+    "docs/decisions/power-ledger-io.md": "ae60163b49b27fcb6d1d46481eae50dbfb30dc9b30d44b9a39da3d85564efbae",
+    "docs/decisions/verifier-bookmarks.md": "2307f890b9897ac7ee6b54d2a4e064780d691e5bf9bf2f14412a006ed0016028"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -91367,7 +91367,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "ledger",
         "kind": "try_propagation",
-        "start_byte": 7785,
+        "start_byte": 8021,
         "conditions": [
           "barrier::validate(phase)"
         ]
@@ -91394,7 +91394,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "ledger",
         "kind": "if",
-        "start_byte": 7800,
+        "start_byte": 8036,
         "conditions": [
           "sent == 0",
           "phase == \"complete\"",
@@ -91474,7 +91474,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "ledger",
         "kind": "short_circuit_or",
-        "start_byte": 7803,
+        "start_byte": 8039,
         "conditions": [
           "sent == 0",
           "phase == \"complete\""
@@ -91526,7 +91526,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "ledger",
         "kind": "short_circuit_or",
-        "start_byte": 7803,
+        "start_byte": 8039,
         "conditions": [
           "sent == 0",
           "phase == \"complete\"",
@@ -91591,7 +91591,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "ledger",
         "kind": "short_circuit_or",
-        "start_byte": 7803,
+        "start_byte": 8039,
         "conditions": [
           "sent == 0",
           "phase == \"complete\"",
@@ -91671,7 +91671,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "verify",
         "kind": "match",
-        "start_byte": 9773,
+        "start_byte": 10009,
         "conditions": [
           "terminal.as_deref()"
         ]
@@ -91701,7 +91701,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "verify",
         "kind": "if",
-        "start_byte": 9955,
+        "start_byte": 10191,
         "conditions": [
           "!allowed.contains(&n)"
         ]
@@ -91738,7 +91738,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "ledger",
         "kind": "try_propagation",
-        "start_byte": 6824,
+        "start_byte": 7060,
         "conditions": [
           "std::fs::read_to_string(path)"
         ]
@@ -91761,7 +91761,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "ledger",
         "kind": "if",
-        "start_byte": 6831,
+        "start_byte": 7067,
         "conditions": [
           "!data.ends_with('\\n')"
         ]
@@ -91798,7 +91798,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "ledger",
         "kind": "try_propagation",
-        "start_byte": 7066,
+        "start_byte": 7302,
         "conditions": [
           "lines\n        .next()\n        .and_then(|s| s.strip_prefix(\"WDB-CUT-1 \"))\n        .ok_or(\"invalid header\")"
         ]
@@ -91821,7 +91821,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "ledger",
         "kind": "try_propagation",
-        "start_byte": 7084,
+        "start_byte": 7320,
         "conditions": [
           "lines\n        .next()\n        .and_then(|s| s.strip_prefix(\"WDB-CUT-1 \"))\n        .ok_or(\"invalid header\")?\n        .parse()"
         ]
@@ -91844,7 +91844,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "ledger",
         "kind": "try_propagation",
-        "start_byte": 7148,
+        "start_byte": 7384,
         "conditions": [
           "lines.next().ok_or(\"missing worker identity\")"
         ]
@@ -91867,7 +91867,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "ledger",
         "kind": "if",
-        "start_byte": 7155,
+        "start_byte": 7391,
         "conditions": [
           "![\"write-through\", \"native\"]\n        .iter()\n        .any(|mode| ready == format!(\"READY {seed} {mode}\"))"
         ]
@@ -91904,7 +91904,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "ledger",
         "kind": "while",
-        "start_byte": 7410,
+        "start_byte": 7646,
         "conditions": [
           "let Some(line) = lines.next()"
         ]
@@ -91941,7 +91941,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "ledger",
         "kind": "pattern_test",
-        "start_byte": 7416,
+        "start_byte": 7652,
         "conditions": [
           "lines.next()"
         ]
@@ -91978,7 +91978,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "ledger",
         "kind": "if",
-        "start_byte": 7456,
+        "start_byte": 7692,
         "conditions": [
           "sent == acknowledged",
           "sent < 4096",
@@ -92039,7 +92039,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "ledger",
         "kind": "short_circuit_and",
-        "start_byte": 7459,
+        "start_byte": 7695,
         "conditions": [
           "sent == acknowledged",
           "sent < 4096"
@@ -92087,7 +92087,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "ledger",
         "kind": "short_circuit_and",
-        "start_byte": 7459,
+        "start_byte": 7695,
         "conditions": [
           "sent == acknowledged",
           "sent < 4096",
@@ -92148,7 +92148,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "ledger",
         "kind": "if",
-        "start_byte": 7575,
+        "start_byte": 7811,
         "conditions": [
           "sent == acknowledged + 1",
           "line == expected_ack(sent)"
@@ -92196,7 +92196,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "ledger",
         "kind": "short_circuit_and",
-        "start_byte": 7578,
+        "start_byte": 7814,
         "conditions": [
           "sent == acknowledged + 1",
           "line == expected_ack(sent)"
@@ -92244,7 +92244,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "ledger",
         "kind": "if",
-        "start_byte": 7683,
+        "start_byte": 7919,
         "conditions": [
           "let Some(phase) = line.strip_prefix(&format!(\"CUT {sent} \"))"
         ]
@@ -92285,7 +92285,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "ledger",
         "kind": "pattern_test",
-        "start_byte": 7686,
+        "start_byte": 7922,
         "conditions": [
           "line.strip_prefix(&format!(\"CUT {sent} \"))"
         ]
@@ -92326,7 +92326,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "verify",
         "kind": "try_propagation",
-        "start_byte": 10117,
+        "start_byte": 10353,
         "conditions": [
           "check_root(&db, db.snapshot(), seed, n)"
         ]
@@ -92349,7 +92349,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "verify",
         "kind": "try_propagation",
-        "start_byte": 10369,
+        "start_byte": 10605,
         "conditions": [
           "check_root(&db, db.retained_snapshot(id)?, seed, 4 * (id - 1) + 1)"
         ]
@@ -92372,7 +92372,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "check_root",
         "kind": "if",
-        "start_byte": 9223,
+        "start_byte": 9459,
         "conditions": [
           "snap\n            .get(c, b\"current\")?\n            .ok_or(\"missing payload\")?\n            .as_bytes()?\n            != payload(seed, last)"
         ]
@@ -92409,7 +92409,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "verify",
         "kind": "if",
-        "start_byte": 10158,
+        "start_byte": 10394,
         "conditions": [
           "n % 4 >= 2"
         ]
@@ -92446,7 +92446,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "verify",
         "kind": "if",
-        "start_byte": 10212,
+        "start_byte": 10448,
         "conditions": [
           "ids != [id]"
         ]
@@ -92483,7 +92483,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "verify",
         "kind": "if",
-        "start_byte": 10383,
+        "start_byte": 10619,
         "conditions": [
           "!ids.is_empty()"
         ]
@@ -92520,7 +92520,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "check_root",
         "kind": "if",
-        "start_byte": 8634,
+        "start_byte": 8870,
         "conditions": [
           "snap.revision() != n + 2",
           "snap.count(c)? != 1 + n.div_ceil(2) as usize + usize::from(n > 0)",
@@ -92581,7 +92581,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "check_root",
         "kind": "short_circuit_or",
-        "start_byte": 8637,
+        "start_byte": 8873,
         "conditions": [
           "snap.revision() != n + 2",
           "snap.count(c)? != 1 + n.div_ceil(2) as usize + usize::from(n > 0)"
@@ -92629,7 +92629,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "check_root",
         "kind": "short_circuit_or",
-        "start_byte": 8637,
+        "start_byte": 8873,
         "conditions": [
           "snap.revision() != n + 2",
           "snap.count(c)? != 1 + n.div_ceil(2) as usize + usize::from(n > 0)",
@@ -92690,7 +92690,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "check_root",
         "kind": "try_propagation",
-        "start_byte": 8795,
+        "start_byte": 9031,
         "conditions": [
           "snap.get(c, b\"trial\")?.ok_or(\"missing trial\")"
         ]
@@ -92713,7 +92713,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "check_root",
         "kind": "try_propagation",
-        "start_byte": 8805,
+        "start_byte": 9041,
         "conditions": [
           "snap.get(c, b\"trial\")?.ok_or(\"missing trial\")?.as_u64()"
         ]
@@ -92736,7 +92736,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "check_root",
         "kind": "for_iteration",
-        "start_byte": 8904,
+        "start_byte": 9140,
         "conditions": [
           "(1..=n).step_by(2)"
         ]
@@ -92777,7 +92777,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "check_root",
         "kind": "if",
-        "start_byte": 8945,
+        "start_byte": 9181,
         "conditions": [
           "snap\n            .get(c, &edit.to_be_bytes())?\n            .ok_or(\"missing edit\")?\n            .as_u64()?\n            != edit"
         ]
@@ -92814,7 +92814,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "check_root",
         "kind": "try_propagation",
-        "start_byte": 9029,
+        "start_byte": 9265,
         "conditions": [
           "snap\n            .get(c, &edit.to_be_bytes())?\n            .ok_or(\"missing edit\")"
         ]
@@ -92837,7 +92837,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "check_root",
         "kind": "try_propagation",
-        "start_byte": 9052,
+        "start_byte": 9288,
         "conditions": [
           "snap\n            .get(c, &edit.to_be_bytes())?\n            .ok_or(\"missing edit\")?\n            .as_u64()"
         ]
@@ -92860,7 +92860,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "check_root",
         "kind": "if",
-        "start_byte": 9152,
+        "start_byte": 9388,
         "conditions": [
           "n > 0"
         ]
@@ -92901,7 +92901,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "check_root",
         "kind": "if",
-        "start_byte": 9182,
+        "start_byte": 9418,
         "conditions": [
           "edit(n)"
         ]
@@ -92938,7 +92938,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "check_root",
         "kind": "try_propagation",
-        "start_byte": 9301,
+        "start_byte": 9537,
         "conditions": [
           "snap\n            .get(c, b\"current\")?\n            .ok_or(\"missing payload\")"
         ]
@@ -92961,7 +92961,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "check_root",
         "kind": "try_propagation",
-        "start_byte": 9326,
+        "start_byte": 9562,
         "conditions": [
           "snap\n            .get(c, b\"current\")?\n            .ok_or(\"missing payload\")?\n            .as_bytes()"
         ]
@@ -92984,7 +92984,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "verify",
         "kind": "try_propagation",
-        "start_byte": 9563,
+        "start_byte": 9799,
         "conditions": [
           "ledger(log)"
         ]
@@ -93007,7 +93007,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "verify",
         "kind": "try_propagation",
-        "start_byte": 9623,
+        "start_byte": 9859,
         "conditions": [
           "ReadOnlyDatabase::open_file(path, options())"
         ]
@@ -93030,7 +93030,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "verify",
         "kind": "try_propagation",
-        "start_byte": 9640,
+        "start_byte": 9876,
         "conditions": [
           "db.check()"
         ]
@@ -93053,7 +93053,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "verify",
         "kind": "try_propagation",
-        "start_byte": 9752,
+        "start_byte": 9988,
         "conditions": [
           "db\n        .snapshot()\n        .revision()\n        .checked_sub(2)\n        .ok_or(\"missing seed\")"
         ]
@@ -93076,7 +93076,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "check_root",
         "kind": "try_propagation",
-        "start_byte": 8686,
+        "start_byte": 8922,
         "conditions": [
           "snap.count(c)"
         ]
@@ -93099,7 +93099,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "check_root",
         "kind": "try_propagation",
-        "start_byte": 8771,
+        "start_byte": 9007,
         "conditions": [
           "snap.get(c, b\"trial\")"
         ]
@@ -93122,7 +93122,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "check_root",
         "kind": "try_propagation",
-        "start_byte": 8993,
+        "start_byte": 9229,
         "conditions": [
           "snap\n            .get(c, &edit.to_be_bytes())"
         ]
@@ -93145,7 +93145,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "check_root",
         "kind": "try_propagation",
-        "start_byte": 9262,
+        "start_byte": 9498,
         "conditions": [
           "snap\n            .get(c, b\"current\")"
         ]
@@ -93933,7 +93933,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "response",
         "kind": "if",
-        "start_byte": 4122,
+        "start_byte": 4358,
         "conditions": [
           "input.read_line(&mut line)? == 0"
         ]
@@ -93970,7 +93970,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "response",
         "kind": "try_propagation",
-        "start_byte": 4151,
+        "start_byte": 4387,
         "conditions": [
           "input.read_line(&mut line)"
         ]
@@ -93993,7 +93993,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "protocol_line",
         "kind": "try_propagation",
-        "start_byte": 11634,
+        "start_byte": 11881,
         "conditions": [
           "line.strip_suffix('\\n').ok_or(truncated)"
         ]
@@ -94016,7 +94016,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "drive",
         "kind": "if",
-        "start_byte": 5596,
+        "start_byte": 5832,
         "conditions": [
           "matches!(phase, \"complete\" | \"ack\")"
         ]
@@ -94053,7 +94053,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "drive",
         "kind": "if",
-        "start_byte": 5653,
+        "start_byte": 5889,
         "conditions": [
           "reply != expected_ack(n)"
         ]
@@ -94090,7 +94090,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "drive",
         "kind": "if",
-        "start_byte": 5843,
+        "start_byte": 6079,
         "conditions": [
           "reply != format!(\"BOUNDARY {phase}\")"
         ]
@@ -94127,7 +94127,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "drive",
         "kind": "if",
-        "start_byte": 5987,
+        "start_byte": 6223,
         "conditions": [
           "phase != \"complete\""
         ]
@@ -94164,7 +94164,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "drive",
         "kind": "if",
-        "start_byte": 6310,
+        "start_byte": 6546,
         "conditions": [
           "input.read_line(&mut line)? != 0"
         ]
@@ -94201,7 +94201,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "drive",
         "kind": "if",
-        "start_byte": 6604,
+        "start_byte": 6840,
         "conditions": [
           "cut == \"complete\"",
           "!status.success()"
@@ -94256,7 +94256,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "drive",
         "kind": "if",
-        "start_byte": 4417,
+        "start_byte": 4653,
         "conditions": [
           "!(1..=4096).contains(&count)",
           "command.is_empty()"
@@ -94305,7 +94305,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "drive",
         "kind": "try_propagation",
-        "start_byte": 4579,
+        "start_byte": 4815,
         "conditions": [
           "barrier::validate(cut)"
         ]
@@ -94328,7 +94328,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "drive",
         "kind": "try_propagation",
-        "start_byte": 4661,
+        "start_byte": 4897,
         "conditions": [
           "OpenOptions::new().write(true).create_new(true).open(path)"
         ]
@@ -94351,7 +94351,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "drive",
         "kind": "try_propagation",
-        "start_byte": 4874,
+        "start_byte": 5110,
         "conditions": [
           "Command::new(&command[0])\n        .args(&command[1..])\n        .stdin(Stdio::piped())\n        .stdout(Stdio::piped())\n        .spawn()"
         ]
@@ -94372,9 +94372,9 @@
       "selector": {
         "target": "weekend-db::power-cut",
         "file": "tools/power_cut/main.rs",
-        "owner": "worker",
+        "owner": "serve",
         "kind": "if",
-        "start_byte": 2685,
+        "start_byte": 2888,
         "conditions": [
           "snapshot.revision() != 2",
           "snapshot.count(c)? != 1"
@@ -94424,9 +94424,9 @@
       "selector": {
         "target": "weekend-db::power-cut",
         "file": "tools/power_cut/main.rs",
-        "owner": "worker",
+        "owner": "serve",
         "kind": "if",
-        "start_byte": 3110,
+        "start_byte": 3292,
         "conditions": [
           "input.read_line(&mut buffer)? == 0"
         ]
@@ -94461,9 +94461,9 @@
       "selector": {
         "target": "weekend-db::power-cut",
         "file": "tools/power_cut/main.rs",
-        "owner": "worker",
+        "owner": "serve",
         "kind": "try_propagation",
-        "start_byte": 3141,
+        "start_byte": 3323,
         "conditions": [
           "input.read_line(&mut buffer)"
         ]
@@ -94484,9 +94484,9 @@
       "selector": {
         "target": "weekend-db::power-cut",
         "file": "tools/power_cut/main.rs",
-        "owner": "worker",
+        "owner": "serve",
         "kind": "try_propagation",
-        "start_byte": 3248,
+        "start_byte": 3430,
         "conditions": [
           "protocol_line(&buffer, \"truncated worker request\")"
         ]
@@ -94507,9 +94507,9 @@
       "selector": {
         "target": "weekend-db::power-cut",
         "file": "tools/power_cut/main.rs",
-        "owner": "worker",
+        "owner": "serve",
         "kind": "try_propagation",
-        "start_byte": 3323,
+        "start_byte": 3505,
         "conditions": [
           "line.split_once(' ').ok_or(\"invalid request\")"
         ]
@@ -94530,9 +94530,9 @@
       "selector": {
         "target": "weekend-db::power-cut",
         "file": "tools/power_cut/main.rs",
-        "owner": "worker",
+        "owner": "serve",
         "kind": "try_propagation",
-        "start_byte": 3360,
+        "start_byte": 3542,
         "conditions": [
           "seq.parse::<u64>()"
         ]
@@ -94553,9 +94553,9 @@
       "selector": {
         "target": "weekend-db::power-cut",
         "file": "tools/power_cut/main.rs",
-        "owner": "worker",
+        "owner": "serve",
         "kind": "if",
-        "start_byte": 3371,
+        "start_byte": 3553,
         "conditions": [
           "n != expected"
         ]
@@ -94590,9 +94590,9 @@
       "selector": {
         "target": "weekend-db::power-cut",
         "file": "tools/power_cut/main.rs",
-        "owner": "worker",
+        "owner": "serve",
         "kind": "try_propagation",
-        "start_byte": 3475,
+        "start_byte": 3657,
         "conditions": [
           "hook.arm(phase)"
         ]
@@ -94615,7 +94615,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "response",
         "kind": "try_propagation",
-        "start_byte": 4269,
+        "start_byte": 4505,
         "conditions": [
           "protocol_line(&line, \"truncated worker reply\")"
         ]
@@ -94638,7 +94638,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "worker",
         "kind": "try_propagation",
-        "start_byte": 2443,
+        "start_byte": 2461,
         "conditions": [
           "barrier::open(path)"
         ]
@@ -94661,7 +94661,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "worker",
         "kind": "try_propagation",
-        "start_byte": 2507,
+        "start_byte": 2525,
         "conditions": [
           "Database::open_on_with_options(store, options())"
         ]
@@ -94682,9 +94682,9 @@
       "selector": {
         "target": "weekend-db::power-cut",
         "file": "tools/power_cut/main.rs",
-        "owner": "worker",
+        "owner": "serve",
         "kind": "try_propagation",
-        "start_byte": 2626,
+        "start_byte": 2829,
         "conditions": [
           "snapshot\n        .get(c, b\"trial\")"
         ]
@@ -94705,9 +94705,9 @@
       "selector": {
         "target": "weekend-db::power-cut",
         "file": "tools/power_cut/main.rs",
-        "owner": "worker",
+        "owner": "serve",
         "kind": "try_propagation",
-        "start_byte": 2659,
+        "start_byte": 2862,
         "conditions": [
           "snapshot\n        .get(c, b\"trial\")?\n        .ok_or(\"missing trial\")"
         ]
@@ -94728,9 +94728,9 @@
       "selector": {
         "target": "weekend-db::power-cut",
         "file": "tools/power_cut/main.rs",
-        "owner": "worker",
+        "owner": "serve",
         "kind": "try_propagation",
-        "start_byte": 2678,
+        "start_byte": 2881,
         "conditions": [
           "snapshot\n        .get(c, b\"trial\")?\n        .ok_or(\"missing trial\")?\n        .as_u64()"
         ]
@@ -94753,7 +94753,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "drive",
         "kind": "try_propagation",
-        "start_byte": 5078,
+        "start_byte": 5314,
         "conditions": [
           "response(&mut input)"
         ]
@@ -94776,7 +94776,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "drive",
         "kind": "if",
-        "start_byte": 5089,
+        "start_byte": 5325,
         "conditions": [
           "![\"write-through\", \"native\"]\n            .iter()\n            .any(|mode| ready == format!(\"READY {seed} {mode}\"))"
         ]
@@ -94815,7 +94815,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "drive",
         "kind": "for_iteration",
-        "start_byte": 5318,
+        "start_byte": 5554,
         "conditions": [
           "1..=count"
         ]
@@ -94852,7 +94852,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "drive",
         "kind": "if",
-        "start_byte": 5363,
+        "start_byte": 5599,
         "conditions": [
           "n == count"
         ]
@@ -94889,7 +94889,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "drive",
         "kind": "try_propagation",
-        "start_byte": 5581,
+        "start_byte": 5817,
         "conditions": [
           "response(&mut input)"
         ]
@@ -94912,7 +94912,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "main",
         "kind": "match_guard",
-        "start_byte": 10726,
+        "start_byte": 10962,
         "conditions": [
           "cmd == \"init\""
         ]
@@ -94949,7 +94949,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "main",
         "kind": "match_guard",
-        "start_byte": 10813,
+        "start_byte": 11060,
         "conditions": [
           "cmd == \"worker\""
         ]
@@ -94986,7 +94986,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "main",
         "kind": "match_guard",
-        "start_byte": 10883,
+        "start_byte": 11130,
         "conditions": [
           "cmd == \"verify\""
         ]
@@ -95023,7 +95023,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "main",
         "kind": "match_guard",
-        "start_byte": 10993,
+        "start_byte": 11240,
         "conditions": [
           "cmd == \"drive\""
         ]
@@ -95060,7 +95060,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "main",
         "kind": "match",
-        "start_byte": 10673,
+        "start_byte": 10909,
         "conditions": [
           "args.as_slice()"
         ]
@@ -95094,7 +95094,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 10777,
+        "start_byte": 11013,
         "conditions": [
           "cli_text(seed)"
         ]
@@ -95117,7 +95117,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 10786,
+        "start_byte": 11022,
         "conditions": [
           "cli_text(seed)?.parse()"
         ]
@@ -95140,7 +95140,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 11070,
+        "start_byte": 11317,
         "conditions": [
           "cli_text(seed)"
         ]
@@ -95163,7 +95163,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 11079,
+        "start_byte": 11326,
         "conditions": [
           "cli_text(seed)?.parse()"
         ]
@@ -95186,7 +95186,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 11109,
+        "start_byte": 11356,
         "conditions": [
           "cli_text(count)"
         ]
@@ -95209,7 +95209,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 11118,
+        "start_byte": 11365,
         "conditions": [
           "cli_text(count)?.parse()"
         ]
@@ -95232,7 +95232,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 11146,
+        "start_byte": 11393,
         "conditions": [
           "cli_text(cut)"
         ]
@@ -95293,7 +95293,7 @@
         "file": "tools/power_cut/main.rs",
         "owner": "expected_ack",
         "kind": "if",
-        "start_byte": 2319,
+        "start_byte": 2337,
         "conditions": [
           "edit(n)"
         ]
@@ -95328,9 +95328,9 @@
       "selector": {
         "target": "weekend-db::power-cut",
         "file": "tools/power_cut/main.rs",
-        "owner": "worker",
+        "owner": "serve",
         "kind": "if",
-        "start_byte": 2843,
+        "start_byte": 3046,
         "conditions": [
           "cfg!(windows)"
         ]
@@ -95365,9 +95365,9 @@
       "selector": {
         "target": "weekend-db::power-cut",
         "file": "tools/power_cut/main.rs",
-        "owner": "worker",
+        "owner": "serve",
         "kind": "if",
-        "start_byte": 3495,
+        "start_byte": 3677,
         "conditions": [
           "edit(n)"
         ]
@@ -95402,9 +95402,9 @@
       "selector": {
         "target": "weekend-db::power-cut",
         "file": "tools/power_cut/main.rs",
-        "owner": "worker",
+        "owner": "serve",
         "kind": "if",
-        "start_byte": 3620,
+        "start_byte": 3802,
         "conditions": [
           "n % 4 == 2"
         ]
@@ -95513,7 +95513,7 @@
         "conditions": [
           "report(format_args!(\n        \"verified acknowledged={acknowledged} recovered={n} retained={ids:?}\"\n    ))"
         ],
-        "start_byte": 10569
+        "start_byte": 10805
       },
       "tests": [
         {
@@ -95531,12 +95531,12 @@
       "selector": {
         "target": "weekend-db::power-cut",
         "file": "tools/power_cut/main.rs",
-        "owner": "worker",
+        "owner": "serve",
         "kind": "try_propagation",
         "conditions": [
-          "report(format_args!(\"READY {seed} {mode}\"))"
+          "write_report(&mut output, format_args!(\"READY {seed} {mode}\"))"
         ],
-        "start_byte": 2970
+        "start_byte": 3192
       },
       "tests": [
         {
@@ -95554,12 +95554,12 @@
       "selector": {
         "target": "weekend-db::power-cut",
         "file": "tools/power_cut/main.rs",
-        "owner": "worker",
+        "owner": "serve",
         "kind": "try_propagation",
         "conditions": [
-          "report(format_args!(\"{}\", ack(n, db.snapshot().revision(), id)))"
+          "write_report(\n            &mut output,\n            format_args!(\"{}\", ack(n, db.snapshot().revision(), id)),\n        )"
         ],
-        "start_byte": 3881
+        "start_byte": 4117
       },
       "tests": [
         {
@@ -95582,7 +95582,7 @@
         "conditions": [
           "report(format_args!(\"CUT_READY step={n} phase={phase}\"))"
         ],
-        "start_byte": 6151
+        "start_byte": 6387
       },
       "tests": [
         {
@@ -95628,7 +95628,7 @@
         "conditions": [
           "db.unsigned(seed)"
         ],
-        "start_byte": 1824
+        "start_byte": 1842
       },
       "tests": [
         {
@@ -95651,7 +95651,7 @@
         "conditions": [
           "tx.put(c, b\"trial\", &db.unsigned(seed)?)"
         ],
-        "start_byte": 1826
+        "start_byte": 1844
       },
       "tests": [
         {
@@ -95674,7 +95674,7 @@
         "conditions": [
           "db.unsigned(n)"
         ],
-        "start_byte": 2046
+        "start_byte": 2064
       },
       "tests": [
         {
@@ -95697,7 +95697,7 @@
         "conditions": [
           "tx.put(c, &n.to_be_bytes(), &db.unsigned(n)?)"
         ],
-        "start_byte": 2048
+        "start_byte": 2066
       },
       "tests": [
         {
@@ -95720,7 +95720,7 @@
         "conditions": [
           "db.bytes(&payload(seed, n))"
         ],
-        "start_byte": 2105
+        "start_byte": 2123
       },
       "tests": [
         {
@@ -95743,7 +95743,7 @@
         "conditions": [
           "tx.put(c, b\"current\", &db.bytes(&payload(seed, n))?)"
         ],
-        "start_byte": 2107
+        "start_byte": 2125
       },
       "tests": [
         {
@@ -95754,6 +95754,75 @@
       "disposition": "propagation_control",
       "mutations": [
         "r1-power-stage-edit-put-blob"
+      ]
+    },
+    {
+      "name": "R1-POWER-RECEIPT-SEED",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "init",
+        "kind": "try_propagation",
+        "conditions": [
+          "prepare_seed(&db, c, seed)"
+        ],
+        "start_byte": 1636
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "seed_preparation_failure_leaves_an_empty_collection_on_reopen"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-power-receipt-seed"
+      ]
+    },
+    {
+      "name": "R1-POWER-RECEIPT-EDIT",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "serve",
+        "kind": "try_propagation",
+        "conditions": [
+          "prepare_edit(&db, c, seed, n)"
+        ],
+        "start_byte": 3744
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "worker_receipts_require_a_prepared_edit_and_three_observed_flushes"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-power-receipt-edit"
+      ]
+    },
+    {
+      "name": "R1-POWER-RECEIPT-COUNT",
+      "selector": {
+        "target": "weekend-db::power-cut",
+        "file": "tools/power_cut/main.rs",
+        "owner": "serve",
+        "kind": "try_propagation",
+        "conditions": [
+          "hook.finished()"
+        ],
+        "start_byte": 3988
+      },
+      "tests": [
+        {
+          "file": "tools/power_cut/ledger_tests.rs",
+          "name": "worker_receipts_require_a_prepared_edit_and_three_observed_flushes"
+        }
+      ],
+      "disposition": "propagation_control",
+      "mutations": [
+        "r1-power-receipt-count"
       ]
     }
   ],

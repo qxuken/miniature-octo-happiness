@@ -47,8 +47,8 @@ fn payload(seed: u64, n: u64) -> Vec<u8> {
     bytes
 }
 
-fn init(path: &Path, seed: u64) -> Result<()> {
-    let db = Database::create_file_with_options(path, options())?;
+fn init(path: &Path, seed: u64, opts: DatabaseOptions) -> Result<()> {
+    let db = Database::create_file_with_options(path, opts)?;
     let c = db.create_collection()?;
     let mut tx = prepare_seed(&db, c, seed)?;
     tx.commit()?;
@@ -86,6 +86,15 @@ fn expected_ack(n: u64) -> String {
 fn worker(path: &Path) -> Result<()> {
     let (store, hook) = barrier::open(path)?;
     let db = Database::open_on_with_options(store, options())?;
+    serve(db, hook, io::stdin().lock(), io::stdout())
+}
+
+fn serve(
+    db: Database,
+    hook: barrier::Hook,
+    mut input: impl BufRead,
+    mut output: impl Write,
+) -> Result<()> {
     let c = db.collection_id(1);
     let snapshot = db.snapshot();
     let seed = snapshot
@@ -101,8 +110,7 @@ fn worker(path: &Path) -> Result<()> {
     } else {
         "native"
     };
-    report(format_args!("READY {seed} {mode}"))?;
-    let mut input = io::stdin().lock();
+    write_report(&mut output, format_args!("READY {seed} {mode}"))?;
     let mut buffer = String::new();
     for expected in 1u64.. {
         buffer.clear();
@@ -127,7 +135,10 @@ fn worker(path: &Path) -> Result<()> {
             bookmark(n)
         };
         hook.finished()?;
-        report(format_args!("{}", ack(n, db.snapshot().revision(), id)))?;
+        write_report(
+            &mut output,
+            format_args!("{}", ack(n, db.snapshot().revision(), id)),
+        )?;
     }
     Ok(())
 }
@@ -327,7 +338,7 @@ fn verify(log: &Path, path: &Path) -> Result<()> {
 fn main() -> Result<()> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     match args.as_slice() {
-        [cmd, path, seed] if cmd == "init" => init(path.as_ref(), cli_text(seed)?.parse()?),
+        [cmd, path, seed] if cmd == "init" => init(path.as_ref(), cli_text(seed)?.parse()?, options()),
         [cmd, path] if cmd == "worker" => worker(path.as_ref()),
         [cmd, log, path] if cmd == "verify" => verify(log.as_ref(), path.as_ref()),
         [cmd, log, seed, count, cut, command @ ..] if cmd == "drive" => drive(
