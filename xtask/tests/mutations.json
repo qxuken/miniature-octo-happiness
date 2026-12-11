@@ -41322,6 +41322,30 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-copy-across-formats",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if tree.source.3.extended() == source.3.extended() {",
+      "new": "if true {",
+      "test": "storage_capacity",
+      "target": "--test",
+      "exact_test": "migration_preserves_large_rows_across_inline_and_blob_formats",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-skip-blob-relocation",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if tree.source.3.extended() {",
+      "new": "if false {",
+      "test": "storage_capacity",
+      "target": "--test",
+      "exact_test": "migration_preserves_large_rows_across_inline_and_blob_formats",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }

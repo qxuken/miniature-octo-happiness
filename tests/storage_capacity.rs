@@ -939,3 +939,68 @@ fn migration_setup_refusals_preserve_source_and_allow_retry() {
     storage::migrate_file_with_hook(&source, format, limits(), |_| Ok(())).unwrap();
     expected(&source, old, revision, identity, format);
 }
+
+#[test]
+fn migration_preserves_large_rows_across_inline_and_blob_formats() {
+    let dir = Dir::new();
+    let mut source = dir.path("packed-source");
+    let db = Database::create_file_with_options(
+        &source,
+        DatabaseOptions::from(limits()).with_packed_pages(),
+    )
+    .unwrap();
+    db.create_collection().unwrap();
+    let original = [17; 8192];
+    let changed = [53; 8192];
+    put(&db, 7, &original);
+    let old_revision = db.snapshot().revision();
+    let bookmark = db.retain_snapshot(&db.snapshot()).unwrap();
+    put(&db, 7, &changed);
+    let revision = db.snapshot().revision();
+    drop(db);
+
+    for (i, (format, blobs)) in [
+        (FileFormat::Extended(FileCapacity::MiB64), 2),
+        (FileFormat::Extended(FileCapacity::MiB256), 2),
+        (FileFormat::Packed, 0),
+        (FileFormat::Packed, 0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let destination = dir.path(&format!("copy-{i}"));
+        let before = fs::read(&source).unwrap();
+        storage::migrate_file_to(&source, &destination, format, limits()).unwrap();
+        assert_eq!(fs::read(&source).unwrap(), before);
+        let image = fs::read(&destination).unwrap();
+        let found = image
+            .chunks_exact(storage::REGION)
+            .filter(|region| &region[..8] == b"WDBOBJ01" && region[8..12] == 6u32.to_le_bytes())
+            .count();
+        assert_eq!(found, blobs, "destination {format:?}");
+        let db = ReadOnlyDatabase::open_file(&destination, limits().into()).unwrap();
+        db.check().unwrap();
+        let c = db.collection_id(1);
+        for (snapshot, rev, bytes) in [
+            (db.snapshot(), revision, &changed),
+            (
+                db.retained_snapshot(bookmark).unwrap(),
+                old_revision,
+                &original,
+            ),
+        ] {
+            assert_eq!(snapshot.revision(), rev);
+            assert_eq!(
+                snapshot
+                    .get(c, &7u32.to_be_bytes())
+                    .unwrap()
+                    .unwrap()
+                    .as_bytes()
+                    .unwrap(),
+                bytes
+            );
+        }
+        drop(db);
+        source = destination;
+    }
+}
