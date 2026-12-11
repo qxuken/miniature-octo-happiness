@@ -177,15 +177,21 @@ fn cut_ledger_accepts_exactly_the_allowed_recovered_steps() {
         ("ACK 3 5 0\nCUT 3 ack\n", 3, 3),
     ] {
         fs::write(&log, format!("{prefix}{terminal}")).unwrap();
-        for (n, image) in (1..=4).zip(&images) {
-            let args = ["verify", log.to_str().unwrap(), image.to_str().unwrap()];
-            if (first..=last).contains(&n) {
-                pass(&args);
-            } else {
-                reject(
-                    args[1],
-                    args[2],
-                    &format!("recovered step {n}, ledger permits {first}..={last}"),
+        let results: Vec<_> = images
+            .iter()
+            .map(|image| run(&["verify", log.to_str().unwrap(), image.to_str().unwrap()]))
+            .collect();
+        let accepted: Vec<_> = (1..=4)
+            .zip(&results)
+            .filter_map(|(step, result)| result.status.success().then_some(step))
+            .collect();
+        assert_eq!(accepted, (first..=last).collect::<Vec<_>>(), "{terminal:?}");
+        for (step, result) in (1..=4).zip(results) {
+            if !result.status.success() {
+                let expected = format!("recovered step {step}, ledger permits {first}..={last}");
+                assert!(
+                    String::from_utf8_lossy(&result.stderr).contains(&expected),
+                    "{result:?}"
                 );
             }
         }
