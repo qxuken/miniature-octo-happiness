@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "8ffd2bc9e780c31f8add56e4d9a1763c820a7677988564f5a4de14bf6aa3bdda",
+    "xtask/tests/mutations.json": "f0de2c9d786b030357cedfc17df7ebbf0b934371b99ebf8c9cf1fe6ab43d5c20",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "a4156c705ca00a203f162e411c3133b512f4d72f2e5e1a68cdf0588437827cd1",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -88878,6 +88878,120 @@
         },
         {
           "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-BASE-VISIT-CONDITION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "packed_collection",
+        "kind": "if",
+        "conditions": [
+          "c.base.is_some()",
+          "old.is_none()"
+        ],
+        "start_byte": 7769
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "one_key_edit_uses_the_selected_directory_encoding"
+        },
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits"
+        },
+        {
+          "file": "tests/storage_capacity.rs",
+          "name": "migration_preserves_large_rows_across_inline_and_blob_formats"
+        }
+      ],
+      "mutations": [
+        "r1-packed-build-require-base",
+        "r1-packed-build-reuse-source",
+        "r1-packed-build-visit-foreign"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PACKED-BASE-VISIT-AND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed/write.rs",
+        "owner": "packed_collection",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "c.base.is_some()",
+          "old.is_none()"
+        ],
+        "start_byte": 7772
+      },
+      "tests": [
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "one_key_edit_uses_the_selected_directory_encoding"
+        },
+        {
+          "file": "tests/packed_directory.rs",
+          "name": "packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits"
+        },
+        {
+          "file": "tests/storage_capacity.rs",
+          "name": "migration_preserves_large_rows_across_inline_and_blob_formats"
+        }
+      ],
+      "mutations": [
+        "r1-packed-build-require-base",
+        "r1-packed-build-reuse-source",
+        "r1-packed-build-visit-foreign"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
             true
           ],
           "outcome": true

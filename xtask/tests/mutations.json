@@ -41346,6 +41346,42 @@
       "occurrence": 1,
       "matches": 1,
       "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-build-require-base",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if c.base.is_some() && old.is_none() {",
+      "new": "if old.is_none() {",
+      "test": "packed_directory",
+      "target": "--test",
+      "exact_test": "one_key_edit_uses_the_selected_directory_encoding",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-build-reuse-source",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if c.base.is_some() && old.is_none() {",
+      "new": "if c.base.is_some() {",
+      "test": "packed_directory",
+      "target": "--test",
+      "exact_test": "packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
+    },
+    {
+      "name": "r1-packed-build-visit-foreign",
+      "file": "src/storage/codec/packed/write.rs",
+      "old": "if c.base.is_some() && old.is_none() {",
+      "new": "if false {",
+      "test": "storage_capacity",
+      "target": "--test",
+      "exact_test": "migration_preserves_large_rows_across_inline_and_blob_formats",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db"
     }
   ]
 }
