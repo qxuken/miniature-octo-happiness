@@ -4326,3 +4326,15 @@ All 17 enabled packed-directory tests passed in debug and release on macOS and D
 A sealed VALUE fixture exercised every scalar tag, a three-byte string, a one-key map, a one-element list and an unknown tag. Verification checked object end, weight, depth, number of recorded shapes and the composite flag. The string weighed 19 bytes, the list 32 and the map 33 including its key. Only the map and list set the composite flag. The unknown tag returned Corrupt and left the shape cache empty.
 
 All 100 enabled codec tests passed in debug and release on macOS and Docker Linux arm64. The separately scheduled native read benchmark was skipped. Six controls changed the four tag arms and the two inputs to the composite flag. Fresh archive extraction verified all 24 outcomes. Comparing the packed source against its previous pin showed only a test appended to the existing test module, preserving all thirteen previously reviewed production spans. The inventory now has 61 open runtime decisions. [Source and receipts](decisions/shape-kind-882641e.sha256)
+
+### Shared value weight overflow at 861667d
+
+Under a 64 MiB live-byte budget, each added list page referenced its predecessor twice. On both 64-bit hosts the final child had logical weight 2⁶³ − 16 and depth 59. Recovery accepted that child. A three-element list then overflowed when adding its third child. A map overflowed when adding the 32-byte third key before reading its scalar child. Both returned Limit, preserved the verified child cache and added no parent shape.
+
+All 101 enabled codec tests passed in debug and release on macOS and Docker Linux arm64. The native read benchmark was skipped. At each addition, substituting Invalid returned the wrong error and wrapping arithmetic admitted the oversized parent. Fresh extraction verified all 16 mutation outcomes. The inventory has 59 open runtime decisions. [Source and receipts](decisions/shape-weight-861667d.sha256)
+
+### Hosted Darwin ThreadSanitizer at 9d9782b
+
+The [macOS arm64 job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48815861845/job/150091586281) passed the instrumented workspace in 2,167 seconds. Its 73 test summaries reported 1,312 passes, zero failures and 20 ignored tests. Both deliberate race controls produced ThreadSanitizer diagnostics and exited with SIGABRT. The errno-reuse control passed.
+
+The [downloaded artifact](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48815861845/artifacts/16553042099) matched GitHub’s digest. All 394 recorded source hashes matched head 8fc16b9, whose tree is identical to integration commit 9d9782b. Review matched the eight process receipts, log byte counts and runtime manifest digest. This result covers the hosted integration source. [Archive checksum](decisions/hosted-tsan-9d9782b.sha256)
