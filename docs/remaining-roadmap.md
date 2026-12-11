@@ -4284,3 +4284,9 @@ All 36 durability integration tests passed in debug and release on macOS and Doc
 A refused cache fork preserved the published allocation and its live charge. A successful retry gave the draft an independent copy, which it could edit again with new allocations refused. Finishing a borrowed cache reused its existing shared header. Finishing an owned cache preserved the index and propagated failure to allocate its new header.
 
 All three cache-filtered codec tests passed in debug and release on macOS and Docker Linux arm64. Fresh extraction verified the 16 verdicts for four borrowed/owned read and finish controls. The source proof accounts for the unreachable borrowed arm after a successful fork. The runtime inventory has 83 open entries. [Transition proof](decisions/cache-owner-transition.md) and [source and receipts](decisions/cache-owner-8c016df.sha256)
+
+### Candidate append across segment boundaries at c3ab239
+
+For legacy and packed databases, the simulator refused the first write after 64 KiB of a 163,857-byte value's commit append. The trace ended at the refused write, before the first barrier. After persisting the pending writes, reopening returned revision 3 with the prior value in both current and retained roots. Retry committed revision 4, and backup preserved all payload bytes and retained revision 2. A healthy append wrote a contiguous range through the exact physical end.
+
+All 37 durability tests passed in debug and release on macOS and Docker Linux arm64. Fresh archive extraction verified all 16 outcomes for the contiguous, segmented and direct-file arms and the segment loop. The archive includes the final decision manifest used to regenerate the inventory, which leaves 81 runtime entries open. [Source and receipts](decisions/candidate-append-c3ab239.sha256)

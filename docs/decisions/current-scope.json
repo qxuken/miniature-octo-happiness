@@ -87860,7 +87860,7 @@
     },
     {
       "name": "CANDIDATE-APPEND-MATCH",
-      "disposition": "directed_source_pair",
+      "disposition": "match_arm_control",
       "selector": {
         "target": "weekend-db::weekend_db",
         "file": "src/storage/codec.rs",
