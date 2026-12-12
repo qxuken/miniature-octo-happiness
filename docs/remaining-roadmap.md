@@ -5188,3 +5188,9 @@ The [macOS arm64 replay](decisions/dynamic-0852333.sha256) passed after fresh ex
 The first TSan run hit the 60-second deadline for cancellation between commands under concurrent load. The supervisor confirmed cleanup. The same test binary passed alone in 42.92 seconds. The full rerun passed with four test threads and unchanged deadlines. The archive includes the original timeout. Apple Clang could not link the required ASan version symbol. LLVM Clang 23 passed all four shared-runtime calibrations and the memory, threads and file consumers.
 
 Each debug and release helper run passed 286 tests with three explicit skips. Eleven standalone manifests built and ran under Cargo test in both profiles. The inventory contributed 59 tests per profile. The other ten manifests reported zero tests.
+
+### Complete macOS ASan fuzz rerun at 0852333
+
+All 22 targets passed together on nightly-2026-11-12 with 1,446,905 completed executions. Each target had a budget of 100,000 executions or 120 seconds. Ten reached the execution limit. The smallest count was 2,268. A fresh extraction of the [campaign archive](decisions/repeat-0852333.sha256) passed `verify-fuzz` against the exact Git revision. Run `sh restore.sh` on macOS arm64.
+
+The first campaign was rejected. The retention and compaction target exited zero after 7,970 executions but the supervisor reported an OS permission error while retiring the process group. The archive preserves that receipt. The complete rerun recorded 37,563 executions for that target with verified cleanup. Counts exclude the rejected run.
