@@ -132,7 +132,14 @@ fn main() {
     let directory = Path::new(&args[1]);
     fs::create_dir(directory).expect("output must not exist");
     let path = directory.join("main.wdb");
+    #[cfg(not(feature = "packed-pages"))]
     let db = Database::create_file(&path, Limits::default()).unwrap();
+    #[cfg(feature = "packed-pages")]
+    let db = Database::create_file_with_options(
+        &path,
+        weekend_db::DatabaseOptions::default().with_packed_pages(),
+    )
+    .unwrap();
     let collection = db.create_collection().unwrap();
     let mut seed = db.begin();
     for key in 0..work.keys {
