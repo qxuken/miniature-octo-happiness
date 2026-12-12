@@ -426,3 +426,18 @@ A scratch build changed only the Weekend DB fixture's creation call to `Database
 Each row pools 256 requests using nearest ranks. Response includes any bookmark due on that request. SQLite sizes include observed sidecars. Packed files closed at 4,796,416 bytes with one bookmark and 5,054,464 with 64. The macOS packed worker accumulated queue delay in the heavier schedule at 40 offered edits per second. These short bursts leave sustained service limits open.
 
 All 16 runs verified reopen, backup, restore and compaction. Independent replay reproduced digests 16318390052687920013 and 11284625722134622521 for one and 64 bookmarks. Fresh extraction verified 35 payload hashes, recomputed the timing table and reopened the default-format file. The [archive checksum](decisions/sqlite-packed-e53fbd5.sha256) binds the original source, scratch build instructions, binaries, logs, samples and replay.
+
+### 512 retained revisions at 48d3482
+
+On both hosts the [maintained comparison](../tools/sqlite-baseline/README.md) replaced 32 keys with 64-byte values every 25 ms and committed a separate durable bookmark after every edit. Each worker ran twice, reversing the order in round two. Response includes the bookmark. Percentiles pool 1,024 requests per row. Restore includes verification and is reported separately for the two rounds.
+
+| Host | Engine | Response p50 / p95 / p99 (ms) | Restore with verification (ms) | Compacted bytes including sidecars |
+| --- | --- | ---: | ---: | ---: |
+| macOS APFS | Packed | 19.093 / 22.968 / 26.999 | 118.9 / 112.9 | 6,389,760 |
+| macOS APFS | SQLite | 8.907 / 13.808 / 18.198 | 632.1 / 630.8 | 1,421,312 |
+| Docker Linux ext4 | Packed | 9.424 / 16.651 / 43.638 | 65.0 / 58.4 | 6,389,760 |
+| Docker Linux ext4 | SQLite | 6.162 / 11.715 / 15.548 | 709.6 / 698.2 | 1,388,544 |
+
+The packed files closed at 14,217,216 bytes before compaction. The packed worker queued 17 requests on macOS and 30 on Linux. The two hosts shared hardware and ran concurrently. SQLite spent longer in verified restore, which checks the history through the comparison's version queries. These timings describe the complete fixture operations on this host.
+
+All eight executions matched digest 13048948268906098925. After fresh extraction, an independent macOS reader checked every key in the current view and all 512 retained revisions in each of 12 packed images, including backups and restores. The SQLite replay ran integrity checks and verified all retained IDs, epochs and payloads in the corresponding 12 SQLite databases. Each main database file kept its hash. The [proof archive](decisions/sqlite-history-48d3482.sha256) also reproduced the response quantiles.
