@@ -5025,3 +5025,18 @@ A C probe compiled with Zig 0.17.1 against the delivered header checked ABI 1, f
 In a network-isolated, unprivileged Ubuntu 24.04 amd64 container on Docker arm64, the delivered C and C++ consumers each passed 21 create, 44 eager reopen and 41 paged reopen allocation refusals per package. Each Odin consumer reopened and checked current and retained values. The separate combined Rust, C and Odin trace executables each matched all 134 cells of `xtask/tests/trace-v2.expected`. C and Odin resolved the extracted library. Input hashes matched before and after execution. The verifier rejected all 108 single-line omissions from the mask transcript.
 
 A fresh extraction passed both `sh restore-linux.sh` (Git and Python 3.11+) and `sh reproduce-linux.sh` (Docker with the image in `ubuntu-image`). The first verifies the retained bytes. The second repeats the executable checks on tmpfs. This qualifies these downloaded artifacts and leaves deployment hardware and filesystem qualification open.
+
+### Windows x64 minimum Rust delivery at 61d06ea
+
+The [Rust 1.100.0 MSVC job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48998869208/job/150710665497) passed on integration commit 03e71d0. A fresh extraction of the [private archive](decisions/windows-msrv-61d06ea.sha256) verified the GitHub digest for artifact 16627718108, all 14 lock hashes, all four package manifests, 42 command receipts and the separate 33 trace commands. Run `sh restore-windows.sh` in an empty extraction with Git and Python 3.11+ to repeat the independent checks. This rechecks captured native evidence without executing a Windows program on the replay host.
+
+| Package | Feature bits | Manifest entries | Native notice files | First 12 hex digits of DLL SHA-256 |
+|---|---:|---:|---:|---|
+| Base | 0 | 29 | 2 | `c3d9f55a1cbf` |
+| Replication | 1 | 47 | 20 | `76b0ae418e9e` |
+| CRDT | 2 | 40 | 13 | `9dd471a2c104` |
+| Combined | 3 | 1,448 | 31 | `a0f51280cbae` |
+
+The combined Rust consumer added 25 notice files. All 91 package notices and five Rust library notices matched their reference bytes. Each Odin license matched the reference after converting the reference's LF line endings to CRLF. The original Windows license digest was `2c5d1311f5d466d1d8e4fe9f4bbce9fdeeb341321b7087fc7df8b66101783128`.
+
+The delivered combined DLL had SHA-256 `a0f51280cbaea38b6c71127cd9f11b820b9ae0f277a2becef539cec10cae5185`. For C, C++ and Odin, five successful cases each matched the expected transcript and the DLL, source, feature, ABI, format and process receipts on both sides of execution. Each full trace matched the 134-cell fixture. All 15 refusals had the expected case-specific assertion in stderr, empty stdout, no database and no completion receipt. These checks cover the hosted runner account. Intended-account acceptance and distribution approval remain open.
