@@ -4965,3 +4965,11 @@ The comparison now admits up to 512 bookmarks while bounding the retained payloa
 ### SQLite retained-version controls at 5bceed5
 
 The [partial-update comparison](sqlite-baseline.md#partial-updates-and-version-identity-at-5bceed5) now rejects an incorrectly dated historical row even if every visible payload is unchanged. Two new controls detected all eight substitutions across macOS and Docker Linux in debug and release. Each platform completed the 511-edit, 256-bookmark comparison. The inventory reconciled 12,036 decisions, including the two new directed pairs. It reports 7,481 tooling gaps and zero runtime and driver gaps. The extra tooling records include error propagation while reading the row. Compiler-level coverage remains open.
+
+### Windows package and failure replay at e53fbd5
+
+The [native Windows x64 job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48995086678/job/150698255325) passed on merge e88269e, whose tree matched PR head e53fbd5. Independent replay verified the six GitHub archive digests and five package inventories. The production feature masks were 0 for base, 1 for replication, 2 for CRDT and 3 for both combined packages. The native combined DLL had SHA-256 `2c346777cd7edce011323947a4db6b6032b4256b5fa1254cd665049c6e6378d8`. The Rust 1.100.0 minimum-toolchain combined DLL had SHA-256 `92d718075fbf5d77138d1836b29821be088c17c1f9d124905a924267b486fdf4`.
+
+The first DLL passed 20 C11 and C++17 cases. The second passed 30 cases including Odin. Each language ran the full 134-cell trace. All 25 successful executions matched their expected transcripts and the before/after receipts identified the same process, source and delivered DLL. The 25 rejected cases produced no database. The C and Odin publication fixtures both reopened revisions 4, 3, 4, 4, 3 and 3 for modes 0 through 5 respectively. Each finished at revision 4 with retained revision 2. On NTFS error 112 both fixtures reopened 3/2 at zero available bytes and retried to 4/2 after ballast removal. Both volume cleanup reports passed.
+
+A [fresh archive extraction](decisions/windows-delivery-e53fbd5.sha256) repeated the checks against the retained package and trace bytes. This hosted runner result leaves intended-account acceptance and off-machine retention open.
