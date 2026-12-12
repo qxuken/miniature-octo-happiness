@@ -613,7 +613,7 @@ pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result
         )?;
         let d = selected[0];
         match c["disposition"].as_str() {
-            Some("directed_source_pair") => table(c, d["conditions"].as_array().unwrap().len())?,
+            Some("directed_source_pair") => source_table(c, d)?,
             Some("match_arm_control") => match_arms(c, d)?,
             Some("propagation_control") => ensure(
                 d["kind"] == "try_propagation",
@@ -820,6 +820,54 @@ pub(super) fn markdown(review: &Value) -> String {
         ));
     }
     out
+}
+
+// A table can have independent pairs for every input and still describe the
+// wrong expression. Check the truth value of every row, including extra rows.
+// Non-Boolean decisions (e.g. iterator exhaustion) retain their own semantics.
+fn source_table(control: &Value, decision: &Value) -> Result<()> {
+    table(control, decision["conditions"].as_array().unwrap().len())?;
+    if !matches!(
+        decision["kind"].as_str(),
+        Some("if" | "while" | "match_guard" | "short_circuit_and" | "short_circuit_or")
+    ) {
+        return Ok(());
+    }
+    let formula = decision["boolean_postfix"]
+        .as_str()
+        .ok_or("missing Boolean expression")?;
+    for row in control["table"].as_array().unwrap() {
+        let inputs = row["conditions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_bool().unwrap());
+        ensure(
+            evaluate(formula, inputs) == row["outcome"].as_bool(),
+            format!(
+                "source outcome mismatch for {} at {}",
+                control["name"], row["conditions"]
+            ),
+        )?;
+    }
+    Ok(())
+}
+
+fn evaluate(formula: &str, mut inputs: impl Iterator<Item = bool>) -> Option<bool> {
+    let mut stack = Vec::new();
+    for token in formula.bytes() {
+        let value = match token {
+            b'x' => inputs.next()?,
+            b'&' => stack.pop()? & stack.pop()?,
+            b'|' => stack.pop()? | stack.pop()?,
+            _ => return None,
+        };
+        stack.push(value);
+    }
+    let [answer] = stack.as_slice() else {
+        return None;
+    };
+    inputs.next().is_none().then_some(*answer)
 }
 
 #[cfg(test)]
@@ -1719,6 +1767,122 @@ mod tests {
             }
             eprintln!("{}-bit {field} {wide}: {error}", usize::BITS);
             loc[field] = json!(low);
+        }
+    }
+
+    #[test]
+    fn every_boolean_decision_checks_every_row() {
+        let mut f = Fixture::new();
+        let mut decision = f.report["decisions"][0].clone();
+        let control = &mut f.manifest["controls"][0];
+        // The first three rows already witness both conditions. The fourth
+        // must still describe the expression.
+        control["table"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"conditions":[true,true],"outcome":false}));
+        for kind in [
+            "if",
+            "while",
+            "match_guard",
+            "short_circuit_and",
+            "short_circuit_or",
+        ] {
+            decision["kind"] = json!(kind);
+            let err = source_table(control, &decision).unwrap_err();
+            assert!(err.to_string().contains("source outcome"), "{kind}");
+        }
+        decision["kind"] = json!("for_iteration");
+        source_table(control, &decision).unwrap();
+        decision["kind"] = json!("if");
+        decision["boolean_postfix"] = Value::Null;
+        assert_eq!(
+            source_table(control, &decision).unwrap_err().to_string(),
+            "missing Boolean expression"
+        );
+        control["table"] = Value::Null;
+        assert_eq!(
+            source_table(control, &decision).unwrap_err().to_string(),
+            "decision table required"
+        );
+    }
+
+    #[test]
+    fn malformed_boolean_expressions_have_no_truth_value() {
+        for (formula, values, expected) in [
+            ("x", vec![false], Some(false)),
+            ("xx&", vec![true, false], Some(false)),
+            ("xx|", vec![true, false], Some(true)),
+            ("xx|x&", vec![true, false, false], Some(false)),
+            ("", vec![], None),
+            ("x", vec![], None),
+            ("x", vec![true, false], None),
+            ("xx", vec![true, false], None),
+            ("x?", vec![true], None),
+            ("&", vec![], None),
+            ("x&", vec![true], None),
+            ("|", vec![], None),
+            ("x|", vec![true], None),
+        ] {
+            assert_eq!(evaluate(formula, values.into_iter()), expected, "{formula}");
+        }
+    }
+
+    #[test]
+    fn independent_pairs_must_also_agree_with_the_source() {
+        let mut f = Fixture::new();
+        f.review().unwrap();
+        let and = json!([
+            {"conditions":[true,true],"outcome":true},
+            {"conditions":[false,true],"outcome":false},
+            {"conditions":[true,false],"outcome":false}
+        ]);
+        f.manifest["controls"][0]["table"] = and.clone();
+        assert!(
+            f.review()
+                .unwrap_err()
+                .to_string()
+                .contains("source outcome")
+        );
+        let mut f = Fixture::from_source(
+            "fn check(a:bool,b:bool) { if a && b {} }\n#[test] fn pair() {}\n",
+        );
+        assert!(
+            f.review()
+                .unwrap_err()
+                .to_string()
+                .contains("source outcome")
+        );
+        f.manifest["controls"][0]["table"] = and;
+        f.review().unwrap();
+    }
+
+    #[test]
+    fn grouping_and_operand_order_change_the_expected_outcome() {
+        for (expr, valid) in [
+            ("a && (b || c)", true),
+            ("a && b || c", false),
+            ("(a || b) && c", false),
+        ] {
+            let mut f = Fixture::from_source(&format!(
+                "fn check(a:bool,b:bool,c:bool) {{ if {expr} {{}} }}\n#[test] fn pair() {{}}\n"
+            ));
+            let rows: Vec<_> = (0..8)
+                .map(|bits| {
+                    let [a, b, c] = [1, 2, 4].map(|mask| bits & mask != 0);
+                    json!({"conditions":[a,b,c],"outcome":a && (b || c)})
+                })
+                .collect();
+            f.manifest["controls"][0]["table"] = json!(rows);
+            let result = f.review();
+            if valid {
+                result.unwrap();
+            } else {
+                assert!(
+                    result.unwrap_err().to_string().contains("source outcome"),
+                    "{expr}"
+                );
+            }
         }
     }
 
