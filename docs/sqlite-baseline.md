@@ -441,3 +441,16 @@ On both hosts the [maintained comparison](../tools/sqlite-baseline/README.md) re
 The packed files closed at 14,217,216 bytes before compaction. The packed worker queued 17 requests on macOS and 30 on Linux. The two hosts shared hardware and ran concurrently. SQLite spent longer in verified restore, which checks the history through the comparison's version queries. These timings describe the complete fixture operations on this host.
 
 All eight executions matched digest 13048948268906098925. After fresh extraction, an independent macOS reader checked every key in the current view and all 512 retained revisions in each of 12 packed images, including backups and restores. The SQLite replay ran integrity checks and verified all retained IDs, epochs and payloads in the corresponding 12 SQLite databases. Each main database file kept its hash. The [proof archive](decisions/sqlite-history-48d3482.sha256) also reproduced the response quantiles.
+
+### Partial updates and version identity at 5bceed5
+
+The SQLite verifier used to accept a version moved to an earlier edit when its payload and all visible values stayed the same. In the five-key fixture, bookmark 3 inherits key 2 from edit 2. Moving the version to edit 1 preserved the current view and the old verifier returned success. The comparator now reads the version epoch selected by SQLite and compares it with the epoch encoded in the payload. This check applies to the current and every retained view.
+
+| Control | Passing case | Rejected case |
+| --- | --- | --- |
+| `r1-sqlite-version-epoch` | Key 2 carries edit 2 in both the row and payload | Moving the row to edit 1 fails the epoch check |
+| `r1-sqlite-retained-state` | The inherited value matches the forward replay | Restoring the epoch and changing payload byte 16 fails at bookmark 3 |
+
+Run `cargo +1.100.0 xtask mutations --case r1-sqlite- --toolchain 1.100.0 --output target/sqlite-controls-debug` after fetching the standalone manifest's locked dependencies. Add `--release` and choose a fresh output directory for the optimized run. The regression first failed against the old verifier. Each control then disabled one comparison and the exact regression failed at the intended assertion on macOS and Docker Linux arm64 in both profiles. All six SQLite tests passed in each profile and all 16 planner and mutation tests passed on each host.
+
+For the longer run, use the [comparison command](../tools/sqlite-baseline/README.md) with `--packed-pages --commits 511 --keys 32 --batch 3 --payload 64 --retain-every 2 --reopens 3 --rounds 1`. Both engines on both hosts matched digest 6117065254944644696. The final partial interval contributed bookmark 256. Independent replay of the [restored evidence](decisions/sqlite-version-5bceed5.sha256) checked all 1,559 required versions in each SQLite image and verified integrity and the ordered catalog. Both backups and restores contained 1,565 versions before reclamation. Each compacted database contained exactly the required 1,559.

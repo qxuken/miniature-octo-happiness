@@ -4961,3 +4961,7 @@ Clean checkouts on APFS and ext4 ran two rounds each of the 256-key workload wit
 ### Retained workload budget at 48d3482
 
 The comparison now admits up to 512 bookmarks while bounding the retained payload copied by the oracle at 64 MiB. The boundary tests cover an exact fit, excess payload and a partial final interval. Both hosts rejected an oversized request before creating output. All six controller and five SQLite worker tests passed in both profiles on macOS and Docker Linux. The [512-bookmark comparison](sqlite-baseline.md#512-retained-revisions-at-48d3482) reproduced all 24 database images and measured the latency and storage costs of pinning every edit. The source inventory reconciled 12,031 decisions and retained 7,478 tooling gaps.
+
+### SQLite retained-version controls at 5bceed5
+
+The [partial-update comparison](sqlite-baseline.md#partial-updates-and-version-identity-at-5bceed5) now rejects an incorrectly dated historical row even if every visible payload is unchanged. Two new controls detected all eight substitutions across macOS and Docker Linux in debug and release. Each platform completed the 511-edit, 256-bookmark comparison. The inventory reconciled 12,036 decisions, including the two new directed pairs. It reports 7,481 tooling gaps and zero runtime and driver gaps. The extra tooling records include error propagation while reading the row. Compiler-level coverage remains open.
