@@ -5006,3 +5006,22 @@ The [combined package proof](decisions/packages-61d06ea.sha256) adds independent
 | Windows | 15 | 31 | 8 | 25 |
 
 The 116 notice files above exclude the four standard library copies. This comparison covers the two combined packages. Isolated masks and the final distribution review require their own evidence.
+
+### Linux x64 minimum Rust delivery at 61d06ea
+
+The [Rust 1.100.0 job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48998869208/job/150710665376) passed on merge 03e71d0 with the tree of 61d06ea. The [private archive](decisions/linux-masks-61d06ea.sha256) includes the original GitHub ZIP (artifact 16626594754), source tree, probe, consumer executables and raw logs. Independent replay verified all 14 lock hashes, 55 top-level command receipts and 16 trace receipts. The trace outputs are included in the top-level file inventory.
+
+| Package | Feature bits | Files in manifest | Native notice files | First 12 hex digits of library SHA-256 |
+|---|---:|---:|---:|---|
+| Base | 0 | 24 | 4 | `438554350f9c` |
+| Replication | 1 | 42 | 22 | `b79f0f458e06` |
+| CRDT | 2 | 35 | 15 | `673425135e1a` |
+| Combined | 3 | 1,445 | 33 | `8788c3d5e507` |
+
+The combined Rust consumer added 27 notices. All 101 package notice files matched the source or locked registry archives. The five standard library copies and four Odin license copies matched the retained reference files. Legal approval remains separate.
+
+A C probe compiled with Zig 0.17.1 against the delivered header checked ABI 1, format 2, the complete source ID and the runtime feature mask. All four expected combinations passed. All 12 off-diagonal combinations returned the feature mismatch code. Using PR head 61d06ea instead of the actual build commit 03e71d0 returned the source mismatch code in each case, despite the identical Git trees.
+
+In a network-isolated, unprivileged Ubuntu 24.04 amd64 container on Docker arm64, the delivered C and C++ consumers each passed 21 create, 44 eager reopen and 41 paged reopen allocation refusals per package. Each Odin consumer reopened and checked current and retained values. The separate combined Rust, C and Odin trace executables each matched all 134 cells of `xtask/tests/trace-v2.expected`. C and Odin resolved the extracted library. Input hashes matched before and after execution. The verifier rejected all 108 single-line omissions from the mask transcript.
+
+A fresh extraction passed both `sh restore-linux.sh` (Git and Python 3.11+) and `sh reproduce-linux.sh` (Docker with the image in `ubuntu-image`). The first verifies the retained bytes. The second repeats the executable checks on tmpfs. This qualifies these downloaded artifacts and leaves deployment hardware and filesystem qualification open.
