@@ -5121,3 +5121,16 @@ The reviewer checks every supplied outcome for `if`, `while`, match guards and s
 On macOS and Docker Linux, Rust 1.100.0 passed 47 unit and 12 integration tests plus strict Clippy per profile. All 22 `r1-review-truth-` mutations were caught in each debug and release campaign. A fresh [proof extraction](decisions/truth-bae85f0.sha256) checked 16 baseline runs, 88 detections, 296 command receipts and the separate source evaluation. Run `sh restore.sh` in the extracted directory. The 16 macOS xtask selection and planner tests also passed.
 
 The JSON and Markdown inventory and review reports were byte-identical across hosts. The inventory reconciled 12,085 decisions and 5,199 blind spots with 3,169 named controls. There are 7,402 open tooling records and zero runtime or driver gaps. The full plan contains 122 jobs with 3,834 Linux, 3,773 macOS and 32 Windows mutations per profile. Hosted qualification and off-machine custody remain open for this revision.
+
+### Combined local qualification at 0852333
+
+The [restored workspace proof](decisions/core-0852333.sha256) binds the original tree and commit to the run logs. Run `sh restore.sh` in a fresh extraction. The macOS and Docker Linux arm64 runs used separate clean clones, Rust 1.100.0, all features, offline locked dependencies, and strict Clippy on all targets. Linux build and temporary files used ext4. The archive preserves the commands and the test counts for each profile.
+
+| Host | Debug passed | Release passed | Ignored per profile | Separate corpus replay per profile |
+|---|---:|---:|---:|---:|
+| macOS | 1,400 | 1,400 | 21 | 55 |
+| Docker Linux | 1,447 | 1,447 | 28 | 55 |
+
+Both profiles passed Clippy on both hosts. The ignored counts include platform fixtures, manual capacity tests, a subprocess worker and an ignored documentation example. They are excluded from the pass totals. The separate opt-in runs retain their own evidence.
+
+On macOS, Miri at `708c94ef0` passed all 27 tests selected by `memory::` and all five selected by `ffi::decision_tests::`. The Rust 1.100.0 Loom controller passed the shared ownership, FFI handles and budget baselines. All five deliberately broken variants failed with the expected assertions. The proof replay checked 11 controller receipts, including the five exits with code 101. The bounds in the [atomic model](../tools/atomic-model/README.md) apply. Neither suite establishes unbounded concurrency coverage.
