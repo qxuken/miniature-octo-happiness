@@ -38,7 +38,7 @@
     "examples/crdt_policy_migration.rs": "22b9e35114d1f922a01bb04bb252f255c74f63239e16354bc3f8e71172f48d2a",
     "examples/file.rs": "4cec06b13cc0fc8ac10a94bd357118681de8b658f6fe50098df783a604db2fc8",
     "examples/memory.rs": "698133206c0f46b8f1e456b21f10ea0bd40c0cc0146ace1a27cc64ac4a9eccc0",
-    "examples/native_faults.rs": "7fa772dea3e74977e719f42d1b68701313a45aefb9c7c0af7a5c8d61273be302",
+    "examples/native_faults.rs": "9ebc913b03ec6a550e10865c1628379514c54bf32bd7e3c2ef74913f6adba140",
     "examples/raw_tasks.rs": "d106d09d1f1b9416bb3ad6d2202974021fa64993bfa983d0d2ccb5343e844ff6",
     "examples/recovery_scale.rs": "fa756312fabf321d8bc293556188cb3d0d9837ae7f63190625f5c00819d4ff86",
     "examples/rust_package/src/main.rs": "d3cf18dc8a86672f871f72e3102b0791ecfb82e7624cdc5f5b81765edd27e045",
