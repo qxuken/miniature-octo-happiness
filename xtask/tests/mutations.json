@@ -44444,8 +44444,8 @@
     {
       "name": "r1-sqlite-work-worker-interval",
       "file": "tools/sqlite-baseline/src/workload.rs",
-      "old": "self.retain_every == 0",
-      "new": "self.retain_every == 2",
+      "old": "|| self.retain_every == 0",
+      "new": "|| self.retain_every == 2",
       "package": "weekend-sqlite-baseline",
       "target": "--bin",
       "test": "sqlite-comparator",
@@ -44577,8 +44577,8 @@
     {
       "name": "r1-sqlite-work-controller-interval",
       "file": "tools/sqlite-baseline/src/workload.rs",
-      "old": "self.retain_every == 0",
-      "new": "self.retain_every == 2",
+      "old": "|| self.retain_every == 0",
+      "new": "|| self.retain_every == 2",
       "package": "xtask",
       "target": "--bin",
       "test": "xtask",
