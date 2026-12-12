@@ -7956,8 +7956,8 @@
     {
       "name": "r1-linux-primitive-exchange",
       "file": "src/storage/linux.rs",
-      "old": "if unsafe {\n        libc::syscall(\n            libc::SYS_renameat2,\n            from_dir.as_raw_fd(),\n            from.as_ptr(),\n            to_dir.as_raw_fd(),\n            to.as_ptr(),\n            libc::RENAME_EXCHANGE,\n        )\n    } == 0",
-      "new": "if unsafe {\n        libc::syscall(\n            libc::SYS_renameat2,\n            from_dir.as_raw_fd(),\n            from.as_ptr(),\n            to_dir.as_raw_fd(),\n            to.as_ptr(),\n            libc::RENAME_EXCHANGE,\n        )\n    } != 0",
+      "old": "if unsafe {\n        renameat2(\n            from_dir.as_raw_fd(),\n            from.as_ptr().cast(),\n            to_dir.as_raw_fd(),\n            to.as_ptr().cast(),\n            libc::RENAME_EXCHANGE,\n        )\n    } == 0",
+      "new": "if unsafe {\n        renameat2(\n            from_dir.as_raw_fd(),\n            from.as_ptr().cast(),\n            to_dir.as_raw_fd(),\n            to.as_ptr().cast(),\n            libc::RENAME_EXCHANGE,\n        )\n    } != 0",
       "test": "storage::linux::decision_tests::native_exchange_preserves_the_original_when_the_partner_is_missing",
       "target": "--lib",
       "occurrence": 1,

@@ -114,17 +114,30 @@ fn identity_with(
     }
     Err(Error::Io)
 }
+#[cfg(target_env = "gnu")]
+use libc::renameat2;
+
+// musl does not export the wrapper. Keep the same kernel operation on that ABI.
+#[cfg(not(target_env = "gnu"))]
+unsafe fn renameat2(
+    from: c_int,
+    old: *const c_char,
+    to: c_int,
+    new: *const c_char,
+    flags: libc::c_uint,
+) -> c_int {
+    unsafe { libc::syscall(libc::SYS_renameat2, from, old, to, new, flags) as c_int }
+}
+
 pub(super) fn exchange(from_dir: &File, from: &[u8], to_dir: &File, to: &[u8]) -> Result<()> {
-    // Call the kernel directly because musl does not export a renameat2 wrapper.
-    // Both NUL-terminated names are held in one directory.
-    // Unsupported kernels/filesystems fail; no unlink/rename fallback or retry.
+    // Both names are NUL-terminated. The glibc wrapper also lets the writeback
+    // qualification gate observe the inode pair before and after the exchange.
     if unsafe {
-        libc::syscall(
-            libc::SYS_renameat2,
+        renameat2(
             from_dir.as_raw_fd(),
-            from.as_ptr(),
+            from.as_ptr().cast(),
             to_dir.as_raw_fd(),
-            to.as_ptr(),
+            to.as_ptr().cast(),
             libc::RENAME_EXCHANGE,
         )
     } == 0
