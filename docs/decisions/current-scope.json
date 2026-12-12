@@ -168,7 +168,7 @@
     "tools/sqlite-baseline/src/arrivals.rs": "6f2e1c637f0e7cf35619bfec81263f204916c94f72311347accc8f5642d72f23",
     "tools/sqlite-baseline/src/main.rs": "442139b5dfcf0c4460e0658c978c4a28db2c6462fbb3c1f894646c49f534190e",
     "tools/sqlite-baseline/src/sqlite.rs": "1582bc4fd51130983b891a7c78a046546b362c764f82f83ab600e076ec71d991",
-    "tools/sqlite-baseline/src/workload.rs": "60cf1de20c25dd92af9a406268cc3fbf4ac345ce9f68d1219f36a15c154dcc3f",
+    "tools/sqlite-baseline/src/workload.rs": "ba4d62f7e9ca6142add7ee0f227da4daa451374d8d7d15133c2c5d917b108b82",
     "xtask/src/abi.rs": "f7f089dfd602962861fe05505d6e0938c64cbc85098ef1677f555fb118a7df7a",
     "xtask/src/apfs_exhaustion.rs": "9f27265733bb1d83bbc4319ea5f349a59241af6e4d0a9af02067f84872f2c19e",
     "xtask/src/artifact_trace.rs": "899305af29cb96b63e6bc848afb8dccbe742c6ba6a18be8d11ae67d904f48006",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "26b533c478a1d1c12b162c77990c5194db55984d0fdb5d15b8cde2a86bb978c0",
+    "xtask/tests/mutations.json": "0fd2bfc270e79d8feabcba303db6e9ca871503d879db17dd73378c396e72918a",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -612,12 +612,12 @@
     "weekend-resource-envelope::weekend-resource-envelope": 30,
     "weekend-serialization-scale::cache-forks": 28,
     "weekend-serialization-scale::weekend-serialization-scale": 9,
-    "weekend-sqlite-baseline::sqlite-comparator": 124,
+    "weekend-sqlite-baseline::sqlite-comparator": 133,
     "weekend-sqlite-baseline::weekend-sqlite-baseline": 15,
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 5435
+    "xtask::xtask": 5444
   },
   "groups": [
     {
@@ -96203,6 +96203,1196 @@
         },
         {
           "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-WORKER-BYTES-IF-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/workload.rs",
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "owner": "validate",
+        "kind": "if",
+        "conditions": [
+          "view_bytes > 1024 * 1024",
+          "edited_bytes > 64 * 1024 * 1024",
+          "retained_bytes > 64 * 1024 * 1024"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/workload.rs",
+          "name": "each_byte_budget_rejects_independently"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-work-worker-view",
+        "r1-sqlite-work-worker-edited",
+        "r1-sqlite-work-worker-retained"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-WORKER-BYTES-SHORT-CIRCUIT-OR-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/workload.rs",
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "owner": "validate",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "view_bytes > 1024 * 1024",
+          "edited_bytes > 64 * 1024 * 1024"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/workload.rs",
+          "name": "each_byte_budget_rejects_independently"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-work-worker-view",
+        "r1-sqlite-work-worker-edited"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-WORKER-BYTES-SHORT-CIRCUIT-OR-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/workload.rs",
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "owner": "validate",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "view_bytes > 1024 * 1024",
+          "edited_bytes > 64 * 1024 * 1024",
+          "retained_bytes > 64 * 1024 * 1024"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/workload.rs",
+          "name": "each_byte_budget_rejects_independently"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-work-worker-view",
+        "r1-sqlite-work-worker-edited",
+        "r1-sqlite-work-worker-retained"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-WORKER-PINS-IF-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/workload.rs",
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "owner": "expected",
+        "kind": "if",
+        "conditions": [
+          "epoch % self.retain_every == 0",
+          "epoch == self.commits"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/workload.rs",
+          "name": "scheduled_and_final_pins_capture_each_inherited_version"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-work-worker-scheduled",
+        "r1-sqlite-work-worker-last"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-WORKER-PINS-SHORT-CIRCUIT-OR-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/workload.rs",
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "owner": "expected",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "epoch % self.retain_every == 0",
+          "epoch == self.commits"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/workload.rs",
+          "name": "scheduled_and_final_pins_capture_each_inherited_version"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-work-worker-scheduled",
+        "r1-sqlite-work-worker-last"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-WORKER-TRANSACTIONS-IF-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/workload.rs",
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "owner": "validate",
+        "kind": "if",
+        "conditions": [
+          "!(1..=512).contains(&self.commits)",
+          "!(1..=256).contains(&self.keys)",
+          "!(1..=self.keys).contains(&self.batch)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/workload.rs",
+          "name": "dimensions_reject_each_invalid_input_before_size_arithmetic"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-work-worker-commits",
+        "r1-sqlite-work-worker-keys",
+        "r1-sqlite-work-worker-batch"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-WORKER-TRANSACTIONS-SHORT-CIRCUIT-OR-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/workload.rs",
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "owner": "validate",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "!(1..=512).contains(&self.commits)",
+          "!(1..=256).contains(&self.keys)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/workload.rs",
+          "name": "dimensions_reject_each_invalid_input_before_size_arithmetic"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-work-worker-commits",
+        "r1-sqlite-work-worker-keys"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-WORKER-TRANSACTIONS-SHORT-CIRCUIT-OR-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/workload.rs",
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "owner": "validate",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "!(1..=512).contains(&self.commits)",
+          "!(1..=256).contains(&self.keys)",
+          "!(1..=self.keys).contains(&self.batch)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/workload.rs",
+          "name": "dimensions_reject_each_invalid_input_before_size_arithmetic"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-work-worker-commits",
+        "r1-sqlite-work-worker-keys",
+        "r1-sqlite-work-worker-batch"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-WORKER-SCHEDULE-IF-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/workload.rs",
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "owner": "validate",
+        "kind": "if",
+        "conditions": [
+          "!(16..=8192).contains(&self.payload)",
+          "!(1..=128).contains(&self.reopens)",
+          "self.retain_every == 0"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/workload.rs",
+          "name": "dimensions_reject_each_invalid_input_before_size_arithmetic"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-work-worker-payload",
+        "r1-sqlite-work-worker-reopens",
+        "r1-sqlite-work-worker-interval"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-WORKER-SCHEDULE-SHORT-CIRCUIT-OR-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/workload.rs",
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "owner": "validate",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "!(16..=8192).contains(&self.payload)",
+          "!(1..=128).contains(&self.reopens)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/workload.rs",
+          "name": "dimensions_reject_each_invalid_input_before_size_arithmetic"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-work-worker-payload",
+        "r1-sqlite-work-worker-reopens"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-WORKER-SCHEDULE-SHORT-CIRCUIT-OR-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/workload.rs",
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "owner": "validate",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "!(16..=8192).contains(&self.payload)",
+          "!(1..=128).contains(&self.reopens)",
+          "self.retain_every == 0"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/workload.rs",
+          "name": "dimensions_reject_each_invalid_input_before_size_arithmetic"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-work-worker-payload",
+        "r1-sqlite-work-worker-reopens",
+        "r1-sqlite-work-worker-interval"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-CONTROLLER-BYTES-IF-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/workload.rs",
+        "target": "xtask::xtask",
+        "owner": "validate",
+        "kind": "if",
+        "conditions": [
+          "view_bytes > 1024 * 1024",
+          "edited_bytes > 64 * 1024 * 1024",
+          "retained_bytes > 64 * 1024 * 1024"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/workload.rs",
+          "name": "each_byte_budget_rejects_independently"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-work-controller-view",
+        "r1-sqlite-work-controller-edited",
+        "r1-sqlite-work-controller-retained"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-CONTROLLER-BYTES-SHORT-CIRCUIT-OR-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/workload.rs",
+        "target": "xtask::xtask",
+        "owner": "validate",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "view_bytes > 1024 * 1024",
+          "edited_bytes > 64 * 1024 * 1024"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/workload.rs",
+          "name": "each_byte_budget_rejects_independently"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-work-controller-view",
+        "r1-sqlite-work-controller-edited"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-CONTROLLER-BYTES-SHORT-CIRCUIT-OR-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/workload.rs",
+        "target": "xtask::xtask",
+        "owner": "validate",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "view_bytes > 1024 * 1024",
+          "edited_bytes > 64 * 1024 * 1024",
+          "retained_bytes > 64 * 1024 * 1024"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/workload.rs",
+          "name": "each_byte_budget_rejects_independently"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-work-controller-view",
+        "r1-sqlite-work-controller-edited",
+        "r1-sqlite-work-controller-retained"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-CONTROLLER-PINS-IF-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/workload.rs",
+        "target": "xtask::xtask",
+        "owner": "expected",
+        "kind": "if",
+        "conditions": [
+          "epoch % self.retain_every == 0",
+          "epoch == self.commits"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/workload.rs",
+          "name": "scheduled_and_final_pins_capture_each_inherited_version"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-work-controller-scheduled",
+        "r1-sqlite-work-controller-last"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-CONTROLLER-PINS-SHORT-CIRCUIT-OR-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/workload.rs",
+        "target": "xtask::xtask",
+        "owner": "expected",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "epoch % self.retain_every == 0",
+          "epoch == self.commits"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/workload.rs",
+          "name": "scheduled_and_final_pins_capture_each_inherited_version"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-work-controller-scheduled",
+        "r1-sqlite-work-controller-last"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-CONTROLLER-TRANSACTIONS-IF-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/workload.rs",
+        "target": "xtask::xtask",
+        "owner": "validate",
+        "kind": "if",
+        "conditions": [
+          "!(1..=512).contains(&self.commits)",
+          "!(1..=256).contains(&self.keys)",
+          "!(1..=self.keys).contains(&self.batch)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/workload.rs",
+          "name": "dimensions_reject_each_invalid_input_before_size_arithmetic"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-work-controller-commits",
+        "r1-sqlite-work-controller-keys",
+        "r1-sqlite-work-controller-batch"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-CONTROLLER-TRANSACTIONS-SHORT-CIRCUIT-OR-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/workload.rs",
+        "target": "xtask::xtask",
+        "owner": "validate",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "!(1..=512).contains(&self.commits)",
+          "!(1..=256).contains(&self.keys)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/workload.rs",
+          "name": "dimensions_reject_each_invalid_input_before_size_arithmetic"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-work-controller-commits",
+        "r1-sqlite-work-controller-keys"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-CONTROLLER-TRANSACTIONS-SHORT-CIRCUIT-OR-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/workload.rs",
+        "target": "xtask::xtask",
+        "owner": "validate",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "!(1..=512).contains(&self.commits)",
+          "!(1..=256).contains(&self.keys)",
+          "!(1..=self.keys).contains(&self.batch)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/workload.rs",
+          "name": "dimensions_reject_each_invalid_input_before_size_arithmetic"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-work-controller-commits",
+        "r1-sqlite-work-controller-keys",
+        "r1-sqlite-work-controller-batch"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-CONTROLLER-SCHEDULE-IF-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/workload.rs",
+        "target": "xtask::xtask",
+        "owner": "validate",
+        "kind": "if",
+        "conditions": [
+          "!(16..=8192).contains(&self.payload)",
+          "!(1..=128).contains(&self.reopens)",
+          "self.retain_every == 0"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/workload.rs",
+          "name": "dimensions_reject_each_invalid_input_before_size_arithmetic"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-work-controller-payload",
+        "r1-sqlite-work-controller-reopens",
+        "r1-sqlite-work-controller-interval"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-CONTROLLER-SCHEDULE-SHORT-CIRCUIT-OR-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/workload.rs",
+        "target": "xtask::xtask",
+        "owner": "validate",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "!(16..=8192).contains(&self.payload)",
+          "!(1..=128).contains(&self.reopens)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/workload.rs",
+          "name": "dimensions_reject_each_invalid_input_before_size_arithmetic"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-work-controller-payload",
+        "r1-sqlite-work-controller-reopens"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-CONTROLLER-SCHEDULE-SHORT-CIRCUIT-OR-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/workload.rs",
+        "target": "xtask::xtask",
+        "owner": "validate",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "!(16..=8192).contains(&self.payload)",
+          "!(1..=128).contains(&self.reopens)",
+          "self.retain_every == 0"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/workload.rs",
+          "name": "dimensions_reject_each_invalid_input_before_size_arithmetic"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-work-controller-payload",
+        "r1-sqlite-work-controller-reopens",
+        "r1-sqlite-work-controller-interval"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
             true
           ],
           "outcome": true
