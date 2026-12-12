@@ -405,3 +405,24 @@ Each fresh worker replaced the same 32 keys in each of 128 paced transactions. O
 | Docker Linux arm64 ext4, SQLite | 7.36 / 7.29 | 8.43 / 8.42 |
 
 The second round reversed both history and engine order. All 16 processes exited successfully. An independent replay computed the expected digest for each history schedule and matched every report. The [RSS evidence](decisions/fullwidth-rss-1277b6b.sha256) contains the measurement wrapper, command script, raw observations and replay. Its worker hashes identify the binaries in the [full-width benchmark archive](decisions/sqlite-fullwidth-1277b6b.sha256).
+
+### Full-width 256-key edits with packed pages at e53fbd5
+
+The default format reached the 64 MiB image limit on macOS and Docker Linux during the first schedule, before its only bookmark. On macOS the 66,064,384-byte file reopened at revision 63. An independent reader checked all 256 values at edit 61 and confirmed the same file hash after close.
+
+A scratch build changed only the Weekend DB fixture's creation call to `Database::create_file_with_options(&path, weekend_db::DatabaseOptions::default().with_packed_pages())`. Both formats have the same 64 MiB capacity. The release workers took arguments `128 256 256 64 128 4 25000` for one final bookmark and `128 256 256 64 2 4 25000` for 64 bookmarks. Each edit replaced every key. The second round reversed the engine and history order. Both hosts ran on the same development machine, with Docker Linux on ext4 and native macOS on APFS. The schedules overlapped, so the measurements include host contention.
+
+| Host | Engine | Bookmarks | Response p50 / p95 / p99 (ms) | Queue p99 (ms) | Compacted bytes |
+| --- | --- | ---: | ---: | ---: | ---: |
+| macOS | Packed | 1 | 15.986 / 20.039 / 21.947 | 0 | 57,344 |
+| macOS | SQLite | 1 | 10.417 / 16.926 / 20.229 | 0 | 73,728 |
+| Linux | Packed | 1 | 11.095 / 15.381 / 16.592 | 0 | 57,344 |
+| Linux | SQLite | 1 | 8.947 / 15.355 / 19.027 | 0 | 40,960 |
+| macOS | Packed | 64 | 18.052 / 27.897 / 35.945 | 10.945 | 2,121,728 |
+| macOS | SQLite | 64 | 11.500 / 19.187 / 23.051 | 0 | 1,396,736 |
+| Linux | Packed | 64 | 11.307 / 17.331 / 19.046 | 0 | 2,121,728 |
+| Linux | SQLite | 64 | 10.022 / 16.502 / 18.334 | 0 | 1,363,968 |
+
+Each row pools 256 requests using nearest ranks. Response includes any bookmark due on that request. SQLite sizes include observed sidecars. Packed files closed at 4,796,416 bytes with one bookmark and 5,054,464 with 64. The macOS packed worker accumulated queue delay in the heavier schedule at 40 offered edits per second. These short bursts leave sustained service limits open.
+
+All 16 runs verified reopen, backup, restore and compaction. Independent replay reproduced digests 16318390052687920013 and 11284625722134622521 for one and 64 bookmarks. Fresh extraction verified 35 payload hashes, recomputed the timing table and reopened the default-format file. The [archive checksum](decisions/sqlite-packed-e53fbd5.sha256) binds the original source, scratch build instructions, binaries, logs, samples and replay.
