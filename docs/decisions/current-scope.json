@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "94831fd6fe2cbb557d391b9c61a05495f03552c3fe84352d810435e0a15dc115",
+    "xtask/tests/mutations.json": "003bf771a8b61d35d5dab7d9f1e4f6a8990a4d8214196492c9bcb36b783545df",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -96016,6 +96016,54 @@
       "mutations": [
         "r1-mutation-verdict-passed-name",
         "r1-mutation-verdict-passed-status"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REGISTRY-CHECKSUM-SHAPE",
+      "selector": {
+        "file": "xtask/src/notices.rs",
+        "target": "xtask::xtask",
+        "owner": "collect",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "digest.len() == 64",
+          "digest.bytes().all(|byte| byte.is_ascii_hexdigit())"
+        ],
+        "start_byte": 9321
+      },
+      "tests": [
+        {
+          "file": "xtask/src/notices.rs",
+          "name": "actual_packages_not_unused_metadata_and_review_gates"
+        }
+      ],
+      "disposition": "directed_source_pair",
+      "mutations": [
+        "r1-registry-checksum-length",
+        "r1-registry-checksum-digits"
       ],
       "table": [
         {

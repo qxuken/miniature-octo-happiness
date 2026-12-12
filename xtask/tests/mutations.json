@@ -44236,6 +44236,30 @@
       "exact_test": "mutations::windows::tests::windows_outcomes_require_exact_nonempty_test_failure_and_retirement",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-registry-checksum-length",
+      "file": "xtask/src/notices.rs",
+      "old": "digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())",
+      "new": "digest.bytes().all(|byte| byte.is_ascii_hexdigit())",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "notices::tests::actual_packages_not_unused_metadata_and_review_gates",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-registry-checksum-digits",
+      "file": "xtask/src/notices.rs",
+      "old": "digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())",
+      "new": "digest.len() == 64",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "notices::tests::actual_packages_not_unused_metadata_and_review_gates",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }
