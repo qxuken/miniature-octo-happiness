@@ -107,7 +107,7 @@
     "src/replication/mod.rs": "c7f680b469a49649d7123e7dd04ee2658b0f9e232de2682436476a0e9ac73419",
     "src/replication/wire.rs": "5cf5678754772352d27f094f0920607bf07db9e39dbf56a7f44535b7acf3c693",
     "src/schema.rs": "66bb396906513bf771b53627bbfeccc9da8a719bb3667df996677398f17170b8",
-    "src/storage/codec.rs": "151d6d7945d071203d85fa27893bbd4cb79379283be66a5f6ba947dd15b20b3b",
+    "src/storage/codec.rs": "0d4b7f64f47c029b5230e1894d7d76c0644784cd4c53720a395965a70bdbe2a8",
     "src/storage/codec/catalog.rs": "438ca0d59dbd851b5f605fb728c5c40877378e069d27bc092fdc95444dc2fbc0",
     "src/storage/codec/extents.rs": "cfb17b5b2fe53383b8419b1411ff5d8e0d9a4b6a6521e0306e87e38fe3163b99",
     "src/storage/codec/packed.rs": "a36deaa92575c22a3ddc080377ee39e56af00bdd4cc5c82fa0628bb6ebcc8d34",
@@ -475,7 +475,7 @@
     "tests/inspection.rs": "804db5d31e280637a7413b7e684e8a14676ea1b10e7274b773d3f0a350df2251",
     "tests/linux_architecture.rs": "45f6c0859c890fe3540f3f322f0d1d5d41aff762eb116066fe07ec0143a36e2e",
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
-    "tests/logical.rs": "c09d78210f8edaf45095acb19767133377490a22f4019dc22edf271b6327e66d",
+    "tests/logical.rs": "6fdc044ed527d0df0d8aeb85873d1984415fb616d469ff0802119463a546793b",
     "tests/packed_blobs.rs": "0f8c7e52f73c511999486c6579165487b5dcedf59098e98c548fcc0e39a7ef77",
     "tests/packed_directory.rs": "0ffb65259c43c28868886d0c0836f4d3b028ef0f4b83db2283586472cef4d853",
     "tests/paging.rs": "e9cd4f4f66e6d491fbef5dd850fb40bdd151e6529a7e11d5e20673baae29c36f",
@@ -506,15 +506,16 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "4011cb40affd8a6cfcb8aa4b0cb41b9e679f4b801ae7d67dec49d0388a2af607",
+    "xtask/tests/mutations.json": "0eec83891ea74938811ba2582b403f15f09adce4c13df086d4f5e3e23ea659b9",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4df4dab35872270fd053a54d0f5aac6c066573966ac1a505b1a1133afd61d6d4",
     "src/engine/pages/tests.rs": "53b2f6ee972f0181bf2ba08eaa2f749a4a434f0a0fa16533d329a68c2571cf79",
     "src/storage/salvage/decisions.rs": "86dd9aaa3669c28fa2cd4098f6adc2caacf850a6ab8d13d02f151a567e21e009",
-    "src/storage/codec.rs": "151d6d7945d071203d85fa27893bbd4cb79379283be66a5f6ba947dd15b20b3b",
+    "src/storage/codec.rs": "0d4b7f64f47c029b5230e1894d7d76c0644784cd4c53720a395965a70bdbe2a8",
     "src/engine/catalog/tests.rs": "ffed105c348e1aee3be570ca68d8752e551cd0d00a769003e0fdcbbb15027af0",
     "docs/decisions/value-input-invariants.md": "b2d73ab3e486d8db5aa9233dea1388c66a1dc06a03bf50c44834bc707fb3e2fb",
-    "src/storage/codec/paging.rs": "184a6c5e3806eadb19f536c72348ed84f2ff56b7590bd82a7de656de6acc4713"
+    "src/storage/codec/paging.rs": "184a6c5e3806eadb19f536c72348ed84f2ff56b7590bd82a7de656de6acc4713",
+    "docs/decisions/encoder-value-invariants.md": "a4a2321ce9e836bef975b07e065d5447f274fcc628e94d187c659ea4f266cccc"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -610,7 +611,8 @@
         "docs/decisions/compact-copy-current.md",
         "docs/decisions/typed-index-allocator-current.md",
         "docs/decisions/replica-decode-current.md",
-        "src/engine/catalog/tests.rs"
+        "src/engine/catalog/tests.rs",
+        "docs/decisions/encoder-value-invariants.md"
       ],
       "residual": "Native/callback error combinations and implicit/library branches retain their scoped dispositions."
     },
@@ -765,7 +767,8 @@
         "docs/decisions/codec-cache-index-current.md",
         "tests/allocator_routing.rs",
         "docs/decisions/codec-crc-current.md",
-        "docs/decisions/codec-recovery-offsets-current.md"
+        "docs/decisions/codec-recovery-offsets-current.md",
+        "docs/decisions/encoder-value-invariants.md"
       ],
       "residual": "Checked/implicit arithmetic, delegated primitives and compiler-expanded records remain separate. Cursor conversion is scoped to qualified 64-bit ABIs; narrower targets remain delegated."
     },
@@ -868,7 +871,8 @@
         "docs/decisions/rust-output-allocation.md",
         "docs/decisions/logical-storage-current.md",
         "src/storage/logical/decisions.rs",
-        "docs/decisions/inspection-backup-current.md"
+        "docs/decisions/inspection-backup-current.md",
+        "docs/decisions/encoder-value-invariants.md"
       ],
       "residual": "Complete-root salvage and known format/version profiles do not imply arbitrary partial salvage/conversion."
     },
