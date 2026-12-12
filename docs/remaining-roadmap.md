@@ -4995,3 +4995,14 @@ The [Linux and Windows x64 jobs](https://github.com/qxuken/miniature-octo-happin
 An unprivileged, network-isolated Ubuntu 24.04 x86-64 container under Docker on arm64 reran all four downloaded Linux driver/coordinator pairs on tmpfs. SHA-256 matched before and after execution. For each pair, forwarding or withholding the first request followed by another lost reply recovered revision 5, value 42 and sequence 1 at prefix 0, and revision 6, value 99 and sequence 2 at prefix 1. All 16 schedules preserved both retained roots and the originals and reported stable local replay. Forty altered transcripts failed the independent check. The tmpfs rerun establishes repeatable recovery behavior only. Device durability and deployment account qualification remain separate.
 
 In a fresh extraction, run `sh restore-coord.sh` to verify the source, packages and transcripts. To repeat the Linux execution, run `python3 coordinator.py --extract` then `sh rerun.sh` with the recorded amd64 image available. The private archive contains the original executable bytes and the standalone replay scripts.
+
+### Combined x64 attribution at 61d06ea
+
+The [combined package proof](decisions/packages-61d06ea.sha256) adds independent notice checks to the coordinator archive. In a fresh extraction, `sh restore-coord.sh` rebuilds the Git tree, verifies the recovery evidence and compares both notice inventories on each host. The script requires Python 3.11 or newer for TOML. Each registry archive matched the workspace lock checksum. Local package manifests and notices matched the original workspace or the delivered source as applicable. All four standard library notices matched the Rust 1.100.0 sysroot copy (SHA-256 `626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799`).
+
+| x64 host | Native package declarations | Native notice files | Rust consumer declarations | Rust consumer notice files |
+|---|---:|---:|---:|---:|
+| Linux | 16 | 33 | 9 | 27 |
+| Windows | 15 | 31 | 8 | 25 |
+
+The 116 notice files above exclude the four standard library copies. This comparison covers the two combined packages. Isolated masks and the final distribution review require their own evidence.
