@@ -1651,9 +1651,10 @@ mod tests {
         ] {
             let mut f = Fixture::new();
             f.manifest["controls"][0][field] = value;
+            let error = f.review().unwrap_err().to_string();
             assert!(
-                f.review().unwrap_err().to_string().contains(reason),
-                "{reason}"
+                error.contains(reason),
+                "expected rejection containing {reason:?}, got {error:?}"
             );
         }
         let f = Fixture::from_source("fn check(a:bool,b:bool) { if a || b {} } fn pair() {}");
