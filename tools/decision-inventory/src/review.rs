@@ -146,112 +146,124 @@ impl<'a> Visit<'a> for Tests {
 fn historical_rows(text: &str, file: &str, d: &Value) -> Vec<Value> {
     historical_rows_in_scope(text, file, d, false)
 }
+fn ledger_cells(row: &str) -> Option<Vec<&str>> {
+    Some(
+        row.strip_prefix('|')?
+            .strip_suffix('|')?
+            .split('|')
+            .map(str::trim)
+            .map(|s| {
+                s.strip_prefix('`')
+                    .and_then(|s| s.strip_suffix('`'))
+                    .unwrap_or(s)
+            })
+            .collect(),
+    )
+}
+
+// Some pin tables annotate the source with the fixture used for the run.
+fn source_pin(row: &str) -> Option<(&str, &str)> {
+    let cells = ledger_cells(row)?;
+    let [path, digest] = cells.as_slice() else {
+        return None;
+    };
+    let path = path
+        .split_once("` with ")
+        .map_or(*path, |(p, _)| p.trim_start_matches('`'));
+    Some((path, digest))
+}
+
+// The typed appendix abbreviates paths. The caller already verified the
+// source digest. A second pinned path with this basename makes it ambiguous.
+fn unique_pin(text: &str, file: &str, basename: &str) -> bool {
+    let mut paths = text
+        .lines()
+        .filter_map(source_pin)
+        .map(|(path, _)| path)
+        .filter(|path| path.rsplit('/').next() == Some(basename));
+    paths.next() == Some(file) && paths.next().is_none()
+}
+
 fn historical_rows_in_scope(text: &str, file: &str, d: &Value, single_source: bool) -> Vec<Value> {
     let mut section = single_source.then_some(file);
-    let mut target_column = None;
     let basename = Path::new(file).file_name().unwrap().to_str().unwrap();
+    let kind = d["kind"].as_str().unwrap();
+    let owner = d["owner"].as_str().unwrap();
+    let loc = &d["location"];
+    let start = format!("{}:{}", loc["line"], loc["column"]);
+    let end = format!("{}:{}", loc["end_line"], loc["end_column"]);
+    let open = format!("{file}:{start}–");
+    let full = format!("{open}{end}");
+    let bytes = format!("{}..{}", loc["start_byte"], loc["end_byte"]);
+    let appendix = format!(":{start} [{}–{}]", loc["start_byte"], loc["end_byte"]);
+    let identity = format!("{kind} / `{owner}`");
+    let short = format!("{start}–{} {kind}", loc["end_column"]);
     let mut out = Vec::new();
+    let matches_span = |span: &str, range: &str, ast: &str, name: &str| {
+        let position = span == open || span == full;
+        position && range == bytes && ast == kind && name == owner
+    };
+    let mut targeted = false;
     for (line, row) in text.lines().enumerate() {
-        if row.starts_with('#') && row.contains(".rs") {
+        if row.starts_with('#') {
             section = row
                 .split_whitespace()
                 .map(|s| s.trim_matches('`'))
-                .find(|s| s.ends_with(".rs"));
+                .find(|s| s.ends_with(".rs"))
+                .or(single_source.then_some(file));
         }
-        if !row.starts_with('|') {
-            target_column = None;
-            continue;
-        }
-        let cells = row
-            .split('|')
-            .map(str::trim)
-            .map(|cell| {
-                cell.strip_prefix('`')
-                    .and_then(|s| s.strip_suffix('`'))
-                    .unwrap_or(cell)
-            })
-            .collect::<Vec<_>>();
-        if let Some(column) = cells.iter().position(|c| c.eq_ignore_ascii_case("target")) {
-            target_column = Some(column);
-        }
-        if target_column.is_some_and(|column| cells.get(column).copied() != d["target"].as_str()) {
-            continue;
-        }
-        let Some(status) = cells
-            .iter()
-            .find(|c| matches!(**c, "P" | "E" | "C" | "I" | "D" | "B" | "G"))
-        else {
+        let Some(cells) = ledger_cells(row) else {
+            targeted = false;
             continue;
         };
-        let kind = d["kind"].as_str().unwrap();
-        let owner = d["owner"].as_str().unwrap();
-        if !cells.iter().any(|c| {
-            c.split_whitespace()
-                .any(|word| word.trim_matches('`') == kind)
-        }) {
+        if cells
+            .get(1)
+            .is_some_and(|s| s.eq_ignore_ascii_case("target"))
+        {
+            targeted = true;
             continue;
         }
-        if !cells.iter().any(|c| {
-            *c == owner || c.starts_with(&format!("{owner}`")) || c.contains(&format!("`{owner}`"))
-        }) {
-            continue;
-        }
-        let explicit = cells.iter().find(|c| c.contains(".rs:"));
-        let span = if let Some(span) = explicit {
-            if !(span.starts_with(&format!("{file}:")) || span.starts_with(&format!("{basename}:")))
-            {
-                continue;
+        // Parse only known layouts. Notes never supply missing identity cells.
+        let status = match cells.as_slice() {
+            [status, target, span, range, ast, name, _] => {
+                if d["target"] != *target {
+                    continue;
+                }
+                if !matches_span(span, range, ast, name) {
+                    continue;
+                }
+                status
             }
-            span.split_once(".rs:").unwrap().1
-        } else {
-            if section != Some(file) {
-                continue;
+            _ if targeted => continue,
+            [status, span, range, ast, name, _] => {
+                if !matches_span(span, range, ast, name) {
+                    continue;
+                }
+                status
             }
-            let Some(span) = cells
-                .iter()
-                .find(|c| c.as_bytes().first().is_some_and(u8::is_ascii_digit))
-            else {
-                continue;
-            };
-            span
+            [span, descriptor, status, _] => {
+                if let Some(path) = span.strip_suffix(&appendix) {
+                    if *descriptor != identity {
+                        continue;
+                    }
+                    if path != file && !(path == basename && unique_pin(text, file, basename)) {
+                        continue;
+                    }
+                } else if section != Some(file) || *span != short || *descriptor != owner {
+                    continue;
+                }
+                status
+            }
+            _ => continue,
         };
-        let byte_range = format!(
-            "{}..{}",
-            d["location"]["start_byte"], d["location"]["end_byte"]
-        );
-        let bracket_range = format!(
-            "[{}–{}]",
-            d["location"]["start_byte"], d["location"]["end_byte"]
-        );
-        let position = format!("{}:{}", d["location"]["line"], d["location"]["column"]);
-        let exact_position = span
-            .strip_prefix(&position)
-            .is_some_and(|rest| !rest.as_bytes().first().is_some_and(u8::is_ascii_digit));
-        let numeric = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-        let has_bytes = cells.iter().any(|cell| {
-            cell.split_once("..")
-                .is_some_and(|(a, b)| numeric(a) && numeric(b))
-                || cell
-                    .split_once('[')
-                    .and_then(|(_, rest)| rest.split_once(']'))
-                    .is_some_and(|(range, _)| {
-                        range
-                            .split_once('–')
-                            .is_some_and(|(a, b)| numeric(a) && numeric(b))
-                    })
-        });
-        let identity = if has_bytes {
-            exact_position && (cells.contains(&byte_range.as_str()) || row.contains(&bracket_range))
-        } else {
-            exact_position
-        };
-        if !identity {
+        if !matches!(*status, "P" | "E" | "C" | "I" | "D" | "B" | "G") {
             continue;
         }
         out.push(json!({"ledger_line":line+1,"status":status,"row":row}));
     }
     if out.len() == 1 { out } else { Vec::new() }
 }
+
 // Scope the candidate set before comparing exact condition text and optional
 // offsets. Preserve source order and every candidate so ambiguity still rejects.
 fn decision_scope<'a>(node: &'a Value, file: &'a Value) -> (&'a str, &'a str, &'a str) {
@@ -472,11 +484,11 @@ pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result
         for reference in strings(&g["references"])? {
             if reference.ends_with(".md") {
                 let text = &markdown_sources[reference];
-                if text.lines().any(|line| {
-                    line.starts_with('|')
-                        && line.contains(&format!("`{file}`"))
-                        && line.contains(sha)
-                }) {
+                if text
+                    .lines()
+                    .filter_map(source_pin)
+                    .any(|(path, digest)| path == file && digest == sha)
+                {
                     legacy_matches.push(reference);
                 }
             }
@@ -972,7 +984,7 @@ mod tests {
             .find(|d| d["kind"] == "if")
             .unwrap();
         let row = format!(
-            "| P | sample::lib | lib.rs:{}:{}–1:99 | {}..{} | if | check | pair |",
+            "| P | sample::lib | lib.rs:{}:{}– | {}..{} | if | check | pair |",
             d["location"]["line"],
             d["location"]["column"],
             d["location"]["start_byte"],
@@ -996,6 +1008,124 @@ mod tests {
         assert!(historical_rows(&format!("{text}\n{row}"), "lib.rs", d).is_empty());
         assert!(historical_rows("| P | if | check | 935f68319d4f |", "lib.rs", d).is_empty());
     }
+    #[test]
+    fn pin_requires_separate_path_and_digest_cells() {
+        assert_eq!(
+            source_pin("| `src/lib.rs` with a fixture | `abcd` |"),
+            Some(("src/lib.rs", "abcd"))
+        );
+        assert_eq!(
+            source_pin("| `src/lib.rs` | `abcd` |"),
+            Some(("src/lib.rs", "abcd"))
+        );
+        for bad in [
+            "| `src/lib.rs` | stale | abcd |",
+            "| src/lib.rs |",
+            "src/lib.rs | abcd |",
+            "| src/lib.rs | abcd",
+        ] {
+            assert_eq!(source_pin(bad), None);
+        }
+    }
+
+    fn historical_fixture() -> Value {
+        json!({"target":"app::lib","kind":"if","owner":"check","location":{
+            "line":12,"column":5,"end_line":12,"end_column":7,"start_byte":123,"end_byte":125
+        }})
+    }
+
+    #[test]
+    fn evidence_notes_cannot_supply_missing_identity_fields() {
+        let d = historical_fixture();
+        let row = "| P | app::lib | src/lib.rs:12:5–12:7 | 123..125 | if | check | note |";
+        let count = |s: &str| historical_rows(s, "src/lib.rs", &d).len();
+        let header = "| Status | Target | Position | Bytes | Kind | Owner | Evidence |";
+        let plain = row.replace(" app::lib |", "");
+        assert_eq!(count(&format!("{header}\n{plain}")), 0);
+        assert_eq!(count(&format!("{header}\n\n{plain}")), 1);
+        assert_eq!(count(&plain.replace("123..125", "0..1")), 0);
+        assert_eq!(count(row), 1);
+        assert_eq!(count(&row.replace("12:7", "")), 1);
+        assert_eq!(count(&row.replace(" app::lib |", "")), 1);
+        for (old, new, note) in [
+            ("P", "X", "P"),
+            ("app::lib", "other", "app::lib"),
+            ("if", "for", "if"),
+            ("check", "other", "`check`"),
+            ("123..125", "123..oops", "note"),
+            ("123..125", "0..1", "123..125"),
+            ("123..125", "0..1", "[123–125]"),
+            ("12:5", "12:5bad", "note"),
+            ("12:7", "12:8", "note"),
+            ("src/lib", "lib", "note"),
+            ("12:5", "12:6", "note"),
+            ("src/lib", "other/lib", "note"),
+            ("if", "if other", "note"),
+            ("check", "other `check`", "note"),
+        ] {
+            let bad = row.replace(old, new).replace("note", note);
+            assert_eq!(count(&bad), 0, "{bad}");
+        }
+        assert_eq!(count(&format!("{row}\n{row}")), 0);
+        assert_eq!(count(&row.replace("note |", "note | extra |")), 0);
+        assert_eq!(count(&row.replace("note |", "note")), 0);
+        assert_eq!(count(&row.replace("| P", "P")), 0);
+    }
+
+    #[test]
+    fn abbreviated_appendix_needs_a_unique_file_pin() {
+        let d = historical_fixture();
+        let row = "| lib.rs:12:5 [123–125] | if / `check` | D | T2 |";
+        let pin = format!("| `src/lib.rs` | `{}` |", "a".repeat(64));
+        let count = |s: &str| historical_rows(s, "src/lib.rs", &d).len();
+        let text = format!("{pin}\n{row}");
+        assert_eq!(count(&text), 1);
+        assert_eq!(count(row), 0);
+        assert_eq!(
+            count(&format!("{text}\n{}", pin.replace("src/", "other/"))),
+            0
+        );
+        assert_eq!(count(&text.replace("src/", "else/")), 0);
+        assert_eq!(
+            count(&format!("{}\n{text}", pin.replace("src/", "other/"))),
+            0
+        );
+        assert_eq!(
+            count(&format!("{}\n{text}", pin.replace("lib.rs", "app.rs"))),
+            1
+        );
+        assert_eq!(count(&row.replace("lib.rs", "src/lib.rs")), 1);
+        for (old, new) in [
+            ("lib.rs:", "other.rs:"),
+            ("125", "oops"),
+            ("if /", "for /"),
+            ("D", "X"),
+            ("12:5", "12:6"),
+        ] {
+            assert_eq!(count(&text.replace(old, new)), 0, "{old}");
+        }
+    }
+
+    #[test]
+    fn short_rows_are_bound_to_their_source_section() {
+        let d = historical_fixture();
+        let row = "| 12:5–7 if | `check` | P | pair |";
+        let count = |s: &str| historical_rows(s, "src/lib.rs", &d).len();
+        let text = format!("## `src/lib.rs`\n{row}");
+        assert_eq!(count(row), 0);
+        assert_eq!(count(&text), 1);
+        assert_eq!(count(&text.replace("src/", "other/")), 0);
+        assert_eq!(count(&text.replace("–7", "–8")), 0);
+        assert_eq!(count(&text.replace("if", "for")), 0);
+        assert_eq!(count(&text.replace("check", "other")), 0);
+        assert_eq!(count(&text.replace("P", "X")), 0);
+        assert_eq!(count(&format!("## src/lib.rs\n## Other\n{row}")), 0);
+        assert_eq!(
+            historical_rows_in_scope(row, "src/lib.rs", &d, true).len(),
+            1
+        );
+    }
+
     #[test]
     fn typed_appendix_requires_the_exact_owner_position_and_byte_range() {
         let f = Fixture::new();
@@ -1211,7 +1341,7 @@ mod tests {
         fs::write(
             f.root.join("ledger.md"),
             format!(
-                "| `lib.rs` | `{}` |\n| P | lib.rs:{}:{}–1:99 | {}..{} | if | check | pair |\n",
+                "| `lib.rs` | `{}` |\n| P | lib.rs:{}:{}– | {}..{} | if | check | pair |\n",
                 f.manifest["source_files"]["lib.rs"].as_str().unwrap(),
                 d["location"]["line"],
                 d["location"]["column"],
@@ -1265,6 +1395,41 @@ mod tests {
         }
     }
     #[test]
+    fn stale_source_pins_cannot_reuse_a_current_row() {
+        let mut f = Fixture::new();
+        let d = f.report["decisions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| d["kind"] == "if")
+            .unwrap();
+        let l = &d["location"];
+        let row = format!(
+            "| P | lib.rs:{}:{}– | {}..{} | if | check | pair |",
+            l["line"], l["column"], l["start_byte"], l["end_byte"]
+        );
+        let sha = f.manifest["source_files"]["lib.rs"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        for (path, digest, expected) in [
+            ("lib.rs", sha.clone(), true),
+            ("other.rs", sha.clone(), false),
+            ("lib.rs", format!("{sha}0"), false),
+            ("lib.rs", format!("stale | {sha}"), false),
+        ] {
+            let text = format!("| `{path}` | `{digest}` |\n{row}");
+            fs::write(f.root.join("ledger.md"), &text).unwrap();
+            f.manifest["reference_files"]["ledger.md"] = json!(hash(text.as_bytes()));
+            assert_eq!(
+                f.review().unwrap()["historical_status_counts"]["P"] == 1,
+                expected,
+                "{path} {digest}"
+            );
+        }
+    }
+
+    #[test]
     fn a_historical_gap_row_remains_an_individual_gap() {
         let mut f = Fixture::new();
         let d = f.report["decisions"]
@@ -1273,7 +1438,7 @@ mod tests {
             .iter()
             .find(|d| d["kind"] == "if")
             .unwrap();
-        fs::write(f.root.join("ledger.md"),format!("| `lib.rs` | `{}` |\n| G | lib.rs:{}:{}–1:99 | {}..{} | if | check | unresolved predicate |\n",f.manifest["source_files"]["lib.rs"].as_str().unwrap(),d["location"]["line"],d["location"]["column"],d["location"]["start_byte"],d["location"]["end_byte"])).unwrap();
+        fs::write(f.root.join("ledger.md"),format!("| `lib.rs` | `{}` |\n| G | lib.rs:{}:{}– | {}..{} | if | check | unresolved predicate |\n",f.manifest["source_files"]["lib.rs"].as_str().unwrap(),d["location"]["line"],d["location"]["column"],d["location"]["start_byte"],d["location"]["end_byte"])).unwrap();
         f.manifest["reference_files"]["ledger.md"] =
             json!(hash(&read(&f.root, "ledger.md").unwrap()));
         let with_control = f.review().unwrap();
@@ -1315,10 +1480,11 @@ mod tests {
             .find(|d| d["kind"] == "if")
             .unwrap();
         let text = format!(
-            "| `lib.rs` | `{}` |\n| Record | Owner | Status | Evidence |\n| {}:{}–99 if | `check` | P | pair |\n",
+            "| `lib.rs` | `{}` |\n| Record | Owner | Status | Evidence |\n| {}:{}–{} if | `check` | P | pair |\n",
             f.manifest["source_files"]["lib.rs"].as_str().unwrap(),
             d["location"]["line"],
-            d["location"]["column"]
+            d["location"]["column"],
+            d["location"]["end_column"]
         );
         fs::write(f.root.join("ledger.md"), text).unwrap();
         f.manifest["reference_files"]["ledger.md"] =

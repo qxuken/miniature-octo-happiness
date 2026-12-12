@@ -144,7 +144,7 @@
     "tools/benchmark.rs": "a522795d6ad4346dad50b9e9d8b1e790838895649bda034e2d25cdcc44d107ac",
     "tools/decision-inventory/src/discovery.rs": "a429a53f3a115e3e9727a90d9f14016efe220502268f2a3d6a9c3a03f34a6ffb",
     "tools/decision-inventory/src/main.rs": "e256b9c16f3646d3ec1cff91ce13ffa4e4d61afe2145478971b1eb37df1a1058",
-    "tools/decision-inventory/src/review.rs": "183774e1a9d99b8873e4af15f2ae163b72b566f6dea4c8be6dd7796363e69a10",
+    "tools/decision-inventory/src/review.rs": "b3ef1b9c49317afd8f57f914427b4deb565936b86381bf8cdb28cbfce4f17fd3",
     "tools/file_worker.rs": "991190d7e55147765a10d89ec30ca2fd71ad373532cf50d3febceab1006cbf5b",
     "tools/incident-recovery/src/main.rs": "81995d6a7ade96e89cc1068e41b724fbab2508798a67a5b6cd96792bd0fa5431",
     "tools/monthly_workload.rs": "693a87afddca4922dea6504ce7df666691c991011db24a6d282c1e0470e36ebf",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "ebbf85a18f6cbc3d65a08a7bee14c07a3136b88033e9ec438b6aa1c546d4695f",
+    "xtask/tests/mutations.json": "fff97b50fe52d2d9527b30a85325985f351eb04e7bc78d82a6341177cc0e717d",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -602,7 +602,7 @@
     "weekend-db::typed": 186,
     "weekend-db::weekend-admin": 55,
     "weekend-db::weekend_db": 2607,
-    "weekend-decision-inventory::weekend-decision-inventory": 445,
+    "weekend-decision-inventory::weekend-decision-inventory": 446,
     "weekend-native-soak::weekend-native-soak": 17,
     "weekend-probe::weekend_probe": 46,
     "weekend-replicate::live_month": 127,
@@ -98144,7 +98144,7 @@
       "name": "REVIEW-LINK-PACKAGE",
       "disposition": "directed_source_pair",
       "selector": {
-        "start_byte": 9957,
+        "start_byte": 10321,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "covers_test",
@@ -98181,7 +98181,7 @@
       "name": "REVIEW-LINK-MANIFEST",
       "disposition": "directed_source_pair",
       "selector": {
-        "start_byte": 10431,
+        "start_byte": 10795,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "covers_test",
@@ -98218,7 +98218,7 @@
       "name": "REVIEW-LINK-TEST-NAME",
       "disposition": "directed_source_pair",
       "selector": {
-        "start_byte": 10632,
+        "start_byte": 10996,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "covers_test",
@@ -98255,7 +98255,7 @@
       "name": "REVIEW-LINK-LIB-PREFIX",
       "disposition": "directed_source_pair",
       "selector": {
-        "start_byte": 10839,
+        "start_byte": 11203,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "covers_test",
@@ -98303,7 +98303,7 @@
       "name": "REVIEW-LINK-LIB-GUARD",
       "disposition": "directed_source_pair",
       "selector": {
-        "start_byte": 10839,
+        "start_byte": 11203,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "covers_test",
@@ -98364,7 +98364,7 @@
       "name": "REVIEW-LINK-BIN-GUARD",
       "disposition": "directed_source_pair",
       "selector": {
-        "start_byte": 10920,
+        "start_byte": 11284,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "covers_test",
@@ -98412,7 +98412,7 @@
       "name": "REVIEW-LINK-EXAMPLE-GUARD",
       "disposition": "directed_source_pair",
       "selector": {
-        "start_byte": 11001,
+        "start_byte": 11365,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "covers_test",
@@ -98460,7 +98460,7 @@
       "name": "REVIEW-LINK-BINS",
       "disposition": "directed_source_pair",
       "selector": {
-        "start_byte": 11083,
+        "start_byte": 11447,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "covers_test",
@@ -98497,7 +98497,7 @@
       "name": "REVIEW-LINK-TARGET",
       "disposition": "match_arm_control",
       "selector": {
-        "start_byte": 10214,
+        "start_byte": 10578,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "covers_test",
@@ -98537,7 +98537,7 @@
       "name": "REVIEW-LINK-ACTIVE-EXACT",
       "disposition": "directed_source_pair",
       "selector": {
-        "start_byte": 11271,
+        "start_byte": 11635,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "covers_test",
@@ -98585,7 +98585,7 @@
       "name": "REVIEW-LINK-SAME-WITNESS",
       "disposition": "directed_source_pair",
       "selector": {
-        "start_byte": 11271,
+        "start_byte": 11635,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "covers_test",
@@ -98650,7 +98650,7 @@
       "name": "REVIEW-LINK-REGISTRY-ITERATION",
       "disposition": "directed_source_pair",
       "selector": {
-        "start_byte": 20704,
+        "start_byte": 21039,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "reconcile",
@@ -98687,7 +98687,7 @@
       "name": "REVIEW-LINK-GUARD-NAME",
       "disposition": "propagation_control",
       "selector": {
-        "start_byte": 20876,
+        "start_byte": 21211,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "reconcile",
@@ -98710,7 +98710,7 @@
       "name": "REVIEW-LINK-DUPLICATE",
       "disposition": "propagation_control",
       "selector": {
-        "start_byte": 21015,
+        "start_byte": 21350,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "reconcile",
@@ -98733,7 +98733,7 @@
       "name": "REVIEW-LINK-DECISIONS",
       "disposition": "directed_source_pair",
       "selector": {
-        "start_byte": 21081,
+        "start_byte": 21416,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "reconcile",
@@ -98770,7 +98770,7 @@
       "name": "REVIEW-LINK-REFERENCES",
       "disposition": "propagation_control",
       "selector": {
-        "start_byte": 23464,
+        "start_byte": 23799,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "reconcile",
@@ -98793,7 +98793,7 @@
       "name": "REVIEW-LINK-EMPTY-REFERENCES",
       "disposition": "propagation_control",
       "selector": {
-        "start_byte": 23528,
+        "start_byte": 23863,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "reconcile",
@@ -98816,7 +98816,7 @@
       "name": "REVIEW-LINK-TESTS",
       "disposition": "directed_source_pair",
       "selector": {
-        "start_byte": 23539,
+        "start_byte": 23874,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "reconcile",
@@ -98853,7 +98853,7 @@
       "name": "REVIEW-LINK-FILE",
       "disposition": "propagation_control",
       "selector": {
-        "start_byte": 23631,
+        "start_byte": 23966,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "reconcile",
@@ -98876,7 +98876,7 @@
       "name": "REVIEW-LINK-PIN",
       "disposition": "propagation_control",
       "selector": {
-        "start_byte": 24126,
+        "start_byte": 24461,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "reconcile",
@@ -98903,7 +98903,7 @@
       "name": "REVIEW-LINK-STATUS",
       "disposition": "directed_source_pair",
       "selector": {
-        "start_byte": 24887,
+        "start_byte": 25222,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "reconcile",
@@ -98959,7 +98959,7 @@
       "name": "REVIEW-LINK-TEST-ERROR",
       "disposition": "propagation_control",
       "selector": {
-        "start_byte": 25023,
+        "start_byte": 25358,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "reconcile",
@@ -98986,7 +98986,7 @@
       "name": "REVIEW-LINK-MUTATIONS",
       "disposition": "propagation_control",
       "selector": {
-        "start_byte": 25081,
+        "start_byte": 25416,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "reconcile",
@@ -99009,7 +99009,7 @@
       "name": "REVIEW-LINK-EMPTY-GUARDS",
       "disposition": "propagation_control",
       "selector": {
-        "start_byte": 25147,
+        "start_byte": 25482,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "reconcile",
@@ -99032,7 +99032,7 @@
       "name": "REVIEW-LINK-GUARDS",
       "disposition": "directed_source_pair",
       "selector": {
-        "start_byte": 25158,
+        "start_byte": 25493,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "reconcile",
@@ -99069,7 +99069,7 @@
       "name": "REVIEW-LINK-MISSING",
       "disposition": "propagation_control",
       "selector": {
-        "start_byte": 25317,
+        "start_byte": 25652,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "reconcile",
@@ -99096,7 +99096,7 @@
       "name": "REVIEW-LINK-SOURCE",
       "disposition": "propagation_control",
       "selector": {
-        "start_byte": 25455,
+        "start_byte": 25790,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "reconcile",
@@ -99119,7 +99119,7 @@
       "name": "REVIEW-LINK-CATALOG",
       "disposition": "directed_source_pair",
       "selector": {
-        "start_byte": 25470,
+        "start_byte": 25805,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "reconcile",
@@ -99160,7 +99160,7 @@
       "name": "REVIEW-LINK-PRESENT",
       "disposition": "directed_source_pair",
       "selector": {
-        "start_byte": 25473,
+        "start_byte": 25808,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "reconcile",
@@ -99201,7 +99201,7 @@
       "name": "REVIEW-LINK-MISMATCH",
       "disposition": "propagation_control",
       "selector": {
-        "start_byte": 25688,
+        "start_byte": 26023,
         "target": "weekend-decision-inventory::weekend-decision-inventory",
         "file": "tools/decision-inventory/src/review.rs",
         "owner": "reconcile",
@@ -99218,6 +99218,1320 @@
       ],
       "mutations": [
         "r1-review-link-mismatch"
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-PREFIX",
+      "disposition": "propagation_control",
+      "selector": {
+        "start_byte": 5420,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "ledger_cells",
+        "kind": "try_propagation",
+        "conditions": [
+          "row.strip_prefix('|')"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "pin_requires_separate_path_and_digest_cells"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-prefix"
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-SUFFIX",
+      "disposition": "propagation_control",
+      "selector": {
+        "start_byte": 5452,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "ledger_cells",
+        "kind": "try_propagation",
+        "conditions": [
+          "row.strip_prefix('|')?\n            .strip_suffix('|')"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "pin_requires_separate_path_and_digest_cells"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-suffix"
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-CELLS",
+      "disposition": "propagation_control",
+      "selector": {
+        "start_byte": 5860,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "source_pin",
+        "kind": "try_propagation",
+        "conditions": [
+          "ledger_cells(row)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "pin_requires_separate_path_and_digest_cells"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-cells"
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-PIN-WIDTH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 5867,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "source_pin",
+        "kind": "let_else",
+        "conditions": [
+          "cells.as_slice()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "pin_requires_separate_path_and_digest_cells"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-pin-width"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-UNIQUE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 6470,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "unique_pin",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "paths.next() == Some(file)",
+          "paths.next().is_none()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "abbreviated_appendix_needs_a_unique_file_pin"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-first",
+        "r1-review-history-second"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-POSITION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 7489,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "span == open",
+          "span == full"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "evidence_notes_cannot_supply_missing_identity_fields"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-open",
+        "r1-review-history-full"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-IDENTITY-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 7527,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "position",
+          "range == bytes"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "evidence_notes_cannot_supply_missing_identity_fields"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-span",
+        "r1-review-history-range"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-IDENTITY-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 7527,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "position",
+          "range == bytes",
+          "ast == kind"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "evidence_notes_cannot_supply_missing_identity_fields"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-span",
+        "r1-review-history-range",
+        "r1-review-history-ast"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-IDENTITY-4",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 7527,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "position",
+          "range == bytes",
+          "ast == kind",
+          "name == owner"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "evidence_notes_cannot_supply_missing_identity_fields"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-span",
+        "r1-review-history-range",
+        "r1-review-history-ast",
+        "r1-review-history-name"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-LINES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 7627,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "for_iteration",
+        "conditions": [
+          "text.lines().enumerate()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "evidence_notes_cannot_supply_missing_identity_fields"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-lines"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-HEADING",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 7681,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "if",
+        "conditions": [
+          "row.starts_with('#')"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "short_rows_are_bound_to_their_source_section"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-heading"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-BLANK",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 7931,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "let_else",
+        "conditions": [
+          "ledger_cells(row)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "evidence_notes_cannot_supply_missing_identity_fields"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-blank"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-HEADER",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 8045,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "if",
+        "conditions": [
+          "cells\n            .get(1)\n            .is_some_and(|s| s.eq_ignore_ascii_case(\"target\"))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "evidence_notes_cannot_supply_missing_identity_fields"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-header"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-TARGET",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 8411,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "if",
+        "conditions": [
+          "d[\"target\"] != *target"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "evidence_notes_cannot_supply_missing_identity_fields"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-target"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-TARGETED-SPAN",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 8503,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "if",
+        "conditions": [
+          "!matches_span(span, range, ast, name)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "evidence_notes_cannot_supply_missing_identity_fields"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-targeted-span"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-REQUIRED",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 8648,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "match_guard",
+        "conditions": [
+          "targeted"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "evidence_notes_cannot_supply_missing_identity_fields"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-required"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-PLAIN-SPAN",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 8739,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "if",
+        "conditions": [
+          "!matches_span(span, range, ast, name)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "evidence_notes_cannot_supply_missing_identity_fields"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-plain-span"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-APPENDIX",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 8930,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "if",
+        "conditions": [
+          "let Some(path) = span.strip_suffix(&appendix)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "abbreviated_appendix_needs_a_unique_file_pin"
+        },
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "short_rows_are_bound_to_their_source_section"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-appendix"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-PRESENT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 8933,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "pattern_test",
+        "conditions": [
+          "span.strip_suffix(&appendix)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "abbreviated_appendix_needs_a_unique_file_pin"
+        },
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "short_rows_are_bound_to_their_source_section"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-appendix"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-IDENTITY",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 9001,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "if",
+        "conditions": [
+          "*descriptor != identity"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "abbreviated_appendix_needs_a_unique_file_pin"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-identity"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-FILE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 9106,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "if",
+        "conditions": [
+          "path != file",
+          "!(path == basename && unique_pin(text, file, basename))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "abbreviated_appendix_needs_a_unique_file_pin"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-path",
+        "r1-review-history-alias"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-PATH-0",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 9109,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "path != file",
+          "!(path == basename && unique_pin(text, file, basename))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "abbreviated_appendix_needs_a_unique_file_pin"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-path",
+        "r1-review-history-alias"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-PATH-1",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 9127,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "path == basename",
+          "unique_pin(text, file, basename)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "abbreviated_appendix_needs_a_unique_file_pin"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-basename",
+        "r1-review-history-pin"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-SHORT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 9262,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "if",
+        "conditions": [
+          "section != Some(file)",
+          "*span != short",
+          "*descriptor != owner"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "short_rows_are_bound_to_their_source_section"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-section",
+        "r1-review-history-short",
+        "r1-review-history-owner"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-SHORT-PREFIX",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 9265,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "section != Some(file)",
+          "*span != short"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "short_rows_are_bound_to_their_source_section"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-section",
+        "r1-review-history-short"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-SHORT-ALL",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 9265,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "section != Some(file)",
+          "*span != short",
+          "*descriptor != owner"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "short_rows_are_bound_to_their_source_section"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-section",
+        "r1-review-history-short",
+        "r1-review-history-owner"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-STATUS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 9462,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "if",
+        "conditions": [
+          "!matches!(*status, \"P\" | \"E\" | \"C\" | \"I\" | \"D\" | \"B\" | \"G\")"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "evidence_notes_cannot_supply_missing_identity_fields"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-status"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-DUPLICATE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 9644,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "if",
+        "conditions": [
+          "out.len() == 1"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "evidence_notes_cannot_supply_missing_identity_fields"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-duplicate"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-LAYOUT",
+      "disposition": "match_arm_control",
+      "selector": {
+        "start_byte": 8309,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "historical_rows_in_scope",
+        "kind": "match",
+        "conditions": [
+          "cells.as_slice()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "evidence_notes_cannot_supply_missing_identity_fields"
+        },
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "abbreviated_appendix_needs_a_unique_file_pin"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-targeted-span",
+        "r1-review-history-required",
+        "r1-review-history-plain-span",
+        "r1-review-history-appendix",
+        "r1-review-history-unknown"
+      ],
+      "arms": [
+        "[status , target , span , range , ast , name , _]",
+        "_",
+        "[status , span , range , ast , name , _]",
+        "[span , descriptor , status , _]",
+        "_"
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-PIN",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 18255,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "reconcile",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "path == file",
+          "digest == sha"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "stale_source_pins_cannot_reuse_a_current_row"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-source",
+        "r1-review-history-digest"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-HISTORY-PINNED",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 18132,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "reconcile",
+        "kind": "if",
+        "conditions": [
+          "text\n                    .lines()\n                    .filter_map(source_pin)\n                    .any(|(path, digest)| path == file && digest == sha)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "stale_source_pins_cannot_reuse_a_current_row"
+        }
+      ],
+      "mutations": [
+        "r1-review-history-source",
+        "r1-review-history-digest"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
       ]
     }
   ],
