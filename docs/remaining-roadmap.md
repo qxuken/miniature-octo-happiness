@@ -5040,3 +5040,20 @@ The [Rust 1.100.0 MSVC job](https://github.com/qxuken/miniature-octo-happiness/a
 The combined Rust consumer added 25 notice files. All 91 package notices and five Rust library notices matched their reference bytes. Each Odin license matched the reference after converting the reference's LF line endings to CRLF. The original Windows license digest was `2c5d1311f5d466d1d8e4fe9f4bbce9fdeeb341321b7087fc7df8b66101783128`.
 
 The delivered combined DLL had SHA-256 `a0f51280cbaea38b6c71127cd9f11b820b9ae0f277a2becef539cec10cae5185`. For C, C++ and Odin, five successful cases each matched the expected transcript and the DLL, source, feature, ABI, format and process receipts on both sides of execution. Each full trace matched the 134-cell fixture. All 15 refusals had the expected case-specific assertion in stderr, empty stdout, no database and no completion receipt. These checks cover the hosted runner account. Intended-account acceptance and distribution approval remain open.
+
+### Decision inventory validation at f4d0a5f
+
+The [table checker](../tools/decision-inventory/src/review.rs) now indexes Boolean input vectors in a `BTreeMap`. For each condition it flips just that bit and looks up the only possible partner for a row. Missing partners and equal outcomes cannot witness independence. Duplicate vectors still reject regardless of their outcome. This removes the nested scan of all partners. The checker verifies submitted tables only. It does not establish that the compiler emitted those decisions or that tests executed the rows.
+
+An independent test enumerates all 6,651 partial Boolean functions of one to three variables (9 + 81 + 6,561). It compares pairs of integer inputs by XOR and marks a bit only for different outcomes and a one-bit difference. For incomplete coverage the checker must identify the first missing condition. The test passed on macOS before and after the change. Separate tests exercise malformed data, duplicate vectors with identical and conflicting outcomes, arm ordering and source range checks.
+
+| Decision | Passing case | Independent rejections |
+|---|---|---|
+| Source text and digest | Both describe bytes 1 through 2 of `abc` | Change the text only, then the digest only |
+| Nonempty arms and ordered equality | Both lists are `[a,b]` | Both empty, then only the submitted list reversed |
+| Count and number of distinct names equal arm count | Two distinct names for two arms | Three entries with two distinct names, then two entries with one distinct name |
+| Row and column iteration | Visit each item and reach exhaustion | Skipping the first row or the first condition changes the exhaustive result |
+
+The [restored proof](decisions/tables-f4d0a5f.sha256) checked all 1,361 source hashes per campaign, 16 baselines, 112 detected substitutions and 368 command receipts. In a fresh extraction run `sh restore.sh`. Each of macOS arm64 and Docker Linux arm64 passed 41 inventory tests and strict Clippy in debug and release. The macOS planner and mutation selection suite passed 16 tests. To repeat the 28 controls on either host, run `cargo +1.100.0 xtask mutations --case r1-review- --toolchain 1.100.0 --output target/review-debug` and repeat with `--release` and a new output directory.
+
+There are 23 newly controlled source records. The lookup replaced three short-circuit records in the old search. The inventory reports 12,051 decisions, 7,451 open tooling records, zero open runtime or driver records and 5,192 blind spots. The two checked conversions from u64 to usize in the source range validator still need a narrower host to exercise overflow. The full plan at f4d0a5f selects 3,740 Linux, 3,679 macOS and 32 Windows coordinator cases per profile (120 jobs). The hosted campaign for 61d06ea predates these controls.
