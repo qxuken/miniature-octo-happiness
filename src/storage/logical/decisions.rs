@@ -836,3 +836,203 @@ fn packed_preflight_releases_scratch_after_each_allocation_failure() {
     allocator.with_refusal(allocations, run).unwrap();
     assert_eq!(mem.public_usage().live_bytes, live);
 }
+
+#[test]
+fn paged_v2_export_preserves_the_wire_and_stops_at_each_read_or_output_limit() {
+    use crate::storage::{Fault, IoKind, SimulatedDisk};
+
+    let wire = include_bytes!("../../../tests/fixtures/logical-v1.bin");
+    let payload = &wire[..wire.len() - 8];
+    let mem = Memory::new(Limits::default()).unwrap();
+    let disk = SimulatedDisk::new().unwrap();
+    import_logical_on(wire, disk.clone(), Limits::default()).unwrap();
+    let source = codec::paging::Source::acquire(disk.clone(), &mem).unwrap();
+    let recovered = codec::recover_read_only(source, &mem, false).unwrap();
+    let export = |limit| {
+        let mut writer = Writer {
+            bytes: ChargedVec::new(),
+            mem: &mem,
+            options: LogicalOptions {
+                max_stream_bytes: limit,
+                ..LogicalOptions::default()
+            },
+            nodes: 0,
+        };
+        let result = write_image(&mut writer, &recovered);
+        (result, writer.bytes)
+    };
+
+    disk.arm(usize::MAX, Fault::Error);
+    let (result, bytes) = export(payload.len());
+    assert_eq!(result, Ok(()));
+    assert_eq!(bytes.as_slice(), payload);
+    let reads = disk.trace().unwrap();
+    assert!(!reads.is_empty());
+    assert!(reads.iter().all(|event| event.kind == IoKind::Read));
+    for step in 0..reads.len() {
+        disk.arm(step, Fault::Error);
+        let (result, prefix) = export(payload.len());
+        assert_eq!(result, Err(Error::Io), "read {step}");
+        assert!(payload.starts_with(&prefix));
+        assert_eq!(disk.trace().unwrap(), reads[..=step]);
+    }
+    disk.clear_fault();
+    for limit in 0..payload.len() {
+        let (result, prefix) = export(limit);
+        assert_eq!(result, Err(Error::Limit), "output limit {limit}");
+        assert!(prefix.len() <= limit && payload.starts_with(&prefix));
+    }
+    let (result, bytes) = export(payload.len());
+    assert_eq!(result, Ok(()));
+    assert_eq!(bytes.as_slice(), payload);
+}
+
+#[test]
+fn eager_and_staged_rows_release_each_refused_allocation_and_retry_exactly() {
+    use crate::memory::test_allocator::TestAllocator;
+    use crate::storage::{APPEND_START, FileCapacity, SimulatedDisk};
+    use std::sync::Arc;
+
+    let allocator = Arc::new(TestAllocator::default());
+    let mem = allocator.memory(Limits::default());
+    let format = FileFormat::Extended(FileCapacity::Unbounded);
+    // DATA revision, next collection, collection count, ID, revision, row count.
+    let mut data = ints(&[3, 2, 1, 1, 3, 3]);
+    for (key, tag, value) in [(b'a', 3, 42u64), (b'b', 5, 0), (b'c', 5, 8192)] {
+        data.extend(ints(&[1]));
+        data.push(key);
+        data.extend(ints(&[3]));
+        data.push(tag);
+        data.extend(ints(&[value]));
+        if tag == 5 {
+            data.resize(data.len() + value as usize, key);
+        }
+    }
+
+    for staged in [false, true] {
+        let trial = |allowance| {
+            let disk = SimulatedDisk::new().unwrap();
+            let mut stage = staged.then(|| codec::packed::LogicalStage {
+                source: codec::paging::Source::acquire(disk.clone(), &mem)
+                    .unwrap()
+                    .with_format(format),
+                identity: [7; 16],
+                end: APPEND_START as u64,
+            });
+            let mut reader = Reader {
+                bytes: data.as_slice(),
+                mem: &mem,
+                options: LogicalOptions::default(),
+                nodes: 0,
+            };
+            let before = allocator.requests();
+            let mut read = || reader.read_data(stage.as_mut());
+            let result = match allowance {
+                Some(n) => allocator.with_refusal(n, read),
+                None => read(),
+            };
+            let requests = allocator.requests() - before;
+            match result {
+                Ok((head, next)) => {
+                    assert!(reader.bytes.is_empty());
+                    assert_eq!(reader.nodes, 3);
+                    let collection = head.collections.get(&1u64.to_le_bytes()).unwrap();
+                    assert_eq!(collection.base.is_some(), staged);
+                    assert_eq!(collection.records.len(), if staged { 0 } else { 3 });
+                    let mut writer = Writer {
+                        bytes: ChargedVec::new(),
+                        mem: &mem,
+                        options: LogicalOptions::default(),
+                        nodes: 0,
+                    };
+                    writer.data(&head, next).unwrap();
+                    assert_eq!(writer.bytes.as_slice(), data);
+                }
+                Err(error) => {
+                    assert_eq!(error, Error::OutOfMemory);
+                    assert!(allowance.is_some());
+                }
+            }
+            assert!(disk.durable_image().unwrap().is_empty());
+            requests
+        };
+        let baseline = (mem.public_usage().live_bytes, allocator.live_bytes());
+        let requests = trial(None);
+        assert!(requests > 0);
+        for allowance in 0..requests {
+            trial(Some(allowance));
+            assert_eq!(
+                (mem.public_usage().live_bytes, allocator.live_bytes()),
+                baseline
+            );
+        }
+        assert_eq!(trial(None), requests);
+        assert_eq!(
+            (mem.public_usage().live_bytes, allocator.live_bytes()),
+            baseline
+        );
+    }
+}
+
+#[test]
+fn finalizing_a_staged_collection_stops_at_each_write_and_retries_exactly() {
+    use crate::engine::Backing;
+    use crate::storage::{APPEND_START, Fault, FileCapacity, IoKind, REGION, SimulatedDisk};
+
+    let mem = Memory::new(Limits::default()).unwrap();
+    let new_stage = |disk: &SimulatedDisk| codec::packed::LogicalStage {
+        source: codec::paging::Source::acquire(disk.clone(), &mem)
+            .unwrap()
+            .with_format(FileFormat::Extended(FileCapacity::MiB64)),
+        identity: [31; 16],
+        end: APPEND_START as u64,
+    };
+    let append = |stage: &mut codec::packed::LogicalStage| {
+        stage.collection(&mem, 7, 1, |rows| {
+            rows.blob(b"key", 5, 32, |bytes| {
+                bytes.fill(0x53);
+                Ok(())
+            })
+        })
+    };
+    let reference = SimulatedDisk::new().unwrap();
+    let mut healthy = new_stage(&reference);
+    reference.arm(usize::MAX, Fault::Error);
+    drop(append(&mut healthy).unwrap());
+    let trace = reference.trace().unwrap();
+    assert_eq!(healthy.end, (APPEND_START + 2 * REGION) as u64);
+    assert!(trace.iter().any(|e| e.offset == APPEND_START as u64));
+    assert!(
+        trace
+            .iter()
+            .any(|e| e.offset == (APPEND_START + REGION) as u64)
+    );
+    healthy.source.sync().unwrap();
+    let expected = reference.durable_image().unwrap();
+
+    for (step, event) in trace.iter().enumerate() {
+        assert_eq!(event.kind, IoKind::Write);
+        let disk = SimulatedDisk::new().unwrap();
+        let mut stage = new_stage(&disk);
+        let baseline = mem.public_usage().live_bytes;
+        disk.arm(step, Fault::Error);
+        assert_eq!(append(&mut stage).err(), Some(Error::Io), "write {step}");
+        assert_eq!(disk.trace().unwrap(), trace[..=step]);
+        assert!(disk.durable_image().unwrap().is_empty());
+        assert_eq!(stage.end, APPEND_START as u64);
+        assert_eq!(mem.public_usage().live_bytes, baseline);
+
+        disk.arm(usize::MAX, Fault::Error);
+        let base = append(&mut stage).unwrap();
+        assert_eq!(disk.trace().unwrap(), trace);
+        let Backing::Packed(tree) = base.directory else {
+            panic!("expected a packed directory");
+        };
+        let row = tree.find(&mem, b"key").unwrap().unwrap();
+        assert_eq!(row.revision, 5);
+        assert_eq!(row.value.as_bytes().unwrap(), &[0x53; 32]);
+        assert_eq!(stage.end, healthy.end);
+        stage.source.sync().unwrap();
+        assert!(disk.durable_image().unwrap() == expected);
+    }
+}

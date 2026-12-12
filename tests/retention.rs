@@ -499,3 +499,51 @@ fn catalog_path_allocation_failure_preserves_multileaf_root() {
     db.release_retained(9).unwrap();
     assert_eq!(db.retain_snapshot(&held), Ok(41));
 }
+
+#[test]
+fn checked_read_only_catalog_lists_then_opens_the_same_root_under_refusal() {
+    use weekend_db::ReadOnlyDatabase;
+    let image = fixture();
+    let disk = SimulatedDisk::from_image(&image).unwrap();
+    let allocator = Arc::new(TestAllocator::default());
+    let open = || {
+        let db = ReadOnlyDatabase::open_on(disk.clone(), allocator.options()).unwrap();
+        db.check().unwrap();
+        db
+    };
+    let db = open();
+    let (ids, requests) = allocator.count_with_refusal(0, || db.retained_ids());
+    assert_eq!(ids, Err(Error::OutOfMemory));
+    assert_eq!(requests, 1);
+    let ids = db.retained_ids().unwrap();
+    assert_eq!(ids, [1]);
+    disk.arm(0, Fault::Error);
+    let (opened, requests) = allocator.count_with_refusal(0, || db.retained_snapshot(ids[0]));
+    let old = opened.unwrap();
+    assert_eq!(requests, 0);
+    assert!(disk.trace().unwrap().is_empty());
+    let c = db.collection_id(1);
+    let get = |snapshot: &weekend_db::Snapshot<'_>| snapshot.get(c, b"a");
+    assert_eq!(get(&old).err(), Some(Error::Io));
+    let trace = disk.trace().unwrap();
+    assert_eq!(trace.len(), 1);
+    assert_eq!(trace[0].kind, IoKind::Read);
+    disk.clear_fault();
+    assert_eq!(
+        get(&old).unwrap().unwrap().as_bytes().unwrap(),
+        b"historical-only"
+    );
+    assert_eq!(
+        get(&db.snapshot()).unwrap().unwrap().as_bytes().unwrap(),
+        b"current"
+    );
+    assert_eq!(db.retained_snapshot(2).err(), Some(Error::NotFound));
+    drop(old);
+    drop(db);
+    assert_eq!(allocator.live(), 0);
+    assert_eq!(disk.durable_image().unwrap(), image);
+    let reopened = open();
+    assert_eq!(reopened.retained_ids().unwrap(), [1]);
+    assert_eq!(reopened.retained_snapshot(1).unwrap().revision(), 2);
+    assert_eq!(reopened.snapshot().revision(), 4);
+}

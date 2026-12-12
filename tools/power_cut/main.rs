@@ -8,11 +8,21 @@ use std::{
     process::{Command, Stdio},
 };
 use weekend_db::{
-    Database, DatabaseOptions, Limits, ReadOnlyDatabase, Snapshot, storage::FileCapacity,
+    CollectionId, Database, DatabaseOptions, Limits, ReadOnlyDatabase, Snapshot, Transaction,
+    storage::FileCapacity,
 };
 
 mod barrier;
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+fn report(line: std::fmt::Arguments<'_>) -> io::Result<()> {
+    write_report(&mut io::stdout().lock(), line)
+}
+
+fn write_report(output: &mut impl Write, line: std::fmt::Arguments<'_>) -> io::Result<()> {
+    writeln!(output, "{line}")?;
+    output.flush()
+}
 
 fn options() -> DatabaseOptions {
     DatabaseOptions::from(Limits {
@@ -37,13 +47,30 @@ fn payload(seed: u64, n: u64) -> Vec<u8> {
     bytes
 }
 
-fn init(path: &Path, seed: u64) -> Result<()> {
-    let db = Database::create_file_with_options(path, options())?;
+fn init(path: &Path, seed: u64, opts: DatabaseOptions) -> Result<()> {
+    let db = Database::create_file_with_options(path, opts)?;
     let c = db.create_collection()?;
-    let mut tx = db.begin();
-    tx.put(c, b"trial", &db.unsigned(seed)?)?;
+    let mut tx = prepare_seed(&db, c, seed)?;
     tx.commit()?;
     Ok(())
+}
+
+fn prepare_seed(db: &Database, c: CollectionId, seed: u64) -> weekend_db::Result<Transaction<'_>> {
+    let mut tx = db.begin();
+    tx.put(c, b"trial", &db.unsigned(seed)?)?;
+    Ok(tx)
+}
+
+fn prepare_edit(
+    db: &Database,
+    c: CollectionId,
+    seed: u64,
+    n: u64,
+) -> weekend_db::Result<Transaction<'_>> {
+    let mut tx = db.begin();
+    tx.put(c, &n.to_be_bytes(), &db.unsigned(n)?)?;
+    tx.put(c, b"current", &db.bytes(&payload(seed, n))?)?;
+    Ok(tx)
 }
 
 fn ack(n: u64, revision: u64, id: u64) -> String {
@@ -59,34 +86,46 @@ fn expected_ack(n: u64) -> String {
 fn worker(path: &Path) -> Result<()> {
     let (store, hook) = barrier::open(path)?;
     let db = Database::open_on_with_options(store, options())?;
+    serve(db, hook, io::stdin().lock(), io::stdout())
+}
+
+fn serve(
+    db: Database,
+    hook: barrier::Hook,
+    mut input: impl BufRead,
+    mut output: impl Write,
+) -> Result<()> {
     let c = db.collection_id(1);
-    let seed = db
-        .snapshot()
+    let snapshot = db.snapshot();
+    let seed = snapshot
         .get(c, b"trial")?
         .ok_or("missing trial")?
         .as_u64()?;
-    if db.snapshot().revision() != 2 {
+    if snapshot.revision() != 2 || snapshot.count(c)? != 1 {
         return Err("worker requires a fresh trial".into());
     }
+    drop(snapshot);
     let mode = if cfg!(windows) {
         "write-through"
     } else {
         "native"
     };
-    println!("READY {seed} {mode}");
-    io::stdout().flush()?;
-    for (i, line) in io::stdin().lock().lines().enumerate() {
-        let line = line?;
+    write_report(&mut output, format_args!("READY {seed} {mode}"))?;
+    let mut buffer = String::new();
+    for expected in 1u64.. {
+        buffer.clear();
+        if input.read_line(&mut buffer)? == 0 {
+            break;
+        }
+        let line = protocol_line(&buffer, "truncated worker request")?;
         let (seq, phase) = line.split_once(' ').ok_or("invalid request")?;
         let n = seq.parse::<u64>()?;
-        if n != i as u64 + 1 {
+        if n != expected {
             return Err("sequence mismatch".into());
         }
         hook.arm(phase)?;
         let id = if edit(n) {
-            let mut tx = db.begin();
-            tx.put(c, &n.to_be_bytes(), &db.unsigned(n)?)?;
-            tx.put(c, b"current", &db.bytes(&payload(seed, n))?)?;
+            let mut tx = prepare_edit(&db, c, seed, n)?;
             tx.commit()?;
             0
         } else if n % 4 == 2 {
@@ -96,8 +135,10 @@ fn worker(path: &Path) -> Result<()> {
             bookmark(n)
         };
         hook.finished()?;
-        println!("{}", ack(n, db.snapshot().revision(), id));
-        io::stdout().flush()?;
+        write_report(
+            &mut output,
+            format_args!("{}", ack(n, db.snapshot().revision(), id)),
+        )?;
     }
     Ok(())
 }
@@ -113,10 +154,16 @@ fn response(input: &mut impl BufRead) -> Result<String> {
     if input.read_line(&mut line)? == 0 {
         return Err("worker disconnected".into());
     }
-    Ok(line.trim_end().to_owned())
+    Ok(protocol_line(&line, "truncated worker reply")?.to_owned())
 }
 
-fn drive(path: &Path, seed: u64, count: u64, cut: &str, command: &[String]) -> Result<()> {
+fn drive(
+    path: &Path,
+    seed: u64,
+    count: u64,
+    cut: &str,
+    command: &[std::ffi::OsString],
+) -> Result<()> {
     if !(1..=4096).contains(&count) || command.is_empty() {
         return Err("expected 1..4096 steps and a worker command".into());
     }
@@ -155,8 +202,7 @@ fn drive(path: &Path, seed: u64, count: u64, cut: &str, command: &[String]) -> R
             }
             if phase != "complete" {
                 record(&mut ledger, &format!("CUT {n} {phase}"))?;
-                println!("CUT_READY step={n} phase={phase}");
-                io::stdout().flush()?;
+                report(format_args!("CUT_READY step={n} phase={phase}"))?;
                 // Keep stdin and the exclusive file handle open until external power is cut.
                 let mut line = String::new();
                 if input.read_line(&mut line)? != 0 {
@@ -283,17 +329,39 @@ fn verify(log: &Path, path: &Path) -> Result<()> {
     } else if !ids.is_empty() {
         return Err("unexpected bookmark".into());
     }
-    println!("verified acknowledged={acknowledged} recovered={n} retained={ids:?}");
+    report(format_args!(
+        "verified acknowledged={acknowledged} recovered={n} retained={ids:?}"
+    ))?;
     Ok(())
 }
 
 fn main() -> Result<()> {
-    let args: Vec<_> = env::args().skip(1).collect();
+    let args: Vec<_> = env::args_os().skip(1).collect();
     match args.as_slice() {
-        [cmd,path,seed] if cmd=="init" => init(path.as_ref(),seed.parse()?),
-        [cmd,path] if cmd=="worker" => worker(path.as_ref()),
-        [cmd,log,path] if cmd=="verify" => verify(log.as_ref(),path.as_ref()),
-        [cmd,log,seed,count,cut,command @ ..] if cmd=="drive" => drive(log.as_ref(),seed.parse()?,count.parse()?,cut,command),
+        [cmd, path, seed] if cmd == "init" => init(path.as_ref(), cli_text(seed)?.parse()?, options()),
+        [cmd, path] if cmd == "worker" => worker(path.as_ref()),
+        [cmd, log, path] if cmd == "verify" => verify(log.as_ref(), path.as_ref()),
+        [cmd, log, seed, count, cut, command @ ..] if cmd == "drive" => drive(
+            log.as_ref(),
+            cli_text(seed)?.parse()?,
+            cli_text(count)?.parse()?,
+            cli_text(cut)?,
+            command,
+        ),
         _ => Err("usage: power-cut init DB SEED | worker DB | drive LEDGER SEED STEPS PHASE COMMAND [ARGS...] | verify LEDGER RECOVERED_DB".into())
     }
 }
+
+fn cli_text(value: &std::ffi::OsStr) -> Result<&str> {
+    value
+        .to_str()
+        .ok_or_else(|| "expected UTF-8 for a number or phase".into())
+}
+
+fn protocol_line<'a>(line: &'a str, truncated: &'static str) -> Result<&'a str> {
+    let content = line.strip_suffix('\n').ok_or(truncated)?;
+    Ok(content.strip_suffix('\r').unwrap_or(content))
+}
+
+#[cfg(test)]
+mod ledger_tests;

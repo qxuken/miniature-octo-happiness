@@ -51,6 +51,14 @@ fn merged_rows_stop_at_each_visitor_error_and_preserve_the_backing() {
             (b'z', 26, revision),
         ];
         assert_eq!(draft.len(), expected.len());
+        let mut values = Vec::new();
+        draft
+            .visit_values(&db.mem, |key, value| {
+                values.push((key[0], value.as_u64()?));
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(values, expected.map(|(k, v, _)| (k, v)));
         let before = disk.durable_image().unwrap();
         let no_scratch = Memory::new(Limits {
             max_live_bytes: 0,
@@ -200,6 +208,13 @@ fn materialization_checks_the_total_before_copy_and_preserves_key_errors() {
         let snapshot = db.snapshot();
         let base = collection(&snapshot.head, id).unwrap();
         let original = disk.durable_image().unwrap();
+        // Inject an internal cardinality that cannot fit a materialized row array.
+        let mut oversized = base.clone();
+        oversized.base.as_mut().unwrap().len = usize::MAX;
+        assert!(matches!(
+            oversized.paged_rows::<u8>(&db.mem, |_| panic!("copied despite size overflow")),
+            Err(Error::Limit)
+        ));
         let row_bytes = 4 * std::mem::size_of::<(Vec<u8>, Value)>();
         let budget = |max_transaction_bytes| {
             Memory::new(Limits {
@@ -472,5 +487,248 @@ fn blob_limits_and_read_errors_preserve_the_source_and_sink() {
         let mut output = vec![7];
         assert_eq!(s.copy_blob(collection, key, &mut output), Err(expected));
         assert_eq!(output, [7]);
+    }
+}
+
+#[test]
+fn final_streamed_blob_revision_reopens_and_exhaustion_consumes_no_input() {
+    use crate::storage::{Fault, FileCapacity, FileFormat, IoKind, codec::packed::LEAF_BYTES};
+
+    let seed = Database::new().unwrap();
+    let c = seed.create_collection().unwrap();
+    seed.put_blob(c, b"key", 3, &b"old"[..]).unwrap();
+    let bookmark = seed.retain_snapshot(&seed.snapshot()).unwrap();
+    let disk = SimulatedDisk::new().unwrap();
+    {
+        let state = seed.read_state();
+        // Create a witnessed image at the penultimate revision with the normal offline encoder.
+        let head = Head {
+            revision: u64::MAX - 1,
+            data_revision: state.head.data_revision,
+            collections: state.head.collections.clone(),
+        };
+        Storage::create_format(
+            disk.clone(),
+            &seed.mem,
+            &head,
+            state.next_collection,
+            [23; 16],
+            &state.retention,
+            FileFormat::Extended(FileCapacity::MiB64),
+        )
+        .unwrap();
+    }
+    let open = || Database::open_on(disk.clone(), Limits::default()).unwrap();
+    let db = open();
+    let c = db.collection_id(c.as_u64());
+    assert_eq!(db.snapshot().revision(), u64::MAX - 1);
+    let bytes = [0x71; LEAF_BYTES + 1];
+    assert_eq!(
+        db.put_blob(c, b"key", bytes.len() as u64, &bytes[..]),
+        Ok(u64::MAX)
+    );
+    drop(db);
+    let image = disk.durable_image().unwrap();
+    let db = open();
+    let c = db.collection_id(c.as_u64());
+    disk.arm(usize::MAX, Fault::Error);
+    let mut input = &bytes[..];
+    let live = db.memory_usage().live_bytes;
+    assert_eq!(
+        db.put_blob(c, b"key", bytes.len() as u64, &mut input),
+        Err(Error::Exhausted)
+    );
+    assert_eq!(input, bytes);
+    assert!(
+        disk.trace()
+            .unwrap()
+            .iter()
+            .all(|e| !matches!(e.kind, IoKind::Write | IoKind::Sync))
+    );
+    assert_eq!(db.memory_usage().live_bytes, live);
+    assert_eq!(disk.durable_image().unwrap(), image);
+    drop(db);
+    let db = open();
+    let c = db.collection_id(c.as_u64());
+    let current = db.snapshot();
+    let retained = db.retained_snapshot(bookmark).unwrap();
+    assert_eq!(current.revision(), u64::MAX);
+    assert_eq!(retained.revision(), 2);
+    for (snap, expected) in [(current, &bytes[..]), (retained, &b"old"[..])] {
+        let mut out = Vec::new();
+        assert_eq!(
+            snap.copy_blob(c, b"key", &mut out),
+            Ok(Some(expected.len() as u64))
+        );
+        assert_eq!(out, expected);
+    }
+}
+
+#[test]
+fn legacy_and_packed_point_read_failures_stop_lookup_and_edit_before_changes() {
+    use crate::storage::{Fault, IoKind};
+
+    for options in [
+        DatabaseOptions::default().with_paged_reads(),
+        DatabaseOptions::default().with_packed_pages(),
+    ] {
+        let (disk, db, id, revision) = reopened_rows(options);
+        let snapshot = db.snapshot();
+        let base = collection(&snapshot.head, id).unwrap();
+        let original = disk.durable_image().unwrap();
+        let assert_first_read = |operation: &mut dyn FnMut() -> Result<()>| {
+            disk.arm(0, Fault::Error);
+            assert_eq!(operation(), Err(Error::Io));
+            let trace = disk.trace().unwrap();
+            assert_eq!(trace.len(), 1);
+            assert_eq!(trace[0].kind, IoKind::Read);
+            disk.clear_fault();
+        };
+        assert_first_read(&mut || base.record_revision(&db.mem, b"b").map(drop));
+        assert_first_read(&mut || base.lookup(&db.mem, b"b").map(drop));
+        let mut draft = base.clone();
+        assert_first_read(&mut || draft.edit(&db.mem, b"b", None, revision + 1));
+        assert_eq!(draft.len(), 4);
+        assert_eq!(draft.record_revision(&db.mem, b"b"), Ok(Some(revision)));
+        assert_eq!(
+            draft.lookup(&db.mem, b"b").unwrap().unwrap().as_u64(),
+            Ok(2)
+        );
+        draft.edit(&db.mem, b"b", None, revision + 1).unwrap();
+        assert_eq!(draft.len(), 3);
+        assert!(draft.lookup(&db.mem, b"b").unwrap().is_none());
+        assert_eq!(snapshot.get(id, b"b").unwrap().unwrap().as_u64(), Ok(2));
+        assert_eq!(disk.durable_image().unwrap(), original);
+    }
+}
+
+#[test]
+fn edit_reads_backing_only_when_it_can_change_key_membership() {
+    use crate::storage::{Fault, IoKind};
+
+    for options in [
+        DatabaseOptions::default().with_paged_reads(),
+        DatabaseOptions::default().with_packed_pages(),
+    ] {
+        let (disk, db, id, revision) = reopened_rows(options);
+        let snapshot = db.snapshot();
+        let base = collection(&snapshot.head, id).unwrap();
+        let image = disk.durable_image().unwrap();
+        let value = db.unsigned(99).unwrap();
+        // Key, prior edit (true for put), requested put, first read required, final count.
+        for (key, setup, put, reads, count) in [
+            (b"b", None, true, true, 4),
+            (b"b", Some(true), true, false, 4),
+            (b"b", Some(true), false, true, 3),
+            (b"b", Some(false), false, false, 3),
+            (b"b", None, false, true, 3),
+            (b"b", Some(false), true, false, 4),
+            (b"c", None, true, true, 5),
+        ] {
+            let mut draft = base.clone();
+            if let Some(replace) = setup {
+                draft
+                    .edit(&db.mem, key, replace.then_some(&value), revision + 1)
+                    .unwrap();
+            }
+            let before = draft.len();
+            disk.arm(0, Fault::Error);
+            let result = draft.edit(&db.mem, key, put.then_some(&value), revision + 2);
+            let trace = disk.trace().unwrap();
+            disk.clear_fault();
+            if reads {
+                assert_eq!(result, Err(Error::Io));
+                assert_eq!(trace.len(), 1);
+                assert_eq!(trace[0].kind, IoKind::Read);
+                assert_eq!(draft.len(), before);
+                draft
+                    .edit(&db.mem, key, put.then_some(&value), revision + 2)
+                    .unwrap();
+            } else {
+                result.unwrap();
+                assert!(trace.is_empty());
+            }
+            assert_eq!(draft.len(), count);
+            assert_eq!(
+                draft.record_revision(&db.mem, key),
+                Ok(put.then_some(revision + 2))
+            );
+            assert_eq!(
+                draft
+                    .lookup(&db.mem, key)
+                    .unwrap()
+                    .map(|v| v.as_u64().unwrap()),
+                put.then_some(99)
+            );
+        }
+        assert_eq!(snapshot.get(id, b"b").unwrap().unwrap().as_u64(), Ok(2));
+        assert_eq!(disk.durable_image().unwrap(), image);
+    }
+}
+
+#[test]
+fn refused_paged_edit_and_scan_allocations_release_scratch_and_allow_retry() {
+    use crate::memory::test_allocator::TestAllocator;
+    use std::sync::Arc;
+
+    for options in [
+        DatabaseOptions::default().with_paged_reads(),
+        DatabaseOptions::default().with_packed_pages(),
+    ] {
+        let (disk, db, id, revision) = reopened_rows(options);
+        let snapshot = db.snapshot();
+        let base = collection(&snapshot.head, id).unwrap();
+        let image = disk.durable_image().unwrap();
+        let value = db.unsigned(42).unwrap();
+        let allocator = Arc::new(TestAllocator::default());
+        let mem = Memory::with_allocator(Limits::default(), allocator.handle()).unwrap();
+        let mut hidden = base.clone();
+        for key in b"bdfh" {
+            hidden.edit(&mem, &[*key], None, revision + 1).unwrap();
+        }
+        let sweep = |operation: &mut dyn FnMut() -> Result<()>| {
+            let live = (mem.usage().0, allocator.live_bytes());
+            let start = allocator.requests();
+            operation().unwrap();
+            let requests = allocator.requests() - start;
+            assert!(requests > 0);
+            for allowed in 0..=requests {
+                let result = allocator.with_refusal(allowed, &mut *operation);
+                assert_eq!(
+                    result,
+                    if allowed == requests {
+                        Ok(())
+                    } else {
+                        Err(Error::OutOfMemory)
+                    }
+                );
+                assert_eq!((mem.usage().0, allocator.live_bytes()), live);
+            }
+        };
+        for (source, replacement, expected_len) in [(base, None, 3), (&hidden, Some(&value), 1)] {
+            sweep(&mut || {
+                // As in scan_records and publish, an error drops the private clone.
+                let mut draft = source.clone();
+                draft.edit(&mem, b"b", replacement, revision + 2)?;
+                assert_eq!(draft.len(), expected_len);
+                assert_eq!(
+                    draft.records.get(b"b").map(|r| r.revision),
+                    replacement.map(|_| revision + 2)
+                );
+                Ok(())
+            });
+        }
+        sweep(&mut || {
+            let rows = base.rows_owned(&mem)?;
+            assert_eq!(rows.len(), 4);
+            for ((key, value), expected) in rows.as_slice().iter().zip(b"bdfh") {
+                assert_eq!(key.as_slice(), &[*expected]);
+                assert_eq!(value.as_u64(), Ok(u64::from(*expected - b'a' + 1)));
+            }
+            Ok(())
+        });
+        assert_eq!(hidden.len(), 0);
+        assert_eq!(snapshot.get(id, b"b").unwrap().unwrap().as_u64(), Ok(2));
+        assert_eq!(disk.durable_image().unwrap(), image);
     }
 }

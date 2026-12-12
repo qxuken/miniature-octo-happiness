@@ -701,3 +701,457 @@ fn packed_copy_keeps_unchanged_updated_and_deleted_rows_distinct() {
         }
     }
 }
+
+#[test]
+fn publication_installs_the_directory_returned_by_the_writer() {
+    for packed in [false, true] {
+        let disk = SimulatedDisk::new().unwrap();
+        let db = Database::create_on_with_options(
+            disk.clone(),
+            [42; 16],
+            if packed { options() } else { limits().into() },
+        )
+        .unwrap();
+        let c = db.create_collection().unwrap();
+        let before = db.snapshot();
+        let mut tx = db.begin();
+        let value = db.integer(37).unwrap();
+        tx.put(c, b"key", &value).unwrap();
+        let revision = tx.commit().unwrap();
+
+        // An unmodified reader must go through the new packed directory.
+        // The eager format keeps the same value directly in the published head.
+        disk.arm(usize::MAX, storage::Fault::Error);
+        assert_eq!(db.snapshot().get(c, b"key"), Ok(Some(value.clone())));
+        let reads = disk.trace().unwrap();
+        assert_eq!(
+            reads.iter().any(|e| e.kind == storage::IoKind::Read),
+            packed
+        );
+        disk.clear_fault();
+        assert_eq!(before.get(c, b"key"), Ok(None));
+        assert_eq!(db.snapshot().revision(), revision);
+        drop(tx);
+        drop(before);
+        drop(db);
+        let reopened = Database::open_on(disk, limits()).unwrap();
+        assert_eq!(reopened.snapshot().revision(), revision);
+        assert_eq!(
+            reopened.snapshot().get(reopened.collection_id(1), b"key"),
+            Ok(Some(value))
+        );
+    }
+}
+
+#[test]
+fn packed_leaf_rewrite_merges_prefix_equal_gap_and_trailing_edits() {
+    use std::collections::BTreeMap;
+
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(disk.clone(), [43; 16], options()).unwrap();
+    let c = db.create_collection().unwrap();
+    // Two of these rows fit in a leaf. The third starts the next leaf.
+    let original: BTreeMap<u8, Vec<u8>> = (1..=7).map(|i| (i * 32, vec![i; 1400])).collect();
+    let mut tx = db.begin();
+    for (&key, bytes) in original.iter().rev() {
+        tx.put(c, &[key], &db.bytes(bytes).unwrap()).unwrap();
+    }
+    tx.commit().unwrap();
+    drop(tx);
+    let retained = db.retain_snapshot(&db.snapshot()).unwrap();
+    let before = disk.durable_image().unwrap();
+    let leaf_count = |bytes: &[u8]| {
+        let (regions, tail) = bytes.as_chunks::<4096>();
+        assert!(tail.is_empty());
+        regions
+            .iter()
+            .filter(|block| block[8..12] == 4u32.to_le_bytes())
+            .count()
+    };
+    assert_eq!(leaf_count(&before), 4);
+
+    let mut expected = original.clone();
+    let mut tx = db.begin();
+    // Insert after the final key, delete a leaf's first row, add a prefix,
+    // replace an existing row, and insert between rows in the first leaf.
+    for (key, byte) in [
+        (255, Some(9)),
+        (160, None),
+        (0, Some(10)),
+        (64, Some(11)),
+        (48, Some(12)),
+    ] {
+        if let Some(byte) = byte {
+            tx.put(c, &[key], &db.bytes(&[byte]).unwrap()).unwrap();
+            expected.insert(key, vec![byte]);
+        } else {
+            tx.delete(c, &[key]).unwrap();
+            expected.remove(&key);
+        }
+    }
+    tx.commit().unwrap();
+    drop(tx);
+    drop(db);
+
+    let after = disk.durable_image().unwrap();
+    assert_eq!(leaf_count(&after[before.len()..]), 3);
+    let db = Database::open_on(disk, limits()).unwrap();
+    let c = db.collection_id(1);
+    for (snapshot, model) in [
+        (db.snapshot(), expected),
+        (db.retained_snapshot(retained).unwrap(), original),
+    ] {
+        let actual: Vec<_> = snapshot
+            .scan(c)
+            .unwrap()
+            .into_iter()
+            .map(|(key, value)| (key, value.as_bytes().unwrap().to_vec()))
+            .collect();
+        let ordered: Vec<_> = model.into_iter().map(|(k, v)| (vec![k], v)).collect();
+        assert_eq!(actual, ordered);
+    }
+}
+
+#[test]
+fn writer_splits_only_past_leaf_payload_and_branch_fanout_limits() {
+    // One byte of key, plus 16 bytes of row framing and five bytes of byte-value framing.
+    const ROW_OVERHEAD: usize = 22;
+    const PAYLOAD: usize = 4096 - 64;
+
+    let check = |sizes: &[usize], expected_leaves: &[usize], expected_branches: &[usize]| {
+        let disk = SimulatedDisk::new().unwrap();
+        let db = Database::create_on_with_options(disk.clone(), [61; 16], options()).unwrap();
+        let c = db.create_collection().unwrap();
+        let empty = db.retain_snapshot(&db.snapshot()).unwrap();
+        let start = disk.durable_image().unwrap().len();
+        let mut tx = db.begin();
+        for (key, size) in sizes.iter().copied().enumerate() {
+            let key = u8::try_from(key).unwrap();
+            tx.put(c, &[key], &db.bytes(&vec![key; size]).unwrap())
+                .unwrap();
+        }
+        tx.commit().unwrap();
+        drop(tx);
+        // The live tree uses fence keys built by the writer. Reopen reconstructs them.
+        assert_eq!(
+            db.snapshot()
+                .get(c, &[0])
+                .unwrap()
+                .unwrap()
+                .as_bytes()
+                .unwrap(),
+            vec![0; sizes[0]]
+        );
+        drop(db);
+
+        let image = disk.durable_image().unwrap();
+        let (regions, tail) = image[start..].as_chunks::<4096>();
+        assert!(tail.is_empty());
+        let lengths = |kind: u32| -> Vec<usize> {
+            regions
+                .iter()
+                .filter(|b| &b[..8] == b"WDBOBJ01" && b[8..12] == kind.to_le_bytes())
+                .map(|b| {
+                    usize::try_from(u64::from_le_bytes(b[16..24].try_into().unwrap())).unwrap()
+                })
+                .collect()
+        };
+        assert_eq!(lengths(4), expected_leaves);
+        assert_eq!(
+            lengths(5),
+            expected_branches.iter().map(|n| n * 8).collect::<Vec<_>>()
+        );
+
+        let db = ReadOnlyDatabase::open_on(disk, options()).unwrap();
+        db.check().unwrap();
+        let c = db.collection_id(1);
+        assert_eq!(db.retained_snapshot(empty).unwrap().count(c), Ok(0));
+        let current = db.snapshot();
+        assert_eq!(current.count(c), Ok(sizes.len()));
+        for (key, size) in sizes.iter().copied().enumerate() {
+            let key = u8::try_from(key).unwrap();
+            let row = current.get(c, &[key]).unwrap().unwrap();
+            assert_eq!(row.as_bytes().unwrap(), vec![key; size]);
+        }
+    };
+
+    let exact = PAYLOAD - 2 * ROW_OVERHEAD;
+    check(&[0, exact], &[PAYLOAD], &[1]);
+    check(
+        &[0, exact + 1],
+        &[ROW_OVERHEAD, PAYLOAD - ROW_OVERHEAD + 1],
+        &[2],
+    );
+    check(&[PAYLOAD + 1 - ROW_OVERHEAD], &[PAYLOAD + 1], &[1]);
+    for (count, branches) in [(128, &[128][..]), (129, &[128, 1][..])] {
+        check(
+            &vec![PAYLOAD - ROW_OVERHEAD; count],
+            &vec![PAYLOAD; count],
+            branches,
+        );
+    }
+}
+
+fn retry_packed_commit_after_each_refusal(
+    disk: &SimulatedDisk,
+    revision: u64,
+    prepare: impl Fn(&Database, &mut weekend_db::Transaction<'_>),
+) {
+    let image = disk.durable_image().unwrap();
+    let allocator = std::sync::Arc::new(allocator::TestAllocator::default());
+    let open = |disk: &SimulatedDisk| {
+        Database::open_on_with_options(disk.clone(), options().with_allocator(allocator.handle()))
+            .unwrap()
+    };
+    let edit = |db: &Database, allowance| {
+        let mut tx = db.begin();
+        prepare(db, &mut tx);
+        let before = allocator.requests();
+        let result = match allowance {
+            Some(n) => allocator.with_refusal(n, || tx.commit()),
+            None => tx.commit(),
+        };
+        (result, allocator.requests() - before)
+    };
+    let reference = SimulatedDisk::from_image(&image).unwrap();
+    let db = open(&reference);
+    let (result, requests) = edit(&db, None);
+    assert_eq!(result, Ok(revision + 1));
+    assert!(requests > 0);
+    drop(db);
+    let expected = reference.durable_image().unwrap();
+    let db = open(disk);
+    for allowed in 0..requests {
+        assert_eq!(
+            edit(&db, Some(allowed)).0,
+            Err(Error::OutOfMemory),
+            "allocation {allowed}"
+        );
+        assert_eq!(db.snapshot().revision(), revision);
+        assert!(disk.durable_image().unwrap() == image);
+    }
+    assert_eq!(edit(&db, Some(requests)).0, Ok(revision + 1));
+    drop(db);
+    assert!(disk.durable_image().unwrap() == expected);
+}
+
+#[test]
+fn packed_catalog_growth_refusals_leave_the_file_exactly_retryable() {
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(disk.clone(), [39; 16], options()).unwrap();
+    // DATA starts with three words. Each collection takes four more, plus
+    // one pointer for a nonempty collection in this fixture. At 8, 16, 32
+    // and 64 words the next field is an ID, branch count, row count or pointer.
+    let populated = [
+        true, true, false, false, false, true, true, true, true, true, true, true, true,
+    ];
+    for present in populated {
+        let c = db.create_collection().unwrap();
+        if present {
+            let mut tx = db.begin();
+            tx.put(c, b"key", &db.bytes(b"before").unwrap()).unwrap();
+            tx.commit().unwrap();
+        }
+    }
+    let old = db.retain_snapshot(&db.snapshot()).unwrap();
+    let revision = db.snapshot().revision();
+    drop(db);
+    retry_packed_commit_after_each_refusal(&disk, revision, |db, tx| {
+        tx.put(db.collection_id(13), b"key", &db.bytes(b"after").unwrap())
+            .unwrap();
+    });
+    let db = Database::open_on_with_options(disk, options()).unwrap();
+    for (snapshot, last) in [
+        (db.snapshot(), b"after".as_slice()),
+        (db.retained_snapshot(old).unwrap(), b"before"),
+    ] {
+        for (i, &present) in populated.iter().enumerate() {
+            let c = db.collection_id(i as u64 + 1);
+            assert_eq!(snapshot.count(c), Ok(usize::from(present)));
+            if present {
+                let bytes = if i + 1 == populated.len() {
+                    last
+                } else {
+                    b"before"
+                };
+                assert_eq!(
+                    snapshot
+                        .get(c, b"key")
+                        .unwrap()
+                        .unwrap()
+                        .as_bytes()
+                        .unwrap(),
+                    bytes
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn packed_edit_refusals_preserve_shared_branches_and_retry_prefix_and_tail_rows() {
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(disk.clone(), [40; 16], options()).unwrap();
+    let many = db.create_collection().unwrap();
+    let single = db.create_collection().unwrap();
+    let empty = db.create_collection().unwrap();
+    let wide = [0x51; 4000];
+    let mut tx = db.begin();
+    // One row per leaf, with the last key alone in the second branch.
+    let value = db.bytes(&wide).unwrap();
+    for i in 0..129u16 {
+        tx.put(many, &i.to_be_bytes(), &value).unwrap();
+    }
+    tx.put(single, b"m", &db.bytes(b"middle").unwrap()).unwrap();
+    tx.commit().unwrap();
+    drop(tx);
+    let old = db.retain_snapshot(&db.snapshot()).unwrap();
+    let revision = db.snapshot().revision();
+    drop(db);
+    let prefix = [0xa1; 4010];
+    let tail = [0xb2; 4011];
+    retry_packed_commit_after_each_refusal(&disk, revision, |db, tx| {
+        for (id, key, bytes) in [
+            (
+                many.as_u64(),
+                128u16.to_be_bytes().as_slice(),
+                b"changed".as_slice(),
+            ),
+            (single.as_u64(), b"a", prefix.as_slice()),
+            (single.as_u64(), b"z", tail.as_slice()),
+            (empty.as_u64(), b"first", b"inserted"),
+        ] {
+            tx.put(db.collection_id(id), key, &db.bytes(bytes).unwrap())
+                .unwrap();
+        }
+    });
+    let db = Database::open_on_with_options(disk, options()).unwrap();
+    for (snapshot, changed) in [
+        (db.snapshot(), true),
+        (db.retained_snapshot(old).unwrap(), false),
+    ] {
+        let many = db.collection_id(many.as_u64());
+        let single = db.collection_id(single.as_u64());
+        let empty = db.collection_id(empty.as_u64());
+        assert_eq!(snapshot.count(many), Ok(129));
+        for i in 0..129u16 {
+            let expected = if changed && i == 128 {
+                b"changed".as_slice()
+            } else {
+                wide.as_slice()
+            };
+            assert_eq!(
+                snapshot
+                    .get(many, &i.to_be_bytes())
+                    .unwrap()
+                    .unwrap()
+                    .as_bytes()
+                    .unwrap(),
+                expected
+            );
+        }
+        for (id, key, expected) in [
+            (single, b"m".as_slice(), Some(b"middle".as_slice())),
+            (single, b"a", changed.then_some(prefix.as_slice())),
+            (single, b"z", changed.then_some(tail.as_slice())),
+            (empty, b"first", changed.then_some(b"inserted")),
+        ] {
+            let found = snapshot.get(id, key).unwrap();
+            assert_eq!(found.as_ref().map(|v| v.as_bytes().unwrap()), expected);
+        }
+    }
+}
+
+#[test]
+fn refusal_during_first_branch_split_preserves_full_retained_branch() {
+    let disk = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(disk.clone(), [41; 16], options()).unwrap();
+    let collection = db.create_collection().unwrap();
+    let original = [0x65; 4000];
+    let value = db.bytes(&original).unwrap();
+    let mut tx = db.begin();
+    for key in 0..128u16 {
+        tx.put(collection, &key.to_be_bytes(), &value).unwrap();
+    }
+    tx.commit().unwrap();
+    drop(tx);
+    let bookmark = db.retain_snapshot(&db.snapshot()).unwrap();
+    let revision = db.snapshot().revision();
+    drop(db);
+
+    let added = [0x76; 4000];
+    retry_packed_commit_after_each_refusal(&disk, revision, |db, tx| {
+        tx.put(
+            db.collection_id(collection.as_u64()),
+            &128u16.to_be_bytes(),
+            &db.bytes(&added).unwrap(),
+        )
+        .unwrap();
+    });
+    let db = Database::open_on_with_options(disk, options()).unwrap();
+    let collection = db.collection_id(collection.as_u64());
+    for (snapshot, count) in [
+        (db.snapshot(), 129),
+        (db.retained_snapshot(bookmark).unwrap(), 128),
+    ] {
+        assert_eq!(snapshot.count(collection), Ok(count));
+        for key in 0..128u16 {
+            assert_eq!(
+                snapshot
+                    .get(collection, &key.to_be_bytes())
+                    .unwrap()
+                    .unwrap()
+                    .as_bytes()
+                    .unwrap(),
+                original
+            );
+        }
+        let last = snapshot.get(collection, &128u16.to_be_bytes()).unwrap();
+        assert_eq!(
+            last.as_ref().map(|v| v.as_bytes().unwrap()),
+            (count == 129).then_some(added.as_slice())
+        );
+    }
+}
+
+#[test]
+fn one_key_edit_uses_the_selected_directory_encoding() {
+    for packed in [false, true] {
+        let disk = SimulatedDisk::new().unwrap();
+        let opts = if packed { options() } else { limits().into() };
+        let db = Database::create_on_with_options(disk.clone(), [86; 16], opts).unwrap();
+        let c = db.create_collection().unwrap();
+        let empty = db.retain_snapshot(&db.snapshot()).unwrap();
+        let start = disk.durable_image().unwrap().len();
+        let mut tx = db.begin();
+        tx.put(c, b"k", &db.unsigned(42).unwrap()).unwrap();
+        tx.commit().unwrap();
+        drop(tx);
+        drop(db);
+
+        let image = disk.durable_image().unwrap();
+        let (regions, tail) = image[start..].as_chunks::<{ storage::REGION }>();
+        assert!(tail.is_empty());
+        let kinds: Vec<_> = regions
+            .iter()
+            .map(|region| {
+                assert_eq!(&region[..8], b"WDBOBJ01");
+                u32::from_le_bytes(region[8..12].try_into().unwrap())
+            })
+            .collect();
+        // Packed rows inline the scalar in a leaf and branch. V2 emits a VALUE.
+        let expected: &[u32] = if packed { &[4, 5, 2, 3] } else { &[1, 2, 3] };
+        assert_eq!(kinds, expected, "packed={packed}");
+        let view = ReadOnlyDatabase::open_on(disk, limits().into()).unwrap();
+        view.check().unwrap();
+        let c = view.collection_id(1);
+        assert_eq!(
+            view.snapshot().get(c, b"k").unwrap().unwrap().as_u64(),
+            Ok(42)
+        );
+        assert_eq!(
+            view.retained_snapshot(empty).unwrap().get(c, b"k").unwrap(),
+            None
+        );
+    }
+}

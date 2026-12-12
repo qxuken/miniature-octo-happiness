@@ -25,6 +25,7 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       has_jobs: ${{ steps.plan.outputs.has_jobs }}
       artifact: ${{ steps.plan.outputs.artifact }}
+      windows_publication: ${{ steps.plan.outputs.windows_publication }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -57,6 +58,12 @@ jobs:
           echo "artifact=r1-plan-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
           echo "matrix=$(jq -c . target/r1/plan/matrix.json)" >> "$GITHUB_OUTPUT"
           echo "has_jobs=$(jq '.include | length > 0' target/r1/plan/matrix.json)" >> "$GITHUB_OUTPUT"
+          windows_publication=true
+          if (( ${#args[@]} )); then
+            changes=$(git diff --name-only "$BASE...HEAD" -- src/storage/logical/ 'src/storage/windows*.rs' xtask/src/mutations.rs xtask/src/mutations_windows.rs xtask/tests/mutations-windows-logical.json .github/workflows/r1.yml Cargo.lock Cargo.toml)
+            if [[ -z "$changes" ]]; then windows_publication=false; fi
+          fi
+          echo "windows_publication=$windows_publication" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
           name: r1-plan-${{ github.run_attempt }}
@@ -96,6 +103,13 @@ jobs:
           PROFILE: ${{ matrix.profile }}
           LIST: ${{ matrix.list }}
         run: |
+          if grep -q '^r1-sqlite-' "target/r1/plan/$LIST"; then
+            cargo +1.100.0 fetch --locked --manifest-path tools/sqlite-baseline/Cargo.toml
+            if [[ "$RUNNER_OS" == Linux ]] && ! pkg-config --exists sqlite3; then
+              sudo apt-get update
+              sudo apt-get install --yes --no-install-recommends libsqlite3-dev pkg-config
+            fi
+          fi
           args=(--cases-file "target/r1/plan/$LIST" --toolchain 1.100.0)
           if [[ "$RUNNER_OS" == Windows ]]; then args+=(--case r1-coordinator- --profile "$PROFILE")
           elif [[ "$PROFILE" == release ]]; then args+=(--release); fi
@@ -111,3 +125,29 @@ jobs:
             target/r1/mutations/**
             !target/r1/mutations/build*/**
             !target/r1/mutations/source/**
+
+  windows-publication:
+    needs: plan
+    if: needs.plan.outputs.windows_publication == 'true'
+    name: Windows logical publication controls
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.revision || github.sha }}
+      - name: Verify both publication errors in debug and release
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          cargo +1.100.0 fetch --locked
+          cargo +1.100.0 xtask mutations --case windows-logical- --toolchain 1.100.0 --output target/windows-publication
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: r1-windows-logical-publication-${{ github.run_attempt }}
+          path: |
+            target/windows-publication/**
+            !target/windows-publication/build*/**
+            !target/windows-publication/source/**
+          if-no-files-found: error

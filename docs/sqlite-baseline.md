@@ -369,3 +369,103 @@ workload. It queried SQLite's integrity check and rechecked the Weekend DB
 revision and retained IDs. The paced rounds all reported digest
 `414107962869247620`. The [proof checksums](decisions/sqlite-arrivals-b07977a.sha256)
 bind the local archive's exact sources, workers, raw logs and replay tools.
+
+## Full-width edits at 100 offered writes per second
+
+At `1277b6b`, each of 128 transactions replaced **all 32 keys** with new 512-byte values. Every second transaction added a separately durable bookmark. The two optimized workers ran twice on each platform, reversing their order in the second round. Each reopened four times and checked the current view and all 64 retained views through backup, restore and compaction. All eight runs reproduced digest `17443287787374792273`, also calculated independently from the expected epoch and key bytes.
+
+| Platform and engine | Response p50 / p95 / p99 (ms) | Queue p99 (ms) | Commit p99 (ms) | Compacted bytes |
+| --- | ---: | ---: | ---: | ---: |
+| macOS arm64 APFS, Weekend DB | 323.052 / 707.030 / 791.973 | 771.107 | 15.711 | 8,675,328 |
+| macOS arm64 APFS, SQLite | 6.914 / 20.285 / 28.746 | 18.746 | 10.910 | 1,257,472 |
+| Docker Linux arm64 ext4, Weekend DB | 4.508 / 7.960 / 8.526 | 0.000 | 4.131 | 8,675,328 |
+| Docker Linux arm64 ext4, SQLite | 4.198 / 9.324 / 12.055 | 2.055 | 8.559 | 1,224,704 |
+
+The p99 queue delay shows that the macOS Weekend DB worker fell behind the 10 ms arrivals during these bursts. Docker Linux kept pace at p99 on the same workload. The 256 samples per engine and platform are pooled nearest-rank quantiles. Queue time measures how long a scheduled request waited for the preceding request to finish. Response includes dispatch, edit and any pin due on that request. The SQLite sizes include its observed WAL and shared-memory files. Timing covers these development machines and this short schedule.
+
+The [evidence checksum](decisions/sqlite-fullwidth-1277b6b.sha256) binds the frozen source, four workers, raw samples and analysis script. The worker arguments after the fresh output path were `128 32 32 512 2 4 10000`. Fresh extraction reproduced the worker hashes and the table.
+
+### Time inside macOS durability barriers
+
+Two instrumented repeats of the full-width workload timed each successful `fcntl(F_FULLFSYNC)` in the native adapter. Each of the 256 data commits and 128 bookmark commits issued exactly three successful calls during its measured publication. The three barriers together consumed **74.1–75.4% of data commit time** and **92.2% of bookmark commit time**. No single barrier dominated. The six per-round means for the three data barriers ranged from 2.51 to 3.04 ms.
+
+Across complete write requests, including staging the edit and performing every other bookmark, the barrier calls accounted for 77.4% and 78.6% of service time. Instrumented mean service times were 16.39 and 15.12 ms. Unmodified worker runs bracketing the probes measured 14.49 and 16.41 ms. Each exceeded the 10 ms arrival interval. This explains why that schedule accumulated queue delay even with a single writer. The measured syscall elapsed time includes any scheduling delay inside the call.
+
+The probe added timestamps and stderr records in a scratch build. All four runs verified the current view and 64 retained views after reopen and maintenance. The [restored evidence](decisions/fullsync-attribution-1277b6b.sha256) includes the source archive, instrumentation patch, both executables, operation timings and verifier.
+
+### Peak resident memory with one or 64 retained views
+
+Each fresh worker replaced the same 32 keys in each of 128 paced transactions. One schedule retained the final revision. The other retained every second revision. A parent process used `wait4` to collect the child's lifetime peak RSS on exit, converting Linux KiB to bytes. The measurement includes the worker's verification data, four reopens, backup, restore and compaction. It cannot attribute the peak to an individual phase or allocator.
+
+| Platform and worker | One retained view, MiB (runs 1 / 2) | 64 retained views, MiB (runs 1 / 2) |
+| --- | ---: | ---: |
+| macOS arm64 APFS, Weekend DB | 7.17 / 7.05 | 19.84 / 19.42 |
+| macOS arm64 APFS, SQLite | 8.36 / 8.38 | 9.45 / 9.50 |
+| Docker Linux arm64 ext4, Weekend DB | 5.79 / 5.79 | 13.39 / 13.39 |
+| Docker Linux arm64 ext4, SQLite | 7.36 / 7.29 | 8.43 / 8.42 |
+
+The second round reversed both history and engine order. All 16 processes exited successfully. An independent replay computed the expected digest for each history schedule and matched every report. The [RSS evidence](decisions/fullwidth-rss-1277b6b.sha256) contains the measurement wrapper, command script, raw observations and replay. Its worker hashes identify the binaries in the [full-width benchmark archive](decisions/sqlite-fullwidth-1277b6b.sha256).
+
+### Full-width 256-key edits with packed pages at e53fbd5
+
+The default format reached the 64 MiB image limit on macOS and Docker Linux during the first schedule, before its only bookmark. On macOS the 66,064,384-byte file reopened at revision 63. An independent reader checked all 256 values at edit 61 and confirmed the same file hash after close.
+
+A scratch build changed only the Weekend DB fixture's creation call to `Database::create_file_with_options(&path, weekend_db::DatabaseOptions::default().with_packed_pages())`. Both formats have the same 64 MiB capacity. The release workers took arguments `128 256 256 64 128 4 25000` for one final bookmark and `128 256 256 64 2 4 25000` for 64 bookmarks. Each edit replaced every key. The second round reversed the engine and history order. Both hosts ran on the same development machine, with Docker Linux on ext4 and native macOS on APFS. The schedules overlapped, so the measurements include host contention.
+
+| Host | Engine | Bookmarks | Response p50 / p95 / p99 (ms) | Queue p99 (ms) | Compacted bytes |
+| --- | --- | ---: | ---: | ---: | ---: |
+| macOS | Packed | 1 | 15.986 / 20.039 / 21.947 | 0 | 57,344 |
+| macOS | SQLite | 1 | 10.417 / 16.926 / 20.229 | 0 | 73,728 |
+| Linux | Packed | 1 | 11.095 / 15.381 / 16.592 | 0 | 57,344 |
+| Linux | SQLite | 1 | 8.947 / 15.355 / 19.027 | 0 | 40,960 |
+| macOS | Packed | 64 | 18.052 / 27.897 / 35.945 | 10.945 | 2,121,728 |
+| macOS | SQLite | 64 | 11.500 / 19.187 / 23.051 | 0 | 1,396,736 |
+| Linux | Packed | 64 | 11.307 / 17.331 / 19.046 | 0 | 2,121,728 |
+| Linux | SQLite | 64 | 10.022 / 16.502 / 18.334 | 0 | 1,363,968 |
+
+Each row pools 256 requests using nearest ranks. Response includes any bookmark due on that request. SQLite sizes include observed sidecars. Packed files closed at 4,796,416 bytes with one bookmark and 5,054,464 with 64. The macOS packed worker accumulated queue delay in the heavier schedule at 40 offered edits per second. These short bursts leave sustained service limits open.
+
+All 16 runs verified reopen, backup, restore and compaction. Independent replay reproduced digests 16318390052687920013 and 11284625722134622521 for one and 64 bookmarks. Fresh extraction verified 35 payload hashes, recomputed the timing table and reopened the default-format file. The [archive checksum](decisions/sqlite-packed-e53fbd5.sha256) binds the original source, scratch build instructions, binaries, logs, samples and replay.
+
+### 512 retained revisions at 48d3482
+
+On both hosts the [maintained comparison](../tools/sqlite-baseline/README.md) replaced 32 keys with 64-byte values every 25 ms and committed a separate durable bookmark after every edit. Each worker ran twice, reversing the order in round two. Response includes the bookmark. Percentiles pool 1,024 requests per row. Restore includes verification and is reported separately for the two rounds.
+
+| Host | Engine | Response p50 / p95 / p99 (ms) | Restore with verification (ms) | Compacted bytes including sidecars |
+| --- | --- | ---: | ---: | ---: |
+| macOS APFS | Packed | 19.093 / 22.968 / 26.999 | 118.9 / 112.9 | 6,389,760 |
+| macOS APFS | SQLite | 8.907 / 13.808 / 18.198 | 632.1 / 630.8 | 1,421,312 |
+| Docker Linux ext4 | Packed | 9.424 / 16.651 / 43.638 | 65.0 / 58.4 | 6,389,760 |
+| Docker Linux ext4 | SQLite | 6.162 / 11.715 / 15.548 | 709.6 / 698.2 | 1,388,544 |
+
+The packed files closed at 14,217,216 bytes before compaction. The packed worker queued 17 requests on macOS and 30 on Linux. The two hosts shared hardware and ran concurrently. SQLite spent longer in verified restore, which checks the history through the comparison's version queries. These timings describe the complete fixture operations on this host.
+
+All eight executions matched digest 13048948268906098925. After fresh extraction, an independent macOS reader checked every key in the current view and all 512 retained revisions in each of 12 packed images, including backups and restores. The SQLite replay ran integrity checks and verified all retained IDs, epochs and payloads in the corresponding 12 SQLite databases. Each main database file kept its hash. The [proof archive](decisions/sqlite-history-48d3482.sha256) also reproduced the response quantiles.
+
+### Partial updates and version identity at 5bceed5
+
+The SQLite verifier used to accept a version moved to an earlier edit when its payload and all visible values stayed the same. In the five-key fixture, bookmark 3 inherits key 2 from edit 2. Moving the version to edit 1 preserved the current view and the old verifier returned success. The comparator now reads the version epoch selected by SQLite and compares it with the epoch encoded in the payload. This check applies to the current and every retained view.
+
+| Control | Passing case | Rejected case |
+| --- | --- | --- |
+| `r1-sqlite-version-epoch` | Key 2 carries edit 2 in both the row and payload | Moving the row to edit 1 fails the epoch check |
+| `r1-sqlite-retained-state` | The inherited value matches the forward replay | Restoring the epoch and changing payload byte 16 fails at bookmark 3 |
+
+Run `cargo +1.100.0 xtask mutations --case r1-sqlite- --toolchain 1.100.0 --output target/sqlite-controls-debug` after fetching the standalone manifest's locked dependencies. Add `--release` and choose a fresh output directory for the optimized run. The regression first failed against the old verifier. Each control then disabled one comparison and the exact regression failed at the intended assertion on macOS and Docker Linux arm64 in both profiles. All six SQLite tests passed in each profile and all 16 planner and mutation tests passed on each host.
+
+For the longer run, use the [comparison command](../tools/sqlite-baseline/README.md) with `--packed-pages --commits 511 --keys 32 --batch 3 --payload 64 --retain-every 2 --reopens 3 --rounds 1`. Both engines on both hosts matched digest 6117065254944644696. The final partial interval contributed bookmark 256. Independent replay of the [restored evidence](decisions/sqlite-version-5bceed5.sha256) checked all 1,559 required versions in each SQLite image and verified integrity and the ordered catalog. Both backups and restores contained 1,565 versions before reclamation. Each compacted database contained exactly the required 1,559.
+
+### Workload decision pairs at c37bf43
+
+The controller and SQLite worker compile the same forward replay. Each target has separate named tests and mutations. The following rows use the order of the predicates in each source guard. In each three-condition OR, 000 accepts the input and 100, 010 and 001 independently reject it. The nested two-condition OR uses the corresponding prefixes 00, 10 and 01. For pins, 00 skips the epoch and 10 or 01 saves it.
+
+| Guard | Baseline | First condition | Second condition | Third condition |
+| --- | --- | --- | --- | --- |
+| Transactions | 5 commits, 4 keys, batch 1 | 513 commits | 257 keys | batch 5 |
+| Payload and schedule | 16 bytes, one reopen, interval 2 | 15 bytes | 129 reopens | interval 0 |
+| Byte budget | 64 commits, 256 keys, batch 256, 4,096 bytes, interval 1 | one commit at 4,097 bytes | 65 commits at interval 2 | 65 commits with batch 1 |
+| Scheduled or final pin | edit 1 of 5, interval 2 | edit 2 | edit 5 | — |
+
+The byte baseline lands exactly on the 1 MiB view and both 64 MiB aggregate limits. Each rejection exceeds only its named budget. The replay checks the originating edit for each of four keys at bookmarks 2, 4 and 5, including seeded keys at bookmark 2. The first interval mutation also matched the modulo expression and the source check rejected it before execution. Its replacement targets the admission guard alone.
+
+After fetching the locked dependencies, run `cargo +1.100.0 xtask mutations --case r1-sqlite-work- --toolchain 1.100.0 --output target/sqlite-work-debug`. Add `--release` and choose a new output for the optimized campaign. On macOS and Docker Linux arm64 each profile ran six distinct baselines and detected all 22 changes. The [restored campaign](decisions/sqlite-work-c37bf43.sha256) checked all 304 process receipts, the exact failing tests, decision tables and copied source hashes.

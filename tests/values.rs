@@ -309,3 +309,64 @@ fn value_edit_weight_and_child_depth_have_independent_boundaries() {
         }
     }
 }
+
+#[test]
+#[ignore = "million-entry list capacity qualification"]
+fn list_reaches_the_maximum_entry_limit_with_all_radix_paths_readable() {
+    const CAP: usize = 1_000_000;
+    let db = Database::with_limits(Limits {
+        max_entries: CAP,
+        max_value_bytes: 32 << 20,
+        max_live_bytes: 64 << 20,
+        ..Default::default()
+    })
+    .unwrap();
+    let digits: Vec<_> = (0..251).map(|n| db.integer(n).unwrap()).collect();
+    let mut list = db.list().unwrap();
+    let mut boundary = None;
+    for index in 0..CAP {
+        list = list.list_push(&digits[index % digits.len()]).unwrap();
+        if index == 65_536 {
+            boundary = Some(list.clone());
+        }
+    }
+    assert_eq!(list.list_push(&digits[0]), Err(Error::Limit));
+    assert_eq!(list.list_get(CAP), Err(Error::Bounds));
+    for index in 0..CAP {
+        assert_eq!(list.list_get(index).unwrap(), digits[index % digits.len()]);
+    }
+
+    // Keep the full root alive across a tail removal, reinsertion and overwrite.
+    let marker = db.integer(-1).unwrap();
+    let last = CAP - 1;
+    assert_eq!(list.list_insert(last, &marker), Err(Error::Limit));
+    let trimmed = list.list_remove(last).unwrap();
+    assert_eq!(trimmed.len().unwrap(), last);
+    assert_eq!(trimmed.list_get(last), Err(Error::Bounds));
+    let refilled = trimmed.list_insert(last, &marker).unwrap();
+    assert_eq!(refilled.len().unwrap(), CAP);
+    assert_eq!(refilled.list_get(last).unwrap(), marker);
+    let replaced = refilled.list_set(65_536, &marker).unwrap();
+    assert_eq!(replaced.list_get(65_536).unwrap(), marker);
+    assert_eq!(replaced.list_get(last).unwrap(), marker);
+    assert_eq!(
+        refilled.list_get(65_536).unwrap(),
+        digits[65_536 % digits.len()]
+    );
+    assert_eq!(list.list_get(last).unwrap(), digits[last % digits.len()]);
+
+    let saved = boundary.unwrap();
+    let shorter = saved.list_remove(65_536).unwrap();
+    assert_eq!(shorter.list_get(65_536), Err(Error::Bounds));
+    assert_eq!(
+        saved.list_get(65_536).unwrap(),
+        digits[65_536 % digits.len()]
+    );
+    for index in 0..65_536 {
+        assert_eq!(
+            shorter.list_get(index).unwrap(),
+            digits[index % digits.len()]
+        );
+    }
+    assert!(db.memory_usage().peak_bytes <= 64 << 20);
+}

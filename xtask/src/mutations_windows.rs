@@ -4,6 +4,7 @@ use crate::trace_process::Report;
 use sha2::Digest;
 const TEST: &str =
     "storage::windows_rng::tests::identity_rejects_every_nonzero_status_before_accepting_bytes";
+const PUBLICATION_CASES: &str = include_str!("../tests/mutations-windows-logical.json");
 const COORDINATOR_CASES: &str = include_str!("../tests/mutations.json");
 const COORDINATOR_ORACLE: &str = include_str!("../tests/coordinator-windows-oracle.json");
 
@@ -59,21 +60,27 @@ fn assertion(case: &Case) -> Result<String> {
             "called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7]".into(),
         ),
         "windows-rng-diagnostic-omission" => Ok("called `Option::unwrap()` on a `None` value".into()),
+        "windows-logical-canonical-source" => Ok("  left: Err(Invalid)".into()),
+        "windows-logical-staging-parent" => Ok("  left: Err(Io)".into()),
         name if name.starts_with("r1-coordinator-") => coordinator_oracle()?.assertions
             .remove(name).context("missing coordinator assertion"),
         _ => anyhow::bail!("unknown Windows mutation contract"),
     }
 }
-fn qualifies(report: &Report, log: &str, case: &Case, mutant: bool) -> bool {
+fn qualifies(report: &Report, stdout: &str, stderr: &str, case: &Case, mutant: bool) -> bool {
     #[cfg(windows)]
     if report.stopped || report.timed_out || report.output_exceeded {
         return false;
     }
     let (exit, outcome) = if mutant { (101, "FAILED") } else { (0, "ok") };
-    if report.exit != Some(exit) || !report.qualifies(mutant) || log.contains("running 0 tests") {
+    if report.exit != Some(exit)
+        || !report.qualifies(mutant)
+        || stdout.contains("running 0 tests")
+        || stderr.contains("running 0 tests")
+    {
         return false;
     }
-    for line in log.lines() {
+    for line in stdout.lines().chain(stderr.lines()) {
         if (line.starts_with("error:") && !line.starts_with("error: test failed, to rerun pass "))
             || line.starts_with("error[")
         {
@@ -87,12 +94,12 @@ fn qualifies(report: &Report, log: &str, case: &Case, mutant: bool) -> bool {
         }
     }
     exact_test_result(
-        log,
+        stdout,
         case.exact_test.as_deref().unwrap_or(&case.test),
         outcome,
     ) && (!mutant
         || assertion(case)
-            .is_ok_and(|needle| log.lines().filter(|line| *line == needle).count() == 1))
+            .is_ok_and(|needle| stdout.lines().filter(|line| *line == needle).count() == 1))
 }
 fn windows_cases() -> Result<Inventory> {
     #[cfg(windows)]
@@ -243,9 +250,7 @@ fn invoke(
     proof["commands"].as_array_mut().unwrap().push(row);
     crate::trace_process::write_proof(output, proof)?;
     let report = result?;
-    let mut log = fs::read(stdout)?;
-    log.extend(fs::read(stderr)?);
-    Ok((report, String::from_utf8(log)?))
+    Ok((report, fs::read_to_string(stdout)?))
 }
 #[cfg(windows)]
 pub(super) fn run(run: &Run, options: Options) -> Result<()> {
@@ -257,6 +262,10 @@ pub(super) fn run(run: &Run, options: Options) -> Result<()> {
         instrumentation,
         support::{cmd, path},
     };
+    let publication = options
+        .prefixes
+        .iter()
+        .any(|p| p.starts_with("windows-logical-"));
     let coordinator = options
         .prefixes
         .iter()
@@ -270,6 +279,15 @@ pub(super) fn run(run: &Run, options: Options) -> Result<()> {
             "select a single Windows mutation registry"
         );
         coordinator_cases()?
+    } else if publication {
+        ensure!(
+            options
+                .prefixes
+                .iter()
+                .all(|p| p.starts_with("windows-logical-")),
+            "select a single Windows mutation registry"
+        );
+        parse_inventory(PUBLICATION_CASES)?
     } else {
         windows_cases()?
     };
@@ -324,6 +342,9 @@ pub(super) fn run(run: &Run, options: Options) -> Result<()> {
             .map(|r| if *r { "release" } else { "debug" })
             .collect::<Vec<_>>()
     );
+    if publication {
+        proof["fixture_sha256"] = json!(format!("{:x}", sha2::Sha256::digest(PUBLICATION_CASES)));
+    }
     if coordinator {
         proof["scope"] = json!(
             "Native Windows coordinator controls with exact tests and assertion diagnostics in debug and release"
@@ -481,7 +502,8 @@ pub(super) fn run(run: &Run, options: Options) -> Result<()> {
                         let executable = artifact(&log, &target, case)?;
                         let binary = output.join("binaries").join(format!("{label}.exe"));
                         fs::copy(&executable, &binary)?;
-                        let passed = qualifies(&report, &log, case, mutant);
+                        let stderr = fs::read_to_string(output.join(format!("{label}.stderr")))?;
+                        let passed = qualifies(&report, &log, &stderr, case, mutant);
                         proof["results"].as_array_mut().unwrap().push(json!({"case":case,"profile":profile,"mutant":mutant,"passed":passed,"executable":executable,"binary":binary,"binary_sha256":sha(&binary)?,"source_sha256":sha(&file)?,"expected_assertion":if mutant {Some(assertion(case)?)} else {None},"target":target}));
                         crate::trace_process::write_proof(&output, &proof)?;
                         ensure!(passed, "baseline or mutant contract failed: {label}");
@@ -626,10 +648,11 @@ mod tests {
                 cleanup_verified: true,
                 ..Default::default()
             };
-            assert!(qualifies(&report, &log, case, true));
+            assert!(qualifies(&report, &log, "", case, true));
             assert!(!qualifies(
                 &report,
                 &log.replace(&message, "unrelated failure"),
+                "",
                 case,
                 true
             ));
@@ -651,6 +674,25 @@ mod tests {
             .unwrap();
             assert!(pinned_source(&data, case, &format!("{source}\n")).is_err());
             apply_native(case, &source).unwrap();
+        }
+    }
+    #[test]
+    fn publication_registry_pins_both_native_path_assertions() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let data = parse_inventory(PUBLICATION_CASES).unwrap();
+        assert_eq!(data.cases.len(), 2);
+        for case in &data.cases {
+            assert_eq!(case.file, Path::new("src/storage/logical/stream.rs"));
+            assert_eq!(case.package, "weekend-db");
+            assert_eq!(case.target, "--lib");
+            assert!(
+                case.test
+                    .starts_with("storage::logical::stream::boundary_tests::windows_publication_")
+            );
+            let src = fs::read_to_string(root.join(&case.file)).unwrap();
+            pinned_source(&data, case, &src).unwrap();
+            apply_native(case, &src).unwrap();
+            assertion(case).unwrap();
         }
     }
     #[test]
@@ -697,15 +739,33 @@ mod tests {
                 cleanup_verified: true,
                 ..Default::default()
             };
-            assert!(qualifies(&report, &good, &case, false));
+            assert!(qualifies(&report, &good, "", &case, false));
             assert!(!qualifies(
                 &report,
                 "running 0 tests\ntest result: ok. 0 passed; 0 failed;",
+                "",
                 &case,
                 false
             ));
             report.exit = Some(101);
-            assert!(qualifies(&report, &failed, &case, true));
+            assert!(!qualifies(&report, "", &failed, &case, true));
+            assert!(!qualifies(
+                &report,
+                &failed,
+                "error: compilation failed",
+                &case,
+                true
+            ));
+            assert!(!qualifies(&report, &failed, "running 0 tests", &case, true));
+            let needle = assertion(&case).unwrap();
+            assert!(!qualifies(
+                &report,
+                &failed.replace(&needle, ""),
+                &needle,
+                &case,
+                true
+            ));
+            assert!(qualifies(&report, &failed, "", &case, true));
             for bad in [
                 "error: compilation failed".to_owned(),
                 format!("compiler help: {failed}"),
@@ -731,27 +791,27 @@ mod tests {
                     json!({"reason":"compiler-message","message":{"level":"error"}})
                 ),
             ] {
-                assert!(!qualifies(&report, &bad, &case, true));
+                assert!(!qualifies(&report, &bad, "", &case, true));
             }
             report.cleanup_verified = false;
-            assert!(!qualifies(&report, &failed, &case, true));
+            assert!(!qualifies(&report, &failed, "", &case, true));
             report.cleanup_verified = true;
             report.failure = Some("timeout/output/ownership failure".into());
-            assert!(!qualifies(&report, &failed, &case, true));
+            assert!(!qualifies(&report, &failed, "", &case, true));
             report.failure = None;
             report.exit = Some(0);
-            assert!(!qualifies(&report, &failed, &case, true));
+            assert!(!qualifies(&report, &failed, "", &case, true));
             #[cfg(windows)]
             {
                 report.exit = Some(101);
                 report.timed_out = true;
-                assert!(!qualifies(&report, &failed, &case, true));
+                assert!(!qualifies(&report, &failed, "", &case, true));
                 report.timed_out = false;
                 report.output_exceeded = true;
-                assert!(!qualifies(&report, &failed, &case, true));
+                assert!(!qualifies(&report, &failed, "", &case, true));
                 report.output_exceeded = false;
                 report.stopped = true;
-                assert!(!qualifies(&report, &failed, &case, true));
+                assert!(!qualifies(&report, &failed, "", &case, true));
             }
         }
     }

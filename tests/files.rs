@@ -583,3 +583,31 @@ fn windows_claim_guards_io_and_unlock_releases_the_read_only_handle() {
     drop(FileStore::open(&path).unwrap());
     assert_eq!(fs::read(&path).unwrap(), before);
 }
+
+#[cfg(unix)]
+#[test]
+fn verify_binding_requires_a_claim_and_rechecks_the_current_name() {
+    use weekend_db::storage::ByteStore;
+
+    let dir = Directory::new();
+    let path = dir.file("current");
+    let moved = dir.file("original");
+    fs::write(&path, b"original").unwrap();
+    let mut store = FileStore::open(&path).unwrap();
+    assert_eq!(store.verify_binding(), Err(Error::Io));
+    store.lock().unwrap();
+    assert_eq!(store.verify_binding(), Ok(()));
+
+    fs::rename(&path, &moved).unwrap();
+    assert_eq!(store.verify_binding(), Err(Error::Busy));
+    fs::write(&path, b"replacement").unwrap();
+    assert_eq!(store.verify_binding(), Err(Error::Busy));
+    fs::remove_file(&path).unwrap();
+    fs::hard_link(&moved, &path).unwrap();
+    assert_eq!(store.verify_binding(), Ok(()));
+
+    store.unlock();
+    fs::remove_file(&path).unwrap();
+    assert_eq!(store.verify_binding(), Err(Error::Io));
+    assert_eq!(fs::read(&moved).unwrap(), b"original");
+}

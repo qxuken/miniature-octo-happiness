@@ -1757,3 +1757,65 @@ mod clone_decisions {
         }
     }
 }
+
+#[cfg(test)]
+mod namespace_identity_tests {
+    use super::*;
+
+    #[test]
+    fn identical_single_link_device_is_refused_by_both_namespace_checks() {
+        let fixture = super::decision_tests::PathFixture::new("identical-device");
+        let regular = fixture.0.join("regular");
+        std::fs::write(&regular, b"").unwrap();
+        for (path, regular_file) in [(regular.as_path(), true), (Path::new("/dev/null"), false)] {
+            let location = Location::new(path).unwrap();
+            let expected = File::open(path).unwrap();
+            let descriptor = expected.metadata().unwrap();
+            let named = location.open_flags(0).unwrap().metadata().unwrap();
+            assert_eq!(
+                (named.dev(), named.ino()),
+                (descriptor.dev(), descriptor.ino())
+            );
+            assert_eq!(named.nlink(), 1);
+            assert_eq!(named.is_file(), regular_file);
+            if regular_file {
+                assert_eq!(location.check_lease(&expected), Ok(()));
+                assert_eq!(location.matches(&expected), Ok(()));
+            } else {
+                assert_eq!(location.check_lease(&expected), Err(Error::Busy));
+                assert_eq!(location.matches(&expected), Err(Error::Invalid));
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires same-numbered regular files on two separate mounted filesystems"]
+    fn equal_inode_numbers_on_different_devices_do_not_match() {
+        let left = std::env::var_os("WDB_DEVICE_PAIR_LEFT").expect("left fixture file");
+        let right = std::env::var_os("WDB_DEVICE_PAIR_RIGHT").expect("right fixture file");
+        let left = Path::new(&left);
+        let right = Path::new(&right);
+        let left_fd = File::open(left).unwrap();
+        let right_fd = File::open(right).unwrap();
+        let a = left_fd.metadata().unwrap();
+        let b = right_fd.metadata().unwrap();
+        assert!(a.is_file() && b.is_file());
+        assert_eq!((a.nlink(), b.nlink()), (1, 1));
+        assert_ne!(a.dev(), b.dev());
+        assert_eq!(a.ino(), b.ino());
+        println!(
+            "device pair: {} and {}, inode {}",
+            a.dev(),
+            b.dev(),
+            a.ino()
+        );
+
+        for (path, same, other) in [(left, &left_fd, &right_fd), (right, &right_fd, &left_fd)] {
+            let location = Location::new(path).unwrap();
+            assert_eq!(location.check_lease(same), Ok(()));
+            assert_eq!(location.matches(same), Ok(()));
+            assert_eq!(location.check_lease(other), Err(Error::Busy));
+            assert_eq!(location.matches(other), Err(Error::Invalid));
+        }
+    }
+}

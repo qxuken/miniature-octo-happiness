@@ -819,3 +819,98 @@ fn copying_packed_rows_preserves_sink_prefix_and_retained_values() {
     assert_eq!(full, b"abc");
     assert_eq!(disk.durable_image().unwrap(), image);
 }
+
+#[test]
+fn unrepresentable_blob_requests_preserve_current_and_retained_revisions() {
+    let (disk, bookmark) = fixture(8000, true);
+    let original = disk.durable_image().unwrap();
+    let limits = Limits {
+        max_bytes: isize::MAX as usize,
+        max_value_bytes: isize::MAX as usize,
+        ..Limits::default()
+    };
+    let db = Database::open_on(disk.clone(), limits).unwrap();
+    let c = db.collection_id(1);
+    let revision = db.snapshot().revision();
+    for length in [isize::MAX as u64, isize::MAX as u64 + 1, u64::MAX] {
+        let mut input = &b"unread"[..];
+        disk.arm(0, storage::Fault::Error);
+        assert_eq!(db.put_blob(c, b"a", length, &mut input), Err(Error::Limit));
+        assert_eq!(input, b"unread");
+        assert!(disk.trace().unwrap().is_empty());
+        disk.clear_fault();
+    }
+    drop(db);
+    assert_eq!(disk.durable_image().unwrap(), original);
+    let db = Database::open_on(disk, limits).unwrap();
+    let c = db.collection_id(1);
+    assert_eq!(db.snapshot().revision(), revision);
+    for (view, byte) in [
+        (db.snapshot(), 29),
+        (db.retained_snapshot(bookmark).unwrap(), 23),
+    ] {
+        let mut payload = Vec::new();
+        assert_eq!(view.copy_blob(c, b"a", &mut payload), Ok(Some(8000)));
+        assert_eq!(payload, vec![byte; 8000]);
+    }
+}
+
+#[test]
+fn compact_mixed_rows_relocates_every_blob_and_keeps_inline_neighbors() {
+    let source = SimulatedDisk::new().unwrap();
+    let db = Database::create_on_with_options(
+        source.clone(),
+        [73; 16],
+        DatabaseOptions::default().with_file_capacity(FileCapacity::MiB64),
+    )
+    .unwrap();
+    let collection = db.create_collection().unwrap();
+    let first_blob = vec![11; 8000];
+    let retained_blob = vec![23; 9000];
+    let replacement = vec![47; 10_000];
+    let mut draft = db.begin();
+    for (key, bytes) in [
+        (b"a", b"left".as_slice()),
+        (b"b", first_blob.as_slice()),
+        (b"c", b"middle"),
+        (b"d", retained_blob.as_slice()),
+        (b"e", b"right"),
+    ] {
+        draft
+            .put(collection, key, &db.bytes(bytes).unwrap())
+            .unwrap();
+    }
+    draft.commit().unwrap();
+    drop(draft);
+    let retained = db.retain_snapshot(&db.snapshot()).unwrap();
+    let mut draft = db.begin();
+    draft
+        .put(collection, b"d", &db.bytes(&replacement).unwrap())
+        .unwrap();
+    draft.commit().unwrap();
+    drop(draft);
+    drop(db);
+
+    let target = SimulatedDisk::new().unwrap();
+    storage::backup_on(source, Short(target.clone()), Limits::default()).unwrap();
+    let db = ReadOnlyDatabase::open_on(target, Limits::default().into()).unwrap();
+    db.check().unwrap();
+    let collection = db.collection_id(1);
+    for (snapshot, revision, last_blob) in [
+        (db.snapshot(), 4, &replacement),
+        (db.retained_snapshot(retained).unwrap(), 2, &retained_blob),
+    ] {
+        assert_eq!(snapshot.revision(), revision);
+        assert_eq!(snapshot.count(collection), Ok(5));
+        for (key, bytes) in [
+            (b"a", b"left".as_slice()),
+            (b"b", first_blob.as_slice()),
+            (b"c", b"middle"),
+            (b"d", last_blob.as_slice()),
+            (b"e", b"right"),
+        ] {
+            let value = snapshot.get(collection, key).unwrap().unwrap();
+            assert_eq!(value.as_bytes().unwrap(), bytes);
+        }
+    }
+}

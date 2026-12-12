@@ -96,7 +96,7 @@ fn sizes(path: &Path) -> Result<Value> {
 
 fn read_state(db: &Connection, epoch: u64) -> Result<State> {
     let mut statement = db.prepare(
-        "SELECT v.k,v.payload FROM versions v JOIN
+        "SELECT v.k,v.payload,v.epoch FROM versions v JOIN
         (SELECT k,MAX(epoch) AS epoch FROM versions WHERE epoch<=? GROUP BY k) x
         USING(k,epoch)",
     )?;
@@ -108,8 +108,13 @@ fn read_state(db: &Connection, epoch: u64) -> Result<State> {
             .as_blob()
             .context("noncanonical binary key")?;
         let key = u64::from_le_bytes(key.try_into().ok().context("noncanonical binary key")?);
+        let payload: Vec<u8> = row.get(1)?;
+        let version: u64 = row.get(2)?;
+        if payload.get(..8) != Some(version.to_le_bytes().as_slice()) {
+            anyhow::bail!("version epoch mismatch for key {key} at {version}");
+        }
         ensure!(
-            state.insert(key, row.get(1)?).is_none(),
+            state.insert(key, payload).is_none(),
             "duplicate logical key"
         );
     }
@@ -135,10 +140,10 @@ fn verify(db: &Connection, work: Work, expected: &Expected) -> Result<()> {
         "current state mismatch"
     );
     for (epoch, state) in &expected.retained {
-        ensure!(
-            read_state(db, *epoch)? == *state,
-            "retained state mismatch at {epoch}"
-        );
+        let observed = read_state(db, *epoch)?;
+        if observed != *state {
+            anyhow::bail!("retained state mismatch at {epoch}");
+        }
     }
     Ok(())
 }
@@ -492,6 +497,41 @@ mod tests {
     }
 
     #[test]
+    fn retained_partial_edits_require_the_original_version_epoch() {
+        let tmp = Scratch::new();
+        let directory = tmp.0.join("sqlite");
+        let expected = WORK.expected();
+        sqlite_run(&directory, WORK, &expected, None).unwrap();
+        let db = connect(&directory.join("main.sqlite"), false).unwrap();
+        let key = 2_u64.to_le_bytes();
+        // Bookmark 3 inherits key 2 from epoch 2. The current view uses a later edit.
+        assert_eq!(expected.retained[&3][&2], WORK.payload(2, 2));
+        assert_ne!(expected.current[&2], expected.retained[&3][&2]);
+        assert_eq!(
+            db.execute("UPDATE versions SET epoch=1 WHERE k=? AND epoch=2", [key])
+                .unwrap(),
+            1
+        );
+        assert_eq!(read_state(&db, WORK.commits).unwrap(), expected.current);
+        assert_eq!(
+            verify(&db, WORK, &expected).unwrap_err().to_string(),
+            "version epoch mismatch for key 2 at 1"
+        );
+        let mut damaged = WORK.payload(2, 2);
+        damaged[16] ^= 1;
+        db.execute(
+            "UPDATE versions SET epoch=2,payload=? WHERE k=? AND epoch=1",
+            params![damaged, key],
+        )
+        .unwrap();
+        assert_eq!(
+            verify(&db, WORK, &expected).unwrap_err().to_string(),
+            "retained state mismatch at 3"
+        );
+        close(db).unwrap();
+    }
+
+    #[test]
     fn full_oracle_rejects_noncanonical_keys_and_corrupted_state() {
         let work = Work {
             commits: 1,
@@ -524,7 +564,9 @@ mod tests {
             );
             db.execute("DELETE FROM versions WHERE k=?", [key]).unwrap();
         }
-        db.execute("UPDATE versions SET payload=?", [[0_u8; 16]])
+        let mut damaged = data.clone();
+        damaged[8] ^= 1;
+        db.execute("UPDATE versions SET payload=?", [damaged])
             .unwrap();
         assert_eq!(
             verify(&db, work, &expected).unwrap_err().to_string(),

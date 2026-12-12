@@ -5,9 +5,9 @@ The [v2 paged reader](paged-reads.md) supports existing files. The [v3 packed di
 Release scope includes the local store, typed Rust, snapshot replication,
 CRDT peers and coordinator, as requested on 2026-11-09. The project uses
 `MIT OR Apache-2.0`. Cargo packages stay private with `publish = false`.
-[PR #112](https://github.com/qxuken/miniature-octo-happiness/pull/112) consolidates the current qualification work. The [remaining-work handoff](remaining-roadmap.md#follow-up-implementation-and-qualification) tracks the seven release gates. Its recent measurements cover [20,000 distinct retained revisions](remaining-roadmap.md#retained-capacity-after-root-metadata-simplification), [follower reseed and coordinator restore](remaining-roadmap.md#extended-follower-and-coordinator-maintenance-replay), and [R1 dispatch controls](remaining-roadmap.md#r1-multiway-dispatch-evidence).
+After [PR #112](https://github.com/qxuken/miniature-octo-happiness/pull/112) merged, [PR #113](https://github.com/qxuken/miniature-octo-happiness/pull/113) continued storage propagation qualification. [PR #114](https://github.com/qxuken/miniature-octo-happiness/pull/114) follows with runtime and capacity qualification. The [remaining-work handoff](remaining-roadmap.md#follow-up-implementation-and-qualification) tracks the seven release gates.
 
-At `4a2fd62`, R1 reconciliation found **346 open runtime records**, 182 driver records and 7,467 tooling records. These counts track individual decisions awaiting evidence or disposition. They do not measure compiler MC/DC coverage. The largest runtime groups are object encoding and recovery in `src/storage/codec.rs` (89), packed writing (62), engine page operations (30), logical import/export (29), native file operations in `src/storage/file.rs` (28), engine operations in `src/engine.rs` (23) and paged decoding (21). The next storage batch can reuse existing compaction, allocation-failure and retained-root fixtures for the 31 records in functions named `object` and the 20 in functions named `data`. All runtime records in `encode_with_append` and `load_cached` now have a disposition. [COMMIT catalog qualification](remaining-roadmap.md#commit-catalog-layout-and-trailer-budget) · [Paged value qualification](remaining-roadmap.md#paged-value-materialization-and-cache-integrity)
+The R1 source ledger has **zero open runtime and driver records** across 4,036 runtime and 333 driver decisions. The remaining 7,472 open records concern tooling, including 5,374 in xtask. [Mutation verdict evidence](remaining-roadmap.md#mutation-verdict-streams-at-0afecc9) · [Final driver evidence](remaining-roadmap.md#worker-errors-and-receipts-at-3a4c97c). Compiler-wide MC/DC remains unmeasured. [Native Windows evidence](decisions/native-logical-publication.md#windows-publication-mutation-qualification) · [Deferred prefix decision pairs](remaining-roadmap.md#deferred-prefix-selection-at-e528b40) · [Fuzz campaign verdict checks](remaining-roadmap.md#consistent-live-and-restored-fuzz-verdicts-at-5435075)
 
 The [immutable `e2d2268` qualification](candidate-qualification-e2d2268.md) records package, CI/sanitizer, fuzz and benchmark evidence at that source. The [`7ec2cb5` rehearsal](candidate-qualification-7ec2cb5.md) records its own recovery and distributed workloads.
 The project name is provisional. Baseline `1e883c8` checkpoints the prior
@@ -62,13 +62,7 @@ Two restored verifiers reproduce the package, benchmark and bounded
 fuzz results. The original hosted x64 recovery artifacts are bound to
 the exact delivered libraries.
 
-The [2026-11-18 dependency snapshot](locked-dependency-review-3de695f.md)
-scans all fourteen lockfiles at `3de695f` against frozen RustSec `233155b`
-(1,527 parsed advisories): zero reported vulnerabilities and warnings.
-Independent extraction checks all 1,595 proof payloads and reproduces every
-raw scan result with the retained tool/database. R6's final distribution,
-attribution, registry metadata and owner actions remain open; local proof
-retention does not close R7 custody.
+The [December 12 dependency audit](remaining-roadmap.md#locked-dependencies-and-registry-status-at-6efaba1) checked all 14 lockfiles against 1,641 advisories. Updating three yanked Serde packages in four lockfiles cleared all warnings. The captured registry metadata also verifies the checksums and yank status of all 141 distinct registry packages. Final candidate distribution review, owner approval and evidence custody remain open.
 
 The [R2 operational refresh](r2-qualification.md) uses engine `6b657e5` for fresh
 Mac/Linux operator, offline StudyProgress and live snapshot-month rehearsals.

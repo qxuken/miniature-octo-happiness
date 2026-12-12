@@ -366,7 +366,11 @@ fn final_assignments_can_replace_records_at_collection_limit() {
     tx.delete(c, b"a").unwrap();
     assert_eq!(tx.count(c), Ok(2));
     tx.commit().unwrap();
-    assert_eq!(db.snapshot().count(c), Ok(2));
+    let head = db.snapshot();
+    assert_eq!(head.count(c), Ok(2));
+    assert_eq!(head.get(c, b"a"), Ok(None));
+    assert_eq!(head.get(c, b"b"), Ok(Some(db.none().unwrap())));
+    assert_eq!(head.get(c, b"c"), Ok(Some(db.none().unwrap())));
 }
 
 #[test]
@@ -399,4 +403,38 @@ fn bounded_observations_writes_and_empty_user_keys() {
     assert_eq!(tx.put(c, b"b", &item), Err(Error::Limit));
     tx.commit().unwrap();
     assert_eq!(db.snapshot().count(c), Ok(1));
+}
+
+#[test]
+fn draft_get_and_scan_keep_their_base_catalog_across_drop_and_create() {
+    let (db, original) = seeded();
+    let mut draft = db.begin();
+    let mut existing_write = db.begin();
+    existing_write.delete(original, b"a").unwrap();
+    let mut absent_write = db.begin();
+    absent_write
+        .put(original, b"new", &db.integer(7).unwrap())
+        .unwrap();
+    db.drop_collection(original).unwrap();
+    let replacement = db.create_collection().unwrap();
+    let zero = db.integer(0).unwrap();
+
+    assert_eq!(draft.get(original, b"a"), Ok(Some(zero.clone())));
+    assert_eq!(draft.get(original, b"missing"), Ok(None));
+    assert_eq!(
+        draft.scan(original),
+        Ok(vec![(b"a".to_vec(), zero.clone()), (b"b".to_vec(), zero)])
+    );
+    assert_eq!(draft.get(replacement, b"a"), Err(Error::NotFound));
+    assert_eq!(draft.scan(replacement), Err(Error::NotFound));
+
+    let mut fresh = db.begin();
+    assert_eq!(fresh.get(original, b"a"), Err(Error::NotFound));
+    assert_eq!(fresh.scan(original), Err(Error::NotFound));
+    assert_eq!(fresh.get(replacement, b"a"), Ok(None));
+    assert_eq!(fresh.scan(replacement), Ok(vec![]));
+    assert_eq!(draft.commit(), Err(Error::Conflict));
+    assert_eq!(existing_write.commit(), Err(Error::Conflict));
+    assert_eq!(absent_write.commit(), Err(Error::Conflict));
+    assert_eq!(db.snapshot().count(replacement), Ok(0));
 }
