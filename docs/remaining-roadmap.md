@@ -5149,3 +5149,9 @@ The [native operations archive](decisions/operations-0852333.sha256) includes th
 Rust 1.100.0 passed the isolated delivery checks on macOS (54 commands) and Docker Linux (55 commands). The [delivery archive](decisions/delivery-0852333.sha256) contains eight packages across the two hosts. A fresh extraction ran `sh restore.sh` to check all four feature masks per host against the source tree, package contents, notice inputs and lockfiles. The Linux rerun used a Clang-equipped image after the first image lacked Clang. Each full-feature library matched the digest in its 134-cell trace. Rust, C and Odin each produced the exact expected transcript on both hosts.
 
 On macOS the delivered C and Odin consumers exercised modes 0 through 4. They reopened revisions 4, 3, 4, 4 and 3 respectively. C also reopened revision 3 after the APFS full-volume case. Every case preserved retained revision 2 and finished at 4. Both disabled-injector controls failed as expected. These results cover eight private packages. Windows and Linux x64 require separate evidence for this source.
+
+### Docker Linux arm64 sanitizer controls at 0852333
+
+Clang 16 and Rust nightly-2026-11-01 passed the four shared-runtime ASan calibrations and all three C consumers. The [Linux sanitizer archive](decisions/san-linux-0852333.sha256) includes the library, consumers and the 18 command receipts. Run `sh restore.sh` after extracting it.
+
+The unoptimized Rust workspace stopped before the first test with SIGSEGV. A newly generated empty crate reproduced the crash with `-Zbuild-std` on `--list`. The plain test harness and optimized instrumented standard library both listed zero tests successfully. With dev optimization level 1, debug assertions and overflow checks enabled, ASan and instrumented std passed 1,447 tests with 28 ignored. The initial logs and empty-crate controls remain in the archive. The unoptimized configuration is still unresolved.
