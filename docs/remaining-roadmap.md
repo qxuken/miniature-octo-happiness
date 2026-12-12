@@ -4973,3 +4973,7 @@ The [native Windows x64 job](https://github.com/qxuken/miniature-octo-happiness/
 The first DLL passed 20 C11 and C++17 cases. The second passed 30 cases including Odin. Each language ran the full 134-cell trace. All 25 successful executions matched their expected transcripts and the before/after receipts identified the same process, source and delivered DLL. The 25 rejected cases produced no database. The C and Odin publication fixtures both reopened revisions 4, 3, 4, 4, 3 and 3 for modes 0 through 5 respectively. Each finished at revision 4 with retained revision 2. On NTFS error 112 both fixtures reopened 3/2 at zero available bytes and retried to 4/2 after ballast removal. Both volume cleanup reports passed.
 
 A [fresh archive extraction](decisions/windows-delivery-e53fbd5.sha256) repeated the checks against the retained package and trace bytes. This hosted runner result leaves intended-account acceptance and off-machine retention open.
+
+### Workload decisions at c37bf43
+
+The [forward replay and admission tables](sqlite-baseline.md#workload-decision-pairs-at-c37bf43) cover 22 source records across the controller and SQLite worker. All 88 mutation outcomes and 24 baselines passed replay across debug and release on macOS and Docker Linux. Replacing the macro-only admission expression with explicit dimensional, schedule and byte guards exposed 18 additional records. The reconciled inventory now has 12,054 decisions, 7,477 open tooling records and zero open runtime or driver records. Compiler MC/DC remains unmeasured.

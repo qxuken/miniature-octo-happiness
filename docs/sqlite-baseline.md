@@ -454,3 +454,18 @@ The SQLite verifier used to accept a version moved to an earlier edit when its p
 Run `cargo +1.100.0 xtask mutations --case r1-sqlite- --toolchain 1.100.0 --output target/sqlite-controls-debug` after fetching the standalone manifest's locked dependencies. Add `--release` and choose a fresh output directory for the optimized run. The regression first failed against the old verifier. Each control then disabled one comparison and the exact regression failed at the intended assertion on macOS and Docker Linux arm64 in both profiles. All six SQLite tests passed in each profile and all 16 planner and mutation tests passed on each host.
 
 For the longer run, use the [comparison command](../tools/sqlite-baseline/README.md) with `--packed-pages --commits 511 --keys 32 --batch 3 --payload 64 --retain-every 2 --reopens 3 --rounds 1`. Both engines on both hosts matched digest 6117065254944644696. The final partial interval contributed bookmark 256. Independent replay of the [restored evidence](decisions/sqlite-version-5bceed5.sha256) checked all 1,559 required versions in each SQLite image and verified integrity and the ordered catalog. Both backups and restores contained 1,565 versions before reclamation. Each compacted database contained exactly the required 1,559.
+
+### Workload decision pairs at c37bf43
+
+The controller and SQLite worker compile the same forward replay. Each target has separate named tests and mutations. The following rows use the order of the predicates in each source guard. In each three-condition OR, 000 accepts the input and 100, 010 and 001 independently reject it. The nested two-condition OR uses the corresponding prefixes 00, 10 and 01. For pins, 00 skips the epoch and 10 or 01 saves it.
+
+| Guard | Baseline | First condition | Second condition | Third condition |
+| --- | --- | --- | --- | --- |
+| Transactions | 5 commits, 4 keys, batch 1 | 513 commits | 257 keys | batch 5 |
+| Payload and schedule | 16 bytes, one reopen, interval 2 | 15 bytes | 129 reopens | interval 0 |
+| Byte budget | 64 commits, 256 keys, batch 256, 4,096 bytes, interval 1 | one commit at 4,097 bytes | 65 commits at interval 2 | 65 commits with batch 1 |
+| Scheduled or final pin | edit 1 of 5, interval 2 | edit 2 | edit 5 | — |
+
+The byte baseline lands exactly on the 1 MiB view and both 64 MiB aggregate limits. Each rejection exceeds only its named budget. The replay checks the originating edit for each of four keys at bookmarks 2, 4 and 5, including seeded keys at bookmark 2. The first interval mutation also matched the modulo expression and the source check rejected it before execution. Its replacement targets the admission guard alone.
+
+After fetching the locked dependencies, run `cargo +1.100.0 xtask mutations --case r1-sqlite-work- --toolchain 1.100.0 --output target/sqlite-work-debug`. Add `--release` and choose a new output for the optimized campaign. On macOS and Docker Linux arm64 each profile ran six distinct baselines and detected all 22 changes. The [restored campaign](decisions/sqlite-work-c37bf43.sha256) checked all 304 process receipts, the exact failing tests, decision tables and copied source hashes.
