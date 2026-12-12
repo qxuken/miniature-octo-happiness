@@ -5159,3 +5159,9 @@ The unoptimized Rust workspace stopped before the first test with SIGSEGV. A new
 ### Combined inventory mutation replay at 0852333
 
 All 128 selected decision-inventory mutations were detected in debug and release on macOS and Docker Linux arm64. Each of the four runs passed 23 baselines. A fresh [archive replay](decisions/inventory-0852333.sha256) verified 512 detections, 92 baselines and 1,644 command receipts against the selection, profile, exact test names, diagnostics, process outcomes and cleanup reports. Run `sh restore.sh` in the extracted directory. This reruns the inventory controls on one source revision. It does not replace the full platform matrix.
+
+### Timed native lifecycle at 0852333
+
+The macOS arm64 soak ran for 1,800,051 ms and completed 780 rounds with 5,670,370,425 reads. It ended at revision 51,474 with eight retained roots. Each round included concurrent writers and readers, compaction, reopen, backup and restore. The [extracted proof](decisions/timed-0852333.sha256) passed `soak-verify` with the original executable and raw records. Its `sh restore.sh` invokes the archived macOS arm64 verifier.
+
+Median round time was 2.494 s and p99 was 4.504 s. Other campaigns shared the machine. These timings describe the run and do not establish a service objective. See the [soak scope](soak.md) for sampling and workload limits.
