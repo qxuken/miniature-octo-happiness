@@ -144,7 +144,7 @@
     "tools/benchmark.rs": "a522795d6ad4346dad50b9e9d8b1e790838895649bda034e2d25cdcc44d107ac",
     "tools/decision-inventory/src/discovery.rs": "a429a53f3a115e3e9727a90d9f14016efe220502268f2a3d6a9c3a03f34a6ffb",
     "tools/decision-inventory/src/main.rs": "e256b9c16f3646d3ec1cff91ce13ffa4e4d61afe2145478971b1eb37df1a1058",
-    "tools/decision-inventory/src/review.rs": "f8d4fabc380039ec04c9989a3bfeb0c2199d3966251fc4a9a356c579dc97cfc2",
+    "tools/decision-inventory/src/review.rs": "d06828cfea2d4e34927a71ca5eb052e40591cd4710e734244aba5b8f0a58b2e9",
     "tools/file_worker.rs": "991190d7e55147765a10d89ec30ca2fd71ad373532cf50d3febceab1006cbf5b",
     "tools/incident-recovery/src/main.rs": "81995d6a7ade96e89cc1068e41b724fbab2508798a67a5b6cd96792bd0fa5431",
     "tools/monthly_workload.rs": "693a87afddca4922dea6504ce7df666691c991011db24a6d282c1e0470e36ebf",
@@ -506,7 +506,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "8949c7c13da872819be8a5213e2df8f6ce13ebc6d75d22dff757ef97c906cdb0",
+    "xtask/tests/mutations.json": "ebbf85a18f6cbc3d65a08a7bee14c07a3136b88033e9ec438b6aa1c546d4695f",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -602,7 +602,7 @@
     "weekend-db::typed": 186,
     "weekend-db::weekend-admin": 55,
     "weekend-db::weekend_db": 2607,
-    "weekend-decision-inventory::weekend-decision-inventory": 426,
+    "weekend-decision-inventory::weekend-decision-inventory": 445,
     "weekend-native-soak::weekend-native-soak": 17,
     "weekend-probe::weekend_probe": 46,
     "weekend-replicate::live_month": 127,
@@ -90166,7 +90166,8 @@
         },
         {
           "file": "src/storage/file.rs",
-          "name": "equal_inode_numbers_on_different_devices_do_not_match"
+          "name": "equal_inode_numbers_on_different_devices_do_not_match",
+          "ignored": true
         },
         {
           "file": "src/storage/file.rs",
@@ -90233,7 +90234,8 @@
         },
         {
           "file": "src/storage/file.rs",
-          "name": "equal_inode_numbers_on_different_devices_do_not_match"
+          "name": "equal_inode_numbers_on_different_devices_do_not_match",
+          "ignored": true
         }
       ],
       "mutations": [
@@ -90286,7 +90288,8 @@
         },
         {
           "file": "src/storage/file.rs",
-          "name": "equal_inode_numbers_on_different_devices_do_not_match"
+          "name": "equal_inode_numbers_on_different_devices_do_not_match",
+          "ignored": true
         },
         {
           "file": "src/storage/file.rs",
@@ -90367,7 +90370,8 @@
         },
         {
           "file": "src/storage/file.rs",
-          "name": "equal_inode_numbers_on_different_devices_do_not_match"
+          "name": "equal_inode_numbers_on_different_devices_do_not_match",
+          "ignored": true
         }
       ],
       "mutations": [
@@ -90419,7 +90423,8 @@
         },
         {
           "file": "src/storage/file.rs",
-          "name": "equal_inode_numbers_on_different_devices_do_not_match"
+          "name": "equal_inode_numbers_on_different_devices_do_not_match",
+          "ignored": true
         },
         {
           "file": "src/storage/file.rs",
@@ -98092,6 +98097,1127 @@
       ],
       "mutations": [
         "r1-review-wide-end"
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-ATTRIBUTE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 4586,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "visit_item_fn",
+        "kind": "if",
+        "conditions": [
+          "node.attrs.iter().any(|a| a.path().is_ident(\"test\"))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "invalid_control_lists_and_unmarked_functions_reject"
+        },
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "exact_source_pairs_keep_references_residuals_and_execution_scope_separate"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-attribute"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-PACKAGE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 9957,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "covers_test",
+        "kind": "if",
+        "conditions": [
+          "case[\"package\"] != target[\"package\"]"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "integration_guards_bind_package_path_name_and_opt_in_status"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-package"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-MANIFEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 10431,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "covers_test",
+        "kind": "let_else",
+        "conditions": [
+          "target[\"package_manifest\"]\n                .as_str()\n                .and_then(|s| Path::new(s).parent())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "integration_guards_bind_package_path_name_and_opt_in_status"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-manifest"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-TEST-NAME",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 10632,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "covers_test",
+        "kind": "let_else",
+        "conditions": [
+          "case[\"test\"].as_str()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "integration_guards_bind_package_path_name_and_opt_in_status"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-test-name"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-LIB-PREFIX",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 10839,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "covers_test",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "kind(\"lib\")",
+          "kind(\"rlib\")"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "target_kinds_and_names_select_only_the_intended_test_binary"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-lib",
+        "r1-review-link-rlib"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-LIB-GUARD",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 10839,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "covers_test",
+        "kind": "match_guard",
+        "conditions": [
+          "kind(\"lib\")",
+          "kind(\"rlib\")",
+          "kind(\"proc-macro\")"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "target_kinds_and_names_select_only_the_intended_test_binary"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-lib",
+        "r1-review-link-rlib",
+        "r1-review-link-proc-macro"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-BIN-GUARD",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 10920,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "covers_test",
+        "kind": "match_guard",
+        "conditions": [
+          "kind(\"bin\")",
+          "case[\"test\"] == target[\"name\"]"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "target_kinds_and_names_select_only_the_intended_test_binary"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-bin",
+        "r1-review-link-bin-name"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-EXAMPLE-GUARD",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 11001,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "covers_test",
+        "kind": "match_guard",
+        "conditions": [
+          "kind(\"example\")",
+          "case[\"test\"] == target[\"name\"]"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "target_kinds_and_names_select_only_the_intended_test_binary"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-example",
+        "r1-review-link-example-name"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-BINS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 11083,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "covers_test",
+        "kind": "match_guard",
+        "conditions": [
+          "kind(\"bin\")"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "target_kinds_and_names_select_only_the_intended_test_binary"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-bins"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-TARGET",
+      "disposition": "match_arm_control",
+      "selector": {
+        "start_byte": 10214,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "covers_test",
+        "kind": "match",
+        "conditions": [
+          "case[\"target\"].as_str()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "integration_guards_bind_package_path_name_and_opt_in_status"
+        },
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "target_kinds_and_names_select_only_the_intended_test_binary"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-integration",
+        "r1-review-link-lib",
+        "r1-review-link-bin",
+        "r1-review-link-example",
+        "r1-review-link-bins",
+        "r1-review-link-unknown"
+      ],
+      "arms": [
+        "Some (\"--test\")",
+        "Some (\"--lib\")",
+        "Some (\"--bin\")",
+        "Some (\"--example\")",
+        "Some (\"--bins\")",
+        "_"
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-ACTIVE-EXACT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 11271,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "covers_test",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "test[\"ignored\"] != true",
+          "exact.is_none_or(|name| test[\"name\"] == name)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "integration_guards_bind_package_path_name_and_opt_in_status"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-ignored",
+        "r1-review-link-exact"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-SAME-WITNESS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 11271,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "covers_test",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "test[\"ignored\"] != true",
+          "exact.is_none_or(|name| test[\"name\"] == name)",
+          "integration\n                .as_ref()\n                .is_none_or(|path| test[\"file\"].as_str().map(Path::new) == Some(path.as_path()))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "integration_guards_bind_package_path_name_and_opt_in_status"
+        },
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "integration_guard_requires_the_name_and_target_in_the_same_reference"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-ignored",
+        "r1-review-link-exact",
+        "r1-review-link-path"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-REGISTRY-ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 20704,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "reconcile",
+        "kind": "for_iteration",
+        "conditions": [
+          "mutations[\"cases\"]\n        .as_array()\n        .ok_or(\"mutation cases required\")?"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "mutation_references_must_identify_the_reviewed_test_and_target"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-registry-iteration"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-GUARD-NAME",
+      "disposition": "propagation_control",
+      "selector": {
+        "start_byte": 20876,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "reconcile",
+        "kind": "try_propagation",
+        "conditions": [
+          "case[\"name\"].as_str().ok_or(\"mutation name required\")"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "invalid_control_lists_and_unmarked_functions_reject"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-guard-name"
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-DUPLICATE",
+      "disposition": "propagation_control",
+      "selector": {
+        "start_byte": 21015,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "reconcile",
+        "kind": "try_propagation",
+        "conditions": [
+          "ensure(\n            mutations_by_name.insert(name, case).is_none(),\n            format!(\"duplicate mutation: {name}\"),\n        )"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "mutation_references_must_identify_the_reviewed_test_and_target"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-duplicate"
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-DECISIONS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 21081,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "reconcile",
+        "kind": "for_iteration",
+        "conditions": [
+          "decisions"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "mutation_references_must_identify_the_reviewed_test_and_target"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-decisions"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-REFERENCES",
+      "disposition": "propagation_control",
+      "selector": {
+        "start_byte": 23464,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "reconcile",
+        "kind": "try_propagation",
+        "conditions": [
+          "c[\"tests\"].as_array().ok_or(\"test references required\")"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "invalid_control_lists_and_unmarked_functions_reject"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-references"
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-EMPTY-REFERENCES",
+      "disposition": "propagation_control",
+      "selector": {
+        "start_byte": 23528,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "reconcile",
+        "kind": "try_propagation",
+        "conditions": [
+          "ensure(!tests.is_empty(), \"empty test reference set\")"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "invalid_control_lists_and_unmarked_functions_reject"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-empty-references"
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-TESTS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 23539,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "reconcile",
+        "kind": "for_iteration",
+        "conditions": [
+          "tests"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "invalid_control_lists_and_unmarked_functions_reject"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-tests"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-FILE",
+      "disposition": "propagation_control",
+      "selector": {
+        "start_byte": 23631,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "reconcile",
+        "kind": "try_propagation",
+        "conditions": [
+          "test[\"file\"].as_str().ok_or(\"test file required\")"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "invalid_control_lists_and_unmarked_functions_reject"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-file"
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-PIN",
+      "disposition": "propagation_control",
+      "selector": {
+        "start_byte": 24126,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "reconcile",
+        "kind": "try_propagation",
+        "conditions": [
+          "references.get(file).ok_or(\"unpinned test source\")"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "invalid_control_lists_and_unmarked_functions_reject"
+        },
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "cached_test_names_are_scoped_to_the_pinned_file_and_current_review"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-pin"
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-STATUS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 24887,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "reconcile",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "flags.len() == 1",
+          "ignored.as_bool() == Some(flags[0])"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "cached_test_names_are_scoped_to_the_pinned_file_and_current_review"
+        },
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "ignored_tests_require_explicit_metadata_and_an_active_witness"
+        },
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "opt_in_and_nested_tests_cannot_replace_a_regular_test"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-ambiguous",
+        "r1-review-link-metadata"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-TEST-ERROR",
+      "disposition": "propagation_control",
+      "selector": {
+        "start_byte": 25023,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "reconcile",
+        "kind": "try_propagation",
+        "conditions": [
+          "ensure(\n                test[\"name\"]\n                    .as_str()\n                    .and_then(|n| names.0.get(n))\n                    .is_some_and(|flags| flags.len() == 1 && ignored.as_bool() == Some(flags[0])),\n                format!(\"missing/ambiguous #[test] for {name}\"),\n            )"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "ignored_tests_require_explicit_metadata_and_an_active_witness"
+        },
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "exact_source_pairs_keep_references_residuals_and_execution_scope_separate"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-test-error"
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-MUTATIONS",
+      "disposition": "propagation_control",
+      "selector": {
+        "start_byte": 25081,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "reconcile",
+        "kind": "try_propagation",
+        "conditions": [
+          "strings(&c[\"mutations\"])"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "invalid_control_lists_and_unmarked_functions_reject"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-mutations"
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-EMPTY-GUARDS",
+      "disposition": "propagation_control",
+      "selector": {
+        "start_byte": 25147,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "reconcile",
+        "kind": "try_propagation",
+        "conditions": [
+          "ensure(!guards.is_empty(), \"mutation control required\")"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "invalid_control_lists_and_unmarked_functions_reject"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-empty-guards"
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-GUARDS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 25158,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "reconcile",
+        "kind": "for_iteration",
+        "conditions": [
+          "guards"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "mutation_references_must_identify_the_reviewed_test_and_target"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-guards"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-MISSING",
+      "disposition": "propagation_control",
+      "selector": {
+        "start_byte": 25317,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "reconcile",
+        "kind": "try_propagation",
+        "conditions": [
+          "mutations_by_name\n                .get(guard)\n                .ok_or_else(|| format!(\"missing mutation: {guard}\"))"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "invalid_control_lists_and_unmarked_functions_reject"
+        },
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "mutation_references_must_identify_the_reviewed_test_and_target"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-missing"
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-SOURCE",
+      "disposition": "propagation_control",
+      "selector": {
+        "start_byte": 25455,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "reconcile",
+        "kind": "try_propagation",
+        "conditions": [
+          "ensure(\n                case[\"file\"] == s[\"file\"],\n                format!(\"wrong mutation source: {guard}\"),\n            )"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "mutation_references_must_identify_the_reviewed_test_and_target"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-source"
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-CATALOG",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 25470,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "reconcile",
+        "kind": "if",
+        "conditions": [
+          "let Some(target) = cargo_targets.get(key.0)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "mutation_references_must_identify_the_reviewed_test_and_target"
+        },
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "exact_source_pairs_keep_references_residuals_and_execution_scope_separate"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-catalog"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-PRESENT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "start_byte": 25473,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "reconcile",
+        "kind": "pattern_test",
+        "conditions": [
+          "cargo_targets.get(key.0)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "mutation_references_must_identify_the_reviewed_test_and_target"
+        },
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "exact_source_pairs_keep_references_residuals_and_execution_scope_separate"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-catalog"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "REVIEW-LINK-MISMATCH",
+      "disposition": "propagation_control",
+      "selector": {
+        "start_byte": 25688,
+        "target": "weekend-decision-inventory::weekend-decision-inventory",
+        "file": "tools/decision-inventory/src/review.rs",
+        "owner": "reconcile",
+        "kind": "try_propagation",
+        "conditions": [
+          "ensure(\n                    covers_test(case, target, tests),\n                    format!(\"mutation target or test mismatch: {guard}\"),\n                )"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/decision-inventory/src/review.rs",
+          "name": "integration_guard_requires_the_name_and_target_in_the_same_reference"
+        }
+      ],
+      "mutations": [
+        "r1-review-link-mismatch"
       ]
     }
   ],

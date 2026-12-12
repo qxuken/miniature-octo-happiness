@@ -125,13 +125,17 @@ fn table(control: &Value, width: usize) -> Result<()> {
     Ok(())
 }
 #[derive(Default)]
-struct Tests(BTreeMap<String, usize>);
+struct Tests(BTreeMap<String, Vec<bool>>);
 impl<'a> Visit<'a> for Tests {
     fn visit_item_fn(&mut self, node: &'a syn::ItemFn) {
         if node.attrs.iter().any(|a| a.path().is_ident("test")) {
-            *self.0.entry(node.sig.ident.to_string()).or_default() += 1;
+            let ignored = node.attrs.iter().any(|a| a.path().is_ident("ignore"));
+            self.0
+                .entry(node.sig.ident.to_string())
+                .or_default()
+                .push(ignored);
         }
-        syn::visit::visit_item_fn(self, node);
+        // The test harness cannot discover functions nested inside a function.
     }
 }
 
@@ -248,6 +252,61 @@ fn historical_rows_in_scope(text: &str, file: &str, d: &Value, single_source: bo
     }
     if out.len() == 1 { out } else { Vec::new() }
 }
+// Scope the candidate set before comparing exact condition text and optional
+// offsets. Preserve source order and every candidate so ambiguity still rejects.
+fn decision_scope<'a>(node: &'a Value, file: &'a Value) -> (&'a str, &'a str, &'a str) {
+    (
+        node["target"].as_str().unwrap_or_default(),
+        file.as_str().unwrap_or_default(),
+        node["owner"].as_str().unwrap_or_default(),
+    )
+}
+
+// A test reference is a source binding. Execution still requires the matching
+// campaign log, including the fully qualified libtest name.
+fn covers_test(case: &Value, target: &Value, tests: &[Value]) -> bool {
+    if case["package"] != target["package"] {
+        return false;
+    }
+    let kind = |name: &str| {
+        target["kinds"]
+            .as_array()
+            .is_some_and(|kinds| kinds.iter().any(|k| k == name))
+    };
+    let mut integration = None;
+    match case["target"].as_str() {
+        Some("--test") => {
+            // All integration targets used by the registry follow Cargo's
+            // tests/<target>.rs convention within their own package.
+            let Some(parent) = target["package_manifest"]
+                .as_str()
+                .and_then(|s| Path::new(s).parent())
+            else {
+                return false;
+            };
+            let Some(name) = case["test"].as_str() else {
+                return false;
+            };
+            integration = Some(parent.join("tests").join(format!("{name}.rs")));
+        }
+        Some("--lib") if kind("lib") || kind("rlib") || kind("proc-macro") => {}
+        Some("--bin") if kind("bin") && case["test"] == target["name"] => {}
+        Some("--example") if kind("example") && case["test"] == target["name"] => {}
+        Some("--bins") if kind("bin") => {}
+        _ => return false,
+    }
+    let exact = case["exact_test"]
+        .as_str()
+        .and_then(|s| s.rsplit("::").next());
+    tests.iter().any(|test| {
+        test["ignored"] != true
+            && exact.is_none_or(|name| test["name"] == name)
+            && integration
+                .as_ref()
+                .is_none_or(|path| test["file"].as_str().map(Path::new) == Some(path.as_path()))
+    })
+}
+
 pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result<Value> {
     let catalog_review = match manifest["schema_version"].as_u64() {
         Some(1) => {
@@ -275,6 +334,7 @@ pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result
     )?;
     let references = pins(root, &manifest["reference_files"])?;
     let mut target_scopes = BTreeMap::new();
+    let mut cargo_targets = BTreeMap::new();
     let mut target_counts = BTreeMap::<String, usize>::new();
     let mut historical_targets = BTreeSet::new();
     if catalog_review {
@@ -314,6 +374,7 @@ pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result
             let id = target["target"]
                 .as_str()
                 .ok_or("target identity required")?;
+            cargo_targets.insert(id, target);
             ensure(
                 target_counts.insert(id.to_owned(), 0).is_none(),
                 "duplicate Cargo target identity",
@@ -480,6 +541,26 @@ pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result
             location(&record["location"], &source_bytes)?;
         }
     }
+    let mut mutations_by_name = BTreeMap::new();
+    for case in mutations["cases"]
+        .as_array()
+        .ok_or("mutation cases required")?
+    {
+        let name = case["name"].as_str().ok_or("mutation name required")?;
+        ensure(
+            mutations_by_name.insert(name, case).is_none(),
+            format!("duplicate mutation: {name}"),
+        )?;
+    }
+    let mut by_scope = BTreeMap::<_, Vec<_>>::new();
+    for d in decisions {
+        by_scope
+            .entry(decision_scope(d, &d["location"]["file"]))
+            .or_default()
+            .push(d);
+    }
+    let mut direct_names = BTreeMap::<_, Vec<_>>::new();
+    let mut pairs = BTreeMap::<_, Vec<_>>::new();
     let mut tests_by_file = BTreeMap::new();
     let mut control_names = BTreeSet::new();
     let mut controls = Vec::new();
@@ -491,8 +572,12 @@ pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result
             .get("start_byte")
             .map(|value| value.as_u64().ok_or("invalid control start byte"))
             .transpose()?;
-        let selected = decisions
-            .iter()
+        let key = decision_scope(s, &s["file"]);
+        let selected = by_scope
+            .get(&key)
+            .into_iter()
+            .flatten()
+            .copied()
             .filter(|d| {
                 d["target"] == s["target"]
                     && d["location"]["file"] == s["file"]
@@ -548,26 +633,38 @@ pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result
                     entry.insert(names)
                 }
             };
+            let ignored = test.get("ignored").unwrap_or(&Value::Bool(false));
             ensure(
                 test["name"]
                     .as_str()
-                    .is_some_and(|n| names.0.get(n) == Some(&1)),
+                    .and_then(|n| names.0.get(n))
+                    .is_some_and(|flags| flags.len() == 1 && ignored.as_bool() == Some(flags[0])),
                 format!("missing/ambiguous #[test] for {name}"),
             )?;
         }
         let guards = strings(&c["mutations"])?;
         ensure(!guards.is_empty(), "mutation control required")?;
         for guard in guards {
-            let selected = mutations["cases"]
-                .as_array()
-                .ok_or("mutation cases required")?
-                .iter()
-                .filter(|m| m["name"] == guard && m["file"] == s["file"])
-                .count();
+            let case = mutations_by_name
+                .get(guard)
+                .ok_or_else(|| format!("missing mutation: {guard}"))?;
             ensure(
-                selected == 1,
-                format!("missing/ambiguous mutation: {guard}"),
+                case["file"] == s["file"],
+                format!("wrong mutation source: {guard}"),
             )?;
+            if let Some(target) = cargo_targets.get(key.0) {
+                ensure(
+                    covers_test(case, target, tests),
+                    format!("mutation target or test mismatch: {guard}"),
+                )?;
+            }
+        }
+        direct_names
+            .entry(d["id"].as_str().unwrap())
+            .or_default()
+            .push(c["name"].clone());
+        if c["disposition"] == "directed_source_pair" {
+            pairs.entry(key).or_default().push((c, d));
         }
         let mut c = c.clone();
         c["decision_id"] = d["id"].clone();
@@ -586,7 +683,7 @@ pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result
         let b = &bindings[d["location"]["file"].as_str().unwrap()];
         let scope = target_scopes.get(d["target"].as_str().unwrap()).copied().unwrap_or(b["scope"].as_str().unwrap());
         *counts.entry(scope.into()).or_default() += 1;
-        let direct = controls.iter().filter(|c| c["decision_id"] == d["id"]).map(|c| c["name"].clone()).collect::<Vec<_>>();
+        let direct = direct_names.remove(d["id"].as_str().unwrap()).unwrap_or_default();
         let condition_sources = json!(d["conditions"].as_array().unwrap().iter().map(|c| c["source"].clone()).collect::<Vec<_>>());
         let mut historical = Vec::new();
         for reference in b["matching_historical_full_file_pins"].as_array().unwrap() {
@@ -600,12 +697,11 @@ pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result
             }
         }
         let related = if matches!(d["kind"].as_str(),Some("short_circuit_and"|"short_circuit_or")) {
-            controls.iter().filter(|c| {
-                if !(c["disposition"] == "directed_source_pair" && c["selector"]["file"] == d["location"]["file"] && c["selector"]["target"] == d["target"] && c["selector"]["owner"] == d["owner"] && c["selector"]["conditions"] == condition_sources) { return false; }
-                let parent = decisions.iter().find(|p| p["id"] == c["decision_id"]).unwrap();
+            pairs.get(&decision_scope(d,&d["location"]["file"])).into_iter().flatten().filter(|(c,parent)| {
+                if c["selector"]["conditions"] != condition_sources { return false; }
                 let atoms = parent["conditions"].as_array().unwrap();
                 atoms.first().is_some_and(|a| a["start_byte"] == d["location"]["start_byte"]) && atoms.last().is_some_and(|a| a["end_byte"] == d["location"]["end_byte"])
-            }).map(|c| c["name"].clone()).collect::<Vec<_>>()
+            }).map(|(c,_)| c["name"].clone()).collect::<Vec<_>>()
         } else { Vec::new() };
         let partial_match = !direct.is_empty() && d["kind"] == "match"
             && d["alternatives"].as_array().is_some_and(|arms| arms.len() > 2)
@@ -757,7 +853,7 @@ mod tests {
             fs::create_dir_all(root.join("xtask/tests")).unwrap();
             fs::write(
                 root.join("xtask/tests/mutations.json"),
-                r#"{"cases":[{"name":"a","file":"lib.rs"},{"name":"b","file":"lib.rs"}]}"#,
+                r#"{"cases":[{"name":"a","file":"lib.rs","package":"sample","target":"--lib"},{"name":"b","file":"lib.rs","package":"sample","target":"--lib"}]}"#,
             )
             .unwrap();
             let mut refs = BTreeMap::new();
@@ -789,8 +885,7 @@ mod tests {
             )
             .unwrap();
             self.report["cargo_scope"] = json!({"mode":"repository_catalog","manifests_sha256":{"Cargo.toml":hash(&read(&self.root,"Cargo.toml").unwrap())},"lockfiles_sha256":{"Cargo.lock":hash(&read(&self.root,"Cargo.lock").unwrap())},"catalog":{"file":"catalog.json","sha256":hash(&read(&self.root,"catalog.json").unwrap())}});
-            self.report["targets"] =
-                json!([{"target":"sample::lib","entry":"lib.rs","kinds":["lib"]}]);
+            self.report["targets"] = json!([{"target":"sample::lib","entry":"lib.rs","kinds":["lib"],"package":"sample","name":"lib","package_manifest":"Cargo.toml"}]);
             self.manifest["schema_version"] = json!(2);
             self.manifest["cargo_scope"] = self.report["cargo_scope"].clone();
             self.manifest["targets"] = self.report["targets"].clone();
@@ -1483,6 +1578,197 @@ mod tests {
                 .contains("duplicate table input")
         );
     }
+    #[test]
+    fn target_kinds_and_names_select_only_the_intended_test_binary() {
+        let tests = [json!({"file":"src/lib.rs","name":"pair"})];
+        for (flag, kind, named, ok) in [
+            ("--lib", "lib", true, true),
+            ("--lib", "rlib", true, true),
+            ("--lib", "proc-macro", true, true),
+            ("--lib", "bin", true, false),
+            ("--bin", "bin", true, true),
+            ("--bin", "lib", true, false),
+            ("--bin", "bin", false, false),
+            ("--example", "example", true, true),
+            ("--example", "bin", true, false),
+            ("--example", "example", false, false),
+            ("--bins", "bin", false, true),
+            ("--bins", "example", false, false),
+            ("--unknown", "bin", true, false),
+        ] {
+            let target = json!({"package":"sample","name":"worker","kinds":[kind]});
+            let case = json!({"package":"sample","target":flag,"test":if named {"worker"} else {"peer"},"exact_test":"checks::pair"});
+            assert_eq!(
+                covers_test(&case, &target, &tests),
+                ok,
+                "{flag} {kind} {named}"
+            );
+        }
+    }
+
+    #[test]
+    fn integration_guards_bind_package_path_name_and_opt_in_status() {
+        let target = json!({"package":"sample","package_manifest":"app/Cargo.toml"});
+        let case =
+            json!({"package":"sample","target":"--test","test":"flow","exact_test":"checks::pair"});
+        let t = json!({"file":"app/tests/flow.rs","name":"pair"});
+        let check = |c: &Value, g: &Value, v: &Value| covers_test(c, g, std::slice::from_ref(v));
+        assert!(check(&case, &target, &t));
+        for (field, value) in [
+            ("ignored", json!(true)),
+            ("name", json!("other")),
+            ("file", json!("tests/flow.rs")),
+        ] {
+            let mut wrong = t.clone();
+            wrong[field] = value;
+            assert!(!check(&case, &target, &wrong), "{field}");
+        }
+        let mut wrong = target.clone();
+        wrong["package"] = json!("other");
+        assert!(!check(&case, &wrong, &t));
+        wrong = target.clone();
+        wrong["package_manifest"] = Value::Null;
+        assert!(!check(&case, &wrong, &t));
+        wrong = case.clone();
+        wrong["test"] = Value::Null;
+        assert!(!check(&wrong, &target, &t));
+    }
+
+    #[test]
+    fn invalid_control_lists_and_unmarked_functions_reject() {
+        for (field, value, reason) in [
+            ("mutations", json!([]), "mutation control required"),
+            ("mutations", json!(null), "expected string array"),
+            ("mutations", json!(["absent"]), "missing mutation"),
+            ("tests", json!([]), "empty test reference set"),
+            ("tests", json!(null), "test references required"),
+            ("tests", json!([{}]), "test file required"),
+            (
+                "tests",
+                json!([{"file":"untracked.rs","name":"pair"}]),
+                "unpinned test source",
+            ),
+        ] {
+            let mut f = Fixture::new();
+            f.manifest["controls"][0][field] = value;
+            assert!(
+                f.review().unwrap_err().to_string().contains(reason),
+                "{reason}"
+            );
+        }
+        let f = Fixture::from_source("fn check(a:bool,b:bool) { if a || b {} } fn pair() {}");
+        assert!(f.review().unwrap_err().to_string().contains("#[test]"));
+        let mut f = Fixture::new();
+        let path = "xtask/tests/mutations.json";
+        let mut registry: Value = serde_json::from_slice(&read(&f.root, path).unwrap()).unwrap();
+        registry["cases"].as_array_mut().unwrap().push(json!({}));
+        let bytes = serde_json::to_vec(&registry).unwrap();
+        fs::write(f.root.join(path), &bytes).unwrap();
+        f.manifest["reference_files"][path] = json!(hash(&bytes));
+        assert!(
+            f.review()
+                .unwrap_err()
+                .to_string()
+                .contains("mutation name required")
+        );
+    }
+
+    #[test]
+    fn mutation_references_must_identify_the_reviewed_test_and_target() {
+        let mut fixture = Fixture::new();
+        fixture.catalog();
+        let path = "xtask/tests/mutations.json";
+        let original = json!({"name":"a","file":"lib.rs","package":"sample","target":"--lib","test":"pair","exact_test":"pair"});
+        let mut check = |case: Value, duplicate: bool| {
+            let mut registry = json!({"cases":[case,{"name":"b","file":"lib.rs","package":"sample","target":"--lib","test":"suite"}]});
+            if duplicate {
+                registry["cases"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({"name":"a","file":"other.rs"}));
+            }
+            let bytes = serde_json::to_vec(&registry).unwrap();
+            fs::write(fixture.root.join(path), &bytes).unwrap();
+            fixture.manifest["reference_files"][path] = json!(hash(&bytes));
+            fixture.review()
+        };
+        check(original.clone(), false).unwrap();
+        assert!(check(original.clone(), true).is_err());
+        for (field, value) in [
+            ("file", "other.rs"),
+            ("package", "another"),
+            ("target", "--bin"),
+            ("exact_test", "unrelated"),
+            ("exact_test", "other::repair"),
+        ] {
+            let mut case = original.clone();
+            case[field] = json!(value);
+            assert!(check(case, false).is_err(), "{field}={value}");
+        }
+    }
+
+    #[test]
+    fn integration_guard_requires_the_name_and_target_in_the_same_reference() {
+        let mut fixture = Fixture::new();
+        fixture.catalog();
+        let file = "tests/flow.rs";
+        let source = "#[test] fn check_flow() {}";
+        fs::create_dir(fixture.root.join("tests")).unwrap();
+        fs::write(fixture.root.join(file), source).unwrap();
+        fixture.manifest["reference_files"][file] = json!(hash(source.as_bytes()));
+        fixture.manifest["controls"][0]["tests"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"file":file,"name":"check_flow"}));
+        let path = "xtask/tests/mutations.json";
+        for (target, exact, ok) in [
+            ("flow", "check_flow", true),
+            ("other", "check_flow", false),
+            ("flow", "pair", false),
+        ] {
+            let bytes=serde_json::to_vec(&json!({"cases":[
+                {"name":"a","file":"lib.rs","package":"sample","target":"--test","test":target,"exact_test":exact},
+                {"name":"b","file":"lib.rs","package":"sample","target":"--lib","test":"suite"}
+            ]})).unwrap();
+            fs::write(fixture.root.join(path), &bytes).unwrap();
+            fixture.manifest["reference_files"][path] = json!(hash(&bytes));
+            assert_eq!(fixture.review().is_ok(), ok, "{target} / {exact}");
+        }
+    }
+
+    #[test]
+    fn ignored_tests_require_explicit_metadata_and_an_active_witness() {
+        let f = Fixture::from_source(
+            "fn check(a:bool,b:bool) { if a || b {} }\n#[test] #[ignore] fn pair() {}\n",
+        );
+        assert!(f.review().unwrap_err().to_string().contains("#[test]"));
+    }
+
+    #[test]
+    fn opt_in_and_nested_tests_cannot_replace_a_regular_test() {
+        let mut f = Fixture::from_source(
+            "fn check(a:bool,b:bool) { if a || b {} } #[test] #[ignore] fn pair() {} #[test] fn regular() {}",
+        );
+        f.catalog();
+        f.manifest["controls"][0]["tests"][0]["ignored"] = json!(true);
+        assert!(
+            f.review()
+                .unwrap_err()
+                .to_string()
+                .contains("mutation target or test mismatch")
+        );
+        f.manifest["controls"][0]["tests"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"file":"lib.rs","name":"regular"}));
+        f.review().unwrap();
+        f.manifest["controls"][0]["tests"][1]["ignored"] = json!(true);
+        assert!(f.review().unwrap_err().to_string().contains("#[test]"));
+        let nested =
+            Fixture::from_source("fn check(a:bool,b:bool) { if a || b {} #[test] fn pair() {} }");
+        assert!(nested.review().unwrap_err().to_string().contains("#[test]"));
+    }
+
     #[test]
     fn missing_test_or_mutation_cannot_be_a_control() {
         let mut f = Fixture::new();
