@@ -5088,3 +5088,13 @@ The initial debug campaigns at 16e1ed8 rejected two ambiguous logs. Both mutatio
 A [fresh extraction](decisions/links-d47c1f4.sha256) reproduced the comparison and verified 28 baseline executions, 144 detections and 476 command receipts. Run `sh restore.sh` in a fresh extraction. For a new campaign use `cargo +1.100.0 xtask mutations --case r1-review-link- --toolchain 1.100.0 --output target/links-debug`, then repeat with `--release` and a fresh output path.
 
 The ledger reconciled 12,070 decisions and 5,196 blind spots. There are 3,122 named controls and 7,434 open tooling records. Runtime and driver gaps remain zero. The full plan has 122 jobs with 3,778 Linux, 3,717 macOS and 32 Windows coordinator cases per profile. Hosted qualification of this revision and compiler MC/DC remain open.
+
+### Historical decision identity at 7a30512
+
+The old reviewer accepted a malformed byte range as a position-only row and could take a matching range or status from a note. It also accepted an abbreviated filename without establishing which file it meant. Three regression tests reproduced those failures. The reviewer now parses the supported table layouts by column. A full span must match both endpoints when supplied, and a byte range must match in its own column. A typed appendix may abbreviate a path only when a single pin identifies that basename. Position-only entries require the matching source section or an explicit single-source binding. The pin table checks the path and digest in separate cells.
+
+Compared with d47c1f4, all 239 source-to-ledger bindings and all 1,491 decisions with historical evidence matched exactly, including row text, reference, status and ledger line. This comparison checks continuity of the evidence. It does not certify the historical tests again.
+
+The clean Rust 1.100.0 runs on macOS and Docker Linux each passed 42 unit tests, 12 integration tests and strict Clippy in both profiles. The macOS xtask selection and planning suites passed 16 tests. Each of four campaigns ran five successful baselines and caught all 34 `r1-review-history-` mutations. The [local archive](decisions/history-7a30512.sha256) replay checked 444 command receipts and 136 detections after fresh extraction. Run `sh restore.sh` in the extracted proof directory. Remote custody and hosted checks of this revision remain separate.
+
+The inventory has 12,071 decisions, 5,196 blind spots, 3,153 named controls and 7,404 open tooling records. Runtime and driver gaps remain zero. The 122-job plan selects 3,812 Linux, 3,751 macOS and 32 Windows mutations per profile. These are planned counts, not a full campaign result or compiler-measured MC/DC.
