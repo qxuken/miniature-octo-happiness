@@ -200,7 +200,7 @@
     "xtask/src/msrv.rs": "d876ce05f0186880ecaccad0127023f48c865fccdd936665f47f4995be3e7910",
     "xtask/src/mutations.rs": "61b5374adb78ef45950ac13346f6ab44101f84f9c978a618c0b0b79638d75ac2",
     "xtask/src/mutations_windows.rs": "45b4d3b81004c59903fd36c27b30c4c039b3cca29243b4e34b5ecafceb2c0b0a",
-    "xtask/src/notices.rs": "a7615e3ff5fc2b96968f11bfad5474b5bb2e80cd60548383ea8bb7caf8b4f7a9",
+    "xtask/src/notices.rs": "1d1ba22bb299da71e500fea6fe2827bbc2e66a6eb841908bfbb43e4360381711",
     "xtask/src/odin.rs": "ad4573328edc3a84e03cb1a2dbe4c1ad53f61f849b37ac0c69a1285351d2ab0a",
     "xtask/src/package.rs": "97fda3c01ea3ac2778f1e15a95ddf7cf1656260614103d0424145ddaf6399816",
     "xtask/src/probe.rs": "5793e44937c675d43785de54db30ae555a4148038e8affc47377e2866e0c542b",
@@ -617,7 +617,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 5424
+    "xtask::xtask": 5425
   },
   "groups": [
     {

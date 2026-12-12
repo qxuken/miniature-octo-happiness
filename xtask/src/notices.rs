@@ -238,9 +238,13 @@ pub fn collect(
         if package["source"]
             .as_str()
             .is_some_and(|s| s.starts_with("registry+"))
-            && checksum.is_none_or(str::is_empty)
+            && !checksum.is_some_and(|digest| {
+                digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
+            })
         {
-            problems.push("registry package has no Cargo.lock checksum".into());
+            problems.push(
+                "registry package requires a 64-digit hexadecimal Cargo.lock checksum".into(),
+            );
         }
         for problem in problems {
             inventory["review_items"]
@@ -291,7 +295,11 @@ mod tests {
         let mut metadata =
             json!({"workspace_root":root.join("workspace"),"packages":[item,unused]});
         let lock = root.join("Cargo.lock");
-        fs::write(&lock,format!("[[package]]\nname=\"sample\"\nversion=\"1.0.0\"\nsource=\"{source}\"\nchecksum=\"abc123\"\n")).unwrap();
+        let checksum = "ab".repeat(32);
+        let locked = format!(
+            "[[package]]\nname=\"sample\"\nversion=\"1.0.0\"\nsource=\"{source}\"\nchecksum=\"{checksum}\"\n"
+        );
+        fs::write(&lock, &locked).unwrap();
         let sysroot = root.join("sysroot");
         let standard = sysroot.join("share/doc/rust/COPYRIGHT-library.html");
         fs::create_dir_all(standard.parent().unwrap()).unwrap();
@@ -308,7 +316,7 @@ mod tests {
         .unwrap();
         assert_eq!(inventory["attribution_inputs_complete"], true);
         assert_eq!(inventory["packages"].as_array().unwrap().len(), 1);
-        assert_eq!(inventory["packages"][0]["checksum"], "abc123");
+        assert_eq!(inventory["packages"][0]["checksum"], checksum);
         let record = &inventory["packages"][0]["notice_files"][0];
         assert_eq!(record["source_relative_path"], "licenses/LICENSE-MIT");
         let folder = format!("{:x}", Sha256::digest(b"opaque-sample-id"));
@@ -319,6 +327,24 @@ mod tests {
             "example attribution text"
         );
         assert_eq!(record["sha256"], sha(&copied).unwrap());
+        for (index, invalid) in ["abc123", &"z".repeat(64), &"a".repeat(65)]
+            .iter()
+            .enumerate()
+        {
+            fs::write(&lock, locked.replace(&checksum, invalid)).unwrap();
+            let report = collect(
+                &metadata,
+                &ids,
+                &lock,
+                &root.join(format!("bad-checksum-{index}")),
+                &sysroot,
+                &json!("rustc"),
+            )
+            .unwrap();
+            assert_eq!(report["attribution_inputs_complete"], false);
+            assert_eq!(report["review_items"][0]["package"], "opaque-sample-id");
+        }
+        fs::write(&lock, locked).unwrap();
         fs::remove_file(standard).unwrap();
         item["license"] = Value::Null;
         metadata["packages"][0] = item;
