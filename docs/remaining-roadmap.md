@@ -5180,3 +5180,11 @@ Ten release checks passed on macOS arm64 and ten on Linux arm64. Linux used the 
 | Logical stream, peak export and import bytes | 88,006 | 87,998 |
 
 One edit appended 16,384 bytes at 1M keys and 20,480 bytes at 10M on both hosts. The bookmark workload appended 16,384 bytes with zero bookmarks, 10,000 shared bookmarks and 20,000 distinct bookmarks. Both hosts verified the roots after reopen and compaction, checked a dense 4,328,771,584-byte file, transferred 1,094,877,184 bytes to a follower and round-tripped a 1,073,766,896-byte logical stream. Streaming BLOB checks covered interrupted replacement and both hashes after reopen, backup, restore and compaction.
+
+### macOS sanitizer and helper checks at 0852333
+
+The [macOS arm64 replay](decisions/dynamic-0852333.sha256) passed after fresh extraction with `sh restore.sh`. ASan and TSan each passed 1,400 tests with 21 ignored on nightly-2026-11-12 with instrumented std. The TSan campaign checked the pinned runtime digest and ran the three runtime controls before the workspace.
+
+The first TSan run hit the 60-second deadline for cancellation between commands under concurrent load. The supervisor confirmed cleanup. The same test binary passed alone in 42.92 seconds. The full rerun passed with four test threads and unchanged deadlines. The archive includes the original timeout. Apple Clang could not link the required ASan version symbol. LLVM Clang 23 passed all four shared-runtime calibrations and the memory, threads and file consumers.
+
+Each debug and release helper run passed 286 tests with three explicit skips. Eleven standalone manifests built and ran under Cargo test in both profiles. The inventory contributed 59 tests per profile. The other ten manifests reported zero tests.
