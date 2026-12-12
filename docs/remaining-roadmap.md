@@ -5098,3 +5098,16 @@ Compared with d47c1f4, all 239 source-to-ledger bindings and all 1,491 decisions
 The clean Rust 1.100.0 runs on macOS and Docker Linux each passed 42 unit tests, 12 integration tests and strict Clippy in both profiles. The macOS xtask selection and planning suites passed 16 tests. Each of four campaigns ran five successful baselines and caught all 34 `r1-review-history-` mutations. The [local archive](decisions/history-7a30512.sha256) replay checked 444 command receipts and 136 detections after fresh extraction. Run `sh restore.sh` in the extracted proof directory. Remote custody and hosted checks of this revision remain separate.
 
 The inventory has 12,071 decisions, 5,196 blind spots, 3,153 named controls and 7,404 open tooling records. Runtime and driver gaps remain zero. The 122-job plan selects 3,812 Linux, 3,751 macOS and 32 Windows mutations per profile. These are planned counts, not a full campaign result or compiler-measured MC/DC.
+
+### Hosted Linux and Windows shard replay at 61d06ea
+
+The [engine run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48998869208) supplied all 60 expected Linux and Windows R1 mutation artifacts for this source. A fresh extraction of the [local proof](decisions/r1-hosts-61d06ea.sha256) reconstructed the Git tree and commit, checked artifact digests against the saved GitHub list and reproduced the following counts. Run `sh restore.sh` in a fresh extraction with Git and Python 3.10 or newer. The independent replay reads archived data without executing the Windows binaries.
+
+| Host | Profile | Shards | Baselines | Detected mutations | Command receipts |
+|---|---|---:|---:|---:|---:|
+| Linux | Debug | 29 | 3,561 | 3,712 | 14,813 |
+| Linux | Release | 29 | 3,561 | 3,712 | 14,813 |
+| Windows MSVC coordinator | Debug | 1 | 32 | 32 | 137 |
+| Windows MSVC coordinator | Release | 1 | 32 | 32 | 137 |
+
+The replay compared the ordered selections to the registry and plan, checked exact tests and exit statuses, and required successful supervision. On Windows it also reconstructed each source patch, matched the Cargo test executable path and profile, checked each archived executable's SHA-256 and x64 PE header, and required the expected assertion exactly once. The original and final source lists and revisions agreed. The verifier rejected 14 altered Linux samples and 21 per Windows profile, including a changed machine type with a recomputed file hash. These checks cover this revision and these hosts only. The runner executable itself is not in the Windows shard archives. macOS, subsequent revisions and off-machine custody require separate evidence.
