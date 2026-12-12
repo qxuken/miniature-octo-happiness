@@ -44949,6 +44949,32 @@
       "package": "weekend-decision-inventory",
       "manifest": "tools/decision-inventory/Cargo.toml",
       "exact_test": "review::tests::table_matches_exhaustive_partial_truth_tables"
+    },
+    {
+      "name": "r1-review-wide-start",
+      "file": "tools/decision-inventory/src/review.rs",
+      "old": "usize::try_from(loc[\"start_byte\"].as_u64().ok_or(\"source start required\")?)?",
+      "new": "loc[\"start_byte\"].as_u64().ok_or(\"source start required\")? as u32 as usize",
+      "test": "weekend-decision-inventory",
+      "target": "--bin",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-decision-inventory",
+      "manifest": "tools/decision-inventory/Cargo.toml",
+      "exact_test": "review::tests::wide_byte_offsets_never_alias_valid_source_ranges"
+    },
+    {
+      "name": "r1-review-wide-end",
+      "file": "tools/decision-inventory/src/review.rs",
+      "old": "usize::try_from(loc[\"end_byte\"].as_u64().ok_or(\"source end required\")?)?",
+      "new": "loc[\"end_byte\"].as_u64().ok_or(\"source end required\")? as u32 as usize",
+      "test": "weekend-decision-inventory",
+      "target": "--bin",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-decision-inventory",
+      "manifest": "tools/decision-inventory/Cargo.toml",
+      "exact_test": "review::tests::wide_byte_offsets_never_alias_valid_source_ranges"
     }
   ]
 }

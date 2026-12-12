@@ -1442,6 +1442,26 @@ mod tests {
     }
 
     #[test]
+    fn wide_byte_offsets_never_alias_valid_source_ranges() {
+        let sources = BTreeMap::from([("x.rs".into(), b"abc".to_vec())]);
+        let mut loc =
+            json!({"file":"x.rs","start_byte":1,"end_byte":3,"source":"bc","sha256":hash(b"bc")});
+        location(&loc, &sources).unwrap();
+        for (field, low) in [("start_byte", 1u64), ("end_byte", 3)] {
+            let wide = (1u64 << 32) + low;
+            loc[field] = json!(wide);
+            let error = location(&loc, &sources).unwrap_err();
+            if usize::BITS == 32 {
+                assert!(error.is::<std::num::TryFromIntError>());
+            } else {
+                assert_eq!(error.to_string(), "source range outside file");
+            }
+            eprintln!("{}-bit {field} {wide}: {error}", usize::BITS);
+            loc[field] = json!(low);
+        }
+    }
+
+    #[test]
     fn missing_independence_pair_and_inconsistent_table_reject() {
         let mut f = Fixture::new();
         f.manifest["controls"][0]["table"]
