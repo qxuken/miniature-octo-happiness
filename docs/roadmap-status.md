@@ -62,13 +62,7 @@ Two restored verifiers reproduce the package, benchmark and bounded
 fuzz results. The original hosted x64 recovery artifacts are bound to
 the exact delivered libraries.
 
-The [2026-11-18 dependency snapshot](locked-dependency-review-3de695f.md)
-scans all fourteen lockfiles at `3de695f` against frozen RustSec `233155b`
-(1,527 parsed advisories): zero reported vulnerabilities and warnings.
-Independent extraction checks all 1,595 proof payloads and reproduces every
-raw scan result with the retained tool/database. R6's final distribution,
-attribution, registry metadata and owner actions remain open; local proof
-retention does not close R7 custody.
+The [December 12 dependency audit](remaining-roadmap.md#locked-dependencies-and-registry-status-at-6efaba1) checked all 14 lockfiles against 1,641 advisories. Updating three yanked Serde packages in four lockfiles cleared all warnings. The captured registry metadata also verifies the checksums and yank status of all 141 distinct registry packages. Final candidate distribution review, owner approval and evidence custody remain open.
 
 The [R2 operational refresh](r2-qualification.md) uses engine `6b657e5` for fresh
 Mac/Linux operator, offline StudyProgress and live snapshot-month rehearsals.
