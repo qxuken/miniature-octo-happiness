@@ -4829,3 +4829,9 @@ The [matched SQLite workload](sqlite-baseline.md#full-width-edits-at-100-offered
 Two instrumented macOS repeats [timed all three barriers](sqlite-baseline.md#time-inside-macos-durability-barriers) in every edit and bookmark publication. Full sync calls accounted for 77–79% of request service time. Both unmodified control runs also exceeded the 10 ms arrival interval. The existing three-barrier protocol was used in all four runs.
 
 The [full-width memory runs](sqlite-baseline.md#peak-resident-memory-with-one-or-64-retained-views) measured lifetime peak RSS with the same writes and either one or 64 retained views. Weekend DB peaked at 19.84 MiB on macOS and 13.39 MiB on Docker Linux with all 64 views. With one view its highest measurements were 7.17 and 5.79 MiB respectively. The figures include the verification and maintenance workload.
+
+### Full all-feature workspace at 64eb8ef
+
+Both debug and release passed the complete Cargo workspace selection on macOS arm64 and Docker Linux arm64 with Rust 1.100.0. Each macOS profile passed 1,395 tests and ignored 21. Each Linux profile passed 1,442 tests and ignored 28. All four commands exited successfully and each produced 73 libtest summaries. The tests include the accumulated publication, power-cut harness and mutation-runner changes in the local PR #114 batch. The ignored cases retain their individual qualification requirements.
+
+The macOS fixture used the exact source tree in a scratch Git commit. Docker Linux used the original detached commit with source and runtime temporary files on ext4 and compilation output on tmpfs. Fresh extraction reproduced all four counts. [Frozen source and workspace transcripts](decisions/workspace-64eb8ef.sha256)
