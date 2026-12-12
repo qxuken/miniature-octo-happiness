@@ -5194,3 +5194,9 @@ Each debug and release helper run passed 286 tests with three explicit skips. El
 All 22 targets passed together on nightly-2026-11-12 with 1,446,905 completed executions. Each target had a budget of 100,000 executions or 120 seconds. Ten reached the execution limit. The smallest count was 2,268. A fresh extraction of the [campaign archive](decisions/repeat-0852333.sha256) passed `verify-fuzz` against the exact Git revision. Run `sh restore.sh` on macOS arm64.
 
 The first campaign was rejected. The retention and compaction target exited zero after 7,970 executions but the supervisor reported an OS permission error while retiring the process group. The archive preserves that receipt. The complete rerun recorded 37,563 executions for that target with verified cleanup. Counts exclude the rejected run.
+
+### Hosted matrix completion at 61d06ea
+
+[Run 48998869208](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48998869208) finished with 137 successful checks and one skip. All 118 R1 jobs passed. The [macOS archive](decisions/r1-macos-61d06ea.sha256) replayed 29 shards per profile after fresh extraction with `sh restore.sh`. Each profile recorded 3,651 detections, 3,499 baselines and 14,568 receipts. All 16 altered samples were rejected.
+
+The combined Linux and macOS replay covered 116 shards, 14,726 detections, 14,120 baselines and 58,762 command receipts. Windows added 32 cases and 137 receipts per profile. These results apply to 61d06ea. The expanded inventory and later evidence commits require their own hosted run.
