@@ -91,7 +91,7 @@ fn table(control: &Value, width: usize) -> Result<()> {
     let rows = control["table"]
         .as_array()
         .ok_or("decision table required")?;
-    let mut parsed = Vec::new();
+    let mut parsed = BTreeMap::new();
     for row in rows {
         let values = row["conditions"]
             .as_array()
@@ -106,18 +106,18 @@ fn table(control: &Value, width: usize) -> Result<()> {
             .collect::<std::result::Result<Vec<_>, _>>()?;
         let outcome = row["outcome"].as_bool().ok_or("Boolean outcome required")?;
         ensure(
-            !parsed.iter().any(|(v, _)| v == &values),
+            parsed.insert(values, outcome).is_none(),
             "duplicate table input",
         )?;
-        parsed.push((values, outcome));
     }
     ensure(width > 0, "empty source condition set")?;
     for i in 0..width {
         ensure(
-            parsed.iter().any(|(a, x)| {
-                parsed.iter().any(|(b, y)| {
-                    x != y && a[i] != b[i] && (0..width).all(|j| i == j || a[j] == b[j])
-                })
+            parsed.iter().any(|(inputs, outcome)| {
+                // Only one input vector can witness independence with this row.
+                let mut other = inputs.clone();
+                other[i] = !other[i];
+                parsed.get(&other).is_some_and(|value| value != outcome)
             }),
             format!("no independent pair for condition {i}"),
         )?;
@@ -1281,6 +1281,166 @@ mod tests {
                 .contains("exactly one source disposition")
         );
     }
+    #[test]
+    fn table_matches_exhaustive_partial_truth_tables() {
+        // Every input vector is absent, false or true. Enumerate all partial
+        // functions through three conditions, including constant outcomes.
+        for width in 1..=3 {
+            let count = 1usize << width;
+            for mut encoding in 0..3usize.pow(count as u32) {
+                let mut rows = Vec::new();
+                let mut witnesses = 0;
+                let mut seen = Vec::new();
+                for input in 0..count {
+                    let digit = encoding % 3;
+                    encoding /= 3;
+                    if digit == 0 {
+                        continue;
+                    }
+                    let outcome = digit == 2;
+                    for &(other, result) in &seen {
+                        let changed: usize = input ^ other;
+                        if outcome != result && changed.is_power_of_two() {
+                            witnesses |= changed;
+                        }
+                    }
+                    seen.push((input, outcome));
+                    let bits: Vec<_> = (0..width).map(|i| input & (1 << i) != 0).collect();
+                    rows.push(json!({"conditions":bits,"outcome":outcome}));
+                }
+                let control = json!({"table":rows});
+                let result = table(&control, width);
+                if witnesses == count - 1 {
+                    result.unwrap();
+                } else {
+                    assert_eq!(
+                        result.unwrap_err().to_string(),
+                        format!(
+                            "no independent pair for condition {}",
+                            witnesses.trailing_ones()
+                        ),
+                        "{control}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn malformed_tables_stop_at_the_first_invalid_row() {
+        for (width, input, reason) in [
+            (1, json!({}), "decision table required"),
+            (0, json!({"table":[]}), "empty source condition set"),
+            (1, json!({"table":[{}]}), "table conditions required"),
+            (
+                1,
+                json!({"table":[{"conditions":[true,false]}]}),
+                "table width differs from source conditions",
+            ),
+            (
+                1,
+                json!({"table":[{"conditions":[0]}]}),
+                "Boolean table condition required",
+            ),
+            (
+                1,
+                json!({"table":[{"conditions":[true],"outcome":1}]}),
+                "Boolean outcome required",
+            ),
+        ] {
+            assert_eq!(table(&input, width).unwrap_err().to_string(), reason);
+        }
+        for outcome in [true, false] {
+            let rows = json!({"table":[
+                {"conditions":[false],"outcome":false},
+                {"conditions":[true],"outcome":true},
+                {"conditions":[true],"outcome":outcome}
+            ]});
+            assert_eq!(
+                table(&rows, 1).unwrap_err().to_string(),
+                "duplicate table input"
+            );
+        }
+    }
+
+    #[test]
+    fn arm_controls_require_exact_order_and_distinct_one_to_one_names() {
+        let d = json!({"kind":"match","alternatives":["a","b"]});
+        let c = json!({"arms":["a","b"],"mutations":["first","second"]});
+        match_arms(&c, &d).unwrap();
+        for (field, value, reason) in [
+            ("arms", json!(null), "expected string array"),
+            (
+                "arms",
+                json!(["b", "a"]),
+                "arm labels must match all source alternatives in order",
+            ),
+            ("mutations", json!([1]), "expected string"),
+            (
+                "mutations",
+                json!(["first", "first"]),
+                "one distinct mutation required for each arm",
+            ),
+            (
+                "mutations",
+                json!(["first", "second", "first"]),
+                "one distinct mutation required for each arm",
+            ),
+        ] {
+            let mut altered = c.clone();
+            altered[field] = value;
+            assert_eq!(match_arms(&altered, &d).unwrap_err().to_string(), reason);
+        }
+        let mut altered = d.clone();
+        altered["kind"] = json!("if");
+        assert_eq!(
+            match_arms(&c, &altered).unwrap_err().to_string(),
+            "arm control requires a match"
+        );
+        altered = d.clone();
+        altered["alternatives"] = json!(null);
+        assert_eq!(
+            match_arms(&c, &altered).unwrap_err().to_string(),
+            "expected string array"
+        );
+        altered["alternatives"] = json!([]);
+        assert_eq!(
+            match_arms(&json!({"arms":[],"mutations":[]}), &altered)
+                .unwrap_err()
+                .to_string(),
+            "arm labels must match all source alternatives in order"
+        );
+    }
+
+    #[test]
+    fn source_locations_bind_both_text_and_digest_to_the_exact_range() {
+        let sources = BTreeMap::from([("x.rs".into(), b"abc".to_vec())]);
+        let loc =
+            json!({"file":"x.rs","start_byte":1,"end_byte":3,"source":"bc","sha256":hash(b"bc")});
+        location(&loc, &sources).unwrap();
+        for (field, value, reason) in [
+            ("file", json!(null), "source location file required"),
+            ("file", json!("y.rs"), "location outside inventoried source"),
+            ("start_byte", json!(-1), "source start required"),
+            ("end_byte", json!(null), "source end required"),
+            ("end_byte", json!(0), "source range outside file"),
+            ("end_byte", json!(4), "source range outside file"),
+            ("source", json!("ab"), "source range text/hash mismatch"),
+            (
+                "sha256",
+                json!(hash(b"ab")),
+                "source range text/hash mismatch",
+            ),
+        ] {
+            let mut altered = loc.clone();
+            altered[field] = value;
+            assert_eq!(
+                location(&altered, &sources).unwrap_err().to_string(),
+                reason
+            );
+        }
+    }
+
     #[test]
     fn missing_independence_pair_and_inconsistent_table_reject() {
         let mut f = Fixture::new();
