@@ -5165,3 +5165,18 @@ All 128 selected decision-inventory mutations were detected in debug and release
 The macOS arm64 soak ran for 1,800,051 ms and completed 780 rounds with 5,670,370,425 reads. It ended at revision 51,474 with eight retained roots. Each round included concurrent writers and readers, compaction, reopen, backup and restore. The [extracted proof](decisions/timed-0852333.sha256) passed `soak-verify` with the original executable and raw records. Its `sh restore.sh` invokes the archived macOS arm64 verifier.
 
 Median round time was 2.494 s and p99 was 4.504 s. Other campaigns shared the machine. These timings describe the run and do not establish a service objective. See the [soak scope](soak.md) for sampling and workload limits.
+
+### Native capacity checks at 0852333
+
+Ten release checks passed on macOS arm64 and ten on Linux arm64. Linux used the Docker-built executables inside a QEMU guest with hardware acceleration, the LinuxKit kernel, a 16 GiB ext4 disk and loopback networking. The first guest lacked loopback for the follower. The [capacity archive](decisions/capacity-0852333.sha256) includes that setup failure, the completed run, exact executables and guest commands. Fresh extraction with `sh restore.sh` checked the guest pins, suite exits, capacity records and matching BLOB digests. Both runs shared a busy host.
+
+| Measure | macOS | Linux guest |
+| --- | ---: | ---: |
+| 10M keys, open | 4.083 s | 2.053 s |
+| 10M keys, point read p50 | 6.042 µs | 6.625 µs |
+| 10M keys, full check | 3.726 s | 1.508 s |
+| 10M keys, peak engine reader bytes | 49,456,408 | 49,456,400 |
+| 20,000 distinct bookmarks, peak compaction bytes | 40,257,764 | 40,257,748 |
+| Logical stream, peak export and import bytes | 88,006 | 87,998 |
+
+One edit appended 16,384 bytes at 1M keys and 20,480 bytes at 10M on both hosts. The bookmark workload appended 16,384 bytes with zero bookmarks, 10,000 shared bookmarks and 20,000 distinct bookmarks. Both hosts verified the roots after reopen and compaction, checked a dense 4,328,771,584-byte file, transferred 1,094,877,184 bytes to a follower and round-tripped a 1,073,766,896-byte logical stream. Streaming BLOB checks covered interrupted replacement and both hashes after reopen, backup, restore and compaction.
