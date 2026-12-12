@@ -96778,20 +96778,20 @@
       }
     ],
     "lockfiles_sha256": {
-      "Cargo.lock": "6172fe5aebb08d965e98191bb5e0024fdd5baa182eb9c5faeb814965e664ce75",
+      "Cargo.lock": "edf4ea19bfde88d7b04fbb204e8d1ea4be3e5f1fbdecf50dac33f25cd9a0abc3",
       "crates/weekend-db-typed/tests/renamed/Cargo.lock": "b7a8dd9eb28e64c801a64023cfd8b03cbdf70dfa870215962bd09cf339245769",
       "examples/rust_package/Cargo.lock": "4b5cad7e6d2fd1108b94e3869d8c8d2d45c8c82f22777acdf963f60fee071866",
       "fuzz/Cargo.lock": "c83fd84ec83139ff5be38f12217ec6cc1897026c740d72433d732eaf7c8d481f",
       "probe/rust/Cargo.lock": "f0fde39b7cd666144d2dde4138ae3c3928de0462fb4fec595fff3883a150644e",
       "tools/atomic-model/Cargo.lock": "d69676532363a1a8e57cfadbf36980bfd4f3d3eeec4af9dccb928f0510bb944e",
-      "tools/decision-inventory/Cargo.lock": "4962c2a7c0613a2376e4c460b160fd3e14a5d91f56cdf2602aecccd3cd0df2c8",
+      "tools/decision-inventory/Cargo.lock": "f332518cae36b7535c4d4e25967f9807f6c77e957946e0dd37ec2041c5dc3eaa",
       "tools/incident-recovery/Cargo.lock": "074e0e486163b2063e7bc23d335eb7e53da5bab8b046e414e26463c8e8e832b5",
       "tools/monthly-workload/Cargo.lock": "f21a8fb10fb6d8b09ceaebf529751a55e04ed7b744dd78d0f91fc19e40ca07b8",
-      "tools/replica-progress-fixture/Cargo.lock": "d01694e318204f2dfc5b7e82945b9d738599574f15a98f04edef4211c6566d21",
+      "tools/replica-progress-fixture/Cargo.lock": "b944299d8daab10d5715cb82b2d617bd5e5d95de76d7b77c4c45fe9c0f403a92",
       "tools/resource-envelope/Cargo.lock": "4f40610d97bedaa23e4f90a99b7baa0b65fea3b1e0362c8fb493c0190421b9d0",
       "tools/serialization-scale/Cargo.lock": "6dde53c3442530e6dcaab88113680685633dd09d21ec2688f2ca96bfb715d199",
       "tools/soak/Cargo.lock": "51119389a9c435a2aaf8e7f0d0b2d299ce06d9a501f92db878a26ef4e8b9e746",
-      "tools/sqlite-baseline/Cargo.lock": "f95c4c8e66b8f91d40ad7debb28030acc9f38692e7aa41b54aad4445c9fc818f"
+      "tools/sqlite-baseline/Cargo.lock": "dd1344879bc8c68c77b925e161ed69ca1ae0b0851a0c2998d22e577ab19c0031"
     },
     "manifest_basis": "git-tracked",
     "manifests_sha256": {
