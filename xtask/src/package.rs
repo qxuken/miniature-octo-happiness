@@ -400,7 +400,9 @@ fn qualify(
             dunce::canonicalize(PathBuf::from(run.capture(&[path(compiler), path("root")])?))?;
         e["odin"] = json!({"version":version,"compiler_sha256":sha(Path::new(compiler))?});
         let license = odin_root.join("LICENSE");
-        if license.is_file() && dunce::canonicalize(&license)?.starts_with(&odin_root) {
+        if crate::notices::nonempty_file(&license)
+            && dunce::canonicalize(&license)?.starts_with(&odin_root)
+        {
             let notice = output.join("notices/odin/LICENSE");
             fs::create_dir_all(notice.parent().unwrap())?;
             fs::copy(license, &notice)?;
@@ -411,7 +413,7 @@ fn qualify(
                 .as_array_mut()
                 .unwrap()
                 .push(json!(
-                    "Missing Odin core/runtime license from compiler root/LICENSE for consumer-odin"
+                    "Missing or empty Odin core/runtime license from compiler root/LICENSE for consumer-odin"
                 ));
         }
         run.status(&strings(&plan["odin"]["command"])?)?;

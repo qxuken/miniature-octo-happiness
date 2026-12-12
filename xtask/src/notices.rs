@@ -59,6 +59,9 @@ fn notice(name: &str) -> bool {
         })
         .is_match(name)
 }
+pub(crate) fn nonempty_file(path: &Path) -> bool {
+    fs::metadata(path).is_ok_and(|file| file.is_file() && file.len() > 0)
+}
 type NoticePaths = Vec<(PathBuf, PathBuf)>;
 fn candidates(
     package: &Value,
@@ -68,8 +71,12 @@ fn candidates(
     let manifest = Path::new(text(&package["manifest_path"])?);
     let root = resolve(manifest.parent().context("manifest parent")?)?;
     let mut found = BTreeMap::new();
-    if let Some(file) = package["license_file"].as_str().filter(|s| !s.is_empty()) {
-        found.insert(root.join(file), root.clone());
+    let declared = package["license_file"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .map(|s| root.join(s));
+    if let Some(path) = &declared {
+        found.insert(path.clone(), root.clone());
     }
     let mut boundaries = vec![root.clone()];
     if package["source"].is_null() && root.starts_with(workspace) && root != workspace {
@@ -118,7 +125,16 @@ fn candidates(
             Ok(p) if !p.starts_with(&boundary) => {
                 problems.push(format!("notice path escapes its allowed root: {label}"))
             }
-            Ok(p) if p.is_file() => paths.push((path, boundary)),
+            Ok(p) if nonempty_file(&p) => paths.push((path, boundary)),
+            Ok(p) if p.is_file() => {
+                if declared.as_ref() == Some(&path)
+                    || path
+                        .file_name()
+                        .is_some_and(|n| notice(&n.to_string_lossy()))
+                {
+                    problems.push(format!("notice file is empty: {label}"));
+                }
+            }
             _ => problems.push(format!("declared notice is missing or not a file: {label}")),
         }
     }
@@ -255,13 +271,13 @@ pub fn collect(
         inventory["packages"].as_array_mut().unwrap().push(item);
     }
     let standard = sysroot.join("share/doc/rust/COPYRIGHT-library.html");
-    if standard.is_file() && resolve(&standard)?.starts_with(resolve(sysroot)?) {
+    if nonempty_file(&standard) && resolve(&standard)?.starts_with(resolve(sysroot)?) {
         inventory["standard_library"]["notice_files"]
             .as_array_mut()
             .unwrap()
             .push(copies.copy(&standard, Path::new("rust-stdlib/COPYRIGHT-library.html"))?);
     } else {
-        inventory["review_items"].as_array_mut().unwrap().push(json!({"package":"rust-stdlib","reason":"matching toolchain COPYRIGHT-library.html is missing"}));
+        inventory["review_items"].as_array_mut().unwrap().push(json!({"package":"rust-stdlib","reason":"matching toolchain COPYRIGHT-library.html is missing or empty"}));
     }
     inventory["attribution_inputs_complete"] =
         json!(inventory["review_items"].as_array().unwrap().is_empty());
@@ -288,6 +304,7 @@ mod tests {
             "example attribution text",
         )
         .unwrap();
+        fs::write(package.join("licenses/.keep"), "").unwrap();
         let source = "registry+https://example.invalid/index";
         let mut item = json!({"id":"opaque-sample-id","name":"sample","version":"1.0.0","manifest_path":package.join("Cargo.toml"),"source":source,"license":"MIT","license_file":null});
         let mut unused = item.clone();
@@ -345,6 +362,33 @@ mod tests {
             assert_eq!(report["review_items"][0]["package"], "opaque-sample-id");
         }
         fs::write(&lock, locked).unwrap();
+        // A valid second notice cannot supply the missing text of a declared license.
+        fs::write(package.join("terms.txt"), "").unwrap();
+        metadata["packages"][0]["license_file"] = json!("terms.txt");
+        fs::write(package.join("COPYING"), "").unwrap();
+        fs::write(&standard, "").unwrap();
+        let empty = collect(
+            &metadata,
+            &ids,
+            &lock,
+            &root.join("empty-text"),
+            &sysroot,
+            &json!("rustc"),
+        )
+        .unwrap();
+        assert_eq!(empty["attribution_inputs_complete"], false);
+        let issues = empty["review_items"].as_array().unwrap();
+        assert!(issues.iter().any(|i| i["package"] == "opaque-sample-id"
+            && i["reason"].as_str().unwrap().contains("terms.txt")));
+        assert!(issues.iter().any(|i| i["package"] == "rust-stdlib"));
+        assert!(
+            issues
+                .iter()
+                .any(|i| i["reason"].as_str().unwrap().contains("COPYING"))
+        );
+        assert_eq!(issues.len(), 3);
+        fs::remove_file(package.join("COPYING")).unwrap();
+        metadata["packages"][0]["license_file"] = Value::Null;
         fs::remove_file(standard).unwrap();
         item["license"] = Value::Null;
         metadata["packages"][0] = item;

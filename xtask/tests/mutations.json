@@ -44260,6 +44260,30 @@
       "exact_test": "notices::tests::actual_packages_not_unused_metadata_and_review_gates",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-empty-attribution-declared",
+      "file": "xtask/src/notices.rs",
+      "old": "declared.as_ref() == Some(&path)\n                    || path\n                        .file_name()\n                        .is_some_and(|n| notice(&n.to_string_lossy()))",
+      "new": "path\n                        .file_name()\n                        .is_some_and(|n| notice(&n.to_string_lossy()))",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "notices::tests::actual_packages_not_unused_metadata_and_review_gates",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-empty-attribution-named",
+      "file": "xtask/src/notices.rs",
+      "old": "declared.as_ref() == Some(&path)\n                    || path\n                        .file_name()\n                        .is_some_and(|n| notice(&n.to_string_lossy()))",
+      "new": "declared.as_ref() == Some(&path)",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "notices::tests::actual_packages_not_unused_metadata_and_review_gates",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }
