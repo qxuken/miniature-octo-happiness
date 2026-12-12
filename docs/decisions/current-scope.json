@@ -167,7 +167,7 @@
     "tools/soak/src/main.rs": "ceb9f10dcadcfef69d552a722cedef808364e2779e67f4a40c045b470dd12e14",
     "tools/sqlite-baseline/src/arrivals.rs": "6f2e1c637f0e7cf35619bfec81263f204916c94f72311347accc8f5642d72f23",
     "tools/sqlite-baseline/src/main.rs": "442139b5dfcf0c4460e0658c978c4a28db2c6462fbb3c1f894646c49f534190e",
-    "tools/sqlite-baseline/src/sqlite.rs": "a5b760a943cac10f9db680e41f05bfddff2fd127910271605d285cfafcb39927",
+    "tools/sqlite-baseline/src/sqlite.rs": "1582bc4fd51130983b891a7c78a046546b362c764f82f83ab600e076ec71d991",
     "tools/sqlite-baseline/src/workload.rs": "60cf1de20c25dd92af9a406268cc3fbf4ac345ce9f68d1219f36a15c154dcc3f",
     "xtask/src/abi.rs": "f7f089dfd602962861fe05505d6e0938c64cbc85098ef1677f555fb118a7df7a",
     "xtask/src/apfs_exhaustion.rs": "9f27265733bb1d83bbc4319ea5f349a59241af6e4d0a9af02067f84872f2c19e",
@@ -198,7 +198,7 @@
     "xtask/src/migration.rs": "59a95a3f58847ed13b95e2c416d4cdbf630ea5b138462b3be71b7e3bc1a11895",
     "xtask/src/monthly_workload.rs": "908c0003f5d40873e75f5f2a573826f9abe91818f21370fd4ec1765910ce90fe",
     "xtask/src/msrv.rs": "d876ce05f0186880ecaccad0127023f48c865fccdd936665f47f4995be3e7910",
-    "xtask/src/mutations.rs": "61b5374adb78ef45950ac13346f6ab44101f84f9c978a618c0b0b79638d75ac2",
+    "xtask/src/mutations.rs": "b198456a9850c5df3b4bb6950455a44d0de8ddd9cad4ff9835f45f82c2b46508",
     "xtask/src/mutations_windows.rs": "45b4d3b81004c59903fd36c27b30c4c039b3cca29243b4e34b5ecafceb2c0b0a",
     "xtask/src/notices.rs": "2d6834d5a92a0a43df738e84df3ef501a04a4ba380ac71949324cf930335862a",
     "xtask/src/odin.rs": "ad4573328edc3a84e03cb1a2dbe4c1ad53f61f849b37ac0c69a1285351d2ab0a",
@@ -500,13 +500,13 @@
     "xtask/src/assurance.rs": "a905e07220d815c4655344f95e88ff9db10d0ff69e4b0e8309d9d19b0f082dee",
     "xtask/src/coordinator_recovery.rs": "d29dfd88d57a1cd5d964a2358a2615b37b783f2268fc84791592fa07ce20f32d",
     "xtask/src/incident_recovery.rs": "1fca4d04dda6d71e8bb4b11326e7f15bb2f3d6ef6f3b6cf351c2280b23ddf074",
-    "xtask/src/mutations.rs": "61b5374adb78ef45950ac13346f6ab44101f84f9c978a618c0b0b79638d75ac2",
+    "xtask/src/mutations.rs": "b198456a9850c5df3b4bb6950455a44d0de8ddd9cad4ff9835f45f82c2b46508",
     "xtask/src/windows_compatibility.rs": "addca6fc20d300c52b5dcd956e1fadc0e6e38dc6795799d0849a2367b5935f46",
     "xtask/tests/commands.rs": "192aed27288f2fcc9a0a3a39af85bbfef668680f5e5a8c15066858e0ff6d40c1",
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "db5252fac11cf351b2a00e630dec6b5b8d43d6a0a9b1776281fcbd9f3c63f0d9",
+    "xtask/tests/mutations.json": "26b533c478a1d1c12b162c77990c5194db55984d0fdb5d15b8cde2a86bb978c0",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -612,7 +612,7 @@
     "weekend-resource-envelope::weekend-resource-envelope": 30,
     "weekend-serialization-scale::cache-forks": 28,
     "weekend-serialization-scale::weekend-serialization-scale": 9,
-    "weekend-sqlite-baseline::sqlite-comparator": 119,
+    "weekend-sqlite-baseline::sqlite-comparator": 124,
     "weekend-sqlite-baseline::weekend-sqlite-baseline": 15,
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
@@ -95835,7 +95835,7 @@
         "conditions": [
           "fs::read(output.join(format!(\"{label}.stdout.log\")))"
         ],
-        "start_byte": 10097
+        "start_byte": 10247
       },
       "tests": [
         {
@@ -95858,7 +95858,7 @@
         "conditions": [
           "fs::read(output.join(format!(\"{label}.stderr.log\")))"
         ],
-        "start_byte": 10169
+        "start_byte": 10319
       },
       "tests": [
         {
@@ -95881,7 +95881,7 @@
         "conditions": [
           "String::from_utf8_lossy(&stderr).contains(\"running 0 tests\")"
         ],
-        "start_byte": 10176
+        "start_byte": 10326
       },
       "tests": [
         {
@@ -95918,7 +95918,7 @@
         "conditions": [
           "mutant"
         ],
-        "start_byte": 10329
+        "start_byte": 10479
       },
       "tests": [
         {
@@ -95956,7 +95956,7 @@
           "expected_test_outcome(case, &stdout, \"FAILED\")",
           "caught(report, &log)"
         ],
-        "start_byte": 10349
+        "start_byte": 10499
       },
       "tests": [
         {
@@ -96004,7 +96004,7 @@
           "expected_test_outcome(case, &stdout, \"ok\")",
           "baseline(report, &log)"
         ],
-        "start_byte": 10441
+        "start_byte": 10591
       },
       "tests": [
         {
@@ -96131,6 +96131,78 @@
         {
           "conditions": [
             false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-VERSION-EPOCH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/sqlite.rs",
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "owner": "read_state",
+        "kind": "if",
+        "conditions": [
+          "payload.get(..8) != Some(version.to_le_bytes().as_slice())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/sqlite.rs",
+          "name": "retained_partial_edits_require_the_original_version_epoch"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-version-epoch"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-RETAINED-STATE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "tools/sqlite-baseline/src/sqlite.rs",
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "owner": "verify",
+        "kind": "if",
+        "conditions": [
+          "observed != *state"
+        ]
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/sqlite.rs",
+          "name": "retained_partial_edits_require_the_original_version_epoch"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-retained-state"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
             true
           ],
           "outcome": true

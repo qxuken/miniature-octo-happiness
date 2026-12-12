@@ -103,6 +103,13 @@ jobs:
           PROFILE: ${{ matrix.profile }}
           LIST: ${{ matrix.list }}
         run: |
+          if grep -q '^r1-sqlite-' "target/r1/plan/$LIST"; then
+            cargo +1.100.0 fetch --locked --manifest-path tools/sqlite-baseline/Cargo.toml
+            if [[ "$RUNNER_OS" == Linux ]] && ! pkg-config --exists sqlite3; then
+              sudo apt-get update
+              sudo apt-get install --yes --no-install-recommends libsqlite3-dev pkg-config
+            fi
+          fi
           args=(--cases-file "target/r1/plan/$LIST" --toolchain 1.100.0)
           if [[ "$RUNNER_OS" == Windows ]]; then args+=(--case r1-coordinator- --profile "$PROFILE")
           elif [[ "$PROFILE" == release ]]; then args+=(--release); fi

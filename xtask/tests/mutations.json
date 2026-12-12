@@ -44284,6 +44284,32 @@
       "exact_test": "notices::tests::actual_packages_not_unused_metadata_and_review_gates",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-sqlite-version-epoch",
+      "file": "tools/sqlite-baseline/src/sqlite.rs",
+      "old": "payload.get(..8) != Some(version.to_le_bytes().as_slice())",
+      "new": "false",
+      "manifest": "tools/sqlite-baseline/Cargo.toml",
+      "package": "weekend-sqlite-baseline",
+      "target": "--bin",
+      "test": "sqlite-comparator",
+      "exact_test": "tests::retained_partial_edits_require_the_original_version_epoch",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-sqlite-retained-state",
+      "file": "tools/sqlite-baseline/src/sqlite.rs",
+      "old": "observed != *state",
+      "new": "false",
+      "manifest": "tools/sqlite-baseline/Cargo.toml",
+      "package": "weekend-sqlite-baseline",
+      "target": "--bin",
+      "test": "sqlite-comparator",
+      "exact_test": "tests::retained_partial_edits_require_the_original_version_epoch",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

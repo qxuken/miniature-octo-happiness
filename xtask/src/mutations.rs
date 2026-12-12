@@ -150,6 +150,8 @@ fn parse_inventory(fixture: &str) -> Result<Inventory> {
                     ) => true,
                     (Some(manifest), "weekend-decision-inventory") =>
                         manifest == Path::new("tools/decision-inventory/Cargo.toml"),
+                    (Some(manifest), "weekend-sqlite-baseline") =>
+                        manifest == Path::new("tools/sqlite-baseline/Cargo.toml"),
                     (Some(manifest), "weekend-db-fuzz") => manifest == Path::new("fuzz/Cargo.toml"),
                     _ => false,
                 }
