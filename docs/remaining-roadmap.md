@@ -5155,3 +5155,7 @@ On macOS the delivered C and Odin consumers exercised modes 0 through 4. They re
 Clang 16 and Rust nightly-2026-11-01 passed the four shared-runtime ASan calibrations and all three C consumers. The [Linux sanitizer archive](decisions/san-linux-0852333.sha256) includes the library, consumers and the 18 command receipts. Run `sh restore.sh` after extracting it.
 
 The unoptimized Rust workspace stopped before the first test with SIGSEGV. A newly generated empty crate reproduced the crash with `-Zbuild-std` on `--list`. The plain test harness and optimized instrumented standard library both listed zero tests successfully. With dev optimization level 1, debug assertions and overflow checks enabled, ASan and instrumented std passed 1,447 tests with 28 ignored. The initial logs and empty-crate controls remain in the archive. The unoptimized configuration is still unresolved.
+
+### Combined inventory mutation replay at 0852333
+
+All 128 selected decision-inventory mutations were detected in debug and release on macOS and Docker Linux arm64. Each of the four runs passed 23 baselines. A fresh [archive replay](decisions/inventory-0852333.sha256) verified 512 detections, 92 baselines and 1,644 command receipts against the selection, profile, exact test names, diagnostics, process outcomes and cleanup reports. Run `sh restore.sh` in the extracted directory. This reruns the inventory controls on one source revision. It does not replace the full platform matrix.
