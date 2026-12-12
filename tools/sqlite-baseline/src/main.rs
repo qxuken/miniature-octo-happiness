@@ -127,7 +127,9 @@ fn main() {
     assert!((16..=8192).contains(&work.payload));
     assert!(work.keys * work.payload as u64 <= 1024 * 1024);
     assert!(work.commits * work.batch * work.payload as u64 <= 64 * 1024 * 1024);
-    assert!(work.retain_every > 0 && work.pins().len() <= 64);
+    assert!(work.retain_every > 0);
+    let retained_bytes = work.pins().len() as u64 * work.keys * work.payload as u64;
+    assert!(retained_bytes <= 64 * 1024 * 1024);
     assert!((1..=128).contains(&work.reopens));
     let directory = Path::new(&args[1]);
     fs::create_dir(directory).expect("output must not exist");

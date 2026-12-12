@@ -28,9 +28,11 @@ impl Work {
                 && (16..=8192).contains(&self.payload)
                 && (1..=128).contains(&self.reopens)
                 && self.retain_every > 0
-                && self.commits.div_ceil(self.retain_every) <= 64
                 && self.keys * self.payload <= 1024 * 1024
-                && self.commits * self.batch * self.payload <= 64 * 1024 * 1024,
+                && self.commits * self.batch * self.payload <= 64 * 1024 * 1024
+                // The forward oracle keeps a full copy of every bookmarked state.
+                && self.commits.div_ceil(self.retain_every) * self.keys * self.payload
+                    <= 64 * 1024 * 1024,
             "workload exceeds the bounded supported range"
         );
         Ok(())
@@ -77,5 +79,34 @@ impl Work {
             retained,
             digest,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retained_payload_bound_counts_the_partial_final_interval() {
+        let mut work = Work {
+            commits: 512,
+            keys: 256,
+            batch: 1,
+            payload: 512,
+            retain_every: 1,
+            reopens: 1,
+        };
+        work.validate().unwrap();
+        work.payload += 1;
+        assert!(work.validate().is_err());
+
+        work.payload = 4096;
+        work.retain_every = 7;
+        work.commits = 448;
+        work.validate().unwrap();
+        work.commits += 1;
+        assert!(work.validate().is_err());
+        work.retain_every = 0;
+        assert!(work.validate().is_err());
     }
 }

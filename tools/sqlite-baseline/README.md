@@ -57,3 +57,10 @@ cargo xtask sqlite-baseline --revision "$(git rev-parse HEAD)" --packed-pages \
 ```
 
 For a single final bookmark, use `--retain-every 128` and a fresh output path.
+
+To exercise 512 distinct bookmarks, use `--packed-pages --commits 512
+--keys 32 --batch 32 --payload 64 --retain-every 1 --reopens 4 --rounds 2
+--write-period-us 25000`. The harness bounds retained payload at 64 MiB
+across the oracle's copied views, including a final partial interval.
+This bound excludes map overhead, current state and engine memory. The
+512-commit ceiling bounds the number of bookmarks in this comparison.
