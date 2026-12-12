@@ -452,7 +452,7 @@
     "docs/windows-power-cut.md": "37a03127ca350b2b27e76c7f1191400f4e465d01213860de7e95c6b9988d5eca",
     "examples/memory.c": "b259fda793fcda3db83989f49e9b04e8017a2eaad87eaae32f2322b909fa6af4",
     "examples/support/allocator_contract.h": "b86da5ca90ca078d9c9cca8f6c8425b33150477534af65c31cb8029bec070fc9",
-    "examples/support/file_allocator_contract.h": "9f563d3093cce291e5522153208035da494e001c57b54bf5c0805d92e7d3a242",
+    "examples/support/file_allocator_contract.h": "e63cfee5b3b3efeb9e5493566989116cd0410f43124e0e0a544feb75f4ec9efd",
     "include/weekend_db.h": "d1a79d4668cebe5fe1cfcb12c06069f9b1661aff1a5afe3e1a639d13bc9d7438",
     "src/crdt/decisions.rs": "99a5086427a05fc2cf9cb7e257a9dbfa7c84c83b13e18d8539995dad761fd489",
     "src/memory/test_allocator.rs": "82ae341c680760f0d6980cf367e4c247f8cdd756635de7a399eb820d78924029",
