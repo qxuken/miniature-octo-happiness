@@ -5065,3 +5065,26 @@ The remaining two source-range conversions from the [table checker batch](#decis
 The [restored proof](decisions/wide-d5090b9.sha256) includes all six original and twelve altered executions, source, patches and inventory. Run `sh restore.sh` after extraction to verify those records. The test is `review::tests::wide_byte_offsets_never_alias_valid_source_ranges` in the decision-inventory binary. Each arm64 host also passed all 42 inventory tests and strict Clippy in debug and release. The i686 run covered the exact conversion test only.
 
 The updated ledger has 12,051 decisions, 3,091 named controls, 7,449 tooling gaps, zero runtime and driver gaps and 5,192 blind spots. All 25 source records in `location`, `match_arms` and `table` now have source controls. This leaves compiler MC/DC and the other tooling records open.
+
+### Mutation reference checks and review time at d47c1f4
+
+The source reviewer now checks each mutation against the selected Cargo package and target kind. For a binary or example, the name must match. Integration controls use the package's `tests/<target>.rs` convention. A single reference must match both that path and the final component of the exact test name. A function nested inside another function cannot serve as a test. Duplicate mutation names are rejected across files. Schema 1 remains available for historical reports without a Cargo catalog.
+
+The independent replay checked 4,107 control-to-mutation references, including 3,290 with exact test names and 1,140 integration references. Those groups overlap. The reviewer checks the source test name within the pinned file. The recorded campaign still has to prove the fully qualified name ran in the intended configuration.
+
+Five references to `equal_inode_numbers_on_different_devices_do_not_match` now explicitly record `"ignored": true`. They remain supplementary. An ignored test cannot satisfy a mutation's default test requirement. The Linux arm64 run separately invoked the ignored case with two fresh tmpfs mounts. The files had inode 2 on devices 70 and 71. Debug and release both accepted the same file and rejected the cross-device substitutions in both directions.
+
+The reviewer indexes mutation names and groups decisions by target, source file and owner. It still compares complete condition text, decision kind and optional start byte, preserves ordering and rejects ambiguity. An independent comparison used both release executables with the same d47c1f4 checkout and ledger on macOS arm64. All dispositions, source ranges, reference sets and controls matched across six runs. Only the reviewer fingerprint and dependent inventory digests differed.
+
+| Reviewer | Elapsed seconds in run order per reviewer | Median seconds | Highest RSS, MiB |
+|---|---|---:|---:|
+| 8833bcd | 7.96, 11.97, 12.97 | 11.97 | 268.91 |
+| d47c1f4 | 1.95, 1.94, 2.22 | 1.95 | 269.33 |
+
+The host was compiling tests concurrently. These observations describe the end-to-end inventory and review command on this checkout. They do not predict CI duration.
+
+The initial debug campaigns at 16e1ed8 rejected two ambiguous logs. Both mutations caused test failures, but the panic messages started with `test `, which the strict verifier treats as an extra result line. The final tests include the expected and actual diagnostic in a clearly labeled message. The verifier is unchanged. At d47c1f4 all 36 mutations were caught in both profiles on macOS and Docker Linux arm64. Each lane passed 49 inventory tests and strict Clippy. The macOS planner and mutation suite passed 16 tests.
+
+A [fresh extraction](decisions/links-d47c1f4.sha256) reproduced the comparison and verified 28 baseline executions, 144 detections and 476 command receipts. Run `sh restore.sh` in a fresh extraction. For a new campaign use `cargo +1.100.0 xtask mutations --case r1-review-link- --toolchain 1.100.0 --output target/links-debug`, then repeat with `--release` and a fresh output path.
+
+The ledger reconciled 12,070 decisions and 5,196 blind spots. There are 3,122 named controls and 7,434 open tooling records. Runtime and driver gaps remain zero. The full plan has 122 jobs with 3,778 Linux, 3,717 macOS and 32 Windows coordinator cases per profile. Hosted qualification of this revision and compiler MC/DC remain open.
