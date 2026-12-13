@@ -1,5 +1,5 @@
 //! Forward replay and byte digest independent of the Weekend DB fixture.
-use anyhow::{Result, ensure};
+use anyhow::{Result, bail};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy)]
@@ -21,18 +21,29 @@ pub struct Expected {
 
 impl Work {
     pub fn validate(self) -> Result<()> {
-        ensure!(
-            (1..=512).contains(&self.commits)
-                && (1..=256).contains(&self.keys)
-                && (1..=self.keys).contains(&self.batch)
-                && (16..=8192).contains(&self.payload)
-                && (1..=128).contains(&self.reopens)
-                && self.retain_every > 0
-                && self.commits.div_ceil(self.retain_every) <= 64
-                && self.keys * self.payload <= 1024 * 1024
-                && self.commits * self.batch * self.payload <= 64 * 1024 * 1024,
-            "workload exceeds the bounded supported range"
-        );
+        // Validate dimensions before any multiplication or division.
+        if !(1..=512).contains(&self.commits)
+            || !(1..=256).contains(&self.keys)
+            || !(1..=self.keys).contains(&self.batch)
+        {
+            bail!("workload exceeds the bounded supported range: transactions");
+        }
+        if !(16..=8192).contains(&self.payload)
+            || !(1..=128).contains(&self.reopens)
+            || self.retain_every == 0
+        {
+            bail!("workload exceeds the bounded supported range: payload or schedule");
+        }
+        // The forward oracle copies all keys into each retained view.
+        let view_bytes = self.keys * self.payload;
+        let edited_bytes = self.commits * self.batch * self.payload;
+        let retained_bytes = self.commits.div_ceil(self.retain_every) * view_bytes;
+        if view_bytes > 1024 * 1024
+            || edited_bytes > 64 * 1024 * 1024
+            || retained_bytes > 64 * 1024 * 1024
+        {
+            bail!("workload exceeds the bounded supported range: byte budget");
+        }
         Ok(())
     }
 
@@ -77,5 +88,151 @@ impl Work {
             retained,
             digest,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SMALL: Work = Work {
+        commits: 5,
+        keys: 4,
+        batch: 1,
+        payload: 16,
+        retain_every: 2,
+        reopens: 1,
+    };
+
+    #[test]
+    fn dimensions_reject_each_invalid_input_before_size_arithmetic() {
+        SMALL.validate().unwrap();
+        for work in [
+            Work {
+                commits: 513,
+                ..SMALL
+            },
+            Work { keys: 257, ..SMALL },
+            Work { batch: 5, ..SMALL },
+            Work {
+                commits: 0,
+                ..SMALL
+            },
+            Work { keys: 0, ..SMALL },
+            Work { batch: 0, ..SMALL },
+        ] {
+            assert!(
+                work.validate()
+                    .unwrap_err()
+                    .to_string()
+                    .ends_with("transactions")
+            );
+        }
+        for work in [
+            Work {
+                payload: 15,
+                ..SMALL
+            },
+            Work {
+                payload: 8193,
+                ..SMALL
+            },
+            Work {
+                reopens: 0,
+                ..SMALL
+            },
+            Work {
+                reopens: 129,
+                ..SMALL
+            },
+            Work {
+                retain_every: 0,
+                ..SMALL
+            },
+        ] {
+            assert!(
+                work.validate()
+                    .unwrap_err()
+                    .to_string()
+                    .ends_with("payload or schedule")
+            );
+        }
+    }
+
+    #[test]
+    fn each_byte_budget_rejects_independently() {
+        let full = Work {
+            commits: 64,
+            keys: 256,
+            batch: 256,
+            payload: 4096,
+            retain_every: 1,
+            reopens: 128,
+        };
+        full.validate().unwrap();
+        for work in [
+            Work {
+                commits: 1,
+                payload: 4097,
+                ..full
+            },
+            Work {
+                commits: 65,
+                retain_every: 2,
+                ..full
+            },
+            Work {
+                commits: 65,
+                batch: 1,
+                ..full
+            },
+        ] {
+            assert!(
+                work.validate()
+                    .unwrap_err()
+                    .to_string()
+                    .ends_with("byte budget")
+            );
+        }
+    }
+
+    #[test]
+    fn scheduled_and_final_pins_capture_each_inherited_version() {
+        let replay = SMALL.expected();
+        assert_eq!(
+            replay.retained.keys().copied().collect::<Vec<_>>(),
+            [2, 4, 5]
+        );
+        for (epoch, versions) in [(2, [0, 1, 2, 0]), (4, [4, 1, 2, 3]), (5, [4, 5, 2, 3])] {
+            for (key, version) in versions.into_iter().enumerate() {
+                let key = key as u64;
+                assert_eq!(replay.retained[&epoch][&key], SMALL.payload(key, version));
+            }
+        }
+        assert_eq!(replay.current, replay.retained[&5]);
+    }
+
+    #[test]
+    fn retained_payload_bound_counts_the_partial_final_interval() {
+        let mut work = Work {
+            commits: 512,
+            keys: 256,
+            batch: 1,
+            payload: 512,
+            retain_every: 1,
+            reopens: 1,
+        };
+        work.validate().unwrap();
+        work.payload += 1;
+        assert!(work.validate().is_err());
+
+        work.payload = 4096;
+        work.retain_every = 7;
+        work.commits = 448;
+        work.validate().unwrap();
+        work.commits += 1;
+        assert!(work.validate().is_err());
+        work.retain_every = 0;
+        assert!(work.validate().is_err());
     }
 }

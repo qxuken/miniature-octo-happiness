@@ -58,9 +58,10 @@ file and aggregate copy sizes.
 
 The matching toolchain's `COPYRIGHT-library.html` supplies standard
 library attribution and is copied with its hash. Missing declarations,
-missing notice text, invalid notice paths, missing registry checksums,
-or absent standard-library notices produce review items and prevent
-candidate eligibility. License expressions and copied texts remain
+empty or missing named and declared notices, invalid notice paths, malformed
+registry checksums, and empty or missing standard-library notices produce
+review items and prevent candidate eligibility. The Odin profile also requires
+a nonempty license from the compiler root. License expressions and copied texts remain
 inputs for legal review. The tooling does not approve their terms.
 Metadata and compiled package IDs are joined using Cargo's opaque
 package identity. [Cargo metadata](https://doc.rust-lang.org/cargo/commands/cargo-metadata.html)

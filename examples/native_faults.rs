@@ -1,4 +1,4 @@
-//! Bounded Linux native error drill; invoked only in tools/native_faults.py's tmpfs.
+//! Linux error drill for the private tmpfs created by `cargo xtask faults native`.
 #[cfg(target_os = "linux")]
 fn main() {
     linux::run();
@@ -6,9 +6,7 @@ fn main() {
 
 #[cfg(not(target_os = "linux"))]
 fn main() {
-    eprintln!(
-        "native_faults requires Linux and the private tmpfs runner in tools/native_faults.py"
-    );
+    eprintln!("Run `cargo xtask faults native` to exercise Linux file errors in a private tmpfs.");
     std::process::exit(1);
 }
 

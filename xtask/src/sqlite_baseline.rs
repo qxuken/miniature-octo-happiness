@@ -52,6 +52,9 @@ pub struct Options {
     reopens: u64,
     #[arg(long, default_value_t = 3)]
     rounds: usize,
+    /// Create Weekend DB files with packed copy-on-write pages (format 3).
+    #[arg(long)]
+    packed_pages: bool,
     /// Sample the resident memory of each workload process during its round.
     #[arg(long)]
     sample_rss: bool,
@@ -80,6 +83,20 @@ fn admit(run: &Run, opts: &Options) -> Result<(PathBuf, Work)> {
         "write period exceeds the bounded supported range"
     );
     Ok((assurance::fresh_output(&run.root, &opts.output)?, work))
+}
+
+fn verify_packed_images(directory: &Path) -> Result<()> {
+    use std::io::Read;
+
+    for name in ["main.wdb", "backup.wdb", "restored.wdb"] {
+        let mut header = [0; 12];
+        fs::File::open(directory.join(name))?.read_exact(&mut header)?;
+        ensure!(
+            &header == b"WEEKDB01\x03\0\0\0",
+            "{name} did not preserve packed format 3"
+        );
+    }
+    Ok(())
 }
 
 fn check_round(row: &Value, work: Work, expected: &Expected, engine: &str) -> Result<()> {
@@ -229,6 +246,7 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
     if let Some(period) = opts.write_period_us {
         c.evidence["workload"]["write_period_us"] = json!(period);
     }
+    c.evidence["workload"]["packed_pages"] = json!(opts.packed_pages);
     c.evidence["oracle_digest"] = json!(expected.digest);
     c.evidence["oracle_counts"] =
         json!({"current_keys":expected.current.len(),"retained_roots":expected.retained.len()});
@@ -267,8 +285,13 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
         c.evidence["cargo_configuration"] = toolchain::configuration(&source, &c.env)?;
         let target = output.join("build");
         let mut binaries = BTreeMap::new();
+        let weekend_feature = if opts.packed_pages {
+            "packed-pages"
+        } else {
+            "weekend-engine"
+        };
         for (name, features, binary) in [
-            ("weekend", "weekend-engine", "weekend-sqlite-baseline"),
+            ("weekend", weekend_feature, "weekend-sqlite-baseline"),
             ("sqlite", "sqlite-comparator", "sqlite-comparator"),
         ] {
             let mut args = cmd([
@@ -316,7 +339,7 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
             for name in order {
                 let label = format!("round-{}-{name}", index + 1);
                 let directory = output.join(&label);
-                let mut args = vec![path(&binaries[name].0), path(directory)];
+                let mut args = vec![path(&binaries[name].0), path(&directory)];
                 args.extend(
                     [
                         work.commits,
@@ -345,6 +368,9 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
                     );
                     identity = Some(runtime);
                 } else {
+                    if opts.packed_pages {
+                        verify_packed_images(&directory)?;
+                    }
                     let sync = if cfg!(target_os = "macos") {
                         "F_FULLFSYNC"
                     } else {
@@ -403,6 +429,7 @@ mod tests {
             retain_every: 3,
             reopens: 2,
             rounds: 1,
+            packed_pages: false,
             sample_rss: false,
             write_period_us: None,
         }
@@ -500,6 +527,23 @@ mod tests {
             .unwrap()
             .pop();
         assert!(arrival_timings(&incomplete, work, &expected, Some(1_000)).is_err());
+    }
+
+    #[test]
+    fn packed_format_is_required_after_each_maintenance_operation() {
+        let tmp = Scratch::new(&std::env::temp_dir(), "sqlite-packed").unwrap();
+        let files = ["main.wdb", "backup.wdb", "restored.wdb"];
+        for file in files {
+            fs::write(tmp.path().join(file), b"WEEKDB01\x03\0\0\0").unwrap();
+        }
+        verify_packed_images(tmp.path()).unwrap();
+        for file in files {
+            let path = tmp.path().join(file);
+            fs::write(&path, b"WEEKDB01\x02\0\0\0").unwrap();
+            let error = verify_packed_images(tmp.path()).unwrap_err();
+            assert!(error.to_string().contains(file));
+            fs::write(path, b"WEEKDB01\x03\0\0\0").unwrap();
+        }
     }
 
     #[test]

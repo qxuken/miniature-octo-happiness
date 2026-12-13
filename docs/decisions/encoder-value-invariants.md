@@ -25,7 +25,7 @@ threshold and one byte above it.
 |---|---|
 | `src/engine/pages.rs` | `852430396a605ed5d982743baa191fac95016f2be117f30ae7dde1b8bdd1998b` |
 | `src/memory.rs` | `b2e1aa960a4d82734fa69152883861eacf4978d7905cfdc864532b1cc70d511f` |
-| `src/storage/codec.rs` | `0d4b7f64f47c029b5230e1894d7d76c0644784cd4c53720a395965a70bdbe2a8` |
+| `src/storage/codec.rs` | `98d08ecef386fc8a81a2194b7482192e1b147b8d228007a20c44309cb1effdf4` |
 | `src/storage/codec/packed.rs` | `a36deaa92575c22a3ddc080377ee39e56af00bdd4cc5c82fa0628bb6ebcc8d34` |
 | `src/storage/codec/packed/write.rs` | `8c33b5e83c910ec93f76a246fdc35b432c32ae0d53810d84e35753ee065be687` |
 | `src/storage/logical.rs` | `a5f726e3582a7175f71c66bd3cc0a4185f406af4a89ebe040404d41943d6bb78` |
@@ -64,3 +64,63 @@ threshold and one byte above it.
 | I | weekend-db::weekend_db | src/storage/logical.rs:96:44– | 3158..3159 | try_propagation | value | The list arm reads the length of a List. |
 | I | weekend-db::weekend_db | src/storage/logical.rs:97:54– | 3215..3216 | try_propagation | value | The index is below the length of this same dense list. |
 | I | weekend-db::weekend_db | src/storage/logical.rs:153:15– | 5646..5647 | try_propagation | data | The pre-reserved record collector returns Ok for every visited entry. |
+
+At 882641e the only change to the packed module appended a unit test inside its existing test module. The production code and all source spans above are byte-identical to the earlier pin.
+
+| Source | Reviewed SHA-256 at 882641e |
+| --- | --- |
+| `src/storage/codec/packed.rs` | `58801dab9782dcaf2d3058c1f55193eed2f43ccc2c2ff06c83ce6092d416c58d` |
+
+The shared-weight fixture also appends only test code. The same production spans were verified against the following complete file.
+
+| Source | SHA-256 with the shared-weight fixture |
+| --- | --- |
+| `src/storage/codec/packed.rs` | `f86a2556352ef5fe03035aa7957d285677632cf1f8e714a3c3d4ca3e8cd15b43` |
+
+The graph-reader work and extent fixture adds one test at the end of the test module. The production spans above retain their original bytes and offsets.
+
+| Source | SHA-256 with the graph-reader fixture |
+| --- | --- |
+| `src/storage/codec/packed.rs` | `a0a7a14a2e36daa2ce8c57d047e1ac47d6e591ed65c75146d193aed338c95a70` |
+
+The deferred allocation fixture also appends test code only.
+
+| Source | SHA-256 with the deferred allocation fixture |
+| --- | --- |
+| `src/storage/codec/packed.rs` | `cfef0d8a1b894fef68418b4189e32243c3f0d9ef436ca5c164d2aff4e821a4c0` |
+
+| Source | SHA-256 after appending the BLOB header test |
+| --- | --- |
+| `src/storage/codec/packed.rs` | `86b3084bb4405e5d4df434983462a98685064a75fcd3798e4542a17a00299540` |
+
+| Source | SHA-256 after appending the deferred prefix selection fixture |
+| --- | --- |
+| `src/storage/codec/packed.rs` | `9bbf09e83679ba2caa3093e94f1d05372d33eb18c309dbf3056307f80039f0db` |
+
+| Source | SHA-256 after appending the packed DATA rebase fixture |
+| --- | --- |
+| `src/storage/codec/packed.rs` | `f0b6a92755f337b08acd46bc24b5e64876e1c56ae7413097c6574e664b1dc458` |
+
+| Source | SHA-256 after appending the BLOB relocation fixture |
+| --- | --- |
+| `src/storage/codec/packed/write.rs` | `48549c5d91f2de1a953bcc523b93dc35bfd37b13a9401e42a83f0357d1fd2a01` |
+
+| Source | SHA-256 after appending the branch cap and rewrite fixtures |
+| --- | --- |
+| `src/storage/codec/packed/write.rs` | `7fecf41a5945e7a8316f9849e7afc1482d21456ea8e3215603d9ba7c7aaafc82` |
+
+| Source | SHA-256 after appending the V2 overlay allocation sweep |
+| --- | --- |
+| `src/storage/codec/packed.rs` | `c29df5aadddda3377524ad2dab7edd55227bdca16fe27f3007b64cb818f376a1` |
+
+| Source | SHA-256 after appending the cached-reader guard fixture |
+| --- | --- |
+| `src/storage/codec/packed.rs` | `ad712d07b76d7391a4940005dc91cd36b6051a30be1358a8803418dd9cc23310` |
+
+| Source | SHA-256 after appending the owned-row materialization fixture |
+| --- | --- |
+| `src/storage/codec/packed.rs` | `6660833cbb25c6c27cc7234b961f00080ec03d2280efcc4ab2f8342f1e25dddb` |
+
+| Source | SHA-256 after appending the object admission fixture |
+| --- | --- |
+| `src/storage/codec/packed.rs` | `493de8515f72adcb558ecf6fa48c5b8c5b3ae9d08ee45060b1a846300b2eaa1a` |

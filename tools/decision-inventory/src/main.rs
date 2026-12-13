@@ -129,15 +129,25 @@ fn expr_attrs(expr: &Expr) -> &[Attribute] {
         _ => &[],
     }
 }
-fn atoms(expr: &Expr, out: &mut Vec<Span>) {
+// Emit a postfix expression alongside the ordered spans. Each x consumes
+// one atom, so parentheses and mixed operators survive flattening.
+fn atoms(expr: &Expr, out: &mut Vec<Span>, formula: &mut String) {
     match expr {
         Expr::Binary(x) if matches!(x.op, syn::BinOp::And(_) | syn::BinOp::Or(_)) => {
-            atoms(&x.left, out);
-            atoms(&x.right, out);
+            atoms(&x.left, out, formula);
+            atoms(&x.right, out, formula);
+            formula.push(if matches!(x.op, syn::BinOp::And(_)) {
+                '&'
+            } else {
+                '|'
+            });
         }
-        Expr::Paren(x) => atoms(&x.expr, out),
-        Expr::Group(x) => atoms(&x.expr, out),
-        _ => out.push(expr.span()),
+        Expr::Paren(x) => atoms(&x.expr, out, formula),
+        Expr::Group(x) => atoms(&x.expr, out, formula),
+        _ => {
+            out.push(expr.span());
+            formula.push('x');
+        }
     }
 }
 #[derive(Default)]
@@ -280,8 +290,9 @@ impl Scanner<'_> {
     ) {
         let range = span.byte_range();
         let mut conditions = Vec::new();
+        let mut formula = String::new();
         if let Some(expr) = condition {
-            atoms(expr, &mut conditions);
+            atoms(expr, &mut conditions, &mut formula);
         }
         let location = self.location(span);
         let id = format!(
@@ -293,7 +304,7 @@ impl Scanner<'_> {
             kind
         );
         self.audit.decisions.push(json!({"id":id,"kind":kind,"target":self.target,"owner":self.owner.join("::"),
-            "location":location,"cfg":self.cfg,"conditions":conditions.into_iter().map(|s|self.location(s)).collect::<Vec<_>>(),
+            "location":location,"cfg":self.cfg,"boolean_postfix":formula,"conditions":conditions.into_iter().map(|s|self.location(s)).collect::<Vec<_>>(),
             "alternatives":alternatives,"review":"unreviewed","ledger":ledger(&self.audit.relative(self.path))}));
     }
 }
@@ -715,6 +726,28 @@ mod tests {
             let _ = fs::remove_dir_all(&self.0);
         }
     }
+    #[test]
+    fn boolean_formulas_preserve_nested_groups_and_opaque_atoms() {
+        for (source, expected) in [
+            ("a && (b || c)", "xxx|&"),
+            ("a && b || c", "xx&x|"),
+            ("a > b || !(c && d)", "xx|"),
+            ("a & b", "x"),
+        ] {
+            let expr = syn::parse_str::<Expr>(source).unwrap();
+            let group = Expr::Group(syn::ExprGroup {
+                attrs: Vec::new(),
+                group_token: Default::default(),
+                expr: Box::new(expr),
+            });
+            let mut spans = Vec::new();
+            let mut formula = String::new();
+            atoms(&group, &mut spans, &mut formula);
+            assert_eq!(formula, expected, "{source}");
+            assert_eq!(spans.len(), expected.matches('x').count());
+        }
+    }
+
     #[test]
     fn compound_conditions_cfg_exclusions_and_source_identity_are_explicit() {
         let fixture = Fixture::new();

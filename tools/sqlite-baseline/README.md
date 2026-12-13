@@ -41,3 +41,26 @@ after seeding. Each worker still uses one writer. The schedule includes every
 data transaction and any durable history pin due before the next write.
 The report retains per-request start and finish times and summarizes queue
 wait, dispatch delay, service time and response from the scheduled arrival.
+
+Use `--packed-pages` to create Weekend DB format-3 images on revisions with
+packed page support. The controller checks the format of the compacted,
+backup and restored images after each round. Omitting the flag uses the
+engine's default creation path, including on older revisions.
+
+To measure the 256-key full-width schedule with 64 bookmarks, run from
+a clean checkout with the standalone dependencies cached as above.
+
+```sh
+cargo xtask sqlite-baseline --revision "$(git rev-parse HEAD)" --packed-pages \
+  --commits 128 --keys 256 --batch 256 --payload 64 --retain-every 2 \
+  --reopens 4 --rounds 2 --write-period-us 25000 --output target/packed-history
+```
+
+For a single final bookmark, use `--retain-every 128` and a fresh output path.
+
+To exercise 512 distinct bookmarks, use `--packed-pages --commits 512
+--keys 32 --batch 32 --payload 64 --retain-every 1 --reopens 4 --rounds 2
+--write-period-us 25000`. The harness bounds retained payload at 64 MiB
+across the oracle's copied views, including a final partial interval.
+This bound excludes map overhead, current state and engine memory. The
+512-commit ceiling bounds the number of bookmarks in this comparison.

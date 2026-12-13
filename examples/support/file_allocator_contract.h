@@ -204,6 +204,26 @@ static void verify_file_allocator_contract(void) {
         assert(actual_size == image_size && memcmp(actual, image, image_size) == 0);
         free(actual);
     }
+    uint64_t before = UINT64_MAX, after = UINT64_MAX;
+    assert(wdb_file_open((const uint8_t *)path, strlen(path), &db) == WDB_OK);
+#if defined(__linux__) || defined(__APPLE__)
+    assert(wdb_file_compact((const uint8_t *)path, strlen(path), &before, &after) == WDB_BUSY);
+#else
+    assert(wdb_file_compact((const uint8_t *)path, strlen(path), &before, &after) == WDB_UNSUPPORTED_PLATFORM);
+#endif
+    assert(before == 0 && after == 0);
+    check_file_roots(db, collection, retained);
+    assert(wdb_close(db) == WDB_OK);
+#if defined(__linux__) || defined(__APPLE__)
+    assert(wdb_file_compact((const uint8_t *)path, strlen(path), &before, &after) == WDB_OK);
+    size_t compacted_size;
+    uint8_t *compacted = read_file_image(path, &compacted_size);
+    assert(before == image_size && after == compacted_size && after < before);
+    free(compacted);
+    assert(wdb_file_open_paged((const uint8_t *)path, strlen(path), NULL, &db) == WDB_OK);
+    check_file_roots(db, collection, retained);
+    assert(wdb_close(db) == WDB_OK);
+#endif
     assert(wdb_file_create_with_capacity((const uint8_t *)trial, strlen(trial), 99, NULL, &db) == WDB_INVALID && db == NULL);
     assert(wdb_file_create_with_capacity((const uint8_t *)trial, strlen(trial), UINT64_C(268435456), NULL, &db) == WDB_OK);
     assert(wdb_close(db) == WDB_OK);

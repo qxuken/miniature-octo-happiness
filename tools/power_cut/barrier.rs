@@ -1,7 +1,6 @@
 //! Observe publication flushes without changing native I/O or transfer windows.
 use super::Result;
 use std::{
-    io::{self, Write},
     path::Path,
     sync::{Arc, Mutex},
 };
@@ -56,15 +55,15 @@ pub fn open(path: &Path) -> Result<(Observed, Hook)> {
     let hook = Hook::default();
     Ok((Observed(FileStore::open(path)?, hook.clone()), hook))
 }
-fn park_if(cut: Option<(usize, bool)>, n: usize, after: bool) {
+fn park_if(cut: Option<(usize, bool)>, n: usize, after: bool) -> weekend_db::Result<()> {
     if cut == Some((n, after)) {
         let side = if after { "after" } else { "before" };
-        println!("BOUNDARY {side}-{n}");
-        io::stdout().flush().unwrap();
+        super::report(format_args!("BOUNDARY {side}-{n}")).map_err(|_| weekend_db::Error::Io)?;
         loop {
             std::thread::park();
         }
     }
+    Ok(())
 }
 impl ByteStore for Observed {
     fn read_window(&self) -> usize {
@@ -101,9 +100,66 @@ impl ByteStore for Observed {
             state.flushes += 1;
             (state.flushes, state.cut)
         };
-        park_if(cut, n, false);
+        park_if(cut, n, false)?;
         self.0.sync()?;
-        park_if(cut, n, true);
+        park_if(cut, n, true)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn phases_select_the_requested_flush_and_invalid_rearming_preserves_it() {
+        let hook = Hook::default();
+        for (phase, cut) in [
+            ("ack", None),
+            ("complete", None),
+            ("before-1", Some((1, false))),
+            ("after-1", Some((1, true))),
+            ("before-2", Some((2, false))),
+            ("after-2", Some((2, true))),
+            ("before-3", Some((3, false))),
+            ("after-3", Some((3, true))),
+        ] {
+            hook.arm(phase).unwrap();
+            assert_eq!(hook.0.lock().unwrap().cut, cut, "{phase}");
+        }
+        for phase in ["before-0", "after-4", "after", ""] {
+            assert!(hook.arm(phase).is_err(), "{phase}");
+            assert_eq!(hook.0.lock().unwrap().cut, Some((3, true)));
+        }
+    }
+
+    #[test]
+    fn only_armed_native_flushes_count_and_sync_errors_reach_the_caller() {
+        let path = std::env::temp_dir().join(format!("wdb-observed-{}", std::process::id()));
+        let error = open(&path).err().expect("missing file");
+        assert_eq!(error.downcast_ref(), Some(&weekend_db::Error::NotFound));
+        std::fs::File::create_new(&path).unwrap();
+        struct RemoveFile<'a>(&'a Path);
+        impl Drop for RemoveFile<'_> {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_file(self.0);
+            }
+        }
+        let _cleanup = RemoveFile(&path);
+        let (mut store, hook) = open(&path).unwrap();
+        store.lock().unwrap();
+        for count in [2, 3, 4] {
+            store.sync().unwrap();
+            hook.arm("complete").unwrap();
+            for _ in 0..count {
+                store.sync().unwrap();
+            }
+            assert_eq!(hook.finished().is_ok(), count == 3, "{count}");
+            store.sync().unwrap();
+            assert_eq!(hook.0.lock().unwrap().flushes, count);
+        }
+        store.unlock();
+        hook.arm("ack").unwrap();
+        assert_eq!(store.sync(), Err(weekend_db::Error::Io));
     }
 }

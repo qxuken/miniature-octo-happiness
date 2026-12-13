@@ -1,6 +1,12 @@
 # Private typed/CRDT source consumer
 
-This standalone workspace is used by `tools/release.py --rust-source`. Its core,
+Build the private package from a clean checkout, using a fresh output path.
+
+```sh
+cargo xtask package --rust-source --output target/private-rust-package
+```
+
+The package command builds and runs this standalone consumer. Its core,
 typed and derive dependencies resolve by relative paths within the copied source
 tree. Cargo publication is disabled. The consumer checks its expected source ID,
 typed Model/index/update behavior, enrolled peers' offline edits and committed

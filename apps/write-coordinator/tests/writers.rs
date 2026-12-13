@@ -1135,6 +1135,7 @@ fn native_journal_workload_resumes_after_verified_restore() {
             configured_service("serve-sequenced", files[0].to_str().unwrap(), key, &token);
         port = client.address.port().to_string();
         assert_eq!(client.request("identity"), format!("identity {identity}"));
+        let before_replay = files.each_ref().map(|path| fs::read(path).unwrap());
         for (slot, last) in [(0, writes - 1), (1, writes)] {
             let acknowledged = last + 3;
             let receipt = format!("receipt {} {} {last} {acknowledged}", writes / 2, last + 2);
@@ -1157,6 +1158,13 @@ fn native_journal_workload_resumes_after_verified_restore() {
         }
         assert_eq!(client.request("get"), format!("value {revision} {writes}"));
         let cutover_us = cutover.elapsed().as_micros();
+        for (path, before) in files.iter().zip(before_replay) {
+            assert!(
+                fs::read(path).unwrap() == before,
+                "receipt replay changed {} during cycle {cycle}",
+                path.display()
+            );
+        }
         for path in retired {
             fs::remove_file(path).unwrap();
         }
@@ -1168,10 +1176,11 @@ fn native_journal_workload_resumes_after_verified_restore() {
     latency.sort_unstable();
     let percentile = |p: usize| latency[(latency.len() * p).div_ceil(100) - 1];
     eprintln!(
-        "journal write_us: count={}, p50={}, p95={}, max={}",
+        "journal write_us: count={}, p50={}, p95={}, p99={}, max={}",
         latency.len(),
         percentile(50),
         percentile(95),
+        percentile(99),
         percentile(100),
     );
 }

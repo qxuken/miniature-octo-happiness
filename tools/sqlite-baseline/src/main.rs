@@ -127,12 +127,21 @@ fn main() {
     assert!((16..=8192).contains(&work.payload));
     assert!(work.keys * work.payload as u64 <= 1024 * 1024);
     assert!(work.commits * work.batch * work.payload as u64 <= 64 * 1024 * 1024);
-    assert!(work.retain_every > 0 && work.pins().len() <= 64);
+    assert!(work.retain_every > 0);
+    let retained_bytes = work.pins().len() as u64 * work.keys * work.payload as u64;
+    assert!(retained_bytes <= 64 * 1024 * 1024);
     assert!((1..=128).contains(&work.reopens));
     let directory = Path::new(&args[1]);
     fs::create_dir(directory).expect("output must not exist");
     let path = directory.join("main.wdb");
+    #[cfg(not(feature = "packed-pages"))]
     let db = Database::create_file(&path, Limits::default()).unwrap();
+    #[cfg(feature = "packed-pages")]
+    let db = Database::create_file_with_options(
+        &path,
+        weekend_db::DatabaseOptions::default().with_packed_pages(),
+    )
+    .unwrap();
     let collection = db.create_collection().unwrap();
     let mut seed = db.begin();
     for key in 0..work.keys {

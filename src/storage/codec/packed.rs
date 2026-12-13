@@ -1127,4 +1127,613 @@ mod tests {
         assert_eq!(visited, 1);
         assert!(disk.durable_image().unwrap() == image);
     }
+
+    #[test]
+    fn verified_value_shapes_distinguish_scalars_bytes_maps_lists_and_unknown_tags() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        for tag in 0..=8u64 {
+            let mut image = vec![0; APPEND_START];
+            let mut child_payload = 2u64.to_le_bytes().to_vec();
+            child_payload.extend_from_slice(&42u64.to_le_bytes());
+            let child = append_test_page(&mut image, VALUE, 1, &child_payload);
+            let mut payload = tag.to_le_bytes().to_vec();
+            let (weight, depth) = match tag {
+                0..=4 => {
+                    payload.extend_from_slice(&u64::from(tag != 0).to_le_bytes());
+                    (16, 1)
+                }
+                5 => {
+                    payload.extend_from_slice(&3u64.to_le_bytes());
+                    payload.extend_from_slice(b"abc");
+                    (19, 1)
+                }
+                6 | 7 => {
+                    payload.extend_from_slice(&1u64.to_le_bytes());
+                    if tag == 6 {
+                        payload.extend_from_slice(&1u64.to_le_bytes());
+                        payload.push(b'k');
+                    }
+                    payload.extend_from_slice(&child.to_le_bytes());
+                    (32 + usize::from(tag == 6), 2)
+                }
+                _ => (0, 0),
+            };
+            let offset = append_test_page(&mut image, VALUE, 2, &payload);
+            let end = image.len() as u64;
+            let disk = crate::storage::SimulatedDisk::from_image(&image).unwrap();
+            let mut source = Source::acquire(disk, &mem).unwrap();
+            let mut reader = strict_page_reader(&mem, &mut source, PAGE_IDENTITY, end);
+            let result = reader.verify_shape(offset, end, 1);
+            if tag == 8 {
+                assert_eq!(result.err(), Some(Error::Corrupt), "tag {tag}");
+                assert!(reader.shapes.is_empty());
+            } else {
+                let shape = result.unwrap();
+                assert_eq!(
+                    (shape.weight, shape.depth, shape.end),
+                    (weight, depth, end),
+                    "tag {tag}"
+                );
+                assert_eq!(shape.composite, matches!(tag, 6 | 7), "tag {tag}");
+                assert_eq!(reader.shapes.len(), depth);
+            }
+        }
+    }
+
+    #[test]
+    fn shared_shape_weights_check_key_and_child_addition_before_cache_insertion() {
+        let limits = Limits {
+            max_value_bytes: isize::MAX as usize,
+            max_live_bytes: 64 << 20,
+            ..Limits::default()
+        };
+        let mem = Memory::new(limits).unwrap();
+        let mut image = vec![0; APPEND_START];
+        let scalar = append_test_page(&mut image, VALUE, 1, &[0; 16]);
+        let mut child = scalar;
+        let mut weight = 16usize;
+        let mut depth = 1;
+        // Two references to the same child double its logical weight but add one page.
+        while weight < limits.max_value_bytes - 15 {
+            let mut list = Vec::new();
+            for word in [7, 2, child, child] {
+                list.extend_from_slice(&word.to_le_bytes());
+            }
+            child = append_test_page(&mut image, VALUE, 1, &list);
+            weight = 16 + 2 * weight;
+            depth += 1;
+        }
+        assert_eq!(weight, limits.max_value_bytes - 15);
+        let child_end = image.len() as u64;
+        for map in [false, true] {
+            let mut container = Vec::new();
+            container.extend_from_slice(&(if map { 6u64 } else { 7u64 }).to_le_bytes());
+            container.extend_from_slice(&3u64.to_le_bytes());
+            for (key, value) in [
+                (b"a".as_slice(), child),
+                (b"b", child),
+                (&[b'c'; 32], if map { scalar } else { child }),
+            ] {
+                if map {
+                    container.extend_from_slice(&(key.len() as u64).to_le_bytes());
+                    container.extend_from_slice(key);
+                }
+                container.extend_from_slice(&value.to_le_bytes());
+            }
+            image.truncate(child_end as usize);
+            let root = append_test_page(&mut image, VALUE, 1, &container);
+            let end = image.len() as u64;
+            let disk = crate::storage::SimulatedDisk::from_image(&image).unwrap();
+            let mut source = Source::acquire(disk, &mem).unwrap();
+            let mut reader = strict_page_reader(&mem, &mut source, PAGE_IDENTITY, end);
+            let valid = reader.verify_shape(child, root, 1).unwrap();
+            assert_eq!((valid.weight, valid.depth), (weight, depth));
+            assert_eq!(
+                reader.verify_shape(root, end, 1).err(),
+                Some(Error::Limit),
+                "map={map}"
+            );
+            assert_eq!(reader.shapes.len(), depth);
+            assert_eq!(reader.verify_shape(child, root, 1).unwrap().weight, weight);
+        }
+    }
+
+    #[test]
+    fn graph_reader_enforces_work_before_body_reads_and_records_each_range_once() {
+        use crate::storage::{Fault, FileCapacity, SimulatedDisk};
+        let mem = Memory::new(Limits::default()).unwrap();
+        let mut image = vec![0; APPEND_START];
+        let offset = append_test_page(&mut image, VALUE, 1, &[0; 16]);
+        let end = image.len() as u64;
+        for format in [FileFormat::V2, FileFormat::Extended(FileCapacity::MiB64)] {
+            let disk = SimulatedDisk::from_image(&image).unwrap();
+            let mut source = Source::acquire(disk.clone(), &mem)
+                .unwrap()
+                .with_format(format);
+            let mut reader = strict_page_reader(&mem, &mut source, PAGE_IDENTITY, end);
+            let cap = format.capacity() as usize * 2;
+            let charge = REGION + OBJECT_HEADER;
+            for initial in [cap - charge + 1, usize::MAX] {
+                reader.work = initial;
+                disk.arm(1, Fault::Error);
+                assert_eq!(reader.object(offset, VALUE, end).err(), Some(Error::Limit));
+                assert_eq!(reader.work, initial);
+                assert_eq!(reader.objects, 0);
+                assert_eq!(disk.trace().unwrap().len(), 1);
+            }
+            disk.clear_fault();
+            reader.work = cap - charge;
+            assert_eq!(reader.object(offset, VALUE, end).unwrap().end, end);
+            assert_eq!(reader.work, cap);
+            if format.extended() {
+                assert_eq!(reader.extents.get(offset), Some(&end));
+                assert!(reader.regions.is_empty());
+            } else {
+                assert_eq!(reader.regions[(offset / REGION as u64) as usize], 1);
+                assert!(reader.extents.get(offset).is_none());
+            }
+            reader.work = 0;
+            disk.arm(1, Fault::Error);
+            assert_eq!(
+                reader.object(offset, VALUE, end).err(),
+                Some(Error::Corrupt)
+            );
+            assert_eq!(reader.objects, 1);
+            assert_eq!(disk.trace().unwrap().len(), 1);
+        }
+    }
+
+    #[test]
+    fn deferred_value_verification_releases_each_refused_allocation() {
+        use crate::memory::test_allocator::TestAllocator;
+        use crate::storage::{Fault, SimulatedDisk};
+        use std::sync::Arc;
+
+        let allocator = Arc::new(TestAllocator::default());
+        let mem = allocator.memory(Limits::default());
+        let mut payload = Vec::from(5u64.to_le_bytes());
+        payload.extend_from_slice(&(REGION as u64).to_le_bytes());
+        payload.resize(16 + REGION, 0x65);
+        let mut image = vec![0; APPEND_START];
+        let offset = append_test_page(&mut image, VALUE, 1, &payload);
+        let end = image.len() as u64;
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        let mut source = Source::acquire(disk.clone(), &mem)
+            .unwrap()
+            .with_format(FileFormat::V2);
+        let live = mem.public_usage().live_bytes;
+        // Prefix buffer, region array, then shape cache. Retry with a fresh reader.
+        for allowed in 0..=3 {
+            let mut reader = strict_page_reader(&mem, &mut source, PAGE_IDENTITY, end);
+            reader.defer_blobs = true;
+            disk.arm(usize::MAX, Fault::Error);
+            let (result, requests) =
+                allocator.count_with_refusal(allowed, || reader.verify_shape(offset, end, 1));
+            let reads = disk.trace().unwrap();
+            assert_eq!(reads.len(), 2);
+            assert_eq!((reads[0].offset, reads[0].len), (offset, OBJECT_HEADER));
+            assert_eq!(
+                (reads[1].offset, reads[1].len),
+                (offset + OBJECT_HEADER as u64, 16)
+            );
+            if allowed < 3 {
+                assert_eq!(
+                    result.err(),
+                    Some(Error::OutOfMemory),
+                    "allowance {allowed}"
+                );
+                assert_eq!(requests, allowed + 1);
+                assert!(reader.shapes.is_empty());
+                assert_eq!(reader.objects, usize::from(allowed == 2));
+            } else {
+                let shape = result.unwrap();
+                assert_eq!(
+                    (shape.end, shape.weight, shape.depth),
+                    (end, payload.len(), 1)
+                );
+                assert_eq!(requests, 3);
+                disk.arm(0, Fault::Error);
+                let cached = allocator
+                    .with_refusal(0, || reader.verify_shape(offset, end, 1))
+                    .unwrap();
+                assert_eq!(cached.digest, shape.digest);
+                assert!(disk.trace().unwrap().is_empty());
+            }
+            drop(reader);
+            assert_eq!(mem.public_usage().live_bytes, live);
+        }
+    }
+
+    #[test]
+    fn deferred_object_header_uses_extended_capacity_only_for_blobs() {
+        use crate::storage::{Fault, FileCapacity, SimulatedDisk};
+        let mem = Memory::new(Limits::default()).unwrap();
+        let extended = FileFormat::Extended(FileCapacity::MiB256);
+        let offset = APPEND_START as u64;
+        let first_large_size = MAX_IMAGE_BYTES as u64 + 1;
+        for (format, kind, length, accepted) in [
+            (extended, blob::BLOB, first_large_size, true),
+            (extended, VALUE, first_large_size, false),
+            (FileFormat::V2, blob::BLOB, first_large_size, false),
+            (extended, blob::BLOB, extended.capacity() - offset, true),
+            (extended, blob::BLOB, extended.capacity() + 1, false),
+        ] {
+            // Exercise header admission in isolation. Any access to the absent body fails.
+            let mut image = vec![0; APPEND_START + OBJECT_HEADER];
+            let header = &mut image[APPEND_START..];
+            header[..8].copy_from_slice(b"WDBOBJ01");
+            put32(header, 8, kind);
+            put32(header, 12, VERSION);
+            put64(header, 16, length - OBJECT_HEADER as u64);
+            header[32..48].copy_from_slice(&PAGE_IDENTITY);
+            let disk = SimulatedDisk::from_image(&image).unwrap();
+            let mut source = Source::acquire(disk.clone(), &mem)
+                .unwrap()
+                .with_format(format);
+            let mut reader =
+                strict_page_reader(&mem, &mut source, PAGE_IDENTITY, format.capacity());
+            reader.defer_blobs = true;
+            disk.arm(1, Fault::Error);
+            let result = reader.object(offset, kind, format.capacity());
+            if accepted {
+                let object = result.unwrap();
+                assert!(object.deferred_blob);
+                assert_eq!(object.end, offset + length.next_multiple_of(REGION as u64));
+                assert_eq!(reader.extents.get(offset), Some(&object.end));
+            } else {
+                assert_eq!(result.err(), Some(Error::Corrupt));
+                assert!(reader.extents.get(offset).is_none());
+            }
+            let reads = disk.trace().unwrap();
+            assert_eq!(reads.len(), 1);
+            assert_eq!((reads[0].offset, reads[0].len), (offset, OBJECT_HEADER));
+        }
+    }
+
+    #[test]
+    fn deferred_prefix_requires_a_witness_a_value_and_a_second_region() {
+        use crate::storage::{Fault, SimulatedDisk};
+        let mem = Memory::new(Limits::default()).unwrap();
+        let boundary = REGION - OBJECT_HEADER;
+        for (witness, kind, length, deferred) in [
+            (true, VALUE, boundary + 1, true),
+            (false, VALUE, boundary + 1, false),
+            (true, DATA, boundary + 1, false),
+            (true, VALUE, boundary, false),
+        ] {
+            // The structural object's bytes deliberately resemble a byte VALUE.
+            // Only the envelope is being verified here.
+            let mut payload = vec![0xa6; length];
+            put64(&mut payload, 0, 5);
+            put64(&mut payload, 8, (length - 16) as u64);
+            let mut image = vec![0; APPEND_START];
+            let offset = append_test_page(&mut image, kind, 1, &payload);
+            let end = image.len() as u64;
+            let disk = SimulatedDisk::from_image(&image).unwrap();
+            let mut source = Source::acquire(disk.clone(), &mem)
+                .unwrap()
+                .with_format(FileFormat::V2);
+            let mut reader = strict_page_reader(&mem, &mut source, PAGE_IDENTITY, end);
+            reader.defer_blobs = witness;
+            disk.arm(usize::MAX, Fault::Error);
+            let object = reader.object(offset, kind, end).unwrap();
+            assert_eq!(object.deferred_blob, deferred);
+            let reads = disk.trace().unwrap();
+            let mut expected_reads = vec![(offset, OBJECT_HEADER)];
+            if deferred {
+                expected_reads.push((offset + OBJECT_HEADER as u64, 16));
+            } else {
+                expected_reads.extend((offset..end).step_by(REGION).map(|at| (at, REGION)));
+            }
+            let actual: Vec<_> = reads.iter().map(|read| (read.offset, read.len)).collect();
+            assert_eq!(actual, expected_reads);
+            let expected = if deferred { &payload[..16] } else { &payload };
+            assert_eq!(&object.payload[..], expected);
+        }
+    }
+
+    #[test]
+    fn packed_data_rebases_only_the_current_head_with_identical_wire_bytes() {
+        use crate::memory::test_allocator::TestAllocator;
+        use crate::storage::SimulatedDisk;
+        use std::sync::Arc;
+
+        let allocator = Arc::new(TestAllocator::default());
+        let mem = allocator.memory(Limits::default());
+        let source = Source::acquire(SimulatedDisk::new().unwrap(), &mem)
+            .unwrap()
+            .with_format(FileFormat::Packed);
+        let id = 1u64.to_le_bytes();
+        let collection = Collection {
+            revision: 1,
+            base: None,
+            records: Map::new(),
+        };
+        let before = allocator.requests();
+        let collections = Map::new().set(&mem, &id, collection).unwrap();
+        let insert_requests = allocator.requests() - before;
+        let encode = |revision| {
+            let head = Head {
+                revision,
+                data_revision: 1,
+                collections: collections.clone(),
+            };
+            let mut encoder = Encoder::new(
+                &mem,
+                PAGE_IDENTITY,
+                2,
+                APPEND_START as u64,
+                AppendBytes::Contiguous(ChargedVec::new()),
+                Some(source.clone()),
+                CacheState::Owned(ValueCache::new()),
+                CacheState::Owned(DataCache::new()),
+            );
+            let before = allocator.requests();
+            let offset = encoder.packed_data(&head, 2, source.clone()).unwrap();
+            let requests = allocator.requests() - before;
+            let AppendBytes::Contiguous(bytes) = encoder.bytes else {
+                unreachable!()
+            };
+            (offset, bytes, encoder.rebased, requests)
+        };
+
+        let (old_offset, old_bytes, old_head, old_requests) = encode(1);
+        let (offset, bytes, current_head, requests) = encode(2);
+        assert_eq!(old_offset, offset);
+        assert_eq!(old_bytes.as_slice(), bytes.as_slice());
+        assert!(old_head.is_none());
+        let current = current_head.unwrap();
+        assert_eq!((current.revision, current.data_revision), (2, 1));
+        assert_eq!(current.collections.len(), 1);
+        let rebased = current.collections.get(&id).unwrap();
+        assert!(matches!(
+            &rebased.base,
+            Some(Base {
+                directory: Backing::Packed(_),
+                ..
+            })
+        ));
+        assert_eq!(rebased.revision, 1);
+        // Current encoding builds the singleton map and one shared Head.
+        assert_eq!(requests, old_requests + insert_requests + 1);
+    }
+
+    #[test]
+    fn legacy_data_overlay_releases_each_refused_allocation_and_retries_exactly() {
+        use crate::memory::test_allocator::TestAllocator;
+        use crate::storage::SimulatedDisk;
+        use std::sync::Arc;
+
+        let allocator = Arc::new(TestAllocator::default());
+        let mem = allocator.memory(Limits::default());
+        let source = Source::acquire(SimulatedDisk::new().unwrap(), &mem)
+            .unwrap()
+            .with_format(FileFormat::Packed);
+        let tree = mem
+            .shared(Tree {
+                source,
+                branches: ChargedVec::new(),
+            })
+            .unwrap();
+        let key = [0xc5; 2048];
+        let record = Record {
+            revision: 1,
+            value: Value::bytes_new(&mem, &[0x53; 5000]).unwrap(),
+        };
+        let collection = Collection {
+            revision: 1,
+            records: Map::new().set_record(&mem, &key, record).unwrap(),
+            base: Some(Base::packed(tree, 1)),
+        };
+        let head = Head {
+            revision: 1,
+            data_revision: 1,
+            collections: Map::new()
+                .set(&mem, &1u64.to_le_bytes(), collection)
+                .unwrap(),
+        };
+        let encode = || {
+            let mut e = Encoder::new(
+                &mem,
+                PAGE_IDENTITY,
+                1,
+                APPEND_START as u64,
+                AppendBytes::Contiguous(ChargedVec::new()),
+                None,
+                CacheState::Owned(ValueCache::new()),
+                CacheState::Owned(DataCache::new()),
+            );
+            let offset = e.data(&head, 2)?;
+            let AppendBytes::Contiguous(bytes) = e.bytes else {
+                unreachable!()
+            };
+            Ok((offset, bytes.to_vec()))
+        };
+        let live = mem.public_usage().live_bytes;
+        let before = allocator.requests();
+        let baseline = encode().unwrap();
+        let requests = allocator.requests() - before;
+        let mut payload: Vec<u8> = [1u64, 2, 1, 1, 1, 1, key.len() as u64]
+            .into_iter()
+            .flat_map(u64::to_le_bytes)
+            .collect();
+        payload.extend_from_slice(&key);
+        payload.extend_from_slice(&1u64.to_le_bytes());
+        payload.extend_from_slice(&(APPEND_START as u64).to_le_bytes());
+        let data = &baseline.1[(baseline.0 as usize - APPEND_START)..];
+        assert_eq!(u32_at(data, 8), DATA);
+        assert_eq!(u64_at(data, 16), payload.len() as u64);
+        assert_eq!(&data[OBJECT_HEADER..OBJECT_HEADER + payload.len()], payload);
+        for allowed in 0..requests {
+            assert_eq!(
+                allocator.with_refusal(allowed, encode).err(),
+                Some(Error::OutOfMemory),
+                "allowance {allowed}"
+            );
+            assert_eq!(mem.public_usage().live_bytes, live);
+        }
+        assert_eq!(allocator.with_refusal(requests, encode).unwrap(), baseline);
+        assert_eq!(mem.public_usage().live_bytes, live);
+    }
+
+    #[test]
+    fn cached_value_and_shape_enforce_depth_parent_and_alignment_before_reuse() {
+        use crate::storage::{Fault, SimulatedDisk};
+
+        let mem = Memory::new(Limits::default()).unwrap();
+        let max_depth = mem.limits().max_depth;
+        let mut image = vec![0; APPEND_START];
+        let offset = append_test_page(&mut image, VALUE, 1, &[0; 16]);
+        let end = image.len() as u64;
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        let mut source = Source::acquire(disk.clone(), &mem)
+            .unwrap()
+            .with_format(FileFormat::V2);
+        for shape_only in [false, true] {
+            let mut reader = strict_page_reader(&mem, &mut source, PAGE_IDENTITY, end);
+            let mut read = |at, bound, depth| -> Result<()> {
+                if shape_only {
+                    let shape = reader.verify_shape(at, bound, depth)?;
+                    assert_eq!((shape.end, shape.depth, shape.weight), (end, 1, 16));
+                } else {
+                    assert_eq!(reader.value_inner(at, bound, depth)?.kind(), Kind::None);
+                }
+                Ok(())
+            };
+            read(offset, end, max_depth).unwrap();
+            disk.arm(0, Fault::Error);
+            for (at, bound, depth, expected) in [
+                (offset, end, max_depth, Ok(())),
+                (offset, end, max_depth + 1, Err(Error::Corrupt)),
+                (offset, offset, max_depth, Err(Error::Corrupt)),
+                (offset + 1, end, max_depth, Err(Error::Corrupt)),
+            ] {
+                assert_eq!(read(at, bound, depth), expected);
+                assert!(disk.trace().unwrap().is_empty());
+            }
+            disk.clear_fault();
+        }
+    }
+
+    #[test]
+    fn owned_collection_rechecks_row_framing_and_descriptor_after_the_leaf_read() {
+        use crate::storage::{Fault, SimulatedDisk};
+
+        let mem = Memory::new(Limits::default()).unwrap();
+        let valid = test_row(b'k', 1, 3);
+        let mut short_descriptor = valid.clone();
+        short_descriptor[17] = 8; // BLOB tag; this inline field is shorter than 25 bytes.
+        for (raw, accepted) in [
+            (&valid[..valid.len() - 1], false),
+            (short_descriptor.as_slice(), false),
+            (valid.as_slice(), true),
+        ] {
+            let mut image = vec![0; APPEND_START];
+            let leaf_offset = append_test_page(&mut image, LEAF, 1, raw);
+            let branch_offset = append_test_page(&mut image, BRANCH, 1, &leaf_offset.to_le_bytes());
+            let end = image.len() as u64;
+            let disk = SimulatedDisk::from_image(&image).unwrap();
+            let mut src = Source::acquire(disk.clone(), &mem)
+                .unwrap()
+                .with_format(FileFormat::Packed);
+            let mut reader = strict_page_reader(&mem, &mut src, PAGE_IDENTITY, end);
+            // Supply cached branch metadata to exercise the owned materializer
+            // independently of the earlier packed_leaf parser.
+            let mut leaves = ChargedVec::new();
+            mem.reserve(&mut leaves, 1).unwrap();
+            leaves.push(
+                mem.shared(Leaf {
+                    first: mem.copy(b"k").unwrap(),
+                    last: mem.copy(b"k").unwrap(),
+                    len: raw.len(),
+                    digest: crc(raw),
+                    offset: leaf_offset,
+                    end: branch_offset,
+                    count: 1,
+                    born: 1,
+                    max_revision: 1,
+                })
+                .unwrap(),
+            );
+            let branch = mem
+                .shared(Branch {
+                    leaves,
+                    offset: branch_offset,
+                    end,
+                    born: 1,
+                })
+                .unwrap();
+            let slot = reader
+                .page_cache
+                .index(&mem, reader.region_count, branch_offset, end, false)
+                .unwrap();
+            reader
+                .page_cache
+                .save(&mem, slot, VerifiedPage::Branch(branch))
+                .unwrap();
+            disk.arm(1, Fault::Error);
+            let directory = [1u64.to_le_bytes(), branch_offset.to_le_bytes()].concat();
+            let result = reader.packed_collection(&mut Cursor::new(&directory), end, 1, 1);
+            if accepted {
+                let c = result.unwrap();
+                assert_eq!(
+                    c.records.get(b"k").unwrap().value.as_bytes().unwrap(),
+                    b"kkk"
+                );
+            } else {
+                assert_eq!(result.err(), Some(Error::Corrupt));
+            }
+            let reads = disk.trace().unwrap();
+            assert_eq!(reads.len(), 1);
+            assert_eq!(
+                (reads[0].offset, reads[0].len),
+                (leaf_offset + OBJECT_HEADER as u64, raw.len())
+            );
+        }
+    }
+
+    #[test]
+    fn object_admission_keeps_the_legacy_count_guard_and_checks_occupied_regions() {
+        use crate::storage::{Fault, FileCapacity, SimulatedDisk};
+
+        let mem = Memory::new(Limits::default()).unwrap();
+        let mut image = vec![0; APPEND_START];
+        let first = append_test_page(&mut image, VALUE, 1, &[0; 16]);
+        let next = append_test_page(&mut image, VALUE, 1, &[0; 16]);
+        let end = image.len() as u64;
+        for format in [FileFormat::V2, FileFormat::Extended(FileCapacity::MiB256)] {
+            let disk = SimulatedDisk::from_image(&image).unwrap();
+            let mut src = Source::acquire(disk.clone(), &mem)
+                .unwrap()
+                .with_format(format);
+            let mut reader = strict_page_reader(&mem, &mut src, PAGE_IDENTITY, end);
+            assert_eq!(reader.object(first, VALUE, end).unwrap().end, next);
+            // A nonempty legacy bitmap must still permit the next free region.
+            assert_eq!(reader.object(next, VALUE, end).unwrap().end, end);
+            disk.arm(1, Fault::Error);
+            assert_eq!(reader.object(first, VALUE, end).err(), Some(Error::Corrupt));
+            assert_eq!(disk.trace().unwrap().len(), 1);
+            assert_eq!(reader.objects, 2);
+            drop(reader);
+
+            // Isolate the defensive counter. A full legacy file has five
+            // reserved regions and cannot naturally reach MAX_OBJECTS.
+            disk.clear_fault();
+            let mut reader = strict_page_reader(&mem, &mut src, PAGE_IDENTITY, end);
+            reader.objects = MAX_OBJECTS - 1;
+            assert_eq!(reader.object(first, VALUE, end).unwrap().end, next);
+            assert_eq!(reader.objects, MAX_OBJECTS);
+            disk.arm(usize::MAX, Fault::Error);
+            let result = reader.object(next, VALUE, end);
+            if format.extended() {
+                assert_eq!(result.unwrap().end, end);
+                assert_eq!(disk.trace().unwrap().len(), 2);
+                assert_eq!(reader.objects, MAX_OBJECTS + 1);
+            } else {
+                assert_eq!(result.err(), Some(Error::Corrupt));
+                assert_eq!(disk.trace().unwrap().len(), 1);
+                assert_eq!(reader.objects, MAX_OBJECTS);
+            }
+        }
+    }
 }

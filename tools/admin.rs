@@ -342,3 +342,95 @@ fn main() {
         std::process::exit(1);
     }
 }
+
+#[cfg(all(test, any(target_os = "macos", target_os = "linux", windows)))]
+mod option_tests {
+    use super::*;
+    use std::ffi::{OsStr, OsString};
+    use weekend_db::{
+        Error,
+        storage::{FileCapacity, FileFormat, LogicalOptions},
+    };
+
+    #[test]
+    fn logical_limits_require_both_named_flags_and_parse_each_value() {
+        let defaults = LogicalOptions::default();
+        let empty = logical_options(&[]).unwrap();
+        assert_eq!(empty.max_stream_bytes, defaults.max_stream_bytes);
+        assert_eq!(empty.max_nodes, defaults.max_nodes);
+        assert_eq!(empty.restore_format, defaults.restore_format);
+
+        let args = ["--max-logical-bytes", "4096", "--max-logical-nodes", "17"].map(OsString::from);
+        let opts = logical_options(&args).unwrap();
+        assert_eq!((opts.max_stream_bytes, opts.max_nodes), (4096, 17));
+        assert_eq!(
+            opts.restore_format,
+            FileFormat::Extended(FileCapacity::Unbounded)
+        );
+        for (index, bad) in [(0, "--bytes"), (2, "--nodes"), (1, "-1"), (3, "many")] {
+            let mut rejected = args.clone();
+            rejected[index] = bad.into();
+            assert_eq!(
+                logical_options(&rejected).err(),
+                Some(Error::Invalid),
+                "argument {index}"
+            );
+        }
+        assert_eq!(logical_options(&args[..3]).err(), Some(Error::Invalid));
+    }
+
+    #[cfg(all(target_os = "linux", target_pointer_width = "32"))]
+    #[test]
+    fn streaming_import_refuses_a_file_larger_than_usize_before_publication() {
+        use std::{fs, os::unix::fs::MetadataExt};
+        let dir = std::env::temp_dir().join(format!("wdb-admin-length-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        struct Cleanup(std::path::PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+        let _cleanup = Cleanup(dir.clone());
+        let source = dir.join("logical");
+        let destination = dir.join("db");
+        let args = [
+            OsString::from("import-stream"),
+            source.clone().into_os_string(),
+            destination.clone().into_os_string(),
+        ];
+        let length = u64::from(u32::MAX) + 1;
+        let file = fs::File::create_new(&source).unwrap();
+        file.set_len(length).unwrap();
+        let metadata = file.metadata().unwrap();
+        assert_eq!(metadata.len(), length);
+        assert_eq!(metadata.blocks(), 0);
+        println!(
+            "usize bits {}: {} logical bytes, {} allocated blocks",
+            usize::BITS,
+            metadata.len(),
+            metadata.blocks()
+        );
+        drop(file);
+        assert_eq!(run(&args), Err(Error::Limit));
+        assert!(!destination.exists());
+        // A representable input reaches the logical header check.
+        fs::write(&source, [0; 80]).unwrap();
+        assert_eq!(run(&args), Err(Error::UnsupportedFormat));
+        assert!(!destination.exists());
+    }
+
+    #[test]
+    fn migration_target_selects_the_requested_format_and_capacity() {
+        for (name, expected) in [
+            ("v3", FileFormat::Packed),
+            ("64MiB", FileFormat::Extended(FileCapacity::MiB64)),
+            ("256MiB", FileFormat::Extended(FileCapacity::MiB256)),
+            ("1GiB", FileFormat::Extended(FileCapacity::GiB1)),
+            ("unbounded", FileFormat::Extended(FileCapacity::Unbounded)),
+        ] {
+            assert_eq!(target_format(OsStr::new(name)), Ok(expected), "{name}");
+        }
+        assert_eq!(target_format(OsStr::new("1GB")), Err(Error::Invalid));
+    }
+}

@@ -50,7 +50,9 @@ raw pointers. The extra model mode adds one tooling inventory record.
 
 | Source | SHA-256 |
 | --- | --- |
-| `src/memory.rs` | `e6ebf06ad09de067f4ad341c7f517532cd9d8ca0c33fb41cc4575b092c8062cf` |
+| `src/memory.rs` | `b2e1aa960a4d82734fa69152883861eacf4978d7905cfdc864532b1cc70d511f` |
+
+The provider implementation through AllocatorHandle::drop is byte-identical to the frozen source at ab467f8. The current file pin above accounts for later changes below that implementation.
 
 E records scoped execution. C records related syntax for the same case.
 Provider drop uses scoped execution because the last-reference condition is

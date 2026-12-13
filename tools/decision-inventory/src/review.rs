@@ -91,7 +91,7 @@ fn table(control: &Value, width: usize) -> Result<()> {
     let rows = control["table"]
         .as_array()
         .ok_or("decision table required")?;
-    let mut parsed = Vec::new();
+    let mut parsed = BTreeMap::new();
     for row in rows {
         let values = row["conditions"]
             .as_array()
@@ -106,18 +106,18 @@ fn table(control: &Value, width: usize) -> Result<()> {
             .collect::<std::result::Result<Vec<_>, _>>()?;
         let outcome = row["outcome"].as_bool().ok_or("Boolean outcome required")?;
         ensure(
-            !parsed.iter().any(|(v, _)| v == &values),
+            parsed.insert(values, outcome).is_none(),
             "duplicate table input",
         )?;
-        parsed.push((values, outcome));
     }
     ensure(width > 0, "empty source condition set")?;
     for i in 0..width {
         ensure(
-            parsed.iter().any(|(a, x)| {
-                parsed.iter().any(|(b, y)| {
-                    x != y && a[i] != b[i] && (0..width).all(|j| i == j || a[j] == b[j])
-                })
+            parsed.iter().any(|(inputs, outcome)| {
+                // Only one input vector can witness independence with this row.
+                let mut other = inputs.clone();
+                other[i] = !other[i];
+                parsed.get(&other).is_some_and(|value| value != outcome)
             }),
             format!("no independent pair for condition {i}"),
         )?;
@@ -125,13 +125,17 @@ fn table(control: &Value, width: usize) -> Result<()> {
     Ok(())
 }
 #[derive(Default)]
-struct Tests(BTreeMap<String, usize>);
+struct Tests(BTreeMap<String, Vec<bool>>);
 impl<'a> Visit<'a> for Tests {
     fn visit_item_fn(&mut self, node: &'a syn::ItemFn) {
         if node.attrs.iter().any(|a| a.path().is_ident("test")) {
-            *self.0.entry(node.sig.ident.to_string()).or_default() += 1;
+            let ignored = node.attrs.iter().any(|a| a.path().is_ident("ignore"));
+            self.0
+                .entry(node.sig.ident.to_string())
+                .or_default()
+                .push(ignored);
         }
-        syn::visit::visit_item_fn(self, node);
+        // The test harness cannot discover functions nested inside a function.
     }
 }
 
@@ -142,112 +146,179 @@ impl<'a> Visit<'a> for Tests {
 fn historical_rows(text: &str, file: &str, d: &Value) -> Vec<Value> {
     historical_rows_in_scope(text, file, d, false)
 }
+fn ledger_cells(row: &str) -> Option<Vec<&str>> {
+    Some(
+        row.strip_prefix('|')?
+            .strip_suffix('|')?
+            .split('|')
+            .map(str::trim)
+            .map(|s| {
+                s.strip_prefix('`')
+                    .and_then(|s| s.strip_suffix('`'))
+                    .unwrap_or(s)
+            })
+            .collect(),
+    )
+}
+
+// Some pin tables annotate the source with the fixture used for the run.
+fn source_pin(row: &str) -> Option<(&str, &str)> {
+    let cells = ledger_cells(row)?;
+    let [path, digest] = cells.as_slice() else {
+        return None;
+    };
+    let path = path
+        .split_once("` with ")
+        .map_or(*path, |(p, _)| p.trim_start_matches('`'));
+    Some((path, digest))
+}
+
+// The typed appendix abbreviates paths. The caller already verified the
+// source digest. A second pinned path with this basename makes it ambiguous.
+fn unique_pin(text: &str, file: &str, basename: &str) -> bool {
+    let mut paths = text
+        .lines()
+        .filter_map(source_pin)
+        .map(|(path, _)| path)
+        .filter(|path| path.rsplit('/').next() == Some(basename));
+    paths.next() == Some(file) && paths.next().is_none()
+}
+
 fn historical_rows_in_scope(text: &str, file: &str, d: &Value, single_source: bool) -> Vec<Value> {
     let mut section = single_source.then_some(file);
-    let mut target_column = None;
     let basename = Path::new(file).file_name().unwrap().to_str().unwrap();
+    let kind = d["kind"].as_str().unwrap();
+    let owner = d["owner"].as_str().unwrap();
+    let loc = &d["location"];
+    let start = format!("{}:{}", loc["line"], loc["column"]);
+    let end = format!("{}:{}", loc["end_line"], loc["end_column"]);
+    let open = format!("{file}:{start}–");
+    let full = format!("{open}{end}");
+    let bytes = format!("{}..{}", loc["start_byte"], loc["end_byte"]);
+    let appendix = format!(":{start} [{}–{}]", loc["start_byte"], loc["end_byte"]);
+    let identity = format!("{kind} / `{owner}`");
+    let short = format!("{start}–{} {kind}", loc["end_column"]);
     let mut out = Vec::new();
+    let matches_span = |span: &str, range: &str, ast: &str, name: &str| {
+        let position = span == open || span == full;
+        position && range == bytes && ast == kind && name == owner
+    };
+    let mut targeted = false;
     for (line, row) in text.lines().enumerate() {
-        if row.starts_with('#') && row.contains(".rs") {
+        if row.starts_with('#') {
             section = row
                 .split_whitespace()
                 .map(|s| s.trim_matches('`'))
-                .find(|s| s.ends_with(".rs"));
+                .find(|s| s.ends_with(".rs"))
+                .or(single_source.then_some(file));
         }
-        if !row.starts_with('|') {
-            target_column = None;
-            continue;
-        }
-        let cells = row
-            .split('|')
-            .map(str::trim)
-            .map(|cell| {
-                cell.strip_prefix('`')
-                    .and_then(|s| s.strip_suffix('`'))
-                    .unwrap_or(cell)
-            })
-            .collect::<Vec<_>>();
-        if let Some(column) = cells.iter().position(|c| c.eq_ignore_ascii_case("target")) {
-            target_column = Some(column);
-        }
-        if target_column.is_some_and(|column| cells.get(column).copied() != d["target"].as_str()) {
-            continue;
-        }
-        let Some(status) = cells
-            .iter()
-            .find(|c| matches!(**c, "P" | "E" | "C" | "I" | "D" | "B" | "G"))
-        else {
+        let Some(cells) = ledger_cells(row) else {
+            targeted = false;
             continue;
         };
-        let kind = d["kind"].as_str().unwrap();
-        let owner = d["owner"].as_str().unwrap();
-        if !cells.iter().any(|c| {
-            c.split_whitespace()
-                .any(|word| word.trim_matches('`') == kind)
-        }) {
+        if cells
+            .get(1)
+            .is_some_and(|s| s.eq_ignore_ascii_case("target"))
+        {
+            targeted = true;
             continue;
         }
-        if !cells.iter().any(|c| {
-            *c == owner || c.starts_with(&format!("{owner}`")) || c.contains(&format!("`{owner}`"))
-        }) {
-            continue;
-        }
-        let explicit = cells.iter().find(|c| c.contains(".rs:"));
-        let span = if let Some(span) = explicit {
-            if !(span.starts_with(&format!("{file}:")) || span.starts_with(&format!("{basename}:")))
-            {
-                continue;
+        // Parse only known layouts. Notes never supply missing identity cells.
+        let status = match cells.as_slice() {
+            [status, target, span, range, ast, name, _] => {
+                if d["target"] != *target {
+                    continue;
+                }
+                if !matches_span(span, range, ast, name) {
+                    continue;
+                }
+                status
             }
-            span.split_once(".rs:").unwrap().1
-        } else {
-            if section != Some(file) {
-                continue;
+            _ if targeted => continue,
+            [status, span, range, ast, name, _] => {
+                if !matches_span(span, range, ast, name) {
+                    continue;
+                }
+                status
             }
-            let Some(span) = cells
-                .iter()
-                .find(|c| c.as_bytes().first().is_some_and(u8::is_ascii_digit))
-            else {
-                continue;
-            };
-            span
+            [span, descriptor, status, _] => {
+                if let Some(path) = span.strip_suffix(&appendix) {
+                    if *descriptor != identity {
+                        continue;
+                    }
+                    if path != file && !(path == basename && unique_pin(text, file, basename)) {
+                        continue;
+                    }
+                } else if section != Some(file) || *span != short || *descriptor != owner {
+                    continue;
+                }
+                status
+            }
+            _ => continue,
         };
-        let byte_range = format!(
-            "{}..{}",
-            d["location"]["start_byte"], d["location"]["end_byte"]
-        );
-        let bracket_range = format!(
-            "[{}–{}]",
-            d["location"]["start_byte"], d["location"]["end_byte"]
-        );
-        let position = format!("{}:{}", d["location"]["line"], d["location"]["column"]);
-        let exact_position = span
-            .strip_prefix(&position)
-            .is_some_and(|rest| !rest.as_bytes().first().is_some_and(u8::is_ascii_digit));
-        let numeric = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-        let has_bytes = cells.iter().any(|cell| {
-            cell.split_once("..")
-                .is_some_and(|(a, b)| numeric(a) && numeric(b))
-                || cell
-                    .split_once('[')
-                    .and_then(|(_, rest)| rest.split_once(']'))
-                    .is_some_and(|(range, _)| {
-                        range
-                            .split_once('–')
-                            .is_some_and(|(a, b)| numeric(a) && numeric(b))
-                    })
-        });
-        let identity = if has_bytes {
-            exact_position && (cells.contains(&byte_range.as_str()) || row.contains(&bracket_range))
-        } else {
-            exact_position
-        };
-        if !identity {
+        if !matches!(*status, "P" | "E" | "C" | "I" | "D" | "B" | "G") {
             continue;
         }
         out.push(json!({"ledger_line":line+1,"status":status,"row":row}));
     }
     if out.len() == 1 { out } else { Vec::new() }
 }
+
+// Scope the candidate set before comparing exact condition text and optional
+// offsets. Preserve source order and every candidate so ambiguity still rejects.
+fn decision_scope<'a>(node: &'a Value, file: &'a Value) -> (&'a str, &'a str, &'a str) {
+    (
+        node["target"].as_str().unwrap_or_default(),
+        file.as_str().unwrap_or_default(),
+        node["owner"].as_str().unwrap_or_default(),
+    )
+}
+
+// A test reference is a source binding. Execution still requires the matching
+// campaign log, including the fully qualified libtest name.
+fn covers_test(case: &Value, target: &Value, tests: &[Value]) -> bool {
+    if case["package"] != target["package"] {
+        return false;
+    }
+    let kind = |name: &str| {
+        target["kinds"]
+            .as_array()
+            .is_some_and(|kinds| kinds.iter().any(|k| k == name))
+    };
+    let mut integration = None;
+    match case["target"].as_str() {
+        Some("--test") => {
+            // All integration targets used by the registry follow Cargo's
+            // tests/<target>.rs convention within their own package.
+            let Some(parent) = target["package_manifest"]
+                .as_str()
+                .and_then(|s| Path::new(s).parent())
+            else {
+                return false;
+            };
+            let Some(name) = case["test"].as_str() else {
+                return false;
+            };
+            integration = Some(parent.join("tests").join(format!("{name}.rs")));
+        }
+        Some("--lib") if kind("lib") || kind("rlib") || kind("proc-macro") => {}
+        Some("--bin") if kind("bin") && case["test"] == target["name"] => {}
+        Some("--example") if kind("example") && case["test"] == target["name"] => {}
+        Some("--bins") if kind("bin") => {}
+        _ => return false,
+    }
+    let exact = case["exact_test"]
+        .as_str()
+        .and_then(|s| s.rsplit("::").next());
+    tests.iter().any(|test| {
+        test["ignored"] != true
+            && exact.is_none_or(|name| test["name"] == name)
+            && integration
+                .as_ref()
+                .is_none_or(|path| test["file"].as_str().map(Path::new) == Some(path.as_path()))
+    })
+}
+
 pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result<Value> {
     let catalog_review = match manifest["schema_version"].as_u64() {
         Some(1) => {
@@ -275,6 +346,7 @@ pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result
     )?;
     let references = pins(root, &manifest["reference_files"])?;
     let mut target_scopes = BTreeMap::new();
+    let mut cargo_targets = BTreeMap::new();
     let mut target_counts = BTreeMap::<String, usize>::new();
     let mut historical_targets = BTreeSet::new();
     if catalog_review {
@@ -314,6 +386,7 @@ pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result
             let id = target["target"]
                 .as_str()
                 .ok_or("target identity required")?;
+            cargo_targets.insert(id, target);
             ensure(
                 target_counts.insert(id.to_owned(), 0).is_none(),
                 "duplicate Cargo target identity",
@@ -411,11 +484,11 @@ pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result
         for reference in strings(&g["references"])? {
             if reference.ends_with(".md") {
                 let text = &markdown_sources[reference];
-                if text.lines().any(|line| {
-                    line.starts_with('|')
-                        && line.contains(&format!("`{file}`"))
-                        && line.contains(sha)
-                }) {
+                if text
+                    .lines()
+                    .filter_map(source_pin)
+                    .any(|(path, digest)| path == file && digest == sha)
+                {
                     legacy_matches.push(reference);
                 }
             }
@@ -480,6 +553,26 @@ pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result
             location(&record["location"], &source_bytes)?;
         }
     }
+    let mut mutations_by_name = BTreeMap::new();
+    for case in mutations["cases"]
+        .as_array()
+        .ok_or("mutation cases required")?
+    {
+        let name = case["name"].as_str().ok_or("mutation name required")?;
+        ensure(
+            mutations_by_name.insert(name, case).is_none(),
+            format!("duplicate mutation: {name}"),
+        )?;
+    }
+    let mut by_scope = BTreeMap::<_, Vec<_>>::new();
+    for d in decisions {
+        by_scope
+            .entry(decision_scope(d, &d["location"]["file"]))
+            .or_default()
+            .push(d);
+    }
+    let mut direct_names = BTreeMap::<_, Vec<_>>::new();
+    let mut pairs = BTreeMap::<_, Vec<_>>::new();
     let mut tests_by_file = BTreeMap::new();
     let mut control_names = BTreeSet::new();
     let mut controls = Vec::new();
@@ -491,8 +584,12 @@ pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result
             .get("start_byte")
             .map(|value| value.as_u64().ok_or("invalid control start byte"))
             .transpose()?;
-        let selected = decisions
-            .iter()
+        let key = decision_scope(s, &s["file"]);
+        let selected = by_scope
+            .get(&key)
+            .into_iter()
+            .flatten()
+            .copied()
             .filter(|d| {
                 d["target"] == s["target"]
                     && d["location"]["file"] == s["file"]
@@ -516,7 +613,7 @@ pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result
         )?;
         let d = selected[0];
         match c["disposition"].as_str() {
-            Some("directed_source_pair") => table(c, d["conditions"].as_array().unwrap().len())?,
+            Some("directed_source_pair") => source_table(c, d)?,
             Some("match_arm_control") => match_arms(c, d)?,
             Some("propagation_control") => ensure(
                 d["kind"] == "try_propagation",
@@ -548,26 +645,38 @@ pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result
                     entry.insert(names)
                 }
             };
+            let ignored = test.get("ignored").unwrap_or(&Value::Bool(false));
             ensure(
                 test["name"]
                     .as_str()
-                    .is_some_and(|n| names.0.get(n) == Some(&1)),
+                    .and_then(|n| names.0.get(n))
+                    .is_some_and(|flags| flags.len() == 1 && ignored.as_bool() == Some(flags[0])),
                 format!("missing/ambiguous #[test] for {name}"),
             )?;
         }
         let guards = strings(&c["mutations"])?;
         ensure(!guards.is_empty(), "mutation control required")?;
         for guard in guards {
-            let selected = mutations["cases"]
-                .as_array()
-                .ok_or("mutation cases required")?
-                .iter()
-                .filter(|m| m["name"] == guard && m["file"] == s["file"])
-                .count();
+            let case = mutations_by_name
+                .get(guard)
+                .ok_or_else(|| format!("missing mutation: {guard}"))?;
             ensure(
-                selected == 1,
-                format!("missing/ambiguous mutation: {guard}"),
+                case["file"] == s["file"],
+                format!("wrong mutation source: {guard}"),
             )?;
+            if let Some(target) = cargo_targets.get(key.0) {
+                ensure(
+                    covers_test(case, target, tests),
+                    format!("mutation target or test mismatch: {guard}"),
+                )?;
+            }
+        }
+        direct_names
+            .entry(d["id"].as_str().unwrap())
+            .or_default()
+            .push(c["name"].clone());
+        if c["disposition"] == "directed_source_pair" {
+            pairs.entry(key).or_default().push((c, d));
         }
         let mut c = c.clone();
         c["decision_id"] = d["id"].clone();
@@ -586,7 +695,7 @@ pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result
         let b = &bindings[d["location"]["file"].as_str().unwrap()];
         let scope = target_scopes.get(d["target"].as_str().unwrap()).copied().unwrap_or(b["scope"].as_str().unwrap());
         *counts.entry(scope.into()).or_default() += 1;
-        let direct = controls.iter().filter(|c| c["decision_id"] == d["id"]).map(|c| c["name"].clone()).collect::<Vec<_>>();
+        let direct = direct_names.remove(d["id"].as_str().unwrap()).unwrap_or_default();
         let condition_sources = json!(d["conditions"].as_array().unwrap().iter().map(|c| c["source"].clone()).collect::<Vec<_>>());
         let mut historical = Vec::new();
         for reference in b["matching_historical_full_file_pins"].as_array().unwrap() {
@@ -600,12 +709,11 @@ pub(super) fn reconcile(root: &Path, report: &Value, manifest: &Value) -> Result
             }
         }
         let related = if matches!(d["kind"].as_str(),Some("short_circuit_and"|"short_circuit_or")) {
-            controls.iter().filter(|c| {
-                if !(c["disposition"] == "directed_source_pair" && c["selector"]["file"] == d["location"]["file"] && c["selector"]["target"] == d["target"] && c["selector"]["owner"] == d["owner"] && c["selector"]["conditions"] == condition_sources) { return false; }
-                let parent = decisions.iter().find(|p| p["id"] == c["decision_id"]).unwrap();
+            pairs.get(&decision_scope(d,&d["location"]["file"])).into_iter().flatten().filter(|(c,parent)| {
+                if c["selector"]["conditions"] != condition_sources { return false; }
                 let atoms = parent["conditions"].as_array().unwrap();
                 atoms.first().is_some_and(|a| a["start_byte"] == d["location"]["start_byte"]) && atoms.last().is_some_and(|a| a["end_byte"] == d["location"]["end_byte"])
-            }).map(|c| c["name"].clone()).collect::<Vec<_>>()
+            }).map(|(c,_)| c["name"].clone()).collect::<Vec<_>>()
         } else { Vec::new() };
         let partial_match = !direct.is_empty() && d["kind"] == "match"
             && d["alternatives"].as_array().is_some_and(|arms| arms.len() > 2)
@@ -714,6 +822,54 @@ pub(super) fn markdown(review: &Value) -> String {
     out
 }
 
+// A table can have independent pairs for every input and still describe the
+// wrong expression. Check the truth value of every row, including extra rows.
+// Non-Boolean decisions (e.g. iterator exhaustion) retain their own semantics.
+fn source_table(control: &Value, decision: &Value) -> Result<()> {
+    table(control, decision["conditions"].as_array().unwrap().len())?;
+    if !matches!(
+        decision["kind"].as_str(),
+        Some("if" | "while" | "match_guard" | "short_circuit_and" | "short_circuit_or")
+    ) {
+        return Ok(());
+    }
+    let formula = decision["boolean_postfix"]
+        .as_str()
+        .ok_or("missing Boolean expression")?;
+    for row in control["table"].as_array().unwrap() {
+        let inputs = row["conditions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_bool().unwrap());
+        ensure(
+            evaluate(formula, inputs) == row["outcome"].as_bool(),
+            format!(
+                "source outcome mismatch for {} at {}",
+                control["name"], row["conditions"]
+            ),
+        )?;
+    }
+    Ok(())
+}
+
+fn evaluate(formula: &str, mut inputs: impl Iterator<Item = bool>) -> Option<bool> {
+    let mut stack = Vec::new();
+    for token in formula.bytes() {
+        let value = match token {
+            b'x' => inputs.next()?,
+            b'&' => stack.pop()? & stack.pop()?,
+            b'|' => stack.pop()? | stack.pop()?,
+            _ => return None,
+        };
+        stack.push(value);
+    }
+    let [answer] = stack.as_slice() else {
+        return None;
+    };
+    inputs.next().is_none().then_some(*answer)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -757,7 +913,7 @@ mod tests {
             fs::create_dir_all(root.join("xtask/tests")).unwrap();
             fs::write(
                 root.join("xtask/tests/mutations.json"),
-                r#"{"cases":[{"name":"a","file":"lib.rs"},{"name":"b","file":"lib.rs"}]}"#,
+                r#"{"cases":[{"name":"a","file":"lib.rs","package":"sample","target":"--lib"},{"name":"b","file":"lib.rs","package":"sample","target":"--lib"}]}"#,
             )
             .unwrap();
             let mut refs = BTreeMap::new();
@@ -789,8 +945,7 @@ mod tests {
             )
             .unwrap();
             self.report["cargo_scope"] = json!({"mode":"repository_catalog","manifests_sha256":{"Cargo.toml":hash(&read(&self.root,"Cargo.toml").unwrap())},"lockfiles_sha256":{"Cargo.lock":hash(&read(&self.root,"Cargo.lock").unwrap())},"catalog":{"file":"catalog.json","sha256":hash(&read(&self.root,"catalog.json").unwrap())}});
-            self.report["targets"] =
-                json!([{"target":"sample::lib","entry":"lib.rs","kinds":["lib"]}]);
+            self.report["targets"] = json!([{"target":"sample::lib","entry":"lib.rs","kinds":["lib"],"package":"sample","name":"lib","package_manifest":"Cargo.toml"}]);
             self.manifest["schema_version"] = json!(2);
             self.manifest["cargo_scope"] = self.report["cargo_scope"].clone();
             self.manifest["targets"] = self.report["targets"].clone();
@@ -877,7 +1032,7 @@ mod tests {
             .find(|d| d["kind"] == "if")
             .unwrap();
         let row = format!(
-            "| P | sample::lib | lib.rs:{}:{}–1:99 | {}..{} | if | check | pair |",
+            "| P | sample::lib | lib.rs:{}:{}– | {}..{} | if | check | pair |",
             d["location"]["line"],
             d["location"]["column"],
             d["location"]["start_byte"],
@@ -901,6 +1056,124 @@ mod tests {
         assert!(historical_rows(&format!("{text}\n{row}"), "lib.rs", d).is_empty());
         assert!(historical_rows("| P | if | check | 935f68319d4f |", "lib.rs", d).is_empty());
     }
+    #[test]
+    fn pin_requires_separate_path_and_digest_cells() {
+        assert_eq!(
+            source_pin("| `src/lib.rs` with a fixture | `abcd` |"),
+            Some(("src/lib.rs", "abcd"))
+        );
+        assert_eq!(
+            source_pin("| `src/lib.rs` | `abcd` |"),
+            Some(("src/lib.rs", "abcd"))
+        );
+        for bad in [
+            "| `src/lib.rs` | stale | abcd |",
+            "| src/lib.rs |",
+            "src/lib.rs | abcd |",
+            "| src/lib.rs | abcd",
+        ] {
+            assert_eq!(source_pin(bad), None);
+        }
+    }
+
+    fn historical_fixture() -> Value {
+        json!({"target":"app::lib","kind":"if","owner":"check","location":{
+            "line":12,"column":5,"end_line":12,"end_column":7,"start_byte":123,"end_byte":125
+        }})
+    }
+
+    #[test]
+    fn evidence_notes_cannot_supply_missing_identity_fields() {
+        let d = historical_fixture();
+        let row = "| P | app::lib | src/lib.rs:12:5–12:7 | 123..125 | if | check | note |";
+        let count = |s: &str| historical_rows(s, "src/lib.rs", &d).len();
+        let header = "| Status | Target | Position | Bytes | Kind | Owner | Evidence |";
+        let plain = row.replace(" app::lib |", "");
+        assert_eq!(count(&format!("{header}\n{plain}")), 0);
+        assert_eq!(count(&format!("{header}\n\n{plain}")), 1);
+        assert_eq!(count(&plain.replace("123..125", "0..1")), 0);
+        assert_eq!(count(row), 1);
+        assert_eq!(count(&row.replace("12:7", "")), 1);
+        assert_eq!(count(&row.replace(" app::lib |", "")), 1);
+        for (old, new, note) in [
+            ("P", "X", "P"),
+            ("app::lib", "other", "app::lib"),
+            ("if", "for", "if"),
+            ("check", "other", "`check`"),
+            ("123..125", "123..oops", "note"),
+            ("123..125", "0..1", "123..125"),
+            ("123..125", "0..1", "[123–125]"),
+            ("12:5", "12:5bad", "note"),
+            ("12:7", "12:8", "note"),
+            ("src/lib", "lib", "note"),
+            ("12:5", "12:6", "note"),
+            ("src/lib", "other/lib", "note"),
+            ("if", "if other", "note"),
+            ("check", "other `check`", "note"),
+        ] {
+            let bad = row.replace(old, new).replace("note", note);
+            assert_eq!(count(&bad), 0, "{bad}");
+        }
+        assert_eq!(count(&format!("{row}\n{row}")), 0);
+        assert_eq!(count(&row.replace("note |", "note | extra |")), 0);
+        assert_eq!(count(&row.replace("note |", "note")), 0);
+        assert_eq!(count(&row.replace("| P", "P")), 0);
+    }
+
+    #[test]
+    fn abbreviated_appendix_needs_a_unique_file_pin() {
+        let d = historical_fixture();
+        let row = "| lib.rs:12:5 [123–125] | if / `check` | D | T2 |";
+        let pin = format!("| `src/lib.rs` | `{}` |", "a".repeat(64));
+        let count = |s: &str| historical_rows(s, "src/lib.rs", &d).len();
+        let text = format!("{pin}\n{row}");
+        assert_eq!(count(&text), 1);
+        assert_eq!(count(row), 0);
+        assert_eq!(
+            count(&format!("{text}\n{}", pin.replace("src/", "other/"))),
+            0
+        );
+        assert_eq!(count(&text.replace("src/", "else/")), 0);
+        assert_eq!(
+            count(&format!("{}\n{text}", pin.replace("src/", "other/"))),
+            0
+        );
+        assert_eq!(
+            count(&format!("{}\n{text}", pin.replace("lib.rs", "app.rs"))),
+            1
+        );
+        assert_eq!(count(&row.replace("lib.rs", "src/lib.rs")), 1);
+        for (old, new) in [
+            ("lib.rs:", "other.rs:"),
+            ("125", "oops"),
+            ("if /", "for /"),
+            ("D", "X"),
+            ("12:5", "12:6"),
+        ] {
+            assert_eq!(count(&text.replace(old, new)), 0, "{old}");
+        }
+    }
+
+    #[test]
+    fn short_rows_are_bound_to_their_source_section() {
+        let d = historical_fixture();
+        let row = "| 12:5–7 if | `check` | P | pair |";
+        let count = |s: &str| historical_rows(s, "src/lib.rs", &d).len();
+        let text = format!("## `src/lib.rs`\n{row}");
+        assert_eq!(count(row), 0);
+        assert_eq!(count(&text), 1);
+        assert_eq!(count(&text.replace("src/", "other/")), 0);
+        assert_eq!(count(&text.replace("–7", "–8")), 0);
+        assert_eq!(count(&text.replace("if", "for")), 0);
+        assert_eq!(count(&text.replace("check", "other")), 0);
+        assert_eq!(count(&text.replace("P", "X")), 0);
+        assert_eq!(count(&format!("## src/lib.rs\n## Other\n{row}")), 0);
+        assert_eq!(
+            historical_rows_in_scope(row, "src/lib.rs", &d, true).len(),
+            1
+        );
+    }
+
     #[test]
     fn typed_appendix_requires_the_exact_owner_position_and_byte_range() {
         let f = Fixture::new();
@@ -1116,7 +1389,7 @@ mod tests {
         fs::write(
             f.root.join("ledger.md"),
             format!(
-                "| `lib.rs` | `{}` |\n| P | lib.rs:{}:{}–1:99 | {}..{} | if | check | pair |\n",
+                "| `lib.rs` | `{}` |\n| P | lib.rs:{}:{}– | {}..{} | if | check | pair |\n",
                 f.manifest["source_files"]["lib.rs"].as_str().unwrap(),
                 d["location"]["line"],
                 d["location"]["column"],
@@ -1170,6 +1443,41 @@ mod tests {
         }
     }
     #[test]
+    fn stale_source_pins_cannot_reuse_a_current_row() {
+        let mut f = Fixture::new();
+        let d = f.report["decisions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|d| d["kind"] == "if")
+            .unwrap();
+        let l = &d["location"];
+        let row = format!(
+            "| P | lib.rs:{}:{}– | {}..{} | if | check | pair |",
+            l["line"], l["column"], l["start_byte"], l["end_byte"]
+        );
+        let sha = f.manifest["source_files"]["lib.rs"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        for (path, digest, expected) in [
+            ("lib.rs", sha.clone(), true),
+            ("other.rs", sha.clone(), false),
+            ("lib.rs", format!("{sha}0"), false),
+            ("lib.rs", format!("stale | {sha}"), false),
+        ] {
+            let text = format!("| `{path}` | `{digest}` |\n{row}");
+            fs::write(f.root.join("ledger.md"), &text).unwrap();
+            f.manifest["reference_files"]["ledger.md"] = json!(hash(text.as_bytes()));
+            assert_eq!(
+                f.review().unwrap()["historical_status_counts"]["P"] == 1,
+                expected,
+                "{path} {digest}"
+            );
+        }
+    }
+
+    #[test]
     fn a_historical_gap_row_remains_an_individual_gap() {
         let mut f = Fixture::new();
         let d = f.report["decisions"]
@@ -1178,7 +1486,7 @@ mod tests {
             .iter()
             .find(|d| d["kind"] == "if")
             .unwrap();
-        fs::write(f.root.join("ledger.md"),format!("| `lib.rs` | `{}` |\n| G | lib.rs:{}:{}–1:99 | {}..{} | if | check | unresolved predicate |\n",f.manifest["source_files"]["lib.rs"].as_str().unwrap(),d["location"]["line"],d["location"]["column"],d["location"]["start_byte"],d["location"]["end_byte"])).unwrap();
+        fs::write(f.root.join("ledger.md"),format!("| `lib.rs` | `{}` |\n| G | lib.rs:{}:{}– | {}..{} | if | check | unresolved predicate |\n",f.manifest["source_files"]["lib.rs"].as_str().unwrap(),d["location"]["line"],d["location"]["column"],d["location"]["start_byte"],d["location"]["end_byte"])).unwrap();
         f.manifest["reference_files"]["ledger.md"] =
             json!(hash(&read(&f.root, "ledger.md").unwrap()));
         let with_control = f.review().unwrap();
@@ -1220,10 +1528,11 @@ mod tests {
             .find(|d| d["kind"] == "if")
             .unwrap();
         let text = format!(
-            "| `lib.rs` | `{}` |\n| Record | Owner | Status | Evidence |\n| {}:{}–99 if | `check` | P | pair |\n",
+            "| `lib.rs` | `{}` |\n| Record | Owner | Status | Evidence |\n| {}:{}–{} if | `check` | P | pair |\n",
             f.manifest["source_files"]["lib.rs"].as_str().unwrap(),
             d["location"]["line"],
-            d["location"]["column"]
+            d["location"]["column"],
+            d["location"]["end_column"]
         );
         fs::write(f.root.join("ledger.md"), text).unwrap();
         f.manifest["reference_files"]["ledger.md"] =
@@ -1282,6 +1591,302 @@ mod tests {
         );
     }
     #[test]
+    fn table_matches_exhaustive_partial_truth_tables() {
+        // Every input vector is absent, false or true. Enumerate all partial
+        // functions through three conditions, including constant outcomes.
+        for width in 1..=3 {
+            let count = 1usize << width;
+            for mut encoding in 0..3usize.pow(count as u32) {
+                let mut rows = Vec::new();
+                let mut witnesses = 0;
+                let mut seen = Vec::new();
+                for input in 0..count {
+                    let digit = encoding % 3;
+                    encoding /= 3;
+                    if digit == 0 {
+                        continue;
+                    }
+                    let outcome = digit == 2;
+                    for &(other, result) in &seen {
+                        let changed: usize = input ^ other;
+                        if outcome != result && changed.is_power_of_two() {
+                            witnesses |= changed;
+                        }
+                    }
+                    seen.push((input, outcome));
+                    let bits: Vec<_> = (0..width).map(|i| input & (1 << i) != 0).collect();
+                    rows.push(json!({"conditions":bits,"outcome":outcome}));
+                }
+                let control = json!({"table":rows});
+                let result = table(&control, width);
+                if witnesses == count - 1 {
+                    result.unwrap();
+                } else {
+                    assert_eq!(
+                        result.unwrap_err().to_string(),
+                        format!(
+                            "no independent pair for condition {}",
+                            witnesses.trailing_ones()
+                        ),
+                        "{control}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn malformed_tables_stop_at_the_first_invalid_row() {
+        for (width, input, reason) in [
+            (1, json!({}), "decision table required"),
+            (0, json!({"table":[]}), "empty source condition set"),
+            (1, json!({"table":[{}]}), "table conditions required"),
+            (
+                1,
+                json!({"table":[{"conditions":[true,false]}]}),
+                "table width differs from source conditions",
+            ),
+            (
+                1,
+                json!({"table":[{"conditions":[0]}]}),
+                "Boolean table condition required",
+            ),
+            (
+                1,
+                json!({"table":[{"conditions":[true],"outcome":1}]}),
+                "Boolean outcome required",
+            ),
+        ] {
+            assert_eq!(table(&input, width).unwrap_err().to_string(), reason);
+        }
+        for outcome in [true, false] {
+            let rows = json!({"table":[
+                {"conditions":[false],"outcome":false},
+                {"conditions":[true],"outcome":true},
+                {"conditions":[true],"outcome":outcome}
+            ]});
+            assert_eq!(
+                table(&rows, 1).unwrap_err().to_string(),
+                "duplicate table input"
+            );
+        }
+    }
+
+    #[test]
+    fn arm_controls_require_exact_order_and_distinct_one_to_one_names() {
+        let d = json!({"kind":"match","alternatives":["a","b"]});
+        let c = json!({"arms":["a","b"],"mutations":["first","second"]});
+        match_arms(&c, &d).unwrap();
+        for (field, value, reason) in [
+            ("arms", json!(null), "expected string array"),
+            (
+                "arms",
+                json!(["b", "a"]),
+                "arm labels must match all source alternatives in order",
+            ),
+            ("mutations", json!([1]), "expected string"),
+            (
+                "mutations",
+                json!(["first", "first"]),
+                "one distinct mutation required for each arm",
+            ),
+            (
+                "mutations",
+                json!(["first", "second", "first"]),
+                "one distinct mutation required for each arm",
+            ),
+        ] {
+            let mut altered = c.clone();
+            altered[field] = value;
+            assert_eq!(match_arms(&altered, &d).unwrap_err().to_string(), reason);
+        }
+        let mut altered = d.clone();
+        altered["kind"] = json!("if");
+        assert_eq!(
+            match_arms(&c, &altered).unwrap_err().to_string(),
+            "arm control requires a match"
+        );
+        altered = d.clone();
+        altered["alternatives"] = json!(null);
+        assert_eq!(
+            match_arms(&c, &altered).unwrap_err().to_string(),
+            "expected string array"
+        );
+        altered["alternatives"] = json!([]);
+        assert_eq!(
+            match_arms(&json!({"arms":[],"mutations":[]}), &altered)
+                .unwrap_err()
+                .to_string(),
+            "arm labels must match all source alternatives in order"
+        );
+    }
+
+    #[test]
+    fn source_locations_bind_both_text_and_digest_to_the_exact_range() {
+        let sources = BTreeMap::from([("x.rs".into(), b"abc".to_vec())]);
+        let loc =
+            json!({"file":"x.rs","start_byte":1,"end_byte":3,"source":"bc","sha256":hash(b"bc")});
+        location(&loc, &sources).unwrap();
+        for (field, value, reason) in [
+            ("file", json!(null), "source location file required"),
+            ("file", json!("y.rs"), "location outside inventoried source"),
+            ("start_byte", json!(-1), "source start required"),
+            ("end_byte", json!(null), "source end required"),
+            ("end_byte", json!(0), "source range outside file"),
+            ("end_byte", json!(4), "source range outside file"),
+            ("source", json!("ab"), "source range text/hash mismatch"),
+            (
+                "sha256",
+                json!(hash(b"ab")),
+                "source range text/hash mismatch",
+            ),
+        ] {
+            let mut altered = loc.clone();
+            altered[field] = value;
+            assert_eq!(
+                location(&altered, &sources).unwrap_err().to_string(),
+                reason
+            );
+        }
+    }
+
+    #[test]
+    fn wide_byte_offsets_never_alias_valid_source_ranges() {
+        let sources = BTreeMap::from([("x.rs".into(), b"abc".to_vec())]);
+        let mut loc =
+            json!({"file":"x.rs","start_byte":1,"end_byte":3,"source":"bc","sha256":hash(b"bc")});
+        location(&loc, &sources).unwrap();
+        for (field, low) in [("start_byte", 1u64), ("end_byte", 3)] {
+            let wide = (1u64 << 32) + low;
+            loc[field] = json!(wide);
+            let error = location(&loc, &sources).unwrap_err();
+            if usize::BITS == 32 {
+                assert!(error.is::<std::num::TryFromIntError>());
+            } else {
+                assert_eq!(error.to_string(), "source range outside file");
+            }
+            eprintln!("{}-bit {field} {wide}: {error}", usize::BITS);
+            loc[field] = json!(low);
+        }
+    }
+
+    #[test]
+    fn every_boolean_decision_checks_every_row() {
+        let mut f = Fixture::new();
+        let mut decision = f.report["decisions"][0].clone();
+        let control = &mut f.manifest["controls"][0];
+        // The first three rows already witness both conditions. The fourth
+        // must still describe the expression.
+        control["table"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"conditions":[true,true],"outcome":false}));
+        for kind in [
+            "if",
+            "while",
+            "match_guard",
+            "short_circuit_and",
+            "short_circuit_or",
+        ] {
+            decision["kind"] = json!(kind);
+            let err = source_table(control, &decision).unwrap_err();
+            assert!(err.to_string().contains("source outcome"), "{kind}");
+        }
+        decision["kind"] = json!("for_iteration");
+        source_table(control, &decision).unwrap();
+        decision["kind"] = json!("if");
+        decision["boolean_postfix"] = Value::Null;
+        assert_eq!(
+            source_table(control, &decision).unwrap_err().to_string(),
+            "missing Boolean expression"
+        );
+        control["table"] = Value::Null;
+        assert_eq!(
+            source_table(control, &decision).unwrap_err().to_string(),
+            "decision table required"
+        );
+    }
+
+    #[test]
+    fn malformed_boolean_expressions_have_no_truth_value() {
+        for (formula, values, expected) in [
+            ("x", vec![false], Some(false)),
+            ("xx&", vec![true, false], Some(false)),
+            ("xx|", vec![true, false], Some(true)),
+            ("xx|x&", vec![true, false, false], Some(false)),
+            ("", vec![], None),
+            ("x", vec![], None),
+            ("x", vec![true, false], None),
+            ("xx", vec![true, false], None),
+            ("x?", vec![true], None),
+            ("&", vec![], None),
+            ("x&", vec![true], None),
+            ("|", vec![], None),
+            ("x|", vec![true], None),
+        ] {
+            assert_eq!(evaluate(formula, values.into_iter()), expected, "{formula}");
+        }
+    }
+
+    #[test]
+    fn independent_pairs_must_also_agree_with_the_source() {
+        let mut f = Fixture::new();
+        f.review().unwrap();
+        let and = json!([
+            {"conditions":[true,true],"outcome":true},
+            {"conditions":[false,true],"outcome":false},
+            {"conditions":[true,false],"outcome":false}
+        ]);
+        f.manifest["controls"][0]["table"] = and.clone();
+        assert!(
+            f.review()
+                .unwrap_err()
+                .to_string()
+                .contains("source outcome")
+        );
+        let mut f = Fixture::from_source(
+            "fn check(a:bool,b:bool) { if a && b {} }\n#[test] fn pair() {}\n",
+        );
+        assert!(
+            f.review()
+                .unwrap_err()
+                .to_string()
+                .contains("source outcome")
+        );
+        f.manifest["controls"][0]["table"] = and;
+        f.review().unwrap();
+    }
+
+    #[test]
+    fn grouping_and_operand_order_change_the_expected_outcome() {
+        for (expr, valid) in [
+            ("a && (b || c)", true),
+            ("a && b || c", false),
+            ("(a || b) && c", false),
+        ] {
+            let mut f = Fixture::from_source(&format!(
+                "fn check(a:bool,b:bool,c:bool) {{ if {expr} {{}} }}\n#[test] fn pair() {{}}\n"
+            ));
+            let rows: Vec<_> = (0..8)
+                .map(|bits| {
+                    let [a, b, c] = [1, 2, 4].map(|mask| bits & mask != 0);
+                    json!({"conditions":[a,b,c],"outcome":a && (b || c)})
+                })
+                .collect();
+            f.manifest["controls"][0]["table"] = json!(rows);
+            let result = f.review();
+            if valid {
+                result.unwrap();
+            } else {
+                assert!(
+                    result.unwrap_err().to_string().contains("source outcome"),
+                    "{expr}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn missing_independence_pair_and_inconsistent_table_reject() {
         let mut f = Fixture::new();
         f.manifest["controls"][0]["table"]
@@ -1303,6 +1908,198 @@ mod tests {
                 .contains("duplicate table input")
         );
     }
+    #[test]
+    fn target_kinds_and_names_select_only_the_intended_test_binary() {
+        let tests = [json!({"file":"src/lib.rs","name":"pair"})];
+        for (flag, kind, named, ok) in [
+            ("--lib", "lib", true, true),
+            ("--lib", "rlib", true, true),
+            ("--lib", "proc-macro", true, true),
+            ("--lib", "bin", true, false),
+            ("--bin", "bin", true, true),
+            ("--bin", "lib", true, false),
+            ("--bin", "bin", false, false),
+            ("--example", "example", true, true),
+            ("--example", "bin", true, false),
+            ("--example", "example", false, false),
+            ("--bins", "bin", false, true),
+            ("--bins", "example", false, false),
+            ("--unknown", "bin", true, false),
+        ] {
+            let target = json!({"package":"sample","name":"worker","kinds":[kind]});
+            let case = json!({"package":"sample","target":flag,"test":if named {"worker"} else {"peer"},"exact_test":"checks::pair"});
+            assert_eq!(
+                covers_test(&case, &target, &tests),
+                ok,
+                "{flag} {kind} {named}"
+            );
+        }
+    }
+
+    #[test]
+    fn integration_guards_bind_package_path_name_and_opt_in_status() {
+        let target = json!({"package":"sample","package_manifest":"app/Cargo.toml"});
+        let case =
+            json!({"package":"sample","target":"--test","test":"flow","exact_test":"checks::pair"});
+        let t = json!({"file":"app/tests/flow.rs","name":"pair"});
+        let check = |c: &Value, g: &Value, v: &Value| covers_test(c, g, std::slice::from_ref(v));
+        assert!(check(&case, &target, &t));
+        for (field, value) in [
+            ("ignored", json!(true)),
+            ("name", json!("other")),
+            ("file", json!("tests/flow.rs")),
+        ] {
+            let mut wrong = t.clone();
+            wrong[field] = value;
+            assert!(!check(&case, &target, &wrong), "{field}");
+        }
+        let mut wrong = target.clone();
+        wrong["package"] = json!("other");
+        assert!(!check(&case, &wrong, &t));
+        wrong = target.clone();
+        wrong["package_manifest"] = Value::Null;
+        assert!(!check(&case, &wrong, &t));
+        wrong = case.clone();
+        wrong["test"] = Value::Null;
+        assert!(!check(&wrong, &target, &t));
+    }
+
+    #[test]
+    fn invalid_control_lists_and_unmarked_functions_reject() {
+        for (field, value, reason) in [
+            ("mutations", json!([]), "mutation control required"),
+            ("mutations", json!(null), "expected string array"),
+            ("mutations", json!(["absent"]), "missing mutation"),
+            ("tests", json!([]), "empty test reference set"),
+            ("tests", json!(null), "test references required"),
+            ("tests", json!([{}]), "test file required"),
+            (
+                "tests",
+                json!([{"file":"untracked.rs","name":"pair"}]),
+                "unpinned test source",
+            ),
+        ] {
+            let mut f = Fixture::new();
+            f.manifest["controls"][0][field] = value;
+            let error = f.review().unwrap_err().to_string();
+            assert!(
+                error.contains(reason),
+                "expected rejection containing {reason:?}, got {error:?}"
+            );
+        }
+        let f = Fixture::from_source("fn check(a:bool,b:bool) { if a || b {} } fn pair() {}");
+        assert!(f.review().unwrap_err().to_string().contains("#[test]"));
+        let mut f = Fixture::new();
+        let path = "xtask/tests/mutations.json";
+        let mut registry: Value = serde_json::from_slice(&read(&f.root, path).unwrap()).unwrap();
+        registry["cases"].as_array_mut().unwrap().push(json!({}));
+        let bytes = serde_json::to_vec(&registry).unwrap();
+        fs::write(f.root.join(path), &bytes).unwrap();
+        f.manifest["reference_files"][path] = json!(hash(&bytes));
+        assert!(
+            f.review()
+                .unwrap_err()
+                .to_string()
+                .contains("mutation name required")
+        );
+    }
+
+    #[test]
+    fn mutation_references_must_identify_the_reviewed_test_and_target() {
+        let mut fixture = Fixture::new();
+        fixture.catalog();
+        let path = "xtask/tests/mutations.json";
+        let original = json!({"name":"a","file":"lib.rs","package":"sample","target":"--lib","test":"pair","exact_test":"pair"});
+        let mut check = |case: Value, duplicate: bool| {
+            let mut registry = json!({"cases":[case,{"name":"b","file":"lib.rs","package":"sample","target":"--lib","test":"suite"}]});
+            if duplicate {
+                registry["cases"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({"name":"a","file":"other.rs"}));
+            }
+            let bytes = serde_json::to_vec(&registry).unwrap();
+            fs::write(fixture.root.join(path), &bytes).unwrap();
+            fixture.manifest["reference_files"][path] = json!(hash(&bytes));
+            fixture.review()
+        };
+        check(original.clone(), false).unwrap();
+        assert!(check(original.clone(), true).is_err());
+        for (field, value) in [
+            ("file", "other.rs"),
+            ("package", "another"),
+            ("target", "--bin"),
+            ("exact_test", "unrelated"),
+            ("exact_test", "other::repair"),
+        ] {
+            let mut case = original.clone();
+            case[field] = json!(value);
+            assert!(check(case, false).is_err(), "{field}={value}");
+        }
+    }
+
+    #[test]
+    fn integration_guard_requires_the_name_and_target_in_the_same_reference() {
+        let mut fixture = Fixture::new();
+        fixture.catalog();
+        let file = "tests/flow.rs";
+        let source = "#[test] fn check_flow() {}";
+        fs::create_dir(fixture.root.join("tests")).unwrap();
+        fs::write(fixture.root.join(file), source).unwrap();
+        fixture.manifest["reference_files"][file] = json!(hash(source.as_bytes()));
+        fixture.manifest["controls"][0]["tests"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"file":file,"name":"check_flow"}));
+        let path = "xtask/tests/mutations.json";
+        for (target, exact, ok) in [
+            ("flow", "check_flow", true),
+            ("other", "check_flow", false),
+            ("flow", "pair", false),
+        ] {
+            let bytes=serde_json::to_vec(&json!({"cases":[
+                {"name":"a","file":"lib.rs","package":"sample","target":"--test","test":target,"exact_test":exact},
+                {"name":"b","file":"lib.rs","package":"sample","target":"--lib","test":"suite"}
+            ]})).unwrap();
+            fs::write(fixture.root.join(path), &bytes).unwrap();
+            fixture.manifest["reference_files"][path] = json!(hash(&bytes));
+            assert_eq!(fixture.review().is_ok(), ok, "{target} / {exact}");
+        }
+    }
+
+    #[test]
+    fn ignored_tests_require_explicit_metadata_and_an_active_witness() {
+        let f = Fixture::from_source(
+            "fn check(a:bool,b:bool) { if a || b {} }\n#[test] #[ignore] fn pair() {}\n",
+        );
+        assert!(f.review().unwrap_err().to_string().contains("#[test]"));
+    }
+
+    #[test]
+    fn opt_in_and_nested_tests_cannot_replace_a_regular_test() {
+        let mut f = Fixture::from_source(
+            "fn check(a:bool,b:bool) { if a || b {} } #[test] #[ignore] fn pair() {} #[test] fn regular() {}",
+        );
+        f.catalog();
+        f.manifest["controls"][0]["tests"][0]["ignored"] = json!(true);
+        assert!(
+            f.review()
+                .unwrap_err()
+                .to_string()
+                .contains("mutation target or test mismatch")
+        );
+        f.manifest["controls"][0]["tests"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"file":"lib.rs","name":"regular"}));
+        f.review().unwrap();
+        f.manifest["controls"][0]["tests"][1]["ignored"] = json!(true);
+        assert!(f.review().unwrap_err().to_string().contains("#[test]"));
+        let nested =
+            Fixture::from_source("fn check(a:bool,b:bool) { if a || b {} #[test] fn pair() {} }");
+        assert!(nested.review().unwrap_err().to_string().contains("#[test]"));
+    }
+
     #[test]
     fn missing_test_or_mutation_cannot_be_a_control() {
         let mut f = Fixture::new();

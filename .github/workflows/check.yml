@@ -158,6 +158,10 @@ jobs:
       revision: ${{ github.event.pull_request.head.sha || github.sha }}
       base: ${{ github.event.pull_request.base.sha || (github.event_name == 'push' && github.ref_type == 'branch' && github.event.before) || '' }}
   native:
+    env:
+      SNAPSHOT_OLD: 315068fc38b99d8ec616fdb5a8ee81107b471534
+      STUDY_OLD: fb80989d98bd977743168ee10418a434a67a0261
+      CLI_NEW: 365daf6c8a6b7c85fb049fb5a0370b401dde2424
     strategy:
       fail-fast: false
       matrix:
@@ -246,16 +250,26 @@ jobs:
             target/windows-storage-wire/**
             !target/windows-storage-wire/*/source/**
             !target/windows-storage-wire/*/build/**
+      - name: Fetch locked dependencies for both frozen Windows CLI upgrades
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$SNAPSHOT_OLD" "$STUDY_OLD" "$CLI_NEW"
+          for revision in "$SNAPSHOT_OLD" "$STUDY_OLD" "$CLI_NEW"; do
+            inputs=$(mktemp -d)
+            git -c core.autocrlf=false -c core.eol=lf archive "$revision" | tar -x -C "$inputs"
+            test "$(git hash-object --no-filters "$inputs/Cargo.lock")" = "$(git rev-parse "$revision:Cargo.lock")"
+            cargo +1.100.0 fetch --locked --manifest-path "$inputs/Cargo.toml"
+          done
       - name: Verify the frozen authenticated snapshot CLI upgrade on NTFS
         if: runner.os == 'Windows'
         id: windows_snapshot_upgrade
         continue-on-error: true
         shell: pwsh
         run: |
-          $historical = '315068fc38b99d8ec616fdb5a8ee81107b471534'
-          $current = '365daf6c8a6b7c85fb049fb5a0370b401dde2424'
-          git fetch --no-tags --depth=1 origin $historical $current
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $historical = $env:SNAPSHOT_OLD
+          $current = $env:CLI_NEW
           cargo xtask snapshot-cli-upgrade --historical $historical --current $current --output target/windows-snapshot-upgrade
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Save Windows snapshot CLI upgrade evidence
@@ -275,10 +289,7 @@ jobs:
         continue-on-error: true
         shell: pwsh
         run: |
-          $historical = 'fb80989d98bd977743168ee10418a434a67a0261'
-          $current = '365daf6c8a6b7c85fb049fb5a0370b401dde2424'
-          git fetch --no-tags --depth=1 origin $historical $current
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $current = $env:CLI_NEW
           cargo xtask study-cli-upgrade --new $current --output target/windows-study-upgrade
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Save Windows StudyProgress CLI upgrade evidence

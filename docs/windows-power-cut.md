@@ -6,6 +6,10 @@ repeat it on a hosted runner. It covers ledger verification, retained-only
 corruption and process interruption. Physical power loss is untested.
 [Passing Windows calibration](https://github.com/qxuken/miniature-octo-happiness/actions/runs/47400783345/job/145278333019)
 
+At `3d3fbde`, the native Windows x86_64 MSVC release run passed all eight barrier and ledger unit tests and all five integration tests. It checked the exact set of recoverable revisions, retained-only payload damage, incorrect bookmarks and process interruption at every flush boundary. This run predates the post-verification lookup fault test at `8e882a1`. [Native Windows job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48882059284/job/150325951781) · [Restored log checksum](decisions/windows-power-cut-3d3fbde.sha256)
+
+At 512419f, a closed reporting pipe made the worker or controller exit with an error. If the controller loses its output while announcing CUT_READY, its external ledger can already contain both the receipt and the CUT line. Preserve the ledger, verify the recovered database and record whether the operator actually saw the marker. The Windows test recovered the acknowledged bookmark and verified its contents. [Native Windows output](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48896703411/job/150376980219)
+
 ## Optional hardware setup
 
 Use a dedicated Windows test machine with a disposable local NTFS volume. The

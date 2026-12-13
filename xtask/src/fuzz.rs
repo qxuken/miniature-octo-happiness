@@ -246,7 +246,9 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
             let source_changed = !c.unchanged()?;
             let seeds_changed = assurance::seeds(&run.root)? != before_seeds;
             let lock_changed = sha(&run.root.join("fuzz/Cargo.lock"))? != before_lock;
+            let artifacts_empty = fs::read_dir(&artifacts)?.next().is_none();
             let passed = outcome.is_ok()
+                && artifacts_empty
                 && actual.is_some_and(|n| n > 0)
                 && !source_changed
                 && !seeds_changed
@@ -257,7 +259,7 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
                 .last()
                 .unwrap()
                 .clone();
-            c.evidence["targets"].as_array_mut().unwrap().push(json!({"name":name,"command":command["argv"],"status":command["exit_code"],"elapsed_seconds":command["supervision"]["elapsed_seconds"],"completed_runs":actual,"passed":passed,"source_changed":source_changed,"seeds_changed":seeds_changed,"lockfile_changed":lock_changed}));
+            c.evidence["targets"].as_array_mut().unwrap().push(json!({"name":name,"command":command["argv"],"status":command["exit_code"],"elapsed_seconds":command["supervision"]["elapsed_seconds"],"completed_runs":actual,"artifacts_empty":artifacts_empty,"passed":passed,"source_changed":source_changed,"seeds_changed":seeds_changed,"lockfile_changed":lock_changed}));
             c.save()?;
             eprintln!(
                 "{name}: completed {actual:?}, passed {passed}; evidence {}",
@@ -267,7 +269,7 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
         }
         ensure!(
             !failed,
-            "one or more fuzz targets failed or completed no executions"
+            "one or more fuzz targets failed, produced an artifact or completed no executions"
         );
         Ok(())
     })();
@@ -463,6 +465,7 @@ pub fn verify(root: &Path, source: &str, tree: &Path) -> Result<Value> {
         ensure!(
             matching.next().is_none()
                 && row["passed"] == true
+                && row.get("artifacts_empty").is_none_or(|v| v == true)
                 && row["status"] == 0
                 && row["source_changed"] == false
                 && row["seeds_changed"] == false
@@ -527,6 +530,8 @@ pub fn verify(root: &Path, source: &str, tree: &Path) -> Result<Value> {
             "fuzz corpus, seeds or artifact path mismatch {name}"
         );
         directory(&root.join(&name))?;
+        directory(&root.join(&name).join("corpus"))
+            .with_context(|| format!("checking retained {name}/corpus directory"))?;
         let artifacts = root.join(&name).join("artifacts");
         directory(&artifacts)
             .with_context(|| format!("checking retained {name}/artifacts directory"))?;
@@ -662,6 +667,7 @@ mod tests {
         );
         for name in ["first", "second"] {
             fs::create_dir_all(root.join(name).join("artifacts")).unwrap();
+            fs::create_dir(root.join(name).join("corpus")).unwrap();
             let mut argv = json!([
                 "cargo",
                 "+nightly",
@@ -865,6 +871,14 @@ mod tests {
             report["commands"][4]["supervision"].to_string(),
         )
         .unwrap();
+        let mut reported_artifact = report.clone();
+        reported_artifact["targets"][0]["artifacts_empty"] = json!(false);
+        assert!(
+            check(&reported_artifact)
+                .unwrap_err()
+                .to_string()
+                .contains("failed or duplicate fuzz target")
+        );
         fs::write(root.join("first/artifacts/crash"), "failure").unwrap();
         assert!(
             check(&report)
@@ -873,6 +887,24 @@ mod tests {
                 .contains("artifacts present")
         );
         fs::remove_file(root.join("first/artifacts/crash")).unwrap();
+        let corpus = root.join("first/corpus");
+        fs::remove_dir(&corpus).unwrap();
+        assert!(
+            check(&report)
+                .unwrap_err()
+                .to_string()
+                .contains("first/corpus")
+        );
+        fs::write(&corpus, "not a directory").unwrap();
+        assert!(
+            check(&report)
+                .unwrap_err()
+                .to_string()
+                .contains("first/corpus")
+        );
+        fs::remove_file(&corpus).unwrap();
+        fs::create_dir(&corpus).unwrap();
+        assert!(check(&report).is_ok());
         fs::write(tree.join("fuzz/seeds/first/input"), "changed seed").unwrap();
         // A recomputed enclosing report cannot replace the archive's seed bytes.
         assert!(check(&report).unwrap_err().to_string().contains("seeds"));

@@ -1,7 +1,10 @@
 //! Process-local directory pages over an immutable, strictly verified v2 generation.
 use super::*;
 use crate::memory::AllocatorHandle;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{
+    Mutex, OnceLock,
+    atomic::{AtomicUsize, Ordering},
+};
 
 // All positional operations use the same lease, including reads by old snapshots.
 // Releasing the last owner unlocks the original backend even on a failed open.
@@ -30,6 +33,15 @@ pub(crate) struct Source(
 );
 impl Source {
     pub(crate) fn acquire<B: ByteStore + 'static>(backend: B, mem: &Memory) -> Result<Self> {
+        static NEXT: AtomicUsize = AtomicUsize::new(1);
+        Self::acquire_with_counter(backend, mem, &NEXT)
+    }
+
+    fn acquire_with_counter<B: ByteStore + 'static>(
+        backend: B,
+        mem: &Memory,
+        next: &AtomicUsize,
+    ) -> Result<Self> {
         let windows = TransferWindows {
             read: backend.read_window().clamp(1, 64 * 1024) as u32,
             write: backend
@@ -43,9 +55,7 @@ impl Source {
         lease.backend.lock()?;
         lease.locked = true;
         // Owned Values can outlive this lease. Never recycle a source identity.
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        static NEXT: AtomicUsize = AtomicUsize::new(1);
-        let id = NEXT
+        let id = next
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
             .map_err(|_| Error::Exhausted)?;
         Ok(Self(
@@ -277,6 +287,35 @@ mod compact_tests {
     use crate::{Limits, storage::SimulatedDisk};
 
     #[test]
+    fn exhausted_source_ids_release_the_new_lease_and_preserve_the_last_owner() {
+        let mem = Memory::new(Limits::default()).unwrap();
+        let before = mem.public_usage().live_bytes;
+        let mut held = SimulatedDisk::new().unwrap();
+        let mut candidate = SimulatedDisk::new().unwrap();
+        let next = AtomicUsize::new(usize::MAX - 1);
+        let last = Source::acquire_with_counter(held.clone(), &mem, &next).unwrap();
+        assert_eq!(last.id(), usize::MAX - 1);
+        let live = mem.public_usage().live_bytes;
+
+        for _ in 0..2 {
+            assert_eq!(
+                Source::acquire_with_counter(candidate.clone(), &mem, &next).err(),
+                Some(Error::Exhausted)
+            );
+            assert_eq!(next.load(Ordering::Relaxed), usize::MAX);
+            candidate.lock().unwrap();
+            candidate.unlock();
+            assert_eq!(mem.public_usage().live_bytes, live);
+            assert_eq!(held.lock(), Err(Error::Busy));
+            assert_eq!(last.access(|io| io.length()), Ok(0));
+        }
+        drop(last);
+        held.lock().unwrap();
+        held.unlock();
+        assert_eq!(mem.public_usage().live_bytes, before);
+    }
+
+    #[test]
     fn compact_backend_window_and_empty_drain() {
         let mem = Memory::new(Limits::default()).unwrap();
         let mut source = Source::acquire(SimulatedDisk::new().unwrap(), &mem).unwrap();
@@ -416,5 +455,40 @@ mod compact_tests {
                 assert_eq!(visited, [(b"a".to_vec(), 7, 8192)]);
             }
         }
+    }
+
+    #[test]
+    fn directory_retry_preserves_fences_and_search_stops_at_the_first_greater_key() {
+        let allocator =
+            std::sync::Arc::new(crate::memory::test_allocator::TestAllocator::default());
+        let mem = Memory::with_allocator(Limits::default(), allocator.handle()).unwrap();
+        let disk = SimulatedDisk::new().unwrap();
+        let source = Source::acquire(disk, &mem).unwrap();
+        let mut rows = Vec::new();
+        for (key, revision, offset) in [(b'a', 3u64, 8192u64), (b'c', 5, 12288)] {
+            rows.extend(1u64.to_le_bytes());
+            rows.push(key);
+            rows.extend(revision.to_le_bytes());
+            rows.extend(offset.to_le_bytes());
+        }
+        // A partial trailing row makes scanning past the first greater key observable.
+        rows.push(1);
+        source
+            .access(|io| crate::storage::write_all(io, 0, &rows))
+            .unwrap();
+        let mut dir = Directory::new(mem.shared(Graph::new(source)).unwrap());
+        mem.reserve(&mut dir.fences, 1).unwrap();
+        let before = allocator.live_bytes();
+        assert_eq!(
+            allocator.count_with_refusal(0, || dir.add(&mem, 0, &rows)),
+            (Err(Error::OutOfMemory), 1)
+        );
+        assert!(dir.fences.is_empty());
+        assert_eq!(allocator.live_bytes(), before);
+        dir.add(&mem, 0, &rows).unwrap();
+        assert_eq!(dir.find(&mem, b"a"), Ok(Some((3, 8192))));
+        assert_eq!(dir.find(&mem, b"b"), Ok(None));
+        assert_eq!(dir.find(&mem, b"c"), Ok(Some((5, 12288))));
+        assert_eq!(dir.find(&mem, b"d"), Err(Error::Corrupt));
     }
 }

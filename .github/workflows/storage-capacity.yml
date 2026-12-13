@@ -6,7 +6,7 @@ on:
         type: choice
         description: Capacity workloads to qualify
         default: full
-        options: [full, history-and-transfer, logical-stream, collection-keys, windows-compaction, windows-power-cut]
+        options: [full, history-and-transfer, logical-stream, collection-keys, windows-compaction, windows-power-cut, windows-admin, linux-exchange]
   push:
     branches: [codex/storage-capacity-qualification]
 permissions:
@@ -15,6 +15,85 @@ concurrency:
   group: capacity-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  linux-exchange:
+    if: inputs.profile == 'linux-exchange' || inputs.profile == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust and the static musl targets
+        run: rustup toolchain install 1.100.0 --profile minimal --target x86_64-unknown-linux-musl,i686-unknown-linux-musl
+      - name: Verify the native exchange and compacted roots on glibc and musl
+        env:
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+        run: |
+          for target in x86_64-unknown-linux-gnu x86_64-unknown-linux-musl; do
+            for mode in debug release; do
+              args=()
+              if [[ "$mode" == release ]]; then args+=(--release); fi
+              cargo +1.100.0 test --locked --all-features -p weekend-db --target "$target" "${args[@]}" --lib storage::linux::decision_tests::native_exchange_preserves_the_original_when_the_partner_is_missing -- --exact
+              cargo +1.100.0 test --locked --all-features -p weekend-db --target "$target" "${args[@]}" --test compaction
+            done
+          done
+      - name: Verify external ledger I/O and worker publication failures
+        run: |
+          sudo apt-get install -y strace
+          for mode in debug release; do
+            args=()
+            if [[ "$mode" == release ]]; then args+=(--release); fi
+            cargo +1.100.0 test --locked --features fault-injection "${args[@]}" --test power_cut controller_stops_at_the_first_failed_ledger_write_or_sync -- --exact --ignored --nocapture
+            cargo +1.100.0 test --locked --features fault-injection "${args[@]}" --test power_cut worker_never_acknowledges_a_failed_publication_flush -- --exact --ignored --nocapture
+            cargo +1.100.0 test --locked --features fault-injection "${args[@]}" --test power_cut trial_initialization_reports_each_failed_flush_and_reopens_the_expected_revision -- --exact --ignored --nocapture
+            cargo +1.100.0 test --locked --features fault-injection "${args[@]}" --test power_cut controller_reaps_its_worker_and_propagates_wait_failure -- --exact --ignored --nocapture
+          done
+      - name: Verify the CLI length gate in a 32-bit process
+        env:
+          CARGO_TARGET_I686_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
+        run: |
+          cargo +1.100.0 test --locked -p weekend-db --target i686-unknown-linux-musl --bin weekend-admin option_tests::streaming_import_refuses_a_file_larger_than_usize_before_publication -- --exact --nocapture
+  windows-admin:
+    if: inputs.profile == 'windows-admin' || inputs.profile == 'full'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.100.0 --profile minimal
+      - name: Verify administrative commands and exact logical copies
+        shell: bash
+        run: |
+          for mode in debug release; do
+            args=()
+            if [[ "$mode" == release ]]; then args+=(--release); fi
+            cargo +1.100.0 test --locked -p weekend-db "${args[@]}" --test admin_decisions
+            cargo +1.100.0 test --locked -p weekend-db "${args[@]}" --test logical_stream admin_ -- --nocapture
+          done
+      - name: Detect a Windows compact guard that rejects or accepts every command
+        shell: bash
+        run: |
+          set -euo pipefail
+          src=tools/admin.rs
+          # Each build starts from the checked-out source. Match only the Windows arm.
+          for guard in false true; do
+            git show "HEAD:$src" | sed "s/\[command, _\] if command == \"compact\"/[command, _] if $guard/" > "$src"
+            grep -F "[command, _] if $guard =>" "$src"
+            if [[ "$guard" == false ]]; then
+              assertion='output.stderr.starts_with(b"UnsupportedPlatform")'
+            else
+              assertion='unknown.stderr.starts_with(b"Invalid")'
+            fi
+            for mode in debug release; do
+              args=()
+              if [[ "$mode" == release ]]; then args+=(--release); fi
+              log="$RUNNER_TEMP/compact-$guard-$mode.log"
+              status=0
+              cargo +1.100.0 test --locked -p weekend-db "${args[@]}" --test admin_decisions > "$log" 2>&1 || status=$?
+              cat "$log"
+              [[ "$status" == 101 ]]
+              grep -F "assertion failed: $assertion" "$log"
+              grep -F '0 passed; 1 failed' "$log"
+            done
+          done
+          git restore -- "$src"
   windows-power-cut:
     if: inputs.profile == 'windows-power-cut' || inputs.profile == 'full'
     runs-on: windows-latest
@@ -22,7 +101,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install 1.100.0 --profile minimal
-      - run: cargo +1.100.0 test --release --locked --features fault-injection --test power_cut -- --nocapture
+      - run: cargo +1.100.0 test --release --locked --features fault-injection --bin power-cut --test power_cut -- --nocapture
   windows-compaction:
     if: inputs.profile == 'windows-compaction'
     runs-on: windows-latest
@@ -32,7 +111,7 @@ jobs:
       - run: rustup toolchain install 1.100.0 --profile minimal
       - run: cargo +1.100.0 test --release --locked -p weekend-db --test bookmark_capacity -- --include-ignored --test-threads=1 --nocapture
   collection-keys:
-    if: inputs.profile == 'collection-keys'
+    if: inputs.profile == 'collection-keys' || inputs.profile == 'full' || github.event_name == 'push'
     strategy:
       fail-fast: false
       matrix:
@@ -42,7 +121,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install 1.100.0 --profile minimal
-      - run: cargo +1.100.0 test --release --locked -p weekend-db --test packed_directory ten_million_distinct_packed_values -- --exact --ignored --nocapture
+      - name: Qualify packed directories at one and ten million keys
+        run: cargo +1.100.0 test --release --locked --all-features -p weekend-db --test packed_directory -- --ignored --test-threads=1 --nocapture
+      - run: cargo +1.100.0 test --release --locked --all-features -p weekend-db --test values list_reaches_the_maximum_entry_limit_with_all_radix_paths_readable -- --exact --ignored --nocapture
   logical-stream:
     if: inputs.profile == 'logical-stream' || inputs.profile == 'full'
     strategy:
@@ -92,15 +173,14 @@ jobs:
           sudo mount -o loop "$RUNNER_TEMP/capacity.ext4" "$RUNNER_TEMP/capacity-quota"
           sudo chown "$(id -u):$(id -g)" "$RUNNER_TEMP/capacity-quota"
           echo "WDB_MIGRATION_QUOTA_VOLUME=$RUNNER_TEMP/capacity-quota" >> "$GITHUB_ENV"
-      - name: Transfer windows, publication barriers and stalled follower retry
-        run: |
-          cargo +1.100.0 test --release --locked -p weekend-db --all-features --lib
-          cargo +1.100.0 test --release --locked -p weekend-replicate --bin weekend-replicate stalled_authenticated_upload_preserves_the_previous_receipt
+      - name: Transfer windows and publication barriers
+        run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --lib
+      - name: Stalled follower retry
+        run: cargo +1.100.0 test --release --locked -p weekend-replicate --bin weekend-replicate stalled_authenticated_upload_preserves_the_previous_receipt
       - run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --test packed_directory --test storage_capacity --test packed_blobs
-      - run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --test packed_directory -- --ignored --nocapture
       - run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --test storage_capacity -- --ignored --nocapture --test-threads=1
       - name: Qualify 10,000 shared bookmarks and 20,000 distinct revisions
-        run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --test bookmark_capacity -- --ignored --nocapture
+        run: cargo +1.100.0 test --release --locked -p weekend-db --all-features --test bookmark_capacity -- --ignored --test-threads=1 --nocapture
       - name: Release the quota volume
         if: always() && runner.os == 'Linux'
         shell: bash

@@ -1,0 +1,28 @@
+{
+  "source_commit": "c8de61e3b865288181b85bc6ef20a63b80f79030",
+  "source_sha256": "7e2680a06dcf44dc08eb00b208a3e9a68f9f82077b5bbf26bbe2840671f973e8",
+  "cases": [
+    {
+      "file": "src/storage/logical/stream.rs",
+      "test": "storage::logical::stream::boundary_tests::windows_publication_requires_an_existing_source_and_a_new_destination",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "name": "windows-logical-canonical-source",
+      "old": "fs::canonicalize(source).map_err(|_| Error::Io)?",
+      "new": "fs::canonicalize(source).map_err(|_| Error::Invalid)?"
+    },
+    {
+      "file": "src/storage/logical/stream.rs",
+      "test": "storage::logical::stream::boundary_tests::windows_publication_rejects_a_source_without_a_staging_parent",
+      "target": "--lib",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "name": "windows-logical-staging-parent",
+      "old": ".and_then(Path::parent)\n        .ok_or(Error::Invalid)?",
+      "new": ".and_then(Path::parent)\n        .ok_or(Error::Io)?"
+    }
+  ]
+}
