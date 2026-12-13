@@ -5468,3 +5468,37 @@ where `repo` is the checkout's absolute path. Extract
 The replay reads saved outputs and does not rerun CI. The archive remains
 on the local machine pending independent storage. The tooling gap count
 remains 7,442 and compiler-wide MC/DC remains unmeasured.
+
+### R1 campaign selection at 0ee97ba
+
+The planner tests add 18 directed source records covering 58 condition
+positions, including nested expressions. They leave the scheduling rules
+unchanged. The [ledger](decisions/current-scope.json) contains the rows
+and 20 named mutations with prefix `r1-planner-`.
+
+| Source | Decisions checked | Controls caught per host and profile |
+| --- | --- | ---: |
+| `5d906955` | Shared path prefixes, unbound files, old and new Markdown references, source and registry changes, test mapping, campaign membership and explicit selection | 14 |
+| `0ee97bac` | Explicit platform, untagged case, storage paths and test names, FFI tests and native exact-test names | 6 |
+
+Both commits passed the complete xtask test suite in debug and release
+on macOS arm64 and Docker Linux arm64, plus strict xtask Clippy.
+The second suite ran 291 tests on macOS and 323 on Linux per profile,
+with three and one ignored respectively. The mutation campaigns used
+each row's tree, including the exact checked-in fixture. All 80 mutant
+executions failed the intended tests, with 16 successful baseline runs.
+The [local archive](decisions/r1-planner-0ee97ba.sha256) passed
+`sh restore.sh` in a fresh extraction, checking both source trees and
+288 command receipts. Replay uses Git, tar and Python 3.10 or later.
+
+Reconstructing the registry order from each plan's shards preserved all
+of PR #115's cases and added only the new controls. The final full plan
+has 3,868 Linux, 3,807 macOS and 32 Windows cases per profile across
+124 jobs. The comparison verifies selection. It does not count as a new
+hosted campaign. To rerun both groups together at the second commit,
+use `cargo +1.100.0 xtask mutations --case r1-planner- --toolchain 1.100.0`
+and repeat with `--release`.
+
+Inventory review found 12,139 decisions, 5,229 blind spots and 7,424
+open tooling records, including 5,396 in the xtask binary. Runtime and
+driver gaps remain zero. These counts do not establish compiler MC/DC.
