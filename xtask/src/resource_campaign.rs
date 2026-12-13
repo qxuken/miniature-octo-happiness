@@ -901,6 +901,7 @@ fn check_proof(
                 .as_array()
                 .context("resource rows missing")?,
         )?;
+        check_envelope_images(output, proof)?;
     } else if profile == Profile::CompoundBreadth {
         check_breadth(&proof["run"], &output.join("data"), revision)?;
     } else if profile.breadth_mode().is_some() {
@@ -912,6 +913,51 @@ fn check_proof(
         check_compound_runs(output, revision, profile, macos, proof)?;
         check_compound_images(output, proof)?;
     }
+    Ok(())
+}
+
+// Final observation for each file retained by the envelope worker.
+const ENVELOPE_IMAGES: [(usize, &str); 6] = [
+    (9, "nested.wdb"),
+    (11, "zero-tail.wdb"),
+    (16, "reachable.backup.wdb"),
+    (17, "reachable.restored.wdb"),
+    (18, "reachable.wdb"),
+    (19, "stack-worker/depth.wdb"),
+];
+
+fn check_envelope_images(output: &Path, proof: &Value) -> Result<()> {
+    let data = output.join("data");
+    for (index, name) in ENVELOPE_IMAGES {
+        let path = data.join(name);
+        let image = fs::metadata(path)?;
+        ensure!(
+            image.is_file() && proof["run"]["rows"][index]["file_bytes"] == image.len(),
+            "envelope image differs from report: {name}"
+        );
+    }
+    ensure!(
+        fs::read_dir(&data)?.count() == 6 && fs::read_dir(data.join("stack-worker"))?.count() == 1,
+        "unexpected envelope artifacts"
+    );
+    let hashes = &proof["artifacts"];
+    let backup = &hashes["data/reachable.backup.wdb"];
+    ensure!(
+        backup.is_string()
+            && hashes["data/reachable.restored.wdb"] == *backup
+            && hashes["data/reachable.wdb"] == *backup,
+        "envelope restore or compaction differs from backup"
+    );
+    Ok(())
+}
+
+fn check_control_image(proof: &Value, name: &str) -> Result<()> {
+    let hashes = &proof["artifacts"];
+    let backup = &hashes["native-data/backup.wdb"];
+    ensure!(
+        backup.is_string() && hashes[name] == *backup,
+        "compaction control differs from native backup: {name}"
+    );
     Ok(())
 }
 
@@ -1009,6 +1055,19 @@ fn check_compound_runs(
             "incomplete resilience profiles"
         );
         for label in RESILIENCE_PROFILES {
+            let data = output.join(format!("{label}-data"));
+            if label.starts_with("maintenance-") {
+                check_control_image(proof, &format!("{label}-data/control.wdb"))?;
+                ensure!(
+                    fs::read_dir(data)?.count() == 1,
+                    "unexpected maintenance artifacts"
+                );
+            } else {
+                ensure!(
+                    fs::read_dir(data)?.count() == 0,
+                    "unexpected recovery artifacts"
+                );
+            }
             let run = &proof["resilience_runs"][label];
             check_observation(output, label, run, profile)?;
             resource_oracle::resilience(
@@ -1032,6 +1091,7 @@ fn check_compound_runs(
         )?;
         let data = output.join("namespace-data");
         let control = data.join("control");
+        check_control_image(proof, "namespace-data/control/store.wdb")?;
         ensure!(
             proof["namespace_shim_sha256"] == sha(&output.join("namespace-shim"))?
                 && proof["image_sha256"] == sha(&output.join("native-data/source.wdb"))?
@@ -1191,6 +1251,73 @@ mod tests {
         write_observation(output, "run", &rows)
     }
 
+    fn envelope_files(output: &Path, run: &Value) {
+        let data = output.join("data");
+        fs::create_dir_all(data.join("stack-worker")).unwrap();
+        for (index, name) in ENVELOPE_IMAGES {
+            fs::File::create(data.join(name))
+                .unwrap()
+                .set_len(run["rows"][index]["file_bytes"].as_u64().unwrap())
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn envelope_images_require_each_final_length_and_identical_copies() {
+        let scratch = Scratch::new(&std::env::temp_dir(), "resource-envelope-images").unwrap();
+        let dir = scratch.path();
+        let mut rows = vec![Value::Null; 20];
+        for (index, size) in [(9, 1), (11, 2), (16, 3), (17, 3), (18, 3), (19, 4)] {
+            rows[index] = json!({"file_bytes":size});
+        }
+        let run = json!({"rows":rows});
+        envelope_files(dir, &run);
+        let check = || {
+            check_envelope_images(
+                dir,
+                &json!({"run":run,"artifacts":inventory(dir, &[]).unwrap()}),
+            )
+        };
+        check().unwrap();
+        let data = dir.join("data");
+        for (_, name) in ENVELOPE_IMAGES {
+            let path = data.join(name);
+            fs::remove_file(&path).unwrap();
+            assert!(check().is_err(), "missing {name}");
+            fs::write(&path, []).unwrap();
+            assert!(check().is_err(), "length {name}");
+            envelope_files(dir, &run);
+        }
+        for name in [
+            "reachable.backup.wdb",
+            "reachable.restored.wdb",
+            "reachable.wdb",
+        ] {
+            fs::write(data.join(name), b"bad").unwrap();
+            assert!(check().is_err(), "same-size change {name}");
+            envelope_files(dir, &run);
+        }
+        for name in ["leftover", "stack-worker/leftover"] {
+            fs::write(data.join(name), []).unwrap();
+            assert!(check().is_err(), "extra {name}");
+            fs::remove_file(data.join(name)).unwrap();
+        }
+        check().unwrap();
+    }
+
+    #[test]
+    fn control_images_require_a_native_backup_and_matching_digest() {
+        let mut proof = json!({"artifacts":{}});
+        let key = "namespace-data/control/store.wdb";
+        assert!(check_control_image(&proof, key).is_err());
+        proof["artifacts"]["native-data/backup.wdb"] = json!("copy");
+        assert!(check_control_image(&proof, key).is_err());
+        proof["artifacts"][key] = json!("edit");
+        assert!(check_control_image(&proof, key).is_err());
+        proof["artifacts"][key] = json!("copy");
+        check_control_image(&proof, key).unwrap();
+    }
+
     fn write_observation(output: &Path, label: &str, rows: &[Value]) -> Value {
         let mut raw = Vec::new();
         for row in rows {
@@ -1267,6 +1394,59 @@ mod tests {
     }
 
     #[test]
+    fn namespace_copyback_requires_the_report_and_exact_compacted_control() {
+        let scratch = Scratch::new(&std::env::temp_dir(), "resource-namespace").unwrap();
+        let dir = scratch.path();
+        let fixture: Value =
+            serde_json::from_str(include_str!("../tests/resource-oracles.json")).unwrap();
+        let revision = fixture["source"].as_str().unwrap();
+        let native = dir.join("native-data");
+        let control = dir.join("namespace-data/control/store.wdb");
+        fs::create_dir_all(control.parent().unwrap()).unwrap();
+        fs::create_dir(&native).unwrap();
+        let source = native.join("source.wdb");
+        let shim = dir.join("namespace-shim");
+        fs::write(&source, b"source").unwrap();
+        fs::write(&shim, b"shim").unwrap();
+        for path in [&control, &native.join("backup.wdb")] {
+            fs::File::create(path).unwrap().set_len(63_074_304).unwrap();
+        }
+        let rows = resource_oracle::tests::namespace_rows();
+        let mut proof = json!({
+            "image_sha256":sha(&source).unwrap(),
+            "namespace_shim_sha256":sha(&shim).unwrap(),
+            "namespace_run":write_observation(dir, "namespace", &rows),
+        });
+        for (label, child) in fixture["compound"].as_object().unwrap() {
+            proof["runs"][label] = write_observation(dir, label, child.as_array().unwrap());
+        }
+        let check = |proof: &Value| {
+            check_compound_runs(dir, revision, Profile::NamespaceFailures, true, proof)
+        };
+        proof["artifacts"] = json!(inventory(dir, &[]).unwrap());
+        check(&proof).unwrap();
+        write_json(&dir.join("namespace.json"), &json!({"passed":false})).unwrap();
+        assert!(check(&proof).is_err());
+        let mut wrong = rows.clone();
+        wrong[29]["cleanup"] = json!(false);
+        proof["namespace_run"] = write_observation(dir, "namespace", &wrong);
+        assert!(check(&proof).is_err());
+        proof["namespace_run"] = write_observation(dir, "namespace", &rows);
+        check(&proof).unwrap();
+        OpenOptions::new()
+            .write(true)
+            .open(&control)
+            .unwrap()
+            .write_all(b"edit")
+            .unwrap();
+        proof["artifacts"] = json!(inventory(dir, &[]).unwrap());
+        assert!(
+            check(&proof).is_err(),
+            "same-size namespace control replacement"
+        );
+    }
+
+    #[test]
     fn compound_copyback_checks_each_child_and_replays_consistent_but_wrong_rows() {
         let scratch = Scratch::new(&std::env::temp_dir(), "resource-compound").unwrap();
         let dir = scratch.path();
@@ -1277,6 +1457,14 @@ mod tests {
         fs::create_dir(dir.join("native-data")).unwrap();
         let source = dir.join("native-data/source.wdb");
         fs::write(&source, b"source").unwrap();
+        fs::write(dir.join("native-data/backup.wdb"), b"copy").unwrap();
+        for label in RESILIENCE_PROFILES {
+            let data = dir.join(format!("{label}-data"));
+            fs::create_dir(&data).unwrap();
+            if label.starts_with("maintenance-") {
+                fs::write(data.join("control.wdb"), b"copy").unwrap();
+            }
+        }
         let mut proof = json!({
             "verified":true, "passed":true, "revision":revision, "source_hashes":{},
             "binary_sha256":sha(&dir.join("driver")).unwrap(),"image_sha256":sha(&source).unwrap()
@@ -1309,6 +1497,23 @@ mod tests {
             assert!(check(&mut proof, profile).is_err());
             proof[group][last] = write_observation(dir, last, rows);
         }
+        for label in RESILIENCE_PROFILES {
+            let data = dir.join(format!("{label}-data"));
+            fs::write(data.join("extra"), []).unwrap();
+            assert!(
+                check(&mut proof, Profile::Resilience).is_err(),
+                "extra {label}"
+            );
+            fs::remove_file(data.join("extra")).unwrap();
+            if label.starts_with("maintenance-") {
+                fs::write(data.join("control.wdb"), b"edit").unwrap();
+                assert!(
+                    check(&mut proof, Profile::Resilience).is_err(),
+                    "changed {label}"
+                );
+                fs::write(data.join("control.wdb"), b"copy").unwrap();
+            }
+        }
         check(&mut proof, Profile::Resilience).unwrap();
         assert!(
             check_proof(
@@ -1332,6 +1537,7 @@ mod tests {
         let scratch = Scratch::new(&std::env::temp_dir(), "resource-replay").unwrap();
         let output = scratch.path();
         let run = observation_fixture(output);
+        envelope_files(output, &run);
         let driver = output.join("driver");
         fs::write(&driver, b"fixture").unwrap();
         let mut proof = json!({
@@ -1353,6 +1559,9 @@ mod tests {
             )
         };
         check().unwrap();
+        fs::remove_dir_all(output.join("data")).unwrap();
+        assert!(check().is_err(), "accepted missing envelope images");
+        envelope_files(output, &run);
         let raw = fs::read_to_string(output.join("run.jsonl")).unwrap();
         let changed = raw.replacen("\"revision\":129", "\"revision\":130", 1);
         assert_ne!(changed, raw);
@@ -1441,6 +1650,7 @@ mod tests {
         let worker = dir.join("run");
         fs::create_dir(&worker).unwrap();
         let run = observation_fixture(&worker);
+        envelope_files(&worker, &run);
         let driver = worker.join("driver");
         fs::write(&driver, b"fixture").unwrap();
         let manifest = worker.join("evidence.json");

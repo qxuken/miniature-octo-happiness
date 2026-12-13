@@ -1285,7 +1285,7 @@ pub fn resilience(rows: &[Value], profile: &str, source: &str) -> Result<()> {
 }
 
 #[cfg(all(test, unix))]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     fn fixtures() -> Value {
         serde_json::from_str(include_str!("../tests/resource-oracles.json")).unwrap()
@@ -2093,8 +2093,7 @@ mod tests {
             }
         }
     }
-    #[test]
-    fn namespace_oracle_requires_the_native_error_and_both_fresh_checks() {
+    pub(crate) fn namespace_rows() -> Vec<Value> {
         let fixture = fixtures();
         let source = fixture["source"].as_str().unwrap();
         let status = &fixture["resilience"]["maintenance-publish"][0];
@@ -2135,6 +2134,14 @@ mod tests {
         }
         rows.push(json!({"cleanup":true,"cases":9,"source_unchanged":true}));
         rows.push(completion("namespace-failures", source));
+        rows
+    }
+
+    #[test]
+    fn namespace_oracle_requires_the_native_error_and_both_fresh_checks() {
+        let fixture = fixtures();
+        let source = fixture["source"].as_str().unwrap();
+        let rows = namespace_rows();
         namespace_failures(&rows, source, true).unwrap();
         assert!(namespace_failures(&rows, source, false).is_err());
         let mut linux = rows.clone();
