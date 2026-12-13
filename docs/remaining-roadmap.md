@@ -5387,3 +5387,37 @@ manifest](decisions/proof-set-bcefa12.sha256).
 Both filesystems used the same development machine. The NAS was unmounted.
 R7 still requires a separately held copy, a restore from that storage,
 a retention policy and named custody responsibilities for the release.
+
+### Proof-set error propagation at 760ad75
+
+The first debug trial on both platforms caught 13 of 14 mutations. When
+the identity lookup ignored a missing completion marker, a later open
+still returned the same OS error. The new diagnostic identifies the
+operation and path. Both verify and restore must fail during identity
+lookup, with no destination created. On macOS this also held with all
+634,053,552 bytes of the seven archives present. Restoring the marker
+allowed a fresh restore and all seven independent checksum checks passed.
+
+| Named test in `xtask/src/proof_set.rs` | Baseline and failure observations | Controls |
+| --- | --- | ---: |
+| `invalid_pins_fail_before_creating_any_output` | A repaired pin succeeds. Missing, malformed or invalid UTF-8 input stops before output creation. | 5 |
+| `only_a_verified_set_can_be_restored` | Stage can read an unsealed pool. Restore requires a valid marker and a new destination. Verify checks the source without copying. | 5 |
+| `copy_stops_at_the_first_failed_file_or_readback` | A successful copy seals. A missing input or wrong digest leaves no seal. An archive symlink fails verification. | 4 |
+
+At tree `ec0f0de5f68cf9aa8d3f9d696e5aea650f790255`, macOS arm64 and
+Docker Linux arm64 caught all 14 debug mutations. The debug xtask suites
+passed 287 and 319 tests respectively, with three and one ignored.
+The ledger records one restore dispatch pair and 13 propagation controls.
+Review reconciled 12,139 decisions in 240 files with 5,229 blind spots.
+All 7,442 open records concern tooling. This is source evidence.
+Compiler MC/DC and independent storage custody remain open.
+
+Run from a clean checkout with locked dependencies cached. Each mutation
+run creates its own evidence directory.
+
+```sh
+cargo +1.100.0 test --offline --locked -p xtask --all-targets
+cargo +1.100.0 test --offline --locked -p xtask --all-targets --release
+cargo +1.100.0 xtask mutations --case r1-proof- --toolchain 1.100.0
+cargo +1.100.0 xtask mutations --case r1-proof- --toolchain 1.100.0 --release
+```
