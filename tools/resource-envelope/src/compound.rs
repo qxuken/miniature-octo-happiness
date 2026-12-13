@@ -934,23 +934,27 @@ fn main() {
         match &args[3..] {
             [mode] if mode == "breadth" => return breadth::run(dir),
             [mode] if mode == "breadth-sustained" => {
-                return breadth::sustained::run(dir, None, None);
+                return breadth::sustained::run(dir, None, None, None);
             }
             [mode] if mode == "breadth-arrivals" => {
-                return breadth::sustained::run(dir, Some(500), None);
+                return breadth::sustained::run(dir, Some(500), None, None);
             }
             [mode, period] if mode == "breadth-arrivals" => {
                 return breadth::sustained::run(
                     dir,
                     Some(period.to_str().unwrap().parse().unwrap()),
                     None,
+                    None,
                 );
             }
-            [mode, reader, writer] if mode == "breadth-arrivals" => {
+            [mode, reader, writer, cycles @ ..] if mode == "breadth-arrivals" => {
                 return breadth::sustained::run(
                     dir,
                     Some(reader.to_str().unwrap().parse().unwrap()),
                     Some(writer.to_str().unwrap().parse().unwrap()),
+                    cycles
+                        .first()
+                        .map(|arg| arg.to_str().unwrap().parse().unwrap()),
                 );
             }
             _ => panic!("invalid breadth workload arguments"),

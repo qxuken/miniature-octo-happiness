@@ -353,10 +353,15 @@ const WRITES_PER_LANE: usize = 16;
 pub(crate) struct BreadthSchedule {
     pub reader_period_us: Option<u64>,
     pub writer_period_us: Option<u64>,
+    pub cycles: Option<u64>,
 }
 
 #[cfg(unix)]
 impl BreadthSchedule {
+    pub fn cycle_count(self) -> usize {
+        self.cycles.unwrap_or(8) as usize
+    }
+
     pub(crate) fn validate(self) -> Result<Option<usize>> {
         if let Some(period) = self.writer_period_us {
             ensure!(
@@ -364,7 +369,21 @@ impl BreadthSchedule {
                 "writer period requires fixed reader arrivals and must be between 1000 and 48000 us"
             );
         }
-        self.reader_period_us.map(arrivals_per_lane).transpose()
+        let requests = self.reader_period_us.map(arrivals_per_lane).transpose()?;
+        if let Some(cycles) = self.cycles {
+            ensure!(
+                self.writer_period_us.is_some() && (8..=32).contains(&cycles),
+                "cycles requires scheduled writers and 8 to 32 cycles"
+            );
+            // Bound all four reader lanes to the existing maximum at 250 us
+            // for eight cycles. Keep the supervisor's 8 MiB stream limit.
+            ensure!(
+                requests.context("cycles requires fixed reader arrivals")? * self.cycle_count()
+                    <= 24_576,
+                "cycle count exceeds the scheduled reader sample budget"
+            );
+        }
+        Ok(requests)
     }
 }
 
@@ -483,13 +502,17 @@ pub(crate) fn sustained_breadth(
     } else {
         "breadth-sustained"
     };
+    let requests = schedule.validate()?;
+    let cycles = schedule.cycle_count();
     ensure!(
-        rows.len() == 10 && rows.last() == Some(&completion(profile, source)),
+        rows.len() == cycles + 2 && rows.last() == Some(&completion(profile, source)),
         "incomplete sustained breadth cycles or wrong build identity"
     );
     let mut start_bytes = 58_523_648;
     let mut expected_seed = json!({"phase":"sustained_seed","revision":133,"digest":breadth_digest(133),"file_bytes":start_bytes});
-    let requests = schedule.validate()?;
+    if let Some(count) = schedule.cycles {
+        expected_seed["cycles"] = json!(count);
+    }
     if let Some(period_us) = schedule.reader_period_us {
         expected_seed["arrival_period_us"] = json!(period_us);
         expected_seed["arrivals_per_lane"] = json!(requests.unwrap());
@@ -516,7 +539,7 @@ pub(crate) fn sustained_breadth(
         .writer_period_us
         .map(|period| ArrivalTimings::new(period, WRITES_PER_LANE));
     let mut drafts = Vec::new();
-    for (index, row) in rows[1..9].iter().enumerate() {
+    for (index, row) in rows[1..=cycles].iter().enumerate() {
         let cycle = index as u64 + 1;
         let start = 133 + 48 * (cycle - 1);
         let end = start + 48;
@@ -1381,10 +1404,38 @@ mod tests {
         );
     }
 
+    #[test]
+    fn extended_schedule_binds_cycles_and_bounds_total_samples() {
+        let schedule = |period, cycles| BreadthSchedule {
+            reader_period_us: Some(period),
+            writer_period_us: Some(8_000),
+            cycles: Some(cycles),
+        };
+        for (period, max) in [(250, 8), (500, 16), (1_000, 32)] {
+            assert!(schedule(period, max).validate().is_ok());
+            assert!(schedule(period, max + 1).validate().is_err());
+        }
+        for cycles in [0, 7, u64::MAX] {
+            assert!(schedule(1_000, cycles).validate().is_err());
+        }
+        let mut missing = schedule(1_000, 8);
+        missing.writer_period_us = None;
+        assert!(missing.validate().is_err());
+        let (mut rows, default) = scheduled_fixture();
+        let explicit = schedule(1_000, 8);
+        assert!(sustained_breadth(&rows, "sample", explicit).is_err());
+        rows[0]["cycles"] = json!(8);
+        sustained_breadth(&rows, "sample", explicit).unwrap();
+        assert!(sustained_breadth(&rows, "sample", default).is_err());
+        rows[0]["cycles"] = json!(32);
+        assert!(sustained_breadth(&rows, "sample", schedule(1_000, 32)).is_err());
+    }
+
     fn scheduled_fixture() -> (Vec<Value>, BreadthSchedule) {
         let schedule = BreadthSchedule {
             reader_period_us: Some(1_000),
             writer_period_us: Some(8_000),
+            cycles: None,
         };
         let mut rows = sustained_fixture();
         rows[0]["arrival_period_us"] = json!(1_000);

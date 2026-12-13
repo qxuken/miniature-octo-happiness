@@ -155,8 +155,8 @@
     "tools/replica-progress-fixture/src/main.rs": "35cabc9d12739c2ba6b4bb6fdd193b7eef867c7d5bf3540388d4080d967830f3",
     "tools/resource-envelope/build.rs": "8819bf5996316686d9dbe99757bc0859c90d37a383815d8771deb6a680947282",
     "tools/resource-envelope/src/breadth.rs": "d2e74da6de36c084220ec8667cd1217d780c6e9b095346fb4d99ec1016173007",
-    "tools/resource-envelope/src/breadth_sustained.rs": "eb2aa331acc5d212c24ec6cd89f564c0e429715daad3ac207b77e05ac4516555",
-    "tools/resource-envelope/src/compound.rs": "9eba0a91758f700780d5de66d88aefd2032a6b7bc6586518ddf24ec4db43b6a9",
+    "tools/resource-envelope/src/breadth_sustained.rs": "e2c9061dcf60b1dfa49377717a5e32a0a6912f754d2019fe9b54cb1d8225aa5f",
+    "tools/resource-envelope/src/compound.rs": "42d88b2767ee427ca848c992bd9c010474a6ada5a80db7d6015076a02137af82",
     "tools/resource-envelope/src/main.rs": "509a7f9b4dab43c6b2d79c3fe30f19df84ca76d5f5cd132891f7dcc74040eba6",
     "tools/resource-envelope/src/quota_token.rs": "011249b28caeecd91e3fa785960539f2859dc98c0b68a70cc8fe323779bc2ffe",
     "tools/resource-envelope/src/resilience.rs": "9968790397356be1f0c0f79136abf65de9bbd89983eb57165605372cbfc28b50",
@@ -214,8 +214,8 @@
     "xtask/src/r1_plan.rs": "89ac35ba5230c6190a5e2392c811b4a724cf6d2c492a5823a1ec9aff77deec84",
     "xtask/src/replica_progress.rs": "b563f10ff6b6f51620ca67ad861f4fc0bfaa036127d14b19bd7a05e4d570d7f6",
     "xtask/src/replica_progress/monitor.rs": "53081b155fe4a54391d4cee507f711013dcbac79cfb2c181963f05b26066061c",
-    "xtask/src/resource_campaign.rs": "c5a10452ed825f620d45b1cf75babfb0e3c12d2ec7ed72ea1de0e28e6f8a244e",
-    "xtask/src/resource_oracle.rs": "c9903d37faf858933eb7937884308c3e097680f3be68cc4a7149431c9632ae5d",
+    "xtask/src/resource_campaign.rs": "273fab4d21f677edd90acfe7661e96bdcce531571afdb91e1cb38f1e9c6830e5",
+    "xtask/src/resource_oracle.rs": "b16bd8c6c1d5d8923d2b5ff72e4feff33fea363892e9fdcf59bdd3100e357923",
     "xtask/src/resource_probe.rs": "4b65da88f64119524ce2fe0257917214b1993625c022e07b131287eea1d2594d",
     "xtask/src/rust_source.rs": "5b2e70c6ca96494204ea94d1adf8be2205135815724c321aa9739a2100434e17",
     "xtask/src/sanitizers.rs": "89e76ada004c8e74bb02c3be00d6032f8c52d67ec67e9b27d4761bef33631a6e",
@@ -608,7 +608,7 @@
     "weekend-replicate::live_month": 127,
     "weekend-replicate::weekend-replicate": 260,
     "weekend-resource-envelope::build-script-build": 1,
-    "weekend-resource-envelope::weekend-compound-resource": 227,
+    "weekend-resource-envelope::weekend-compound-resource": 231,
     "weekend-resource-envelope::weekend-resource-envelope": 30,
     "weekend-serialization-scale::cache-forks": 28,
     "weekend-serialization-scale::weekend-serialization-scale": 9,
@@ -617,7 +617,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 5448
+    "xtask::xtask": 5455
   },
   "groups": [
     {

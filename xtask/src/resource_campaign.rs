@@ -111,6 +111,9 @@ pub struct Options {
     /// Optional writer arrival interval in microseconds for the same profile.
     #[arg(long)]
     pub writer_period_us: Option<u64>,
+    /// Scheduled writer cycles (8..=32, at most 24,576 reads per lane).
+    #[arg(long)]
+    pub cycles: Option<u64>,
     #[arg(long, hide = true)]
     pub worker: Option<PathBuf>,
 }
@@ -316,6 +319,7 @@ pub(crate) fn worker(
     c.evidence["profile"] = json!(profile.name());
     c.evidence["arrival_period_us"] = json!(schedule.reader_period_us);
     c.evidence["writer_period_us"] = json!(schedule.writer_period_us);
+    c.evidence["cycles"] = json!(schedule.cycles);
     c.save()?;
     let result = (|| -> Result<()> {
         let source_hashes = inventory(&source, &[])?;
@@ -382,6 +386,9 @@ pub(crate) fn worker(
             }
             if let Some(period_us) = schedule.writer_period_us {
                 args.push(period_us.to_string().into());
+            }
+            if let Some(count) = schedule.cycles {
+                args.push(count.to_string().into());
             }
             let mut value = observe(
                 Observation {
@@ -665,6 +672,7 @@ fn docker(
         for (flag, period) in [
             ("--arrival-period-us", schedule.reader_period_us),
             ("--writer-period-us", schedule.writer_period_us),
+            ("--cycles", schedule.cycles),
         ] {
             if let Some(period) = period {
                 args.extend([flag.into(), period.to_string().into()]);
@@ -781,7 +789,7 @@ fn check_sustained_breadth(
             && fs::metadata(data.join("seed.wdb"))?.len()
                 == resource_oracle::number(&rows[0], "file_bytes")?
             && fs::metadata(data.join("sustained.wdb"))?.len()
-                == resource_oracle::number(&rows[8], "compact_bytes")?,
+                == resource_oracle::number(&rows[schedule.cycle_count()], "compact_bytes")?,
         "unexpected sustained breadth images"
     );
     Ok(summary)
@@ -802,7 +810,8 @@ fn check_proof(
             && proof["revision"] == revision
             && proof["profile"] == profile.name()
             && proof["arrival_period_us"] == json!(schedule.reader_period_us)
-            && proof["writer_period_us"] == json!(schedule.writer_period_us),
+            && proof["writer_period_us"] == json!(schedule.writer_period_us)
+            && proof["cycles"] == json!(schedule.cycles),
         "resource worker did not qualify"
     );
     ensure!(
@@ -939,10 +948,13 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
                     .unwrap_or(resource_oracle::DEFAULT_ARRIVAL_PERIOD_US),
             ),
             writer_period_us: options.writer_period_us,
+            cycles: options.cycles,
         }
     } else {
         ensure!(
-            options.arrival_period_us.is_none() && options.writer_period_us.is_none(),
+            options.arrival_period_us.is_none()
+                && options.writer_period_us.is_none()
+                && options.cycles.is_none(),
             "arrival period requires compound-breadth-arrivals"
         );
         BreadthSchedule::default()
@@ -963,6 +975,7 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
     c.evidence["verified"] = json!(false);
     c.evidence["arrival_period_us"] = json!(schedule.reader_period_us);
     c.evidence["writer_period_us"] = json!(schedule.writer_period_us);
+    c.evidence["cycles"] = json!(schedule.cycles);
     c.save()?;
     let result = (|| -> Result<()> {
         let (revision, source) = archive(&mut c, &options.revision)?;
@@ -1047,6 +1060,7 @@ mod tests {
                     docker_image: None,
                     arrival_period_us: reader,
                     writer_period_us: writer,
+                    cycles: None,
                     worker: None,
                 },
             )
