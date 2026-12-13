@@ -1053,4 +1053,97 @@ mod tests {
         assert!(!baseline(&r, "running 0 tests\ntest result: ok"));
         assert!(!caught(&r, FAILED));
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn exact_lists_preserve_registry_order_and_never_fall_back_on_read_error() {
+        let scratch = crate::support::Scratch::new(&std::env::temp_dir(), "worker-plan").unwrap();
+        let list = scratch.path().join("cases");
+        let mut cases = inventory().unwrap().cases;
+        cases.truncate(3);
+        let names = |file: Option<&Path>| {
+            exact_cases(cases.clone(), file)
+                .map(|items| items.into_iter().map(|c| c.name).collect::<Vec<_>>())
+        };
+        assert_eq!(names(None).unwrap().len(), 3);
+        let error = names(Some(&list)).unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<std::io::Error>().unwrap().kind(),
+            std::io::ErrorKind::NotFound
+        );
+        fs::write(&list, "").unwrap();
+        assert!(names(Some(&list)).is_err());
+        fs::write(&list, format!("{}\r\n{}", cases[2].name, cases[0].name)).unwrap();
+        assert_eq!(
+            names(Some(&list)).unwrap(),
+            [cases[0].name.clone(), cases[2].name.clone()]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn malformed_empty_and_invalid_late_cases_reject_the_inventory() {
+        assert!(parse_inventory("{").is_err());
+        let mut data: Value = serde_json::from_str(FIXTURE).unwrap();
+        data["cases"].as_array_mut().unwrap().truncate(2);
+        assert_eq!(parse_inventory(&data.to_string()).unwrap().cases.len(), 2);
+        data["cases"][1]["occurrence"] = json!(0);
+        assert!(parse_inventory(&data.to_string()).is_err());
+        data["cases"] = json!([]);
+        assert!(parse_inventory(&data.to_string()).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn default_match_count_and_inline_test_boundary_are_independent() {
+        let mut case = inventory().unwrap().cases.remove(0);
+        case.old = "guard".into();
+        case.new = "false".into();
+        case.occurrence = 1;
+        case.matches = None;
+        for (file, source, expected) in [
+            ("src/storage/mod.rs", "guard guard", "false guard"),
+            ("src/other.rs", "guard", "false"),
+        ] {
+            case.file = file.into();
+            assert_eq!(apply(&case, source).unwrap(), expected);
+            let tests = "\n#[cfg(test)]\nmod tests { guard }";
+            assert_eq!(
+                apply(&case, &format!("{source}{tests}")).unwrap(),
+                format!("{expected}{tests}")
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn named_verdict_requires_a_single_complete_matching_summary() {
+        let pass = "diagnostic\nrunning 1 test\ntest a ... ok\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0s\n";
+        let fail = pass
+            .replace("ok", "FAILED")
+            .replace("1 passed; 0 failed", "0 passed; 1 failed");
+        assert!(exact_test_result(pass, "a", "ok"));
+        assert!(exact_test_result(&fail, "a", "FAILED"));
+        assert!(!exact_test_result(
+            &pass.replace("a ... ok", "a ... ignored"),
+            "a",
+            "ignored"
+        ));
+        for (index, invalid) in [
+            pass.replace("running 1 test", "running 2 tests"),
+            pass.replace("test a", "test b"),
+            pass.split_once("test result").unwrap().0.to_owned(),
+            pass.replace("0 ignored", "1 ignored"),
+            format!("{pass}running 0 tests\n"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            // Raw fixture text can itself contain libtest verdicts or an empty-run marker.
+            assert!(
+                !exact_test_result(&invalid, "a", "ok"),
+                "invalid transcript {index}"
+            );
+        }
+    }
 }

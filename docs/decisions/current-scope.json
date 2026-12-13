@@ -198,7 +198,7 @@
     "xtask/src/migration.rs": "59a95a3f58847ed13b95e2c416d4cdbf630ea5b138462b3be71b7e3bc1a11895",
     "xtask/src/monthly_workload.rs": "908c0003f5d40873e75f5f2a573826f9abe91818f21370fd4ec1765910ce90fe",
     "xtask/src/msrv.rs": "d876ce05f0186880ecaccad0127023f48c865fccdd936665f47f4995be3e7910",
-    "xtask/src/mutations.rs": "b198456a9850c5df3b4bb6950455a44d0de8ddd9cad4ff9835f45f82c2b46508",
+    "xtask/src/mutations.rs": "6691f840e3e5bb60a54eef06c4057e12e75573f6f9cad1516515467ba68cae9a",
     "xtask/src/mutations_windows.rs": "45b4d3b81004c59903fd36c27b30c4c039b3cca29243b4e34b5ecafceb2c0b0a",
     "xtask/src/notices.rs": "2d6834d5a92a0a43df738e84df3ef501a04a4ba380ac71949324cf930335862a",
     "xtask/src/odin.rs": "ad4573328edc3a84e03cb1a2dbe4c1ad53f61f849b37ac0c69a1285351d2ab0a",
@@ -501,13 +501,13 @@
     "xtask/src/assurance.rs": "a905e07220d815c4655344f95e88ff9db10d0ff69e4b0e8309d9d19b0f082dee",
     "xtask/src/coordinator_recovery.rs": "d29dfd88d57a1cd5d964a2358a2615b37b783f2268fc84791592fa07ce20f32d",
     "xtask/src/incident_recovery.rs": "1fca4d04dda6d71e8bb4b11326e7f15bb2f3d6ef6f3b6cf351c2280b23ddf074",
-    "xtask/src/mutations.rs": "b198456a9850c5df3b4bb6950455a44d0de8ddd9cad4ff9835f45f82c2b46508",
+    "xtask/src/mutations.rs": "6691f840e3e5bb60a54eef06c4057e12e75573f6f9cad1516515467ba68cae9a",
     "xtask/src/windows_compatibility.rs": "addca6fc20d300c52b5dcd956e1fadc0e6e38dc6795799d0849a2367b5935f46",
     "xtask/tests/commands.rs": "192aed27288f2fcc9a0a3a39af85bbfef668680f5e5a8c15066858e0ff6d40c1",
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "7f74d4acd2cd38746a7b4de116a0ef221d08a80baa76cc5f3ca96a6063602ef1",
+    "xtask/tests/mutations.json": "926127afb5f2bbf14f56b4a6b0ad329d7f610dca3c0cb83a392ef2ac87b81740",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -102600,6 +102600,907 @@
             true
           ],
           "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-LINUX-MACOS-OTHER-MATCH",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "select_cases",
+        "kind": "match",
+        "conditions": [
+          "host"
+        ],
+        "start_byte": 12823
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "os_filter_precedes_prefix_sharding"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-linux",
+        "r1-worker-plan-macos",
+        "r1-worker-plan-other"
+      ],
+      "arms": [
+        "\"linux\"",
+        "\"macos\"",
+        "_"
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-EMPTY-PREFIX-SHORT-CIRCUIT-OR",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "select_cases",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "prefixes.is_empty()",
+          "prefixes.iter().any(|p| c.name.starts_with(p))"
+        ],
+        "start_byte": 13052
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "os_filter_precedes_prefix_sharding"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-empty",
+        "r1-worker-plan-prefix"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-ABSENT-LET-ELSE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "exact_cases",
+        "kind": "let_else",
+        "conditions": [
+          "file"
+        ],
+        "start_byte": 2658
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "exact_lists_preserve_registry_order_and_never_fall_back_on_read_error"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-absent"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-READ-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "exact_cases",
+        "kind": "try_propagation",
+        "conditions": [
+          "fs::read_to_string(file)"
+        ],
+        "start_byte": 2746
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "exact_lists_preserve_registry_order_and_never_fall_back_on_read_error"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-read"
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-LINES-FOR-ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "exact_cases",
+        "kind": "for_iteration",
+        "conditions": [
+          "text.lines()"
+        ],
+        "start_byte": 2790
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "exact_lists_preserve_registry_order_and_never_fall_back_on_read_error"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-lines"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-DECODE-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "parse_inventory",
+        "kind": "try_propagation",
+        "conditions": [
+          "serde_json::from_str(fixture)"
+        ],
+        "start_byte": 3334
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "malformed_empty_and_invalid_late_cases_reject_the_inventory"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-decode"
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-CASES-FOR-ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "parse_inventory",
+        "kind": "for_iteration",
+        "conditions": [
+          "&data.cases"
+        ],
+        "start_byte": 3510
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "malformed_empty_and_invalid_late_cases_reject_the_inventory"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-cases"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-COUNT-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "apply",
+        "kind": "if",
+        "conditions": [
+          "case.file == Path::new(\"src/storage/mod.rs\")"
+        ],
+        "start_byte": 6720
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "default_match_count_and_inline_test_boundary_are_independent"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-count"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-TESTS-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "apply",
+        "kind": "if",
+        "conditions": [
+          "let Some(tests) = tests"
+        ],
+        "start_byte": 7190
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "default_match_count_and_inline_test_boundary_are_independent"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-tests"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-TESTS-PATTERN-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "apply",
+        "kind": "pattern_test",
+        "conditions": [
+          "tests"
+        ],
+        "start_byte": 7193
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "default_match_count_and_inline_test_boundary_are_independent"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-tests"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-COMPILER-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "command",
+        "kind": "if",
+        "conditions": [
+          "let Some(t) = toolchain"
+        ],
+        "start_byte": 7424
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "fixture_preserves_test_commands_and_selects_release_explicitly"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-compiler"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-COMPILER-PATTERN-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "command",
+        "kind": "pattern_test",
+        "conditions": [
+          "toolchain"
+        ],
+        "start_byte": 7427
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "fixture_preserves_test_commands_and_selects_release_explicitly"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-compiler"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-RELEASE-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "command",
+        "kind": "if",
+        "conditions": [
+          "release"
+        ],
+        "start_byte": 7787
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "fixture_preserves_test_commands_and_selects_release_explicitly"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-release"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-MANIFEST-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "command",
+        "kind": "if",
+        "conditions": [
+          "let Some(manifest) = &case.manifest"
+        ],
+        "start_byte": 7849
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "exact_target_selection_requires_the_named_test_outcome"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-manifest"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-MANIFEST-PATTERN-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "command",
+        "kind": "pattern_test",
+        "conditions": [
+          "&case.manifest"
+        ],
+        "start_byte": 7852
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "exact_target_selection_requires_the_named_test_outcome"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-manifest"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-EXACT-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "command",
+        "kind": "if",
+        "conditions": [
+          "let Some(test) = &case.exact_test"
+        ],
+        "start_byte": 8025
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "fixture_preserves_test_commands_and_selects_release_explicitly"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-exact"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-EXACT-PATTERN-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "command",
+        "kind": "pattern_test",
+        "conditions": [
+          "&case.exact_test"
+        ],
+        "start_byte": 8028
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "fixture_preserves_test_commands_and_selects_release_explicitly"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-exact"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-LIBRARY-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "command",
+        "kind": "if",
+        "conditions": [
+          "case.target != \"--lib\""
+        ],
+        "start_byte": 8072
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "exact_target_selection_requires_the_named_test_outcome"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-library"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-RUNNING-VERDICT-SHORT-CIRCUIT-OR",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "exact_test_result",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "line.starts_with(\"running \")",
+          "line.starts_with(\"test \")"
+        ],
+        "start_byte": 8353
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "named_verdict_requires_a_single_complete_matching_summary"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-running",
+        "r1-worker-plan-verdict"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-ONE-EXPECTED-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "exact_test_result",
+        "kind": "if",
+        "conditions": [
+          "results.next() != Some(\"running 1 test\")",
+          "results.next() != Some(expected.as_str())"
+        ],
+        "start_byte": 8474
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "named_verdict_requires_a_single_complete_matching_summary"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-one",
+        "r1-worker-plan-expected"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-ONE-EXPECTED-SHORT-CIRCUIT-OR",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "exact_test_result",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "results.next() != Some(\"running 1 test\")",
+          "results.next() != Some(expected.as_str())"
+        ],
+        "start_byte": 8477
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "named_verdict_requires_a_single_complete_matching_summary"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-one",
+        "r1-worker-plan-expected"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-SUMMARY-LET-ELSE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "exact_test_result",
+        "kind": "let_else",
+        "conditions": [
+          "results.next()"
+        ],
+        "start_byte": 8597
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "named_verdict_requires_a_single_complete_matching_summary"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-summary"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-OK-FAILED-UNKNOWN-MATCH",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "exact_test_result",
+        "kind": "match",
+        "conditions": [
+          "outcome"
+        ],
+        "start_byte": 8685
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "named_verdict_requires_a_single_complete_matching_summary"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-ok",
+        "r1-worker-plan-failed",
+        "r1-worker-plan-unknown"
+      ],
+      "arms": [
+        "\"ok\"",
+        "\"FAILED\"",
+        "_"
+      ]
+    },
+    {
+      "name": "WORKER-PLAN-EXTRA-SUFFIX-SHORT-CIRCUIT-AND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "exact_test_result",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "results.next().is_none()",
+          "summary\n            .strip_prefix(prefix)\n            .is_some_and(|s| suffix.is_match(s))"
+        ],
+        "start_byte": 9009
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "named_verdict_requires_a_single_complete_matching_summary"
+        }
+      ],
+      "mutations": [
+        "r1-worker-plan-extra",
+        "r1-worker-plan-suffix"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
         }
       ]
     }
