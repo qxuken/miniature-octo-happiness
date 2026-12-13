@@ -216,7 +216,7 @@
     "xtask/src/replica_progress.rs": "b563f10ff6b6f51620ca67ad861f4fc0bfaa036127d14b19bd7a05e4d570d7f6",
     "xtask/src/replica_progress/monitor.rs": "53081b155fe4a54391d4cee507f711013dcbac79cfb2c181963f05b26066061c",
     "xtask/src/resource_campaign.rs": "273fab4d21f677edd90acfe7661e96bdcce531571afdb91e1cb38f1e9c6830e5",
-    "xtask/src/resource_oracle.rs": "19a28e7d5122fe0246546ee0c0823c42e19970e056c82330078b7e926792e9ec",
+    "xtask/src/resource_oracle.rs": "47dc191f3985623390e58b4ce98209a32de521684b5800beebb9a3e39e88a4c8",
     "xtask/src/resource_probe.rs": "4b65da88f64119524ce2fe0257917214b1993625c022e07b131287eea1d2594d",
     "xtask/src/rust_source.rs": "5b2e70c6ca96494204ea94d1adf8be2205135815724c321aa9739a2100434e17",
     "xtask/src/sanitizers.rs": "89e76ada004c8e74bb02c3be00d6032f8c52d67ec67e9b27d4761bef33631a6e",
@@ -507,7 +507,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "8532c5a4b4286e38e48b49e2f95c26d153b4f57b897b7010322a61d91b2beabc",
+    "xtask/tests/mutations.json": "5e2beefea3345b1062fd238235b882e91d65ffa8cebc6d64de3b867aa9003b53",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -618,7 +618,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 5494
+    "xtask::xtask": 5496
   },
   "groups": [
     {
@@ -105399,6 +105399,431 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "ENVELOPE-PHASE-ACCEPTED",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "envelope",
+        "kind": "try_propagation",
+        "conditions": [
+          "number(&natural[\"detail\"], \"accepted_keys\")"
+        ],
+        "start_byte": 31960
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "frozen_envelope_rows_reject_semantic_corruption"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "envelope_requires_every_sample_and_all_four_digest_histories"
+        }
+      ],
+      "mutations": [
+        "r1-envelope-phase-accepted"
+      ]
+    },
+    {
+      "name": "ENVELOPE-PHASE-LAST-STATE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "envelope",
+        "kind": "for_iteration",
+        "conditions": [
+          "phases.into_iter().enumerate()"
+        ],
+        "start_byte": 33521
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "frozen_envelope_rows_reject_semantic_corruption"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "envelope_requires_every_sample_and_all_four_digest_histories"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "envelope_rejects_valid_payloads_from_the_wrong_phase"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "envelope_binds_recovery_to_revision_budget_and_image_history"
+        }
+      ],
+      "mutations": [
+        "r1-envelope-phase-last-state",
+        "r1-envelope-phase-kind",
+        "r1-envelope-phase-revision",
+        "r1-envelope-phase-retained"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ENVELOPE-PHASE-LARGE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "envelope",
+        "kind": "if",
+        "conditions": [
+          "kind == \"large\""
+        ],
+        "start_byte": 33656
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "frozen_envelope_rows_reject_semantic_corruption"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "envelope_binds_recovery_to_revision_budget_and_image_history"
+        }
+      ],
+      "mutations": [
+        "r1-envelope-phase-large",
+        "r1-envelope-phase-cap"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ENVELOPE-PHASE-LIVE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "envelope",
+        "kind": "try_propagation",
+        "conditions": [
+          "number(row, \"live_bytes\")"
+        ],
+        "start_byte": 34131
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "frozen_envelope_rows_reject_semantic_corruption"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "envelope_requires_every_sample_and_all_four_digest_histories"
+        }
+      ],
+      "mutations": [
+        "r1-envelope-phase-live"
+      ]
+    },
+    {
+      "name": "ENVELOPE-PHASE-PEAK",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "envelope",
+        "kind": "try_propagation",
+        "conditions": [
+          "number(row, \"peak_bytes\")"
+        ],
+        "start_byte": 34178
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "frozen_envelope_rows_reject_semantic_corruption"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "envelope_requires_every_sample_and_all_four_digest_histories"
+        }
+      ],
+      "mutations": [
+        "r1-envelope-phase-peak"
+      ]
+    },
+    {
+      "name": "ENVELOPE-PHASE-SIZE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "envelope",
+        "kind": "try_propagation",
+        "conditions": [
+          "number(row, \"file_bytes\")"
+        ],
+        "start_byte": 34225
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "frozen_envelope_rows_reject_semantic_corruption"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "envelope_requires_every_sample_and_all_four_digest_histories"
+        }
+      ],
+      "mutations": [
+        "r1-envelope-phase-size"
+      ]
+    },
+    {
+      "name": "ENVELOPE-PHASE-PINS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "envelope",
+        "kind": "for_iteration",
+        "conditions": [
+          "[\"commit_ns\", \"pin_ns\"]"
+        ],
+        "start_byte": 34661
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "frozen_envelope_rows_reject_semantic_corruption"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "envelope_requires_every_sample_and_all_four_digest_histories"
+        }
+      ],
+      "mutations": [
+        "r1-envelope-phase-pins"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ENVELOPE-PHASE-REACHABLE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "envelope",
+        "kind": "for_iteration",
+        "conditions": [
+          "[1, 12]"
+        ],
+        "start_byte": 34834
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "frozen_envelope_rows_reject_semantic_corruption"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "envelope_requires_every_sample_and_all_four_digest_histories"
+        }
+      ],
+      "mutations": [
+        "r1-envelope-phase-reachable"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ENVELOPE-PHASE-THIRD",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "envelope",
+        "kind": "for_iteration",
+        "conditions": [
+          "0..3"
+        ],
+        "start_byte": 34864
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "frozen_envelope_rows_reject_semantic_corruption"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "envelope_requires_every_sample_and_all_four_digest_histories"
+        }
+      ],
+      "mutations": [
+        "r1-envelope-phase-third"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ENVELOPE-PHASE-DRAFTS",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "envelope",
+        "kind": "try_propagation",
+        "conditions": [
+          "number(&rows[5][\"detail\"], \"drafts\")"
+        ],
+        "start_byte": 35347
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "frozen_envelope_rows_reject_semantic_corruption"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "envelope_requires_every_sample_and_all_four_digest_histories"
+        }
+      ],
+      "mutations": [
+        "r1-envelope-phase-drafts"
+      ]
+    },
+    {
+      "name": "ENVELOPE-PHASE-LAST-DIGEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "envelope",
+        "kind": "for_iteration",
+        "conditions": [
+          "rows.iter().zip(phases)"
+        ],
+        "start_byte": 37293
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "frozen_envelope_rows_reject_semantic_corruption"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "envelope_requires_every_sample_and_all_four_digest_histories"
+        }
+      ],
+      "mutations": [
+        "r1-envelope-phase-last-digest"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ENVELOPE-PHASE-DIGEST-RELEASED",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "envelope",
+        "kind": "match",
+        "conditions": [
+          "roots"
+        ],
+        "start_byte": 37379
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "frozen_envelope_rows_reject_semantic_corruption"
+        }
+      ],
+      "mutations": [
+        "r1-envelope-phase-digest-released",
+        "r1-envelope-phase-digest-first",
+        "r1-envelope-phase-digest-large",
+        "r1-envelope-phase-digest-pinned"
+      ],
+      "arms": [
+        "Retained :: Released",
+        "Retained :: First",
+        "Retained :: Large",
+        "Retained :: Pinned"
       ]
     }
   ],

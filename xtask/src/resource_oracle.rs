@@ -865,96 +865,85 @@ pub fn compound_cycles(rows: &[Value], source: &str, isolated: bool) -> Result<(
 /// digest of the application payloads. Check its order and each root's contents.
 #[cfg(unix)]
 pub fn envelope(rows: &[Value]) -> Result<()> {
-    const PHASES: [&str; 20] = [
-        "nested_first_root",
-        "nested_64_roots",
-        "nested_reopen",
-        "nested_reopen",
-        "nested_reopen",
-        "draft_pressure",
-        "core_limit_rejected",
-        "drafts_released_admission_recovers",
-        "pins_released_admission_recovers",
-        "pins_released_reopen_reclaims_cache",
-        "synthetic_exact_image_boundary",
-        "synthetic_compact_reopens_admission",
-        "reachable_natural_image_limit",
-        "reachable_reopen",
-        "reachable_reopen",
-        "reachable_reopen",
-        "reachable_backup",
-        "reachable_restore",
-        "reachable_compact",
-        "bounded_stack_depth64",
-    ];
+    const IMAGE: u64 = 64 * MIB;
+    const PAYLOAD: u64 = 896 * 1024;
+    const PHASE_COUNT: usize = 20;
+    #[derive(Clone, Copy)]
+    enum Retained {
+        Released = 0,
+        First = 1,
+        Large = 8,
+        Pinned = 64,
+    }
     ensure!(
-        rows.len() == PHASES.len() + 1 && rows.last() == Some(&json!({"complete":true,"cases":4})),
+        rows.len() == PHASE_COUNT + 1 && rows.last() == Some(&json!({"complete":true,"cases":4})),
         "incomplete resource phase set"
     );
     let natural = &rows[12];
     let count = number(&natural["detail"], "accepted_keys")?;
     ensure!(
-        (8..80).contains(&count),
-        "missing natural image-limit rejection"
+        (8..80).contains(&count) && integers(&natural["detail"]["commit_ns"], count as usize),
+        "invalid natural image-limit samples"
     );
-    ensure!(
-        integers(&natural["detail"]["commit_ns"], count as usize),
-        "commit sample count mismatch"
-    );
-    let mut digests = std::collections::BTreeMap::new();
-    for (row, phase) in rows.iter().zip(PHASES) {
+
+    // A valid digest of a different phase is not evidence for this one.
+    // Each retained snapshot or release advances the database revision.
+    let pinned = ("nested", 129, Retained::Pinned);
+    let released = ("nested", 193, Retained::Released);
+    let boundary = ("nested", 130, Retained::Pinned);
+    let large = ("large", 1 + count + 8, Retained::Large);
+    let phases: [_; PHASE_COUNT] = [
+        ("nested_first_root", ("nested", 3, Retained::First)),
+        ("nested_64_roots", pinned),
+        ("nested_reopen", pinned),
+        ("nested_reopen", pinned),
+        ("nested_reopen", pinned),
+        ("draft_pressure", pinned),
+        ("core_limit_rejected", pinned),
+        ("drafts_released_admission_recovers", pinned),
+        ("pins_released_admission_recovers", released),
+        ("pins_released_reopen_reclaims_cache", released),
+        ("synthetic_exact_image_boundary", boundary),
+        ("synthetic_compact_reopens_admission", boundary),
+        ("reachable_natural_image_limit", large),
+        ("reachable_reopen", large),
+        ("reachable_reopen", large),
+        ("reachable_reopen", large),
+        ("reachable_backup", large),
+        ("reachable_restore", large),
+        ("reachable_compact", large),
+        ("bounded_stack_depth64", ("stack", 3, Retained::First)),
+    ];
+    let mut sizes = [0; PHASE_COUNT];
+    let mut live = [0; PHASE_COUNT];
+    for (i, (phase, (kind, revision, roots))) in phases.into_iter().enumerate() {
+        let row = &rows[i];
+        let (current, cap) = if kind == "large" {
+            (count, 256 * MIB)
+        } else {
+            (1, 64 * MIB)
+        };
         ensure!(
-            row["phase"] == phase,
-            "resource phase ordering mismatch: {phase}"
+            row["phase"] == phase
+                && row["oracle_kind"] == kind
+                && row["revision"] == revision
+                && row["retained_count"] == roots as u64
+                && row["current_count"] == current,
+            "wrong resource phase or snapshot state: {phase}"
         );
-        let (live, peak, cap) = (
-            number(row, "live_bytes")?,
-            number(row, "peak_bytes")?,
-            number(row, "cap_bytes")?,
-        );
+        live[i] = number(row, "live_bytes")?;
+        let peak = number(row, "peak_bytes")?;
+        sizes[i] = number(row, "file_bytes")?;
         ensure!(
-            live <= peak && peak <= cap,
+            row["cap_bytes"] == cap && live[i] > 0 && live[i] <= peak && peak <= cap,
             "core accounting invalid: {phase}"
         );
         ensure!(
-            number(row, "rss_kib")? > 0 && number(row, "file_bytes")? <= 64 * MIB,
+            number(row, "rss_kib")? > 0
+                && (1..=IMAGE).contains(&sizes[i])
+                && sizes[i].is_multiple_of(4096)
+                && row["elapsed_ns"].is_u64(),
             "resource sample invalid: {phase}"
-        );
-        let roots = number(row, "retained_count")?;
-        let expected = match row["oracle_kind"].as_str() {
-            Some("large") => {
-                ensure!(
-                    row["current_count"] == count && roots == 8,
-                    "large root set mismatch"
-                );
-                *digests.entry(("large", count)).or_insert_with(|| {
-                    fnv((1..=count)
-                        .chain((1..=8).flat_map(|root| 1..=root))
-                        .flat_map(|epoch| payload(epoch, 896 * 1024)))
-                })
-            }
-            Some("nested" | "stack") => {
-                ensure!(row["current_count"] == 1, "nested row count mismatch");
-                if phase == "nested_first_root" || row["oracle_kind"] == "stack" {
-                    ensure!(roots == 1, "one-root fixture mismatch");
-                    *digests.entry(("nested", 1)).or_insert_with(|| {
-                        fnv([1, 1].into_iter().flat_map(|epoch| payload(epoch, 8192)))
-                    })
-                } else {
-                    ensure!(matches!(roots, 0 | 64), "nested root count mismatch");
-                    *digests.entry(("nested", roots)).or_insert_with(|| {
-                        fnv([64]
-                            .into_iter()
-                            .chain(1..=roots)
-                            .flat_map(|epoch| payload(epoch, 8192)))
-                    })
-                }
-            }
-            _ => anyhow::bail!("unknown resource oracle kind: {phase}"),
-        };
-        ensure!(
-            row["oracle_digest"] == expected,
-            "independent byte oracle mismatch: {phase}"
         );
     }
     for field in ["commit_ns", "pin_ns"] {
@@ -963,16 +952,80 @@ pub fn envelope(rows: &[Value]) -> Result<()> {
             "nested sample count mismatch"
         );
     }
-    let pressure = &rows[6];
+    for base in [1, 12] {
+        for sample in 0..3 {
+            let i = base + 1 + sample;
+            let detail = &rows[i]["detail"];
+            ensure!(
+                sizes[i] == sizes[base]
+                    && detail["sample"] == sample
+                    && number(detail, "open_verify_ns")? >= number(&rows[i], "elapsed_ns")?,
+                "invalid reopen sample {sample} after {}",
+                phases[base].0
+            );
+        }
+    }
+    let drafts = number(&rows[5]["detail"], "drafts")?;
     ensure!(
-        u128::from(number(pressure, "live_bytes")?) * 100
-            > u128::from(number(pressure, "cap_bytes")?) * 95,
-        "not near core cap"
+        (1..512).contains(&drafts)
+            && rows[6]["detail"]["drafts"] == drafts
+            && number(&rows[5]["detail"], "pre_draft_live")? < live[5]
+            && number(&rows[6]["detail"], "owned_fillers")? < 2048
+            && live[6] * 100 > IMAGE * 95
+            && live[7] < live[6] / 2
+            && sizes[5..=7].iter().all(|&size| size == sizes[1]),
+        "invalid pressure or draft release evidence"
     );
     ensure!(
-        number(natural, "file_bytes")? > 64 * MIB * 9 / 10,
-        "reachable image below 90 percent"
+        live[8] < live[7]
+            && live[9] < live[8]
+            && sizes[8] == sizes[9]
+            && rows[9]["detail"]["before_reopen_live"] == live[8],
+        "invalid retained release or cache recovery"
     );
+    ensure!(
+        sizes[10] == IMAGE
+            && rows[10]["detail"]["tail_kind"] == "dense_zero_tail"
+            && sizes[11] < IMAGE,
+        "synthetic image did not reach and recover from its limit"
+    );
+    let remaining = IMAGE - sizes[12];
+    ensure!(
+        remaining < PAYLOAD
+            && natural["detail"]["remaining_append_bytes"] == remaining
+            && natural["detail"]["reachable_payload_bytes"] == count * PAYLOAD
+            && sizes[12..=18].iter().all(|&size| size >= count * PAYLOAD),
+        "invalid reachable image accounting"
+    );
+    ensure!(
+        rows[19]["detail"]
+            == json!({"requested_stack_bytes":MIB,"valid_depth":64,
+            "rejected_wrapper_depth":65,"parser_rejection_limit":63}),
+        "invalid stack or parser limits"
+    );
+
+    // Recompute the four payload histories only after validating cheap fields.
+    let first = fnv([1, 1].into_iter().flat_map(|epoch| payload(epoch, 8192)));
+    let all = fnv([64]
+        .into_iter()
+        .chain(1..=64)
+        .flat_map(|epoch| payload(epoch, 8192)));
+    let current = fnv(payload(64, 8192));
+    let reachable = fnv((1..=count)
+        .chain((1..=8).flat_map(|root| 1..=root))
+        .flat_map(|epoch| payload(epoch, PAYLOAD)));
+    for (row, (phase, (_, _, roots))) in rows.iter().zip(phases) {
+        let expected = match roots {
+            Retained::Released => current,
+            Retained::First => first,
+            Retained::Large => reachable,
+            Retained::Pinned => all,
+        };
+        ensure!(
+            row["oracle_digest"] == expected,
+            "independent byte oracle mismatch: {phase}"
+        );
+    }
     Ok(())
 }
 
@@ -1247,6 +1300,104 @@ mod tests {
             assert!(envelope(&corrupt).is_err(), "{field}");
         }
         assert!(envelope(&rows[..rows.len() - 1]).is_err());
+    }
+
+    #[test]
+    fn envelope_rejects_valid_payloads_from_the_wrong_phase() {
+        let rows: Vec<Value> =
+            serde_json::from_str(include_str!("../tests/resource-envelope-rows.json")).unwrap();
+        for (target, donor) in [(1, 8), (8, 1), (2, 19), (17, 1), (19, 0)] {
+            let mut changed = rows.clone();
+            for key in [
+                "oracle_kind",
+                "current_count",
+                "retained_count",
+                "oracle_digest",
+            ] {
+                changed[target][key] = rows[donor][key].clone();
+            }
+            assert!(
+                envelope(&changed).is_err(),
+                "phase {target} accepted evidence from {donor}"
+            );
+        }
+    }
+
+    #[test]
+    fn envelope_binds_recovery_to_revision_budget_and_image_history() {
+        let rows: Vec<Value> =
+            serde_json::from_str(include_str!("../tests/resource-envelope-rows.json")).unwrap();
+        for (index, key, value) in [
+            (6, "revision", 130),
+            (7, "retained_count", 0),
+            (8, "revision", 129),
+            (11, "revision", 129),
+            (17, "revision", 80),
+            (18, "cap_bytes", 512 * MIB),
+            (3, "file_bytes", 4096),
+            (6, "file_bytes", 4096),
+            (10, "file_bytes", 64 * MIB - 4096),
+            (11, "file_bytes", 64 * MIB),
+            (17, "file_bytes", 4096),
+            (19, "cap_bytes", 256 * MIB),
+        ] {
+            let mut changed = rows.clone();
+            changed[index][key] = json!(value);
+            assert!(envelope(&changed).is_err(), "phase {index} accepted {key}");
+        }
+        for (index, key, value) in [
+            (3, "sample", 0),
+            (6, "drafts", 0),
+            (9, "before_reopen_live", 0),
+            (12, "reachable_payload_bytes", 0),
+            (12, "remaining_append_bytes", 0),
+            (14, "open_verify_ns", 0),
+            (19, "parser_rejection_limit", 64),
+        ] {
+            let mut changed = rows.clone();
+            changed[index]["detail"][key] = json!(value);
+            assert!(envelope(&changed).is_err(), "phase {index} accepted {key}");
+        }
+    }
+
+    #[test]
+    fn envelope_requires_every_sample_and_all_four_digest_histories() {
+        let rows: Vec<Value> =
+            serde_json::from_str(include_str!("../tests/resource-envelope-rows.json")).unwrap();
+        for (index, field) in [
+            (12, "accepted_keys"),
+            (5, "drafts"),
+            (1, "commit_ns"),
+            (1, "pin_ns"),
+            (4, "sample"),
+            (15, "sample"),
+        ] {
+            let mut bad = rows.clone();
+            bad[index]["detail"][field] = Value::Null;
+            assert!(
+                envelope(&bad).is_err(),
+                "phase {index} accepted missing {field}"
+            );
+        }
+        for field in ["live_bytes", "peak_bytes", "file_bytes", "elapsed_ns"] {
+            let mut bad = rows.clone();
+            bad[19][field] = Value::Null;
+            assert!(
+                envelope(&bad).is_err(),
+                "stack phase accepted missing {field}"
+            );
+        }
+        for index in [8, 11, 17, 19] {
+            let mut bad = rows.clone();
+            bad[index]["oracle_digest"] = json!(0);
+            assert_eq!(
+                envelope(&bad).unwrap_err().to_string(),
+                format!(
+                    "independent byte oracle mismatch: {}",
+                    rows[index]["phase"].as_str().unwrap()
+                )
+            );
+        }
     }
 
     #[test]
