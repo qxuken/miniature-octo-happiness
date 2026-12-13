@@ -67,7 +67,12 @@ jobs:
           candidate=$(git rev-parse HEAD)
           test "$candidate" = "$(git rev-parse "$CANDIDATE^{commit}")"
           suffix=""
-          if [[ "$RUNNER_OS" == Windows ]]; then suffix=".exe"; fi
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            # The operator needs native whoami.exe for its private output directory.
+            export PATH="$(cygpath -u "$SYSTEMROOT")/System32:$PATH"
+            MSYS2_ARG_CONV_EXCL="*" whoami.exe /user /fo csv /nh >/dev/null
+            suffix=".exe"
+          fi
           for profile in debug release; do
             cargo_profile=$profile
             if [[ "$profile" == debug ]]; then cargo_profile=dev; fi
@@ -587,6 +592,14 @@ jobs:
         env:
           CANDIDATE: ${{ github.ref_type != 'tag' && inputs.windows_candidate || github.sha }}
         run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            # Git Bash's GNU tar interprets an absolute drive letter as a remote host.
+            export PATH="$(cygpath -u "$SYSTEMROOT")/System32:$PATH"
+            probe=$(mktemp -d)
+            git archive --format=tar HEAD Cargo.lock > "$probe/input.tar"
+            tar -xf "$(cygpath -w "$probe/input.tar")" -C "$(cygpath -w "$probe")"
+            cmp Cargo.lock "$probe/Cargo.lock"
+          fi
           rustup override set 1.100.0
           cargo fetch --locked
           candidate=$(git rev-parse HEAD)
