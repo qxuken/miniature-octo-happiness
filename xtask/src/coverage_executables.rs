@@ -109,22 +109,30 @@ fn artifacts(messages: &str, packages: &BTreeMap<String, Value>) -> Result<Vec<V
 }
 fn test_count(code: Option<i64>, log: &str) -> Result<Option<u64>> {
     ensure!(code == Some(0), "test executable failed");
-    let re = regex::Regex::new(r"test result: ok\. (\d+) passed; (\d+) failed;").unwrap();
-    let summaries = re
-        .captures_iter(log)
-        .map(|m| Ok((m[1].parse::<u64>()?, m[2].parse::<u64>()?)))
-        .collect::<Result<Vec<_>>>()?;
-    ensure!(
-        !summaries.is_empty() && summaries.iter().all(|(_, failed)| *failed == 0),
-        "test executable did not produce a successful libtest result"
-    );
-    let count = summaries.last().unwrap().0;
+    // Nested libtest runs can print summaries before the parent finishes.
+    // Only the final nonempty stdout line can qualify this executable.
+    let mut lines = log.lines().rev().filter(|line| !line.is_empty());
+    let last = lines.next().context("missing libtest summary")?;
+    let re = regex::Regex::new(concat!(
+        r"^test result: ok\. ([0-9]+) passed; 0 failed; [0-9]+ ignored; ",
+        r"[0-9]+ measured; [0-9]+ filtered out; finished in [0-9]+(?:\.[0-9]+)?s$"
+    ))
+    .unwrap();
+    let summary = re.captures(last).context("invalid final libtest summary")?;
+    let count = summary[1].parse::<u64>()?;
+    for line in lines.filter(|line| line.starts_with("test result:")) {
+        let nested = re
+            .captures(line)
+            .context("invalid nested libtest summary")?;
+        nested[1].parse::<u64>()?;
+    }
     Ok((count > 0).then_some(count))
 }
 fn profiles(directory: &Path) -> Result<Vec<Value>> {
-    let mut paths = fs::read_dir(directory)?
-        .map(|e| Ok(e?.path()))
-        .collect::<Result<Vec<_>>>()?;
+    profile_rows(fs::read_dir(directory)?.map(|e| e.map(|entry| entry.path())))
+}
+fn profile_rows(entries: impl Iterator<Item = std::io::Result<PathBuf>>) -> Result<Vec<Value>> {
+    let mut paths = entries.collect::<std::io::Result<Vec<_>>>()?;
     paths.sort();
     let re = regex::Regex::new(r"^(\d+)-(.+)\.profraw$").unwrap();
     paths
@@ -197,8 +205,7 @@ fn execute(
         result["test_exit"] = command["exit_code"].clone();
         result["pid"] = command["supervision"]["pid"].clone();
         execution?;
-        let mut log = fs::read(c.output.join(format!("{stage}.stdout.log")))?;
-        log.extend(fs::read(c.output.join(format!("{stage}.stderr.log")))?);
+        let log = fs::read(c.output.join(format!("{stage}.stdout.log")))?;
         let Some(count) = test_count(result["test_exit"].as_i64(), &String::from_utf8_lossy(&log))?
         else {
             result["status"] = json!("unqualified-empty-tests");
@@ -529,6 +536,38 @@ mod tests {
         }
     }
     #[test]
+    fn raw_profile_discovery_rejects_missing_directory_bad_names_and_links() {
+        use std::os::unix::{ffi::OsStrExt, fs::symlink};
+        let dir = crate::support::Scratch::new(&std::env::temp_dir(), "profile-kind").unwrap();
+        let root = dir.path();
+        assert!(profiles(&root.join("missing")).is_err());
+        let bad = root.join(std::ffi::OsStr::from_bytes(b"12-\xff.profraw"));
+        let bad_name = profile_rows([Ok(bad)].into_iter()).unwrap_err();
+        assert_eq!(bad_name.to_string(), "UTF-8 raw profile name");
+        let gone = root.join("12-gone.profraw");
+        let missing = profile_rows([Ok(gone)].into_iter()).unwrap_err();
+        assert_eq!(
+            missing.downcast_ref::<std::io::Error>().unwrap().kind(),
+            std::io::ErrorKind::NotFound
+        );
+        let file = root.join("12-file.profraw");
+        fs::write(&file, b"parent").unwrap();
+        let partial = [
+            Ok(file.clone()),
+            Err(std::io::Error::other("partial directory")),
+        ];
+        assert_eq!(
+            profile_rows(partial.into_iter()).unwrap_err().to_string(),
+            "partial directory"
+        );
+        symlink(&file, root.join("12-link.profraw")).unwrap();
+        let rows = profiles(root).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0]["sha256"], sha(&file).unwrap());
+        assert_eq!(rows[1]["sha256"], Value::Null);
+        assert!(split_profiles(&rows, 12).is_err());
+    }
+    #[test]
     fn exact_parent_pid_and_children_retained() {
         let dir = crate::support::Scratch::new(&std::env::temp_dir(), "coverage-pids").unwrap();
         for name in ["12-module.profraw", "123-module.profraw"] {
@@ -545,19 +584,73 @@ mod tests {
         assert!(split_profiles(&profiles(dir.path()).unwrap(), 12).is_err());
     }
     #[test]
+    fn coverage_verdict_uses_only_final_stdout_summary() {
+        let dir = crate::support::Scratch::new(&std::env::temp_dir(), "coverage-streams").unwrap();
+        let run = campaign(Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap());
+        let mut c = Campaign::new(&run, &dir.path().join("evidence"), "test").unwrap();
+        let good = "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s";
+        let empty = good.replace("2 passed", "0 passed");
+        for (n, (stdout, stderr, status)) in [
+            ("", good, "rejected"),
+            (empty.as_str(), good, "unqualified-empty-tests"),
+            (good, empty.as_str(), "rejected"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let binary = script(
+                dir.path(),
+                "object",
+                &format!("#!/bin/sh\nprintf '%s\\n' '{stdout}'\nprintf '%s\\n' '{stderr}' >&2\n"),
+            );
+            let item =
+                json!({"object":binary,"object_sha256":sha(&binary).unwrap(),"cwd":dir.path()});
+            let result = execute(&mut c, &item, n, dir.path(), 5).unwrap();
+            assert_eq!(result["status"], status, "{result}");
+            if n == 2 {
+                // A valid parent advances to the separate profile gate.
+                assert_eq!(result["tests_passed"], 2);
+                assert!(result["error"].as_str().unwrap().contains("No raw profile"));
+            } else {
+                assert!(result["tests_passed"].is_null(), "{result}");
+            }
+        }
+        assert!(c.evidence["llvm_diagnostics"].is_null());
+    }
+    #[test]
     fn failed_and_empty_tests_reject() {
-        let good = "test result: ok. 2 passed; 0 failed; 0 ignored;";
+        let good = "test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.01s";
         assert_eq!(test_count(Some(0), good).unwrap(), Some(2));
         assert_eq!(
             test_count(
                 Some(0),
-                &format!("test result: ok. 99 passed; 0 failed;\n{good}")
+                &format!(
+                    "{}\r\n{good}\r\n\r\n",
+                    good.replace("2 passed", "99 passed")
+                )
             )
             .unwrap(),
             Some(2)
         );
         assert!(test_count(Some(1), good).is_err());
         assert!(test_count(Some(0), "").is_err());
+        let overflow = good.replace("2 passed", "18446744073709551616 passed");
+        for invalid in [
+            format!("diagnostic: {good}"),
+            format!("{good}\ntruncated"),
+            format!("{good} extra"),
+            good.replace("0 failed", "1 failed"),
+            good.replace("0.01s", "0.01"),
+            format!("{good}\ntest result: FAILED. 0 passed; 1 failed;"),
+            format!("test result: FAILED. 0 passed; 1 failed;\n{good}"),
+            format!("{overflow}\n{good}"),
+            overflow,
+        ] {
+            assert!(
+                test_count(Some(0), &invalid).is_err(),
+                "unexpected success for {invalid:?}"
+            );
+        }
         assert_eq!(
             test_count(Some(0), &good.replace("2 passed", "0 passed")).unwrap(),
             None
@@ -591,7 +684,7 @@ mod tests {
             r#"#!/bin/sh
 dir=${LLVM_PROFILE_FILE%/*}
 printf profile > "$dir/not-a-pid.profraw"
-printf 'test result: ok. 1 passed; 0 failed;\n'
+printf 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\n'
 "#,
         );
         let run = campaign(Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap());
@@ -624,7 +717,7 @@ printf 'test result: ok. 1 passed; 0 failed;\n'
         let binary = script(
             dir.path(),
             "object",
-            "#!/bin/sh\nprintf 'test result: ok. 2 passed; 0 failed;\\n'\nexit 1\n",
+            "#!/bin/sh\nprintf 'test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s\\n'\nexit 1\n",
         );
         let run = campaign(Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap());
         let mut c = Campaign::new(&run, &dir.path().join("evidence"), "test").unwrap();

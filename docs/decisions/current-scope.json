@@ -181,7 +181,7 @@
     "xtask/src/compatibility.rs": "036b3da70dc40dcbce45d4d0fe61894591c0674c180824fef40c7e89abfc37f4",
     "xtask/src/coordinator_recovery.rs": "d29dfd88d57a1cd5d964a2358a2615b37b783f2268fc84791592fa07ce20f32d",
     "xtask/src/coverage.rs": "3d07d03d270d14d16c4c9d960635c958dddb4e96a7ea17438da69a21e71fa5b6",
-    "xtask/src/coverage_executables.rs": "62d803c6f98fc3f477b962dbd8deca6f765d7f7033f213322002b76591dee96b",
+    "xtask/src/coverage_executables.rs": "671b045d9c1169cdd1ba74e0072f08ebda56591bcecb971e634ce0afe83e9dad",
     "xtask/src/delivered_faults.rs": "adb0c3f9e44844324ba67e6550123424b4b6fd2231605c3c39dd23d01c795861",
     "xtask/src/delivery.rs": "6fd257af131db1925e24b1ed44752d824be5e615f5f59e8361b184fb372f0d63",
     "xtask/src/delivery_matrix.rs": "0dc8cdb7bc1391df4da16436626f2912c5695ae701ea254debde705c6274ca6a",
@@ -507,7 +507,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "bd60dc834389005c7accac281795d81fe39cec7923efd1a4f501875472e3f627",
+    "xtask/tests/mutations.json": "b9d9f6f7136b7095df25078dff9ee028237e9a59f2ddea77ff9c17c26555e93b",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -618,7 +618,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 5538
+    "xtask::xtask": 5539
   },
   "groups": [
     {
@@ -111170,6 +111170,350 @@
       ],
       "mutations": [
         "r1-odin-gen-write"
+      ]
+    },
+    {
+      "name": "COV-PARENT-EMPTY-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "test_count",
+        "kind": "try_propagation",
+        "conditions": [
+          "lines.next().context(\"missing libtest summary\")"
+        ],
+        "start_byte": 4147
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "failed_and_empty_tests_reject"
+        }
+      ],
+      "mutations": [
+        "r1-cov-parent-empty"
+      ]
+    },
+    {
+      "name": "COV-PARENT-PREFIX-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "test_count",
+        "kind": "try_propagation",
+        "conditions": [
+          "re.captures(last).context(\"invalid final libtest summary\")"
+        ],
+        "start_byte": 4446
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "failed_and_empty_tests_reject"
+        }
+      ],
+      "mutations": [
+        "r1-cov-parent-prefix",
+        "r1-cov-parent-suffix",
+        "r1-cov-parent-failed"
+      ]
+    },
+    {
+      "name": "COV-PARENT-OVERFLOW-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "test_count",
+        "kind": "try_propagation",
+        "conditions": [
+          "summary[1].parse::<u64>()"
+        ],
+        "start_byte": 4490
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "failed_and_empty_tests_reject"
+        }
+      ],
+      "mutations": [
+        "r1-cov-parent-overflow"
+      ]
+    },
+    {
+      "name": "COV-PARENT-NESTED-FOR-ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "test_count",
+        "kind": "for_iteration",
+        "conditions": [
+          "lines.filter(|line| line.starts_with(\"test result:\"))"
+        ],
+        "start_byte": 4497
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "failed_and_empty_tests_reject"
+        }
+      ],
+      "mutations": [
+        "r1-cov-parent-nested"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-PARENT-NESTED-FORMAT-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "test_count",
+        "kind": "try_propagation",
+        "conditions": [
+          "re\n            .captures(line)\n            .context(\"invalid nested libtest summary\")"
+        ],
+        "start_byte": 4671
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "failed_and_empty_tests_reject"
+        }
+      ],
+      "mutations": [
+        "r1-cov-parent-nested-format"
+      ]
+    },
+    {
+      "name": "COV-PARENT-NESTED-COUNT-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "test_count",
+        "kind": "try_propagation",
+        "conditions": [
+          "nested[1].parse::<u64>()"
+        ],
+        "start_byte": 4706
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "failed_and_empty_tests_reject"
+        }
+      ],
+      "mutations": [
+        "r1-cov-parent-nested-count"
+      ]
+    },
+    {
+      "name": "COV-PARENT-DIRECTORY-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "profiles",
+        "kind": "try_propagation",
+        "conditions": [
+          "fs::read_dir(directory)"
+        ],
+        "start_byte": 4848
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "raw_profile_discovery_rejects_missing_directory_bad_names_and_links"
+        }
+      ],
+      "mutations": [
+        "r1-cov-parent-directory"
+      ]
+    },
+    {
+      "name": "COV-PARENT-PARTIAL-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "profile_rows",
+        "kind": "try_propagation",
+        "conditions": [
+          "entries.collect::<std::io::Result<Vec<_>>>()"
+        ],
+        "start_byte": 5051
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "raw_profile_discovery_rejects_missing_directory_bad_names_and_links"
+        }
+      ],
+      "mutations": [
+        "r1-cov-parent-partial"
+      ]
+    },
+    {
+      "name": "COV-PARENT-UTF8-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "profile_rows",
+        "kind": "try_propagation",
+        "conditions": [
+          "p\n                .file_name()\n                .and_then(|s| s.to_str())\n                .context(\"UTF-8 raw profile name\")"
+        ],
+        "start_byte": 5402
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "raw_profile_discovery_rejects_missing_directory_bad_names_and_links"
+        }
+      ],
+      "mutations": [
+        "r1-cov-parent-utf8"
+      ]
+    },
+    {
+      "name": "COV-PARENT-LINK-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "profile_rows",
+        "kind": "if",
+        "conditions": [
+          "fs::symlink_metadata(&p)?.file_type().is_file()"
+        ],
+        "start_byte": 5508
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "raw_profile_discovery_rejects_missing_directory_bad_names_and_links"
+        }
+      ],
+      "mutations": [
+        "r1-cov-parent-link"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-PARENT-GONE-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "profile_rows",
+        "kind": "try_propagation",
+        "conditions": [
+          "fs::symlink_metadata(&p)"
+        ],
+        "start_byte": 5535
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "raw_profile_discovery_rejects_missing_directory_bad_names_and_links"
+        }
+      ],
+      "mutations": [
+        "r1-cov-parent-gone"
+      ]
+    },
+    {
+      "name": "COV-PARENT-ZERO-LET-ELSE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "execute",
+        "kind": "let_else",
+        "conditions": [
+          "test_count(result[\"test_exit\"].as_i64(), &String::from_utf8_lossy(&log))?"
+        ],
+        "start_byte": 7617
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "coverage_verdict_uses_only_final_stdout_summary"
+        }
+      ],
+      "mutations": [
+        "r1-cov-parent-zero"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-PARENT-RESIDUAL-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "execute",
+        "kind": "try_propagation",
+        "conditions": [
+          "test_count(result[\"test_exit\"].as_i64(), &String::from_utf8_lossy(&log))"
+        ],
+        "start_byte": 7707
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "coverage_verdict_uses_only_final_stdout_summary"
+        }
+      ],
+      "mutations": [
+        "r1-cov-parent-residual",
+        "r1-cov-parent-stderr"
       ]
     }
   ],
