@@ -46507,6 +46507,78 @@
       "exact_test": "r1_plan::tests::campaign_requires_both_membership_and_selection",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-planner-darwin-macos",
+      "file": "xtask/src/r1_plan.rs",
+      "old": "c[\"os\"] == \"macos\"",
+      "new": "false",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::tests::darwin_routes_each_native_source_and_oracle_independently",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-planner-darwin-unspecified",
+      "file": "xtask/src/r1_plan.rs",
+      "old": "c[\"os\"].is_null()",
+      "new": "true",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::tests::darwin_routes_each_native_source_and_oracle_independently",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-planner-darwin-storage",
+      "file": "xtask/src/r1_plan.rs",
+      "old": "matches!(\n                c[\"file\"].as_str(),\n                Some(\"src/storage/file.rs\" | \"src/storage/replacement.rs\")\n            )",
+      "new": "false",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::tests::darwin_routes_each_native_source_and_oracle_independently",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-planner-darwin-file-test",
+      "file": "xtask/src/r1_plan.rs",
+      "old": "test.starts_with(\"storage::file::\")",
+      "new": "false",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::tests::darwin_routes_each_native_source_and_oracle_independently",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-planner-darwin-ffi",
+      "file": "xtask/src/r1_plan.rs",
+      "old": "matches!(\n                    test,\n                    \"ffi::tests::file_factories_forward_options_and_preserve_stage_errors\"\n                        | \"ffi::decision_tests::native_path_length_boundary_and_encoding_contract\"\n                )",
+      "new": "false",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::tests::darwin_routes_each_native_source_and_oracle_independently",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-planner-darwin-native",
+      "file": "xtask/src/r1_plan.rs",
+      "old": "c[\"exact_test\"]\n                    .as_str()\n                    .is_some_and(|n| n.starts_with(\"native_\"))",
+      "new": "false",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::tests::darwin_routes_each_native_source_and_oracle_independently",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

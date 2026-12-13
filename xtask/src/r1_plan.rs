@@ -432,4 +432,30 @@ mod tests {
         assert!(included(true, false, false, true));
         assert!(!included(false, false, false, true));
     }
+
+    #[test]
+    fn darwin_routes_each_native_source_and_oracle_independently() {
+        // A plain case is portable. Linux-only controls stay excluded even
+        // if the file would normally select a native macOS worker.
+        assert!(!darwin_case(&json!({"os":"linux"})));
+        assert!(darwin_case(&json!({"os":"macos"})));
+        assert!(!darwin_case(&json!({})));
+        for file in ["src/storage/file.rs", "src/storage/replacement.rs"] {
+            assert!(darwin_case(&json!({"file":file})));
+            assert!(!darwin_case(&json!({"os":"linux","file":file})));
+        }
+        for test in [
+            "storage::file::native_open",
+            "ffi::tests::file_factories_forward_options_and_preserve_stage_errors",
+            "ffi::decision_tests::native_path_length_boundary_and_encoding_contract",
+        ] {
+            assert!(darwin_case(&json!({"test":test})), "{test}");
+        }
+        assert!(darwin_case(&json!({"exact_test":"native_reopen"})));
+        assert!(!darwin_case(&json!({
+            "file":"src/storage/file.rs.bak",
+            "test":"storage::file_other::open",
+            "exact_test":"non_native_reopen",
+        })));
+    }
 }

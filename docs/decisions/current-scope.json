@@ -212,7 +212,7 @@
     "xtask/src/quota_host.rs": "b16a0959de3c526c80cb671d9d851da35f7414a23371da9fa229dbd23fb377fa",
     "xtask/src/quota_oracle.rs": "b7140f47ab10e3c96237a22f76cd995103a884e0375fc4843e3d27e56cc36756",
     "xtask/src/quota_writeback.rs": "946fba589218567fc275f45e648b8fed8cb87a91ef1dcc3a3bbf071b0fe2d4b4",
-    "xtask/src/r1_plan.rs": "e89049647511672cd4d93fe1b995dc39c05b43ddcc0be0fc299c1f37282e750e",
+    "xtask/src/r1_plan.rs": "13d04ef0bc8d82a05c199a04a68a280448b990fc4c0d9c024a09484d2dd0a91c",
     "xtask/src/replica_progress.rs": "b563f10ff6b6f51620ca67ad861f4fc0bfaa036127d14b19bd7a05e4d570d7f6",
     "xtask/src/replica_progress/monitor.rs": "53081b155fe4a54391d4cee507f711013dcbac79cfb2c181963f05b26066061c",
     "xtask/src/resource_campaign.rs": "273fab4d21f677edd90acfe7661e96bdcce531571afdb91e1cb38f1e9c6830e5",
@@ -507,7 +507,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "4d0f60bcf34a1f00852118a158e359fcaa267b7282488f1590b7738c2c5190f4",
+    "xtask/tests/mutations.json": "7f74d4acd2cd38746a7b4de116a0ef221d08a80baa76cc5f3ca96a6063602ef1",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -102185,6 +102185,417 @@
         },
         {
           "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PLANNER-DARWIN-MACOS-UNSPECIFIED-STORAGE-FILE-TEST-FFI-NATIVE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan.rs",
+        "owner": "darwin_case",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "c[\"os\"] == \"macos\"",
+          "c[\"os\"].is_null()",
+          "matches!(\n                c[\"file\"].as_str(),\n                Some(\"src/storage/file.rs\" | \"src/storage/replacement.rs\")\n            )",
+          "test.starts_with(\"storage::file::\")",
+          "matches!(\n                    test,\n                    \"ffi::tests::file_factories_forward_options_and_preserve_stage_errors\"\n                        | \"ffi::decision_tests::native_path_length_boundary_and_encoding_contract\"\n                )",
+          "c[\"exact_test\"]\n                    .as_str()\n                    .is_some_and(|n| n.starts_with(\"native_\"))"
+        ],
+        "start_byte": 1482
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan.rs",
+          "name": "darwin_routes_each_native_source_and_oracle_independently"
+        }
+      ],
+      "mutations": [
+        "r1-planner-darwin-macos",
+        "r1-planner-darwin-unspecified",
+        "r1-planner-darwin-storage",
+        "r1-planner-darwin-file-test",
+        "r1-planner-darwin-ffi",
+        "r1-planner-darwin-native"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PLANNER-DARWIN-UNSPECIFIED-STORAGE-FILE-TEST-FFI-NATIVE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan.rs",
+        "owner": "darwin_case",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "c[\"os\"].is_null()",
+          "matches!(\n                c[\"file\"].as_str(),\n                Some(\"src/storage/file.rs\" | \"src/storage/replacement.rs\")\n            )",
+          "test.starts_with(\"storage::file::\")",
+          "matches!(\n                    test,\n                    \"ffi::tests::file_factories_forward_options_and_preserve_stage_errors\"\n                        | \"ffi::decision_tests::native_path_length_boundary_and_encoding_contract\"\n                )",
+          "c[\"exact_test\"]\n                    .as_str()\n                    .is_some_and(|n| n.starts_with(\"native_\"))"
+        ],
+        "start_byte": 1513
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan.rs",
+          "name": "darwin_routes_each_native_source_and_oracle_independently"
+        }
+      ],
+      "mutations": [
+        "r1-planner-darwin-unspecified",
+        "r1-planner-darwin-storage",
+        "r1-planner-darwin-file-test",
+        "r1-planner-darwin-ffi",
+        "r1-planner-darwin-native"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PLANNER-DARWIN-STORAGE-FILE-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan.rs",
+        "owner": "darwin_case",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "matches!(\n                c[\"file\"].as_str(),\n                Some(\"src/storage/file.rs\" | \"src/storage/replacement.rs\")\n            )",
+          "test.starts_with(\"storage::file::\")"
+        ],
+        "start_byte": 1547
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan.rs",
+          "name": "darwin_routes_each_native_source_and_oracle_independently"
+        }
+      ],
+      "mutations": [
+        "r1-planner-darwin-storage",
+        "r1-planner-darwin-file-test"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PLANNER-DARWIN-STORAGE-FILE-TEST-FFI",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan.rs",
+        "owner": "darwin_case",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "matches!(\n                c[\"file\"].as_str(),\n                Some(\"src/storage/file.rs\" | \"src/storage/replacement.rs\")\n            )",
+          "test.starts_with(\"storage::file::\")",
+          "matches!(\n                    test,\n                    \"ffi::tests::file_factories_forward_options_and_preserve_stage_errors\"\n                        | \"ffi::decision_tests::native_path_length_boundary_and_encoding_contract\"\n                )"
+        ],
+        "start_byte": 1547
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan.rs",
+          "name": "darwin_routes_each_native_source_and_oracle_independently"
+        }
+      ],
+      "mutations": [
+        "r1-planner-darwin-storage",
+        "r1-planner-darwin-file-test",
+        "r1-planner-darwin-ffi"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PLANNER-DARWIN-STORAGE-FILE-TEST-FFI-NATIVE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan.rs",
+        "owner": "darwin_case",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "matches!(\n                c[\"file\"].as_str(),\n                Some(\"src/storage/file.rs\" | \"src/storage/replacement.rs\")\n            )",
+          "test.starts_with(\"storage::file::\")",
+          "matches!(\n                    test,\n                    \"ffi::tests::file_factories_forward_options_and_preserve_stage_errors\"\n                        | \"ffi::decision_tests::native_path_length_boundary_and_encoding_contract\"\n                )",
+          "c[\"exact_test\"]\n                    .as_str()\n                    .is_some_and(|n| n.starts_with(\"native_\"))"
+        ],
+        "start_byte": 1547
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan.rs",
+          "name": "darwin_routes_each_native_source_and_oracle_independently"
+        }
+      ],
+      "mutations": [
+        "r1-planner-darwin-storage",
+        "r1-planner-darwin-file-test",
+        "r1-planner-darwin-ffi",
+        "r1-planner-darwin-native"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
             false,
             true
           ],
