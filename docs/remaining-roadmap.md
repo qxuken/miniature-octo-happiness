@@ -5746,3 +5746,41 @@ The ledger adds 30 reviewed records and preserves the existing controls
 through the compound report extraction. Of 12,177 decisions, 7,288 tooling
 records remain open, including 5,260 in the xtask binary. The inventory
 lists 5,247 blind spots. Compiler MC/DC remains separate.
+
+### Resource oracles at 748a7f0
+
+A regression reproduced acceptance of a 62 MiB restore from a 61 MiB
+backup in the synthetic cycle report. The verifier now binds the first
+open to the actual seed length, checks growth after the commits, and
+requires the three successful maintenance lengths to agree. The driver
+compares the backup with the restored and compacted files before retiring
+the copies. Both maintenance modes passed all [24 cycles per mode](compound-resource-envelope.md#verified-maintenance-copies-at-748a7f0)
+on macOS/APFS and Docker Linux/ext4. The same source passed all 24 breadth
+phases and nine namespace cases on each host.
+
+All 148 inventoried decisions in `xtask/src/resource_oracle.rs` now have
+named source controls. This batch covers the remaining 33 decisions in
+breadth digests, fresh and recovered states, cycle transitions and native
+namespace diagnostics. The inventory review found zero failures among
+12,177 decisions. The 7,255 remaining open records concern tooling,
+including 5,227 in the xtask binary. The 5,248 blind spots and compiler
+MC/DC still need separate evaluation.
+
+Rust 1.100.0 debug and release each passed 312 xtask tests on macOS
+(three ignored) and 344 on Linux (one ignored). Both strict Clippy runs
+passed. All 52 new mutations were caught in each profile on each host.
+Run `cargo +1.100.0 xtask mutations --case r1-resource-matrix- --toolchain 1.100.0`
+with and without `--release`. Both hosts agreed on the 132-job plan of
+4,125 Linux, 4,064 macOS and 32 Windows cases per profile. All 130
+Unix worker lists matched. Hosted execution remains pending.
+
+The [local archive checksum](decisions/r3-oracles-748a7f0.sha256) covers
+`target/archived-proof/r3-oracles-748a7f0.tar.zst`. Extract into an empty
+directory and run `sh restore.sh` with Git, tar with zstd support, shasum
+and Python 3.14.8. Set `XTASK` to the absolute path of a trusted release
+xtask binary for Rust replay. Optional arguments select campaign names
+from the [controller pins](decisions/r3-oracle-pins-748a7f0.sha256), for
+example `sh restore.sh compound-isolation-linux`. Fresh extraction checked
+652 mutation command receipts, both worker plans, source and artifact hashes,
+raw reports and process measurements. The macOS release verifier replayed
+all six campaigns. Off-machine retention remains open.

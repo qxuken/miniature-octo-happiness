@@ -1352,3 +1352,47 @@ cargo +1.100.0 xtask resource compound --revision 372ac0d --output /tmp/compound
 
 The [replay record](remaining-roadmap.md#compound-images-at-372ac0d)
 includes the negative cases and exact control selection.
+
+## Verified maintenance copies at 748a7f0
+
+On each host the 24 ordinary and 24 isolated cycles started from the
+compacted revision-212 image. Each cycle committed 32 updates, checked
+image and copy-budget rejection, then backed up, restored and compacted.
+Before deleting either copy, the worker compared backup bytes with both
+restored and compacted bytes using bounded buffers. All 96 cycles across
+both hosts passed. Each run ended at revision 980 with 64 retained roots
+and a 63,074,304-byte compacted image.
+
+| Host and mode | Worker elapsed | Sampled group peak KiB | Samples with RSS beyond leader |
+|---|---:|---:|---:|
+| macOS arm64 APFS, ordinary | 63.93 s | 131,728 | 3 |
+| macOS arm64 APFS, isolated | 64.51 s | 186,608 | 260 |
+| Docker Linux arm64 ext4, ordinary | 56.18 s | 124,340 | 0 |
+| Docker Linux arm64 ext4, isolated | 56.48 s | 174,088 | 311 |
+
+Elapsed time includes workload verification and byte comparisons. The
+process group measurement sums sampled RSS, including shared pages.
+It cannot establish the engine allocation peak or a deployment ceiling.
+
+The breadth runs on both hosts started at 63,574,016 bytes, compacted
+to 58,523,648 bytes and reopened revision 135 at 62,967,808 bytes after
+the concurrent retry. The 24 phases also covered torn appends, checksum
+edges, witness recovery and exact tail capacity. Each namespace run
+checked all nine outcomes, including quota error 69 on macOS and 122 on
+Linux, followed by fresh opens and retries at revision 212.
+
+To reproduce, use a clean checkout of `748a7f0` and fresh output paths.
+
+```sh
+for profile in compound-isolation compound-breadth namespace-failures
+do
+  cargo +1.100.0 xtask resource "$profile" --revision 748a7f0 --output "/tmp/$profile-mac"
+  cargo +1.100.0 xtask resource "$profile" --revision 748a7f0 --output "/tmp/$profile-linux" \
+    --docker-image sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea
+done
+```
+
+The [replay record](remaining-roadmap.md#resource-oracles-at-748a7f0)
+covers all six retained reports. The per-cycle comparison runs live.
+Replay verifies recorded lengths and the retained final images. Intermediate
+copies are gone by design.
