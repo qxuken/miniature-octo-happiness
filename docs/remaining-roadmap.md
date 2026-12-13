@@ -5358,3 +5358,32 @@ The [focused dispatch instructions](release-contract.md#rechecking-a-windows-can
 describe the distinction between workflow and candidate revisions.
 The default full release matrix and final release source remain separate
 gates.
+
+### Proof transfer and restoration at bcefa12
+
+The Unix [proof-set command](proof-custody.md) copied the seven
+PR #114 archives from macOS APFS to Docker Linux ext4 and back to a
+fresh directory on macOS. The independent manifest had SHA-256
+`aa88e0480d21ec1598788e1e1fa4782f0a4d50166746531a9a25ee6cbe7e84b1`.
+The 634,053,552 archive bytes passed readback and separate checksum
+checks on both platforms. On return, the optimized macOS verifier took
+1.59 seconds with peak RSS of 4,292,608 bytes. This measures one local
+read and makes no claim about NAS performance.
+
+A process kill during the first file left no completion manifest.
+Verification and reuse of the interrupted output both failed. A fresh
+attempt succeeded. All seven replay procedures passed after fresh
+extraction of the returned copies. They included the isolated delivery
+matrix, recorded 22-target fuzz evidence, R1 shard receipts, operational
+workloads, compatibility results, Windows recovery and dependency notices.
+
+Five transfer tests per debug and release profile and strict xtask Clippy
+passed on each host. Inventory review first rejected the stale reference
+to the updated Windows instructions in the release contract. Repinning
+that file and the new tools reconciled 12,139 decisions across 240 files.
+There are 7,456 open tooling records. See the [transfer logs and source
+manifest](decisions/proof-set-bcefa12.sha256).
+
+Both filesystems used the same development machine. The NAS was unmounted.
+R7 still requires a separately held copy, a restore from that storage,
+a retention policy and named custody responsibilities for the release.
