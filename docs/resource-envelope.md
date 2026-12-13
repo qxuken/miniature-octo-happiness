@@ -238,3 +238,26 @@ drafts/writers/readers and directed publication recovery on exact c583ca7.
 It records separate native/simulator RSS and copy budgets on Mac/APFS and
 Docker Linux/ext4. This report preserves its original four independent cases
 and source; neither result is a general process-memory or latency ceiling.
+
+## Phase verification at 91d4e5b
+
+The December 13 follow-up ran the private Rust verifier on arm64 macOS/APFS
+and Docker Linux/overlayfs. Both produced 20 phases and a completion row.
+The expected retained set comes from the phase table. A valid digest for
+a different set fails. Three reopen samples for each image must agree on
+file length and revision and carry consecutive sample numbers.
+
+| Observation | Result on both hosts |
+|---|---|
+| 64 MiB core limit | 244 drafts and 32 fillers, 67,108,685 live bytes. Rejection preserved revision 129 and all 64 roots. |
+| Release and reopen | Releasing the 64 roots advanced the revision to 193. Reopen preserved the released state. |
+| Synthetic boundary | Compaction reduced 67,108,864 bytes to 17,588,224 at revision 130 with 64 roots. |
+| Natural limit with 256 MiB core budget | 72 values of 896 KiB left 94,208 append bytes. Reopen, backup, restore and compaction preserved revision 81 and eight retained prefixes. Compaction reduced 67,014,656 bytes to 66,416,640. |
+
+From a clean checkout of `91d4e5b`, run
+`cargo +1.100.0 xtask resource envelope --revision 91d4e5b --output /tmp/envelope-mac`.
+Use a fresh output path for each run. For the Linux repeat, add
+`--docker-image sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea`
+with the offline image available locally. The [replay record](remaining-roadmap.md#finite-resource-evidence-at-91d4e5b)
+covers the finite cases. Deployment latency and longer contention schedules
+remain open.

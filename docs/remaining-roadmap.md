@@ -5599,3 +5599,33 @@ The review adds 38 directed source records and 15 error propagation
 records. Of 12,139 decisions, 7,347 tooling records remain open,
 including 5,319 in the xtask binary. The compiler MC/DC obligation and
 5,230 blind spots remain separate.
+
+### Finite resource evidence at 91d4e5b
+
+Two regressions reproduced false passes on the prior verifier. A row for
+64 retained roots could supply the digest and count for zero roots.
+A rejected commit could report an advanced revision. The verifier now
+derives the expected history from each phase, checks its budget and
+revision, and reconciles image lengths and recovery samples. The
+[20-phase run](resource-envelope.md#phase-verification-at-91d4e5b) passed
+on macOS and Docker Linux. Engine behavior is unchanged.
+
+With Rust 1.100.0, each debug and release xtask suite passed 304 tests
+on macOS (three ignored) and 336 on Linux (one ignored). Strict Clippy
+passed on both. All 19 controls were caught in each run. Reproduce with
+`cargo +1.100.0 xtask mutations --case r1-envelope-phase- --toolchain 1.100.0`
+and repeat with `--release`. The twelve reviewed decisions replace ten open
+records. Of 12,141 decisions, 7,337 tooling records remain open, including
+5,309 in the xtask binary. The 5,229 blind spots and compiler MC/DC
+obligations remain separate.
+
+Both hosts emitted the same 126-job plan and matched all 124 Unix worker
+lists across profiles. It preserves the PR #115 order and adds 112 Unix
+controls, giving 3,960 Linux, 3,899 macOS and 32 Windows cases per profile.
+Only the new batch ran here. Hosted execution and proof transfer remain open.
+
+The [checksum](decisions/r3-envelope-91d4e5b.sha256) identifies the local
+`target/archived-proof/r3-envelope-91d4e5b.tar.zst` bundle. Fresh extraction
+and `sh restore.sh` with Git, tar and Python 3.14.8 rechecked the source tree,
+260 mutation command receipts, worker lists, both workload manifests, raw
+samples, payload digests against the fixture and final database lengths.
