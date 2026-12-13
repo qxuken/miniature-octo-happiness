@@ -6062,3 +6062,18 @@ records open, including 5,154 in the xtask binary. The previous 13
 parent controls were rebound by owner, kind and exact condition text.
 Their earlier mutation results retain their original source scope.
 Runtime and driver queues remain clear. Compiler-wide MC/DC is unmeasured.
+
+### Parent workspace replay and automation
+
+The [full run](coverage-executables.md#full-workspace-run-at-6f81e7b)
+at `6f81e7b` executed all 68 eligible objects with 1,442 passing tests
+and 20 ignored. Its degraded result retains six empty test runs and
+nine empty production scopes. All 62 nonempty parent exports replayed.
+The [macro follow-up](coverage-executables.md#macro-parent-follow-up-at-9b3db51)
+closed the four missed outcomes on that executable only. The R1 source
+queue is unchanged. Both archives are local.
+
+The [automation proposal](qualification-automation.md) prioritizes a
+private Rust verifier that can replay raw coverage evidence before
+scheduling wider work. The current archive-specific replay scripts and
+manual checks do not yet implement that command.

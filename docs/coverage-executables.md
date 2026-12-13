@@ -280,3 +280,35 @@ verified the source tree, all 89 executable hashes and Cargo identities,
 only each nonempty parent's raw profiles reproduced all 62 LLVM exports
 and the CSV. The archive omits build caches and rendered HTML. No union
 or compiler MC/DC result is inferred.
+
+## Macro parent follow-up at 9b3db51
+
+The macro unit executable at `6f81e7b` still had 96 of 100 reported
+branch outcomes. Four existing integration controls already tested the
+diagnostics, but their execution was outside the macro unit object.
+Additional rows in the unit fixtures exercise duplicate model type IDs,
+a struct-level resolve marker, an unknown resolution option and a
+duplicate field marker. Production expansion code is unchanged.
+
+The [targeted result](decisions/r1-macro-9b3db51.csv) at `9b3db51`
+measured 100 of 100 outcomes in that parent on macOS arm64. Repeat the
+full command above with `--select weekend-db-macros::weekend_db_macros`
+and a new output directory. The same replay procedure and prerequisites
+apply to [this archive](decisions/r1-macro-9b3db51.sha256). Fresh
+extraction reproduced the export, four mutation receipts in each of
+four lanes and their exact passing baselines.
+
+Rust 1.100.0 passed all 48 macro package tests in debug and release on
+macOS and Docker Linux arm64, plus strict Clippy. Repeat with
+`cargo +1.100.0 test --offline --locked -p weekend-db-macros --all-features`
+and the following commands, adding `--release` for the second profile.
+
+```sh
+mkdir -p target
+printf '%s\n' r1-derive-model-type-id r1-derive-resolution-struct-marker \
+  r1-derive-resolution-option r1-derive-resolution-duplicate-marker > target/macro-cases
+cargo +1.100.0 xtask mutations --toolchain 1.100.0 --cases-file target/macro-cases
+```
+
+The focused follow-up does not supersede the earlier full run. Compiler
+MC/DC remains unmeasured.
