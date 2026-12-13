@@ -5784,3 +5784,53 @@ example `sh restore.sh compound-isolation-linux`. Fresh extraction checked
 652 mutation command receipts, both worker plans, source and artifact hashes,
 raw reports and process measurements. The macOS release verifier replayed
 all six campaigns. Off-machine retention remains open.
+
+## Resource image verification at c2c6c52
+
+A self-consistent envelope report and inventory previously passed without
+any database files. The regression first reproduced this with all six files
+absent. Both live copyback and offline `resource-verify` now require the
+following evidence after checking the worker inventory against disk.
+
+| Workload | Required files and comparisons |
+|---|---|
+| Envelope | Match final lengths for nested, zero-tail, backup, restore, compacted and depth images to zero-based rows 9, 11, 16, 17, 18 and 19. Require identical SHA-256 for backup, restore and compaction. Reject extra entries in either data directory. |
+| Resilience | Match each maintenance control to the native compacted backup. Require one file per maintenance directory and six empty recovery directories. |
+| Namespace failures | Match the control to the native backup in addition to checking its 63,074,304-byte length, directory contents, source and shim. |
+
+The hashes come from the checked inventory. Equal lengths alone cannot
+detect changes to a copy. Files with no identical reference have a final
+length check and the digest bound by the separate controller pin. Replay
+does not open these files in the database engine.
+
+Rust 1.100.0 passed 315 xtask tests on macOS (three ignored) and 347 on
+Docker Linux (one ignored) per profile, plus strict Clippy on both hosts.
+Debug and release each caught all 17 new controls and the existing
+`r1-run-bind-matrix` control on each host, 72 detections total. Reproduce
+with `cargo +1.100.0 xtask mutations --case r1-retained-images- --toolchain 1.100.0`
+and repeat with `--case r1-run-bind-matrix`, each with and without
+`--release`. Both hosts agreed on all 130 Unix worker lists and the
+132-job full plan of 4,142 Linux, 4,081 macOS and 32 Windows cases per
+profile. Hosted execution is pending.
+
+The refreshed review covers 12,183 decisions in 240 files with zero scan
+failures. Six new records and nine directed closures leave 7,252 open
+tooling records, including 5,224 in the xtask binary. Runtime and driver
+queues remain clear. The 5,256 scanner blind spots and compiler-wide
+MC/DC still require separate assessment.
+
+All six fresh envelope, resilience and namespace campaigns passed on
+macOS/APFS and Docker Linux/ext4. On both hosts the three reachable copies
+were identical at 66,416,640 bytes. Each host replayed two maintenance
+runs, six recovery runs and nine namespace failure cases. Fresh extraction
+verified the source tree, 252 mutation command receipts, worker plans,
+controller pins, raw rows, process samples and artifact digests. The macOS
+release verifier replayed all six extracted campaigns.
+
+Check the [local archive digest](decisions/r3-images-c2c6c52.sha256)
+against `target/archived-proof/r3-images-c2c6c52.tar.zst`. Extract into an
+empty directory, compare `controllers.sha256` with the [independent pins](decisions/r3-image-pins-c2c6c52.sha256)
+and run `sh restore.sh` with Git, tar with zstd, shasum and Python 3.14.8.
+Set `XTASK` to the absolute path of a trusted release binary for Rust replay.
+To limit disk use, select one campaign, for example
+`sh restore.sh resilience-linux`. Off-machine retention remains open.
