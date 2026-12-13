@@ -353,10 +353,15 @@ const WRITES_PER_LANE: usize = 16;
 pub(crate) struct BreadthSchedule {
     pub reader_period_us: Option<u64>,
     pub writer_period_us: Option<u64>,
+    pub cycles: Option<u64>,
 }
 
 #[cfg(unix)]
 impl BreadthSchedule {
+    pub fn cycle_count(self) -> usize {
+        self.cycles.unwrap_or(8) as usize
+    }
+
     pub(crate) fn validate(self) -> Result<Option<usize>> {
         if let Some(period) = self.writer_period_us {
             ensure!(
@@ -364,7 +369,21 @@ impl BreadthSchedule {
                 "writer period requires fixed reader arrivals and must be between 1000 and 48000 us"
             );
         }
-        self.reader_period_us.map(arrivals_per_lane).transpose()
+        let requests = self.reader_period_us.map(arrivals_per_lane).transpose()?;
+        if let Some(cycles) = self.cycles {
+            ensure!(
+                self.writer_period_us.is_some() && (8..=32).contains(&cycles),
+                "cycles requires scheduled writers and 8 to 32 cycles"
+            );
+            // Bound all four reader lanes to the existing maximum at 250 us
+            // for eight cycles. Keep the supervisor's 8 MiB stream limit.
+            ensure!(
+                requests.context("cycles requires fixed reader arrivals")? * self.cycle_count()
+                    <= 24_576,
+                "cycle count exceeds the scheduled reader sample budget"
+            );
+        }
+        Ok(requests)
     }
 }
 
@@ -483,13 +502,17 @@ pub(crate) fn sustained_breadth(
     } else {
         "breadth-sustained"
     };
+    let requests = schedule.validate()?;
+    let cycles = schedule.cycle_count();
     ensure!(
-        rows.len() == 10 && rows.last() == Some(&completion(profile, source)),
+        rows.len() == cycles + 2 && rows.last() == Some(&completion(profile, source)),
         "incomplete sustained breadth cycles or wrong build identity"
     );
     let mut start_bytes = 58_523_648;
     let mut expected_seed = json!({"phase":"sustained_seed","revision":133,"digest":breadth_digest(133),"file_bytes":start_bytes});
-    let requests = schedule.validate()?;
+    if let Some(count) = schedule.cycles {
+        expected_seed["cycles"] = json!(count);
+    }
     if let Some(period_us) = schedule.reader_period_us {
         expected_seed["arrival_period_us"] = json!(period_us);
         expected_seed["arrivals_per_lane"] = json!(requests.unwrap());
@@ -516,7 +539,7 @@ pub(crate) fn sustained_breadth(
         .writer_period_us
         .map(|period| ArrivalTimings::new(period, WRITES_PER_LANE));
     let mut drafts = Vec::new();
-    for (index, row) in rows[1..9].iter().enumerate() {
+    for (index, row) in rows[1..=cycles].iter().enumerate() {
         let cycle = index as u64 + 1;
         let start = 133 + 48 * (cycle - 1);
         let end = start + 48;
@@ -580,6 +603,9 @@ pub(crate) fn sustained_breadth(
             sequences[writer] += 1;
             states.push(sequences);
         }
+        // Readers of the same revision can run in any order. Only the
+        // earliest finish and latest start constrain adjacent publications.
+        let mut windows = vec![(u64::MAX, 0); states.len()];
         let mut seen = std::collections::BTreeSet::new();
         for samples in readers {
             if let Some(requests) = requests {
@@ -613,12 +639,9 @@ pub(crate) fn sustained_breadth(
                     prior_done = done;
                 }
                 if writer_clock.is_some() {
-                    let offset = (revision - start) as usize;
-                    ensure!(
-                        (offset == 0 || order[offset - 1].2 <= done)
-                            && order[offset..].iter().all(|entry| entry.3 >= began),
-                        "reader timing disagrees with writer publication"
-                    );
+                    let (first_done, last_start) = &mut windows[(revision - start) as usize];
+                    *first_done = (*first_done).min(done);
+                    *last_start = (*last_start).max(began);
                 }
                 if arrivals || i != 0 {
                     acquisitions.push(ns);
@@ -630,6 +653,24 @@ pub(crate) fn sustained_breadth(
                     }
                 }
                 previous = revision;
+            }
+        }
+        if writer_clock.is_some() {
+            // Place each publication at the earliest feasible tick. It must
+            // follow every read of the prior state and fit its commit interval.
+            let mut published = 0;
+            for (offset, (first_done, last_start)) in windows.into_iter().enumerate() {
+                ensure!(
+                    published <= first_done,
+                    "reader timing disagrees with writer publication"
+                );
+                if let Some(&(_, _, commit, done)) = order.get(offset) {
+                    published = published.max(last_start).max(commit);
+                    ensure!(
+                        published <= done,
+                        "writer publication cannot fit the observed history"
+                    );
+                }
             }
         }
         ensure!(
@@ -1364,10 +1405,37 @@ mod tests {
     }
 
     #[test]
-    fn scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits() {
+    fn extended_schedule_binds_cycles_and_bounds_total_samples() {
+        let schedule = |period, cycles| BreadthSchedule {
+            reader_period_us: Some(period),
+            writer_period_us: Some(8_000),
+            cycles: Some(cycles),
+        };
+        for (period, max) in [(250, 8), (500, 16), (1_000, 32)] {
+            assert!(schedule(period, max).validate().is_ok());
+            assert!(schedule(period, max + 1).validate().is_err());
+        }
+        for cycles in [0, 7, u64::MAX] {
+            assert!(schedule(1_000, cycles).validate().is_err());
+        }
+        let mut missing = schedule(1_000, 8);
+        missing.writer_period_us = None;
+        assert!(missing.validate().is_err());
+        let (mut rows, default) = scheduled_fixture();
+        let explicit = schedule(1_000, 8);
+        assert!(sustained_breadth(&rows, "sample", explicit).is_err());
+        rows[0]["cycles"] = json!(8);
+        sustained_breadth(&rows, "sample", explicit).unwrap();
+        assert!(sustained_breadth(&rows, "sample", default).is_err());
+        rows[0]["cycles"] = json!(32);
+        assert!(sustained_breadth(&rows, "sample", schedule(1_000, 32)).is_err());
+    }
+
+    fn scheduled_fixture() -> (Vec<Value>, BreadthSchedule) {
         let schedule = BreadthSchedule {
             reader_period_us: Some(1_000),
             writer_period_us: Some(8_000),
+            cycles: None,
         };
         let mut rows = sustained_fixture();
         rows[0]["arrival_period_us"] = json!(1_000);
@@ -1413,6 +1481,47 @@ mod tests {
             row["writers"] = json!(writers);
             row["readers"] = json!([reader.clone(), reader.clone(), reader.clone(), reader]);
         }
+        (rows, schedule)
+    }
+
+    #[test]
+    fn scheduled_history_requires_one_publication_order_across_lanes() {
+        let (rows, schedule) = scheduled_fixture();
+        let reject = |history: &[Value]| {
+            let err = sustained_breadth(history, "sample", schedule).unwrap_err();
+            assert!(err.to_string().contains("writer publication"), "{err}");
+        };
+
+        // A reader can finish exactly when the first of three commits starts.
+        // Moving that start one tick later makes the entire prefix impossible.
+        let mut early = rows.clone();
+        for lane in 0..4 {
+            early[1]["readers"][lane][16] = json!([136, 50, 1, 1, 1, 16_000_000, 16_000_100]);
+        }
+        early[1]["writers"][0][0][2] = json!(16_000_100);
+        sustained_breadth(&early, "sample", schedule).unwrap();
+        early[1]["writers"][0][0][2] = json!(16_000_101);
+        reject(&early);
+
+        // A different lane still sees 133 after this lane finished reading 136.
+        let mut stale = rows.clone();
+        for i in [15, 16] {
+            let began = i * 1_000_000;
+            stale[1]["readers"][0][i] = json!([136, 50, 1, 1, 1, began, began + 100]);
+        }
+        reject(&stale);
+
+        // Revision 135 finishes before 134 can publish, even though no reader
+        // sampled either intermediate state.
+        let mut reversed = rows;
+        reversed[1]["writers"][0][0][2] = json!(16_999_999);
+        reversed[1]["writers"][1][0][3] = json!(16_999_998);
+        reject(&reversed);
+    }
+
+    #[test]
+    fn scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits() {
+        let (rows, schedule) = scheduled_fixture();
         let summary = sustained_breadth(&rows, "sample", schedule).unwrap();
         assert_eq!(summary["arrivals"]["response"]["count"], 24_576);
         assert_eq!(
@@ -1438,7 +1547,9 @@ mod tests {
                 .contains("overlaps")
         );
         bad = rows.clone();
-        bad[1]["readers"][0][0] = json!([139, 50, 2, 2, 2, 0, 100]);
+        // Keep the lane monotone so only the premature observation fails.
+        bad[1]["writers"][2][1][2] = json!(33_000_101);
+        bad[1]["readers"][0][33] = json!([139, 50, 2, 2, 2, 33_000_000, 33_000_100]);
         assert!(
             sustained_breadth(&bad, "sample", schedule)
                 .unwrap_err()

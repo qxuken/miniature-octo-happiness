@@ -5200,3 +5200,224 @@ The first campaign was rejected. The retention and compaction target exited zero
 [Run 48998869208](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48998869208) finished with 137 successful checks and one skip. All 118 R1 jobs passed. The [macOS archive](decisions/r1-macos-61d06ea.sha256) replayed 29 shards per profile after fresh extraction with `sh restore.sh`. Each profile recorded 3,651 detections, 3,499 baselines and 14,568 receipts. All 16 altered samples were rejected.
 
 The combined Linux and macOS replay covered 116 shards, 14,726 detections, 14,120 baselines and 58,762 command receipts. Windows added 32 cases and 137 receipts per profile. These results apply to 61d06ea. The expanded inventory and later evidence commits require their own hosted run.
+
+### PR #114 hosted head and test merge
+
+At head `00f9f46`, [engine checks](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49041166703)
+and [bounded fuzzing](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49041166697)
+finished with 141 successes and one compatibility skip. All 122 R1 shards
+passed. Fresh extraction reconciled 15,278 detections and 60,972 command
+receipts across debug and release. The replay rejected 74 altered samples.
+The ledger had 7,402 open tooling records and no open runtime or driver
+records. Compiler-wide MC/DC remains unmeasured.
+
+The tested merge `afc92dc3c35aefc6fc126dee95146ff0e9894685` passed isolated
+delivery verification for all four feature combinations on macOS arm64,
+Docker Linux arm64, hosted Linux x64 and Windows x64. The same-source
+22-target ASan run completed 20,828 executions. The longer campaign above
+belongs to the earlier revision. The December 13 dependency snapshot
+matched all 141 registry versions across 14 locked manifests. Independent
+replay checked 16 native inventories and four Rust consumer inventories.
+
+Operator rehearsals passed 85 outcomes per profile on each arm64 host.
+Both hosts verified the other's restored databases and rejected stale
+journals. The snapshot follower reconciled four lost replies and reopened
+at revision 93 with 31 retained roots. Study peers converged after 30
+offline rounds and six paired restarts. The separate accelerated month
+covered 120 sync sessions, eight interruptions and 30 retained roots per
+node.
+
+The [archive hashes](decisions/qualification-afc92dc.sha256) distinguish
+head evidence from merge evidence. Keep these local archives pending
+off-machine custody. A release still requires a final candidate, accepted
+deployment budgets and owner sign-off.
+
+### R3 publication timing and retained history
+
+The [four-rate replay](compound-resource-envelope.md#four-writer-rates-at-afc92dc)
+and [512-bookmark comparison](sqlite-baseline.md#256-key-edits-and-512-retained-revisions-at-afc92dc)
+use the same test merge. The follow-up changes the qualification verifier
+only. An old trace could pass with a read finishing before an earlier
+commit started, a later read seeing an older revision on another lane, or
+two disjoint commits finishing in reverse revision order.
+
+All eight original summaries reproduced with the stronger verifier on
+both hosts. An independent sweep of completion deadlines checked 393,216
+reads and 3,072 commits. A separate three-tick enumeration compared the
+publication loop with all possible placements for two commits and three
+reader intervals in 7,776 cases. The macOS reader verified revision 517
+and 64 retained roots per final file, including the nested map values.
+Fresh extraction of `r3-afc92dc.tar.zst` and `sh restore.sh` reproduced
+the independent measurements and database checks on macOS arm64. See the
+[archive hashes](decisions/qualification-afc92dc.sha256).
+
+The resource tests passed in debug and release on macOS (23 per profile)
+and Docker Linux (24 per profile). Both passed strict xtask Clippy and
+reconciled 12,089 decisions in 239 files with zero inventory failures.
+The change adds four tooling records, bringing open tooling records to
+7,406. Runtime and driver counts are unchanged. Deployment qualification
+still needs representative hardware, sustained load and accepted limits.
+
+### Extended maintenance schedule at 3a703bf
+
+[32 consecutive cycles](compound-resource-envelope.md#longer-contention-and-maintenance-at-3a703bf)
+passed on macOS APFS and Docker Linux ext4. Independent replay checked
+3,072 commits, 196,608 reads and both final images. The resource suite
+passed in debug and release on macOS (24 tests per profile) and Linux
+(25). Both hosts passed strict Clippy for the controller and compound
+driver. The updated ledger accounts for 12,100 decisions, including 11
+additional tooling records. All 7,417 open records concern tooling.
+The five invalid CLI schedules failed before creating output. The
+deployment soak and service budgets still require representative hosts.
+
+### Compatibility at the PR #114 test merge
+
+On macOS arm64 APFS and Docker Linux arm64 ext4, the five release
+workflow profiles passed against `afc92dc3c35aefc6fc126dee95146ff0e9894685`.
+The archive replay verified the original lockfiles, endpoint identities,
+consumer binaries, 555 artifact entries and 169 command receipts per host.
+
+| Profile | Historical endpoint | Verified behavior |
+| --- | --- | --- |
+| Storage | `a7dc343` | Both readers recovered current revision 4 and retained revision 2 from both writers. Rejected files remained byte-identical. |
+| Snapshot | `dcd2402` | Both directions reopened the follower at 4 with retained revision 2 after the primary reached 5. Duplicate acknowledgments matched. |
+| Typed | `1ca5e5a` | Precommit interruption preserved the file. The older writer preserved new and unknown fields. Restore recovered the old indexes and write path. |
+| Snapshot CLI | `315068f` | Durable receipts advanced through 3, 4 and 5. A wrong pin left the follower at 3 after local capture reached 4. |
+| Study CLI | `fb80989` | Both peers retained both bookmarks, converged on 36 minutes, goal 80, session limit 20 and lessons 1–4, then repeated sync and restarted without a new commit. |
+
+The macOS Study peers finished at revisions 7 and 7. Linux finished at 9
+and 9. Replay checks each peer against its own final revision and compares
+record contents across the two peers.
+
+In a separate exchange each host used its two storage consumers to read
+both files written on the other host and reject both unsupported images.
+All 16 operations preserved file hashes. After fresh extraction of
+`compatibility-afc92dc.tar.zst` from the [archive manifest](decisions/qualification-afc92dc.sha256),
+`python3 replay.py .` verified the receipts. Re-executing the extracted
+consumers on their respective platforms reproduced both exchange logs.
+
+The [native Windows job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49041166703/job/150847664281)
+passed its fixed endpoint checks. It uses earlier comparison versions.
+The [focused Windows run](#native-windows-compatibility-at-afc92dc) later verified this exact candidate.
+These historical fixtures do not define an upgrade commitment for a
+deployed predecessor. No predecessor has shipped.
+
+### Native Windows operator recovery at afc92dc
+
+The [focused Windows run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49081675571)
+used workflow `3e085acd` to check out the PR #114 test merge
+`afc92dc3c35aefc6fc126dee95146ff0e9894685`. On Windows x64 NTFS with
+Rust 1.100.0, the candidate administrative and coordinator binaries
+passed 85 outcomes in debug and 85 in release. Each profile retained
+201 files with recorded hashes. The separately uploaded administrative
+and coordinator executables matched the copies used in the rehearsal.
+
+For both profiles, macOS and Docker Linux arm64 consumers from that same
+merge reopened the Windows restore at revision 4 with retained revision
+2. They read the coordinator checkpoint at revision 5 with value 77 and
+the continued state at revision 7 with value 111. Both journal sets
+covered slots 0 and 1023. Each consumer rejected a mixed set containing a
+stale journal and left all input bytes unchanged. This checks the hosted
+account. Deployment account and device qualification remain open.
+
+The [first attempt](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49081430345)
+failed before the candidate recovery drill could create its private
+directory. The native Windows steps succeeded, but the Git Bash step
+failed during the identity lookup. The job now selects the Windows
+system tools first and tests the native identity command before starting
+the drill. The five compatibility profiles also failed on the first
+attempt because GNU tar interpreted the Windows drive letter as a host.
+The workflow now exercises native tar against an absolute drive path
+and compares the extracted lockfile byte for byte.
+
+### Native Windows compatibility at afc92dc
+
+Both selected jobs in [run 49081675571](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49081675571)
+passed on the second dispatch. Eleven other job definitions were skipped
+by design. The candidate compatibility job exercised the same five
+historical endpoints and the same merge as the macOS and Linux runs.
+Replay checked 176 Windows command receipts across storage (30),
+snapshot (24), typed migration (32), snapshot CLI (66) and Study CLI
+(24 including its worker). It also checked both source archives per
+profile, lockfile identities, executable hashes and recorded outcomes.
+
+Both Windows Study peers reached revision 8 and kept their records and
+retained roots across repeated sync and restart. The snapshot follower
+reopened at 4 while the primary had advanced locally to 5. The wrong-pin
+CLI case left the follower at 3 after local capture reached 4. The
+historical and current macOS and Linux consumers also read files from
+both Windows writers and rejected their unsupported images. All 16
+cross-host operations preserved input hashes.
+
+The [archive manifest](decisions/qualification-afc92dc.sha256) includes
+`windows-afc92dc.tar.zst`. Fresh extraction on macOS arm64 with Docker
+Linux arm64 and `bash restore.sh` reproduced the compatibility checks,
+operator evidence and cross-host results. The archive includes the first
+failed attempt and both GitHub artifact digests from each attempt.
+The [focused dispatch instructions](release-contract.md#rechecking-a-windows-candidate)
+describe the distinction between workflow and candidate revisions.
+The default full release matrix and final release source remain separate
+gates.
+
+### Proof transfer and restoration at bcefa12
+
+The Unix [proof-set command](proof-custody.md) copied the seven
+PR #114 archives from macOS APFS to Docker Linux ext4 and back to a
+fresh directory on macOS. The independent manifest had SHA-256
+`aa88e0480d21ec1598788e1e1fa4782f0a4d50166746531a9a25ee6cbe7e84b1`.
+The 634,053,552 archive bytes passed readback and separate checksum
+checks on both platforms. On return, the optimized macOS verifier took
+1.59 seconds with peak RSS of 4,292,608 bytes. This measures one local
+read and makes no claim about NAS performance.
+
+A process kill during the first file left no completion manifest.
+Verification and reuse of the interrupted output both failed. A fresh
+attempt succeeded. All seven replay procedures passed after fresh
+extraction of the returned copies. They included the isolated delivery
+matrix, recorded 22-target fuzz evidence, R1 shard receipts, operational
+workloads, compatibility results, Windows recovery and dependency notices.
+
+Five transfer tests per debug and release profile and strict xtask Clippy
+passed on each host. Inventory review first rejected the stale reference
+to the updated Windows instructions in the release contract. Repinning
+that file and the new tools reconciled 12,139 decisions across 240 files.
+There are 7,456 open tooling records. See the [transfer logs and source
+manifest](decisions/proof-set-bcefa12.sha256).
+
+Both filesystems used the same development machine. The NAS was unmounted.
+R7 still requires a separately held copy, a restore from that storage,
+a retention policy and named custody responsibilities for the release.
+
+### Proof-set error propagation at 760ad75
+
+The first debug trial on both platforms caught 13 of 14 mutations. When
+the identity lookup ignored a missing completion marker, a later open
+still returned the same OS error. The new diagnostic identifies the
+operation and path. Both verify and restore must fail during identity
+lookup, with no destination created. On macOS this also held with all
+634,053,552 bytes of the seven archives present. Restoring the marker
+allowed a fresh restore and all seven independent checksum checks passed.
+
+| Named test in `xtask/src/proof_set.rs` | Baseline and failure observations | Controls |
+| --- | --- | ---: |
+| `invalid_pins_fail_before_creating_any_output` | A repaired pin succeeds. Missing, malformed or invalid UTF-8 input stops before output creation. | 5 |
+| `only_a_verified_set_can_be_restored` | Stage can read an unsealed pool. Restore requires a valid marker and a new destination. Verify checks the source without copying. | 5 |
+| `copy_stops_at_the_first_failed_file_or_readback` | A successful copy seals. A missing input or wrong digest leaves no seal. An archive symlink fails verification. | 4 |
+
+At tree `ec0f0de5f68cf9aa8d3f9d696e5aea650f790255`, macOS arm64 and
+Docker Linux arm64 caught all 14 debug mutations. The debug xtask suites
+passed 287 and 319 tests respectively, with three and one ignored.
+The ledger records one restore dispatch pair and 13 propagation controls.
+Review reconciled 12,139 decisions in 240 files with 5,229 blind spots.
+All 7,442 open records concern tooling. This is source evidence.
+Compiler MC/DC and independent storage custody remain open.
+
+Run from a clean checkout with locked dependencies cached. Each mutation
+run creates its own evidence directory.
+
+```sh
+cargo +1.100.0 test --offline --locked -p xtask --all-targets
+cargo +1.100.0 test --offline --locked -p xtask --all-targets --release
+cargo +1.100.0 xtask mutations --case r1-proof- --toolchain 1.100.0
+cargo +1.100.0 xtask mutations --case r1-proof- --toolchain 1.100.0 --release
+```

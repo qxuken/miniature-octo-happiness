@@ -18,7 +18,8 @@ use weekend_db::{
 const WRITERS: usize = 3;
 const READERS: usize = 4;
 const ROUNDS: u64 = 16;
-const CYCLES: u64 = 8;
+const DEFAULT_CYCLES: u64 = 8;
+const MAX_CYCLES: u64 = 32;
 const SAMPLES: usize = 4096;
 const ARRIVAL_WINDOW_US: u64 = 768_000;
 const PACED_DELAY: Duration = Duration::from_micros(500);
@@ -52,7 +53,7 @@ fn snapshot_sample(
         let bits = read(&snapshot, collection, key);
         if bits != seed_bits(ROOTS, key) {
             let seq = bits & u64::from(u32::MAX);
-            assert!((1..=ROUNDS * CYCLES).contains(&seq));
+            assert!((1..=ROUNDS * MAX_CYCLES).contains(&seq));
             assert_eq!(bits, encoded(writer, seq));
             *sequence = seq;
         }
@@ -254,23 +255,33 @@ fn wait_for_arrival(epoch: Instant, due: Duration) -> u64 {
     }
 }
 
-pub(crate) fn run(dir: &Path, period_us: Option<u64>, writer_period_us: Option<u64>) {
+pub(crate) fn run(
+    dir: &Path,
+    period_us: Option<u64>,
+    writer_period_us: Option<u64>,
+    cycles: Option<u64>,
+) {
     if let Some(period_us) = period_us {
         assert!(
             (250..=1_000).contains(&period_us) && ARRIVAL_WINDOW_US.is_multiple_of(period_us),
             "arrival period must divide 768000 us and be between 250 and 1000 us"
         );
         assert!(writer_period_us.is_none_or(|us| (1_000..=48_000).contains(&us)));
+        if let Some(count) = cycles {
+            assert!(writer_period_us.is_some() && (DEFAULT_CYCLES..=MAX_CYCLES).contains(&count));
+            assert!(count * (ARRIVAL_WINDOW_US / period_us) <= 24_576);
+        }
         run_profile(
             dir,
             "breadth-arrivals",
             Some(period_us),
             writer_period_us,
+            cycles,
             |db, collection, start, _, _| fixed_arrivals(db, collection, start, period_us),
         );
     } else {
-        assert!(writer_period_us.is_none());
-        run_profile(dir, "breadth-sustained", None, None, completion_paced);
+        assert!(writer_period_us.is_none() && cycles.is_none());
+        run_profile(dir, "breadth-sustained", None, None, None, completion_paced);
     }
 }
 
@@ -279,6 +290,7 @@ fn run_profile<const N: usize>(
     profile: &str,
     period_us: Option<u64>,
     writer_period_us: Option<u64>,
+    cycles: Option<u64>,
     reader: impl Fn(&Database, CollectionId, &Start, u64, u64) -> Vec<[u64; N]> + Sync,
 ) {
     fs::create_dir(dir).unwrap();
@@ -308,9 +320,12 @@ fn run_profile<const N: usize>(
     if let Some(writer_period_us) = writer_period_us {
         print!(",\"writer_period_us\":{writer_period_us},\"writes_per_lane\":{ROUNDS}");
     }
+    if let Some(count) = cycles {
+        print!(",\"cycles\":{count}");
+    }
     println!("}}");
     drop(initial);
-    for cycle in 1..=CYCLES {
+    for cycle in 1..=cycles.unwrap_or(DEFAULT_CYCLES) {
         let db = Database::open_file(&active, limits(CORE)).unwrap();
         let start = Instant::now();
         let samples = run_cycle(&db, cycle, writer_period_us, &reader);

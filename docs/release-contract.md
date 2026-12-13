@@ -113,3 +113,33 @@ retained history, sync/restart failures and restore. See
 Native architecture/filesystem evidence and measured latency/resource results
 accompany that workload. Accelerated calendar simulation does not establish a
 month of continuous wall-clock uptime or device power-loss behavior.
+
+## Rechecking a Windows candidate
+
+Use the optional `windows_candidate` input on the
+[Engine checks workflow](../.github/workflows/check.yml) to run the
+Windows compatibility and operator recovery jobs for a frozen commit.
+Select a branch containing the workflow, then supply a full lowercase
+commit SHA that GitHub can fetch. For example, from that branch:
+
+```sh
+gh workflow run check.yml --ref "$(git branch --show-current)" \
+  -f windows_candidate="$(git rev-parse HEAD)"
+```
+
+The workflow revision selects the job definitions. Both jobs check out
+the requested candidate, compare its HEAD with the requested SHA and use
+the candidate's tools. Record both revisions. When rechecking a PR test
+merge, save the commit ID before dispatch because the merge ref can move.
+
+* Check the candidate compatibility artifact for all five profiles.
+  Verify the historical and candidate lockfiles, binaries and receipts.
+* In the operator artifact, use `candidate-operator/{debug,release}` and
+  `candidate-operator-build/{debug,release}`. The separate
+  `operator-recovery` results exercise the fixed historical control.
+* Check the Windows filesystem and architecture in the evidence and
+  verify the downloaded ZIPs against GitHub's artifact digests.
+
+For full qualification, dispatch with the input empty. Release tags
+always select the full matrix. A focused run skips the remaining jobs and
+cannot qualify a release by itself.

@@ -1167,3 +1167,102 @@ A reader linked to the frozen macOS engine opens every final image,
 validates revision 517 and all 64 retained roots, and checks 4,096 rows
 per view. Each image retains its SHA-256 after the check.
 [Archive manifest](decisions/writer-arrivals-caadea6.sha256)
+
+### Four writer rates at afc92dc
+
+The [PR #114 test merge](remaining-roadmap.md#pr-114-hosted-head-and-test-merge)
+ran the schedule above with 500 µs between requests on each of four
+reader lanes (8,000 offered reads/s). For each host, run the command above
+with revision `afc92dc3c35aefc6fc126dee95146ff0e9894685`, a fresh output
+directory and writer periods of 48,000, 24,000, 12,000 and 8,000 µs. Add
+`--docker-image` with the pinned image for the Linux lane. Each row covers
+eight cycles with 384 commits and 49,152 reads. The 96 MiB core budget
+covers tracked allocations. Sampled process RSS includes other memory.
+
+| Host arm64 | Offered writes/s | Completed writes/s | Writer queue p99 ms | Write response p99 ms | Commit p99 ms | Read response p99 ms | Peak core bytes | Peak RSS KiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| macOS APFS | 62.5 | 63.5 | 0 | 43.910 | 34.630 | 5.097 | 92,981,040 | 219,504 |
+| macOS APFS | 125 | 91.1 | 151.116 | 185.959 | 37.000 | 4.388 | 93,414,352 | 219,504 |
+| macOS APFS | 250 | 91.8 | 307.949 | 342.043 | 35.055 | 4.358 | 93,482,944 | 217,712 |
+| macOS APFS | 375 | 90.4 | 386.411 | 415.305 | 38.661 | 4.209 | 93,460,548 | 219,536 |
+| Docker Linux ext4 | 62.5 | 65.6 | 0 | 15.068 | 6.813 | 4.906 | 92,262,056 | 191,652 |
+| Docker Linux ext4 | 125 | 130.3 | 0 | 13.633 | 6.544 | 4.938 | 92,971,184 | 191,120 |
+| Docker Linux ext4 | 250 | 255.4 | 31.492 | 43.492 | 21.756 | 6.102 | 92,749,944 | 190,440 |
+| Docker Linux ext4 | 375 | 375.7 | 3.038 | 11.038 | 6.521 | 7.014 | 92,874,192 | 191,428 |
+
+Each lane's first arrival is at time zero, so the measured completion
+rate can exceed the offered rate over a short burst. macOS completed about
+91 writes/s at the three higher rates. At 375 offered writes/s the p99
+queue wait reached 386 ms even though the p99 commit took 39 ms. On
+Linux the 250/s burst had a longer tail than the 375/s burst. One run per
+rate on shared development hardware cannot establish sustained capacity.
+
+The follow-up verifier places each publication at its earliest possible
+tick in revision order. A revision must exist by its earliest reader's
+completion. The next publication must allow every reader of that revision
+to start and must fit inside the writer's commit interval. Reads of the
+same revision can occur at different times. Equal timestamps allow either
+order. These checks establish feasibility within recorded request windows.
+The trace does not record the exact instant of snapshot acquisition.
+
+### Longer contention and maintenance at 3a703bf
+
+The scheduled writer profile accepts `--cycles` for 8 through 32 cycles.
+Omitting it keeps the original eight-cycle trace. The reader sample ceiling
+is 24,576 per lane. Reader periods of 250, 500 and 1,000 µs therefore
+allow 8, 16 and 32 cycles respectively. The controller and worker check
+the schedule independently. Replay binds the cycle count to the seed,
+requires the complete sequence and checks final size against the last
+cycle. The 8 MiB stream and 240-second driver limits are unchanged.
+
+Run from a clean checkout of `3a703bf241ff9e343e3575c7c6854572fa789e47`.
+For Docker Linux use a distinct output and add `--docker-image` with the
+image ID recorded in the proof archive.
+
+```sh
+cargo +1.100.0 xtask resource compound-breadth-arrivals \
+  --revision 3a703bf241ff9e343e3575c7c6854572fa789e47 \
+  --arrival-period-us 1000 --writer-period-us 24000 --cycles 32 \
+  --output target/breadth-32
+```
+
+Each cycle schedules 48 writes and 3,072 reads in four reader lanes.
+All three writers replace 1,024 keys apiece per transaction. After each
+burst, the driver checks current and retained data, compacts the same
+file, reopens it and verifies the witness. The active database uses a
+96 MiB engine cap and compaction uses 256 MiB. The table reports
+nearest-rank p50 / p95 / p99 in milliseconds. Maintenance and reopen
+have 32 observations each, so their p99 equals the observed maximum.
+
+| Timing | macOS arm64 APFS | Docker Linux arm64 ext4 |
+| --- | ---: | ---: |
+| Writer queue | 54.027 / 124.547 / 165.203 | 0.000 / 0.000 / 0.000 |
+| Write response | 86.842 / 157.206 / 195.973 | 7.080 / 10.703 / 12.895 |
+| Inside commit | 29.258 / 32.931 / 39.814 | 2.647 / 4.945 / 6.699 |
+| Reader queue | 0.000 / 0.000 / 3.647 | 0.000 / 0.000 / 3.591 |
+| Read response | 0.340 / 0.426 / 4.647 | 0.268 / 0.654 / 4.591 |
+| Compaction | 651.447 / 662.743 / 663.895 | 664.333 / 709.502 / 737.672 |
+| Reopen | 146.864 / 151.265 / 173.879 | 133.049 / 161.022 / 161.578 |
+
+At 125 offered writes/s and 4,000 offered reads/s the macOS driver
+queued 1,364 of 1,536 writes. Linux queued none. Dividing receipts by
+the summed time to the last writer response gives 91.7 and 130.3 writes/s
+respectively. The latter reflects the simultaneous first arrivals. Both
+drivers paused for verification and maintenance between bursts. Including
+setup, maintenance and checks, the runs took 73.76 and 75.12 seconds.
+These observations cannot establish a continuous service rate.
+
+| Host | Peak tracked workload bytes | Sampled driver peak RSS KiB | Raw output bytes |
+| --- | ---: | ---: | ---: |
+| macOS | 93,404,728 | 219,248 | 4,813,278 |
+| Docker Linux | 93,058,312 | 191,948 | 4,840,050 |
+
+Each cycle appended 6,094,848 bytes. The seed occupied 58,523,648
+bytes. Compaction returned the database to 58,654,720 bytes after every
+cycle. The independent replay regenerated the seed and all 32 cycle
+digests, verified the reader histories and recomputed all reported
+percentiles from the raw request logs. A macOS reader opened both final
+images at revision 1,669 and checked 4,096 keys, including nested maps,
+in the current view and each of 64 retained views. Hashes were unchanged
+after replay. Extract the [local archive](decisions/r3-long-3a703bf.sha256)
+on macOS arm64 and run `sh restore.sh`.
