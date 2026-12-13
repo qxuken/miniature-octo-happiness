@@ -173,7 +173,9 @@ pub fn run(root: &Path, options: Options) -> Result<()> {
     let verify = || {
         let marker = source.join(MARKER);
         let identity = |path: &Path| -> Result<_> {
-            let meta = path.symlink_metadata()?;
+            let meta = path
+                .symlink_metadata()
+                .with_context(|| format!("inspect manifest identity {}", path.display()))?;
             Ok((meta.dev(), meta.ino()))
         };
         ensure!(
@@ -368,5 +370,101 @@ mod tests {
         ] {
             assert!(entries(&format!("{PIN}  {name}")).is_err());
         }
+    }
+
+    #[test]
+    fn invalid_pins_fail_before_creating_any_output() {
+        let scratch = fixture();
+        let root = scratch.path();
+        let pins = root.join("pins");
+        let valid = fs::read(&pins).unwrap();
+        fs::remove_file(&pins).unwrap();
+        assert!(stage(root).unwrap_err().to_string().starts_with("open "));
+        assert!(!root.join("copy").exists());
+        // An invalid UTF-8 suffix must not turn into a valid prefix or empty set.
+        fs::write(&pins, [valid.as_slice(), &[0xff]].concat()).unwrap();
+        let error = stage(root).unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<std::io::Error>().unwrap().kind(),
+            std::io::ErrorKind::InvalidData
+        );
+        assert!(!root.join("copy").exists());
+        fs::write(&pins, [valid.as_slice(), b"malformed"].concat()).unwrap();
+        assert_eq!(
+            stage(root).unwrap_err().to_string(),
+            "expected SHA256  filename"
+        );
+        assert!(!root.join("copy").exists());
+        fs::write(&pins, valid).unwrap();
+        stage(root).unwrap();
+    }
+
+    #[test]
+    fn only_a_verified_set_can_be_restored() {
+        let scratch = fixture();
+        let root = scratch.path();
+        stage(root).unwrap();
+        let marker = root.join("copy").join(MARKER);
+        fs::remove_file(&marker).unwrap();
+        // The payload alone is valid. Copying it would silently reseal an interrupted set.
+        for error in [
+            execute(root, "copy", Action::Verify).unwrap_err(),
+            restore(root, "restore").unwrap_err(),
+        ] {
+            assert!(error.to_string().starts_with("inspect manifest identity "));
+            assert!(error.to_string().ends_with("copy/SHA256SUMS"));
+            assert_eq!(
+                error.downcast_ref::<std::io::Error>().unwrap().kind(),
+                std::io::ErrorKind::NotFound
+            );
+        }
+        assert!(!root.join("restore").exists());
+        fs::copy(root.join("pins"), marker).unwrap();
+        execute(root, "copy", Action::Verify).unwrap();
+        restore(root, "restore").unwrap();
+        assert_eq!(
+            restore(root, "restore").unwrap_err().to_string(),
+            "fresh output with existing parent required"
+        );
+        execute(root, "restore", Action::Verify).unwrap();
+    }
+
+    #[test]
+    fn copy_stops_at_the_first_failed_file_or_readback() {
+        let scratch = fixture();
+        let root = scratch.path();
+        let file = root.join("pool/one.zip");
+        fs::remove_file(&file).unwrap();
+        let error = stage(root).unwrap_err();
+        assert!(error.to_string().starts_with("open "));
+        assert!(!root.join("copy/one.zip").exists());
+        assert!(!root.join("copy").join(MARKER).exists());
+        fs::write(&file, b"def").unwrap();
+        let copy = |name: &str| {
+            execute(
+                root,
+                "pool",
+                Action::Stage {
+                    output: name.into(),
+                },
+            )
+        };
+        assert_eq!(
+            copy("bad").unwrap_err().to_string(),
+            "digest mismatch for one.zip"
+        );
+        assert!(!root.join("bad").join(PENDING).exists());
+        assert!(!root.join("bad").join(MARKER).exists());
+        fs::write(file, b"abc").unwrap();
+        copy("good").unwrap();
+        let archive = root.join("good/one.zip");
+        fs::remove_file(&archive).unwrap();
+        symlink(root.join("pool/one.zip"), archive).unwrap();
+        assert!(
+            execute(root, "good", Action::Verify)
+                .unwrap_err()
+                .to_string()
+                .starts_with("open ")
+        );
     }
 }
