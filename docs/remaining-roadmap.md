@@ -5200,3 +5200,60 @@ The first campaign was rejected. The retention and compaction target exited zero
 [Run 48998869208](https://github.com/qxuken/miniature-octo-happiness/actions/runs/48998869208) finished with 137 successful checks and one skip. All 118 R1 jobs passed. The [macOS archive](decisions/r1-macos-61d06ea.sha256) replayed 29 shards per profile after fresh extraction with `sh restore.sh`. Each profile recorded 3,651 detections, 3,499 baselines and 14,568 receipts. All 16 altered samples were rejected.
 
 The combined Linux and macOS replay covered 116 shards, 14,726 detections, 14,120 baselines and 58,762 command receipts. Windows added 32 cases and 137 receipts per profile. These results apply to 61d06ea. The expanded inventory and later evidence commits require their own hosted run.
+
+### PR #114 hosted head and test merge
+
+At head `00f9f46`, [engine checks](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49041166703)
+and [bounded fuzzing](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49041166697)
+finished with 141 successes and one compatibility skip. All 122 R1 shards
+passed. Fresh extraction reconciled 15,278 detections and 60,972 command
+receipts across debug and release. The replay rejected 74 altered samples.
+The ledger had 7,402 open tooling records and no open runtime or driver
+records. Compiler-wide MC/DC remains unmeasured.
+
+The tested merge `afc92dc3c35aefc6fc126dee95146ff0e9894685` passed isolated
+delivery verification for all four feature combinations on macOS arm64,
+Docker Linux arm64, hosted Linux x64 and Windows x64. The same-source
+22-target ASan run completed 20,828 executions. The longer campaign above
+belongs to the earlier revision. The December 13 dependency snapshot
+matched all 141 registry versions across 14 locked manifests. Independent
+replay checked 16 native inventories and four Rust consumer inventories.
+
+Operator rehearsals passed 85 outcomes per profile on each arm64 host.
+Both hosts verified the other's restored databases and rejected stale
+journals. The snapshot follower reconciled four lost replies and reopened
+at revision 93 with 31 retained roots. Study peers converged after 30
+offline rounds and six paired restarts. The separate accelerated month
+covered 120 sync sessions, eight interruptions and 30 retained roots per
+node.
+
+The [archive hashes](decisions/qualification-afc92dc.sha256) distinguish
+head evidence from merge evidence. Keep these local archives pending
+off-machine custody. A release still requires a final candidate, accepted
+deployment budgets and owner sign-off.
+
+### R3 publication timing and retained history
+
+The [four-rate replay](compound-resource-envelope.md#four-writer-rates-at-afc92dc)
+and [512-bookmark comparison](sqlite-baseline.md#256-key-edits-and-512-retained-revisions-at-afc92dc)
+use the same test merge. The follow-up changes the qualification verifier
+only. An old trace could pass with a read finishing before an earlier
+commit started, a later read seeing an older revision on another lane, or
+two disjoint commits finishing in reverse revision order.
+
+All eight original summaries reproduced with the stronger verifier on
+both hosts. An independent sweep of completion deadlines checked 393,216
+reads and 3,072 commits. A separate three-tick enumeration compared the
+publication loop with all possible placements for two commits and three
+reader intervals in 7,776 cases. The macOS reader verified revision 517
+and 64 retained roots per final file, including the nested map values.
+Fresh extraction of `r3-afc92dc.tar.zst` and `sh restore.sh` reproduced
+the independent measurements and database checks on macOS arm64. See the
+[archive hashes](decisions/qualification-afc92dc.sha256).
+
+The resource tests passed in debug and release on macOS (23 per profile)
+and Docker Linux (24 per profile). Both passed strict xtask Clippy and
+reconciled 12,089 decisions in 239 files with zero inventory failures.
+The change adds four tooling records, bringing open tooling records to
+7,406. Runtime and driver counts are unchanged. Deployment qualification
+still needs representative hardware, sustained load and accepted limits.

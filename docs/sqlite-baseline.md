@@ -469,3 +469,30 @@ The controller and SQLite worker compile the same forward replay. Each target ha
 The byte baseline lands exactly on the 1 MiB view and both 64 MiB aggregate limits. Each rejection exceeds only its named budget. The replay checks the originating edit for each of four keys at bookmarks 2, 4 and 5, including seeded keys at bookmark 2. The first interval mutation also matched the modulo expression and the source check rejected it before execution. Its replacement targets the admission guard alone.
 
 After fetching the locked dependencies, run `cargo +1.100.0 xtask mutations --case r1-sqlite-work- --toolchain 1.100.0 --output target/sqlite-work-debug`. Add `--release` and choose a new output for the optimized campaign. On macOS and Docker Linux arm64 each profile ran six distinct baselines and detected all 22 changes. The [restored campaign](decisions/sqlite-work-c37bf43.sha256) checked all 304 process receipts, the exact failing tests, decision tables and copied source hashes.
+
+### 256-key edits and 512 retained revisions at afc92dc
+
+Use the same packed-page command with `--commits 512 --keys 256 --batch 256
+--payload 64 --retain-every 1 --reopens 4 --rounds 2 --write-period-us 25000`.
+The [tested merge](remaining-roadmap.md#pr-114-hosted-head-and-test-merge)
+ran serially on macOS and Docker Linux. Each host reversed engine order in
+round two. Each row pools 1,024 responses from scheduled arrival through
+the edit and a separate durable bookmark.
+
+| Host arm64 | Engine | Response p50 / p95 / p99 ms | Queued | Verified restore ms by round | Compacted bytes with sidecars |
+| --- | --- | ---: | ---: | ---: | ---: |
+| macOS APFS | Packed | 21.899 / 25.956 / 29.028 | 86 | 351.5 / 348.8 | 16,875,520 |
+| macOS APFS | SQLite | 11.488 / 21.002 / 24.000 | 7 | 6,967.6 / 6,944.5 | 10,964,992 |
+| Docker Linux ext4 | Packed | 12.266 / 15.722 / 16.719 | 0 | 289.3 / 283.9 | 16,875,520 |
+| Docker Linux ext4 | SQLite | 10.851 / 18.025 / 20.210 | 0 | 6,919.4 / 7,354.6 | 10,932,224 |
+
+SQLite had a lower median and smaller footprint on both hosts. The
+packed engine had lower Linux p99 and faster verified restore in this
+fixture. Restore includes different history queries for the two engines.
+These numbers measure the application contract and include that work.
+
+All eight workers matched digest `6057635051539765093`. The independent
+reader scanned 256 keys in each current view and 512 retained views for
+all 12 packed main, backup and restored files. The corresponding 12 SQLite
+files passed integrity checks and direct version and payload comparison.
+All 24 main file hashes stayed unchanged.

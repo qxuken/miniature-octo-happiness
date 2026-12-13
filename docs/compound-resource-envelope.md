@@ -1167,3 +1167,40 @@ A reader linked to the frozen macOS engine opens every final image,
 validates revision 517 and all 64 retained roots, and checks 4,096 rows
 per view. Each image retains its SHA-256 after the check.
 [Archive manifest](decisions/writer-arrivals-caadea6.sha256)
+
+### Four writer rates at afc92dc
+
+The [PR #114 test merge](remaining-roadmap.md#pr-114-hosted-head-and-test-merge)
+ran the schedule above with 500 µs between requests on each of four
+reader lanes (8,000 offered reads/s). For each host, run the command above
+with revision `afc92dc3c35aefc6fc126dee95146ff0e9894685`, a fresh output
+directory and writer periods of 48,000, 24,000, 12,000 and 8,000 µs. Add
+`--docker-image` with the pinned image for the Linux lane. Each row covers
+eight cycles with 384 commits and 49,152 reads. The 96 MiB core budget
+covers tracked allocations. Sampled process RSS includes other memory.
+
+| Host arm64 | Offered writes/s | Completed writes/s | Writer queue p99 ms | Write response p99 ms | Commit p99 ms | Read response p99 ms | Peak core bytes | Peak RSS KiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| macOS APFS | 62.5 | 63.5 | 0 | 43.910 | 34.630 | 5.097 | 92,981,040 | 219,504 |
+| macOS APFS | 125 | 91.1 | 151.116 | 185.959 | 37.000 | 4.388 | 93,414,352 | 219,504 |
+| macOS APFS | 250 | 91.8 | 307.949 | 342.043 | 35.055 | 4.358 | 93,482,944 | 217,712 |
+| macOS APFS | 375 | 90.4 | 386.411 | 415.305 | 38.661 | 4.209 | 93,460,548 | 219,536 |
+| Docker Linux ext4 | 62.5 | 65.6 | 0 | 15.068 | 6.813 | 4.906 | 92,262,056 | 191,652 |
+| Docker Linux ext4 | 125 | 130.3 | 0 | 13.633 | 6.544 | 4.938 | 92,971,184 | 191,120 |
+| Docker Linux ext4 | 250 | 255.4 | 31.492 | 43.492 | 21.756 | 6.102 | 92,749,944 | 190,440 |
+| Docker Linux ext4 | 375 | 375.7 | 3.038 | 11.038 | 6.521 | 7.014 | 92,874,192 | 191,428 |
+
+Each lane's first arrival is at time zero, so the measured completion
+rate can exceed the offered rate over a short burst. macOS completed about
+91 writes/s at the three higher rates. At 375 offered writes/s the p99
+queue wait reached 386 ms even though the p99 commit took 39 ms. On
+Linux the 250/s burst had a longer tail than the 375/s burst. One run per
+rate on shared development hardware cannot establish sustained capacity.
+
+The follow-up verifier places each publication at its earliest possible
+tick in revision order. A revision must exist by its earliest reader's
+completion. The next publication must allow every reader of that revision
+to start and must fit inside the writer's commit interval. Reads of the
+same revision can occur at different times. Equal timestamps allow either
+order. These checks establish feasibility within recorded request windows.
+The trace does not record the exact instant of snapshot acquisition.
