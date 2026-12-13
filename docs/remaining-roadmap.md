@@ -5542,3 +5542,19 @@ The ledger adds 20 directed source records, two match controls and two
 propagation controls. Of 12,139 inventoried decisions, 7,400 tooling
 records remain open, including 5,372 in the xtask binary. The 5,229
 blind spots and the compiler MC/DC obligation remain separate.
+
+### Acquisition timing correction at 5693f06
+
+The [32-cycle replay](compound-resource-envelope.md#snapshot-acquisition-deadlines-at-5693f06)
+now bounds writer publication by snapshot acquisition, excluding later
+value scans from that deadline. The one-tick regression first reproduced
+an incorrect acceptance. After the correction, both the equality and
+rejection cases passed. The controller rejects unmarked arrival traces.
+
+Rust 1.100.0 passed 25 macOS and 26 Docker Linux resource tests in
+each of debug and release. Strict Clippy passed for xtask and the
+compound driver. The driver test binary contained no unit tests. Its
+execution evidence is the pair of full workloads, independently replayed
+after fresh archive extraction. Reconciliation found 12,139 decisions,
+5,230 blind spots and 7,400 open tooling records. The NAS remained
+unmounted and independent custody is still outstanding.

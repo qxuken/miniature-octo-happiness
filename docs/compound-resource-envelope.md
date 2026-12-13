@@ -1266,3 +1266,55 @@ images at revision 1,669 and checked 4,096 keys, including nested maps,
 in the current view and each of 64 retained views. Hashes were unchanged
 after replay. Extract the [local archive](decisions/r3-long-3a703bf.sha256)
 on macOS arm64 and run `sh restore.sh`.
+
+### Snapshot acquisition deadlines at 5693f06
+
+The earlier scheduled trace measured a request from dispatch through
+value verification. A slow scan could therefore make an impossible
+snapshot look feasible. A reproducer acquired revision 136 in 50 ns,
+then spent most of a 900,000 ns request checking values. The earlier
+oracle accepted a writer that started committing one tick after that
+acquisition had already ended.
+
+The fixed-arrival worker now captures one timestamp when the request
+starts and uses it as the origin for acquisition duration. The seed
+declares `"acquisition_origin":"request_start"`. The verifier requires
+this declaration. Use the original controller to replay earlier
+unmarked traces. The seven reader fields retain their order and size.
+Completion-paced samples do not require this marker.
+
+For each revision, the earliest acquisition end across all readers
+bounds its publication from above. The latest start bounds the next
+publication from below. The verifier checks the acquisition fits inside
+service before adding its duration to the start. It still charges the
+entire scan to service and response. Equality at a shared clock tick
+remains feasible, including zero-duration acquisitions. These intervals
+bound possible publication times without identifying a unique instant.
+
+The 32-cycle trial repeated the 1,000 µs reader and 24,000 µs writer
+periods with 96 MiB for the active database and 256 MiB for compaction.
+Each row represents one run with 98,304 reader requests, 1,536 commits
+and 32 maintenance and reopen operations. Times are p99.
+
+| Host | Acquisition µs | Reader response ms | Commit ms | Writer response ms | Compact ms | Reopen ms | Peak engine bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| macOS arm64 APFS | 1.000 | 4.469 | 35.114 | 167.181 | 655.471 | 150.280 | 93,441,812 |
+| Docker Linux arm64 ext4 | 2.000 | 5.555 | 6.920 | 14.148 | 705.234 | 157.204 | 93,058,312 |
+
+All 1,504 intermediate revisions were observed on each host. An
+independent sweep ordered acquisition and commit intervals by their
+start and finish times. It checked the revision sequence, writer values,
+digest and latency summaries. A fresh macOS reader then scanned the
+final current revision 1,669 and all 64 retained revisions on both
+images, including the nested map values. Image hashes matched before
+and after reading. The macOS and Linux traces used 4,820,546 and
+4,851,685 bytes respectively, below the existing 8 MiB limit.
+
+To repeat, use the [32-cycle command](#longer-contention-and-maintenance-at-3a703bf)
+with checkout and revision `5693f06fe4930f73d60c2b860b06d3fd6217efdf`
+and fresh output directories. The [archive digest](decisions/r3-acquisition-5693f06.sha256)
+pins the local evidence. After extracting into an empty directory on
+macOS arm64, run `sh restore.sh` with Python 3.11 or later and shasum.
+The replay uses the archived independent digest and root readers.
+These are development-host measurements. Deployment budgets and a
+wall-clock soak remain open.
