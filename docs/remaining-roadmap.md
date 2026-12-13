@@ -6026,3 +6026,39 @@ spots and zero scan failures. The changed implementation added one net
 record and qualified 13, leaving 7,206 tooling records open, including
 5,178 in the xtask binary. Runtime and driver queues remain clear.
 Compiler-wide MC/DC and off-machine evidence custody remain open.
+
+### Coverage artifact selection at 5cbca9b
+
+[Artifact identity and harness selection](coverage-executables.md#artifact-identity-and-harness-selection-at-5cbca9b)
+now rejects conflicting rows for the same executable in either order.
+The live macOS run matched 89 objects across eight packages to Cargo
+output and identified all 68 test targets. Two selected parent reports
+replayed from the exact binaries and raw profiles. The remaining 66
+eligible targets were inventoried only.
+
+Rust 1.100.0 strict Clippy and the all-feature xtask binary suite passed
+on macOS and Docker Linux arm64 in the isolated source trees. Each of
+debug and release passed 318 tests on macOS with three ignored and 350
+on Linux with one ignored. Each host and profile passed four exact
+baselines and caught 33 mutations. Run
+`cargo +1.100.0 xtask mutations --case r1-cov-select- --toolchain 1.100.0`
+and repeat with `--release`. Full plans on both hosts and the comparison
+to the parent commit matched across 136 jobs, covering 4,189 macOS,
+4,250 Linux and 32 Windows cases per profile. Hosted execution remains
+deferred.
+
+Verify the [checksum](decisions/r1-select-5cbca9b.sha256) of
+`target/archived-proof/r1-select-5cbca9b.tar.zst`. Extract into an empty
+directory on macOS arm64 and run `sh restore.sh` with Git, shasum, tar,
+Node.js 26 and the LLVM tools for `nightly-2026-10-09`. Fresh extraction
+checked the exact tree, 132 verdicts, campaign plans, saved artifacts
+and both LLVM exports. The live pass also hashed all original build
+paths. Replay uses the archived copies. Custody remains local.
+
+Reconciliation found 12,190 decisions in 240 files with zero failures
+and 5,260 scanner blind spots. Six net new records and 30 controls
+(13 directed pairs and 17 propagation controls) leave 7,182 tooling
+records open, including 5,154 in the xtask binary. The previous 13
+parent controls were rebound by owner, kind and exact condition text.
+Their earlier mutation results retain their original source scope.
+Runtime and driver queues remain clear. Compiler-wide MC/DC is unmeasured.

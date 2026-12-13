@@ -186,3 +186,54 @@ All LLVM commands returned zero with empty stderr.
 Each row describes its own executable. The values binary also ignored one
 test. The CLI result excludes child behavior. These measurements cannot
 establish workspace coverage or compiler MC/DC.
+
+## Artifact identity and harness selection at 5cbca9b
+
+A test reproduced order-dependent eligibility by giving two Cargo artifact
+messages the same binary through a symlink and toggling the test profile.
+The previous map silently used the last message. The runner now coalesces
+identical canonical rows and rejects disagreement before executing any
+selected target. Both message orders are tested for profile, package ID,
+target name and target kind. The row also binds the package directory,
+eligibility and executable hash. Two distinct paths remain separate even
+when their target labels match.
+
+### Selection cases
+
+The `COV-SELECT-` controls in the [decision ledger](decisions/current-scope.json)
+cover every inventoried record in `libtest_target` and `artifacts`. The
+following inputs witness the compound pairs. Short-circuited operands
+describe the value implied by the input when evaluated independently.
+
+| Decision | Inputs that change the result |
+|---|---|
+| Nonempty kinds and all library kinds | A single library qualifies. The empty list fails the first condition even though all elements satisfy the predicate vacuously. A mixed library and binary list fails the second. |
+| Custom harness | A matching binary with harness enabled stays eligible. A matching binary with harness disabled is excluded. A differently named binary stays eligible. A library with harness disabled is excluded even without an entry name. These also exercise both terms of the inner OR. |
+| Skip message | A compiler artifact with an executable is processed. Changing only the reason to a compiler message or giving an artifact a null executable skips it. A non-null value of the wrong type rejects discovery. |
+| Test profile and supported harness | Test binary, production binary and test-profile benchmark exercise the positive case and each negative condition. An ordinary production profile also skips parsing malformed target kinds. |
+
+Single-condition controls cover section selection, message iteration and
+duplicate lookup. Propagation controls require errors for invalid target
+kinds, unavailable or malformed manifests, broken Cargo output, unknown
+packages, invalid profile and identity fields, missing parent directories,
+canonicalization errors and an unreadable object. In the last case a
+directory occupies the file path, so canonicalization succeeds first.
+
+### Live inventory comparison
+
+On macOS arm64 the condition command above produced 89 executables from
+eight packages. Independent replay matched every executable path, hash,
+package ID, target label, kind, working directory and profile against
+the saved Cargo messages and package metadata. The independent eligibility
+comparison checked that the eight manifests had no explicit harness
+override. Synthetic manifests cover custom harnesses.
+
+All 68 declared test targets were eligible. The remaining 21 objects
+were nine ordinary binaries and twelve examples. Only the two requested
+objects were executed. The values suite passed six tests with one ignored.
+The replication CLI passed four and produced 99 unqualified child profiles.
+Each parent produced one raw profile. Re-exporting the saved objects with
+only those profiles reproduced both LLVM exports, including 109 of 1,545
+reported branches for values and 278 of 1,545 for the CLI. The earlier
+CLI observation was 282. These are separate run observations. Neither
+an aggregate nor an MC/DC percentage is inferred.
