@@ -1,6 +1,6 @@
-# Proposed qualification automation
+# Qualification automation
 
-The first deliverable should be a private Rust replay command for
+The private Unix Rust command `verify-coverage` now replays
 [separate executable reports](coverage-executables.md). The run at
 `6f81e7b` completed 68 harnesses and returned 1. Its 53 measured reports,
 nine empty scopes and six empty test runs explain why a single exit code
@@ -12,14 +12,14 @@ Keep `coverage-executables` for collection, `r1-plan` for mutation case
 selection, `mutations --cases-file` for exact execution and `proof-set`
 for copying and validating archives. Keep each existing verifier for
 fuzzing, delivery, soak and resource evidence. The missing pieces are a
-repeatable coverage verifier, a common receipt index and a scheduler
+common receipt index and a scheduler
 that knows which receipts are still missing for one candidate.
 
-Proposed interface, in implementation order. These commands are not
-available yet.
+See the [verified replay commands](coverage-executables.md#rust-replay-at-736fd9c)
+for the required independent evidence digest and exact selection. The
+following scheduling and audit commands remain proposals.
 
 ```sh
-cargo xtask verify-coverage --revision "$sha" --input "$run" --output "$review"
 cargo xtask qualify plan --revision "$sha" --base "$base" --output "$plan"
 cargo xtask qualify run --plan "$plan" --output "$runs" --resume
 cargo xtask qualify audit --plan "$plan" --input "$runs" --output "$summary"

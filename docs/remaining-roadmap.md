@@ -6070,10 +6070,24 @@ at `6f81e7b` executed all 68 eligible objects with 1,442 passing tests
 and 20 ignored. Its degraded result retains six empty test runs and
 nine empty production scopes. All 62 nonempty parent exports replayed.
 The [macro follow-up](coverage-executables.md#macro-parent-follow-up-at-9b3db51)
-closed the four missed outcomes on that executable only. The R1 source
-queue is unchanged. Both archives are local.
+closed the four missed outcomes on that executable only. Both archives
+are local. The new test modules changed two file digests and temporarily
+reopened 14 historical runtime records.
 
-The [automation proposal](qualification-automation.md) prioritizes a
-private Rust verifier that can replay raw coverage evidence before
-scheduling wider work. The current archive-specific replay scripts and
-manual checks do not yet implement that command.
+### Coverage replay at 736fd9c
+
+The [private Rust verifier](coverage-executables.md#rust-replay-at-736fd9c)
+reproduced both archived tables and rejected 12 altered inputs. The
+workspace still has 15 unqualified objects. Candidate planning, resumable
+execution and cross-receipt audit remain [proposals](qualification-automation.md).
+
+The production portions of [model](decisions/model-derive-current.md)
+and [resolution](decisions/resolution-derive-current.md) match the earlier
+files byte for byte. After reviewing eight and six rows respectively,
+we added scoped bindings for the test-only changes. All 108 macro decision
+IDs, dispositions and historical row lists match the earlier review.
+
+The inventory now finds 12,357 decisions in 241 files and 5,341 scanner
+blind spots. The verifier adds 167 open tooling records, bringing the
+total to 7,349 including 5,321 in the xtask binary. Runtime and driver
+queues are clear. Compiler-wide MC/DC remains unmeasured.

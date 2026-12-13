@@ -312,3 +312,69 @@ cargo +1.100.0 xtask mutations --toolchain 1.100.0 --cases-file target/macro-cas
 
 The focused follow-up does not supersede the earlier full run. Compiler
 MC/DC remains unmeasured.
+
+### Rust replay at 736fd9c
+
+The private Unix verifier reads archived executable and profile bytes
+without running saved commands or tests. It checks the independently
+pinned campaign against a fresh Git archive, local Cargo metadata,
+the selected object set, process receipts and profile inventory. It
+merges parent profiles and compares fresh LLVM exports to the originals.
+Use the original host and toolchain layout, including the Cargo home
+and rustup paths in the exclusion policy, nightly-2026-10-09 with LLVM
+tools, cached dependencies and both source commits. The fixture commits
+identify the original isolated checkouts.
+
+From the repository root with the two local proof archives available,
+run the following in a fresh shell.
+
+```sh
+set -eu
+scratch=$(mktemp -d)
+repo=$PWD
+for tag in workspace-6f81e7b macro-9b3db51; do
+  dest="$scratch/${tag%-*}"
+  mkdir "$dest"
+  (cd target/archived-proof
+   shasum -a 256 -c "$repo/docs/decisions/r1-$tag.sha256"
+   tar -xf "r1-$tag.tar.zst" -C "$dest" full)
+done
+export CARGO_HOME="$HOME/.cargo"
+cargo +1.100.0 build --release --locked --offline -p xtask
+target/release/xtask verify-coverage \
+  --revision 6f81e7bdb22c241b9ebc67d67945a0a933613971 \
+  --fixture-commit 297c48f5cc964a9ab366cf551afcf56f8b008853 \
+  --evidence-sha256 dd34b74cba871abb7ce15ff62cf43a9fc5b89fd6d2861ad5ba1ff5ffaf1d4df1 \
+  --input "$scratch/workspace/full" --output "$scratch/all"
+target/release/xtask verify-coverage \
+  --revision 9b3db518f385cc085af0ae7f114c60a03585e25a \
+  --fixture-commit cac2b91ec671c7489bf5216939ce76dff8c9166b \
+  --evidence-sha256 ccc8b3d273f1d3964bd9670e96e399cf42a7348275e95f5b30a2f76a9f408441 \
+  --select weekend-db-macros::weekend_db_macros \
+  --input "$scratch/macro/full" --output "$scratch/one"
+cmp "$scratch/all/reports.csv" docs/decisions/r1-workspace-6f81e7b.csv
+cmp "$scratch/one/reports.csv" docs/decisions/r1-macro-9b3db51.csv
+```
+
+Require successful exit and inspect the final `evidence.json`. A full
+qualification gate requires `.passed and .verified and
+.replay.all_selected_qualified and (.replay.selection == [])` for the
+expected revision and evidence digest. A successful replay alone proves
+integrity. The workspace reproduced 62 exports, 53 measured reports and
+15 unqualified objects. Only the targeted macro replay qualified its
+entire selection with 100/100 branch outcomes. Neither measures MC/DC.
+
+Both CSVs matched byte for byte. Twelve negative probes rejected a bad
+digest, wrong revision, truncated stdout, failed cleanup, stderr-only
+verdict, extra target, missing or swapped executable, changed selection,
+changed export, changed profile and a child substituted for its parent.
+
+The xtask binary tests passed in debug and release on
+macOS arm64 (324 passed, three ignored per profile) and Docker Linux
+arm64 (356 passed, one ignored per profile). Strict Clippy passed in the development
+profile. The two full R1 plans matched across 136 profile jobs. This
+compares plans only. The [local replay archive](decisions/r1-replay-736fd9c.sha256)
+contains the verifier source, test logs, plans and summary receipts.
+A fresh extraction reproduced the source tree and checked the tables,
+plans and verdicts. Raw inputs remain in the two separate original archives.
+Independent storage transfer is pending.
