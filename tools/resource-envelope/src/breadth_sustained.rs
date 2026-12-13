@@ -385,3 +385,7 @@ fn run_profile<const N: usize>(
     }
     complete(profile);
 }
+
+#[cfg(test)]
+#[path = "breadth_batch.rs"]
+mod batch;
