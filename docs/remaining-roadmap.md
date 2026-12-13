@@ -5298,6 +5298,63 @@ consumers on their respective platforms reproduced both exchange logs.
 
 The [native Windows job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49041166703/job/150847664281)
 passed its fixed endpoint checks. It uses earlier comparison versions.
-The exact candidate still needs native Windows compatibility evidence.
+The [focused Windows run](#native-windows-compatibility-at-afc92dc) later verified this exact candidate.
 These historical fixtures do not define an upgrade commitment for a
 deployed predecessor. No predecessor has shipped.
+
+### Native Windows operator recovery at afc92dc
+
+The [focused Windows run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49081675571)
+used workflow `3e085acd` to check out the PR #114 test merge
+`afc92dc3c35aefc6fc126dee95146ff0e9894685`. On Windows x64 NTFS with
+Rust 1.100.0, the candidate administrative and coordinator binaries
+passed 85 outcomes in debug and 85 in release. Each profile retained
+201 files with recorded hashes. The separately uploaded administrative
+and coordinator executables matched the copies used in the rehearsal.
+
+For both profiles, macOS and Docker Linux arm64 consumers from that same
+merge reopened the Windows restore at revision 4 with retained revision
+2. They read the coordinator checkpoint at revision 5 with value 77 and
+the continued state at revision 7 with value 111. Both journal sets
+covered slots 0 and 1023. Each consumer rejected a mixed set containing a
+stale journal and left all input bytes unchanged. This checks the hosted
+account. Deployment account and device qualification remain open.
+
+The [first attempt](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49081430345)
+failed before the candidate recovery drill could create its private
+directory. The native Windows steps succeeded, but the Git Bash step
+failed during the identity lookup. The job now selects the Windows
+system tools first and tests the native identity command before starting
+the drill. The five compatibility profiles also failed on the first
+attempt because GNU tar interpreted the Windows drive letter as a host.
+The workflow now exercises native tar against an absolute drive path
+and compares the extracted lockfile byte for byte.
+
+### Native Windows compatibility at afc92dc
+
+Both selected jobs in [run 49081675571](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49081675571)
+passed on the second dispatch. Eleven other job definitions were skipped
+by design. The candidate compatibility job exercised the same five
+historical endpoints and the same merge as the macOS and Linux runs.
+Replay checked 176 Windows command receipts across storage (30),
+snapshot (24), typed migration (32), snapshot CLI (66) and Study CLI
+(24 including its worker). It also checked both source archives per
+profile, lockfile identities, executable hashes and recorded outcomes.
+
+Both Windows Study peers reached revision 8 and kept their records and
+retained roots across repeated sync and restart. The snapshot follower
+reopened at 4 while the primary had advanced locally to 5. The wrong-pin
+CLI case left the follower at 3 after local capture reached 4. The
+historical and current macOS and Linux consumers also read files from
+both Windows writers and rejected their unsupported images. All 16
+cross-host operations preserved input hashes.
+
+The [archive manifest](decisions/qualification-afc92dc.sha256) includes
+`windows-afc92dc.tar.zst`. Fresh extraction on macOS arm64 with Docker
+Linux arm64 and `bash restore.sh` reproduced the compatibility checks,
+operator evidence and cross-host results. The archive includes the first
+failed attempt and both GitHub artifact digests from each attempt.
+The [focused dispatch instructions](release-contract.md#rechecking-a-windows-candidate)
+describe the distinction between workflow and candidate revisions.
+The default full release matrix and final release source remain separate
+gates.
