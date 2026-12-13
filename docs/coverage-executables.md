@@ -378,3 +378,74 @@ contains the verifier source, test logs, plans and summary receipts.
 A fresh extraction reproduced the source tree and checked the tables,
 plans and verdicts. Raw inputs remain in the two separate original archives.
 Independent storage transfer is pending.
+
+### Typed and task parents at 4f9f435
+
+At `1febce68` the typed library, task library and task binary gained four
+direct tests. The codec distinguishes absent, null and empty fields and
+rejects invalid list elements and UTF-8. A rejected duplicate slug leaves
+the counter, index and revision intact. The CLI open helper refuses to
+overwrite a database and reopens the saved task. Both packages passed
+strict Clippy and 80 tests per profile with one ignored documentation
+example in debug and release on macOS and Docker Linux arm64.
+
+Only two ledger files changed between that test tree and `4f9f435`.
+The typed ledger requires one current pin for its abbreviated codec paths.
+The historical digest remains in prose. Comparing all 12,357 decision
+IDs, dispositions, historical rows and controls against `a35cb90` found
+no changes. All three production files retain their previous bytes as
+a prefix followed by a test-only module declaration.
+
+The collector resolves the source root from its build location. An initial
+run with a binary built in the developer checkout failed the source check.
+The [accepted archive](decisions/r1-parents-4f9f435.sha256) used a collector
+built inside the clean fixture. Its [three parent exports](decisions/r1-parents-4f9f435.csv)
+replayed before and after local archive restoration with identical CSVs.
+The counts are covered branch outcomes over all mapped production outcomes
+in each executable, including linked dependencies. They do not establish
+complete branch coverage.
+
+| Parent | Passing tests | Branch outcomes |
+|---|---:|---:|
+| Typed library | 2 | 36 / 1,553 |
+| Task binary | 1 | 379 / 1,697 |
+| Task library | 1 | 184 / 1,679 |
+
+Use the [Rust replay procedure](#rust-replay-at-736fd9c) with the extracted
+`full` directory and these arguments.
+
+```sh
+target/release/xtask verify-coverage \
+  --revision 4f9f43590cd23968bd337c57892733dd96304cb0 \
+  --fixture-commit 74979f18b1a0bef9753bb0db97cc217249cfeefd \
+  --evidence-sha256 2d0c9bd62a81c0e720c24ae0fec4756564de8ee9060713c641e23de3bc727dc3 \
+  --input "$scratch/full" --output "$scratch/three" \
+  --select weekend-db-typed::weekend_db_typed \
+  --select weekend-tasks::weekend_tasks --select weekend-tasks::weekend-tasks
+```
+
+### Full workspace at 4f9f435
+
+A separate all-features run on the same clean macOS arm64 fixture
+executed all 68 eligible parents. Every test process exited zero with
+1,452 passing tests and 20 ignored across the suite. The controller
+returned 1. The [full report](decisions/r1-workspace-4f9f435.csv)
+has 56 measured parents, nine with no production scope and three with
+no passing tests. Each of the three targeted rows above matches this
+run byte for byte, including executable hashes.
+
+The remaining empty tests are the benchmark and file worker binaries
+under excluded tools and the Linux-only architecture suite. The nine
+empty production scopes belong to Study CLI and service diagnostics,
+three macro integration tests, the replication audit CLI and three
+xtask executables. Track child processes and tool-only work separately.
+Keep the parent-only exclusion policy and verify Linux behavior on Linux.
+
+The [full archive](decisions/r1-workspace-4f9f435.sha256) retains exact
+executables by digest, source, raw profiles, process logs and exports.
+After extraction into a fresh directory, replay reproduced all 65
+nonempty parent exports and the same CSV. Independent storage is pending.
+Use the preceding command with the full archive, omit every `--select`,
+choose a fresh output and set `--evidence-sha256` to
+`98de2d1963ca8ded227e46c668811ca733687b94067e2975c6f06483b749e0b3`.
+The expected verdict is verified with `all_selected_qualified=false`.

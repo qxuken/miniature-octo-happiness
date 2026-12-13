@@ -6091,3 +6091,13 @@ The inventory now finds 12,357 decisions in 241 files and 5,341 scanner
 blind spots. The verifier adds 167 open tooling records, bringing the
 total to 7,349 including 5,321 in the xtask binary. Runtime and driver
 queues are clear. Compiler-wide MC/DC remains unmeasured.
+
+### Parent coverage at 4f9f435
+
+The [full workspace rerun](coverage-executables.md#full-workspace-at-4f9f435)
+measured 56 of 68 parent executables after adding typed and task tests.
+All 65 nonempty exports replayed after local restoration. Twelve parents
+remain unqualified. Check the Linux-only suite on Linux and account for
+child executions, macro compilation and excluded tooling separately.
+The decision inventory is unchanged. Both new archives await independent
+storage and restore. These results do not establish compiler-wide MC/DC.
