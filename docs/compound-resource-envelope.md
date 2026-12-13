@@ -1396,3 +1396,123 @@ The [replay record](remaining-roadmap.md#resource-oracles-at-748a7f0)
 covers all six retained reports. The per-cycle comparison runs live.
 Replay verifies recorded lengths and the retained final images. Intermediate
 copies are gone by design.
+
+## Writer queue and flush attribution at 22f8911
+
+At 187.5 offered writes/s on this arm64 macOS/APFS development host,
+2,137 of 2,304 writes waited for a previous request on their lane.
+Median run p99 was 250.188 ms for queue wait and 286.201 ms for response.
+At 75/s only 80 writes queued, but one slow cycle still pushed that
+run's p99 response to 808.934 ms. These results support testing admission
+control on the intended hardware. They do not establish a safe rate.
+
+### Unmodified engine
+
+Each trial ran 16 bursts with three writer lanes issuing 16 requests
+each and four reader lanes issuing 1,536 requests each, one per 500 µs.
+The same host ran macOS directly and Linux in Docker with ext4. The
+macOS sweep rotated the order across three trials. Linux ran once per
+rate as a comparison. Each cell for latency or completion rate is the
+median of the per-trial measurements. Worst response is the largest
+per-trial p99. Counts include every trial. The [per-trial measurements](decisions/r3-writer-sweep-22f8911.csv)
+include p50, p95, p99 and maximum latencies. No outliers were removed.
+
+| Host | Offered writes/s | Completed writes/s | Queued / total | Late | Queue p99 ms | Commit p99 ms | Response p99 ms | Worst response p99 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| macOS | 75 | 75.5 | 80 / 2304 | 28 | 0.185 | 35.217 | 40.185 | 808.934 |
+| macOS | 83.33 | 83.4 | 272 / 2304 | 55 | 14.027 | 34.613 | 50.198 | 541.324 |
+| macOS | 93.75 | 90.3 | 919 / 2304 | 118 | 27.944 | 37.529 | 60.084 | 956.548 |
+| macOS | 187.5 | 92.6 | 2137 / 2304 | 1223 | 250.188 | 34.551 | 286.201 | 1134.160 |
+| Linux | 75 | 78.8 | 30 / 768 | 0 | 229.388 | 10.097 | 269.388 | 269.388 |
+| Linux | 83.33 | 87.2 | 1 / 768 | 0 | 0 | 9.345 | 17.321 | 17.321 |
+| Linux | 93.75 | 93.5 | 2 / 768 | 5 | 0 | 7.162 | 14.970 | 14.970 |
+| Linux | 187.5 | 193.3 | 3 / 768 | 0 | 0 | 7.623 | 12.861 | 12.861 |
+
+Queue wait starts when a request is due and ends when the prior request
+on that lane has finished, or is zero if the lane is free. Response also
+includes dispatch, draft preparation and commit. Commit includes waiting
+for the shared writer gate. A late request finishes at or after the end
+of the 16-period writer window. A long delay early in a window can
+produce a queue even if the lane catches up by the end. Completed writes/s
+divides 768 by the sum of times to the final writer completion in each
+burst. All three lanes start at time zero. The short bursts can therefore
+exceed the offered rate. Verification, compaction and reopen separate
+the bursts, so this is not a continuous throughput measurement.
+
+### Diagnostic build
+
+An isolated measurement patch added per-thread timestamps to
+`src/engine.rs` and `src/storage/file.rs`. Each of 4,608 timed commits
+recorded exactly three successful file syncs in append, root-slot and
+witness order. The patch logged the revision after publication released
+the writer gate. These runs include measurement overhead and are excluded
+from the table above. No production code or durability setting changed.
+
+| Host | Offered writes/s | Gate acquisition p50 ms | Preparation p50 ms | Publication p50 ms | Three syncs p50 ms | Sync share | Install lock wait p99 ns |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| macOS | 75 | 9.836 | 0.751 | 9.499 | 8.539 | 81.71% | 375 |
+| macOS | 83.33 | 9.369 | 0.723 | 9.418 | 8.477 | 81.50% | 250 |
+| macOS | 93.75 | 11.056 | 0.875 | 9.667 | 8.711 | 81.84% | 250 |
+| macOS | 187.5 | 17.640 | 1.187 | 9.682 | 8.767 | 78.98% | 167 |
+| Linux | 75 | 0.507 | 0.574 | 1.190 | 0.467 | 26.82% | 208 |
+| Linux | 187.5 | 0.879 | 0.524 | 0.975 | 0.373 | 36.27% | 166 |
+
+Gate acquisition includes the writer mutex, storage guard and state read
+lock. Preparation covers validation and building the candidate head.
+Publication includes persistence and installing that head. Sync share
+divides summed sync durations by summed preparation and publication
+durations. The three-sync p50 uses each commit's sum. Percentiles of
+different stages cannot be added to recover a response percentile.
+
+On macOS at 187.5/s, preparation plus publication averaged 10.475 ms.
+Three continuously busy lanes would each need about 31.4 ms between
+turns at that average, versus 16 ms offered. The median gate acquisition
+was 17.640 ms, while waiting for the final state write lock was only
+167 ns at p99. Sync time dominated the serialized work. The macOS adapter
+uses `F_FULLFSYNC` and Docker Linux uses `sync_all` on a virtual disk.
+These environments have different storage paths. The results cannot
+attribute isolated stalls to a particular device or prove equivalent
+power-loss behavior. A useful next experiment would batch related edits
+within one application transaction where a single acknowledgment and
+revision are acceptable. Any engine-level grouping needs separate
+recovery and acknowledgment tests.
+
+### Reproduction and replay
+
+Use frozen commit `22f89117156213ff45b01089924d86ff38679b93` and Rust
+1.100.0. Run each trial in a fresh output directory. Substitute writer
+periods 40000, 36000, 32000 and 16000 µs. The archive records the order
+in `sweep` and the Docker image ID in `image`.
+
+```sh
+cargo +1.100.0 xtask resource compound-breadth-arrivals \
+  --revision 22f89117156213ff45b01089924d86ff38679b93 \
+  --arrival-period-us 500 --writer-period-us 16000 --cycles 16 \
+  --output target/r3-writers-16000-1
+```
+
+Add `--docker-image` with the recorded image for the Linux lane. To
+reproduce the diagnostic variant, apply the archived `clock.patch` in
+a separate checkout at the frozen commit, commit it locally, build
+xtask there and pass that checkout's new revision. The archive binds
+the two trees and the exact diagnostic delta with Git. The diagnostic
+commit is local to the evidence bundle.
+
+Check the [archive digest](decisions/r3-writer-sweep-22f8911.sha256)
+against `target/archived-proof/r3-writer-sweep-22f8911.tar.zst`. Extract
+into an empty directory on macOS arm64 and compare `controllers.sha256`
+to the [controller pins](decisions/r3-writer-sweep-pins-22f8911.sha256).
+Run `sh restore.sh` there with Git, tar with zstd, jq, shasum and Python
+3.14.8. Set `XTASK` to a trusted absolute release xtask path for Rust
+receipt replay. The script extracts each trial and removes the two
+temporary database copies after checking their hashes. The inner archives
+remain intact. It includes the independent Rust readers and their sources.
+
+Fresh extraction reproduced all 22 reports, 16,896 commits, 2,162,688
+reader requests and 352 maintenance cycles. The independent reader
+opened each final database at revision 901 and scanned all 4,096 keys
+including nested values in the current and 64 retained views. The file
+hashes were unchanged. Peak tracked workload allocation across all runs
+was 93,478,512 bytes under the 96 MiB active budget, and peak sampled
+leader RSS was 219,744 KiB. Maintenance used the existing 256 MiB budget.
+Off-machine retention and deployment qualification remain open.

@@ -5898,3 +5898,21 @@ and run `sh restore.sh` with Git, tar with zstd, shasum and Python 3.14.8.
 Set `XTASK` to a trusted absolute release binary path for Rust verification.
 Select a single campaign with e.g. `sh restore.sh compound-isolation-linux`.
 Off-machine retention remains open.
+
+## Writer rate sweep at 22f8911
+
+The [writer queue and flush study](compound-resource-envelope.md#writer-queue-and-flush-attribution-at-22f8911)
+repeated four offered rates on arm64 macOS/APFS and compared Docker
+Linux/ext4. At 187.5 writes/s the median macOS run had 286.201 ms
+writer response p99. Across three runs 2,137 of 2,304 writes queued.
+The isolated diagnostic build measured 79–82% of serialized preparation
+and publication time in three file syncs on macOS. The final state-lock
+wait stayed below 0.4 µs at p99. All 22 archived campaigns replayed,
+including independent scans of 1,430 current and retained views. The
+[trial data](decisions/r3-writer-sweep-22f8911.csv) retain all outliers.
+
+This R3 checkpoint changes no engine or acknowledgment behavior. The
+next performance comparison should test application transaction sizes
+at a fixed offered edit rate and distinguish transaction latency from
+per-edit queueing. Deployment hardware, a continuous workload, accepted
+budgets and off-machine evidence custody remain open.
