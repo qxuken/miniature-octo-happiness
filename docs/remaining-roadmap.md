@@ -5661,3 +5661,48 @@ by `sh restore.sh` with Git, tar and Python 3.14.8 replayed 388 mutation
 command receipts and verified source identity, plan order, workload
 manifests, raw reports, artifact hashes and expected revisions and digests.
 Off-machine custody remains open.
+
+### Resource replay at 8e8d35f
+
+The original check accepted a changed revision in a copied log when the
+inventory matched the changed files and the summary still claimed the old
+revision. Live qualification and the new [offline verifier](../tools/resource-envelope/README.md#replay-saved-resource-evidence)
+now check the raw samples, standalone report, worker summary and process
+evidence together. Offline replay also requires the saved controller
+digest and checks the source archive and worker receipt against it.
+
+The macOS and Docker Linux release binaries each verified all six earlier
+campaigns below. These were independent reads of the existing evidence.
+The engine workloads retain their original revisions.
+
+| Archive | Original hosts | Profile |
+|---|---|---|
+| [91d4e5b](decisions/r3-envelope-91d4e5b.sha256) | macOS and Linux | Finite envelope |
+| [5693f06](decisions/r3-acquisition-5693f06.sha256) | macOS and Linux | Scheduled breadth, 32 cycles |
+| [6547de5](decisions/r3-cuts-6547de5.sha256) | macOS and Linux | Interruption and repeated recovery |
+
+At 8e8d35f, fresh envelope campaigns on both hosts passed 20 phases and
+the completion record. After fresh extraction the macOS release verifier
+accepted both. Independent replay also checked the source, worker manifests,
+payload digests and six database lengths on each host. The [eight pins](decisions/r3-controller-pins-8e8d35f.sha256)
+use paths relative to the extraction of each archive, with the earlier
+three extractions grouped by workload and revision. The earlier pins
+were derived after checking each archive against its committed checksum.
+The [new local archive](decisions/r3-replay-8e8d35f.sha256) is
+`target/archived-proof/r3-replay-8e8d35f.tar.zst`. Run `sh restore.sh`
+in a fresh extraction with Git, tar and Python 3.14.8 to repeat the
+independent checks including 440 mutation command receipts. Durable
+off-machine custody and validation on the eventual release remain open.
+
+Rust 1.100.0 debug and release each passed 310 xtask tests on macOS
+(three ignored) and 342 on Linux (one ignored). Both strict Clippy runs
+passed. All 34 mutations were caught on each host in both profiles.
+Repeat `cargo +1.100.0 xtask mutations --case r1-run-bind- --toolchain 1.100.0`
+with and without `--release`. The 128-job plans agreed, with 4,024 Linux,
+3,963 macOS and 32 Windows cases per profile. All 126 Unix lists matched
+locally. Hosted execution is pending.
+
+The ledger adds 30 reviewed records while the inventory grew by 28
+decisions. Of 12,172 decisions, 7,313 tooling records remain open,
+including 5,285 in the xtask binary. There are 5,241 blind spots.
+Compiler MC/DC remains separate.
