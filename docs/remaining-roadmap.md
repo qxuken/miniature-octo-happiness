@@ -5558,3 +5558,44 @@ execution evidence is the pair of full workloads, independently replayed
 after fresh archive extraction. Reconciliation found 12,139 decisions,
 5,230 blind spots and 7,400 open tooling records. The NAS remained
 unmounted and independent custody is still outstanding.
+
+### Scheduled workload verification at c3588300
+
+The [acquisition deadline correction](compound-resource-envelope.md#snapshot-acquisition-deadlines-at-5693f06)
+now has a named mutation that substitutes request completion for
+acquisition end. A separate case checks the last revision in a cycle.
+There is no next writer to expose an early observation, so dropping the
+last reader window must fail the test. Equality at the acquisition
+deadline is valid. Publishing one tick later is rejected.
+
+| Area | Checks |
+| --- | --- |
+| Schedule and seed | Independent reader and writer options, invalid periods and cycle counts, sample format and seed identity |
+| Receipts | Missing size or timing fields, malformed lanes, writer order, reader state and complete traversal |
+| Publication | Acquisition bounds, prior reader starts, writer deadlines, a zero-tick acquisition and the final revision |
+| Summaries | First scheduled request versus pre-barrier sample, revision transitions, intermediate revision counts, reader-only and dual-clock timing |
+
+At tree `52c55a6afe282fa0d02b56bfa7134f8d681def84`, macOS arm64 and
+Docker Linux arm64 each passed the debug and release xtask suites and
+strict Clippy. Each profile passed 301 tests on macOS and 333 on Linux,
+with three and one ignored respectively. Each of the four mutation runs
+passed ten baselines and caught all 46 deliberate changes. The
+[local archive](decisions/r1-schedule-c3588300.sha256) passed fresh
+extraction and replay of 608 command receipts. Run `sh restore.sh` in
+an empty extraction with Git, zstd-capable tar and Python 3.10 or later.
+To repeat the controls, run
+`cargo +1.100.0 xtask mutations --case r1-schedule-check- --toolchain 1.100.0`
+and repeat with `--release`.
+
+Both hosts generated identical plans. Workers matched all 124 Unix case
+lists across profiles. The reconstructed order preserved every PR #115
+case and added 93 Unix controls across the planner, worker and timing
+batches. The full plan has 3,941 Linux, 3,880 macOS and 32 Windows cases
+per profile. macOS now needs 31 shards per profile, bringing the plan
+to 126 jobs. This verifies selection locally. Hosted execution remains
+separate.
+
+The review adds 38 directed source records and 15 error propagation
+records. Of 12,139 decisions, 7,347 tooling records remain open,
+including 5,319 in the xtask binary. The compiler MC/DC obligation and
+5,230 blind spots remain separate.
