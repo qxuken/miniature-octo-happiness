@@ -1353,6 +1353,9 @@ mod tests {
         let paced = BreadthSchedule::default();
         let summary = sustained_breadth(&rows, "sample", paced).unwrap();
         assert_eq!(summary["commits"]["count"], 384);
+        assert_eq!(summary["intermediate_revisions"], 8);
+        assert!(summary.get("arrivals").is_none());
+        assert!(summary.get("writer_arrivals").is_none());
         assert_eq!(summary["snapshot_acquisition"]["count"], 96);
         assert_eq!(summary["snapshot_acquisition"]["zero_ticks"], 32);
         assert_eq!(summary["snapshot_acquisition"]["p99_ns"], 9);
@@ -1549,6 +1552,10 @@ mod tests {
         let (rows, schedule) = scheduled_fixture();
         let summary = sustained_breadth(&rows, "sample", schedule).unwrap();
         assert_eq!(summary["arrivals"]["response"]["count"], 24_576);
+        assert_eq!(summary["snapshot_acquisition"]["count"], 24_576);
+        assert_eq!(summary["revision_transition_acquisition"]["count"], 512);
+        assert_eq!(summary["intermediate_revisions"], 120);
+        assert_eq!(summary["writer_arrivals"]["service"]["count"], 384);
         assert_eq!(
             summary["writer_arrivals"]["queue_wait"]["p99_ns"],
             135_000_000
@@ -1974,6 +1981,122 @@ mod tests {
         assert_eq!(
             fixture["resilience"]["maintenance-publish"][16]["exchanged"],
             true
+        );
+    }
+
+    #[test]
+    fn schedule_errors_precede_trace_decoding() {
+        let mut schedule = BreadthSchedule::default();
+        assert_eq!(schedule.validate().unwrap(), None);
+        schedule.writer_period_us = Some(8_000);
+        assert!(schedule.validate().is_err());
+        schedule.reader_period_us = Some(251);
+        assert!(schedule.validate().is_err());
+        schedule.reader_period_us = Some(1_000);
+        assert_eq!(schedule.validate().unwrap(), Some(768));
+        schedule.cycles = Some(7);
+        assert!(
+            sustained_breadth(&[], "sample", schedule)
+                .unwrap_err()
+                .to_string()
+                .contains("8 to 32 cycles")
+        );
+        schedule.cycles = Some(32);
+        assert_eq!(schedule.validate().unwrap(), Some(768));
+    }
+
+    #[test]
+    fn arrival_and_paced_samples_cannot_be_interchanged() {
+        let paced = json!({"writers":[[[134,9]]],"readers":[[[134,2,1,0,0]]]});
+        let fixed = json!({"writers":[[[134,1,2,11]]],"readers":[[[134,2,1,0,0,3,12]]]});
+        assert_eq!(
+            sustained_writers(&paced, false).unwrap(),
+            [vec![[134, 0, 0, 9]]]
+        );
+        assert_eq!(
+            sustained_writers(&fixed, true).unwrap(),
+            [vec![[134, 1, 2, 11]]]
+        );
+        assert_eq!(
+            sustained_readers(&paced, false).unwrap(),
+            [vec![[134, 2, 1, 0, 0, 0, 0]]]
+        );
+        assert_eq!(
+            sustained_readers(&fixed, true).unwrap(),
+            [vec![[134, 2, 1, 0, 0, 3, 12]]]
+        );
+        for (row, scheduled) in [(&fixed, false), (&paced, true)] {
+            assert!(sustained_writers(row, scheduled).is_err());
+            assert!(sustained_readers(row, scheduled).is_err());
+        }
+    }
+
+    #[test]
+    fn cycle_receipt_errors_are_reported_at_the_missing_field() {
+        let mut rows = sustained_fixture();
+        let check = |rows: &[Value]| sustained_breadth(rows, "sample", BreadthSchedule::default());
+        check(&rows).unwrap();
+        for field in [
+            "file_bytes",
+            "compact_bytes",
+            "workload_ns",
+            "maintenance_ns",
+            "reopen_ns",
+        ] {
+            let saved = rows[1][field].take();
+            assert_eq!(
+                check(&rows).unwrap_err().to_string(),
+                format!("non-integer or missing {field}")
+            );
+            rows[1][field] = saved;
+        }
+        for field in ["writers", "readers"] {
+            let saved = rows[1][field].take();
+            assert!(check(&rows).unwrap_err().is::<serde_json::Error>());
+            rows[1][field] = saved;
+        }
+    }
+
+    #[test]
+    fn final_revision_still_has_an_acquisition_deadline() {
+        let (mut rows, schedule) = scheduled_fixture();
+        // The last publication has a reader deadline even though there
+        // is no subsequent writer to constrain it.
+        rows[1]["readers"][0][271] = json!([181, 50, 16, 16, 16, 271_000_000, 271_000_100]);
+        rows[1]["writers"][2][15][2] = json!(271_000_050);
+        sustained_breadth(&rows, "sample", schedule).unwrap();
+        rows[1]["writers"][2][15][2] = json!(271_000_051);
+        assert!(
+            sustained_breadth(&rows, "sample", schedule)
+                .unwrap_err()
+                .to_string()
+                .contains("reader timing disagrees")
+        );
+    }
+
+    #[test]
+    fn fixed_reader_clock_checks_service_even_without_scheduled_writers() {
+        let (mut rows, mut schedule) = scheduled_fixture();
+        schedule.writer_period_us = None;
+        let seed = rows[0].as_object_mut().unwrap();
+        seed.remove("writer_period_us");
+        seed.remove("writes_per_lane");
+        for row in &mut rows[1..9] {
+            for lane in row["writers"].as_array_mut().unwrap() {
+                for sample in lane.as_array_mut().unwrap() {
+                    *sample = json!([sample[0], 10]);
+                }
+            }
+        }
+        let summary = sustained_breadth(&rows, "sample", schedule).unwrap();
+        assert!(summary.get("writer_arrivals").is_none());
+        assert_eq!(summary["arrivals"]["service"]["count"], 24_576);
+        rows[1]["readers"][0][0][1] = json!(101);
+        assert_eq!(
+            sustained_breadth(&rows, "sample", schedule)
+                .unwrap_err()
+                .to_string(),
+            "timed stage exceeds request service time"
         );
     }
 }

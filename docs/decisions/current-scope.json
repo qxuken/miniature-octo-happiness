@@ -216,7 +216,7 @@
     "xtask/src/replica_progress.rs": "b563f10ff6b6f51620ca67ad861f4fc0bfaa036127d14b19bd7a05e4d570d7f6",
     "xtask/src/replica_progress/monitor.rs": "53081b155fe4a54391d4cee507f711013dcbac79cfb2c181963f05b26066061c",
     "xtask/src/resource_campaign.rs": "273fab4d21f677edd90acfe7661e96bdcce531571afdb91e1cb38f1e9c6830e5",
-    "xtask/src/resource_oracle.rs": "9b47bed41fe5fd6f0dc447cf8c409e1b78abfc83b69118f5560c5362ab6d5bc2",
+    "xtask/src/resource_oracle.rs": "19a28e7d5122fe0246546ee0c0823c42e19970e056c82330078b7e926792e9ec",
     "xtask/src/resource_probe.rs": "4b65da88f64119524ce2fe0257917214b1993625c022e07b131287eea1d2594d",
     "xtask/src/rust_source.rs": "5b2e70c6ca96494204ea94d1adf8be2205135815724c321aa9739a2100434e17",
     "xtask/src/sanitizers.rs": "89e76ada004c8e74bb02c3be00d6032f8c52d67ec67e9b27d4761bef33631a6e",
@@ -507,7 +507,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "926127afb5f2bbf14f56b4a6b0ad329d7f610dca3c0cb83a392ef2ac87b81740",
+    "xtask/tests/mutations.json": "8532c5a4b4286e38e48b49e2f95c26d153b4f57b897b7010322a61d91b2beabc",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -103501,6 +103501,1903 @@
             false
           ],
           "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-WRITER-LIMITS-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "validate",
+        "kind": "if",
+        "conditions": [
+          "let Some(period) = self.writer_period_us"
+        ],
+        "start_byte": 11247
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "schedule_errors_precede_trace_decoding"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-writer-limits"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-WRITER-LIMITS-PATTERN-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "validate",
+        "kind": "pattern_test",
+        "conditions": [
+          "self.writer_period_us"
+        ],
+        "start_byte": 11250
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "schedule_errors_precede_trace_decoding"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-writer-limits"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-ARRIVAL-ERROR-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "validate",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.reader_period_us.map(arrivals_per_lane).transpose()"
+        ],
+        "start_byte": 11606
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "schedule_errors_precede_trace_decoding"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-arrival-error"
+      ]
+    },
+    {
+      "name": "SCHEDULE-CYCLE-LIMITS-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "validate",
+        "kind": "if",
+        "conditions": [
+          "let Some(cycles) = self.cycles"
+        ],
+        "start_byte": 11617
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "schedule_errors_precede_trace_decoding"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-cycle-limits"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-CYCLE-LIMITS-PATTERN-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "validate",
+        "kind": "pattern_test",
+        "conditions": [
+          "self.cycles"
+        ],
+        "start_byte": 11620
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "schedule_errors_precede_trace_decoding"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-cycle-limits"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-READER-FORMAT-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_readers",
+        "kind": "if",
+        "conditions": [
+          "arrivals"
+        ],
+        "start_byte": 14357
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "arrival_and_paced_samples_cannot_be_interchanged"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-reader-format"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-READERS-FIXED-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_readers",
+        "kind": "try_propagation",
+        "conditions": [
+          "serde_json::from_value(row[\"readers\"].clone())"
+        ],
+        "start_byte": 14435
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "arrival_and_paced_samples_cannot_be_interchanged"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-readers-fixed"
+      ]
+    },
+    {
+      "name": "SCHEDULE-READERS-PACED-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_readers",
+        "kind": "try_propagation",
+        "conditions": [
+          "serde_json::from_value(row[\"readers\"].clone())"
+        ],
+        "start_byte": 14527
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "arrival_and_paced_samples_cannot_be_interchanged"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-readers-paced"
+      ]
+    },
+    {
+      "name": "SCHEDULE-WRITER-FORMAT-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_writers",
+        "kind": "if",
+        "conditions": [
+          "scheduled"
+        ],
+        "start_byte": 14854
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "arrival_and_paced_samples_cannot_be_interchanged"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-writer-format"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-WRITERS-FIXED-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_writers",
+        "kind": "try_propagation",
+        "conditions": [
+          "serde_json::from_value(row[\"writers\"].clone())"
+        ],
+        "start_byte": 14933
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "arrival_and_paced_samples_cannot_be_interchanged"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-writers-fixed"
+      ]
+    },
+    {
+      "name": "SCHEDULE-WRITERS-PACED-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_writers",
+        "kind": "try_propagation",
+        "conditions": [
+          "serde_json::from_value(row[\"writers\"].clone())"
+        ],
+        "start_byte": 15025
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "arrival_and_paced_samples_cannot_be_interchanged"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-writers-paced"
+      ]
+    },
+    {
+      "name": "SCHEDULE-PROFILE-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "if",
+        "conditions": [
+          "arrivals"
+        ],
+        "start_byte": 15456
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-profile"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-SCHEDULE-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "try_propagation",
+        "conditions": [
+          "schedule.validate()"
+        ],
+        "start_byte": 15583
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "schedule_errors_precede_trace_decoding"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-schedule"
+      ]
+    },
+    {
+      "name": "SCHEDULE-SEED-CYCLES-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "if",
+        "conditions": [
+          "let Some(count) = schedule.cycles"
+        ],
+        "start_byte": 15978
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "extended_schedule_binds_cycles_and_bounds_total_samples"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-seed-cycles"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-SEED-CYCLES-PATTERN-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "pattern_test",
+        "conditions": [
+          "schedule.cycles"
+        ],
+        "start_byte": 15981
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "extended_schedule_binds_cycles_and_bounds_total_samples"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-seed-cycles"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-SEED-READER-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "if",
+        "conditions": [
+          "let Some(period_us) = schedule.reader_period_us"
+        ],
+        "start_byte": 16075
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-seed-reader"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-SEED-READER-PATTERN-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "pattern_test",
+        "conditions": [
+          "schedule.reader_period_us"
+        ],
+        "start_byte": 16078
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-seed-reader"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-SEED-WRITER-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "if",
+        "conditions": [
+          "let Some(period_us) = schedule.writer_period_us"
+        ],
+        "start_byte": 16342
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-seed-writer"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-SEED-WRITER-PATTERN-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "pattern_test",
+        "conditions": [
+          "schedule.writer_period_us"
+        ],
+        "start_byte": 16345
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-seed-writer"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-CYCLES-FOR-ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "for_iteration",
+        "conditions": [
+          "rows[1..=cycles].iter().enumerate()"
+        ],
+        "start_byte": 17195
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-cycles"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-FILE-BYTES-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "try_propagation",
+        "conditions": [
+          "number(row, \"file_bytes\")"
+        ],
+        "start_byte": 17412
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "cycle_receipt_errors_are_reported_at_the_missing_field"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-file-bytes"
+      ]
+    },
+    {
+      "name": "SCHEDULE-COMPACT-BYTES-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "try_propagation",
+        "conditions": [
+          "number(row, \"compact_bytes\")"
+        ],
+        "start_byte": 17941
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "cycle_receipt_errors_are_reported_at_the_missing_field"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-compact-bytes"
+      ]
+    },
+    {
+      "name": "SCHEDULE-WORKLOAD-NS-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "try_propagation",
+        "conditions": [
+          "number(row, \"workload_ns\")"
+        ],
+        "start_byte": 18092
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "cycle_receipt_errors_are_reported_at_the_missing_field"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-workload-ns"
+      ]
+    },
+    {
+      "name": "SCHEDULE-MAINTENANCE-NS-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "try_propagation",
+        "conditions": [
+          "number(row, \"maintenance_ns\")"
+        ],
+        "start_byte": 18150
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "cycle_receipt_errors_are_reported_at_the_missing_field"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-maintenance-ns"
+      ]
+    },
+    {
+      "name": "SCHEDULE-REOPEN-NS-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "try_propagation",
+        "conditions": [
+          "number(row, \"reopen_ns\")"
+        ],
+        "start_byte": 18198
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "cycle_receipt_errors_are_reported_at_the_missing_field"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-reopen-ns"
+      ]
+    },
+    {
+      "name": "SCHEDULE-DECODE-WRITERS-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "try_propagation",
+        "conditions": [
+          "sustained_writers(row, writer_clock.is_some())"
+        ],
+        "start_byte": 18417
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "cycle_receipt_errors_are_reported_at_the_missing_field"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-decode-writers"
+      ]
+    },
+    {
+      "name": "SCHEDULE-DECODE-READERS-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "try_propagation",
+        "conditions": [
+          "sustained_readers(row, arrivals)"
+        ],
+        "start_byte": 18474
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "cycle_receipt_errors_are_reported_at_the_missing_field"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-decode-readers"
+      ]
+    },
+    {
+      "name": "SCHEDULE-WRITERS-FOR-ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "for_iteration",
+        "conditions": [
+          "writers.iter().enumerate()"
+        ],
+        "start_byte": 18640
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-writers"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-WRITES-FOR-ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "for_iteration",
+        "conditions": [
+          "samples.iter().enumerate()"
+        ],
+        "start_byte": 18924
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-writes"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-WRITER-RECORD-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "if",
+        "conditions": [
+          "let Some(clock) = &mut writer_clock"
+        ],
+        "start_byte": 19216
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-writer-record"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-WRITER-RECORD-PATTERN-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "pattern_test",
+        "conditions": [
+          "&mut writer_clock"
+        ],
+        "start_byte": 19219
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-writer-record"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-WRITER-OVERLAP-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "try_propagation",
+        "conditions": [
+          "clock.record(index, prior_done, ns, began, done, wall)"
+        ],
+        "start_byte": 19331
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-writer-overlap"
+      ]
+    },
+    {
+      "name": "SCHEDULE-ORDER-FOR-ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "for_iteration",
+        "conditions": [
+          "&order"
+        ],
+        "start_byte": 19824
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-order"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-READERS-FOR-ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "for_iteration",
+        "conditions": [
+          "readers"
+        ],
+        "start_byte": 20216
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-readers"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-REQUESTS-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "if",
+        "conditions": [
+          "let Some(requests) = requests"
+        ],
+        "start_byte": 20253
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-requests"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-REQUESTS-PATTERN-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "pattern_test",
+        "conditions": [
+          "requests"
+        ],
+        "start_byte": 20256
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-requests"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-READS-FOR-ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "for_iteration",
+        "conditions": [
+          "samples.into_iter().enumerate()"
+        ],
+        "start_byte": 20838
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-reads"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-READER-RECORD-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "if",
+        "conditions": [
+          "let Some(clock) = &mut reader_clock"
+        ],
+        "start_byte": 21454
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "fixed_reader_clock_checks_service_even_without_scheduled_writers"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-reader-record"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-READER-RECORD-PATTERN-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "pattern_test",
+        "conditions": [
+          "&mut reader_clock"
+        ],
+        "start_byte": 21457
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "fixed_reader_clock_checks_service_even_without_scheduled_writers"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-reader-record"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-READER-SERVICE-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "try_propagation",
+        "conditions": [
+          "clock.record(i, prior_done, ns, began, done, wall)"
+        ],
+        "start_byte": 21565
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "fixed_reader_clock_checks_service_even_without_scheduled_writers"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-reader-service"
+      ]
+    },
+    {
+      "name": "SCHEDULE-WINDOWS-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "if",
+        "conditions": [
+          "writer_clock.is_some()"
+        ],
+        "start_byte": 21641
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "value_scan_cannot_extend_the_snapshot_acquisition_window"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-windows",
+        "r1-schedule-check-deadline"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-ARRIVAL-FIRST-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "if",
+        "conditions": [
+          "arrivals",
+          "i != 0"
+        ],
+        "start_byte": 22089
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-arrival-first",
+        "r1-schedule-check-paced-first"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-ARRIVAL-FIRST-SHORT-CIRCUIT-OR",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "arrivals",
+          "i != 0"
+        ],
+        "start_byte": 22092
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-arrival-first",
+        "r1-schedule-check-paced-first"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-TRANSITION-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "if",
+        "conditions": [
+          "revision != previous"
+        ],
+        "start_byte": 22176
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-transition"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-INTERMEDIATE-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "if",
+        "conditions": [
+          "(start + 1..end).contains(&revision)"
+        ],
+        "start_byte": 22290
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-intermediate"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-FEASIBILITY-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "if",
+        "conditions": [
+          "writer_clock.is_some()"
+        ],
+        "start_byte": 22488
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_history_requires_one_publication_order_across_lanes"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-feasibility",
+        "r1-schedule-check-prior-read",
+        "r1-schedule-check-writer-end",
+        "r1-schedule-check-reader-end"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-FINAL-READ-FOR-ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "for_iteration",
+        "conditions": [
+          "windows.into_iter().enumerate()"
+        ],
+        "start_byte": 22721
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "final_revision_still_has_an_acquisition_deadline"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-final-read"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-PUBLICATION-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "if",
+        "conditions": [
+          "let Some(&(_, _, commit, done)) = order.get(offset)"
+        ],
+        "start_byte": 22980
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_history_requires_one_publication_order_across_lanes"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-publication"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-PUBLICATION-PATTERN-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "pattern_test",
+        "conditions": [
+          "order.get(offset)"
+        ],
+        "start_byte": 22983
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_history_requires_one_publication_order_across_lanes"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-publication"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-READER-SUMMARY-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "if",
+        "conditions": [
+          "let Some(clock) = reader_clock"
+        ],
+        "start_byte": 23862
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "fixed_reader_clock_checks_service_even_without_scheduled_writers"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-reader-summary"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-READER-SUMMARY-PATTERN-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "pattern_test",
+        "conditions": [
+          "reader_clock"
+        ],
+        "start_byte": 23865
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "fixed_reader_clock_checks_service_even_without_scheduled_writers"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-reader-summary"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-WRITER-SUMMARY-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "if",
+        "conditions": [
+          "let Some(clock) = writer_clock"
+        ],
+        "start_byte": 23955
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-writer-summary"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SCHEDULE-WRITER-SUMMARY-PATTERN-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "sustained_breadth",
+        "kind": "pattern_test",
+        "conditions": [
+          "writer_clock"
+        ],
+        "start_byte": 23958
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "sustained_breadth_replays_reader_states_from_writer_receipts"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits"
+        }
+      ],
+      "mutations": [
+        "r1-schedule-check-writer-summary"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
         }
       ]
     }
