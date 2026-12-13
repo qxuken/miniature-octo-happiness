@@ -5944,3 +5944,45 @@ every batch size fell behind when compacting every 48 edits. At 37.5
 edits/s batches of two and four drained within the arrival window.
 The archive remains local. Deployment cadence, longer runs on intended
 hardware, agreed latency budgets and off-machine custody remain open.
+
+### Odin binding generation at 75b6ba2
+
+The [generator tests](../xtask/src/odin.rs) and `ODIN-GEN-` entries in
+the [ledger](decisions/current-scope.json) cover all 24 inventoried
+decisions in this module. No generator or emitted ABI changed.
+
+| Records | Evidence |
+|---|---|
+| 7 iterator pairs | The checked-in binding requires the complete handle, record, field, regex, constant, declaration and parameter sequences through exhaustion. |
+| 9 other binary pairs | The real header includes the allocator and all records. A minimal header omits them. A mixed signature selects handles, records and scalars. Void and parameterized declarations exercise both argument paths. Check mode rejects drift without writing and generation repairs it. The three nested pattern records share their enclosing if witnesses. |
+| 4 matches | Options limits, allocator and ordinary fields exercise all record arms. Mixed signatures cover both valid handle depths, all four scalar types and scalar and pointer output. Invalid depth, opaque by value and unknown scalar cases require distinct errors. |
+| 4 propagation records | A malformed callback reaches the argument parser and generator errors. Missing header and missing output directory each yield an I/O error. Existing output survives input and parse failures. The same fixture succeeds after repairs. |
+
+Rust 1.100.0 strict Clippy passed on macOS arm64 and Docker Linux arm64.
+The all-feature xtask binary suite passed in each of debug and release
+with 313 passes and three ignored on macOS, 345 passes and one ignored
+on Linux. Each host and profile passed four exact baselines and caught
+all 31 mutations. Replay checked all 124 expected test failures against
+the named tests, exit codes, process cleanup and raw output. Both hosts
+produced identical full plans with 4,140 macOS, 4,201 Linux and 32 Windows
+cases per profile. Comparing this commit with its parent also selected
+all 134 jobs because the planner treats xtask sources as shared inputs.
+Hosted execution remains pending.
+
+```sh
+cargo +1.100.0 test --offline --locked -p xtask --all-features --bin xtask
+cargo +1.100.0 xtask mutations --case r1-odin-gen- --toolchain 1.100.0
+```
+
+Repeat both commands with `--release`. The isolated test repositories
+used local fixture commits sharing the exact source tree of `75b6ba2`.
+Verify the [checksum](decisions/r1-odin-75b6ba2.sha256) against
+`target/archived-proof/r1-odin-75b6ba2.tar.zst`. Extract into an empty
+directory and run `sh restore.sh` with Git, shasum, tar and Node.js 26.
+Fresh extraction reproduced the tree and receipt checks. Custody is local.
+
+Reconciliation of 12,183 records in 240 files had zero scan failures.
+7,218 tooling records remain open, including 5,190 in the xtask binary.
+Runtime and driver queues remain clear. The 5,260 scanner blind spots,
+including decisions inside macros, remain separate. Compiler-wide MC/DC
+is unmeasured.
