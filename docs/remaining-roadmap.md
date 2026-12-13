@@ -5706,3 +5706,43 @@ The ledger adds 30 reviewed records while the inventory grew by 28
 decisions. Of 12,172 decisions, 7,313 tooling records remain open,
 including 5,285 in the xtask binary. There are 5,241 blind spots.
 Compiler MC/DC remains separate.
+
+### Compound images at 372ac0d
+
+A regression reproduced acceptance of a compound campaign with complete
+reports and a matching artifact inventory but no backup, restore or
+compacted image. Live and offline verification now require the five
+native files and compare the three copies using the hashes already
+checked against disk. The [workload record](compound-resource-envelope.md#copy-verification-at-372ac0d)
+covers source growth, rejection, fresh reopen, retry and final images.
+
+The macOS and Docker Linux release verifiers each accepted the same six
+prior campaigns from the [resource replay](#resource-replay-at-8e8d35f).
+Both rejected an absent restored image and a one-byte change in a copy of
+the Linux 6547de5 evidence even after the inventory, receipts and test pins
+were recomputed. Fresh compound runs passed on both hosts. Independent
+extraction checked the manifests, raw output, revisions, application
+digests and file lengths, compared the copies byte for byte, and replayed
+740 mutation command receipts. The macOS release verifier accepted both
+fresh extractions.
+
+The [local archive](decisions/r3-compound-372ac0d.sha256) is
+`target/archived-proof/r3-compound-372ac0d.tar.zst`. Extract into an empty
+directory and run `sh restore.sh` with Git, tar, cmp and Python 3.14.8.
+For Rust replay, use [the saved controller pins](decisions/r3-compound-pins-372ac0d.sha256)
+with `cargo +1.100.0 xtask resource-verify compound DIR --evidence-sha256 PIN`
+for each extracted native directory. Off-machine proof custody remains open.
+
+Both debug and release passed 312 xtask tests on macOS (three ignored)
+and 344 on Linux (one ignored). Strict Clippy passed. All 49 new and nine
+affected mutation cases were caught on both hosts in both profiles.
+Repeat `cargo +1.100.0 xtask mutations --cases-file PATH --toolchain 1.100.0`
+with and without `--release` using the extracted `worker/selection.txt`.
+All 128 Unix worker lists matched. With 4,073 Linux, 4,012 macOS and 32
+Windows cases per profile the full plan has 130 jobs. Hosted execution
+remains pending.
+
+The ledger adds 30 reviewed records and preserves the existing controls
+through the compound report extraction. Of 12,177 decisions, 7,288 tooling
+records remain open, including 5,260 in the xtask binary. The inventory
+lists 5,247 blind spots. Compiler MC/DC remains separate.

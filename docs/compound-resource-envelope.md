@@ -1318,3 +1318,37 @@ macOS arm64, run `sh restore.sh` with Python 3.11 or later and shasum.
 The replay uses the archived independent digest and root readers.
 These are development-host measurements. Deployment budgets and a
 wall-clock soak remain open.
+
+## Copy verification at 372ac0d
+
+Fresh runs on arm64 macOS/APFS and Docker Linux/ext4 both reached revision
+212 after 32 contended commits. The current and 64 retained roots passed
+the independent byte checks. All four application digests agreed across
+hosts. The independently written databases had different file hashes.
+The byte comparison below applies within each run.
+
+| Stage | Bytes on each host |
+|---|---:|
+| Initial revision 180 and draft pressure | 63,401,984 |
+| Published revision 212, image rejection, reopen and rejected copy source | 66,154,496 |
+| Destination after the 96 MiB backup budget rejection | 0 |
+| Each successful backup, restore and compacted copy | 63,074,304 |
+
+The verifier checks the fresh-process source length, the empty rejected
+destination and all three successful lengths against the phase reports.
+It requires the backup, restore and compacted files to have identical
+SHA-256 values. Fresh extraction also compared those files with `cmp`.
+Both workloads passed the eight simulated fault outcomes and verified
+the expected revision and retry state. The synthetic oracle fixture uses
+image lengths from the earlier Linux 6547de5 run. The live checks derive
+lengths from the reports and files.
+
+Run from a clean checkout of `372ac0d` with fresh output paths.
+
+```sh
+cargo +1.100.0 xtask resource compound --revision 372ac0d --output /tmp/compound-mac
+cargo +1.100.0 xtask resource compound --revision 372ac0d --output /tmp/compound-linux --docker-image sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea
+```
+
+The [replay record](remaining-roadmap.md#compound-images-at-372ac0d)
+includes the negative cases and exact control selection.
