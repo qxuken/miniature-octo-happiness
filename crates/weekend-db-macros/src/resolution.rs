@@ -96,6 +96,18 @@ mod decision_tests {
             ("struct A;", "named fields"),
             ("struct A {}", "mark a field"),
             (
+                "#[resolve] struct A { #[resolve] a:u64 }",
+                "put #[resolve] on a field",
+            ),
+            (
+                "#[resolution(other=\"x\")] struct A { #[resolve] a:u64 }",
+                "expected crate",
+            ),
+            (
+                "struct A { #[resolve] #[resolve] a:u64 }",
+                "duplicate #[resolve]",
+            ),
+            (
                 "#[resolution(crate=\"x\",crate=\"y\")] struct A { #[resolve] a:u64 }",
                 "duplicate crate",
             ),

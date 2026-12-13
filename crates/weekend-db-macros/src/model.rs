@@ -283,6 +283,7 @@ mod decision_tests {
             assert!(error.to_string().contains(message), "{error}");
         }
         for (options, message) in [
+            ("type_id=2", "duplicate type_id"),
             ("version=2", "duplicate version"),
             ("reserved(2,2)", "duplicate reserved"),
             ("reserved(0)", "nonzero"),
