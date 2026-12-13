@@ -148,3 +148,41 @@ current boundary tests:
 `2b1448578cd52eede429190b0b528b32f456e5a84b740a9b7dbaac63fdd56120`.
 Current control evidence SHA256:
 `7da028f3cfb01e671329a6fd2bd66b81bccddd47e7000b494dc3e52a389f9149`.
+
+## Parent test verdicts at 913f23b
+
+The previous parser concatenated stdout and stderr. A regression with a
+zero exit, empty stdout and a success message on stderr recorded two
+passing tests and advanced to the profile check. The missing profile
+still prevented qualification in that fixture.
+
+The [runner](../xtask/src/coverage_executables.rs) now reads the final
+nonempty stdout line as a complete libtest summary. Earlier nested
+summaries must also be well formed and successful. Only the final count
+qualifies the executable. A final zero count stays unqualified, even
+with a positive count on stderr. A positive stdout summary still has to
+pass the independent profile and LLVM checks. This rule assumes the
+default libtest output format of the qualified toolchain.
+
+The nine module tests cover these stream cases, CRLF, overflow, truncation,
+failure, nested summaries, exact parent selection and profile discovery.
+The profile iterator accepts injected directory errors so a partial listing
+cannot silently qualify. Tests inject an invalid UTF-8 path directly because
+APFS rejected the name during fixture creation. They also check a file
+disappearing before metadata lookup and a symlink to a valid profile.
+
+### macOS arm64 condition run
+
+The command at the top of this page ran at `913f23b` with
+`nightly-2026-10-09` and the two named selectors. Calibration covered
+2, 6 and 6 of 6 branches for partial, branch-complete and complete.
+All LLVM commands returned zero with empty stderr.
+
+| Executable | Passed tests | Parent profiles | Unqualified child profiles | Covered / reported branches |
+|---|---:|---:|---:|---:|
+| weekend-db::values | 6 | 1 | 0 | 109 / 1,545 |
+| weekend-replicate::cli | 4 | 1 | 99 | 282 / 1,545 |
+
+Each row describes its own executable. The values binary also ignored one
+test. The CLI result excludes child behavior. These measurements cannot
+establish workspace coverage or compiler MC/DC.

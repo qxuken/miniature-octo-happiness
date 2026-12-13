@@ -5986,3 +5986,43 @@ Reconciliation of 12,183 records in 240 files had zero scan failures.
 Runtime and driver queues remain clear. The 5,260 scanner blind spots,
 including decisions inside macros, remain separate. Compiler-wide MC/DC
 is unmeasured.
+
+### Parent coverage verdicts at 913f23b
+
+The [per-executable coverage runner](coverage-executables.md#parent-test-verdicts-at-913f23b)
+now requires a complete final stdout summary. The regression demonstrated
+that stderr alone could previously supply a positive count. The
+`COV-PARENT-` ledger controls cover 13 source decisions. Ten propagation
+controls exercise absent, malformed and overflowing final summaries,
+malformed and overflowing nested summaries, directory open and iteration
+errors, bad filename encoding, missing metadata and the caller's
+summary error. The three pairs cover nested iteration, regular file
+versus symlink and empty versus nonempty execution.
+
+On macOS and Docker Linux arm64, Rust 1.100.0 strict Clippy and both
+profiles of the all-feature xtask binary suite passed. Each profile had
+315 passes and three ignored on macOS, 347 passes and one ignored on
+Linux. Early mutation trials exposed ambiguous panic output when a test
+printed a literal verdict. The fixture now escapes that diagnostic. The
+final four campaigns each passed three exact baselines and detected all
+16 mutations, including the old stderr concatenation. Reproduce with
+`cargo +1.100.0 xtask mutations --case r1-cov-parent- --toolchain 1.100.0`
+and repeat with `--release`. Both full plans and the parent comparison
+matched across 134 jobs with 4,156 macOS, 4,217 Linux and 32 Windows
+cases per profile. Hosted execution is pending.
+
+The [local archive checksum](decisions/r1-cov-913f23b.sha256) covers
+`target/archived-proof/r1-cov-913f23b.tar.zst`. Extract into an empty
+directory on macOS arm64 and run `sh restore.sh` with Git, shasum, tar,
+Node.js 26 and the LLVM tools for `nightly-2026-10-09`. Fresh extraction
+verified the commit tree against the isolated fixture source, all 64
+mutation verdicts and both plans. Remerging the saved parent profiles
+with their exact objects reproduced both complete LLVM exports. The
+separate summary check compares integer counts exactly and allows
+floating-point rounding of derived percentages during JSON conversion.
+
+The inventory now has 12,184 records in 240 files, 5,259 scanner blind
+spots and zero scan failures. The changed implementation added one net
+record and qualified 13, leaving 7,206 tooling records open, including
+5,178 in the xtask binary. Runtime and driver queues remain clear.
+Compiler-wide MC/DC and off-machine evidence custody remain open.
