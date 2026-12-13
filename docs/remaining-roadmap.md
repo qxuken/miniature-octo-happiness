@@ -6101,3 +6101,14 @@ remain unqualified. Check the Linux-only suite on Linux and account for
 child executions, macro compilation and excluded tooling separately.
 The decision inventory is unchanged. Both new archives await independent
 storage and restore. These results do not establish compiler-wide MC/DC.
+
+### Linux parent replay at 4f9f435
+
+The [Docker Linux arm64 run](coverage-executables.md#docker-linux-arm64-at-4f9f435)
+passed the three Linux architecture tests in both stable profiles and
+measured that parent on pinned nightly. Linux measured 57 of 68 parents.
+The 11 common gaps across Linux and macOS are the benchmark and file
+worker plus nine parents with no mapped production scope. Keep child
+processes, compile-time macros and excluded tool code separate. All 66
+nonempty Linux exports replayed after local restoration. This adds no
+compiler-wide MC/DC claim or new architecture support.

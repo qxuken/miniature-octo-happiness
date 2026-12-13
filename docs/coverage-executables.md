@@ -449,3 +449,55 @@ Use the preceding command with the full archive, omit every `--select`,
 choose a fresh output and set `--evidence-sha256` to
 `98de2d1963ca8ded227e46c668811ca733687b94067e2975c6f06483b749e0b3`.
 The expected verdict is verified with `all_selected_qualified=false`.
+
+### Docker Linux arm64 at 4f9f435
+
+A clean checkout reconstructed from the archived tree and original Git
+commit ran on `aarch64-unknown-linux-gnu`. Rust 1.100.0 passed all three
+`linux_architecture` tests in both debug and release with all features.
+They exercise native file admission errors and preservation of an existing
+file, native commit and reopen, and in-memory and simulated-disk commits.
+The unsupported-architecture branches remain outside this run.
+
+The [Linux workspace table](decisions/r1-linux-4f9f435.csv) records all
+68 parent exits at zero, 1,499 tests passed and 27 ignored. The controller
+returned 1 as expected for a degraded run. The same 68 labels occur in
+the [macOS table](decisions/r1-workspace-4f9f435.csv). Only
+`weekend-db::linux_architecture` changes status. It measured 257 of 1,578
+mapped production branch outcomes on Linux. No parent totals are pooled.
+
+| arm64 host | Measured | Empty test run | Empty production scope | Exports replayed |
+|---|---:|---:|---:|---:|
+| Docker Linux | 57 | 2 | 9 | 66 |
+| macOS | 56 | 3 | 9 | 65 |
+
+The [Linux archive checksum](decisions/r1-linux-4f9f435.sha256) binds
+`target/archived-proof/r1-linux-4f9f435.tar.zst`. The archive includes
+the original commit and source, toolchain and test logs, executable
+objects by digest, raw profiles, exports and controller receipts. After
+local extraction we checked every manifest entry, reconstructed the Git
+tree and commit, re-exported all 66 nonempty parents and matched both
+summary JSON and CSV byte for byte. Off-machine custody remains pending.
+
+To reproduce, use the clean revision on Linux arm64 with cached locked
+dependencies, Cargo home `/q/cargo`, rustup home `/bench/rustup` and
+`nightly-2026-10-09` with LLVM tools. The source and coverage output
+were on tmpfs. Native test files used the container's temporary directory.
+This is a coverage run and establishes no power-loss or ext4 guarantee.
+After verifying and extracting the archive to `$scratch`, run from the
+clean checkout with a new output directory.
+
+```sh
+unset CARGO_TARGET_DIR
+cargo +1.100.0 build --offline --locked -p xtask --release
+target/release/xtask verify-coverage \
+  --revision 4f9f43590cd23968bd337c57892733dd96304cb0 \
+  --evidence-sha256 9db00965ddd0ebf3db294ebd2158bcd29ac5587cccd9196799388455d4ab9065 \
+  --input "$scratch/full" --output "$scratch/replay"
+cmp "$scratch/controller/reports.csv" "$scratch/replay/reports.csv"
+cmp "$scratch/controller/summary.json" "$scratch/replay/summary.json"
+```
+
+Expect successful verification with `all_selected_qualified=false`.
+The benchmark and file worker have empty test runs. The same nine
+integration and tooling parents have empty production scopes on both hosts.
