@@ -1161,6 +1161,11 @@ pub fn resilience(rows: &[Value], profile: &str, source: &str) -> Result<()> {
                 *counts.entry(step).or_insert(observed) == observed,
                 "inconsistent calibration count"
             );
+            // Metadata copying and each publication action execute once.
+            // Repeating a barrier could leave a second cut untested.
+            if step >= 8 {
+                ensure!(observed == 1, "repeated metadata or publication action");
+            }
             let chosen = match selection {
                 First => 0,
                 Middle => observed / 2,
@@ -1184,9 +1189,12 @@ pub fn resilience(rows: &[Value], profile: &str, source: &str) -> Result<()> {
                     && boundary["exchanged"] == exchanged,
                 "missing kill/exchange evidence"
             );
+            // The private case has one extra name from target creation
+            // through exchange until removal of the old file (step 14).
+            let scratch = (4..14).contains(&step) || (step == 14 && !after);
             ensure!(
-                number(boundary, "orphans")? <= 1,
-                "unexpected private namespace"
+                number(boundary, "orphans")? == u64::from(scratch),
+                "wrong scratch file count at {name}"
             );
             state(
                 killed,
@@ -2036,6 +2044,72 @@ mod tests {
                 namespace_failures(&broken, source, true).is_err(),
                 "{field}"
             );
+        }
+    }
+
+    #[test]
+    fn maintenance_requires_one_publication_and_exact_scratch_lifetime() {
+        let fixture = fixtures();
+        let source = fixture["source"].as_str().unwrap();
+        for profile in ["maintenance-copy", "maintenance-publish"] {
+            let rows = fixture["resilience"][profile].as_array().unwrap();
+            resilience(rows, profile, source).unwrap();
+            for i in (1..rows.len() - 2).step_by(3) {
+                let mut bad = rows.clone();
+                bad[i]["orphans"] = json!(1 - rows[i]["orphans"].as_u64().unwrap());
+                assert!(
+                    resilience(&bad, profile, source).is_err(),
+                    "{}",
+                    rows[i]["boundary"]
+                );
+            }
+            // A repeated single-shot operation can have consistent counts on
+            // both edges. Checking only for agreement would miss it.
+            for step in if profile == "maintenance-copy" {
+                8..9
+            } else {
+                9..17
+            } {
+                let mut bad = rows.clone();
+                for row in bad.iter_mut().filter(|r| r["step"] == step) {
+                    row["count"] = json!(2);
+                }
+                assert!(resilience(&bad, profile, source).is_err(), "step {step}");
+            }
+        }
+    }
+
+    #[test]
+    fn resilience_rejects_invalid_controls_and_final_retries() {
+        let fixture = fixtures();
+        let source = fixture["source"].as_str().unwrap();
+        let cases = &fixture["resilience"];
+        for label in ["maintenance-copy", "maintenance-publish", "recovery-2"] {
+            let rows = cases[label].as_array().unwrap();
+            let n = rows.len();
+            for i in [0, n - 4, n - 3] {
+                let mut bad = rows.clone();
+                bad[i]["digests"][3] = json!(0);
+                assert!(resilience(&bad, label, source).is_err(), "{label}/{i}");
+            }
+            if label.starts_with("maintenance-") {
+                for field in ["count", "orphans"] {
+                    let mut bad = rows.clone();
+                    bad[n - 5][field] = Value::Null;
+                    assert!(resilience(&bad, label, source).is_err(), "{label}/{field}");
+                }
+            }
+        }
+        for (profile, error) in [
+            ("2", "unknown resilience profile"),
+            ("recovery-x", "invalid digit"),
+            ("recovery-02", "unknown recovery profile"),
+            ("recovery-6", "unknown recovery profile"),
+        ] {
+            let mut rows = cases["recovery-2"].as_array().unwrap().clone();
+            *rows.last_mut().unwrap() = completion(profile, source);
+            let result = resilience(&rows, profile, source).unwrap_err();
+            assert!(result.to_string().contains(error), "{profile}: {result}");
         }
     }
 

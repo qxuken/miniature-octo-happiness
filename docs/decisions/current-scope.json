@@ -216,7 +216,7 @@
     "xtask/src/replica_progress.rs": "b563f10ff6b6f51620ca67ad861f4fc0bfaa036127d14b19bd7a05e4d570d7f6",
     "xtask/src/replica_progress/monitor.rs": "53081b155fe4a54391d4cee507f711013dcbac79cfb2c181963f05b26066061c",
     "xtask/src/resource_campaign.rs": "273fab4d21f677edd90acfe7661e96bdcce531571afdb91e1cb38f1e9c6830e5",
-    "xtask/src/resource_oracle.rs": "47dc191f3985623390e58b4ce98209a32de521684b5800beebb9a3e39e88a4c8",
+    "xtask/src/resource_oracle.rs": "dc38a64dfe3c146f844a2da7a2b097490e9d134fda749b27af51bad3617e38fc",
     "xtask/src/resource_probe.rs": "4b65da88f64119524ce2fe0257917214b1993625c022e07b131287eea1d2594d",
     "xtask/src/rust_source.rs": "5b2e70c6ca96494204ea94d1adf8be2205135815724c321aa9739a2100434e17",
     "xtask/src/sanitizers.rs": "89e76ada004c8e74bb02c3be00d6032f8c52d67ec67e9b27d4761bef33631a6e",
@@ -507,7 +507,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "5e2beefea3345b1062fd238235b882e91d65ffa8cebc6d64de3b867aa9003b53",
+    "xtask/tests/mutations.json": "ddbee7e4326514f0c1a56ad028b53f13e5677502239bdcc014d9d258558590f6",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -618,7 +618,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 5496
+    "xtask::xtask": 5499
   },
   "groups": [
     {
@@ -105824,6 +105824,1025 @@
         "Retained :: First",
         "Retained :: Large",
         "Retained :: Pinned"
+      ]
+    },
+    {
+      "name": "CUT-STATE-PROFILE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "if",
+        "conditions": [
+          "matches!(profile, \"maintenance-copy\" | \"maintenance-publish\")"
+        ],
+        "start_byte": 40823
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-profile"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CUT-STATE-LENGTH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "if",
+        "conditions": [
+          "publish"
+        ],
+        "start_byte": 40962
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-length"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CUT-STATE-CONTROL",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "try_propagation",
+        "conditions": [
+          "state(&rows[0], \"control\", 212, false, Some(63_074_304))"
+        ],
+        "start_byte": 41224
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "resilience_rejects_invalid_controls_and_final_retries"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-control"
+      ]
+    },
+    {
+      "name": "CUT-STATE-SCHEDULE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "if",
+        "conditions": [
+          "publish"
+        ],
+        "start_byte": 41495
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-schedule"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CUT-STATE-TAIL",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "for_iteration",
+        "conditions": [
+          "beginnings.zip(rows[1..].as_chunks::<3>().0)"
+        ],
+        "start_byte": 42118
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "resilience_rejects_invalid_controls_and_final_retries"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-tail"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CUT-STATE-COUNT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "try_propagation",
+        "conditions": [
+          "number(boundary, \"count\")"
+        ],
+        "start_byte": 42300
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "resilience_rejects_invalid_controls_and_final_retries"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-count"
+      ]
+    },
+    {
+      "name": "CUT-STATE-SYNC",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "if",
+        "conditions": [
+          "matches!(step, 3 | 7)"
+        ],
+        "start_byte": 42448
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-sync"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CUT-STATE-ONCE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "if",
+        "conditions": [
+          "step >= 8"
+        ],
+        "start_byte": 42955
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "maintenance_requires_one_publication_and_exact_scratch_lifetime"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-once"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CUT-STATE-FIRST",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "match",
+        "conditions": [
+          "selection"
+        ],
+        "start_byte": 43092
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-first",
+        "r1-cut-state-middle",
+        "r1-cut-state-last"
+      ],
+      "arms": [
+        "First",
+        "Middle",
+        "Last"
+      ]
+    },
+    {
+      "name": "CUT-STATE-EXCHANGE-0",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "step > 11",
+          "step == 11",
+          "after"
+        ],
+        "start_byte": 43672
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-exchange-0",
+        "r1-cut-state-exchange-1",
+        "r1-cut-state-exchange-2"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "CUT-STATE-EXCHANGE-1",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "step == 11",
+          "after"
+        ],
+        "start_byte": 43686
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-exchange-1",
+        "r1-cut-state-exchange-2"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "CUT-STATE-SCRATCH-0",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "(4..14).contains(&step)",
+          "step == 14",
+          "!after"
+        ],
+        "start_byte": 44165
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-scratch-0",
+        "r1-cut-state-scratch-1",
+        "r1-cut-state-scratch-2"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "CUT-STATE-SCRATCH-1",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "step == 14",
+          "!after"
+        ],
+        "start_byte": 44193
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-scratch-1",
+        "r1-cut-state-scratch-2"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "CUT-STATE-LENGTH-EXCHANGED",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "if",
+        "conditions": [
+          "exchanged"
+        ],
+        "start_byte": 44524
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-length-exchanged"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CUT-STATE-KILLED",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "try_propagation",
+        "conditions": [
+          "state(\n                killed,\n                &format!(\"killed_{name}\"),\n                212,\n                false,\n                Some(if exchanged { 63_074_304 } else { 66_154_496 }),\n            )"
+        ],
+        "start_byte": 44587
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "resilience_rejects_invalid_controls_and_final_retries"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-killed"
+      ]
+    },
+    {
+      "name": "CUT-STATE-RETRIED",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "try_propagation",
+        "conditions": [
+          "state(\n                retried,\n                &format!(\"retried_{name}\"),\n                212,\n                false,\n                Some(63_074_304),\n            )"
+        ],
+        "start_byte": 44769
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "resilience_rejects_invalid_controls_and_final_retries"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-retried"
+      ]
+    },
+    {
+      "name": "CUT-STATE-PREFIX",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "try_propagation",
+        "conditions": [
+          "profile\n            .strip_prefix(\"recovery-\")\n            .context(\"unknown resilience profile\")"
+        ],
+        "start_byte": 45072
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "resilience_rejects_invalid_controls_and_final_retries"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-prefix"
+      ]
+    },
+    {
+      "name": "CUT-STATE-PARSE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "try_propagation",
+        "conditions": [
+          "profile\n            .strip_prefix(\"recovery-\")\n            .context(\"unknown resilience profile\")?\n            .parse::<u64>()"
+        ],
+        "start_byte": 45101
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "resilience_rejects_invalid_controls_and_final_retries"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-parse"
+      ]
+    },
+    {
+      "name": "CUT-STATE-RECOVERY-TAIL",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "for_iteration",
+        "conditions": [
+          "schedule.zip(rows.as_chunks::<2>().0)"
+        ],
+        "start_byte": 45444
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "resilience_rejects_invalid_controls_and_final_retries"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-recovery-tail"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CUT-STATE-SURVIVE-0",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "initial >= 3",
+          "initial == 2",
+          "persist",
+          "(3..=7).contains(&second)"
+        ],
+        "start_byte": 45560
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-survive-0",
+        "r1-cut-state-survive-1",
+        "r1-cut-state-survive-2",
+        "r1-cut-state-survive-3"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CUT-STATE-SURVIVE-1",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "initial == 2",
+          "persist",
+          "(3..=7).contains(&second)"
+        ],
+        "start_byte": 45577
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-survive-1",
+        "r1-cut-state-survive-2",
+        "r1-cut-state-survive-3"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CUT-STATE-SURVIVE-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "persist",
+          "(3..=7).contains(&second)"
+        ],
+        "start_byte": 45594
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-survive-2",
+        "r1-cut-state-survive-3"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "CUT-STATE-RECOVERY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "try_propagation",
+        "conditions": [
+          "state(\n                recovered,\n                &format!(\"recovered_{name}\"),\n                revision,\n                survives,\n                None,\n            )"
+        ],
+        "start_byte": 46014
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "resilience_rejects_invalid_controls_and_final_retries"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-recovery"
+      ]
+    },
+    {
+      "name": "CUT-STATE-RETRY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "try_propagation",
+        "conditions": [
+          "state(\n                retried,\n                &format!(\"retried_{name}\"),\n                revision + 1,\n                true,\n                None,\n            )"
+        ],
+        "start_byte": 46192
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "resilience_rejects_invalid_controls_and_final_retries"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-retry"
+      ]
+    },
+    {
+      "name": "CUT-STATE-FLOOR",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "resilience",
+        "kind": "if",
+        "conditions": [
+          "initial == 5"
+        ],
+        "start_byte": 46219
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_resilience_matrix_rejects_omitted_cases_wrong_roots_and_wrong_cut_edges"
+        }
+      ],
+      "mutations": [
+        "r1-cut-state-floor"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],
