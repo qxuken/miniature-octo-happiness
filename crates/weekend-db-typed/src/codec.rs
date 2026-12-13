@@ -221,3 +221,7 @@ impl<T: FieldValue> FieldValue for Presence<T> {
     }
 }
 impl<T: UniqueValue> UniqueValue for Presence<T> {}
+
+#[cfg(test)]
+#[path = "../tests/unit/codec.rs"]
+mod tests;

@@ -175,3 +175,7 @@ pub fn demo() -> Result<()> {
     );
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/lib.rs"]
+mod tests;

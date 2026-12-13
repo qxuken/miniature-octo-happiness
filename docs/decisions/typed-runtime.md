@@ -1157,3 +1157,14 @@ experiment or automatic compiler MC/DC claim. It does not exhaust i64/u64
 ranges, all Rust field types/generic instantiations, delegated errors or other
 platforms. The structural, propagation, allocator and unsupported-container
 limits in T5/T11 remain in force; no E record is cosmetically promoted to P.
+
+### Parent test bindings after a35cb90
+
+These files retain the complete earlier source as a byte-identical prefix.
+Only a test-only module declaration follows it. The production spans and
+historical controls above retain their scope. The added unit tests are
+measured separately from the historical receipts.
+
+| Source | SHA-256 |
+| --- | --- |
+| `crates/weekend-db-typed/src/codec.rs` | `0590402e30ca43f307d5893a64ad023261cb23e44939cf89616229f43816796e` |

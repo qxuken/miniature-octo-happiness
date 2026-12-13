@@ -236,3 +236,7 @@ fn main() -> ExitCode {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/unit/cli.rs"]
+mod tests;
