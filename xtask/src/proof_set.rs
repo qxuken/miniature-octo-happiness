@@ -1,0 +1,372 @@
+//! Transfer opaque proof archives. The caller supplies an independent trusted
+//! manifest and exclusive use of the new output directory.
+use crate::assurance::{absolute, fresh_output};
+use anyhow::{Context, Result, ensure};
+use clap::{Args, Subcommand};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    fs::{self, File},
+    io::{Read, Write},
+    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt},
+    path::{Path, PathBuf},
+};
+
+const MARKER: &str = "SHA256SUMS";
+const PENDING: &str = "SHA256SUMS.partial";
+const MAX_MANIFEST: u64 = 1024 * 1024;
+
+#[derive(Args)]
+pub struct Options {
+    /// Trusted checksum list from the reviewed checkout.
+    #[arg(long)]
+    manifest: PathBuf,
+    /// Archive pool for stage, completed directory for verify or restore.
+    #[arg(long)]
+    source: PathBuf,
+    #[command(subcommand)]
+    action: Action,
+}
+
+#[derive(Subcommand)]
+enum Action {
+    /// Copy only the listed archives into a new directory.
+    Stage { output: PathBuf },
+    /// Reopen and check every archive and the exact directory contents.
+    Verify,
+    /// Require a verified source set before creating a fresh local copy.
+    Restore { output: PathBuf },
+}
+
+fn entries(manifest: &str) -> Result<BTreeMap<&str, &str>> {
+    let mut files = BTreeMap::new();
+    for line in manifest.lines() {
+        let (hash, name) = line.split_once("  ").context("expected SHA256  filename")?;
+        ensure!(
+            hash.len() == 64
+                && hash
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()),
+            "invalid SHA-256"
+        );
+        ensure!(
+            name.as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_alphanumeric)
+                && name
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+                && !name.eq_ignore_ascii_case(MARKER)
+                && !name.eq_ignore_ascii_case(PENDING),
+            "expected an archive basename"
+        );
+        ensure!(
+            files.insert(name, hash).is_none(),
+            "duplicate archive {name}"
+        );
+    }
+    ensure!(!files.is_empty(), "empty proof manifest");
+    Ok(files)
+}
+
+fn regular(path: &Path) -> Result<File> {
+    let file = File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .with_context(|| format!("open {}", path.display()))?;
+    ensure!(
+        file.metadata()?.is_file(),
+        "expected regular file {}",
+        path.display()
+    );
+    Ok(file)
+}
+
+fn read_manifest(path: &Path) -> Result<String> {
+    let mut text = String::new();
+    regular(path)?
+        .take(MAX_MANIFEST + 1)
+        .read_to_string(&mut text)?;
+    ensure!(
+        text.len() as u64 <= MAX_MANIFEST,
+        "oversized proof manifest"
+    );
+    Ok(text)
+}
+
+fn create(path: &Path) -> Result<File> {
+    Ok(File::options()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)?)
+}
+
+fn verify_files(dir: &Path, files: &BTreeMap<&str, &str>, sealed: bool) -> Result<u64> {
+    let mut total = 0u64;
+    let mut count = 0usize;
+    for entry in fs::read_dir(dir)? {
+        let name = entry?.file_name();
+        count += 1;
+        ensure!(
+            (sealed && name == MARKER) || name.to_str().is_some_and(|s| files.contains_key(s)),
+            "unexpected entry {name:?}"
+        );
+    }
+    ensure!(
+        count == files.len() + usize::from(sealed),
+        "incomplete proof set"
+    );
+    for (&name, &expected) in files {
+        let mut digest = Sha256::new();
+        let size = std::io::copy(&mut regular(&dir.join(name))?, &mut digest)?;
+        ensure!(
+            format!("{:x}", digest.finalize()) == expected,
+            "digest mismatch for {name}"
+        );
+        total = total
+            .checked_add(size)
+            .context("proof byte count overflow")?;
+    }
+    Ok(total)
+}
+
+fn transfer(
+    source: &Path,
+    output: &Path,
+    manifest: &str,
+    files: &BTreeMap<&str, &str>,
+) -> Result<u64> {
+    fs::DirBuilder::new().mode(0o700).create(output)?;
+    for &name in files.keys() {
+        let mut input = regular(&source.join(name))?;
+        let mut out = create(&output.join(name))?;
+        std::io::copy(&mut input, &mut out).with_context(|| format!("copy {name}"))?;
+        out.sync_all()?;
+    }
+    // Hash the destination after closing the writers. A partial or failed
+    // transfer must never acquire a completed manifest.
+    let total = verify_files(output, files, false)?;
+    let pending = output.join(PENDING);
+    let mut marker = create(&pending)?;
+    marker.write_all(manifest.as_bytes())?;
+    marker.sync_all()?;
+    drop(marker);
+    let dir = File::open(output)?;
+    dir.sync_all()?;
+    fs::rename(pending, output.join(MARKER))?;
+    dir.sync_all()?;
+    File::open(output.parent().context("missing output parent")?)?.sync_all()?;
+    Ok(total)
+}
+
+pub fn run(root: &Path, options: Options) -> Result<()> {
+    let pin = absolute(root, &options.manifest);
+    let manifest = read_manifest(&pin)?;
+    let files = entries(&manifest)?;
+    let source = absolute(root, &options.source);
+    ensure!(
+        source.symlink_metadata()?.is_dir(),
+        "expected proof directory"
+    );
+    let verify = || {
+        let marker = source.join(MARKER);
+        let identity = |path: &Path| -> Result<_> {
+            let meta = path.symlink_metadata()?;
+            Ok((meta.dev(), meta.ino()))
+        };
+        ensure!(
+            identity(&marker)? != identity(&pin)?,
+            "verification requires an independent manifest"
+        );
+        ensure!(
+            read_manifest(&marker)? == manifest,
+            "proof manifest mismatch"
+        );
+        verify_files(&source, &files, true)
+    };
+    if matches!(options.action, Action::Restore { .. }) {
+        verify()?;
+    }
+    let bytes = match options.action {
+        Action::Verify => verify()?,
+        Action::Stage { output } | Action::Restore { output } => {
+            let output = fresh_output(root, &output)?;
+            ensure!(
+                !output.starts_with(dunce::canonicalize(&source)?),
+                "output inside proof source"
+            );
+            transfer(&source, &output, &manifest, &files)?
+        }
+    };
+    println!(
+        "{} proof archives verified, {bytes} bytes, manifest {:x}",
+        files.len(),
+        Sha256::digest(manifest.as_bytes())
+    );
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::support::Scratch;
+    use std::os::unix::fs::symlink;
+
+    const PIN: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    fn fixture() -> Scratch {
+        let scratch = Scratch::new(&std::env::temp_dir(), "proof-set").unwrap();
+        let root = scratch.path();
+        fs::create_dir(root.join("pool")).unwrap();
+        fs::write(root.join("pool/one.zip"), b"abc").unwrap();
+        fs::write(root.join("pool/other"), b"ignore").unwrap();
+        fs::write(root.join("pins"), format!("{PIN}  one.zip\n")).unwrap();
+        scratch
+    }
+    fn execute(root: &Path, source: &str, action: Action) -> Result<()> {
+        run(
+            root,
+            Options {
+                manifest: "pins".into(),
+                source: source.into(),
+                action,
+            },
+        )
+    }
+    fn stage(root: &Path) -> Result<()> {
+        execute(
+            root,
+            "pool",
+            Action::Stage {
+                output: "copy".into(),
+            },
+        )
+    }
+    fn restore(root: &Path, name: &str) -> Result<()> {
+        execute(
+            root,
+            "copy",
+            Action::Restore {
+                output: name.into(),
+            },
+        )
+    }
+
+    #[test]
+    fn copies_only_listed_files_and_requires_fresh_independent_output() {
+        let scratch = fixture();
+        let root = scratch.path();
+        stage(root).unwrap();
+        assert!(stage(root).is_err());
+        assert!(!root.join("copy/other").exists());
+        assert!(restore(root, "copy/nested").is_err());
+        symlink(root.join("copy"), root.join("alias")).unwrap();
+        assert!(restore(root, "alias/nested").is_err());
+        restore(root, "restored").unwrap();
+        fs::write(root.join("copy/one.zip"), b"def").unwrap();
+        assert!(restore(root, "bad").is_err());
+        assert!(!root.join("bad").exists());
+        execute(root, "restored", Action::Verify).unwrap();
+        assert_eq!(fs::read(root.join("pool/one.zip")).unwrap(), b"abc");
+    }
+
+    #[test]
+    fn interrupted_or_corrupt_copy_never_counts_as_complete() {
+        let scratch = fixture();
+        let root = scratch.path();
+        fs::write(
+            root.join("pins"),
+            format!("{PIN}  one.zip\n{PIN}  two.zip\n"),
+        )
+        .unwrap();
+        assert!(stage(root).is_err());
+        assert!(root.join("copy/one.zip").is_file());
+        assert!(!root.join("copy/SHA256SUMS").exists());
+        assert!(restore(root, "bad").is_err());
+        fs::write(root.join("pool/two.zip"), b"def").unwrap();
+        assert!(
+            execute(
+                root,
+                "pool",
+                Action::Stage {
+                    output: "corrupt".into()
+                }
+            )
+            .is_err()
+        );
+        assert!(!root.join("corrupt/SHA256SUMS").exists());
+        fs::write(root.join("pool/two.zip"), b"abc").unwrap();
+        execute(
+            root,
+            "pool",
+            Action::Stage {
+                output: "retry".into(),
+            },
+        )
+        .unwrap();
+        execute(root, "retry", Action::Verify).unwrap();
+    }
+
+    #[test]
+    fn the_stored_manifest_cannot_verify_itself() {
+        let scratch = fixture();
+        let root = scratch.path();
+        stage(root).unwrap();
+        fs::hard_link(root.join("copy/SHA256SUMS"), root.join("alias")).unwrap();
+        for manifest in ["copy/SHA256SUMS", "alias"] {
+            let error = run(
+                root,
+                Options {
+                    source: "copy".into(),
+                    manifest: manifest.into(),
+                    action: Action::Verify,
+                },
+            )
+            .unwrap_err();
+            assert!(error.to_string().contains("independent manifest"));
+        }
+    }
+
+    #[test]
+    fn rejects_extra_missing_replaced_and_aliased_files() {
+        let scratch = fixture();
+        let root = scratch.path();
+        stage(root).unwrap();
+        let verify = || execute(root, "copy", Action::Verify);
+        let extra = root.join("copy/extra");
+        fs::write(&extra, b"abc").unwrap();
+        assert!(verify().is_err());
+        fs::remove_file(extra).unwrap();
+        let marker = root.join("copy").join(MARKER);
+        fs::write(&marker, format!("{PIN}  other\n")).unwrap();
+        assert!(verify().is_err());
+        fs::copy(root.join("pins"), &marker).unwrap();
+        let file = root.join("copy/one.zip");
+        fs::remove_file(&file).unwrap();
+        assert!(verify().is_err());
+        symlink(root.join("pool/one.zip"), &file).unwrap();
+        assert!(verify().is_err());
+        fs::remove_file(file).unwrap();
+        fs::create_dir(root.join("copy/one.zip")).unwrap();
+        assert!(verify().is_err());
+    }
+
+    #[test]
+    fn rejects_malformed_duplicate_and_nonlocal_names() {
+        for bad in [
+            "",
+            "invalid",
+            "abcd  file",
+            &format!("{PIN}  a\n{PIN}  a"),
+            &format!("{}  file", PIN.to_uppercase()),
+        ] {
+            assert!(entries(bad).is_err());
+        }
+        for name in [
+            "", ".", "..", "../x", "/abs", "x/y", "x\\y", "z:x", "a b", "a\0", MARKER, PENDING,
+        ] {
+            assert!(entries(&format!("{PIN}  {name}")).is_err());
+        }
+    }
+}

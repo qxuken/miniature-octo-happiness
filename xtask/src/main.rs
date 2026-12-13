@@ -54,6 +54,8 @@ mod odin;
 mod package;
 #[cfg(unix)]
 mod probe;
+#[cfg(unix)]
+mod proof_set;
 #[cfg(any(unix, windows))]
 mod qualification_net;
 #[cfg(any(target_os = "linux", windows, test))]
@@ -205,6 +207,9 @@ enum Task {
     /// Qualify the declared minimum Rust compiler and exact macOS artifacts on APFS.
     #[cfg(target_os = "macos")]
     MacosMsrv(msrv::Options),
+    /// Stage, verify or restore a directory of manifest-pinned proof archives.
+    #[cfg(unix)]
+    ProofSet(proof_set::Options),
     /// Verify one exact-source minimum-Rust private delivery matrix.
     #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     VerifyDelivery(delivery_matrix::Options),
@@ -366,6 +371,8 @@ fn execute(cli: Cli) -> Result<()> {
     let root = dunce::canonicalize(PathBuf::from(env!("CARGO_MANIFEST_DIR")).parent().unwrap())?;
     let mut run = Run::new(root.clone());
     match cli.task {
+        #[cfg(unix)]
+        Task::ProofSet(options) => proof_set::run(&run.root, options),
         #[cfg(unix)]
         Task::Resource(options) => resource_campaign::run(&run, options),
         #[cfg(unix)]

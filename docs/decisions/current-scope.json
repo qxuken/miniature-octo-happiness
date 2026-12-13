@@ -193,7 +193,7 @@
     "xtask/src/instrumentation.rs": "3854dbf5a03081fa56d57c1ca385054b5d6c2a4468e7cb26b87bd0d885d1632d",
     "xtask/src/interactive.rs": "a7f1b446652b9ee1f5acdaae4c6d3bc5294fbf03c26cfbc65ebf0c66d569975f",
     "xtask/src/macos_volume.rs": "560c40edb20337480643a256bbcf0f863bc4ad3e9f7e2309f4d23314a1212673",
-    "xtask/src/main.rs": "c4a36ddb1145ed0308c5faa8c4fcbce7513b081538216d7041779b09bf3849cd",
+    "xtask/src/main.rs": "07bf503da1e70a9f49e4d0916c02bccbb2a23ad26d5c860a460af9cc9388b380",
     "xtask/src/maintenance_space.rs": "402ec5e967227f12fc6e901e393fdedb253bef1bb235b510a94f8948753b43a0",
     "xtask/src/migration.rs": "59a95a3f58847ed13b95e2c416d4cdbf630ea5b138462b3be71b7e3bc1a11895",
     "xtask/src/monthly_workload.rs": "908c0003f5d40873e75f5f2a573826f9abe91818f21370fd4ec1765910ce90fe",
@@ -204,6 +204,7 @@
     "xtask/src/odin.rs": "ad4573328edc3a84e03cb1a2dbe4c1ad53f61f849b37ac0c69a1285351d2ab0a",
     "xtask/src/package.rs": "65309e72a5da3f064ed25708030061da881239d19f4e85e5b77d35b7d1531427",
     "xtask/src/probe.rs": "5793e44937c675d43785de54db30ae555a4148038e8affc47377e2866e0c542b",
+    "xtask/src/proof_set.rs": "5f231877445bcda937c92bb98eb27883de45691773653761a38cf81df30c9964",
     "xtask/src/qualification_net.rs": "0c847dc8f58cfeb6ece7dd70af60dc6a442ffdcba959a1c93bd1efe525174fab",
     "xtask/src/quota_append.rs": "d5990604414837b4892388b794167d8dc3d34e07073782d88d6ed022643b8c55",
     "xtask/src/quota_enospc.rs": "43bd939ce215ae97035dfed92fb610e0e2dd7c88ef18caa7255bdcc9bd4ccd34",
@@ -446,7 +447,7 @@
     "docs/mutations.md": "f3807d6bb350fd218899fec7b41a0f707bf3e69c278ae989c0e64aad4e102cf2",
     "docs/native-identity-assurance.md": "ffdc001bb853f4b312cfe13ec4caee281aa3964ebaea051449108aa65ab1addd",
     "docs/r1-ci-shards.md": "4ab5df8b04da818bb73547c39fd6aca3f677a7171404ec1797969d63527ce61c",
-    "docs/release-contract.md": "cbfe5badddf940d1f99bf76b41b7b1c06b1de0f004b7f66552dca454f5f66688",
+    "docs/release-contract.md": "e15a4b5f5c62bc28139762922655f1a5dc60e961b1ae1cb129c27f50443f5808",
     "docs/service-diagnostics.md": "63273f7d7bd77764251d023609b81471a2b84cd0a6f8ab28e96ab0a6af453ebe",
     "docs/tls-handshake-decisions.md": "8642a290a1922b2056270d750e6cbb32a54f966e54807f865f71b48757825a78",
     "docs/windows-power-cut.md": "37a03127ca350b2b27e76c7f1191400f4e465d01213860de7e95c6b9988d5eca",
@@ -617,7 +618,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 5455
+    "xtask::xtask": 5494
   },
   "groups": [
     {
