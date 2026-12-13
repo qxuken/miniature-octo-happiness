@@ -5,6 +5,11 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      windows_candidate:
+        description: 'Optional full commit SHA for Windows compatibility and operator recovery only. Leave empty for the full matrix.'
+        type: string
+        required: false
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -16,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON((github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && '["macos-latest","ubuntu-latest","windows-latest"]' || '["ubuntu-latest","windows-latest"]') }}
+        os: &candidate_hosts ${{ fromJSON((github.ref_type != 'tag' && inputs.windows_candidate) && '["windows-latest"]' || ((github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && '["macos-latest","ubuntu-latest","windows-latest"]' || '["ubuntu-latest","windows-latest"]')) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
@@ -24,7 +29,17 @@ jobs:
     steps:
       - name: Preserve committed file bytes
         run: git config --global core.autocrlf false
-      - uses: actions/checkout@v7
+      - &validate_candidate
+        name: Validate the Windows candidate commit
+        if: github.ref_type != 'tag' && inputs.windows_candidate != ''
+        shell: bash
+        env:
+          REQUESTED: ${{ inputs.windows_candidate }}
+        run: '[[ "$REQUESTED" =~ ^[0-9a-f]{40}$ ]]'
+      - &checkout_candidate
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_type != 'tag' && inputs.windows_candidate || '' }}
       - name: Install the pinned Rust compiler and cache locked inputs
         run: |
           rustup toolchain install 1.100.0 --profile minimal
@@ -46,9 +61,11 @@ jobs:
       - name: Rehearse operator recovery with the release candidate binaries
         if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
         shell: bash
+        env:
+          CANDIDATE: ${{ github.ref_type != 'tag' && inputs.windows_candidate || github.sha }}
         run: |
           candidate=$(git rev-parse HEAD)
-          test "$candidate" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
+          test "$candidate" = "$(git rev-parse "$CANDIDATE^{commit}")"
           suffix=""
           if [[ "$RUNNER_OS" == Windows ]]; then suffix=".exe"; fi
           for profile in debug release; do
@@ -80,6 +97,7 @@ jobs:
             target/candidate-operator-build/*/weekend-admin.exe
             target/candidate-operator-build/*/write-coordinator.exe
   coordinator-package-recovery:
+    if: &full_matrix github.ref_type == 'tag' || !inputs.windows_candidate
     name: Packaged coordinator recovery (${{ matrix.os }})
     permissions:
       actions: read
@@ -153,11 +171,13 @@ jobs:
             target/coordinator-package-roundtrip/**
             !target/coordinator-package-roundtrip/cargo-target/**
   decision-inventory:
+    if: *full_matrix
     uses: ./.github/workflows/r1.yml
     with:
       revision: ${{ github.event.pull_request.head.sha || github.sha }}
       base: ${{ github.event.pull_request.base.sha || (github.event_name == 'push' && github.ref_type == 'branch' && github.event.before) || '' }}
   native:
+    if: *full_matrix
     env:
       SNAPSHOT_OLD: 315068fc38b99d8ec616fdb5a8ee81107b471534
       STUDY_OLD: fb80989d98bd977743168ee10418a434a67a0261
@@ -551,23 +571,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        os: *candidate_hosts
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - name: Preserve committed fixture bytes on Windows
         if: runner.os == 'Windows'
         run: git config --global core.autocrlf false
-      - uses: actions/checkout@v7
+      - *validate_candidate
+      - *checkout_candidate
       - name: Install the qualification compiler
         run: rustup toolchain install 1.100.0 --profile minimal --component clippy
       - name: Check historical consumers against the selected candidate
         shell: bash
+        env:
+          CANDIDATE: ${{ github.ref_type != 'tag' && inputs.windows_candidate || github.sha }}
         run: |
           rustup override set 1.100.0
           cargo fetch --locked
           candidate=$(git rev-parse HEAD)
-          test "$candidate" = "$(git rev-parse "$GITHUB_SHA^{commit}")"
+          test "$candidate" = "$(git rev-parse "$CANDIDATE^{commit}")"
           result=0
           for profile in storage snapshot typed snapshot-cli study-cli; do
             case "$profile" in
@@ -603,6 +626,7 @@ jobs:
             !target/candidate-compatibility/study-cli/work/**
             !target/candidate-compatibility/**/key.der
   windows-maintenance-quota:
+    if: *full_matrix
     name: Native Windows maintenance owner quota
     runs-on: windows-latest
     timeout-minutes: 15
@@ -635,6 +659,7 @@ jobs:
           if-no-files-found: warn
           path: target/windows-maintenance-quota/
   windows-msrv:
+    if: *full_matrix
     name: Windows MSVC minimum Rust
     runs-on: windows-latest
     timeout-minutes: 35
@@ -698,6 +723,7 @@ jobs:
             !target/windows-msrv/build/**
             !target/windows-msrv/.weekend-msrv-native-*/**
   linux-msrv:
+    if: *full_matrix
     name: Linux x86_64 minimum Rust
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -765,6 +791,7 @@ jobs:
             !target/linux-msrv/trace/cargo-target/**
             !target/linux-msrv/.weekend-msrv-*/**
   helper-controls:
+    if: *full_matrix
     name: POSIX qualification helper controls
     strategy:
       fail-fast: false
@@ -798,6 +825,7 @@ jobs:
             target/helper-controls/
             !target/helper-controls/cargo-target/**
   linux-quota:
+    if: *full_matrix
     name: Native Linux quota exhaustion and recovery
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -933,6 +961,7 @@ jobs:
             target/maintenance-quota-build/release/weekend-compound-resource
             target/quota-build/release/examples/native_quota
   sanitizers:
+    if: *full_matrix
     name: sanitizers (${{ matrix.kind }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.kind == 'thread' && 55 || 20 }}
@@ -979,6 +1008,7 @@ jobs:
             target/macos-tsan-runtime/*.sha256
           if-no-files-found: warn
   c-address:
+    if: *full_matrix
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -1003,6 +1033,7 @@ jobs:
             target/atomic-model-evidence/*.json
             target/atomic-model-evidence/*.log
   coverage:
+    if: *full_matrix
     name: Engine library coverage
     runs-on: ${{ (github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && 'macos-latest' || 'ubuntu-latest' }}
     timeout-minutes: 20
