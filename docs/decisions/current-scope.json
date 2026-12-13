@@ -201,7 +201,7 @@
     "xtask/src/mutations.rs": "6691f840e3e5bb60a54eef06c4057e12e75573f6f9cad1516515467ba68cae9a",
     "xtask/src/mutations_windows.rs": "45b4d3b81004c59903fd36c27b30c4c039b3cca29243b4e34b5ecafceb2c0b0a",
     "xtask/src/notices.rs": "2d6834d5a92a0a43df738e84df3ef501a04a4ba380ac71949324cf930335862a",
-    "xtask/src/odin.rs": "ad4573328edc3a84e03cb1a2dbe4c1ad53f61f849b37ac0c69a1285351d2ab0a",
+    "xtask/src/odin.rs": "55a8891d656441f220f7c4e0f4ff0221d6574d7411cda34ee73bf3b2c02369aa",
     "xtask/src/package.rs": "65309e72a5da3f064ed25708030061da881239d19f4e85e5b77d35b7d1531427",
     "xtask/src/probe.rs": "5793e44937c675d43785de54db30ae555a4148038e8affc47377e2866e0c542b",
     "xtask/src/proof_set.rs": "e38c2b1a0d2f62dce935e420759293265b3a5a9e52f828b62c73e8a656dd6048",
@@ -507,7 +507,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "15321a84b3c7d6e5bbf0176ea3cb1d8dbe81f87e5b47c8a09efc8e10bd8d207c",
+    "xtask/tests/mutations.json": "bd60dc834389005c7accac281795d81fe39cec7923efd1a4f501875472e3f627",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -110350,6 +110350,826 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "ODIN-GEN-HANDLES-FOR-ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "generate",
+        "kind": "for_iteration",
+        "conditions": [
+          "[\"Database\", \"Value\", \"Snapshot\", \"Transaction\", \"Scan\"]"
+        ],
+        "start_byte": 1211
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "generated_binding_preserves_every_header_signature_and_constant"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-handles"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ODIN-GEN-ALLOCATOR-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "generate",
+        "kind": "if",
+        "conditions": [
+          "let Some(fields) = allocator.captures(&text)"
+        ],
+        "start_byte": 1488
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "generated_binding_preserves_every_header_signature_and_constant"
+        },
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "mixed_parameters_preserve_types_and_reject_invalid_depths"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-allocator"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ODIN-GEN-ALLOCATOR-PATTERN-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "generate",
+        "kind": "pattern_test",
+        "conditions": [
+          "allocator.captures(&text)"
+        ],
+        "start_byte": 1491
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "generated_binding_preserves_every_header_signature_and_constant"
+        },
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "mixed_parameters_preserve_types_and_reject_invalid_depths"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-allocator"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ODIN-GEN-RECORDS-FOR-ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "generate",
+        "kind": "for_iteration",
+        "conditions": [
+          "[\n        (\n            \"wdb_limits\",\n            \"Limits\",\n            \"max_live_bytes max_bytes max_value_bytes max_depth max_entries max_writes max_observations max_transaction_bytes\",\n        ),\n        (\n            \"wdb_memory_usage\",\n            \"Memory_Usage\",\n            \"live_bytes peak_bytes limit_bytes\",\n        ),\n        (\n            \"wdb_database_options\",\n            \"Database_Options\",\n            \"limits allocator\",\n        ),\n    ]"
+        ],
+        "start_byte": 2578
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "generated_binding_preserves_every_header_signature_and_constant"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-records"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ODIN-GEN-MISSING-LET-ELSE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "generate",
+        "kind": "let_else",
+        "conditions": [
+          "declaration.captures(&text)"
+        ],
+        "start_byte": 3209
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "mixed_parameters_preserve_types_and_reject_invalid_depths"
+        },
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "generated_binding_preserves_every_header_signature_and_constant"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-missing"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ODIN-GEN-FIELDS-FOR-ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "generate",
+        "kind": "for_iteration",
+        "conditions": [
+          "fields.split_whitespace()"
+        ],
+        "start_byte": 3407
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "generated_binding_preserves_every_header_signature_and_constant"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-fields"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ODIN-GEN-LIMITS-MATCH",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "generate",
+        "kind": "match",
+        "conditions": [
+          "(c_name, field)"
+        ],
+        "start_byte": 3486
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "generated_binding_preserves_every_header_signature_and_constant"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-limits",
+        "r1-odin-gen-provider",
+        "r1-odin-gen-size"
+      ],
+      "arms": [
+        "(\"wdb_database_options\" , \"limits\")",
+        "(\"wdb_database_options\" , \"allocator\")",
+        "_"
+      ]
+    },
+    {
+      "name": "ODIN-GEN-PATTERNS-FOR-ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "generate",
+        "kind": "for_iteration",
+        "conditions": [
+          "[\n        re(r\"\\b(WDB_\\w+)\\s*=\\s*(\\d+)\"),\n        re(r\"#define\\s+(WDB_\\w+)\\s+(\\d+)u\"),\n    ]"
+        ],
+        "start_byte": 4344
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "generated_binding_preserves_every_header_signature_and_constant"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-patterns"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ODIN-GEN-CONSTANTS-FOR-ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "generate",
+        "kind": "for_iteration",
+        "conditions": [
+          "regex.captures_iter(&text)"
+        ],
+        "start_byte": 4460
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "generated_binding_preserves_every_header_signature_and_constant"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-constants"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ODIN-GEN-DECLARATIONS-FOR-ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "generate",
+        "kind": "for_iteration",
+        "conditions": [
+          "declarations.captures_iter(&text)"
+        ],
+        "start_byte": 5188
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "generated_binding_preserves_every_header_signature_and_constant"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-declarations"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ODIN-GEN-VOID-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "generate",
+        "kind": "if",
+        "conditions": [
+          "m[3].trim() != \"void\""
+        ],
+        "start_byte": 5274
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "regeneration_propagates_io_and_parse_errors_before_replacing_output"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-void"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ODIN-GEN-PARAMETERS-FOR-ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "generate",
+        "kind": "for_iteration",
+        "conditions": [
+          "m[3].split(',')"
+        ],
+        "start_byte": 5313
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "mixed_parameters_preserve_types_and_reject_invalid_depths"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-parameters"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ODIN-GEN-ARGUMENT-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "generate",
+        "kind": "try_propagation",
+        "conditions": [
+          "argument\n                    .captures(param)\n                    .with_context(|| format!(\"unsupported C declaration: {param}\"))"
+        ],
+        "start_byte": 5497
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "regeneration_propagates_io_and_parse_errors_before_replacing_output"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-argument"
+      ]
+    },
+    {
+      "name": "ODIN-GEN-HANDLE-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "generate",
+        "kind": "if",
+        "conditions": [
+          "let Some(handle) = handles.get(base)"
+        ],
+        "start_byte": 5655
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "mixed_parameters_preserve_types_and_reject_invalid_depths"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-handle"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ODIN-GEN-HANDLE-PATTERN-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "generate",
+        "kind": "pattern_test",
+        "conditions": [
+          "handles.get(base)"
+        ],
+        "start_byte": 5658
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "mixed_parameters_preserve_types_and_reject_invalid_depths"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-handle"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ODIN-GEN-OUT-MATCH",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "generate",
+        "kind": "match",
+        "conditions": [
+          "pointer"
+        ],
+        "start_byte": 5717
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "mixed_parameters_preserve_types_and_reject_invalid_depths"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-out",
+        "r1-odin-gen-in",
+        "r1-odin-gen-opaque"
+      ],
+      "arms": [
+        "Some (\"**\")",
+        "Some (\"*\")",
+        "_"
+      ]
+    },
+    {
+      "name": "ODIN-GEN-RECORD-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "generate",
+        "kind": "if",
+        "conditions": [
+          "let Some(record) = records.get(base)"
+        ],
+        "start_byte": 5966
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "mixed_parameters_preserve_types_and_reject_invalid_depths"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-record"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ODIN-GEN-RECORD-PATTERN-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "generate",
+        "kind": "pattern_test",
+        "conditions": [
+          "records.get(base)"
+        ],
+        "start_byte": 5969
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "mixed_parameters_preserve_types_and_reject_invalid_depths"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-record"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ODIN-GEN-U8-MATCH",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "generate",
+        "kind": "match",
+        "conditions": [
+          "base"
+        ],
+        "start_byte": 6183
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "mixed_parameters_preserve_types_and_reject_invalid_depths"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-u8",
+        "r1-odin-gen-u64",
+        "r1-odin-gen-i32",
+        "r1-odin-gen-usize",
+        "r1-odin-gen-unsupported"
+      ],
+      "arms": [
+        "\"uint8_t\"",
+        "\"uint64_t\"",
+        "\"int32_t\"",
+        "\"size_t\"",
+        "_"
+      ]
+    },
+    {
+      "name": "ODIN-GEN-SCALAR-MATCH",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "generate",
+        "kind": "match",
+        "conditions": [
+          "pointer"
+        ],
+        "start_byte": 6495
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "mixed_parameters_preserve_types_and_reject_invalid_depths"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-scalar",
+        "r1-odin-gen-pointer",
+        "r1-odin-gen-depth"
+      ],
+      "arms": [
+        "None",
+        "Some (\"*\")",
+        "_"
+      ]
+    },
+    {
+      "name": "ODIN-GEN-CHECK-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "run",
+        "kind": "if",
+        "conditions": [
+          "check_only"
+        ],
+        "start_byte": 8170
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "checked_out_crlf_binding_passes_but_declaration_drift_rejects"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-check"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ODIN-GEN-READ-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "run",
+        "kind": "try_propagation",
+        "conditions": [
+          "fs::read_to_string(root.join(\"include/weekend_db.h\"))"
+        ],
+        "start_byte": 8369
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "regeneration_propagates_io_and_parse_errors_before_replacing_output"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-read"
+      ]
+    },
+    {
+      "name": "ODIN-GEN-GENERATE-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "run",
+        "kind": "try_propagation",
+        "conditions": [
+          "generate(&fs::read_to_string(root.join(\"include/weekend_db.h\"))?)"
+        ],
+        "start_byte": 8371
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "regeneration_propagates_io_and_parse_errors_before_replacing_output"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-generate"
+      ]
+    },
+    {
+      "name": "ODIN-GEN-WRITE-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/odin.rs",
+        "owner": "run",
+        "kind": "try_propagation",
+        "conditions": [
+          "fs::write(\n            root.join(\"bindings/odin/weekend_db.odin\"),\n            generate(&fs::read_to_string(root.join(\"include/weekend_db.h\"))?)?,\n        )"
+        ],
+        "start_byte": 8383
+      },
+      "tests": [
+        {
+          "file": "xtask/src/odin.rs",
+          "name": "regeneration_propagates_io_and_parse_errors_before_replacing_output"
+        }
+      ],
+      "mutations": [
+        "r1-odin-gen-write"
       ]
     }
   ],
