@@ -90,6 +90,7 @@ pub fn digests(seq: u64, changed: bool) -> [u64; 4] {
 pub fn completion(profile: &str, source: &str) -> Value {
     json!({"complete":true,"profile":profile,"source_id":source,"features":4,"abi":1,"format":2})
 }
+/// Validate one state and return the checked image length for cross-phase comparisons.
 fn state_at(
     row: &Value,
     phase: &str,
@@ -98,7 +99,7 @@ fn state_at(
     changed: bool,
     min_file: u64,
     expected_digests: [u64; 4],
-) -> Result<()> {
+) -> Result<u64> {
     ensure!(
         row["phase"] == phase && row["revision"] == revision,
         "wrong phase/revision: {phase}"
@@ -124,7 +125,7 @@ fn state_at(
         bytes > min_file && bytes <= 64 * MIB,
         "not a reachable near-cap image: {phase}"
     );
-    Ok(())
+    Ok(bytes)
 }
 pub fn state(
     row: &Value,
@@ -133,7 +134,7 @@ pub fn state(
     changed: bool,
     file_bytes: Option<u64>,
 ) -> Result<()> {
-    state_at(
+    let bytes = state_at(
         row,
         phase,
         revision,
@@ -143,7 +144,7 @@ pub fn state(
         digests(4, changed),
     )?;
     ensure!(
-        file_bytes.is_none_or(|n| row["file_bytes"] == n),
+        file_bytes.is_none_or(|n| bytes == n),
         "wrong replacement image length"
     );
     Ok(())
@@ -159,6 +160,7 @@ pub fn compound(rows: &[Value], profile: &str, source: &str) -> Result<()> {
         rows.len() == phases.len() + 1 && rows.last() == Some(&completion(profile, source)),
         "wrong compound build identity or phase count"
     );
+    let mut sizes = [0; NATIVE.len()];
     for (i, (row, phase)) in rows.iter().zip(phases).enumerate() {
         let changed = profile == "faults";
         let seq = if profile == "native" && i < 4 { 0 } else { 4 };
@@ -170,7 +172,7 @@ pub fn compound(rows: &[Value], profile: &str, source: &str) -> Result<()> {
         } else {
             212
         };
-        state_at(
+        sizes[i] = state_at(
             row,
             phase,
             revision,
@@ -207,6 +209,9 @@ pub fn compound(rows: &[Value], profile: &str, source: &str) -> Result<()> {
                 *detail == json!({"copy_budget":256*MIB}),
                 "wrong copy budget"
             ),
+            "fixture" | "reopen" | "fresh_process_reopen" => {
+                ensure!(*detail == json!({}), "unexpected detail: {phase}")
+            }
             _ => (),
         }
         if changed {
@@ -228,14 +233,16 @@ pub fn compound(rows: &[Value], profile: &str, source: &str) -> Result<()> {
         }
     }
     if profile == "native" {
-        for group in [&rows[..4], &rows[4..8]] {
+        for group in [&sizes[..4], &sizes[4..8], &sizes[8..]] {
             ensure!(
-                group
-                    .iter()
-                    .all(|r| r["file_bytes"] == group[0]["file_bytes"]),
-                "rejection/pressure/reopen changed image length"
+                group.iter().all(|&size| size == group[0]),
+                "inconsistent pressure, published or copied image lengths"
             );
         }
+        ensure!(
+            sizes[4] > sizes[0] && sizes[4] > sizes[8],
+            "missing commit growth or copy reclamation"
+        );
         ensure!(
             rows[0]["live_bytes"] == rows[3]["live_bytes"],
             "baseline charge not restored"
@@ -809,7 +816,7 @@ pub fn compound_cycles(rows: &[Value], source: &str, isolated: bool) -> Result<(
         let written = number(&cycle[1], "file_bytes")?;
         for (i, (row, phase)) in cycle.iter().zip(PHASES).enumerate() {
             let advance = u64::from(i != 0);
-            state_at(
+            let bytes = state_at(
                 row,
                 phase,
                 revision + 32 * advance,
@@ -818,7 +825,6 @@ pub fn compound_cycles(rows: &[Value], source: &str, isolated: bool) -> Result<(
                 60 * MIB,
                 if i == 0 { before } else { after },
             )?;
-            let bytes = number(row, "file_bytes")?;
             let detail = &row["detail"];
             match phase {
                 "cycle_open" => ensure!(
@@ -1284,7 +1290,12 @@ mod tests {
             ]
         );
         assert_eq!(digests(0, false)[2], 6765992199539664772);
-        assert_ne!(digests(4, false)[2], digests(4, true)[2]);
+        // Check both sides of the short-state cache, including the case
+        // where only the first writer advances after a retry.
+        assert_eq!(digests(4, false)[2], 13642646465732332693);
+        assert_eq!(digests(4, true)[2], 2096980158401681248);
+        assert_eq!(digests(8, false)[2], 13589872851058492109);
+        assert_eq!(digests(8, true)[2], 4417123304909042720);
         assert_eq!(fnv(b"hello".iter().copied()), 0xa430d84680aabd0b);
         assert_eq!(
             fnv([1, 1].into_iter().flat_map(|epoch| payload(epoch, 8192))),
@@ -1921,6 +1932,70 @@ mod tests {
         assert!(compound_cycles(&rows, "fixture", false).is_err());
         rows[3]["detail"]["maintenance_peak_rss_bytes"] = json!(0);
         assert!(compound_cycles(&rows, "fixture", true).is_err());
+    }
+
+    #[test]
+    fn compound_requires_each_counter_and_the_reported_image_history() {
+        let fixture = fixtures();
+        let source = fixture["source"].as_str().unwrap();
+        let native = fixture["compound"]["native"].as_array().unwrap();
+        let faults = fixture["compound"]["faults"].as_array().unwrap();
+        assert_eq!(
+            compound(native, "unknown", source).unwrap_err().to_string(),
+            "unknown compound profile"
+        );
+        for field in [
+            "live_bytes",
+            "peak_bytes",
+            "cap_bytes",
+            "file_bytes",
+            "elapsed_ns",
+        ] {
+            let mut bad = native.clone();
+            bad[10][field] = Value::Null;
+            assert_eq!(
+                compound(&bad, "native", source).unwrap_err().to_string(),
+                format!("non-integer or missing {field}")
+            );
+        }
+        for index in 1..11 {
+            let mut bad = native.clone();
+            bad[index]["file_bytes"] = json!(62 * MIB);
+            assert!(compound(&bad, "native", source).is_err(), "image {index}");
+        }
+        for (start, end, donor) in [(0, 4, 4), (8, 11, 4)] {
+            let mut bad = native.clone();
+            for row in &mut bad[start..end] {
+                row["file_bytes"] = native[donor]["file_bytes"].clone();
+            }
+            assert!(compound(&bad, "native", source).is_err());
+        }
+        let mut bad = native.clone();
+        bad[4]["detail"]["reader_ns"][255] = json!(false);
+        assert!(compound(&bad, "native", source).is_err());
+        for i in 0..11 {
+            let mut bad = native.clone();
+            bad[i]["detail"] = Value::Null;
+            assert!(compound(&bad, "native", source).is_err(), "detail {i}");
+        }
+        let mut bad = faults.clone();
+        bad[7]["detail"]["pressure_live_bytes"] = Value::Null;
+        assert_eq!(
+            compound(&bad, "faults", source).unwrap_err().to_string(),
+            "non-integer or missing pressure_live_bytes"
+        );
+        for (i, row) in faults[..8].iter().enumerate() {
+            let mut bad = faults.clone();
+            bad[i]["detail"]["error"] = json!("wrong");
+            assert!(
+                compound(&bad, "faults", source).is_err(),
+                "{}",
+                row["phase"]
+            );
+        }
+        let mut first = native[4].clone();
+        first["roots"] = json!(63);
+        assert!(state(&first, "contended_commits", 212, false, None).is_err());
     }
 
     #[test]

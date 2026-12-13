@@ -215,8 +215,8 @@
     "xtask/src/r1_plan.rs": "13d04ef0bc8d82a05c199a04a68a280448b990fc4c0d9c024a09484d2dd0a91c",
     "xtask/src/replica_progress.rs": "b563f10ff6b6f51620ca67ad861f4fc0bfaa036127d14b19bd7a05e4d570d7f6",
     "xtask/src/replica_progress/monitor.rs": "53081b155fe4a54391d4cee507f711013dcbac79cfb2c181963f05b26066061c",
-    "xtask/src/resource_campaign.rs": "444bff84ee069e97ec4be78d5f3f64fba5f32eec7a47c56c773a897e5a748690",
-    "xtask/src/resource_oracle.rs": "dc38a64dfe3c146f844a2da7a2b097490e9d134fda749b27af51bad3617e38fc",
+    "xtask/src/resource_campaign.rs": "ac7ce39d4fc24531075f4e917fe74def49f7e64488b9f317b3bc2ec5adf627b9",
+    "xtask/src/resource_oracle.rs": "6d91d7755cce34932d01e5e7f7fb4272d7708ce3f77db0445148af3d61cad27c",
     "xtask/src/resource_probe.rs": "4b65da88f64119524ce2fe0257917214b1993625c022e07b131287eea1d2594d",
     "xtask/src/rust_source.rs": "5b2e70c6ca96494204ea94d1adf8be2205135815724c321aa9739a2100434e17",
     "xtask/src/sanitizers.rs": "89e76ada004c8e74bb02c3be00d6032f8c52d67ec67e9b27d4761bef33631a6e",
@@ -507,7 +507,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "cc84e1858aabc0853589253bae0b9112497ce4ed5c2da1d0270066576b8125a9",
+    "xtask/tests/mutations.json": "f98930212c4b1985dcba869f62027e26c2915d0214d2d9b39eb49847ad05875c",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -618,7 +618,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 5527
+    "xtask::xtask": 5532
   },
   "groups": [
     {
@@ -103515,7 +103515,7 @@
         "conditions": [
           "let Some(period) = self.writer_period_us"
         ],
-        "start_byte": 11247
+        "start_byte": 11644
       },
       "tests": [
         {
@@ -103552,7 +103552,7 @@
         "conditions": [
           "self.writer_period_us"
         ],
-        "start_byte": 11250
+        "start_byte": 11647
       },
       "tests": [
         {
@@ -103589,7 +103589,7 @@
         "conditions": [
           "self.reader_period_us.map(arrivals_per_lane).transpose()"
         ],
-        "start_byte": 11606
+        "start_byte": 12003
       },
       "tests": [
         {
@@ -103612,7 +103612,7 @@
         "conditions": [
           "let Some(cycles) = self.cycles"
         ],
-        "start_byte": 11617
+        "start_byte": 12014
       },
       "tests": [
         {
@@ -103649,7 +103649,7 @@
         "conditions": [
           "self.cycles"
         ],
-        "start_byte": 11620
+        "start_byte": 12017
       },
       "tests": [
         {
@@ -103686,7 +103686,7 @@
         "conditions": [
           "arrivals"
         ],
-        "start_byte": 14357
+        "start_byte": 14754
       },
       "tests": [
         {
@@ -103723,7 +103723,7 @@
         "conditions": [
           "serde_json::from_value(row[\"readers\"].clone())"
         ],
-        "start_byte": 14435
+        "start_byte": 14832
       },
       "tests": [
         {
@@ -103746,7 +103746,7 @@
         "conditions": [
           "serde_json::from_value(row[\"readers\"].clone())"
         ],
-        "start_byte": 14527
+        "start_byte": 14924
       },
       "tests": [
         {
@@ -103769,7 +103769,7 @@
         "conditions": [
           "scheduled"
         ],
-        "start_byte": 14854
+        "start_byte": 15251
       },
       "tests": [
         {
@@ -103806,7 +103806,7 @@
         "conditions": [
           "serde_json::from_value(row[\"writers\"].clone())"
         ],
-        "start_byte": 14933
+        "start_byte": 15330
       },
       "tests": [
         {
@@ -103829,7 +103829,7 @@
         "conditions": [
           "serde_json::from_value(row[\"writers\"].clone())"
         ],
-        "start_byte": 15025
+        "start_byte": 15422
       },
       "tests": [
         {
@@ -103852,7 +103852,7 @@
         "conditions": [
           "arrivals"
         ],
-        "start_byte": 15456
+        "start_byte": 15853
       },
       "tests": [
         {
@@ -103893,7 +103893,7 @@
         "conditions": [
           "schedule.validate()"
         ],
-        "start_byte": 15583
+        "start_byte": 15980
       },
       "tests": [
         {
@@ -103920,7 +103920,7 @@
         "conditions": [
           "let Some(count) = schedule.cycles"
         ],
-        "start_byte": 15978
+        "start_byte": 16375
       },
       "tests": [
         {
@@ -103965,7 +103965,7 @@
         "conditions": [
           "schedule.cycles"
         ],
-        "start_byte": 15981
+        "start_byte": 16378
       },
       "tests": [
         {
@@ -104010,7 +104010,7 @@
         "conditions": [
           "let Some(period_us) = schedule.reader_period_us"
         ],
-        "start_byte": 16075
+        "start_byte": 16472
       },
       "tests": [
         {
@@ -104051,7 +104051,7 @@
         "conditions": [
           "schedule.reader_period_us"
         ],
-        "start_byte": 16078
+        "start_byte": 16475
       },
       "tests": [
         {
@@ -104092,7 +104092,7 @@
         "conditions": [
           "let Some(period_us) = schedule.writer_period_us"
         ],
-        "start_byte": 16342
+        "start_byte": 16739
       },
       "tests": [
         {
@@ -104133,7 +104133,7 @@
         "conditions": [
           "schedule.writer_period_us"
         ],
-        "start_byte": 16345
+        "start_byte": 16742
       },
       "tests": [
         {
@@ -104174,7 +104174,7 @@
         "conditions": [
           "rows[1..=cycles].iter().enumerate()"
         ],
-        "start_byte": 17195
+        "start_byte": 17592
       },
       "tests": [
         {
@@ -104211,7 +104211,7 @@
         "conditions": [
           "number(row, \"file_bytes\")"
         ],
-        "start_byte": 17412
+        "start_byte": 17809
       },
       "tests": [
         {
@@ -104234,7 +104234,7 @@
         "conditions": [
           "number(row, \"compact_bytes\")"
         ],
-        "start_byte": 17941
+        "start_byte": 18338
       },
       "tests": [
         {
@@ -104257,7 +104257,7 @@
         "conditions": [
           "number(row, \"workload_ns\")"
         ],
-        "start_byte": 18092
+        "start_byte": 18489
       },
       "tests": [
         {
@@ -104280,7 +104280,7 @@
         "conditions": [
           "number(row, \"maintenance_ns\")"
         ],
-        "start_byte": 18150
+        "start_byte": 18547
       },
       "tests": [
         {
@@ -104303,7 +104303,7 @@
         "conditions": [
           "number(row, \"reopen_ns\")"
         ],
-        "start_byte": 18198
+        "start_byte": 18595
       },
       "tests": [
         {
@@ -104326,7 +104326,7 @@
         "conditions": [
           "sustained_writers(row, writer_clock.is_some())"
         ],
-        "start_byte": 18417
+        "start_byte": 18814
       },
       "tests": [
         {
@@ -104349,7 +104349,7 @@
         "conditions": [
           "sustained_readers(row, arrivals)"
         ],
-        "start_byte": 18474
+        "start_byte": 18871
       },
       "tests": [
         {
@@ -104372,7 +104372,7 @@
         "conditions": [
           "writers.iter().enumerate()"
         ],
-        "start_byte": 18640
+        "start_byte": 19037
       },
       "tests": [
         {
@@ -104409,7 +104409,7 @@
         "conditions": [
           "samples.iter().enumerate()"
         ],
-        "start_byte": 18924
+        "start_byte": 19321
       },
       "tests": [
         {
@@ -104446,7 +104446,7 @@
         "conditions": [
           "let Some(clock) = &mut writer_clock"
         ],
-        "start_byte": 19216
+        "start_byte": 19613
       },
       "tests": [
         {
@@ -104487,7 +104487,7 @@
         "conditions": [
           "&mut writer_clock"
         ],
-        "start_byte": 19219
+        "start_byte": 19616
       },
       "tests": [
         {
@@ -104528,7 +104528,7 @@
         "conditions": [
           "clock.record(index, prior_done, ns, began, done, wall)"
         ],
-        "start_byte": 19331
+        "start_byte": 19728
       },
       "tests": [
         {
@@ -104551,7 +104551,7 @@
         "conditions": [
           "&order"
         ],
-        "start_byte": 19824
+        "start_byte": 20221
       },
       "tests": [
         {
@@ -104588,7 +104588,7 @@
         "conditions": [
           "readers"
         ],
-        "start_byte": 20216
+        "start_byte": 20613
       },
       "tests": [
         {
@@ -104625,7 +104625,7 @@
         "conditions": [
           "let Some(requests) = requests"
         ],
-        "start_byte": 20253
+        "start_byte": 20650
       },
       "tests": [
         {
@@ -104666,7 +104666,7 @@
         "conditions": [
           "requests"
         ],
-        "start_byte": 20256
+        "start_byte": 20653
       },
       "tests": [
         {
@@ -104707,7 +104707,7 @@
         "conditions": [
           "samples.into_iter().enumerate()"
         ],
-        "start_byte": 20838
+        "start_byte": 21235
       },
       "tests": [
         {
@@ -104744,7 +104744,7 @@
         "conditions": [
           "let Some(clock) = &mut reader_clock"
         ],
-        "start_byte": 21454
+        "start_byte": 21851
       },
       "tests": [
         {
@@ -104789,7 +104789,7 @@
         "conditions": [
           "&mut reader_clock"
         ],
-        "start_byte": 21457
+        "start_byte": 21854
       },
       "tests": [
         {
@@ -104834,7 +104834,7 @@
         "conditions": [
           "clock.record(i, prior_done, ns, began, done, wall)"
         ],
-        "start_byte": 21565
+        "start_byte": 21962
       },
       "tests": [
         {
@@ -104857,7 +104857,7 @@
         "conditions": [
           "writer_clock.is_some()"
         ],
-        "start_byte": 21641
+        "start_byte": 22038
       },
       "tests": [
         {
@@ -104904,7 +104904,7 @@
           "arrivals",
           "i != 0"
         ],
-        "start_byte": 22089
+        "start_byte": 22486
       },
       "tests": [
         {
@@ -104956,7 +104956,7 @@
           "arrivals",
           "i != 0"
         ],
-        "start_byte": 22092
+        "start_byte": 22489
       },
       "tests": [
         {
@@ -105007,7 +105007,7 @@
         "conditions": [
           "revision != previous"
         ],
-        "start_byte": 22176
+        "start_byte": 22573
       },
       "tests": [
         {
@@ -105044,7 +105044,7 @@
         "conditions": [
           "(start + 1..end).contains(&revision)"
         ],
-        "start_byte": 22290
+        "start_byte": 22687
       },
       "tests": [
         {
@@ -105081,7 +105081,7 @@
         "conditions": [
           "writer_clock.is_some()"
         ],
-        "start_byte": 22488
+        "start_byte": 22885
       },
       "tests": [
         {
@@ -105129,7 +105129,7 @@
         "conditions": [
           "windows.into_iter().enumerate()"
         ],
-        "start_byte": 22721
+        "start_byte": 23118
       },
       "tests": [
         {
@@ -105166,7 +105166,7 @@
         "conditions": [
           "let Some(&(_, _, commit, done)) = order.get(offset)"
         ],
-        "start_byte": 22980
+        "start_byte": 23377
       },
       "tests": [
         {
@@ -105203,7 +105203,7 @@
         "conditions": [
           "order.get(offset)"
         ],
-        "start_byte": 22983
+        "start_byte": 23380
       },
       "tests": [
         {
@@ -105240,7 +105240,7 @@
         "conditions": [
           "let Some(clock) = reader_clock"
         ],
-        "start_byte": 23862
+        "start_byte": 24259
       },
       "tests": [
         {
@@ -105285,7 +105285,7 @@
         "conditions": [
           "reader_clock"
         ],
-        "start_byte": 23865
+        "start_byte": 24262
       },
       "tests": [
         {
@@ -105330,7 +105330,7 @@
         "conditions": [
           "let Some(clock) = writer_clock"
         ],
-        "start_byte": 23955
+        "start_byte": 24352
       },
       "tests": [
         {
@@ -105371,7 +105371,7 @@
         "conditions": [
           "writer_clock"
         ],
-        "start_byte": 23958
+        "start_byte": 24355
       },
       "tests": [
         {
@@ -105412,7 +105412,7 @@
         "conditions": [
           "number(&natural[\"detail\"], \"accepted_keys\")"
         ],
-        "start_byte": 31960
+        "start_byte": 32317
       },
       "tests": [
         {
@@ -105439,7 +105439,7 @@
         "conditions": [
           "phases.into_iter().enumerate()"
         ],
-        "start_byte": 33521
+        "start_byte": 33878
       },
       "tests": [
         {
@@ -105491,7 +105491,7 @@
         "conditions": [
           "kind == \"large\""
         ],
-        "start_byte": 33656
+        "start_byte": 34013
       },
       "tests": [
         {
@@ -105533,7 +105533,7 @@
         "conditions": [
           "number(row, \"live_bytes\")"
         ],
-        "start_byte": 34131
+        "start_byte": 34488
       },
       "tests": [
         {
@@ -105560,7 +105560,7 @@
         "conditions": [
           "number(row, \"peak_bytes\")"
         ],
-        "start_byte": 34178
+        "start_byte": 34535
       },
       "tests": [
         {
@@ -105587,7 +105587,7 @@
         "conditions": [
           "number(row, \"file_bytes\")"
         ],
-        "start_byte": 34225
+        "start_byte": 34582
       },
       "tests": [
         {
@@ -105614,7 +105614,7 @@
         "conditions": [
           "[\"commit_ns\", \"pin_ns\"]"
         ],
-        "start_byte": 34661
+        "start_byte": 35018
       },
       "tests": [
         {
@@ -105655,7 +105655,7 @@
         "conditions": [
           "[1, 12]"
         ],
-        "start_byte": 34834
+        "start_byte": 35191
       },
       "tests": [
         {
@@ -105696,7 +105696,7 @@
         "conditions": [
           "0..3"
         ],
-        "start_byte": 34864
+        "start_byte": 35221
       },
       "tests": [
         {
@@ -105737,7 +105737,7 @@
         "conditions": [
           "number(&rows[5][\"detail\"], \"drafts\")"
         ],
-        "start_byte": 35347
+        "start_byte": 35704
       },
       "tests": [
         {
@@ -105764,7 +105764,7 @@
         "conditions": [
           "rows.iter().zip(phases)"
         ],
-        "start_byte": 37293
+        "start_byte": 37650
       },
       "tests": [
         {
@@ -105805,7 +105805,7 @@
         "conditions": [
           "roots"
         ],
-        "start_byte": 37379
+        "start_byte": 37736
       },
       "tests": [
         {
@@ -105837,7 +105837,7 @@
         "conditions": [
           "matches!(profile, \"maintenance-copy\" | \"maintenance-publish\")"
         ],
-        "start_byte": 40823
+        "start_byte": 41180
       },
       "tests": [
         {
@@ -105874,7 +105874,7 @@
         "conditions": [
           "publish"
         ],
-        "start_byte": 40962
+        "start_byte": 41319
       },
       "tests": [
         {
@@ -105911,7 +105911,7 @@
         "conditions": [
           "state(&rows[0], \"control\", 212, false, Some(63_074_304))"
         ],
-        "start_byte": 41224
+        "start_byte": 41581
       },
       "tests": [
         {
@@ -105938,7 +105938,7 @@
         "conditions": [
           "publish"
         ],
-        "start_byte": 41495
+        "start_byte": 41852
       },
       "tests": [
         {
@@ -105975,7 +105975,7 @@
         "conditions": [
           "beginnings.zip(rows[1..].as_chunks::<3>().0)"
         ],
-        "start_byte": 42118
+        "start_byte": 42475
       },
       "tests": [
         {
@@ -106016,7 +106016,7 @@
         "conditions": [
           "number(boundary, \"count\")"
         ],
-        "start_byte": 42300
+        "start_byte": 42657
       },
       "tests": [
         {
@@ -106043,7 +106043,7 @@
         "conditions": [
           "matches!(step, 3 | 7)"
         ],
-        "start_byte": 42448
+        "start_byte": 42805
       },
       "tests": [
         {
@@ -106080,7 +106080,7 @@
         "conditions": [
           "step >= 8"
         ],
-        "start_byte": 42955
+        "start_byte": 43312
       },
       "tests": [
         {
@@ -106121,7 +106121,7 @@
         "conditions": [
           "selection"
         ],
-        "start_byte": 43092
+        "start_byte": 43449
       },
       "tests": [
         {
@@ -106153,7 +106153,7 @@
           "step == 11",
           "after"
         ],
-        "start_byte": 43672
+        "start_byte": 44029
       },
       "tests": [
         {
@@ -106221,7 +106221,7 @@
           "step == 11",
           "after"
         ],
-        "start_byte": 43686
+        "start_byte": 44043
       },
       "tests": [
         {
@@ -106270,7 +106270,7 @@
           "step == 14",
           "!after"
         ],
-        "start_byte": 44165
+        "start_byte": 44522
       },
       "tests": [
         {
@@ -106338,7 +106338,7 @@
           "step == 14",
           "!after"
         ],
-        "start_byte": 44193
+        "start_byte": 44550
       },
       "tests": [
         {
@@ -106385,7 +106385,7 @@
         "conditions": [
           "exchanged"
         ],
-        "start_byte": 44524
+        "start_byte": 44881
       },
       "tests": [
         {
@@ -106422,7 +106422,7 @@
         "conditions": [
           "state(\n                killed,\n                &format!(\"killed_{name}\"),\n                212,\n                false,\n                Some(if exchanged { 63_074_304 } else { 66_154_496 }),\n            )"
         ],
-        "start_byte": 44587
+        "start_byte": 44944
       },
       "tests": [
         {
@@ -106449,7 +106449,7 @@
         "conditions": [
           "state(\n                retried,\n                &format!(\"retried_{name}\"),\n                212,\n                false,\n                Some(63_074_304),\n            )"
         ],
-        "start_byte": 44769
+        "start_byte": 45126
       },
       "tests": [
         {
@@ -106476,7 +106476,7 @@
         "conditions": [
           "profile\n            .strip_prefix(\"recovery-\")\n            .context(\"unknown resilience profile\")"
         ],
-        "start_byte": 45072
+        "start_byte": 45429
       },
       "tests": [
         {
@@ -106503,7 +106503,7 @@
         "conditions": [
           "profile\n            .strip_prefix(\"recovery-\")\n            .context(\"unknown resilience profile\")?\n            .parse::<u64>()"
         ],
-        "start_byte": 45101
+        "start_byte": 45458
       },
       "tests": [
         {
@@ -106530,7 +106530,7 @@
         "conditions": [
           "schedule.zip(rows.as_chunks::<2>().0)"
         ],
-        "start_byte": 45444
+        "start_byte": 45801
       },
       "tests": [
         {
@@ -106574,7 +106574,7 @@
           "persist",
           "(3..=7).contains(&second)"
         ],
-        "start_byte": 45560
+        "start_byte": 45917
       },
       "tests": [
         {
@@ -106658,7 +106658,7 @@
           "persist",
           "(3..=7).contains(&second)"
         ],
-        "start_byte": 45577
+        "start_byte": 45934
       },
       "tests": [
         {
@@ -106718,7 +106718,7 @@
           "persist",
           "(3..=7).contains(&second)"
         ],
-        "start_byte": 45594
+        "start_byte": 45951
       },
       "tests": [
         {
@@ -106765,7 +106765,7 @@
         "conditions": [
           "state(\n                recovered,\n                &format!(\"recovered_{name}\"),\n                revision,\n                survives,\n                None,\n            )"
         ],
-        "start_byte": 46014
+        "start_byte": 46371
       },
       "tests": [
         {
@@ -106792,7 +106792,7 @@
         "conditions": [
           "state(\n                retried,\n                &format!(\"retried_{name}\"),\n                revision + 1,\n                true,\n                None,\n            )"
         ],
-        "start_byte": 46192
+        "start_byte": 46549
       },
       "tests": [
         {
@@ -106819,7 +106819,7 @@
         "conditions": [
           "initial == 5"
         ],
-        "start_byte": 46219
+        "start_byte": 46576
       },
       "tests": [
         {
@@ -107126,12 +107126,12 @@
       "selector": {
         "target": "xtask::xtask",
         "file": "xtask/src/resource_campaign.rs",
-        "owner": "check_proof",
+        "owner": "check_compound_runs",
         "kind": "for_iteration",
         "conditions": [
           "[\"native\", \"inspect\", \"faults\"]"
         ],
-        "start_byte": 34155
+        "start_byte": 35791
       },
       "tests": [
         {
@@ -107163,12 +107163,12 @@
       "selector": {
         "target": "xtask::xtask",
         "file": "xtask/src/resource_campaign.rs",
-        "owner": "check_proof",
+        "owner": "check_compound_runs",
         "kind": "try_propagation",
         "conditions": [
           "check_observation(output, label, run, profile)"
         ],
-        "start_byte": 34305
+        "start_byte": 35933
       },
       "tests": [
         {
@@ -107186,12 +107186,12 @@
       "selector": {
         "target": "xtask::xtask",
         "file": "xtask/src/resource_campaign.rs",
-        "owner": "check_proof",
+        "owner": "check_compound_runs",
         "kind": "try_propagation",
         "conditions": [
-          "resource_oracle::compound(\n                run[\"rows\"].as_array().context(\"compound rows missing\")?,\n                label,\n                revision,\n            )"
+          "resource_oracle::compound(\n            run[\"rows\"].as_array().context(\"compound rows missing\")?,\n            label,\n            revision,\n        )"
         ],
-        "start_byte": 34483
+        "start_byte": 36091
       },
       "tests": [
         {
@@ -107209,12 +107209,12 @@
       "selector": {
         "target": "xtask::xtask",
         "file": "xtask/src/resource_campaign.rs",
-        "owner": "check_proof",
+        "owner": "check_compound_runs",
         "kind": "if",
         "conditions": [
           "profile == Profile::Resilience"
         ],
-        "start_byte": 36013
+        "start_byte": 37501
       },
       "tests": [
         {
@@ -107246,12 +107246,12 @@
       "selector": {
         "target": "xtask::xtask",
         "file": "xtask/src/resource_campaign.rs",
-        "owner": "check_proof",
+        "owner": "check_compound_runs",
         "kind": "for_iteration",
         "conditions": [
           "RESILIENCE_PROFILES"
         ],
-        "start_byte": 36296
+        "start_byte": 37756
       },
       "tests": [
         {
@@ -107283,12 +107283,12 @@
       "selector": {
         "target": "xtask::xtask",
         "file": "xtask/src/resource_campaign.rs",
-        "owner": "check_proof",
+        "owner": "check_compound_runs",
         "kind": "try_propagation",
         "conditions": [
           "check_observation(output, label, run, profile)"
         ],
-        "start_byte": 36453
+        "start_byte": 37905
       },
       "tests": [
         {
@@ -107306,12 +107306,12 @@
       "selector": {
         "target": "xtask::xtask",
         "file": "xtask/src/resource_campaign.rs",
-        "owner": "check_proof",
+        "owner": "check_compound_runs",
         "kind": "try_propagation",
         "conditions": [
-          "resource_oracle::resilience(\n                    run[\"rows\"].as_array().context(\"resilience rows missing\")?,\n                    label,\n                    revision,\n                )"
+          "resource_oracle::resilience(\n                run[\"rows\"].as_array().context(\"resilience rows missing\")?,\n                label,\n                revision,\n            )"
         ],
-        "start_byte": 36655
+        "start_byte": 38087
       },
       "tests": [
         {
@@ -107334,7 +107334,7 @@
         "conditions": [
           "delivery::read_json_hashed(&directory.join(\"evidence.json\"))"
         ],
-        "start_byte": 38161
+        "start_byte": 39487
       },
       "tests": [
         {
@@ -107358,7 +107358,7 @@
         "conditions": [
           "let Some(docker) = controller.get(\"docker\")"
         ],
-        "start_byte": 38548
+        "start_byte": 39874
       },
       "tests": [
         {
@@ -107395,7 +107395,7 @@
         "conditions": [
           "controller.get(\"docker\")"
         ],
-        "start_byte": 38551
+        "start_byte": 39877
       },
       "tests": [
         {
@@ -107432,7 +107432,7 @@
         "conditions": [
           "controller[\"engine_revision\"]\n        .as_str()\n        .context(\"missing engine revision\")"
         ],
-        "start_byte": 38829
+        "start_byte": 40155
       },
       "tests": [
         {
@@ -107455,7 +107455,7 @@
         "conditions": [
           "sha(&directory.join(\"source.tar\"))"
         ],
-        "start_byte": 38884
+        "start_byte": 40210
       },
       "tests": [
         {
@@ -107478,7 +107478,7 @@
         "conditions": [
           "serde_json::from_value(controller[\"source_sha256\"].clone())"
         ],
-        "start_byte": 39065
+        "start_byte": 40391
       },
       "tests": [
         {
@@ -107501,7 +107501,7 @@
         "conditions": [
           "serde_json::from_value(controller[\"arrival_period_us\"].clone())"
         ],
-        "start_byte": 39194
+        "start_byte": 40520
       },
       "tests": [
         {
@@ -107524,7 +107524,7 @@
         "conditions": [
           "serde_json::from_value(controller[\"writer_period_us\"].clone())"
         ],
-        "start_byte": 39285
+        "start_byte": 40611
       },
       "tests": [
         {
@@ -107547,7 +107547,7 @@
         "conditions": [
           "serde_json::from_value(controller[\"cycles\"].clone())"
         ],
-        "start_byte": 39356
+        "start_byte": 40682
       },
       "tests": [
         {
@@ -107570,7 +107570,7 @@
         "conditions": [
           "schedule.validate()"
         ],
-        "start_byte": 39389
+        "start_byte": 40715
       },
       "tests": [
         {
@@ -107593,7 +107593,7 @@
         "conditions": [
           "delivery::read_json_hashed(&worker.join(\"evidence.json\"))"
         ],
-        "start_byte": 39674
+        "start_byte": 41000
       },
       "tests": [
         {
@@ -107616,7 +107616,7 @@
         "conditions": [
           "proof[\"rustc\"]\n        .as_str()\n        .context(\"missing worker toolchain\")"
         ],
-        "start_byte": 39935
+        "start_byte": 41261
       },
       "tests": [
         {
@@ -107639,7 +107639,7 @@
         "conditions": [
           "proof[\"rustc\"]\n        .as_str()\n        .context(\"missing worker toolchain\")?\n        .lines()\n        .find_map(|line| line.strip_prefix(\"host: \"))\n        .context(\"missing worker host\")"
         ],
-        "start_byte": 40047
+        "start_byte": 41373
       },
       "tests": [
         {
@@ -107662,7 +107662,7 @@
         "conditions": [
           "check_proof(&worker, &source, revision, profile, schedule, macos, &proof)"
         ],
-        "start_byte": 40163
+        "start_byte": 41489
       },
       "tests": [
         {
@@ -107672,6 +107672,1022 @@
       ],
       "mutations": [
         "r1-run-bind-replay"
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-IMAGES",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "check_proof",
+        "kind": "try_propagation",
+        "conditions": [
+          "check_compound_images(output, proof)"
+        ],
+        "start_byte": 34059
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "compound_copyback_checks_each_child_and_replays_consistent_but_wrong_rows"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-images"
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-SOURCE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "check_compound_images",
+        "kind": "try_propagation",
+        "conditions": [
+          "fs::metadata(data.join(\"source.wdb\"))"
+        ],
+        "start_byte": 34458
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "compound_images_bind_the_source_rejection_and_all_copies"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-source"
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-REJECTED",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "check_compound_images",
+        "kind": "try_propagation",
+        "conditions": [
+          "fs::metadata(data.join(\"rejected-backup.wdb\"))"
+        ],
+        "start_byte": 34759
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "compound_images_bind_the_source_rejection_and_all_copies"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-rejected"
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-COMPACT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "check_compound_images",
+        "kind": "for_iteration",
+        "conditions": [
+          "[(8, \"backup.wdb\"), (9, \"restored.wdb\"), (10, \"compact.wdb\")]"
+        ],
+        "start_byte": 34967
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "compound_images_bind_the_source_rejection_and_all_copies"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-compact",
+        "r1-compound-proof-bytes",
+        "r1-compound-proof-reported"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-COPY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "check_compound_images",
+        "kind": "try_propagation",
+        "conditions": [
+          "fs::metadata(data.join(name))"
+        ],
+        "start_byte": 35100
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "compound_images_bind_the_source_rejection_and_all_copies"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-copy"
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-COUNT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "integers",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "r.len() == n",
+          "r.iter().all(|x| x.as_u64().is_some())"
+        ],
+        "start_byte": 1033
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_compound_profiles_reject_wrong_counts_bytes_caps_and_outcomes"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "compound_requires_each_counter_and_the_reported_image_history"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-count",
+        "r1-compound-proof-integer"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-PAYLOAD",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "payload",
+        "kind": "if",
+        "conditions": [
+          "i < 8"
+        ],
+        "start_byte": 1427
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "digest_replays_preserve_the_frozen_independent_oracle"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-payload"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-CHANGED",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "digests",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "changed",
+          "w == 0"
+        ],
+        "start_byte": 2160
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "digest_replays_preserve_the_frozen_independent_oracle"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-changed",
+        "r1-compound-proof-writer"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-CACHE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "digests",
+        "kind": "if",
+        "conditions": [
+          "!matches!(seq, 0 | 4)"
+        ],
+        "start_byte": 2468
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "digest_replays_preserve_the_frozen_independent_oracle"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-cache"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-LIVE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "state_at",
+        "kind": "try_propagation",
+        "conditions": [
+          "number(row, \"live_bytes\")"
+        ],
+        "start_byte": 3581
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "compound_requires_each_counter_and_the_reported_image_history"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-live"
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-PEAK",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "state_at",
+        "kind": "try_propagation",
+        "conditions": [
+          "number(row, \"peak_bytes\")"
+        ],
+        "start_byte": 3624
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "compound_requires_each_counter_and_the_reported_image_history"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-peak"
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-CAP",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "state_at",
+        "kind": "try_propagation",
+        "conditions": [
+          "number(row, \"cap_bytes\")"
+        ],
+        "start_byte": 3665
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "compound_requires_each_counter_and_the_reported_image_history"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-cap"
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-LENGTH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "state_at",
+        "kind": "try_propagation",
+        "conditions": [
+          "number(row, \"file_bytes\")"
+        ],
+        "start_byte": 3709
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "compound_requires_each_counter_and_the_reported_image_history"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-length"
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-ELAPSED",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "state_at",
+        "kind": "try_propagation",
+        "conditions": [
+          "number(row, \"elapsed_ns\")"
+        ],
+        "start_byte": 3741
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "compound_requires_each_counter_and_the_reported_image_history"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-elapsed"
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-STATE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "state",
+        "kind": "try_propagation",
+        "conditions": [
+          "state_at(\n        row,\n        phase,\n        revision,\n        4,\n        changed,\n        60 * MIB,\n        digests(4, changed),\n    )"
+        ],
+        "start_byte": 4313
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "compound_requires_each_counter_and_the_reported_image_history"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-state"
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-NATIVE",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "compound",
+        "kind": "match",
+        "conditions": [
+          "profile"
+        ],
+        "start_byte": 4540
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_compound_profiles_reject_wrong_counts_bytes_caps_and_outcomes"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "compound_requires_each_counter_and_the_reported_image_history"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-native",
+        "r1-compound-proof-faults",
+        "r1-compound-proof-inspect",
+        "r1-compound-proof-unknown"
+      ],
+      "arms": [
+        "\"native\"",
+        "\"faults\"",
+        "\"inspect\"",
+        "_"
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-LAST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "compound",
+        "kind": "for_iteration",
+        "conditions": [
+          "rows.iter().zip(phases).enumerate()"
+        ],
+        "start_byte": 4936
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_compound_profiles_reject_wrong_counts_bytes_caps_and_outcomes"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "compound_requires_each_counter_and_the_reported_image_history"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-last"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-SEQ-NATIVE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "compound",
+        "kind": "if",
+        "conditions": [
+          "profile == \"native\"",
+          "i < 4"
+        ],
+        "start_byte": 5060
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_compound_profiles_reject_wrong_counts_bytes_caps_and_outcomes"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-seq-native",
+        "r1-compound-proof-seq-first"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-SEQ-NATIVE-AND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "compound",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "profile == \"native\"",
+          "i < 4"
+        ],
+        "start_byte": 5063
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_compound_profiles_reject_wrong_counts_bytes_caps_and_outcomes"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-seq-native",
+        "r1-compound-proof-seq-first"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-IS-FAULT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "compound",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "changed",
+          "i >= 4"
+        ],
+        "start_byte": 5133
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_compound_profiles_reject_wrong_counts_bytes_caps_and_outcomes"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-is-fault",
+        "r1-compound-proof-survives"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-REVISION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "compound",
+        "kind": "if",
+        "conditions": [
+          "changed"
+        ],
+        "start_byte": 5175
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_compound_profiles_reject_wrong_counts_bytes_caps_and_outcomes"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-revision"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-BASE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "compound",
+        "kind": "if",
+        "conditions": [
+          "seq == 0"
+        ],
+        "start_byte": 5241
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_compound_profiles_reject_wrong_counts_bytes_caps_and_outcomes"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-base"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-PHASE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "compound",
+        "kind": "try_propagation",
+        "conditions": [
+          "state_at(\n            row,\n            phase,\n            revision,\n            seq,\n            changed,\n            64 * MIB * 9 / 10,\n            digests(seq, changed),\n        )"
+        ],
+        "start_byte": 5515
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_compound_profiles_reject_wrong_counts_bytes_caps_and_outcomes"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-phase"
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-DRAFTS-READY",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "compound",
+        "kind": "match",
+        "conditions": [
+          "*phase"
+        ],
+        "start_byte": 5563
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_compound_profiles_reject_wrong_counts_bytes_caps_and_outcomes"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "compound_requires_each_counter_and_the_reported_image_history"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-drafts-ready",
+        "r1-compound-proof-core-limit-rejected",
+        "r1-compound-proof-drafts-released",
+        "r1-compound-proof-contended-commits",
+        "r1-compound-proof-image-limit-rejected",
+        "r1-compound-proof-backup-budget-rejected",
+        "r1-compound-proof-backup",
+        "r1-compound-proof-fixture",
+        "r1-compound-proof-other"
+      ],
+      "arms": [
+        "\"drafts_ready\"",
+        "\"core_limit_rejected\"",
+        "\"drafts_released\"",
+        "\"contended_commits\"",
+        "\"image_limit_rejected\"",
+        "\"backup_budget_rejected\"",
+        "\"backup\" | \"restore\" | \"compact\"",
+        "\"fixture\" | \"reopen\" | \"fresh_process_reopen\"",
+        "_"
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-CONTENTION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "compound",
+        "kind": "try_propagation",
+        "conditions": [
+          "contention_samples(detail)"
+        ],
+        "start_byte": 6218
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_compound_profiles_reject_wrong_counts_bytes_caps_and_outcomes"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "compound_requires_each_counter_and_the_reported_image_history"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-contention"
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-FAULT-DETAIL",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "compound",
+        "kind": "if",
+        "conditions": [
+          "changed"
+        ],
+        "start_byte": 6950
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_compound_profiles_reject_wrong_counts_bytes_caps_and_outcomes"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "compound_requires_each_counter_and_the_reported_image_history"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-fault-detail"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-ALLOCATION",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "compound",
+        "kind": "match",
+        "conditions": [
+          "*phase"
+        ],
+        "start_byte": 6987
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_compound_profiles_reject_wrong_counts_bytes_caps_and_outcomes"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-allocation",
+        "r1-compound-proof-append",
+        "r1-compound-proof-ack",
+        "r1-compound-proof-pending"
+      ],
+      "arms": [
+        "\"allocation\"",
+        "\"append_drop\" | \"append_persist\"",
+        "\"acknowledged\"",
+        "_"
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-PRESSURE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "compound",
+        "kind": "try_propagation",
+        "conditions": [
+          "number(detail, \"pressure_live_bytes\")"
+        ],
+        "start_byte": 7265
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_compound_profiles_reject_wrong_counts_bytes_caps_and_outcomes"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "compound_requires_each_counter_and_the_reported_image_history"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-pressure"
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-HISTORY",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "compound",
+        "kind": "if",
+        "conditions": [
+          "profile == \"native\""
+        ],
+        "start_byte": 7652
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_compound_profiles_reject_wrong_counts_bytes_caps_and_outcomes"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "compound_requires_each_counter_and_the_reported_image_history"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-history"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COMPOUND-PROOF-COPIES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_oracle.rs",
+        "owner": "compound",
+        "kind": "for_iteration",
+        "conditions": [
+          "[&sizes[..4], &sizes[4..8], &sizes[8..]]"
+        ],
+        "start_byte": 7685
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "complete_compound_profiles_reject_wrong_counts_bytes_caps_and_outcomes"
+        },
+        {
+          "file": "xtask/src/resource_oracle.rs",
+          "name": "compound_requires_each_counter_and_the_reported_image_history"
+        }
+      ],
+      "mutations": [
+        "r1-compound-proof-copies"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],

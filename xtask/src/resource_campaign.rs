@@ -903,89 +903,136 @@ fn check_proof(
             "sustained breadth summary differs from raw samples"
         );
     } else {
+        check_compound_runs(output, revision, profile, macos, proof)?;
+        check_compound_images(output, proof)?;
+    }
+    Ok(())
+}
+
+/// The inventory already binds each path to its actual SHA-256. Reuse those
+/// hashes to compare copies without reading the near-cap images a second time.
+fn check_compound_images(output: &Path, proof: &Value) -> Result<()> {
+    let native = &proof["runs"]["native"]["rows"];
+    let data = output.join("native-data");
+    let source = fs::metadata(data.join("source.wdb"))?;
+    ensure!(
+        source.is_file()
+            && native[6]["file_bytes"] == source.len()
+            && proof["runs"]["inspect"]["rows"][0]["file_bytes"] == source.len(),
+        "source and fresh reopen lengths disagree"
+    );
+    let rejected = fs::metadata(data.join("rejected-backup.wdb"))?;
+    ensure!(
+        rejected.is_file() && rejected.len() == 0,
+        "rejected backup contains data"
+    );
+    let hashes = &proof["artifacts"];
+    let backup = &hashes["native-data/backup.wdb"];
+    for (index, name) in [(8, "backup.wdb"), (9, "restored.wdb"), (10, "compact.wdb")] {
+        let size = fs::metadata(data.join(name))?.len();
         ensure!(
-            proof["runs"]
-                .as_object()
-                .is_some_and(|m| { m.len() == 3 + profile.cycles().len() }),
-            "incomplete compound profiles"
+            native[index]["file_bytes"] == size
+                && backup.is_string()
+                && hashes[format!("native-data/{name}")] == *backup,
+            "copy differs from report or backup: {name}"
         );
-        for label in ["native", "inspect", "faults"] {
-            let run = &proof["runs"][label];
+    }
+    ensure!(
+        fs::read_dir(data)?.count() == 5,
+        "unexpected native artifacts"
+    );
+    Ok(())
+}
+
+fn check_compound_runs(
+    output: &Path,
+    revision: &str,
+    profile: Profile,
+    macos: bool,
+    proof: &Value,
+) -> Result<()> {
+    ensure!(
+        proof["runs"]
+            .as_object()
+            .is_some_and(|m| { m.len() == 3 + profile.cycles().len() }),
+        "incomplete compound profiles"
+    );
+    for label in ["native", "inspect", "faults"] {
+        let run = &proof["runs"][label];
+        check_observation(output, label, run, profile)?;
+        resource_oracle::compound(
+            run["rows"].as_array().context("compound rows missing")?,
+            label,
+            revision,
+        )?;
+    }
+    for &mode in profile.cycles() {
+        let run = &proof["runs"][mode];
+        check_observation(output, mode, run, profile)?;
+        let rows = run["rows"]
+            .as_array()
+            .context("compound cycle rows missing")?;
+        resource_oracle::compound_cycles(rows, revision, mode == "cycles-isolated")?;
+        if profile == Profile::CompoundIsolation {
+            let samples: Vec<GroupRssSample> =
+                serde_json::from_value(run["group_rss_samples"].clone())?;
+            let leaders: Vec<u64> = serde_json::from_value(run["rss_samples_kib"].clone())?;
+            let summary = group_rss_summary(&samples, &leaders)?;
+            ensure!(
+                run["group_rss"] == summary
+                    && (mode != "cycles-isolated"
+                        || summary["overlap_samples"].as_u64().is_some_and(|n| n > 0)),
+                "missing or inconsistent process group RSS evidence"
+            );
+        }
+        let data = output.join(format!("{mode}-data"));
+        ensure!(
+            proof["cycle_seed_sha256"] == sha(&output.join("native-data/compact.wdb"))?
+                && fs::read_dir(&data)?.count() == 1
+                && fs::metadata(data.join("cycles.wdb"))?.len()
+                    == resource_oracle::number(&rows[rows.len() - 2], "file_bytes")?,
+            "compound cycle seed or compacted file changed"
+        );
+    }
+    if profile == Profile::Resilience {
+        ensure!(
+            proof["resilience_runs"]
+                .as_object()
+                .is_some_and(|m| m.len() == RESILIENCE_PROFILES.len()),
+            "incomplete resilience profiles"
+        );
+        for label in RESILIENCE_PROFILES {
+            let run = &proof["resilience_runs"][label];
             check_observation(output, label, run, profile)?;
-            resource_oracle::compound(
-                run["rows"].as_array().context("compound rows missing")?,
+            resource_oracle::resilience(
+                run["rows"].as_array().context("resilience rows missing")?,
                 label,
                 revision,
             )?;
         }
-        for &mode in profile.cycles() {
-            let run = &proof["runs"][mode];
-            check_observation(output, mode, run, profile)?;
-            let rows = run["rows"]
-                .as_array()
-                .context("compound cycle rows missing")?;
-            resource_oracle::compound_cycles(rows, revision, mode == "cycles-isolated")?;
-            if profile == Profile::CompoundIsolation {
-                let samples: Vec<GroupRssSample> =
-                    serde_json::from_value(run["group_rss_samples"].clone())?;
-                let leaders: Vec<u64> = serde_json::from_value(run["rss_samples_kib"].clone())?;
-                let summary = group_rss_summary(&samples, &leaders)?;
-                ensure!(
-                    run["group_rss"] == summary
-                        && (mode != "cycles-isolated"
-                            || summary["overlap_samples"].as_u64().is_some_and(|n| n > 0)),
-                    "missing or inconsistent process group RSS evidence"
-                );
-            }
-            let data = output.join(format!("{mode}-data"));
-            ensure!(
-                proof["cycle_seed_sha256"] == sha(&output.join("native-data/compact.wdb"))?
-                    && fs::read_dir(&data)?.count() == 1
-                    && fs::metadata(data.join("cycles.wdb"))?.len()
-                        == resource_oracle::number(&rows[rows.len() - 2], "file_bytes")?,
-                "compound cycle seed or compacted file changed"
-            );
-        }
-        if profile == Profile::Resilience {
-            ensure!(
-                proof["resilience_runs"]
-                    .as_object()
-                    .is_some_and(|m| m.len() == RESILIENCE_PROFILES.len()),
-                "incomplete resilience profiles"
-            );
-            for label in RESILIENCE_PROFILES {
-                let run = &proof["resilience_runs"][label];
-                check_observation(output, label, run, profile)?;
-                resource_oracle::resilience(
-                    run["rows"].as_array().context("resilience rows missing")?,
-                    label,
-                    revision,
-                )?;
-            }
-            ensure!(
-                proof["image_sha256"] == sha(&output.join("native-data/source.wdb"))?,
-                "resilience image changed after copyback"
-            );
-        }
-        if profile == Profile::NamespaceFailures {
-            let run = &proof["namespace_run"];
-            check_observation(output, "namespace", run, profile)?;
-            resource_oracle::namespace_failures(
-                run["rows"].as_array().context("namespace rows missing")?,
-                revision,
-                macos,
-            )?;
-            let data = output.join("namespace-data");
-            let control = data.join("control");
-            ensure!(
-                proof["namespace_shim_sha256"] == sha(&output.join("namespace-shim"))?
-                    && proof["image_sha256"] == sha(&output.join("native-data/source.wdb"))?
-                    && fs::read_dir(&data)?.count() == 1
-                    && fs::read_dir(&control)?.count() == 1
-                    && fs::metadata(control.join("store.wdb"))?.len() == 63_074_304,
-                "namespace shim, seed or compacted control changed"
-            );
-        }
+        ensure!(
+            proof["image_sha256"] == sha(&output.join("native-data/source.wdb"))?,
+            "resilience image changed after copyback"
+        );
+    }
+    if profile == Profile::NamespaceFailures {
+        let run = &proof["namespace_run"];
+        check_observation(output, "namespace", run, profile)?;
+        resource_oracle::namespace_failures(
+            run["rows"].as_array().context("namespace rows missing")?,
+            revision,
+            macos,
+        )?;
+        let data = output.join("namespace-data");
+        let control = data.join("control");
+        ensure!(
+            proof["namespace_shim_sha256"] == sha(&output.join("namespace-shim"))?
+                && proof["image_sha256"] == sha(&output.join("native-data/source.wdb"))?
+                && fs::read_dir(&data)?.count() == 1
+                && fs::read_dir(&control)?.count() == 1
+                && fs::metadata(control.join("store.wdb"))?.len() == 63_074_304,
+            "namespace shim, seed or compacted control changed"
+        );
     }
     Ok(())
 }
@@ -1166,6 +1213,53 @@ mod tests {
     }
 
     #[test]
+    fn compound_images_bind_the_source_rejection_and_all_copies() {
+        let scratch = Scratch::new(&std::env::temp_dir(), "resource-images").unwrap();
+        let dir = scratch.path();
+        let data = dir.join("native-data");
+        fs::create_dir(&data).unwrap();
+        let mut native = vec![Value::Null; 11];
+        native[6] = json!({"file_bytes":6});
+        for row in &mut native[8..] {
+            *row = json!({"file_bytes":4});
+        }
+        let proof = json!({"runs":{
+            "native":{"rows":native},"inspect":{"rows":[{"file_bytes":6}]}
+        }});
+        let check = |mut value: Value| {
+            value["artifacts"] = json!(inventory(dir, &[]).unwrap());
+            check_compound_images(dir, &value)
+        };
+        let files = [
+            ("source.wdb", "source"),
+            ("rejected-backup.wdb", ""),
+            ("backup.wdb", "copy"),
+            ("restored.wdb", "copy"),
+            ("compact.wdb", "copy"),
+        ];
+        for (name, bytes) in files {
+            assert!(check(proof.clone()).is_err(), "missing {name}");
+            fs::write(data.join(name), bytes).unwrap();
+        }
+        check(proof.clone()).unwrap();
+        for (name, bytes) in files {
+            fs::write(data.join(name), "edit").unwrap();
+            assert!(check(proof.clone()).is_err(), "changed {name}");
+            fs::write(data.join(name), bytes).unwrap();
+        }
+        for i in [6, 8, 9, 10] {
+            let mut bad = proof.clone();
+            bad["runs"]["native"]["rows"][i]["file_bytes"] = json!(3);
+            assert!(check(bad).is_err(), "native row {i}");
+        }
+        let mut bad = proof.clone();
+        bad["runs"]["inspect"]["rows"][0]["file_bytes"] = json!(5);
+        assert!(check(bad).is_err());
+        fs::write(data.join("scratch.wdb"), []).unwrap();
+        assert!(check(proof).is_err());
+    }
+
+    #[test]
     fn compound_copyback_checks_each_child_and_replays_consistent_but_wrong_rows() {
         let scratch = Scratch::new(&std::env::temp_dir(), "resource-compound").unwrap();
         let dir = scratch.path();
@@ -1183,15 +1277,7 @@ mod tests {
         let check = |proof: &mut Value, profile: Profile| {
             proof["profile"] = json!(profile.name());
             proof["artifacts"] = json!(inventory(dir, &[]).unwrap());
-            check_proof(
-                dir,
-                &BTreeMap::new(),
-                revision,
-                profile,
-                BreadthSchedule::default(),
-                true,
-                proof,
-            )
+            check_compound_runs(dir, revision, profile, true, proof)
         };
         for (group, key, profile, last) in [
             ("runs", "compound", Profile::Compound, "faults"),
@@ -1216,6 +1302,20 @@ mod tests {
             assert!(check(&mut proof, profile).is_err());
             proof[group][last] = write_observation(dir, last, rows);
         }
+        check(&mut proof, Profile::Resilience).unwrap();
+        assert!(
+            check_proof(
+                dir,
+                &BTreeMap::new(),
+                revision,
+                Profile::Resilience,
+                BreadthSchedule::default(),
+                true,
+                &proof
+            )
+            .is_err(),
+            "accepted a compound proof with no backup, restore or compacted image"
+        );
         fs::write(source, b"changed").unwrap();
         assert!(check(&mut proof, Profile::Resilience).is_err());
     }
