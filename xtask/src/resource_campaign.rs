@@ -445,6 +445,7 @@ pub(crate) fn worker(
             for &mode in profile.cycles() {
                 let seed = output.join("native-data/compact.wdb");
                 let seed_hash = sha(&seed)?;
+                let seed_bytes = fs::metadata(&seed)?.len();
                 let report = output.join(format!("{mode}.json"));
                 let data = output.join(format!("{mode}-data"));
                 let execute: fn(&Request) -> Result<Report> =
@@ -465,7 +466,12 @@ pub(crate) fn worker(
                     },
                     execute,
                     |rows| {
-                        resource_oracle::compound_cycles(rows, revision, mode == "cycles-isolated")
+                        resource_oracle::compound_cycles(
+                            rows,
+                            revision,
+                            mode == "cycles-isolated",
+                            seed_bytes,
+                        )
                     },
                 )?;
                 ensure!(sha(&seed)? == seed_hash, "cycle seed changed");
@@ -972,7 +978,8 @@ fn check_compound_runs(
         let rows = run["rows"]
             .as_array()
             .context("compound cycle rows missing")?;
-        resource_oracle::compound_cycles(rows, revision, mode == "cycles-isolated")?;
+        let seed_bytes = fs::metadata(output.join("native-data/compact.wdb"))?.len();
+        resource_oracle::compound_cycles(rows, revision, mode == "cycles-isolated", seed_bytes)?;
         if profile == Profile::CompoundIsolation {
             let samples: Vec<GroupRssSample> =
                 serde_json::from_value(run["group_rss_samples"].clone())?;

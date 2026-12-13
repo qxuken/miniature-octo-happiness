@@ -715,7 +715,9 @@ pub fn compound_breadth(rows: &[Value], source: &str) -> Result<()> {
             && rows.last() == Some(&completion("breadth", source)),
         "incomplete breadth phases or wrong build identity"
     );
-    let [old_digest, first_digest, final_digest] = [133, 134, 135].map(breadth_digest);
+    static EXPECTED: OnceLock<[u64; 3]> = OnceLock::new();
+    let [old_digest, first_digest, final_digest] =
+        *EXPECTED.get_or_init(|| [133, 134, 135].map(breadth_digest));
     let source_bytes = number(&rows[0], "file_bytes")?;
     let compact = number(&rows[3], "file_bytes")?;
     let appended = number(&rows[7], "file_bytes")?;
@@ -791,7 +793,12 @@ pub fn compound_breadth(rows: &[Value], source: &str) -> Result<()> {
 }
 
 #[cfg(unix)]
-pub fn compound_cycles(rows: &[Value], source: &str, isolated: bool) -> Result<()> {
+pub fn compound_cycles(
+    rows: &[Value],
+    source: &str,
+    isolated: bool,
+    seed_bytes: u64,
+) -> Result<()> {
     const PHASES: [&str; 7] = [
         "cycle_open",
         "contended_commits",
@@ -806,14 +813,14 @@ pub fn compound_cycles(rows: &[Value], source: &str, isolated: bool) -> Result<(
         *terminal == completion("cycles", source) && events.len() == 24 * PHASES.len(),
         "incomplete cycle sequence or wrong build identity"
     );
-    let mut compacted = None;
+    let mut compacted = seed_bytes;
     let mut before = digests(4, false);
     let (cycles, _) = events.as_chunks::<{ PHASES.len() }>();
     for (index, cycle) in cycles.iter().enumerate() {
         let revision = 212 + 32 * index as u64;
         let seq = 4 + 4 * index as u64;
         let after = digests(seq + 4, false);
-        let written = number(&cycle[1], "file_bytes")?;
+        let mut lengths = [0; PHASES.len()];
         for (i, (row, phase)) in cycle.iter().zip(PHASES).enumerate() {
             let advance = u64::from(i != 0);
             let bytes = state_at(
@@ -825,31 +832,31 @@ pub fn compound_cycles(rows: &[Value], source: &str, isolated: bool) -> Result<(
                 60 * MIB,
                 if i == 0 { before } else { after },
             )?;
+            lengths[i] = bytes;
             let detail = &row["detail"];
             match phase {
                 "cycle_open" => ensure!(
-                    *detail == json!({"cycle": index + 1})
-                        && compacted.is_none_or(|previous| previous == bytes),
+                    *detail == json!({"cycle": index + 1}) && compacted == bytes,
                     "cycle did not resume the compacted file"
                 ),
                 "contended_commits" => {
                     contention_samples(detail)?;
                     ensure!(
-                        written > 64 * MIB * 96 / 100,
+                        bytes > 64 * MIB * 96 / 100 && bytes > compacted,
                         "workload did not reach the image cap"
                     );
                 }
                 "image_limit_rejected" => ensure!(
-                    bytes == written
+                    bytes == lengths[1]
                         && *detail == json!({"error":"Limit","new_payload_bytes":4*MIB}),
                     "wrong image-limit rejection"
                 ),
                 _ => {
                     let mut expected = if phase == "cycle_backup_rejected" {
-                        ensure!(bytes == written, "wrong backup-budget rejection");
+                        ensure!(bytes == lengths[1], "wrong backup-budget rejection");
                         json!({"copy_budget":CORE,"error":"Limit"})
                     } else {
-                        ensure!(bytes < written, "maintenance did not reclaim space");
+                        ensure!(bytes < lengths[1], "maintenance did not reclaim space");
                         json!({"copy_budget":256*MIB})
                     };
                     if isolated {
@@ -861,7 +868,11 @@ pub fn compound_cycles(rows: &[Value], source: &str, isolated: bool) -> Result<(
                 }
             }
         }
-        compacted = Some(number(&cycle[6], "file_bytes")?);
+        ensure!(
+            lengths[4] == lengths[5] && lengths[4] == lengths[6],
+            "backup, restore and compaction lengths disagree"
+        );
+        compacted = lengths[6];
         before = after;
     }
     Ok(())
@@ -1459,6 +1470,21 @@ mod tests {
             .collect();
         rows.push(completion("breadth", "fixture"));
         compound_breadth(&rows, "fixture").unwrap();
+        for (i, field) in [
+            (0, "file_bytes"),
+            (3, "file_bytes"),
+            (7, "file_bytes"),
+            (8, "file_bytes"),
+            (6, "draft_live_bytes"),
+            (6, "reader_ns"),
+        ] {
+            let mut bad = rows.clone();
+            bad[i][field] = Value::Null;
+            assert_eq!(
+                compound_breadth(&bad, "fixture").unwrap_err().to_string(),
+                format!("non-integer or missing {field}")
+            );
+        }
         assert!(compound_breadth(&rows[1..], "fixture").is_err());
         assert!(compound_breadth(&rows, "different-build").is_err());
         for (index, field, replacement) in [
@@ -1901,9 +1927,11 @@ mod tests {
             }
         }
         rows.push(completion("cycles", "fixture"));
-        compound_cycles(&rows, "fixture", false).unwrap();
-        assert!(compound_cycles(&rows[1..], "fixture", false).is_err());
-        assert!(compound_cycles(&rows, "fixture", true).is_err());
+        compound_cycles(&rows, "fixture", false, 61 * MIB).unwrap();
+        assert!(compound_cycles(&[], "fixture", false, 61 * MIB).is_err());
+        assert!(compound_cycles(&rows, "fixture", false, 62 * MIB).is_err());
+        assert!(compound_cycles(&rows[1..], "fixture", false, 61 * MIB).is_err());
+        assert!(compound_cycles(&rows, "fixture", true, 61 * MIB).is_err());
         for (index, field, value) in [
             (
                 1,
@@ -1913,12 +1941,19 @@ mod tests {
             (2, "file_bytes", json!(62 * MIB)),
             (3, "revision", json!(212)),
             (4, "digests", json!(digests(4, false))),
+            (5, "file_bytes", json!(62 * MIB)),
             (7, "file_bytes", json!(62 * MIB)),
+            (167, "file_bytes", json!(62 * MIB)),
+            (167, "roots", json!(63)),
+            (3, "file_bytes", json!(62 * MIB)),
+            (0, "detail", json!({"cycle":2})),
+            (1, "file_bytes", json!(61 * MIB)),
+            (6, "detail", json!({"copy_budget":CORE})),
         ] {
             let mut bad = rows.clone();
             bad[index][field] = value;
             assert!(
-                compound_cycles(&bad, "fixture", false).is_err(),
+                compound_cycles(&bad, "fixture", false, 61 * MIB).is_err(),
                 "{index}/{field}"
             );
         }
@@ -1928,10 +1963,12 @@ mod tests {
         }) {
             row["detail"]["maintenance_peak_rss_bytes"] = json!(1);
         }
-        compound_cycles(&rows, "fixture", true).unwrap();
-        assert!(compound_cycles(&rows, "fixture", false).is_err());
+        compound_cycles(&rows, "fixture", true, 61 * MIB).unwrap();
+        assert!(compound_cycles(&rows, "fixture", false, 61 * MIB).is_err());
+        rows[3]["detail"]["maintenance_peak_rss_bytes"] = Value::Null;
+        assert!(compound_cycles(&rows, "fixture", true, 61 * MIB).is_err());
         rows[3]["detail"]["maintenance_peak_rss_bytes"] = json!(0);
-        assert!(compound_cycles(&rows, "fixture", true).is_err());
+        assert!(compound_cycles(&rows, "fixture", true, 61 * MIB).is_err());
     }
 
     #[test]
@@ -2100,7 +2137,16 @@ mod tests {
         rows.push(completion("namespace-failures", source));
         namespace_failures(&rows, source, true).unwrap();
         assert!(namespace_failures(&rows, source, false).is_err());
+        let mut linux = rows.clone();
+        for index in [5, 14] {
+            linux[index]["raw"] = json!(122);
+        }
+        namespace_failures(&linux, source, false).unwrap();
+        assert!(namespace_failures(&linux, source, true).is_err());
         for (row, field, value) in [
+            (0, "revision", json!(211)),
+            (27, "roots", json!(63)),
+            (28, "revision", json!(211)),
             (1, "disabled_injection_rejected", json!(false)),
             (2, "error", json!("Io")),
             (2, "exchanged", json!(true)),
