@@ -237,3 +237,46 @@ only those profiles reproduced both LLVM exports, including 109 of 1,545
 reported branches for values and 278 of 1,545 for the CLI. The earlier
 CLI observation was 282. These are separate run observations. Neither
 an aggregate nor an MC/DC percentage is inferred.
+
+## Full workspace run at 6f81e7b
+
+On macOS arm64 the following command ran every eligible parent on
+the exact tree of `6f81e7bdb22c241b9ebc67d67945a0a933613971`. The
+[per-object table](decisions/r1-workspace-6f81e7b.csv) records the results.
+Blank branch cells mean no export was attempted.
+
+```sh
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=3 \
+cargo +1.100.0 xtask coverage-executables --mode condition \
+  --toolchain nightly-2026-10-09 --output target/full --timeout 600
+```
+
+The controller returned 1 with `degraded-separated-reports`. All 68
+eligible executables exited successfully. The parent summaries counted
+1,442 passed and 20 ignored tests. No execution was rejected. Of the 89
+discovered objects, 21 were ineligible and did not run.
+
+| Outcome | Objects | Tests passed |
+|---|---:|---:|
+| Measured parent | 53 | 1,065 |
+| Empty measured production scope | 9 | 377 |
+| No passing tests | 6 | 0 |
+
+The nine empty production scopes were Study CLI and service diagnostics,
+the three macro integrations, replication audit CLI and all three xtask
+harnesses. The configured scope excludes xtask and test code, and compiler
+and application children have separate mappings. The typed library,
+benchmark, file-worker, Linux architecture test on macOS and both task
+tracker unit harnesses ran zero tests. Each harness produced a parent
+profile. Only the 62 nonempty runs went to LLVM. All 917 child profiles
+and 97 build profiles remain unqualified.
+
+The [archive checksum](decisions/r1-workspace-6f81e7b.sha256) covers
+`target/archived-proof/r1-workspace-6f81e7b.tar.zst`. Extract into an
+empty directory on macOS arm64 and run `sh restore.sh` with Git, tar,
+shasum, Node.js 26 and the matching nightly LLVM tools. Fresh extraction
+verified the source tree, all 89 executable hashes and Cargo identities,
+324 process receipts and 245 LLVM diagnostics with empty stderr. Merging
+only each nonempty parent's raw profiles reproduced all 62 LLVM exports
+and the CSV. The archive omits build caches and rendered HTML. No union
+or compiler MC/DC result is inferred.
