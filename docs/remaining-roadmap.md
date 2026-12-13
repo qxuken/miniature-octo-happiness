@@ -5916,3 +5916,21 @@ next performance comparison should test application transaction sizes
 at a fixed offered edit rate and distinguish transaction latency from
 per-edit queueing. Deployment hardware, a continuous workload, accepted
 budgets and off-machine evidence custody remain open.
+
+## Application batching at 27f5d34
+
+The [fixed-rate comparison](compound-resource-envelope.md#application-transaction-batching-at-27f5d34)
+completed 36 trials on macOS/APFS and Docker Linux/ext4. At 187.5 edits/s
+on macOS the median trial's edit response p99 dropped from 240.280 ms
+to 59.357 ms with two edits per transaction, including the time to fill
+the batch. Single-edit transactions won at 75 edits/s on macOS and both
+Linux rates. Four edits per transaction reduced append bytes by 72.6%
+at the cost of a shared acknowledgment and higher response latency
+than pairs. The benchmark adds no runtime API or automatic batching.
+
+Independent replay verified all 8,064 committed revisions and 2,340
+final current and retained views. The R1 review still has 7,242 open
+tooling records and zero open runtime or driver records. The new
+benchmark is test-only. It is outside the production decision inventory.
+Continuous load with varying arrivals, deployment targets, accepted
+budgets and off-machine evidence retention remain open.

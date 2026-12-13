@@ -1516,3 +1516,122 @@ hashes were unchanged. Peak tracked workload allocation across all runs
 was 93,478,512 bytes under the 96 MiB active budget, and peak sampled
 leader RSS was 219,744 KiB. Maintenance used the existing 256 MiB budget.
 Off-machine retention and deployment qualification remain open.
+
+## Application transaction batching at 27f5d34
+
+At 187.5 offered edits/s on this macOS/APFS host, grouping two edits
+cut median run p99 response from 240.280 ms to 59.357 ms. At 75 edits/s
+on macOS and at both rates on Docker Linux/ext4, committing each edit
+immediately gave the lowest response p99. Four edits per transaction
+minimized append bytes at both rates. The extra wait to fill a group
+outweighed that benefit for latency.
+
+A batch is one application transaction with one revision, one success
+or failure outcome and one acknowledgment. A caller cannot observe an
+intermediate edit or acknowledge it early. Use this only where those
+semantics are acceptable. No engine changes, automatic grouping or
+durability changes are involved.
+
+### Workload
+
+Each trial ran eight bursts on the existing 4,096-key, 64-bookmark
+fixture. Three writers each offered 16 edits per burst. One edit replaces
+256 distinct keys in a rotating quarter of its writer's disjoint
+1,024-key range. A batch contains one, two or four consecutive edits on
+the same lane, with no overwritten work within the batch. The due times,
+key/value stream and final logical contents stay fixed across sizes.
+The earlier [writer sweep](#writer-queue-and-flush-attribution-at-22f8911)
+used 1,024 keys per individual request. Compare the sizes within this
+experiment.
+
+A writer schedules its first edit at the shared start tick. Subsequent
+edits are due every 16 or 40 ms per lane, even when the previous commit
+is still running. Four readers each request a fresh snapshot every 500 µs
+for 768 ms. The driver checks each quarter's endpoints on every read and
+scans the full current view every 128 requests. It validates the visible
+values against commit order and checks that each publication fits the
+recorded commit and snapshot-acquisition intervals. It verifies the
+current and all retained views before and after every compaction and
+checks the durable witness after reopening.
+
+Each edit's response starts at its own due time and ends when its
+transaction returns. Fill is the time until the last edit in the group
+is due. Queue is any remaining wait for the preceding transaction after
+the group fills. These intervals exclude double counting when the prior
+transaction is still running during fill. Dispatch runs from eligibility
+to actual start. Transaction service covers draft creation through commit.
+The distributions below are separate. Adding percentiles would misstate
+the response time.
+
+### Results
+
+All times are in milliseconds. Each latency cell is the median of three
+trial percentiles except the worst column, which is the largest trial p99.
+Batch order rotated between trials. All observations, including slow
+cycles, are in the [per-trial CSV](decisions/r3-batches-27f5d34.csv).
+
+| Host | Edits/s | Batch | Fill p99 | Queue p99 | Transaction service p99 | Edit response p50 | Edit response p95 | Edit response p99 | Worst run p99 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| macOS | 187.5 | 1 | 0 | 208.661 | 39.803 | 124.918 | 220.737 | 240.280 | 1124.249 |
+| macOS | 187.5 | 2 | 16 | 12.301 | 37.666 | 29.623 | 48.091 | 59.357 | 66.789 |
+| macOS | 187.5 | 4 | 48 | 0 | 46.579 | 47.719 | 82.296 | 86.490 | 89.079 |
+| macOS | 75 | 1 | 0 | 0 | 35.364 | 20.733 | 33.484 | 37.419 | 38.365 |
+| macOS | 75 | 2 | 40 | 0 | 38.268 | 47.154 | 73.996 | 77.814 | 78.986 |
+| macOS | 75 | 4 | 120 | 0 | 45.014 | 90.477 | 156.783 | 161.737 | 164.660 |
+| Linux | 187.5 | 1 | 0 | 0 | 8.435 | 3.844 | 7.366 | 9.304 | 18.081 |
+| Linux | 187.5 | 2 | 16 | 0 | 6.243 | 12.077 | 23.298 | 25.378 | 29.027 |
+| Linux | 187.5 | 4 | 48 | 0 | 9.900 | 29.298 | 58.118 | 60.712 | 61.072 |
+| Linux | 75 | 1 | 0 | 0 | 8.039 | 4.633 | 9.477 | 11.625 | 13.906 |
+| Linux | 75 | 2 | 40 | 0 | 10.625 | 15.780 | 49.609 | 53.389 | 53.438 |
+| Linux | 75 | 4 | 120 | 0 | 19.561 | 62.856 | 135.290 | 139.333 | 140.065 |
+
+| Edits per transaction | Transactions per trial | Final revision | Appended bytes per edit |
+|---:|---:|---:|---:|
+| 1 | 384 | 517 | 126,976 |
+| 2 | 192 | 325 | 65,536 |
+| 4 | 96 | 229 | 34,816 |
+
+Append bytes measure file growth before each compaction. The compacted
+image was 58,691,584 bytes for all three sizes. The maximum observed
+active core allocation was 93,080,048 bytes under the 96 MiB budget.
+Compaction used its separate 256 MiB budget. Peak sampled process RSS
+was 219,680 KiB. Each trial paused for checks and maintenance between
+bursts. These shared arm64 development-host runs cannot establish a
+continuous deployment rate or a latency guarantee.
+
+### Reproduction and verification
+
+At `27f5d34ce2be8ca7aa44c303f42a1fedf8d60d4a`, use Rust 1.100.0.
+The [benchmark](../tools/resource-envelope/src/breadth_batch.rs) is an
+explicitly selected Rust test. The output directory must be new. Repeat
+with sizes 1, 2 and 4 and periods 16000 and 40000 µs. The final file and
+raw sample log are left in the output directory.
+
+```sh
+mkdir -p target
+WEEKEND_BATCH_OUTPUT="$PWD/target/batch-2-16000" \
+WEEKEND_BATCH_SIZE=2 WEEKEND_EDIT_US=16000 \
+cargo +1.100.0 test --release --locked \
+  --manifest-path tools/resource-envelope/Cargo.toml \
+  --features compound --bin weekend-compound-resource -- \
+  --ignored --exact breadth::sustained::batch::scheduled_batches
+```
+
+The recorded trials used the release test binary directly under the
+xtask supervisor with a 180-second bound. Both hosts passed the two
+fixture tests in debug and release, strict resource-driver Clippy and
+the debug xtask resource tests (48 macOS, 49 Linux). The initial scratch
+collector attempted to parse Cargo's trailing test output as JSON after
+the tests passed. The corrected collector selected the test executable
+from the JSON artifact records before starting the 36 trials.
+
+Check the [archive checksum](decisions/r3-batches-27f5d34.sha256) against
+`target/archived-proof/r3-batches-27f5d34.tar.zst`. Extract into an empty
+directory on macOS arm64 and run `sh restore.sh` with Git, tar with zstd,
+shasum and Python 3.14.8. The archive contains the two independent Rust
+readers and their sources. The restore checks the source tree and
+executable hashes, process receipts and raw logs, recomputes the summary
+CSV and reopens each database. Fresh extraction reproduced 13,824 edits
+in 8,064 transactions, 1,769,472 snapshot requests and 288 maintenance
+cycles. All 2,340 final current and retained views passed full scans,
+including nested values. File hashes were unchanged after the scans.
