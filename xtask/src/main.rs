@@ -20,6 +20,8 @@ mod coverage;
 #[cfg(unix)]
 mod coverage_executables;
 #[cfg(unix)]
+mod coverage_verify;
+#[cfg(unix)]
 mod delivered_faults;
 mod delivery;
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
@@ -251,6 +253,9 @@ enum Task {
     /// Produce independent reports for exact parent test executables.
     #[cfg(unix)]
     CoverageExecutables(coverage_executables::Options),
+    /// Replay pinned parent coverage reports without rerunning the tests.
+    #[cfg(unix)]
+    VerifyCoverage(coverage_verify::Options),
     /// Measure source coverage; reject unavailable metrics or LLVM warnings.
     #[cfg(unix)]
     Coverage(coverage::Options),
@@ -435,6 +440,8 @@ fn execute(cli: Cli) -> Result<()> {
         Task::R1Plan(options) => r1_plan::run(&run, options),
         #[cfg(unix)]
         Task::CoverageExecutables(options) => coverage_executables::run(&run, options),
+        #[cfg(unix)]
+        Task::VerifyCoverage(options) => coverage_verify::run(&run, options),
         #[cfg(unix)]
         Task::Coverage(options) => coverage::run(&run, options),
         #[cfg(unix)]

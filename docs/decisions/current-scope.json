@@ -182,6 +182,7 @@
     "xtask/src/coordinator_recovery.rs": "d29dfd88d57a1cd5d964a2358a2615b37b783f2268fc84791592fa07ce20f32d",
     "xtask/src/coverage.rs": "3d07d03d270d14d16c4c9d960635c958dddb4e96a7ea17438da69a21e71fa5b6",
     "xtask/src/coverage_executables.rs": "d329d795af66b584723d81a6764e82ddaa20fa63688f31a8bf64861e27d726d2",
+    "xtask/src/coverage_verify.rs": "6cbe6eb43ec1d648125d0d3b6d9a227a88e25d33e3fc63cb591407dcf201d4c9",
     "xtask/src/delivered_faults.rs": "adb0c3f9e44844324ba67e6550123424b4b6fd2231605c3c39dd23d01c795861",
     "xtask/src/delivery.rs": "6fd257af131db1925e24b1ed44752d824be5e615f5f59e8361b184fb372f0d63",
     "xtask/src/delivery_matrix.rs": "0dc8cdb7bc1391df4da16436626f2912c5695ae701ea254debde705c6274ca6a",
@@ -193,7 +194,7 @@
     "xtask/src/instrumentation.rs": "3854dbf5a03081fa56d57c1ca385054b5d6c2a4468e7cb26b87bd0d885d1632d",
     "xtask/src/interactive.rs": "a7f1b446652b9ee1f5acdaae4c6d3bc5294fbf03c26cfbc65ebf0c66d569975f",
     "xtask/src/macos_volume.rs": "560c40edb20337480643a256bbcf0f863bc4ad3e9f7e2309f4d23314a1212673",
-    "xtask/src/main.rs": "ccd8615b90e674f0c4ac5e2f537bb0c4a719694c302d4a7f5ad92e5ce323655e",
+    "xtask/src/main.rs": "094d90784eed1c8d339e8149132f40353039f52404fd0fac00b43c60d9773139",
     "xtask/src/maintenance_space.rs": "402ec5e967227f12fc6e901e393fdedb253bef1bb235b510a94f8948753b43a0",
     "xtask/src/migration.rs": "59a95a3f58847ed13b95e2c416d4cdbf630ea5b138462b3be71b7e3bc1a11895",
     "xtask/src/monthly_workload.rs": "908c0003f5d40873e75f5f2a573826f9abe91818f21370fd4ec1765910ce90fe",
@@ -618,7 +619,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 5545
+    "xtask::xtask": 5712
   },
   "groups": [
     {
