@@ -212,7 +212,7 @@
     "xtask/src/quota_host.rs": "b16a0959de3c526c80cb671d9d851da35f7414a23371da9fa229dbd23fb377fa",
     "xtask/src/quota_oracle.rs": "b7140f47ab10e3c96237a22f76cd995103a884e0375fc4843e3d27e56cc36756",
     "xtask/src/quota_writeback.rs": "946fba589218567fc275f45e648b8fed8cb87a91ef1dcc3a3bbf071b0fe2d4b4",
-    "xtask/src/r1_plan.rs": "89ac35ba5230c6190a5e2392c811b4a724cf6d2c492a5823a1ec9aff77deec84",
+    "xtask/src/r1_plan.rs": "e89049647511672cd4d93fe1b995dc39c05b43ddcc0be0fc299c1f37282e750e",
     "xtask/src/replica_progress.rs": "b563f10ff6b6f51620ca67ad861f4fc0bfaa036127d14b19bd7a05e4d570d7f6",
     "xtask/src/replica_progress/monitor.rs": "53081b155fe4a54391d4cee507f711013dcbac79cfb2c181963f05b26066061c",
     "xtask/src/resource_campaign.rs": "273fab4d21f677edd90acfe7661e96bdcce531571afdb91e1cb38f1e9c6830e5",
@@ -507,7 +507,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "1507ec170cbd9e42e962aca32af16bc852d2abf7767935f209a154026a4ac1f7",
+    "xtask/tests/mutations.json": "4d0f60bcf34a1f00852118a158e359fcaa267b7282488f1590b7738c2c5190f4",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -101343,6 +101343,853 @@
       ],
       "mutations": [
         "r1-proof-archive"
+      ]
+    },
+    {
+      "name": "PLANNER-SOURCE-CONTENT-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan.rs",
+        "owner": "affected",
+        "kind": "if",
+        "conditions": [
+          "paths.contains(file)",
+          "previous.get(n) != Some(&c)"
+        ],
+        "start_byte": 2700
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan.rs",
+          "name": "source_registry_and_test_changes_select_exact_names"
+        }
+      ],
+      "mutations": [
+        "r1-planner-source",
+        "r1-planner-content"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PLANNER-SOURCE-CONTENT-SHORT-CIRCUIT-OR",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan.rs",
+        "owner": "affected",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "paths.contains(file)",
+          "previous.get(n) != Some(&c)"
+        ],
+        "start_byte": 2703
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan.rs",
+          "name": "source_registry_and_test_changes_select_exact_names"
+        }
+      ],
+      "mutations": [
+        "r1-planner-source",
+        "r1-planner-content"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PLANNER-CHANGED-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan.rs",
+        "owner": "affected",
+        "kind": "if",
+        "conditions": [
+          "changed"
+        ],
+        "start_byte": 3160
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan.rs",
+          "name": "source_registry_and_test_changes_select_exact_names"
+        }
+      ],
+      "mutations": [
+        "r1-planner-changed"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PLANNER-XTASK-INVENTORY-SHORT-CIRCUIT-OR",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan.rs",
+        "owner": "affected",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "p.starts_with(\"xtask/src/\")",
+          "p.starts_with(\"tools/decision-inventory/\")"
+        ],
+        "start_byte": 3556
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan.rs",
+          "name": "shared_paths_and_unmapped_inputs_force_full_planning"
+        }
+      ],
+      "mutations": [
+        "r1-planner-xtask",
+        "r1-planner-inventory"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PLANNER-XTASK-INVENTORY-WORKFLOW-SHORT-CIRCUIT-OR",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan.rs",
+        "owner": "affected",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "p.starts_with(\"xtask/src/\")",
+          "p.starts_with(\"tools/decision-inventory/\")",
+          "p.starts_with(\".github/workflows/\")"
+        ],
+        "start_byte": 3556
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan.rs",
+          "name": "shared_paths_and_unmapped_inputs_force_full_planning"
+        }
+      ],
+      "mutations": [
+        "r1-planner-xtask",
+        "r1-planner-inventory",
+        "r1-planner-workflow"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PLANNER-XTASK-INVENTORY-WORKFLOW-UNMAPPED-NON-MD-CURRENT-PREVIOUS-SHORT-CIRCUIT-OR",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan.rs",
+        "owner": "affected",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "p.starts_with(\"xtask/src/\")",
+          "p.starts_with(\"tools/decision-inventory/\")",
+          "p.starts_with(\".github/workflows/\")",
+          "!mapped.contains(p)",
+          "!p.ends_with(\".md\")",
+          "ledger.reference_files.contains_key(*p)",
+          "old_ledger.reference_files.contains_key(*p)"
+        ],
+        "start_byte": 3556
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan.rs",
+          "name": "shared_paths_and_unmapped_inputs_force_full_planning"
+        }
+      ],
+      "mutations": [
+        "r1-planner-xtask",
+        "r1-planner-inventory",
+        "r1-planner-workflow",
+        "r1-planner-unmapped",
+        "r1-planner-non-md",
+        "r1-planner-current",
+        "r1-planner-previous"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "PLANNER-UNMAPPED-NON-MD-CURRENT-PREVIOUS-SHORT-CIRCUIT-AND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan.rs",
+        "owner": "affected",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "!mapped.contains(p)",
+          "!p.ends_with(\".md\")",
+          "ledger.reference_files.contains_key(*p)",
+          "old_ledger.reference_files.contains_key(*p)"
+        ],
+        "start_byte": 3709
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan.rs",
+          "name": "shared_paths_and_unmapped_inputs_force_full_planning"
+        }
+      ],
+      "mutations": [
+        "r1-planner-unmapped",
+        "r1-planner-non-md",
+        "r1-planner-current",
+        "r1-planner-previous"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "PLANNER-NON-MD-CURRENT-SHORT-CIRCUIT-OR",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan.rs",
+        "owner": "affected",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "!p.ends_with(\".md\")",
+          "ledger.reference_files.contains_key(*p)"
+        ],
+        "start_byte": 3749
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan.rs",
+          "name": "shared_paths_and_unmapped_inputs_force_full_planning"
+        }
+      ],
+      "mutations": [
+        "r1-planner-non-md",
+        "r1-planner-current"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PLANNER-NON-MD-CURRENT-PREVIOUS-SHORT-CIRCUIT-OR",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan.rs",
+        "owner": "affected",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "!p.ends_with(\".md\")",
+          "ledger.reference_files.contains_key(*p)",
+          "old_ledger.reference_files.contains_key(*p)"
+        ],
+        "start_byte": 3749
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan.rs",
+          "name": "shared_paths_and_unmapped_inputs_force_full_planning"
+        }
+      ],
+      "mutations": [
+        "r1-planner-non-md",
+        "r1-planner-current",
+        "r1-planner-previous"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PLANNER-PREFIX-BOUND-FULL-REQUEST-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan.rs",
+        "owner": "campaign_cases",
+        "kind": "if",
+        "conditions": [
+          "n.starts_with(\"r1-\")",
+          "bound.contains(n)",
+          "selection.full",
+          "selection.names.contains(n)"
+        ],
+        "start_byte": 4642
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan.rs",
+          "name": "campaign_requires_both_membership_and_selection"
+        }
+      ],
+      "mutations": [
+        "r1-planner-prefix",
+        "r1-planner-bound",
+        "r1-planner-full",
+        "r1-planner-request"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "PLANNER-PREFIX-BOUND-FULL-REQUEST-SHORT-CIRCUIT-AND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan.rs",
+        "owner": "campaign_cases",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "n.starts_with(\"r1-\")",
+          "bound.contains(n)",
+          "selection.full",
+          "selection.names.contains(n)"
+        ],
+        "start_byte": 4645
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan.rs",
+          "name": "campaign_requires_both_membership_and_selection"
+        }
+      ],
+      "mutations": [
+        "r1-planner-prefix",
+        "r1-planner-bound",
+        "r1-planner-full",
+        "r1-planner-request"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false,
+            true
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "PLANNER-PREFIX-BOUND-SHORT-CIRCUIT-OR",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan.rs",
+        "owner": "campaign_cases",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "n.starts_with(\"r1-\")",
+          "bound.contains(n)"
+        ],
+        "start_byte": 4646
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan.rs",
+          "name": "campaign_requires_both_membership_and_selection"
+        }
+      ],
+      "mutations": [
+        "r1-planner-prefix",
+        "r1-planner-bound"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PLANNER-FULL-REQUEST-SHORT-CIRCUIT-OR",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan.rs",
+        "owner": "campaign_cases",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "selection.full",
+          "selection.names.contains(n)"
+        ],
+        "start_byte": 4705
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan.rs",
+          "name": "campaign_requires_both_membership_and_selection"
+        }
+      ],
+      "mutations": [
+        "r1-planner-full",
+        "r1-planner-request"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],

@@ -331,4 +331,105 @@ mod tests {
         .unwrap();
         assert!(s.full);
     }
+
+    #[test]
+    fn shared_paths_and_unmapped_inputs_force_full_planning() {
+        let full = |path: &str, mapped: bool, current: bool, previous: bool| {
+            let mut cases = registry();
+            if mapped {
+                cases.cases[0]["file"] = json!(path);
+            }
+            let mut now = ledger();
+            let mut old = ledger();
+            if current {
+                now.reference_files.insert(path.into(), "current".into());
+            }
+            if previous {
+                old.reference_files.insert(path.into(), "previous".into());
+            }
+            affected(&cases, &now, &cases, &old, &BTreeSet::from([path]))
+                .unwrap()
+                .full
+        };
+
+        // Keep the unmapped-input fallback false when testing each prefix.
+        for path in [
+            "xtask/src/planner.md",
+            "tools/decision-inventory/spec.md",
+            ".github/workflows/check.md",
+        ] {
+            assert!(full(path, true, false, false), "{path}");
+        }
+        assert!(!full("ordinary.md", true, false, false));
+        assert!(!full("ordinary.md", false, false, false));
+        assert!(full("ordinary.md", false, true, false));
+        assert!(full("ordinary.md", false, false, true));
+        assert!(full("oracle.rs", false, false, false));
+        assert!(!full("oracle.rs", true, false, false));
+        // An actual shared runner can itself be a mapped mutation source.
+        assert!(full("xtask/src/mutations.rs", true, false, false));
+    }
+
+    #[test]
+    fn source_registry_and_test_changes_select_exact_names() {
+        let check = |new: &Registry, controls: &Ledger, path, expected: &[&str]| {
+            let result = affected(
+                new,
+                controls,
+                &registry(),
+                &ledger(),
+                &BTreeSet::from([path]),
+            )
+            .unwrap();
+            assert!(!result.full);
+            assert_eq!(
+                result.names.iter().map(String::as_str).collect::<Vec<_>>(),
+                expected
+            );
+        };
+        let mut new = registry();
+        check(&new, &ledger(), REGISTRY, &[]);
+        check(&new, &ledger(), "src/b.rs", &["r1-ab"]);
+        new.cases[1]["new"] = json!("alternate");
+        check(&new, &ledger(), REGISTRY, &["r1-ab"]);
+        check(&registry(), &ledger(), "tests/a.rs", &["r1-a"]);
+        let mut changed = ledger();
+        changed.controls[0]["table"] = json!([]);
+        check(&registry(), &changed, LEDGER, &["r1-a"]);
+    }
+
+    #[test]
+    fn campaign_requires_both_membership_and_selection() {
+        // Each row exercises a single case. An explicit request cannot turn a
+        // standalone non-R1 fixture into a campaign case.
+        let included = |prefixed: bool, bound: bool, full: bool, requested: bool| {
+            let name = if prefixed { "r1-case" } else { "historical" };
+            let registry = Registry {
+                cases: vec![json!({"name":name,"file":"src/case.rs"})],
+            };
+            let mut controls = ledger();
+            if bound {
+                controls.controls[0]["mutations"] = json!([name]);
+            } else {
+                controls.controls.clear();
+            }
+            let sel = Selection {
+                full,
+                names: if requested {
+                    BTreeSet::from([name.to_owned()])
+                } else {
+                    BTreeSet::new()
+                },
+            };
+            let cases = campaign_cases(&registry, &controls, &sel).unwrap();
+            assert!(cases.iter().all(|(n, _)| *n == name));
+            cases.len() == 1
+        };
+        assert!(!included(false, false, true, false));
+        assert!(included(true, false, true, false));
+        assert!(included(false, true, true, false));
+        assert!(!included(true, false, false, false));
+        assert!(included(true, false, false, true));
+        assert!(!included(false, false, false, true));
+    }
 }
