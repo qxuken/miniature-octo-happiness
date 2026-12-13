@@ -181,7 +181,7 @@
     "xtask/src/compatibility.rs": "036b3da70dc40dcbce45d4d0fe61894591c0674c180824fef40c7e89abfc37f4",
     "xtask/src/coordinator_recovery.rs": "d29dfd88d57a1cd5d964a2358a2615b37b783f2268fc84791592fa07ce20f32d",
     "xtask/src/coverage.rs": "3d07d03d270d14d16c4c9d960635c958dddb4e96a7ea17438da69a21e71fa5b6",
-    "xtask/src/coverage_executables.rs": "671b045d9c1169cdd1ba74e0072f08ebda56591bcecb971e634ce0afe83e9dad",
+    "xtask/src/coverage_executables.rs": "d329d795af66b584723d81a6764e82ddaa20fa63688f31a8bf64861e27d726d2",
     "xtask/src/delivered_faults.rs": "adb0c3f9e44844324ba67e6550123424b4b6fd2231605c3c39dd23d01c795861",
     "xtask/src/delivery.rs": "6fd257af131db1925e24b1ed44752d824be5e615f5f59e8361b184fb372f0d63",
     "xtask/src/delivery_matrix.rs": "0dc8cdb7bc1391df4da16436626f2912c5695ae701ea254debde705c6274ca6a",
@@ -507,7 +507,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "b9d9f6f7136b7095df25078dff9ee028237e9a59f2ddea77ff9c17c26555e93b",
+    "xtask/tests/mutations.json": "002c090f71c7e91f372123cf3419a12ded338a0b4d85a9bcd9136ce3b5ef49e7",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -618,7 +618,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 5539
+    "xtask::xtask": 5545
   },
   "groups": [
     {
@@ -111183,7 +111183,7 @@
         "conditions": [
           "lines.next().context(\"missing libtest summary\")"
         ],
-        "start_byte": 4147
+        "start_byte": 4914
       },
       "tests": [
         {
@@ -111206,7 +111206,7 @@
         "conditions": [
           "re.captures(last).context(\"invalid final libtest summary\")"
         ],
-        "start_byte": 4446
+        "start_byte": 5213
       },
       "tests": [
         {
@@ -111231,7 +111231,7 @@
         "conditions": [
           "summary[1].parse::<u64>()"
         ],
-        "start_byte": 4490
+        "start_byte": 5257
       },
       "tests": [
         {
@@ -111254,7 +111254,7 @@
         "conditions": [
           "lines.filter(|line| line.starts_with(\"test result:\"))"
         ],
-        "start_byte": 4497
+        "start_byte": 5264
       },
       "tests": [
         {
@@ -111291,7 +111291,7 @@
         "conditions": [
           "re\n            .captures(line)\n            .context(\"invalid nested libtest summary\")"
         ],
-        "start_byte": 4671
+        "start_byte": 5438
       },
       "tests": [
         {
@@ -111314,7 +111314,7 @@
         "conditions": [
           "nested[1].parse::<u64>()"
         ],
-        "start_byte": 4706
+        "start_byte": 5473
       },
       "tests": [
         {
@@ -111337,7 +111337,7 @@
         "conditions": [
           "fs::read_dir(directory)"
         ],
-        "start_byte": 4848
+        "start_byte": 5615
       },
       "tests": [
         {
@@ -111360,7 +111360,7 @@
         "conditions": [
           "entries.collect::<std::io::Result<Vec<_>>>()"
         ],
-        "start_byte": 5051
+        "start_byte": 5818
       },
       "tests": [
         {
@@ -111383,7 +111383,7 @@
         "conditions": [
           "p\n                .file_name()\n                .and_then(|s| s.to_str())\n                .context(\"UTF-8 raw profile name\")"
         ],
-        "start_byte": 5402
+        "start_byte": 6169
       },
       "tests": [
         {
@@ -111406,7 +111406,7 @@
         "conditions": [
           "fs::symlink_metadata(&p)?.file_type().is_file()"
         ],
-        "start_byte": 5508
+        "start_byte": 6275
       },
       "tests": [
         {
@@ -111443,7 +111443,7 @@
         "conditions": [
           "fs::symlink_metadata(&p)"
         ],
-        "start_byte": 5535
+        "start_byte": 6302
       },
       "tests": [
         {
@@ -111466,7 +111466,7 @@
         "conditions": [
           "test_count(result[\"test_exit\"].as_i64(), &String::from_utf8_lossy(&log))?"
         ],
-        "start_byte": 7617
+        "start_byte": 8384
       },
       "tests": [
         {
@@ -111503,7 +111503,7 @@
         "conditions": [
           "test_count(result[\"test_exit\"].as_i64(), &String::from_utf8_lossy(&log))"
         ],
-        "start_byte": 7707
+        "start_byte": 8474
       },
       "tests": [
         {
@@ -111514,6 +111514,980 @@
       "mutations": [
         "r1-cov-parent-residual",
         "r1-cov-parent-stderr"
+      ]
+    },
+    {
+      "name": "COV-SELECT-KIND-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "libtest_target",
+        "kind": "try_propagation",
+        "conditions": [
+          "target[\"kind\"]\n        .as_array()\n        .context(\"target kinds\")"
+        ],
+        "start_byte": 1315
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "artifact_discovery_rejects_incomplete_inputs"
+        },
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "target_kinds_and_harness_selection_follow_the_correct_section"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-kind"
+      ]
+    },
+    {
+      "name": "COV-SELECT-ITEM-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "libtest_target",
+        "kind": "try_propagation",
+        "conditions": [
+          "target[\"kind\"]\n        .as_array()\n        .context(\"target kinds\")?\n        .iter()\n        .map(text)\n        .collect::<Result<Vec<_>>>()"
+        ],
+        "start_byte": 1388
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "target_kinds_and_harness_selection_follow_the_correct_section"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-item"
+      ]
+    },
+    {
+      "name": "COV-SELECT-NONEMPTY-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "libtest_target",
+        "kind": "if",
+        "conditions": [
+          "!kinds.is_empty()",
+          "kinds.iter().all(|k| {\n            matches!(\n                *k,\n                \"lib\" | \"rlib\" | \"dylib\" | \"cdylib\" | \"staticlib\" | \"proc-macro\"\n            )\n        })"
+        ],
+        "start_byte": 1409
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "target_kinds_and_harness_selection_follow_the_correct_section"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-nonempty",
+        "r1-cov-select-library"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-SELECT-NONEMPTY-SHORT-CIRCUIT-AND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "libtest_target",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "!kinds.is_empty()",
+          "kinds.iter().all(|k| {\n            matches!(\n                *k,\n                \"lib\" | \"rlib\" | \"dylib\" | \"cdylib\" | \"staticlib\" | \"proc-macro\"\n            )\n        })"
+        ],
+        "start_byte": 1412
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "target_kinds_and_harness_selection_follow_the_correct_section"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-nonempty",
+        "r1-cov-select-library"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-SELECT-BIN-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "libtest_target",
+        "kind": "if",
+        "conditions": [
+          "kinds == [\"bin\"]"
+        ],
+        "start_byte": 1639
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "target_kinds_and_harness_selection_follow_the_correct_section"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-bin"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-SELECT-TEST-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "libtest_target",
+        "kind": "if",
+        "conditions": [
+          "kinds == [\"test\"]"
+        ],
+        "start_byte": 1686
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "target_kinds_and_harness_selection_follow_the_correct_section"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-test"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-SELECT-PATH-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "libtest_target",
+        "kind": "try_propagation",
+        "conditions": [
+          "text(&package[\"manifest_path\"])"
+        ],
+        "start_byte": 1876
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "target_kinds_and_harness_selection_follow_the_correct_section"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-path"
+      ]
+    },
+    {
+      "name": "COV-SELECT-READ-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "libtest_target",
+        "kind": "try_propagation",
+        "conditions": [
+          "fs::read_to_string(text(&package[\"manifest_path\"])?)"
+        ],
+        "start_byte": 1878
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "target_kinds_and_harness_selection_follow_the_correct_section"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-read"
+      ]
+    },
+    {
+      "name": "COV-SELECT-PARSE-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "libtest_target",
+        "kind": "try_propagation",
+        "conditions": [
+          "toml::from_str(&fs::read_to_string(text(&package[\"manifest_path\"])?)?)"
+        ],
+        "start_byte": 1880
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "target_kinds_and_harness_selection_follow_the_correct_section"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-parse"
+      ]
+    },
+    {
+      "name": "COV-SELECT-HARNESS-SHORT-CIRCUIT-AND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "libtest_target",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "entry.get(\"harness\").and_then(toml::Value::as_bool) == Some(false)",
+          "section == \"lib\"",
+          "entry.get(\"name\").and_then(toml::Value::as_str) == target[\"name\"].as_str()"
+        ],
+        "start_byte": 1932
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "target_kinds_and_harness_selection_follow_the_correct_section"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-harness",
+        "r1-cov-select-unnamed",
+        "r1-cov-select-name"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-SELECT-UNNAMED-SHORT-CIRCUIT-OR",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "libtest_target",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "section == \"lib\"",
+          "entry.get(\"name\").and_then(toml::Value::as_str) == target[\"name\"].as_str()"
+        ],
+        "start_byte": 2015
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "target_kinds_and_harness_selection_follow_the_correct_section"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-unnamed",
+        "r1-cov-select-name"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-SELECT-SECTION-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "libtest_target",
+        "kind": "if",
+        "conditions": [
+          "section == \"lib\""
+        ],
+        "start_byte": 2196
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "target_kinds_and_harness_selection_follow_the_correct_section"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-section"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-SELECT-LINES-FOR-ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "artifacts",
+        "kind": "for_iteration",
+        "conditions": [
+          "messages.lines()"
+        ],
+        "start_byte": 2529
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "artifact_discovery_rejects_incomplete_inputs"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-lines"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-SELECT-JSON-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "artifacts",
+        "kind": "try_propagation",
+        "conditions": [
+          "serde_json::from_str(line)"
+        ],
+        "start_byte": 2612
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "artifact_discovery_rejects_incomplete_inputs"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-json"
+      ]
+    },
+    {
+      "name": "COV-SELECT-REASON-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "artifacts",
+        "kind": "if",
+        "conditions": [
+          "item[\"reason\"] != \"compiler-artifact\"",
+          "item[\"executable\"].is_null()"
+        ],
+        "start_byte": 2623
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "artifact_discovery_rejects_incomplete_inputs"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-reason",
+        "r1-cov-select-null"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-SELECT-REASON-SHORT-CIRCUIT-OR",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "artifacts",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "item[\"reason\"] != \"compiler-artifact\"",
+          "item[\"executable\"].is_null()"
+        ],
+        "start_byte": 2626
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "artifact_discovery_rejects_incomplete_inputs"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-reason",
+        "r1-cov-select-null"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-SELECT-ID-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "artifacts",
+        "kind": "try_propagation",
+        "conditions": [
+          "text(&item[\"package_id\"])"
+        ],
+        "start_byte": 2780
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "artifact_discovery_rejects_incomplete_inputs"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-id"
+      ]
+    },
+    {
+      "name": "COV-SELECT-LOOKUP-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "artifacts",
+        "kind": "try_propagation",
+        "conditions": [
+          "packages\n            .get(package_id)\n            .context(\"unknown artifact package\")"
+        ],
+        "start_byte": 2891
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "artifact_discovery_rejects_incomplete_inputs"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-lookup"
+      ]
+    },
+    {
+      "name": "COV-SELECT-PROFILE-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "artifacts",
+        "kind": "try_propagation",
+        "conditions": [
+          "item[\"profile\"][\"test\"]\n            .as_bool()\n            .context(\"artifact test profile\")"
+        ],
+        "start_byte": 3051
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "artifact_discovery_rejects_incomplete_inputs"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-profile"
+      ]
+    },
+    {
+      "name": "COV-SELECT-PRODUCTION-SHORT-CIRCUIT-AND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "artifacts",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "profile_test",
+          "libtest_target(package, target)?"
+        ],
+        "start_byte": 3077
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "only_libtest_artifacts_and_package_cwd"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-production",
+        "r1-cov-select-bench"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-SELECT-TARGET-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "artifacts",
+        "kind": "try_propagation",
+        "conditions": [
+          "libtest_target(package, target)"
+        ],
+        "start_byte": 3124
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "artifact_discovery_rejects_incomplete_inputs"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-target"
+      ]
+    },
+    {
+      "name": "COV-SELECT-EXECUTABLE-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "artifacts",
+        "kind": "try_propagation",
+        "conditions": [
+          "text(&item[\"executable\"])"
+        ],
+        "start_byte": 3193
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "artifact_discovery_rejects_incomplete_inputs"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-executable"
+      ]
+    },
+    {
+      "name": "COV-SELECT-CANONICAL-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "artifacts",
+        "kind": "try_propagation",
+        "conditions": [
+          "dunce::canonicalize(text(&item[\"executable\"])?)"
+        ],
+        "start_byte": 3195
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "conflicting_artifacts_cannot_replace_the_same_executable"
+        },
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "artifact_discovery_rejects_incomplete_inputs"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-canonical"
+      ]
+    },
+    {
+      "name": "COV-SELECT-CWD-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "artifacts",
+        "kind": "try_propagation",
+        "conditions": [
+          "text(&package[\"manifest_path\"])"
+        ],
+        "start_byte": 3257
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "artifact_discovery_rejects_incomplete_inputs"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-cwd"
+      ]
+    },
+    {
+      "name": "COV-SELECT-PARENT-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "artifacts",
+        "kind": "try_propagation",
+        "conditions": [
+          "Path::new(text(&package[\"manifest_path\"])?)\n            .parent()\n            .context(\"manifest parent\")"
+        ],
+        "start_byte": 3321
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "artifact_discovery_rejects_incomplete_inputs"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-parent"
+      ]
+    },
+    {
+      "name": "COV-SELECT-PACKAGE-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "artifacts",
+        "kind": "try_propagation",
+        "conditions": [
+          "text(&package[\"name\"])"
+        ],
+        "start_byte": 3373
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "artifact_discovery_rejects_incomplete_inputs"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-package"
+      ]
+    },
+    {
+      "name": "COV-SELECT-LABEL-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "artifacts",
+        "kind": "try_propagation",
+        "conditions": [
+          "text(&target[\"name\"])"
+        ],
+        "start_byte": 3423
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "artifact_discovery_rejects_incomplete_inputs"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-label"
+      ]
+    },
+    {
+      "name": "COV-SELECT-HASH-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "artifacts",
+        "kind": "try_propagation",
+        "conditions": [
+          "sha(&object)"
+        ],
+        "start_byte": 3466
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "artifact_discovery_rejects_incomplete_inputs"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-hash"
+      ]
+    },
+    {
+      "name": "COV-SELECT-DUPLICATE-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "artifacts",
+        "kind": "if",
+        "conditions": [
+          "let Some(previous) = result.get(&object)"
+        ],
+        "start_byte": 3977
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "conflicting_artifacts_cannot_replace_the_same_executable"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-duplicate",
+        "r1-cov-select-conflict",
+        "r1-cov-select-identity"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-SELECT-DUPLICATE-PATTERN-TEST",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_executables.rs",
+        "owner": "artifacts",
+        "kind": "pattern_test",
+        "conditions": [
+          "result.get(&object)"
+        ],
+        "start_byte": 3980
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_executables.rs",
+          "name": "conflicting_artifacts_cannot_replace_the_same_executable"
+        }
+      ],
+      "mutations": [
+        "r1-cov-select-duplicate",
+        "r1-cov-select-conflict",
+        "r1-cov-select-identity"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],

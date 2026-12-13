@@ -83,20 +83,46 @@ fn artifacts(messages: &str, packages: &BTreeMap<String, Value>) -> Result<Vec<V
     let mut result = BTreeMap::new();
     for line in messages.lines() {
         let item: Value = serde_json::from_str(line)?;
-        if item["reason"] != "compiler-artifact" || !item["executable"].is_string() {
+        if item["reason"] != "compiler-artifact" || item["executable"].is_null() {
             continue;
         }
+        let package_id = text(&item["package_id"])?;
         let package = packages
-            .get(text(&item["package_id"])?)
+            .get(package_id)
             .context("unknown artifact package")?;
         let target = &item["target"];
-        let eligible =
-            item["profile"]["test"].as_bool() == Some(true) && libtest_target(package, target)?;
+        let profile_test = item["profile"]["test"]
+            .as_bool()
+            .context("artifact test profile")?;
+        let eligible = profile_test && libtest_target(package, target)?;
         let object = dunce::canonicalize(text(&item["executable"])?)?;
         let cwd = Path::new(text(&package["manifest_path"])?)
             .parent()
             .context("manifest parent")?;
-        result.insert(object.clone(),json!({"label":format!("{}::{}",text(&package["name"])?,text(&target["name"])?),"object":object,"kind":target["kind"],"profile_test":item["profile"]["test"],"cwd":cwd,"eligible":eligible,"object_sha256":sha(&object)?}));
+        let package_name = text(&package["name"])?;
+        let target_name = text(&target["name"])?;
+        let object_sha256 = sha(&object)?;
+        let row = json!({
+            "label": format!("{package_name}::{target_name}"),
+            "package_id": package_id,
+            "object": object,
+            "kind": target["kind"],
+            "profile_test": profile_test,
+            "cwd": cwd,
+            "eligible": eligible,
+            "object_sha256": object_sha256,
+        });
+        // One executable can appear more than once in Cargo output. Never
+        // let message order choose its attribution or harness eligibility.
+        if let Some(previous) = result.get(&object) {
+            ensure!(
+                previous == &row,
+                "conflicting artifact for {}",
+                object.display()
+            );
+        } else {
+            result.insert(object, row);
+        }
     }
     let mut rows: Vec<_> = result.into_values().collect();
     rows.sort_by(|a, b| {
@@ -488,6 +514,165 @@ mod tests {
     }
     fn campaign(root: &Path) -> Run {
         Run::new(root.to_owned())
+    }
+    #[test]
+    fn conflicting_artifacts_cannot_replace_the_same_executable() {
+        let dir = crate::support::Scratch::new(&std::env::temp_dir(), "coverage-alias").unwrap();
+        let file = dir.path().join("binary");
+        let alias = dir.path().join("alias");
+        fs::write(&file, b"object").unwrap();
+        std::os::unix::fs::symlink(&file, &alias).unwrap();
+        let manifest = dir.path().join("Cargo.toml");
+        fs::write(&manifest, "").unwrap();
+        let package = json!({"name":"pkg","manifest_path":manifest});
+        let packages = BTreeMap::from([("p".into(), package.clone()), ("q".into(), package)]);
+        let base = json!({"reason":"compiler-artifact","package_id":"p","target":{"name":"unit","kind":["bin"]},"profile":{"test":true},"executable":file});
+        let mut other = base.clone();
+        other["executable"] = json!(alias);
+        let rows = artifacts(&format!("{base}\n{other}"), &packages).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["label"], "pkg::unit");
+        assert_eq!(
+            rows[0]["object"],
+            json!(dunce::canonicalize(&file).unwrap())
+        );
+        assert_eq!(rows[0]["object_sha256"], sha(&file).unwrap());
+        for (field, value) in [
+            ("/profile/test", json!(false)),
+            ("/target/name", json!("other")),
+            ("/target/kind", json!(["test"])),
+            ("/package_id", json!("q")),
+        ] {
+            let mut changed = other.clone();
+            *changed.pointer_mut(field).unwrap() = value;
+            for input in [format!("{base}\n{changed}"), format!("{changed}\n{base}")] {
+                assert!(artifacts(&input, &packages).is_err(), "{field}");
+            }
+        }
+    }
+    #[test]
+    fn target_kinds_and_harness_selection_follow_the_correct_section() {
+        let dir = crate::support::Scratch::new(&std::env::temp_dir(), "coverage-kinds").unwrap();
+        let manifest = dir.path().join("Cargo.toml");
+        let package = json!({"manifest_path":manifest});
+        let eligible =
+            |kind: Value, name: &str| libtest_target(&package, &json!({"kind":kind,"name":name}));
+        let lib = || eligible(json!(["lib"]), "core");
+        assert!(lib().unwrap_err().is::<std::io::Error>());
+        fs::write(&manifest, "[").unwrap();
+        assert!(lib().unwrap_err().is::<toml::de::Error>());
+        fs::write(&manifest, "").unwrap();
+        assert!(lib().unwrap());
+        assert_eq!(
+            libtest_target(&json!({}), &json!({"kind":["lib"]}))
+                .unwrap_err()
+                .to_string(),
+            "expected JSON string"
+        );
+        assert!(eligible(json!("lib"), "core").is_err());
+        assert!(eligible(json!(["lib", 1]), "core").is_err());
+        for kind in [
+            json!([]),
+            json!(["bench"]),
+            json!(["lib", "bin"]),
+            json!(["bin", "test"]),
+        ] {
+            assert!(!eligible(kind, "core").unwrap());
+        }
+        for kind in ["lib", "rlib", "cdylib", "staticlib", "dylib", "proc-macro"] {
+            assert!(eligible(json!([kind]), "core").unwrap());
+        }
+        fs::write(
+            &manifest,
+            r#"
+[lib]
+harness = false
+[[bin]]
+name = "standalone"
+harness = false
+[[bin]]
+name = "ordinary"
+harness = true
+[[test]]
+name = "fixture"
+harness = false
+"#,
+        )
+        .unwrap();
+        assert!(!lib().unwrap());
+        assert!(!eligible(json!(["bin"]), "standalone").unwrap());
+        assert!(eligible(json!(["bin"]), "ordinary").unwrap());
+        assert!(eligible(json!(["bin"]), "fixture").unwrap());
+        assert!(eligible(json!(["test"]), "standalone").unwrap());
+        assert!(!eligible(json!(["test"]), "fixture").unwrap());
+    }
+    #[test]
+    fn artifact_discovery_rejects_incomplete_inputs() {
+        let dir = crate::support::Scratch::new(&std::env::temp_dir(), "coverage-inputs").unwrap();
+        let file = dir.path().join("binary");
+        fs::write(&file, b"test").unwrap();
+        let manifest = dir.path().join("Cargo.toml");
+        fs::write(&manifest, "").unwrap();
+        let package = json!({"name":"pkg","manifest_path":manifest});
+        let base = json!({"reason":"compiler-artifact","package_id":"p","target":{"name":"unit","kind":["test"]},"profile":{"test":true},"executable":file});
+        let parse = |input: &str, pkg: &Value| {
+            artifacts(input, &BTreeMap::from([("p".into(), pkg.clone())]))
+        };
+        let valid = base.to_string();
+        let noise = json!({"reason":"compiler-message","executable":file});
+        let empty = json!({"reason":"compiler-artifact","executable":null});
+        let rows = parse(&format!("{noise}\n{empty}\n{valid}"), &package).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["eligible"], true);
+        assert!(
+            parse(&format!("{valid}\n{{"), &package)
+                .unwrap_err()
+                .is::<serde_json::Error>()
+        );
+        for (field, value, error) in [
+            ("/package_id", Value::Null, "expected JSON string"),
+            ("/package_id", json!("other"), "unknown artifact package"),
+            ("/target/name", Value::Null, "expected JSON string"),
+            ("/target/kind", Value::Null, "target kinds"),
+            ("/profile/test", json!(1), "artifact test profile"),
+            ("/executable", json!(false), "expected JSON string"),
+        ] {
+            let mut changed = base.clone();
+            *changed.pointer_mut(field).unwrap() = value;
+            assert_eq!(
+                parse(&changed.to_string(), &package)
+                    .unwrap_err()
+                    .to_string(),
+                error,
+                "{field}"
+            );
+        }
+        let mut production = base.clone();
+        production["profile"]["test"] = json!(false);
+        production["target"]["kind"] = Value::Null;
+        let input = production.to_string();
+        assert_eq!(parse(&input, &package).unwrap()[0]["eligible"], false);
+        for (field, value, error) in [
+            ("name", Value::Null, "expected JSON string"),
+            ("manifest_path", Value::Null, "expected JSON string"),
+            ("manifest_path", json!("/"), "manifest parent"),
+        ] {
+            let mut changed = package.clone();
+            changed[field] = value;
+            assert_eq!(
+                parse(&input, &changed).unwrap_err().to_string(),
+                error,
+                "{field}"
+            );
+        }
+        fs::remove_file(&file).unwrap();
+        let absent = parse(&valid, &package).unwrap_err();
+        assert_eq!(
+            absent.downcast_ref::<std::io::Error>().unwrap().kind(),
+            std::io::ErrorKind::NotFound
+        );
+        fs::create_dir(&file).unwrap();
+        assert!(parse(&valid, &package).is_err());
     }
     #[test]
     fn only_libtest_artifacts_and_package_cwd() {
