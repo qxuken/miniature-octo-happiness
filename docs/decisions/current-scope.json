@@ -193,7 +193,7 @@
     "xtask/src/instrumentation.rs": "3854dbf5a03081fa56d57c1ca385054b5d6c2a4468e7cb26b87bd0d885d1632d",
     "xtask/src/interactive.rs": "a7f1b446652b9ee1f5acdaae4c6d3bc5294fbf03c26cfbc65ebf0c66d569975f",
     "xtask/src/macos_volume.rs": "560c40edb20337480643a256bbcf0f863bc4ad3e9f7e2309f4d23314a1212673",
-    "xtask/src/main.rs": "07bf503da1e70a9f49e4d0916c02bccbb2a23ad26d5c860a460af9cc9388b380",
+    "xtask/src/main.rs": "ccd8615b90e674f0c4ac5e2f537bb0c4a719694c302d4a7f5ad92e5ce323655e",
     "xtask/src/maintenance_space.rs": "402ec5e967227f12fc6e901e393fdedb253bef1bb235b510a94f8948753b43a0",
     "xtask/src/migration.rs": "59a95a3f58847ed13b95e2c416d4cdbf630ea5b138462b3be71b7e3bc1a11895",
     "xtask/src/monthly_workload.rs": "908c0003f5d40873e75f5f2a573826f9abe91818f21370fd4ec1765910ce90fe",
@@ -215,7 +215,7 @@
     "xtask/src/r1_plan.rs": "13d04ef0bc8d82a05c199a04a68a280448b990fc4c0d9c024a09484d2dd0a91c",
     "xtask/src/replica_progress.rs": "b563f10ff6b6f51620ca67ad861f4fc0bfaa036127d14b19bd7a05e4d570d7f6",
     "xtask/src/replica_progress/monitor.rs": "53081b155fe4a54391d4cee507f711013dcbac79cfb2c181963f05b26066061c",
-    "xtask/src/resource_campaign.rs": "273fab4d21f677edd90acfe7661e96bdcce531571afdb91e1cb38f1e9c6830e5",
+    "xtask/src/resource_campaign.rs": "444bff84ee069e97ec4be78d5f3f64fba5f32eec7a47c56c773a897e5a748690",
     "xtask/src/resource_oracle.rs": "dc38a64dfe3c146f844a2da7a2b097490e9d134fda749b27af51bad3617e38fc",
     "xtask/src/resource_probe.rs": "4b65da88f64119524ce2fe0257917214b1993625c022e07b131287eea1d2594d",
     "xtask/src/rust_source.rs": "5b2e70c6ca96494204ea94d1adf8be2205135815724c321aa9739a2100434e17",
@@ -507,7 +507,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "ddbee7e4326514f0c1a56ad028b53f13e5677502239bdcc014d9d258558590f6",
+    "xtask/tests/mutations.json": "cc84e1858aabc0853589253bae0b9112497ce4ed5c2da1d0270066576b8125a9",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -618,7 +618,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 5499
+    "xtask::xtask": 5527
   },
   "groups": [
     {
@@ -106843,6 +106843,835 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "RUN-BIND-REPORT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "check_observation",
+        "kind": "try_propagation",
+        "conditions": [
+          "delivery::read_json(&report)"
+        ],
+        "start_byte": 30289
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "observation_rechecks_exit_cleanup_samples_and_stream_lengths"
+        },
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "copied_proof_requires_the_report_and_original_sample_rows"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-report",
+        "r1-run-bind-disagree"
+      ]
+    },
+    {
+      "name": "RUN-BIND-DECODE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "check_observation",
+        "kind": "try_propagation",
+        "conditions": [
+          "serde_json::from_value(recorded)"
+        ],
+        "start_byte": 30419
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "observation_rechecks_exit_cleanup_samples_and_stream_lengths"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-decode",
+        "r1-run-bind-exit",
+        "r1-run-bind-peak"
+      ]
+    },
+    {
+      "name": "RUN-BIND-GROUP",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "check_observation",
+        "kind": "if",
+        "conditions": [
+          "profile != Profile::Envelope"
+        ],
+        "start_byte": 30827
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "observation_rechecks_exit_cleanup_samples_and_stream_lengths"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-group"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUN-BIND-STREAMS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "check_observation",
+        "kind": "for_iteration",
+        "conditions": [
+          "[\n        (\"jsonl\", process.stdout_bytes),\n        (\"stderr\", process.stderr_bytes),\n    ]"
+        ],
+        "start_byte": 31311
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "observation_rechecks_exit_cleanup_samples_and_stream_lengths"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-streams"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUN-BIND-LENGTH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "check_observation",
+        "kind": "try_propagation",
+        "conditions": [
+          "fs::metadata(report.with_extension(extension))"
+        ],
+        "start_byte": 31496
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "observation_rechecks_exit_cleanup_samples_and_stream_lengths"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-length"
+      ]
+    },
+    {
+      "name": "RUN-BIND-SUSTAINED",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "check_observation",
+        "kind": "if",
+        "conditions": [
+          "matches!(\n        profile,\n        Profile::CompoundBreadthSustained | Profile::CompoundBreadthArrivals\n    )"
+        ],
+        "start_byte": 31658
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "observation_rechecks_exit_cleanup_samples_and_stream_lengths"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-sustained"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUN-BIND-ROWS",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "check_observation",
+        "kind": "try_propagation",
+        "conditions": [
+          "rows(&report.with_extension(\"jsonl\"))"
+        ],
+        "start_byte": 32035
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "observation_rechecks_exit_cleanup_samples_and_stream_lengths"
+        },
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "copied_proof_requires_the_report_and_original_sample_rows"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-rows",
+        "r1-run-bind-raw"
+      ]
+    },
+    {
+      "name": "RUN-BIND-SINGLE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "check_proof",
+        "kind": "try_propagation",
+        "conditions": [
+          "check_observation(output, \"run\", &proof[\"run\"], profile)"
+        ],
+        "start_byte": 33358
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "copied_proof_requires_the_report_and_original_sample_rows"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-single"
+      ]
+    },
+    {
+      "name": "RUN-BIND-ENVELOPE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "check_proof",
+        "kind": "if",
+        "conditions": [
+          "profile == Profile::Envelope"
+        ],
+        "start_byte": 33371
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "copied_proof_requires_the_report_and_original_sample_rows"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-envelope"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUN-BIND-COMPOUND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "check_proof",
+        "kind": "for_iteration",
+        "conditions": [
+          "[\"native\", \"inspect\", \"faults\"]"
+        ],
+        "start_byte": 34155
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "compound_copyback_checks_each_child_and_replays_consistent_but_wrong_rows"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-compound"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUN-BIND-CHILD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "check_proof",
+        "kind": "try_propagation",
+        "conditions": [
+          "check_observation(output, label, run, profile)"
+        ],
+        "start_byte": 34305
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "compound_copyback_checks_each_child_and_replays_consistent_but_wrong_rows"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-child"
+      ]
+    },
+    {
+      "name": "RUN-BIND-CHILD-ORACLE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "check_proof",
+        "kind": "try_propagation",
+        "conditions": [
+          "resource_oracle::compound(\n                run[\"rows\"].as_array().context(\"compound rows missing\")?,\n                label,\n                revision,\n            )"
+        ],
+        "start_byte": 34483
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "compound_copyback_checks_each_child_and_replays_consistent_but_wrong_rows"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-child-oracle"
+      ]
+    },
+    {
+      "name": "RUN-BIND-RESILIENCE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "check_proof",
+        "kind": "if",
+        "conditions": [
+          "profile == Profile::Resilience"
+        ],
+        "start_byte": 36013
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "compound_copyback_checks_each_child_and_replays_consistent_but_wrong_rows"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-resilience"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUN-BIND-MATRIX",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "check_proof",
+        "kind": "for_iteration",
+        "conditions": [
+          "RESILIENCE_PROFILES"
+        ],
+        "start_byte": 36296
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "compound_copyback_checks_each_child_and_replays_consistent_but_wrong_rows"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-matrix"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUN-BIND-RETRY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "check_proof",
+        "kind": "try_propagation",
+        "conditions": [
+          "check_observation(output, label, run, profile)"
+        ],
+        "start_byte": 36453
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "compound_copyback_checks_each_child_and_replays_consistent_but_wrong_rows"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-retry"
+      ]
+    },
+    {
+      "name": "RUN-BIND-RETRY-ORACLE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "check_proof",
+        "kind": "try_propagation",
+        "conditions": [
+          "resource_oracle::resilience(\n                    run[\"rows\"].as_array().context(\"resilience rows missing\")?,\n                    label,\n                    revision,\n                )"
+        ],
+        "start_byte": 36655
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "compound_copyback_checks_each_child_and_replays_consistent_but_wrong_rows"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-retry-oracle"
+      ]
+    },
+    {
+      "name": "RUN-BIND-CONTROLLER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "verify",
+        "kind": "try_propagation",
+        "conditions": [
+          "delivery::read_json_hashed(&directory.join(\"evidence.json\"))"
+        ],
+        "start_byte": 38161
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "restored_resource_evidence_requires_separate_controller_pin_and_worker_identity"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-controller",
+        "r1-run-bind-pin"
+      ]
+    },
+    {
+      "name": "RUN-BIND-DOCKER",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "verify",
+        "kind": "if",
+        "conditions": [
+          "let Some(docker) = controller.get(\"docker\")"
+        ],
+        "start_byte": 38548
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "restored_resource_evidence_requires_separate_controller_pin_and_worker_identity"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-docker"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUN-BIND-DOCKER-PATTERN",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "verify",
+        "kind": "pattern_test",
+        "conditions": [
+          "controller.get(\"docker\")"
+        ],
+        "start_byte": 38551
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "restored_resource_evidence_requires_separate_controller_pin_and_worker_identity"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-docker"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUN-BIND-REVISION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "verify",
+        "kind": "try_propagation",
+        "conditions": [
+          "controller[\"engine_revision\"]\n        .as_str()\n        .context(\"missing engine revision\")"
+        ],
+        "start_byte": 38829
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "restored_resource_evidence_requires_separate_controller_pin_and_worker_identity"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-revision"
+      ]
+    },
+    {
+      "name": "RUN-BIND-ARCHIVE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "verify",
+        "kind": "try_propagation",
+        "conditions": [
+          "sha(&directory.join(\"source.tar\"))"
+        ],
+        "start_byte": 38884
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "restored_resource_evidence_requires_separate_controller_pin_and_worker_identity"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-archive"
+      ]
+    },
+    {
+      "name": "RUN-BIND-SOURCES",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "verify",
+        "kind": "try_propagation",
+        "conditions": [
+          "serde_json::from_value(controller[\"source_sha256\"].clone())"
+        ],
+        "start_byte": 39065
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "restored_resource_evidence_requires_separate_controller_pin_and_worker_identity"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-sources"
+      ]
+    },
+    {
+      "name": "RUN-BIND-READER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "verify",
+        "kind": "try_propagation",
+        "conditions": [
+          "serde_json::from_value(controller[\"arrival_period_us\"].clone())"
+        ],
+        "start_byte": 39194
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "restored_resource_evidence_requires_separate_controller_pin_and_worker_identity"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-reader"
+      ]
+    },
+    {
+      "name": "RUN-BIND-WRITER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "verify",
+        "kind": "try_propagation",
+        "conditions": [
+          "serde_json::from_value(controller[\"writer_period_us\"].clone())"
+        ],
+        "start_byte": 39285
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "restored_resource_evidence_requires_separate_controller_pin_and_worker_identity"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-writer"
+      ]
+    },
+    {
+      "name": "RUN-BIND-CYCLES",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "verify",
+        "kind": "try_propagation",
+        "conditions": [
+          "serde_json::from_value(controller[\"cycles\"].clone())"
+        ],
+        "start_byte": 39356
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "restored_resource_evidence_requires_separate_controller_pin_and_worker_identity"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-cycles"
+      ]
+    },
+    {
+      "name": "RUN-BIND-SCHEDULE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "verify",
+        "kind": "try_propagation",
+        "conditions": [
+          "schedule.validate()"
+        ],
+        "start_byte": 39389
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "restored_resource_evidence_requires_separate_controller_pin_and_worker_identity"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-schedule"
+      ]
+    },
+    {
+      "name": "RUN-BIND-WORKER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "verify",
+        "kind": "try_propagation",
+        "conditions": [
+          "delivery::read_json_hashed(&worker.join(\"evidence.json\"))"
+        ],
+        "start_byte": 39674
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "restored_resource_evidence_requires_separate_controller_pin_and_worker_identity"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-worker"
+      ]
+    },
+    {
+      "name": "RUN-BIND-RUSTC",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "verify",
+        "kind": "try_propagation",
+        "conditions": [
+          "proof[\"rustc\"]\n        .as_str()\n        .context(\"missing worker toolchain\")"
+        ],
+        "start_byte": 39935
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "restored_resource_evidence_requires_separate_controller_pin_and_worker_identity"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-rustc"
+      ]
+    },
+    {
+      "name": "RUN-BIND-HOST",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "verify",
+        "kind": "try_propagation",
+        "conditions": [
+          "proof[\"rustc\"]\n        .as_str()\n        .context(\"missing worker toolchain\")?\n        .lines()\n        .find_map(|line| line.strip_prefix(\"host: \"))\n        .context(\"missing worker host\")"
+        ],
+        "start_byte": 40047
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "restored_resource_evidence_requires_separate_controller_pin_and_worker_identity"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-host"
+      ]
+    },
+    {
+      "name": "RUN-BIND-REPLAY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/resource_campaign.rs",
+        "owner": "verify",
+        "kind": "try_propagation",
+        "conditions": [
+          "check_proof(&worker, &source, revision, profile, schedule, macos, &proof)"
+        ],
+        "start_byte": 40163
+      },
+      "tests": [
+        {
+          "file": "xtask/src/resource_campaign.rs",
+          "name": "restored_resource_evidence_requires_separate_controller_pin_and_worker_identity"
+        }
+      ],
+      "mutations": [
+        "r1-run-bind-replay"
       ]
     }
   ],

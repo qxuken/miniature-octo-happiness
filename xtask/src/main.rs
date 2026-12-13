@@ -177,6 +177,14 @@ enum Task {
     /// Qualify bounded resource and compound workloads on a frozen engine.
     #[cfg(unix)]
     Resource(resource_campaign::Options),
+    /// Replay an extracted resource campaign against an independently saved digest.
+    #[cfg(unix)]
+    ResourceVerify {
+        profile: resource_campaign::Profile,
+        directory: PathBuf,
+        #[arg(long)]
+        evidence_sha256: String,
+    },
     /// Measure disposable allocation and cache work against a clean reference.
     #[cfg(unix)]
     ResourceProbe(resource_probe::Options),
@@ -375,6 +383,12 @@ fn execute(cli: Cli) -> Result<()> {
         Task::ProofSet(options) => proof_set::run(&run.root, options),
         #[cfg(unix)]
         Task::Resource(options) => resource_campaign::run(&run, options),
+        #[cfg(unix)]
+        Task::ResourceVerify {
+            profile,
+            directory,
+            evidence_sha256,
+        } => resource_campaign::verify(&directory, &evidence_sha256, profile),
         #[cfg(unix)]
         Task::StudyPeerSoak(options) => study_soak::run(&run, options),
         #[cfg(unix)]
