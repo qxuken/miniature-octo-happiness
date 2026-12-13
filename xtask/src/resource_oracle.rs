@@ -502,7 +502,7 @@ pub(crate) fn sustained_breadth(
     rows: &[Value],
     source: &str,
     schedule: BreadthSchedule,
-) -> Result<Value> {
+) -> Result<(Value, u128)> {
     let arrivals = schedule.reader_period_us.is_some();
     let profile = if arrivals {
         "breadth-arrivals"
@@ -533,6 +533,7 @@ pub(crate) fn sustained_breadth(
         rows[0] == expected_seed,
         "invalid sustained breadth seed or arrival schedule"
     );
+    let mut serial_ns = 0u128;
     let mut commits = Vec::new();
     let mut acquisitions = Vec::new();
     let mut transitions = Vec::new();
@@ -569,6 +570,9 @@ pub(crate) fn sustained_breadth(
         let maintenance = number(row, "maintenance_ns")?;
         let reopen = number(row, "reopen_ns")?;
         ensure!(maintenance > 0 && reopen > 0, "missing maintenance timing");
+        // The driver joins every lane before compaction, then reopens
+        // before starting the next cycle. Setup and verification add time.
+        serial_ns += u128::from(wall) + u128::from(maintenance) + u128::from(reopen);
         compactions.push(maintenance);
         reopens.push(reopen);
 
@@ -585,6 +589,8 @@ pub(crate) fn sustained_breadth(
                 "writer receipts out of order"
             );
             let mut prior_done = 0;
+            // Calls on one lane are serial. Other lanes can overlap freely.
+            let mut commit_ns = 0u128;
             for (index, &[revision, began, commit, done]) in samples.iter().enumerate() {
                 ensure!(
                     began <= commit && commit < done && done <= wall,
@@ -596,6 +602,8 @@ pub(crate) fn sustained_breadth(
                     drafts.push(commit - began);
                     prior_done = done;
                 }
+                commit_ns += u128::from(ns);
+                ensure!(commit_ns <= u128::from(wall), "writer lane exceeds cycle");
                 commits.push(ns);
                 order.push((revision, writer, commit, done));
             }
@@ -631,13 +639,18 @@ pub(crate) fn sustained_breadth(
             }
             let mut previous = start;
             let mut prior_done = 0;
+            let mut acquisition_ns = 0u128;
             for (i, [revision, ns, a, b, c, began, done]) in samples.into_iter().enumerate() {
                 ensure!(
                     (previous..=end).contains(&revision),
                     "reader revision out of order"
                 );
                 // An uncontended acquisition can start and end in one clock tick.
-                ensure!(ns <= wall, "reader timing exceeds the writer window");
+                acquisition_ns += u128::from(ns);
+                ensure!(
+                    acquisition_ns <= u128::from(wall),
+                    "reader lane exceeds cycle"
+                );
                 ensure!(
                     states[(revision - start) as usize] == [a, b, c],
                     "reader observed a state inconsistent with the acknowledged order"
@@ -705,7 +718,7 @@ pub(crate) fn sustained_breadth(
         timings["draft"] = latency_samples(drafts);
         summary["writer_arrivals"] = timings;
     }
-    Ok(summary)
+    Ok((summary, serial_ns))
 }
 
 #[cfg(unix)]
@@ -1512,7 +1525,7 @@ pub(crate) mod tests {
         }
     }
 
-    fn sustained_fixture() -> Vec<Value> {
+    pub(crate) fn sustained_fixture() -> Vec<Value> {
         let mut rows = vec![json!({"phase":"sustained_seed","revision":133,
                 "digest":7_918_828_611_224_877_843u64,"file_bytes":58_523_648})];
         for cycle in 1..=8u64 {
@@ -1536,7 +1549,7 @@ pub(crate) mod tests {
                 "phase":"sustained_cycle","cycle":cycle,"revision":start+48,"digest":sustained_digest(cycle),
                 "file_bytes":if cycle==1 {64_618_496} else {64_749_568},
                 "compact_bytes":58_654_720,"core_peak_bytes":CORE,
-                "workload_ns":20,"maintenance_ns":19,"reopen_ns":16,"writers":writers,"readers":([reader;4]),
+                "workload_ns":176,"maintenance_ns":19,"reopen_ns":16,"writers":writers,"readers":([reader;4]),
             }));
         }
         rows.push(completion("breadth-sustained", "sample"));
@@ -1544,10 +1557,29 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn sequential_lane_samples_must_fit_the_cycle() {
+        let check = |rows: &[Value]| sustained_breadth(rows, "sample", BreadthSchedule::default());
+        let mut rows = sustained_fixture();
+        // Each writer spends exactly 176 ns across 16 commits. Independent
+        // lanes may overlap, including the four readers.
+        rows[8]["readers"][3][3][1] = json!(154);
+        check(&rows).unwrap();
+        for (field, lane, sample) in [("writers", 2, 15), ("readers", 3, 3)] {
+            let mut bad = rows.clone();
+            let duration = &mut bad[8][field][lane][sample][1];
+            *duration = json!(duration.as_u64().unwrap() + 1);
+            assert!(check(&bad).is_err(), "{field} exceeds wall by one tick");
+            bad[8]["workload_ns"] = json!(u64::MAX);
+            bad[8][field][lane][sample][1] = json!(u64::MAX);
+            assert!(check(&bad).is_err(), "{field} accumulated time wrapped");
+        }
+    }
+
+    #[test]
     fn sustained_breadth_replays_reader_states_from_writer_receipts() {
         let rows = sustained_fixture();
         let paced = BreadthSchedule::default();
-        let summary = sustained_breadth(&rows, "sample", paced).unwrap();
+        let (summary, _) = sustained_breadth(&rows, "sample", paced).unwrap();
         assert_eq!(summary["commits"]["count"], 384);
         assert_eq!(summary["intermediate_revisions"], 8);
         assert!(summary.get("arrivals").is_none());
@@ -1746,7 +1778,7 @@ pub(crate) mod tests {
     #[test]
     fn scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits() {
         let (rows, schedule) = scheduled_fixture();
-        let summary = sustained_breadth(&rows, "sample", schedule).unwrap();
+        let (summary, _) = sustained_breadth(&rows, "sample", schedule).unwrap();
         assert_eq!(summary["arrivals"]["response"]["count"], 24_576);
         assert_eq!(summary["snapshot_acquisition"]["count"], 24_576);
         assert_eq!(summary["revision_transition_acquisition"]["count"], 512);
@@ -2441,7 +2473,7 @@ pub(crate) mod tests {
                 }
             }
         }
-        let summary = sustained_breadth(&rows, "sample", schedule).unwrap();
+        let (summary, _) = sustained_breadth(&rows, "sample", schedule).unwrap();
         assert!(summary.get("writer_arrivals").is_none());
         assert_eq!(summary["arrivals"]["service"]["count"], 24_576);
         rows[1]["readers"][0][0][1] = json!(101);

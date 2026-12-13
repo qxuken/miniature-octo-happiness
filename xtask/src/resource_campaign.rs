@@ -30,6 +30,9 @@ const COMPOUND: &[&str] = &[
     "src/space.rs",
     "namespace_fault.c",
 ];
+const LEADER_RSS: &str = "main child sampled about every 50ms, with separate stack-child telemetry";
+const GROUP_RSS: &str =
+    "leader and sum of RSS in its owned process group, sampled together about every 50ms";
 const MAX_STREAM: u64 = 8 * 1024 * 1024;
 const RESILIENCE_PROFILES: [&str; 8] = [
     "maintenance-copy",
@@ -139,15 +142,14 @@ fn process_evidence(value: &mut Value, result: &Report) -> Result<()> {
     for (key, entry) in fields.as_object().unwrap() {
         value[key] = entry.clone();
     }
+    value["rss_scope"] = json!(LEADER_RSS);
     value["process_group"] = json!(result.pid);
     value["process_group_killed"] = json!(result.cleanup_verified);
     value["rss_sample_count"] = json!(result.rss_samples_kib.len());
     value["sampled_peak_rss_kib"] =
         json!(result.rss_samples_kib.iter().copied().max().unwrap_or(0));
     if !result.group_rss_samples.is_empty() {
-        value["rss_scope"] = json!(
-            "leader and sum of RSS in its owned process group, sampled together about every 50ms"
-        );
+        value["rss_scope"] = json!(GROUP_RSS);
         value["group_rss"] = group_rss_summary(&result.group_rss_samples, &result.rss_samples_kib)?;
     }
     Ok(())
@@ -208,7 +210,7 @@ fn observe_with(
         .create_new(true)
         .write(true)
         .open(request.report)?;
-    let mut evidence = json!({"passed":false,"failure":null,"cleanup_failure":null,"returncode":null,"rss_samples_kib":[],"rss_sample_count":0,"sampled_peak_rss_kib":0,"rss_scope":"main child sampled about every 50ms, with separate stack-child telemetry"});
+    let mut evidence = json!({"passed":false,"failure":null,"cleanup_failure":null,"returncode":null,"rss_samples_kib":[],"rss_sample_count":0,"sampled_peak_rss_kib":0,"rss_scope":LEADER_RSS});
     serde_json::to_writer(&mut report, &evidence)?;
     report.write_all(b"\n")?;
     drop(report);
@@ -788,7 +790,14 @@ fn check_sustained_breadth(
         "sustained sample log changed"
     );
     let rows = rows(&raw)?;
-    let summary = resource_oracle::sustained_breadth(&rows, revision, schedule)?;
+    let (summary, serial_ns) = resource_oracle::sustained_breadth(&rows, revision, schedule)?;
+    let elapsed = run["elapsed_seconds"]
+        .as_f64()
+        .context("missing elapsed time")?;
+    ensure!(
+        serial_ns <= std::time::Duration::try_from_secs_f64(elapsed)?.as_nanos(),
+        "sustained phases exceed observed process time"
+    );
     let data = output.join("data");
     ensure!(
         fs::read_dir(&data)?.count() == 2
@@ -811,6 +820,7 @@ fn check_observation(output: &Path, label: &str, run: &Value, profile: Profile) 
     ensure!(
         run["passed"] == true
             && process.success()
+            && process.elapsed_seconds > 0.0
             && !process.timed_out
             && !process.cancelled
             && !process.stopped
@@ -832,6 +842,23 @@ fn check_observation(output: &Path, label: &str, run: &Value, profile: Profile) 
             && run["sampled_peak_rss_kib"] == process.sampled_peak_rss_kib,
         "inconsistent RSS samples: {label}"
     );
+    if profile == Profile::CompoundIsolation && profile.cycles().contains(&label) {
+        let summary = group_rss_summary(&process.group_rss_samples, samples)?;
+        ensure!(
+            run["rss_scope"] == GROUP_RSS
+                && run["group_rss"] == summary
+                && (label != "cycles-isolated"
+                    || summary["overlap_samples"].as_u64().is_some_and(|n| n > 0)),
+            "missing or inconsistent process group RSS evidence"
+        );
+    } else {
+        ensure!(
+            run["rss_scope"] == LEADER_RSS
+                && run.get("group_rss_samples").is_none()
+                && run.get("group_rss").is_none(),
+            "unexpected process group evidence: {label}"
+        );
+    }
     for (extension, size) in [
         ("jsonl", process.stdout_bytes),
         ("stderr", process.stderr_bytes),
@@ -1026,18 +1053,6 @@ fn check_compound_runs(
             .context("compound cycle rows missing")?;
         let seed_bytes = fs::metadata(output.join("native-data/compact.wdb"))?.len();
         resource_oracle::compound_cycles(rows, revision, mode == "cycles-isolated", seed_bytes)?;
-        if profile == Profile::CompoundIsolation {
-            let samples: Vec<GroupRssSample> =
-                serde_json::from_value(run["group_rss_samples"].clone())?;
-            let leaders: Vec<u64> = serde_json::from_value(run["rss_samples_kib"].clone())?;
-            let summary = group_rss_summary(&samples, &leaders)?;
-            ensure!(
-                run["group_rss"] == summary
-                    && (mode != "cycles-isolated"
-                        || summary["overlap_samples"].as_u64().is_some_and(|n| n > 0)),
-                "missing or inconsistent process group RSS evidence"
-            );
-        }
         let data = output.join(format!("{mode}-data"));
         ensure!(
             proof["cycle_seed_sha256"] == sha(&output.join("native-data/compact.wdb"))?
@@ -1334,6 +1349,7 @@ mod tests {
             &mut run,
             &Report {
                 pid: Some(22),
+                elapsed_seconds: 1.,
                 returncode: Some(0),
                 stdout_bytes: raw.len() as u64,
                 rss_samples_kib: vec![100, 400, 200],
@@ -1577,6 +1593,203 @@ mod tests {
     }
 
     #[test]
+    fn process_evidence_preserves_scope_and_rejects_inconsistent_samples() {
+        let mut report = Report {
+            pid: Some(22),
+            rss_samples_kib: vec![10, 20],
+            ..Report::default()
+        };
+        let mut leader = json!({});
+        process_evidence(&mut leader, &report).unwrap();
+        assert_eq!(leader["rss_scope"], LEADER_RSS);
+        assert_eq!(leader["rss_samples_kib"], json!([10, 20]));
+        assert!(leader.get("group_rss").is_none());
+        report.group_rss_samples.push(GroupRssSample {
+            leader_kib: 10,
+            group_kib: 30,
+            members: 2,
+        });
+        assert!(process_evidence(&mut json!({}), &report).is_err());
+        report.group_rss_samples.push(GroupRssSample {
+            leader_kib: 20,
+            group_kib: 60,
+            members: 3,
+        });
+        let mut group = json!({});
+        process_evidence(&mut group, &report).unwrap();
+        assert_eq!(group["rss_scope"], GROUP_RSS);
+        assert_eq!(group["group_rss_samples"], json!(report.group_rss_samples));
+        assert_eq!(
+            group["group_rss"],
+            json!({"samples":2,"sampled_peak_kib":60,
+            "overlap_samples":2,"sampled_peak_non_leader_kib":40})
+        );
+        for (leader, group, members) in [(0, 10, 2), (1, 1, 0), (1, 10, 1), (2, 1, 2)] {
+            let sample = GroupRssSample {
+                leader_kib: leader,
+                group_kib: group,
+                members,
+            };
+            assert!(group_rss_summary(&[sample], &[leader]).is_err());
+        }
+        assert!(group_rss_summary(&[], &[]).is_err());
+        assert!(group_rss_summary(&report.group_rss_samples, &[10, 19]).is_err());
+    }
+
+    #[test]
+    fn group_sampling_is_bound_to_the_isolation_cycles() {
+        let scratch = Scratch::new(&std::env::temp_dir(), "resource-group").unwrap();
+        let dir = scratch.path();
+        let check = |label: &str, profile, evidence: &Value| {
+            write_json(&dir.join(format!("{label}.json")), evidence).unwrap();
+            check_observation(dir, label, evidence, profile)
+        };
+        let isolation = Profile::CompoundIsolation;
+        let mut grouped = write_observation(dir, "cycles", &[]);
+        let leader = grouped.clone();
+        write_observation(dir, "cycles-isolated", &[]);
+        write_observation(dir, "native", &[]);
+        check("cycles", Profile::CompoundCycles, &leader).unwrap();
+        check("native", isolation, &leader).unwrap();
+        assert!(check("cycles", isolation, &leader).is_err());
+        grouped["rss_scope"] = json!(GROUP_RSS);
+        grouped["group_rss_samples"] = json!([
+            {"leader_kib":100,"group_kib":600,"members":2},
+            {"leader_kib":400,"group_kib":700,"members":3},
+            {"leader_kib":200,"group_kib":200,"members":1}
+        ]);
+        grouped["group_rss"] = json!({"samples":3,"sampled_peak_kib":700,
+            "overlap_samples":2,"sampled_peak_non_leader_kib":500});
+        check("cycles", isolation, &grouped).unwrap();
+        check("cycles-isolated", isolation, &grouped).unwrap();
+        assert!(check("cycles", Profile::CompoundCycles, &grouped).is_err());
+        assert!(check("native", isolation, &grouped).is_err());
+        for key in ["rss_scope", "group_rss_samples", "group_rss"] {
+            let mut bad = leader.clone();
+            bad[key] = grouped[key].clone();
+            assert!(
+                check("cycles", Profile::CompoundCycles, &bad).is_err(),
+                "{key}"
+            );
+            let mut bad = grouped.clone();
+            bad.as_object_mut().unwrap().remove(key);
+            assert!(check("cycles", isolation, &bad).is_err(), "{key}");
+        }
+        for key in [
+            "samples",
+            "sampled_peak_kib",
+            "overlap_samples",
+            "sampled_peak_non_leader_kib",
+        ] {
+            let mut bad = grouped.clone();
+            bad["group_rss"][key] = json!(0);
+            assert!(check("cycles", isolation, &bad).is_err(), "{key}");
+        }
+        for (key, value) in [
+            ("members", 0),
+            ("members", 1),
+            ("leader_kib", 99),
+            ("group_kib", 99),
+        ] {
+            let mut bad = grouped.clone();
+            bad["group_rss_samples"][0][key] = json!(value);
+            assert!(check("cycles", isolation, &bad).is_err(), "{key}");
+        }
+        for sample in grouped["group_rss_samples"].as_array_mut().unwrap() {
+            sample["members"] = json!(1);
+            sample["group_kib"] = sample["leader_kib"].clone();
+        }
+        grouped["group_rss"] = json!({"samples":3,"sampled_peak_kib":400,
+            "overlap_samples":0,"sampled_peak_non_leader_kib":0});
+        check("cycles", isolation, &grouped).unwrap();
+        assert!(check("cycles-isolated", isolation, &grouped).is_err());
+    }
+
+    #[test]
+    fn sustained_replay_requires_raw_log_and_matching_images() {
+        let scratch = Scratch::new(&std::env::temp_dir(), "resource-replay-clock").unwrap();
+        let dir = scratch.path();
+        let data = dir.join("data");
+        fs::create_dir(&data).unwrap();
+        let rows = resource_oracle::tests::sustained_fixture();
+        let log = dir.join("run.jsonl");
+        let mut run = write_observation(dir, "run", &rows);
+        run["owned_live_processes_absent"] = json!(true);
+        run["sample_log_sha256"] = json!(sha(&log).unwrap());
+        let check =
+            |run: &Value| check_sustained_breadth(run, dir, "sample", BreadthSchedule::default());
+        let images = [("seed.wdb", 58_523_648), ("sustained.wdb", 58_654_720)];
+        for (name, size) in images {
+            assert!(check(&run).is_err());
+            fs::File::create(data.join(name))
+                .unwrap()
+                .set_len(size)
+                .unwrap();
+        }
+        check(&run).unwrap();
+        for (name, size) in images {
+            let file = OpenOptions::new()
+                .write(true)
+                .open(data.join(name))
+                .unwrap();
+            file.set_len(size - 1).unwrap();
+            assert!(check(&run).is_err(), "{name}");
+            file.set_len(size).unwrap();
+        }
+        for field in [
+            "elapsed_seconds",
+            "sample_log_sha256",
+            "owned_live_processes_absent",
+            "passed",
+        ] {
+            let mut bad = run.clone();
+            bad.as_object_mut().unwrap().remove(field);
+            assert!(check(&bad).is_err(), "{field}");
+        }
+        for bad in [-1., f64::MAX] {
+            let mut bad_run = run.clone();
+            bad_run["elapsed_seconds"] = json!(bad);
+            assert!(check(&bad_run).is_err());
+        }
+        for bytes in [b"{".as_slice(), b"{}\n"] {
+            fs::write(&log, bytes).unwrap();
+            run["sample_log_sha256"] = json!(sha(&log).unwrap());
+            assert!(check(&run).is_err());
+        }
+    }
+
+    #[test]
+    fn sustained_replay_bounds_serial_phases_by_process_time() {
+        let scratch = Scratch::new(&std::env::temp_dir(), "resource-clock").unwrap();
+        let dir = scratch.path();
+        let data = dir.join("data");
+        fs::create_dir(&data).unwrap();
+        for (name, size) in [("seed.wdb", 58_523_648), ("sustained.wdb", 58_654_720)] {
+            fs::File::create(data.join(name))
+                .unwrap()
+                .set_len(size)
+                .unwrap();
+        }
+        let mut rows = resource_oracle::tests::sustained_fixture();
+        let check = |rows: &[Value], elapsed: f64| {
+            let mut run = write_observation(dir, "run", rows);
+            run["elapsed_seconds"] = json!(elapsed);
+            run["owned_live_processes_absent"] = json!(true);
+            run["sample_log_sha256"] = json!(sha(&dir.join("run.jsonl")).unwrap());
+            check_sustained_breadth(&run, dir, "sample", BreadthSchedule::default())
+        };
+        // The eight cycles each take at least 176 + 19 + 16 ns.
+        check(&rows, 0.000001688).unwrap();
+        assert!(check(&rows, 0.000001687).is_err());
+        for field in ["workload_ns", "maintenance_ns", "reopen_ns"] {
+            let saved = rows[8][field].take();
+            rows[8][field] = json!(u64::MAX);
+            assert!(check(&rows, 1.).is_err(), "{field}");
+            rows[8][field] = saved;
+        }
+    }
+
+    #[test]
     fn observation_rechecks_exit_cleanup_samples_and_stream_lengths() {
         let scratch = Scratch::new(&std::env::temp_dir(), "resource-observation").unwrap();
         let output = scratch.path();
@@ -1589,6 +1802,8 @@ mod tests {
         for (field, value) in [
             ("passed", json!(false)),
             ("returncode", json!(1)),
+            ("elapsed_seconds", json!(0)),
+            ("elapsed_seconds", json!(-1.)),
             ("failure", json!("failed")),
             ("cleanup_failure", json!("cleanup")),
             ("cleanup_verified", json!(false)),
