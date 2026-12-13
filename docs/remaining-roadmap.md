@@ -5269,3 +5269,35 @@ driver. The updated ledger accounts for 12,100 decisions, including 11
 additional tooling records. All 7,417 open records concern tooling.
 The five invalid CLI schedules failed before creating output. The
 deployment soak and service budgets still require representative hosts.
+
+### Compatibility at the PR #114 test merge
+
+On macOS arm64 APFS and Docker Linux arm64 ext4, the five release
+workflow profiles passed against `afc92dc3c35aefc6fc126dee95146ff0e9894685`.
+The archive replay verified the original lockfiles, endpoint identities,
+consumer binaries, 555 artifact entries and 169 command receipts per host.
+
+| Profile | Historical endpoint | Verified behavior |
+| --- | --- | --- |
+| Storage | `a7dc343` | Both readers recovered current revision 4 and retained revision 2 from both writers. Rejected files remained byte-identical. |
+| Snapshot | `dcd2402` | Both directions reopened the follower at 4 with retained revision 2 after the primary reached 5. Duplicate acknowledgments matched. |
+| Typed | `1ca5e5a` | Precommit interruption preserved the file. The older writer preserved new and unknown fields. Restore recovered the old indexes and write path. |
+| Snapshot CLI | `315068f` | Durable receipts advanced through 3, 4 and 5. A wrong pin left the follower at 3 after local capture reached 4. |
+| Study CLI | `fb80989` | Both peers retained both bookmarks, converged on 36 minutes, goal 80, session limit 20 and lessons 1–4, then repeated sync and restarted without a new commit. |
+
+The macOS Study peers finished at revisions 7 and 7. Linux finished at 9
+and 9. Replay checks each peer against its own final revision and compares
+record contents across the two peers.
+
+In a separate exchange each host used its two storage consumers to read
+both files written on the other host and reject both unsupported images.
+All 16 operations preserved file hashes. After fresh extraction of
+`compatibility-afc92dc.tar.zst` from the [archive manifest](decisions/qualification-afc92dc.sha256),
+`python3 replay.py .` verified the receipts. Re-executing the extracted
+consumers on their respective platforms reproduced both exchange logs.
+
+The [native Windows job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49041166703/job/150847664281)
+passed its fixed endpoint checks. It uses earlier comparison versions.
+The exact candidate still needs native Windows compatibility evidence.
+These historical fixtures do not define an upgrade commitment for a
+deployed predecessor. No predecessor has shipped.
