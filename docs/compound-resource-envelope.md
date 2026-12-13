@@ -1204,3 +1204,65 @@ to start and must fit inside the writer's commit interval. Reads of the
 same revision can occur at different times. Equal timestamps allow either
 order. These checks establish feasibility within recorded request windows.
 The trace does not record the exact instant of snapshot acquisition.
+
+### Longer contention and maintenance at 3a703bf
+
+The scheduled writer profile accepts `--cycles` for 8 through 32 cycles.
+Omitting it keeps the original eight-cycle trace. The reader sample ceiling
+is 24,576 per lane. Reader periods of 250, 500 and 1,000 µs therefore
+allow 8, 16 and 32 cycles respectively. The controller and worker check
+the schedule independently. Replay binds the cycle count to the seed,
+requires the complete sequence and checks final size against the last
+cycle. The 8 MiB stream and 240-second driver limits are unchanged.
+
+Run from a clean checkout of `3a703bf241ff9e343e3575c7c6854572fa789e47`.
+For Docker Linux use a distinct output and add `--docker-image` with the
+image ID recorded in the proof archive.
+
+```sh
+cargo +1.100.0 xtask resource compound-breadth-arrivals \
+  --revision 3a703bf241ff9e343e3575c7c6854572fa789e47 \
+  --arrival-period-us 1000 --writer-period-us 24000 --cycles 32 \
+  --output target/breadth-32
+```
+
+Each cycle schedules 48 writes and 3,072 reads in four reader lanes.
+All three writers replace 1,024 keys apiece per transaction. After each
+burst, the driver checks current and retained data, compacts the same
+file, reopens it and verifies the witness. The active database uses a
+96 MiB engine cap and compaction uses 256 MiB. The table reports
+nearest-rank p50 / p95 / p99 in milliseconds. Maintenance and reopen
+have 32 observations each, so their p99 equals the observed maximum.
+
+| Timing | macOS arm64 APFS | Docker Linux arm64 ext4 |
+| --- | ---: | ---: |
+| Writer queue | 54.027 / 124.547 / 165.203 | 0.000 / 0.000 / 0.000 |
+| Write response | 86.842 / 157.206 / 195.973 | 7.080 / 10.703 / 12.895 |
+| Inside commit | 29.258 / 32.931 / 39.814 | 2.647 / 4.945 / 6.699 |
+| Reader queue | 0.000 / 0.000 / 3.647 | 0.000 / 0.000 / 3.591 |
+| Read response | 0.340 / 0.426 / 4.647 | 0.268 / 0.654 / 4.591 |
+| Compaction | 651.447 / 662.743 / 663.895 | 664.333 / 709.502 / 737.672 |
+| Reopen | 146.864 / 151.265 / 173.879 | 133.049 / 161.022 / 161.578 |
+
+At 125 offered writes/s and 4,000 offered reads/s the macOS driver
+queued 1,364 of 1,536 writes. Linux queued none. Dividing receipts by
+the summed time to the last writer response gives 91.7 and 130.3 writes/s
+respectively. The latter reflects the simultaneous first arrivals. Both
+drivers paused for verification and maintenance between bursts. Including
+setup, maintenance and checks, the runs took 73.76 and 75.12 seconds.
+These observations cannot establish a continuous service rate.
+
+| Host | Peak tracked workload bytes | Sampled driver peak RSS KiB | Raw output bytes |
+| --- | ---: | ---: | ---: |
+| macOS | 93,404,728 | 219,248 | 4,813,278 |
+| Docker Linux | 93,058,312 | 191,948 | 4,840,050 |
+
+Each cycle appended 6,094,848 bytes. The seed occupied 58,523,648
+bytes. Compaction returned the database to 58,654,720 bytes after every
+cycle. The independent replay regenerated the seed and all 32 cycle
+digests, verified the reader histories and recomputed all reported
+percentiles from the raw request logs. A macOS reader opened both final
+images at revision 1,669 and checked 4,096 keys, including nested maps,
+in the current view and each of 64 retained views. Hashes were unchanged
+after replay. Extract the [local archive](decisions/r3-long-3a703bf.sha256)
+on macOS arm64 and run `sh restore.sh`.

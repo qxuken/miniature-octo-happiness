@@ -5257,3 +5257,15 @@ reconciled 12,089 decisions in 239 files with zero inventory failures.
 The change adds four tooling records, bringing open tooling records to
 7,406. Runtime and driver counts are unchanged. Deployment qualification
 still needs representative hardware, sustained load and accepted limits.
+
+### Extended maintenance schedule at 3a703bf
+
+[32 consecutive cycles](compound-resource-envelope.md#longer-contention-and-maintenance-at-3a703bf)
+passed on macOS APFS and Docker Linux ext4. Independent replay checked
+3,072 commits, 196,608 reads and both final images. The resource suite
+passed in debug and release on macOS (24 tests per profile) and Linux
+(25). Both hosts passed strict Clippy for the controller and compound
+driver. The updated ledger accounts for 12,100 decisions, including 11
+additional tooling records. All 7,417 open records concern tooling.
+The five invalid CLI schedules failed before creating output. The
+deployment soak and service budgets still require representative hosts.
