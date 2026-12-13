@@ -5502,3 +5502,43 @@ and repeat with `--release`.
 Inventory review found 12,139 decisions, 5,229 blind spots and 7,424
 open tooling records, including 5,396 in the xtask binary. Runtime and
 driver gaps remain zero. These counts do not establish compiler MC/DC.
+
+### R1 worker selection and verdicts at 65455661
+
+The planner and mutation worker agreed byte for byte on all 62 Linux
+and 60 macOS debug and release lists. Missing, empty, duplicate and
+unknown selections each failed without emitting a partial list.
+Each profile schedules 3,895 Linux, 3,834 macOS and 32 Windows cases.
+Both hosts generated identical plans. Windows execution and a new
+hosted full run are outside this local check.
+
+| Worker behavior | Evidence |
+| --- | --- |
+| Exact selection and inventory | No list preserves all cases. A valid subset preserves registry order. Missing files, malformed JSON and an invalid second entry fail. |
+| Mutation placement | The default storage match count differs from the ordinary count. Inline tests remain intact in either case. |
+| Cargo invocation | Check the compiler selector, debug and release profiles, manifest, whole suite and exact test argument positions for library and other targets. |
+| Named test verdict | Require the single requested outcome and matching summary. Reject an extra result, missing summary, unknown outcome and incorrect totals. |
+| Host selection | Exercise Linux, macOS and the fallback separately, with and without prefix filters. |
+
+The first debug trial rejected five mutation receipts because panic
+messages printed fixture transcripts as extra test output. Escaping
+line breaks left one empty-run marker visible. Reporting the fixture
+index removed that ambiguity while preserving the worker's strict
+verdict checks. Inventory review also caught a stale second reference
+to the test source. Both pins now match.
+
+On the final source, all 27 controls were caught in each of four runs
+on macOS arm64 and Docker Linux arm64, debug and release. Each run
+passed seven baselines. The xtask suites passed 295 tests on macOS and
+327 on Linux per profile, with three and one ignored respectively.
+Both platforms passed strict Clippy. The [local archive](decisions/r1-worker-65455661.sha256)
+replayed 368 command receipts after fresh extraction with
+`sh restore.sh`. Use Git, zstd-capable tar and Python 3.10 or later for
+the frozen replay. To repeat the mutations with cached dependencies,
+run `cargo +1.100.0 xtask mutations --case r1-worker-plan- --toolchain 1.100.0`
+and repeat with `--release`.
+
+The ledger adds 20 directed source records, two match controls and two
+propagation controls. Of 12,139 inventoried decisions, 7,400 tooling
+records remain open, including 5,372 in the xtask binary. The 5,229
+blind spots and the compiler MC/DC obligation remain separate.
