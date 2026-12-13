@@ -5834,3 +5834,67 @@ and run `sh restore.sh` with Git, tar with zstd, shasum and Python 3.14.8.
 Set `XTASK` to the absolute path of a trusted release binary for Rust replay.
 To limit disk use, select one campaign, for example
 `sh restore.sh resilience-linux`. Off-machine retention remains open.
+
+## Resource timing and sampling at 22f8911
+
+Two regressions reproduced impossible timings in otherwise consistent
+evidence. A single writer could spend more time committing than the whole
+cycle took. Also, the sum of workload, compaction and reopen durations
+could exceed the supervisor's elapsed time. Replay now sums commit and
+acquisition times separately for each sequential lane and sums the three
+non-overlapping phases across cycles. Independent lanes may overlap.
+The tests cover equality, a one-nanosecond excess and totals exceeding
+64 bits. The elapsed-time check is a lower bound because the driver also
+performs setup, verification and teardown.
+
+Only the two cycle runs in the isolation profile collect process-group
+RSS. Replay matches their leader samples to the group samples, recalculates
+peaks and overlap counts, and requires observed overlap for isolated
+execution. Other reports must identify leader sampling and omit group
+fields. RSS is sampled, and adding resident sizes can count shared pages
+more than once.
+
+Fresh arm64 runs used completion pacing for eight cycles, then fixed
+arrivals for 16 cycles with a 500 µs reader interval and a 16 ms writer
+interval per lane. Reproduce the second profile with
+`cargo +1.100.0 xtask resource compound-breadth-arrivals --revision 22f89117156213ff45b01089924d86ff38679b93 --output target/timed-arrivals --arrival-period-us 500 --writer-period-us 16000 --cycles 16`
+using a fresh output directory. The Docker run adds `--docker-image` with
+the image recorded in its controller.
+
+| Host and pacing | Commits | Acquisitions | Sequential phases / observed seconds | Commit p99 | Acquisition p99 |
+|---|---:|---:|---:|---:|---:|
+| macOS/APFS completion | 384 | 21,588 | 11.973 / 19.503 | 47.451 ms | 417 ns |
+| Linux/ext4 completion | 384 | 4,257 | 12.427 / 19.266 | 83.980 ms | 1,333 ns |
+| macOS/APFS scheduled | 768 | 98,304 | 25.859 / 39.632 | 36.590 ms | 750 ns |
+| Linux/ext4 scheduled | 768 | 98,304 | 25.133 / 38.428 | 7.024 ms | 1,667 ns |
+
+Scheduled writer response includes queueing, dispatch and service.
+On macOS the p99 response was 285.944 ms, queue wait p99 was 249.780 ms
+and 398 writes finished after their offered window. Docker Linux measured
+11.679 ms, zero queue wait at p99 and no late completions. These are
+single-run observations. Service budget approval and deployment testing
+remain open. The isolated process groups peaked at 179,824 KiB on macOS
+(320 of 947 samples with overlap) and 175,008 KiB on Linux (296 of 939).
+
+Rust 1.100.0 debug and release each passed 320 xtask tests on macOS
+(three ignored) and 352 on Linux (one ignored). Strict Clippy passed on
+both hosts. Both profiles on each host detected the 28 new
+`r1-resource-clock-` mutations and the updated `r1-schedule-check-workload-ns`
+control, 116 detections in all. Use `cargo +1.100.0 xtask mutations --case r1-resource-clock- --toolchain 1.100.0`
+and repeat for the updated control with and without `--release`.
+Both hosts agreed on the 134-job plan with 4,109 macOS, 4,170 Linux and
+32 Windows cases per profile. All 132 Unix lists matched. Hosted
+execution is pending. The review of 12,183 decisions in 240 files had
+zero scan failures, 7,242 open tooling records (5,214 in the xtask binary)
+and 5,260 scanner blind spots. Runtime and driver queues remain clear.
+Compiler-wide MC/DC is still unmeasured.
+
+The [local archive checksum](decisions/r3-timing-22f8911.sha256) covers
+`target/archived-proof/r3-timing-22f8911.tar.zst`. Fresh extraction verified
+392 mutation command receipts, source and worker plans, raw observations,
+artifact hashes and all six Rust replays. Extract into an empty directory,
+compare `controllers.sha256` with the [controller pins](decisions/r3-timing-pins-22f8911.sha256)
+and run `sh restore.sh` with Git, tar with zstd, shasum and Python 3.14.8.
+Set `XTASK` to a trusted absolute release binary path for Rust verification.
+Select a single campaign with e.g. `sh restore.sh compound-isolation-linux`.
+Off-machine retention remains open.
