@@ -515,6 +515,7 @@ pub(crate) fn sustained_breadth(
     }
     if let Some(period_us) = schedule.reader_period_us {
         expected_seed["arrival_period_us"] = json!(period_us);
+        expected_seed["acquisition_origin"] = json!("request_start");
         expected_seed["arrivals_per_lane"] = json!(requests.unwrap());
     }
     if let Some(period_us) = schedule.writer_period_us {
@@ -604,7 +605,7 @@ pub(crate) fn sustained_breadth(
             states.push(sequences);
         }
         // Readers of the same revision can run in any order. Only the
-        // earliest finish and latest start constrain adjacent publications.
+        // earliest acquisition end and latest start constrain publications.
         let mut windows = vec![(u64::MAX, 0); states.len()];
         let mut seen = std::collections::BTreeSet::new();
         for samples in readers {
@@ -639,8 +640,10 @@ pub(crate) fn sustained_breadth(
                     prior_done = done;
                 }
                 if writer_clock.is_some() {
-                    let (first_done, last_start) = &mut windows[(revision - start) as usize];
-                    *first_done = (*first_done).min(done);
+                    let (first_acquired, last_start) = &mut windows[(revision - start) as usize];
+                    // record() checked ns <= done - began. Value scans after
+                    // acquisition must not extend the publication deadline.
+                    *first_acquired = (*first_acquired).min(began + ns);
                     *last_start = (*last_start).max(began);
                 }
                 if arrivals || i != 0 {
@@ -659,9 +662,9 @@ pub(crate) fn sustained_breadth(
             // Place each publication at the earliest feasible tick. It must
             // follow every read of the prior state and fit its commit interval.
             let mut published = 0;
-            for (offset, (first_done, last_start)) in windows.into_iter().enumerate() {
+            for (offset, (first_acquired, last_start)) in windows.into_iter().enumerate() {
                 ensure!(
-                    published <= first_done,
+                    published <= first_acquired,
                     "reader timing disagrees with writer publication"
                 );
                 if let Some(&(_, _, commit, done)) = order.get(offset) {
@@ -1377,6 +1380,7 @@ mod tests {
         }
         incomplete[9] = completion("breadth-arrivals", "sample");
         incomplete[0]["arrival_period_us"] = json!(500);
+        incomplete[0]["acquisition_origin"] = json!("request_start");
         incomplete[0]["arrivals_per_lane"] = json!(1536);
         let default_rate = BreadthSchedule {
             reader_period_us: Some(500),
@@ -1439,6 +1443,7 @@ mod tests {
         };
         let mut rows = sustained_fixture();
         rows[0]["arrival_period_us"] = json!(1_000);
+        rows[0]["acquisition_origin"] = json!("request_start");
         rows[0]["arrivals_per_lane"] = json!(768);
         rows[0]["writer_period_us"] = json!(8_000);
         rows[0]["writes_per_lane"] = json!(16);
@@ -1485,6 +1490,26 @@ mod tests {
     }
 
     #[test]
+    fn value_scan_cannot_extend_the_snapshot_acquisition_window() {
+        let (mut rows, schedule) = scheduled_fixture();
+        // The first lane finishes its scan last but acquires revision 136
+        // first. Its 50 ns acquisition bounds publication for all four lanes.
+        for lane in 0..4 {
+            rows[1]["readers"][lane][16] = json!([136, 100, 1, 1, 1, 16_000_000, 16_000_100]);
+        }
+        rows[1]["readers"][0][16] = json!([136, 50, 1, 1, 1, 16_000_000, 16_900_000]);
+        rows[1]["writers"][0][0][2] = json!(16_000_050);
+        sustained_breadth(&rows, "sample", schedule).unwrap();
+        rows[1]["writers"][0][0][2] = json!(16_000_051);
+        assert!(
+            sustained_breadth(&rows, "sample", schedule)
+                .unwrap_err()
+                .to_string()
+                .contains("reader timing disagrees")
+        );
+    }
+
+    #[test]
     fn scheduled_history_requires_one_publication_order_across_lanes() {
         let (rows, schedule) = scheduled_fixture();
         let reject = |history: &[Value]| {
@@ -1492,15 +1517,15 @@ mod tests {
             assert!(err.to_string().contains("writer publication"), "{err}");
         };
 
-        // A reader can finish exactly when the first of three commits starts.
+        // A reader can acquire exactly when the first of three commits starts.
         // Moving that start one tick later makes the entire prefix impossible.
         let mut early = rows.clone();
         for lane in 0..4 {
-            early[1]["readers"][lane][16] = json!([136, 50, 1, 1, 1, 16_000_000, 16_000_100]);
+            early[1]["readers"][lane][16] = json!([136, 0, 1, 1, 1, 16_000_000, 16_000_100]);
         }
-        early[1]["writers"][0][0][2] = json!(16_000_100);
+        early[1]["writers"][0][0][2] = json!(16_000_000);
         sustained_breadth(&early, "sample", schedule).unwrap();
-        early[1]["writers"][0][0][2] = json!(16_000_101);
+        early[1]["writers"][0][0][2] = json!(16_000_001);
         reject(&early);
 
         // A different lane still sees 133 after this lane finished reading 136.
@@ -1536,6 +1561,9 @@ mod tests {
         );
 
         let mut bad = rows.clone();
+        bad[0].as_object_mut().unwrap().remove("acquisition_origin");
+        assert!(sustained_breadth(&bad, "sample", schedule).is_err());
+        bad = rows.clone();
         bad[0]["writer_period_us"] = json!(9_000);
         assert!(sustained_breadth(&bad, "sample", schedule).is_err());
         bad = rows.clone();
