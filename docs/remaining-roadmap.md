@@ -5421,3 +5421,50 @@ cargo +1.100.0 test --offline --locked -p xtask --all-targets --release
 cargo +1.100.0 xtask mutations --case r1-proof- --toolchain 1.100.0
 cargo +1.100.0 xtask mutations --case r1-proof- --toolchain 1.100.0 --release
 ```
+
+### Hosted mutation receipts at 20d26b0
+
+[PR #115](https://github.com/qxuken/miniature-octo-happiness/pull/115)
+ran [engine checks](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49083652052)
+and [bounded fuzzing](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49083652067)
+on head `20d26b0a7200ad142d37010d50dea027dfb4e38b`. The test merge
+`a1a656bf945533594cfa5159cb1a41832731a65a` has the same source tree,
+`ba5375330db55dd00d76c31f763d2389ec717da7`. The head has 142 successful
+jobs. The separate Windows logical publication controls and candidate
+compatibility jobs were skipped. Neither counts as new evidence.
+
+| Host | Shards per profile | Cases per profile | Median debug job | Median release job |
+| --- | ---: | ---: | ---: | ---: |
+| Ubuntu x86-64 | 31 | 3,848 | 711 s | 1,944 s |
+| macOS arm64 | 30 | 3,787 | 1,067.5 s | 2,717.5 s |
+| Windows x64 coordinator | 1 | 32 | 301 s | 408 s |
+
+The 60 macOS jobs used 108,802 runner seconds. Their first start and
+last finish were 6 h 49 min 47 s apart. At five simultaneous jobs the
+same work would require at least 6 h 2 min 40.4 s. Splitting shards
+alone cannot remove that cost. Changes to shared tooling triggered
+the full Unix matrix for this PR.
+
+Fresh extraction verified all 126 R1 ZIPs against their recorded GitHub
+digests, including the plan and source review. Rebuilding the planned
+case lists from the registry and ledger matched all 124 shards. The
+two profiles together covered 15,334 mutation executions and 61,236
+command receipts. The replay checked source hashes, selections, baselines,
+exit status, test verdicts, process cleanup and the native Windows oracle.
+It also rejected 74 deliberately inconsistent receipt variants.
+
+The [local checkpoint archive](decisions/hosted-r1-20d26b0.sha256)
+includes the four local proof-set campaigns from tree `ec0f0de5`.
+Their synthetic checkout commits differ from the hosted SHA. Reconstructing
+both source trees found only the two roadmap documents changed.
+All four local runs caught 14 mutations each. This confirms the release
+profile as well as the earlier debug results.
+
+From the archive directory, check the ZIP collection's outer archive with
+`shasum -a 256 -c "$repo/docs/decisions/hosted-r1-20d26b0.sha256"`,
+where `repo` is the checkout's absolute path. Extract
+`hosted-r1-20d26b0.tar.zst` into an empty directory and run
+`sh restore.sh` there with Git, zstd-capable tar and Python 3.10 or later.
+The replay reads saved outputs and does not rerun CI. The archive remains
+on the local machine pending independent storage. The tooling gap count
+remains 7,442 and compiler-wide MC/DC remains unmeasured.
