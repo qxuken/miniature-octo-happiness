@@ -263,3 +263,42 @@ profiles and physical power loss. These finite Mac/Linux results do not qualify
 those unexecuted gates. One immutable candidate still needs its complete artifact,
 sanitizer/fuzz/compatibility matrix and owner budgets. All **19** Cargo manifests
 retain `publish = false`; crates remain unpublished.
+
+## Scratch file lifetime at 6547de5
+
+The verifier now requires the private case directory to have one extra
+name at the target, metadata and publication steps through the **before**
+edge of step 14 (remove old). Exchange changes which file the canonical
+name identifies. Removal drops the extra name. The source-only samples
+and the remaining cleanup samples must report zero extras. Each host
+reported exactly 33 cuts with one extra name and 19 with none. The case
+directory belongs to the harness. This check makes no claim about
+automatic orphan cleanup in production.
+
+The regression flips the count at every cut. It also simulates two
+occurrences of a single-shot action with matching before and after counts
+for each step from metadata copy through final sync. A repeated action
+would leave its second occurrence outside the interruption schedule.
+The oracle now rejects each of these reports.
+
+| Profile | Cases per host | macOS arm64 APFS | Docker Linux arm64 ext4 |
+|---|---:|---:|---:|
+| Copy interruption | 36 | 35.46 s | 31.52 s |
+| Publication interruption | 16 | 18.76 s | 16.68 s |
+| Repeated recovery, six initial states | 108 | 15.79–15.84 s per state | 16.35–16.50 s per state |
+
+All 52 fresh post-kill opens and their fresh retry checks on each host
+verified revision 212 and all 64 retained roots. The 108 recovery pairs
+per host verified the expected 212 or 213 and the following retry revision.
+These times include checking and process management. They measure the
+campaign on the test hosts. Physical power loss remains outside its scope.
+
+Run from a clean checkout of `6547de5` with fresh output paths.
+
+```sh
+cargo +1.100.0 xtask resource resilience --revision 6547de5 --output /tmp/cuts-mac
+cargo +1.100.0 xtask resource resilience --revision 6547de5 --output /tmp/cuts-linux --docker-image sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea
+```
+
+The [evidence record](remaining-roadmap.md#interruption-evidence-at-6547de5)
+includes the plan, regression, mutations and replay instructions.

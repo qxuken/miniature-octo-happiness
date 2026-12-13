@@ -5629,3 +5629,35 @@ The [checksum](decisions/r3-envelope-91d4e5b.sha256) identifies the local
 and `sh restore.sh` with Git, tar and Python 3.14.8 rechecked the source tree,
 260 mutation command receipts, worker lists, both workload manifests, raw
 samples, payload digests against the fixture and final database lengths.
+
+### Interruption evidence at 6547de5
+
+The previous interruption verifier accepted a scratch file before target
+creation. It also allowed metadata and publication actions to execute
+multiple times while sampling only their first occurrence. The updated
+[interruption checks](near-cap-interruption-recovery.md#scratch-file-lifetime-at-6547de5)
+passed 52 process kills and 108 repeated-recovery scenarios per host on
+macOS/APFS and Docker Linux/ext4. The change affects qualification only.
+
+The 25 source decisions include the exchange and removal edges, sampled
+occurrences, survival of a pending publication, the acknowledged revision
+floor and propagation of invalid control, recovery and retry evidence.
+The inventory review found zero failures across 12,144 decisions. Closing
+22 existing gaps leaves 7,315 open tooling records, including 5,287 in the
+xtask binary. The 5,230 blind spots and compiler MC/DC remain separate.
+
+Rust 1.100.0 debug and release each passed 306 xtask tests on macOS
+(three ignored) and 338 on Linux (one ignored). Strict Clippy passed.
+All 30 mutations were caught on each host in each profile. Repeat
+`cargo +1.100.0 xtask mutations --case r1-cut-state- --toolchain 1.100.0`
+with and without `--release`. Both hosts produced identical plans and
+matched all 126 Unix worker lists. The new plan has 3,990 Linux, 3,929
+macOS and 32 Windows cases per profile across 128 jobs. Hosted execution
+remains pending.
+
+The [local archive checksum](decisions/r3-cuts-6547de5.sha256) covers
+`target/archived-proof/r3-cuts-6547de5.tar.zst`. Fresh extraction followed
+by `sh restore.sh` with Git, tar and Python 3.14.8 replayed 388 mutation
+command receipts and verified source identity, plan order, workload
+manifests, raw reports, artifact hashes and expected revisions and digests.
+Off-machine custody remains open.
