@@ -1635,3 +1635,91 @@ CSV and reopens each database. Fresh extraction reproduced 13,824 edits
 in 8,064 transactions, 1,769,472 snapshot requests and 288 maintenance
 cycles. All 2,340 final current and retained views passed full scans,
 including nested values. File hashes were unchanged after the scans.
+
+## Continuous arrivals through offline compaction at c56b4ab
+
+The [batch driver](../tools/resource-envelope/src/breadth_batch.rs) now
+keeps one clock for all eight waves. Three synchronized writers each
+offer 128 edits, alternating two half-period gaps with two gaps of
+1.5 periods. A transaction starts only when its last edit is due.
+After every 48 edits the application waits for all writers, takes an
+exclusive lock, closes the file, compacts and reopens it. The next
+wave keeps its original deadlines. Four readers each request a snapshot
+every 500 µs for the original 5.12 or 10.24 seconds. Once that window
+ends, outstanding work drains without new arrivals.
+
+Response runs from each edit's due time to its local commit acknowledgment.
+The queue column in the [raw summary](decisions/r3-continuous-c56b4ab.csv)
+counts overlap with the previous transaction after the batch fills.
+Dispatch includes any further delay before starting, including maintenance.
+Read response includes scheduling, lock acquisition and value checks,
+with a full scan every 128 requests. Offline time sums all eight exclusive
+intervals through reopen, including the last one after the final write.
+Late edits count acknowledgments at or beyond the arrival window.
+
+At 75 edits/s every configuration accumulated a backlog. Even the
+median total offline time exceeded the 5.12-second arrival window.
+Four edits per transaction reduced macOS median response p99 from
+5.22 to 3.00 seconds. At 37.5 edits/s both multi-edit configurations
+finished all edits within the window on both hosts. Two edits gave
+the lowest median response p99 at that rate. Readers still saw delays
+around 0.8 seconds at p99. For latency-sensitive workloads, measure
+the maintenance schedule before choosing a batch size.
+
+Values are medians of three run-level measurements, except worst p99
+and the total late edits out of 1,152 per row. Latencies are milliseconds.
+
+| Host | Edits/s | Batch | Edit p50 | Edit p95 | Edit p99 | Worst p99 | Read p99 | Offline seconds | Late edits |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Docker Linux | 75 | 1 | 1302.847 | 2354.118 | 2520.104 | 2562.461 | 819.018 | 6.585 | 432 |
+| Docker Linux | 75 | 2 | 1227.152 | 2254.219 | 2424.226 | 2465.879 | 816.746 | 6.588 | 402 |
+| Docker Linux | 75 | 4 | 1250.145 | 2231.497 | 2408.057 | 2416.853 | 835.200 | 6.593 | 432 |
+| Docker Linux | 37.5 | 1 | 167.219 | 734.332 | 759.094 | 770.019 | 835.313 | 6.768 | 0 |
+| Docker Linux | 37.5 | 2 | 141.648 | 722.183 | 745.378 | 749.036 | 822.587 | 6.672 | 0 |
+| Docker Linux | 37.5 | 4 | 211.012 | 731.919 | 761.690 | 768.283 | 820.858 | 6.663 | 0 |
+| macOS | 75 | 1 | 2312.549 | 5173.569 | 5220.474 | 5336.479 | 834.851 | 6.889 | 576 |
+| macOS | 75 | 2 | 1822.821 | 3558.633 | 3674.788 | 4830.610 | 837.213 | 6.800 | 480 |
+| macOS | 75 | 4 | 1559.228 | 2837.807 | 2995.626 | 3027.730 | 835.370 | 6.747 | 432 |
+| macOS | 37.5 | 1 | 572.564 | 1034.448 | 1134.936 | 1333.035 | 843.985 | 6.848 | 87 |
+| macOS | 37.5 | 2 | 253.319 | 781.006 | 808.789 | 813.323 | 838.447 | 6.804 | 0 |
+| macOS | 37.5 | 4 | 231.006 | 792.780 | 825.116 | 829.994 | 838.516 | 6.791 | 0 |
+
+The active engine peaked at 93,516,872 bytes under a 96 MiB cap.
+Compaction had a separate 256 MiB cap. Sampled process RSS peaked at
+219,952 KiB. Every compacted image measured 58,691,584 bytes. File
+growth per edit matched the earlier batching experiment for each size.
+These finite arm64 trials on a shared development machine deliberately
+compact frequently. Deployment rates and longer soaks remain open.
+
+### Reproduction and verification
+
+Use Rust 1.100.0 at `c56b4abb1af372bd360f558c96c7bd2f2cfedcf1`.
+Use a fresh directory per trial. Repeat three times with batch sizes
+1, 2 and 4 and periods 40000 and 80000 µs, rotating the starting size.
+
+```sh
+mkdir -p target
+WEEKEND_BATCH_OUTPUT="$PWD/target/continuous-2-40000" \
+WEEKEND_BATCH_SIZE=2 WEEKEND_EDIT_US=40000 \
+cargo +1.100.0 test --release --locked \
+  --manifest-path tools/resource-envelope/Cargo.toml \
+  --features compound --bin weekend-compound-resource -- \
+  --ignored --exact breadth::sustained::batch::continuous_batches
+```
+
+The recorded runs used the release binary through xtask supervision
+with a 180-second timeout. Both hosts passed three fixture tests in
+debug and release, strict resource-driver Clippy and the debug xtask
+resource tests (48 macOS, 49 Linux). Both also reran the original
+scheduled test with two edits per transaction and a 16000 µs period.
+
+Verify the [archive checksum](decisions/r3-continuous-c56b4ab.sha256)
+against `target/archived-proof/r3-continuous-c56b4ab.tar.zst`. Extract
+into an empty directory on macOS arm64 and run `sh restore.sh` with
+Git, tar with zstd, shasum and Python 3.14.8. Fresh extraction verified
+source and binary hashes, process receipts, arrival and completion
+order, revision observations around maintenance and the summary CSV.
+The independent reader checked all 2,340 current and retained views
+across 36 final images, including nested values. File hashes were
+unchanged after verification. The runs covered 13,824 edits in 8,064
+transactions, 2,211,840 snapshot requests and 288 maintenance cycles.

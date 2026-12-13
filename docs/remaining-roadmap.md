@@ -5934,3 +5934,13 @@ tooling records and zero open runtime or driver records. The new
 benchmark is test-only. It is outside the production decision inventory.
 Continuous load with varying arrivals, deployment targets, accepted
 budgets and off-machine evidence retention remain open.
+
+### Continuous maintenance trials at c56b4ab
+
+R3 now includes [36 continuous-arrival trials](compound-resource-envelope.md#continuous-arrivals-through-offline-compaction-at-c56b4ab)
+on macOS/APFS and Docker Linux/ext4. Independent replay verified 288
+maintenance cycles and fully scanned 2,340 final views. At 75 edits/s
+every batch size fell behind when compacting every 48 edits. At 37.5
+edits/s batches of two and four drained within the arrival window.
+The archive remains local. Deployment cadence, longer runs on intended
+hardware, agreed latency budgets and off-machine custody remain open.
