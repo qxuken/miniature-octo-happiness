@@ -6973,3 +6973,22 @@ Docker Linux compiled the shared C fixture with warnings as errors in
 syntax-only mode. Source review reconciled 12,909 decisions across 255
 files, 5,708 blind spots and 7,856 tooling gaps. Hosted confirmation and
 independent storage remain separate.
+
+### Partial retry history at 62726200
+
+[Retry replay](qualification-automation.md#replay-partial-job-retries)
+accepts consecutive pinned partial attempts after a complete dispatch.
+It preserves the latest ID and artifact suffix for each worker. A later
+unsuccessful job cannot inherit an earlier pass.
+
+Both arm64 hosts passed 62 focused tests per profile and strict xtask
+Clippy. Replaying the single-attempt capture reproduced the seven-shard
+reports byte for byte. A synthetic second attempt replaced Linux debug
+shard 1 with a failure, left shard 3 downloadable and rejected the old
+shard 1 receipt. A changed retry pin also failed. This is a controlled
+fixture, with real partial rerun evidence still outstanding. Fresh local
+[archive](decisions/hosted-retry-6272620.sha256) extraction repeated
+both checks using `bash "$extracted/repeat"` from the repository root
+with the release xtask built. The reconciled source inventory covers
+12,930 decisions across 256 files, with 5,721 blind spots and 7,877
+individual tooling gaps.
