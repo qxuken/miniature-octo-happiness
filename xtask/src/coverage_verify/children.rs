@@ -23,6 +23,8 @@ pub fn policy(label: &str) -> Option<(&'static str, usize)> {
         "weekend-replicate::audit_cli" => Some(("weekend-replicate", 9)),
         // Seven list runs, three invalid shards and two failing Cargo commands.
         "xtask::commands" => Some(("xtask", 12)),
+        // Four supervision and table calls, ten admission or setup failures and one cancellation.
+        "xtask::supervise" => Some(("xtask", 15)),
         _ => None,
     }
 }
@@ -197,18 +199,26 @@ impl Replay<'_> {
 mod tests {
     use super::*;
     #[test]
-    fn commands_bind_all_twelve_launches_only_to_the_non_test_xtask() {
-        let records = json!(
-            (1..=12)
-                .map(|pid| (pid, "/bin/xtask"))
-                .collect::<BTreeMap<_, _>>()
-        );
-        let row = json!({"label":"xtask::commands","pid":13,"package_id":"tools","direct_launches":records,
-            "child_profiles_unqualified":(1..=12).map(|pid|json!({"pid":pid})).collect::<Vec<_>>()});
-        let mut binary = json!({"label":"xtask::xtask","profile_test":false,"kind":["bin"],"package_id":"tools","object":"/bin/xtask","object_sha256":"hash"});
-        assert!(bind(&row, &[binary.clone()], &records).is_ok());
-        binary["profile_test"] = json!(true);
-        assert!(bind(&row, &[binary], &records).is_err());
+    fn xtask_harnesses_require_their_own_launch_count_and_non_test_binary() {
+        for (label, count, other) in [
+            ("xtask::commands", 12, "xtask::supervise"),
+            ("xtask::supervise", 15, "xtask::commands"),
+        ] {
+            let records = json!(
+                (1..=count)
+                    .map(|pid| (pid, "/bin/xtask"))
+                    .collect::<BTreeMap<_, _>>()
+            );
+            let mut row = json!({"label":label,"pid":16,"package_id":"tools","direct_launches":records,
+            "child_profiles_unqualified":(1..=count).map(|pid|json!({"pid":pid})).collect::<Vec<_>>()});
+            let mut binary = json!({"label":"xtask::xtask","profile_test":false,"kind":["bin"],"package_id":"tools","object":"/bin/xtask","object_sha256":"hash"});
+            assert!(bind(&row, &[binary.clone()], &records).is_ok());
+            binary["profile_test"] = json!(true);
+            assert!(bind(&row, &[binary.clone()], &records).is_err());
+            binary["profile_test"] = json!(false);
+            row["label"] = json!(other);
+            assert!(bind(&row, &[binary], &records).is_err());
+        }
     }
     #[test]
     fn every_launch_needs_one_distinct_child_profile_for_the_exact_binary() {

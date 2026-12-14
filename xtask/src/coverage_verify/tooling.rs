@@ -49,7 +49,7 @@ pub(super) fn summarize(root: &Path, inputs: &Value, label: &str, export: &Value
                         | "tools/sqlite-baseline/src/workload.rs"
                 )
         } else {
-            key == entry || (label == "xtask::commands" && key == "tests/support/coverage_child.rs")
+            key == entry || key == "tests/support/coverage_child.rs"
         };
         ensure!(
             allowed && key.ends_with(".rs") && inputs[key].is_string(),

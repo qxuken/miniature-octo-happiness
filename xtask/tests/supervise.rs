@@ -1,10 +1,13 @@
 #![cfg(unix)]
+#[path = "../../tests/support/coverage_child.rs"]
+mod coverage_child;
+use coverage_child::Capture;
 use serde_json::{Value, json};
 use std::{
     fs,
     io::Write,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Child, Command, Stdio},
     sync::atomic::{AtomicU64, Ordering},
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -31,6 +34,12 @@ impl Drop for Fixture {
         fs::remove_dir_all(&self.0).unwrap();
     }
 }
+fn launch(command: &mut Command) -> Child {
+    let child = command.spawn().unwrap();
+    coverage_child::launched(command, child.id());
+    child
+}
+
 fn request(root: &Path, script: String) -> Value {
     json!({"argv":["/bin/sh","-c",script,"fixture",root.join("pid")],"cwd":null,"env":null,"stdout":root.join("stdout"),"stderr":root.join("stderr"),"report":root.join("report.json"),"timeout_seconds":5.,"maximum_bytes":8192,"file_limit":null,"journal":null})
 }
@@ -43,13 +52,13 @@ fn cancellation_retires_worker_and_writes_terminal_report() {
         &owned.0,
         "printf '%s\\n' \"$$\" > \"$1\"; exec sleep 30".into(),
     );
-    let mut child = Command::new(env!("CARGO_BIN_EXE_xtask"))
-        .arg("supervise")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let mut child = launch(
+        Command::new(env!("CARGO_BIN_EXE_xtask"))
+            .arg("supervise")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped()),
+    );
     child
         .stdin
         .take()
@@ -87,13 +96,13 @@ fn malformed_request_and_unknown_fields_do_not_launch() {
     let owned = Fixture::new();
     let mut req = request(&owned.0, "exit 99".into());
     req["unknown"] = json!(true);
-    let mut child = Command::new(env!("CARGO_BIN_EXE_xtask"))
-        .arg("supervise")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let mut child = launch(
+        Command::new(env!("CARGO_BIN_EXE_xtask"))
+            .arg("supervise")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped()),
+    );
     child
         .stdin
         .take()
@@ -111,13 +120,13 @@ fn supervisor_reports_response_delivery_failure_after_verified_cleanup() {
     let read_only = owned.0.join("read-only-stdout");
     fs::write(&read_only, b"preserve").unwrap();
     let req = request(&owned.0, "printf worked".into());
-    let mut child = Command::new(env!("CARGO_BIN_EXE_xtask"))
-        .arg("supervise")
-        .stdin(Stdio::piped())
-        .stdout(fs::File::open(&read_only).unwrap())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
+    let mut child = launch(
+        Command::new(env!("CARGO_BIN_EXE_xtask"))
+            .arg("supervise")
+            .stdin(Stdio::piped())
+            .stdout(fs::File::open(&read_only).unwrap())
+            .stderr(Stdio::piped()),
+    );
     child
         .stdin
         .take()
@@ -143,7 +152,7 @@ fn supervisor_reports_response_delivery_failure_after_verified_cleanup() {
     let table = Command::new(env!("CARGO_BIN_EXE_xtask"))
         .arg("process-table")
         .stdout(fs::File::open(&read_only).unwrap())
-        .output()
+        .redirected()
         .unwrap();
     assert!(
         !table.status.success(),
@@ -173,7 +182,7 @@ fn fault_admission_rejects_all_existing_outputs_before_external_work() {
             if task == "delivered" {
                 command.arg("--package").arg(&package);
             }
-            let out = command.output().unwrap();
+            let out = command.captured().unwrap();
             assert!(!out.status.success());
             assert!(
                 !String::from_utf8_lossy(&out.stderr).contains("spawn child"),
@@ -186,7 +195,7 @@ fn fault_admission_rejects_all_existing_outputs_before_external_work() {
         .arg(&package)
         .arg("--output")
         .arg(package.join("new"))
-        .output()
+        .captured()
         .unwrap();
     assert!(!out.status.success());
     assert!(!package.join("new").exists());
@@ -204,7 +213,7 @@ fn fault_setup_failure_keeps_negative_evidence() {
         .arg(package)
         .arg("--output")
         .arg(&output)
-        .output()
+        .captured()
         .unwrap();
     assert!(!status.status.success());
     let proof: Value =
@@ -268,19 +277,19 @@ if [ "$1" = run ]; then : > "$XTASK_TEST_READY"; exec sleep 30; fi
     )
     .unwrap();
     let output = owned.0.join("out");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_xtask"))
-        .args(["faults", "native", "--image"])
-        .arg(format!("sha256:{}", "a".repeat(64)))
-        .arg("--output")
-        .arg(&output)
-        .env("PATH", path)
-        .env("XTASK_TEST_SOURCE", &tree)
-        .env("XTASK_TEST_LEDGER", &ledger)
-        .env("XTASK_TEST_READY", &marker)
-        .stdout(Stdio::null())
-        .stderr(fs::File::create(owned.0.join("campaign.stderr")).unwrap())
-        .spawn()
-        .unwrap();
+    let mut child = launch(
+        Command::new(env!("CARGO_BIN_EXE_xtask"))
+            .args(["faults", "native", "--image"])
+            .arg(format!("sha256:{}", "a".repeat(64)))
+            .arg("--output")
+            .arg(&output)
+            .env("PATH", path)
+            .env("XTASK_TEST_SOURCE", &tree)
+            .env("XTASK_TEST_LEDGER", &ledger)
+            .env("XTASK_TEST_READY", &marker)
+            .stdout(Stdio::null())
+            .stderr(fs::File::create(owned.0.join("campaign.stderr")).unwrap()),
+    );
     // Provenance hashes the instrumented executable: 32 MiB takes ~14 s
     // under TSan. This allowance covers setup only; cancellation below must
     // still retire the worker and complete absence checks within 15 seconds.
