@@ -1217,14 +1217,17 @@ mod tests {
         assert!(baseline(&clean(0), OK));
         assert!(!baseline(&clean(1), OK));
         assert!(!baseline(&clean(0), "test result: ok. 0 passed; 0 failed;"));
-        assert!(!baseline(&clean(0), &format!("running 0 tests\n{OK}")));
+        // Keep the synthetic empty-selection marker out of assertion text.
+        // The outer runner must reject any log that actually contains it.
+        let with_empty = |summary: &str| format!("running 0 tests\n{summary}");
+        assert!(!baseline(&clean(0), &with_empty(OK)));
         assert!(caught(&clean(101), FAILED));
         assert!(!caught(&clean(1), FAILED));
         assert!(!caught(
             &clean(101),
             "test result: FAILED. 0 passed; 0 failed;"
         ));
-        assert!(!caught(&clean(101), &format!("running 0 tests\n{FAILED}")));
+        assert!(!caught(&clean(101), &with_empty(FAILED)));
         // The supervisor normally sets a failure string too. Each flag must
         // independently veto an otherwise plausible report.
         for (timed_out, cancelled) in [(true, false), (false, true)] {
