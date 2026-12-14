@@ -6875,3 +6875,24 @@ files and reproduced both partial reports byte for byte. From the
 repository root with the release xtask built, run
 `bash "$extracted/replay-head"` with the absolute path to a fresh
 extraction. Independent storage and restore remain pending.
+
+### Unix artifact collection at 1d9c8af
+
+The [capture planner](qualification-automation.md#plan-hosted-unix-downloads)
+matched seven completed Linux debug shards in a later snapshot of
+[attempt 1](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49209851774).
+The other 129 Unix jobs were pending at capture. The seven include the
+four reported above. Their ZIP sizes and SHA-256 digests matched. Replay
+verified 889 cases and 3,556 commands with zero rejected receipts and
+returned exit status 1 for the outstanding jobs.
+
+Fresh local [archive](decisions/hosted-capture-1d9c8af.sha256) extraction
+reproduced the download plan and partial replay report byte for byte.
+Run `bash "$extracted/replay"` from the repository root with a release
+xtask and the absolute path to a new extraction. NAS restore remains open.
+
+Both macOS and Docker Linux arm64 passed 58 focused tests in each profile
+and strict xtask Clippy on Rust 1.100.0. The source review reconciled
+12,901 decisions across 255 files with 5,706 blind spots. The tooling
+queue grew by 22 to 7,855 individual gaps. The inventory measures source
+scope only.
