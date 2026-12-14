@@ -140,6 +140,25 @@ merge, save the commit ID before dispatch because the merge ref can move.
 * Check the Windows filesystem and architecture in the evidence and
   verify the downloaded ZIPs against GitHub's artifact digests.
 
-For full qualification, dispatch with the input empty. Release tags
-always select the full matrix. A focused run skips the remaining jobs and
-cannot qualify a release by itself.
+### Recheck Windows minimum Rust and Odin
+
+To isolate a slow build or verify a workflow change, push the intended
+branch and dispatch its head with `windows_candidate` empty.
+
+```sh
+gh workflow run check.yml --ref "$(git branch --show-current)" \
+  -f windows_msrv_only=true
+```
+
+Confirm the run's head SHA before using the results. The job keeps the
+same compiler, debug and release tests, isolated packages, Odin publication
+faults and NTFS exhaustion checks as the full workflow. Inspect both
+`weekend-db-windows-msrv-X64` and `weekend-db-windows-odin-faults-X64`.
+Partial uploads from a cancelled job cannot establish success. A manual
+run has its own workflow identity and cannot replace a PR check.
+
+If both inputs are supplied on a branch, `windows_candidate` takes
+precedence and selects only compatibility and operator recovery.
+For full qualification, leave the SHA empty and the MSRV option off.
+Release tags always select the full matrix. A focused run cannot qualify
+a release by itself.

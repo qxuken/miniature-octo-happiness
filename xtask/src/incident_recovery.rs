@@ -13,6 +13,9 @@ use std::{
     time::Duration,
 };
 
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
+pub mod verify;
+
 const FIXTURE: &[u8] = include_bytes!("../../tests/fixtures/logical-v1.bin");
 fn stderr_name(label: &str) -> String {
     format!("{label}.stderr{}", if cfg!(windows) { "" } else { ".log" })

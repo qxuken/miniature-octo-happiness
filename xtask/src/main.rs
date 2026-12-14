@@ -289,6 +289,9 @@ enum Task {
     /// Rehearse offline administrative restore and isolated journal reconciliation.
     #[cfg(any(unix, windows))]
     IncidentRecovery(incident_recovery::Options),
+    /// Replay a pinned operator drill without executing archived binaries.
+    #[cfg(any(target_os = "macos", target_os = "linux", windows))]
+    VerifyIncident(incident_recovery::verify::Options),
     /// Run pending-journal recovery against a verified private Rust-source package.
     #[cfg(any(unix, windows))]
     CoordinatorRecovery(coordinator_recovery::Options),
@@ -469,6 +472,8 @@ fn execute(cli: Cli) -> Result<()> {
         }
         #[cfg(any(unix, windows))]
         Task::IncidentRecovery(options) => incident_recovery::run(&run, options),
+        #[cfg(any(target_os = "macos", target_os = "linux", windows))]
+        Task::VerifyIncident(options) => incident_recovery::verify::run(options),
         #[cfg(any(unix, windows))]
         Task::CoordinatorRecovery(options) => coordinator_recovery::run(&run, options),
         Task::AbiSmoke(options) => abi::run(options),
