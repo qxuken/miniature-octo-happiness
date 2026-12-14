@@ -6813,3 +6813,18 @@ Strict macOS Clippy passed. The inventory reconciled 12,839 decisions in
 253 files and 5,664 blind spots with zero failures. The tooling queue
 grew by 29 to 7,793 records. Execution receipts and the final candidate
 remain separate gates.
+
+### Hosted Linux helper replay at 9241d49
+
+The [repaired Ubuntu job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49209851774/job/151386953380)
+passed all eight suites. Test merge `ab92502f` and PR head `9241d49e`
+share tree `6b62b5db3f36b203fefa6ca71e522e21717d491c`. Each profile
+passed 411 tests and recorded one registered skip. The xtask unit suite
+took 43.21 seconds in debug and 13.05 seconds in release. All eight
+supervisors confirmed cleanup.
+
+Fresh [archive](decisions/dispatch-9241d49.sha256) extraction verified
+the GitHub digests of the helper and planner ZIPs. Replaying the two
+jobs pages reproduced all 140 R1 dispatch IDs byte for byte. This
+verifies the helper job and the dispatch schedule only. The remaining
+workers still require separate execution evidence.
