@@ -6617,3 +6617,23 @@ Fresh extraction checked 1,817 manifest entries on macOS and 1,818 on
 Linux. Rebuilt verifiers reproduced both native summaries, CSVs and
 child reports byte for byte. Both archives remain local pending NAS
 transfer.
+
+### Supervision children at c84c776
+
+[Paired CLI replay](coverage-executables.md#supervision-children-at-c84c776)
+accounted for 27 direct launches per host. Rust 1.100.0 Clippy and 45
+tests per profile passed on macOS and Docker Linux arm64. Seven macOS
+negative cases rejected a missing, symlinked, extra or replaced record,
+a test executable, a PID belonging to the other harness and an unknown
+PID. The last three probes recomputed the campaign digest and both saved
+inventories. Restoring the originals reproduced the report.
+
+Inventory reconciliation found 12,751 decisions in 251 files, 5,592
+blind spots and no failures. Both harnesses now use the same allowed
+recorder source. Removing the commands-only guard leaves 7,705 tooling
+records open, including 5,677 in xtask. Runtime and driver queues stay
+clear. Compiler processes and compiler-wide MC/DC remain open.
+
+Fresh restoration checked 1,882 macOS and 1,883 Linux entries.
+Both rebuilt verifiers reproduced the native summaries, CSVs and child
+reports byte for byte. Archives remain local pending NAS transfer.

@@ -817,3 +817,30 @@ Verify the [macOS](decisions/r1-toolcli-mac-c09c523.sha256) or
 `bash evidence/restore mac` or `bash evidence/restore linux` from the
 extraction root with the same toolchains and cache paths as the
 [earlier CLI campaign](#direct-cli-replay-at-79aab53).
+
+## Supervision children at c84c776
+
+Use the [commands replay](#commands-harness-children-at-c09c523)
+at `c84c776` and pass both `--select xtask::commands` and
+`--select xtask::supervise` to both commands. The two integration
+harnesses use the same non-test binary. They keep independent PID
+inventories, raw profile directories and merged profiles. Each host
+verified both parent objects and their distinct child profiles.
+
+| arm64 host | Parent | Tests | Children | Child branches | Child regions |
+|---|---|---:|---:|---:|---:|
+| [macOS](decisions/r1-supervise-mac-c84c776.json) | commands | 3 | 12 | 44 / 5,525 | 228 / 33,879 |
+| macOS | supervise | 6 | 15 | 140 / 5,525 | 873 / 33,879 |
+| [Docker Linux](decisions/r1-supervise-linux-c84c776.json) | commands | 3 | 12 | 45 / 6,025 | 231 / 36,298 |
+| Docker Linux | supervise | 6 | 15 | 140 / 6,025 | 884 / 36,298 |
+
+Supervision covers four supervisor or process-table launches, ten
+admission or setup failures and one cancelled fault campaign. Both the
+supervisor cancellation and campaign cancellation reached their cleanup
+assertions. Child coverage includes only direct xtask launches. Shell
+fixtures and grandchildren have no attributed measurements. The two
+parent production scopes are still empty by design.
+
+Verify the [macOS](decisions/r1-supervise-mac-c84c776.sha256) or
+[Linux](decisions/r1-supervise-linux-c84c776.sha256) archive checksum.
+Use the same native restore procedure as for the commands harness.
