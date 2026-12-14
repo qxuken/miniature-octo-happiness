@@ -8097,3 +8097,23 @@ their archive digests, stages both bundles and compares their pins
 and reports. The separate `bash "$extracted/docker"` check uses the
 local offline Rust volume and image recorded in the script.
 Fresh extraction reproduced both reports and the failed-copy retry.
+
+### Coverage replay and exact process timings
+
+* Both [arm64 parent replays](coverage-executables.md#direct-child-and-xtask-coverage-at-ab15359e)
+  at `ab15359e` now include all five direct child groups and separate
+  tooling reports. The paired comparison remains incomplete with eight
+  shared gaps and a ninth on macOS. Counting child or tooling branches
+  as production parent outcomes would misstate coverage.
+* [Exact timing replay](coverage-executables.md#exact-process-timing-replay-at-e02dc798)
+  fixes a false failure found while checking the compiler diagnostics.
+  The change enables exact parsing in xtask and preserves strict
+  process receipt equality. All four collections of 24 compiler cases
+  at `e02dc798` replayed on their native hosts and agreed across hosts.
+  The original failed collection remains archived. Evidence at this
+  later commit cannot fill a slot on the earlier candidate.
+* On macOS arm64 both profiles passed 399 xtask binary tests with
+  three ignored. Docker Linux arm64 passed all 28 targeted tests in
+  each profile. Workspace formatting, strict xtask Clippy and source
+  reconciliation passed. The ledger retains 13,179 decisions in 260
+  files and 5,875 blind spots. Compiler MC/DC remains open.
