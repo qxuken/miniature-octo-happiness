@@ -7011,3 +7011,35 @@ the whole-command test in each profile with
 `bash "$extracted/audit-help"`. Source review reconciled all 12,909
 records. The control offsets changed and the decision tables stayed
 the same.
+
+### Hosted CLI confirmation and R1 preflight at a6826f5
+
+The [Ubuntu helper job on 1426e0d6](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916/job/151406520542)
+passed all eight suites with 420 passes and one registered skip per
+profile. The debug xtask suite took 43.90 seconds and release took
+12.87 seconds. Both ran the whole-CLI regression. Test merge
+`16055d09` and the PR head share Git tree
+`cfdb3b0558cad8fb46be33f4ff4a7b2e4c4668fe`.
+
+The [hosted planner](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916/job/151406520312)
+matched the independent plan and all 140 R1 job IDs. Each profile
+scheduled 4,317 Linux, 4,250 macOS and 32 Windows cases. All 136 Unix
+workers were pending at capture. This verifies dispatch only. No
+partial retry was present. Older attempts with incomplete API pages
+were excluded.
+
+The follow-up [R1 workflow](../.github/workflows/r1.yml) runs the
+whole-CLI assertion, mutation tests, planner and qualification tests
+in one invocation before any worker can start. On Docker Linux arm64
+the extracted workflow step failed with exit 101 on `45e863b5` at the
+duplicate group assertion. It passed 63 tests on `9100c5f9` in 0.74 s
+of test execution. macOS passed the same 63 tests in 1.14 s. Actionlint
+1.7.12 passed. Removing the CLI result or any one of the three test
+groups failed the check. Cargo exit 101 with a passing log also failed.
+
+A fresh local [archive](decisions/hosted-checks-a6826f5.sha256)
+restore verified the two GitHub ZIP digests, helper artifacts, process
+cleanup, workflow step and both dispatch reports. Run
+`bash "$extracted/restore"` with an absolute path to a new extraction
+and the release xtask built. Hosted execution of the new preflight,
+off-machine restore and full qualification remain open.
