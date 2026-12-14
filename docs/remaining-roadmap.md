@@ -7793,3 +7793,21 @@ the 95 checksum lists added since `70e3c832`. Verification rejected a
 real disk-full partial restore. A fresh run passed all 89 transfers.
 These checkpoints span multiple source revisions. Off-machine storage,
 independent restoration and qualification of one frozen release remain open.
+
+### Proof transfer errors at 9b312ce8
+
+The [restore fault test](proof-custody.md#restore-failure-boundaries-at-9b312ce8)
+reproduces the disk-full outcome and checks late failures through the
+parent directory sync. All nine proof-set tests passed in debug and
+release on arm64 macOS and Docker Linux. Both hosts passed strict xtask
+Clippy. Six new propagation controls and the existing transfer control
+were caught in each profile. The full plan selects each once per host
+per profile. Reconciliation reported 13,055 decisions across 257 files,
+5,811 blind spots and 7,883 open tooling decisions.
+
+The macOS release build repeated the 89-archive drill after correcting
+the listing pipeline. Its complete output matched the previous drill.
+Run `bash audit` in the extracted [receipt](decisions/proof-faults-9b312ce8.sha256)
+to check all 28 detections, 108 supervised commands and the replay
+comparison. This covers transfer error handling and local byte equality.
+The off-machine restore gate remains open.

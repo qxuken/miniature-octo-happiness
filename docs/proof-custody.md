@@ -108,16 +108,43 @@ For replay on macOS, use the reviewed tree at `a68c235d`, its Git
 history, the original archive pool and the release build described
 above. Verify the receipt checksum and extract it separately. From
 the repository root with `extracted` set to the absolute extraction
-path, run the following commands.
+path, run the following commands. Set `updated` to the separate
+extraction of the [restore fault receipt](decisions/proof-faults-9b312ce8.sha256).
+It includes the corrected archive listing command.
 
 ```sh
 set -eo pipefail
 bash "$extracted/audit"
 bash "$extracted/nested" | diff -u "$extracted/inner.log" -
-bash "$extracted/drill" | diff -u "$extracted/results" -
+bash "$updated/drill" | diff -u "$extracted/results" -
 ```
 
 The audit checks the recorded manifest bindings and outcomes. The
 last two commands reread the evidence and repeat the copy cycle.
 The NAS was unavailable. Independent custody, restore after reconnect
 and semantic replay of the final release remain open.
+
+## Restore failure boundaries at 9b312ce8
+
+The test `restore_stops_on_copy_and_sync_failures_and_retries_fresh`
+starts from two verified archives. The transfer uses the same copy and
+sync call sites as the CLI. The test supplies callbacks that report
+ENOSPC or EIO at a specific operation. Each row requires an error, a
+source that still verifies, rejection of output reuse and a successful
+retry in a fresh directory.
+
+| Failed operation | Observable result in this process |
+| --- | --- |
+| First archive sync | Second archive absent, no marker |
+| Second copy after one byte or all three bytes | No marker even when both files match |
+| Second archive sync | Both files present, no marker |
+| Pending marker sync or directory sync before rename | Pending marker only |
+| Directory sync after rename or parent sync | Final marker visible and bytes verifiable, durability unconfirmed |
+
+On macOS the old listing pipeline intermittently ended with status 141
+when tar finished before zstd drained its output. Four of 16 listings
+of the same verified archive reproduced this. The updated drill keeps
+the reader open through EOF and checks both programs. All 16 repetitions
+passed. Removing the last compressed byte and supplying compressed
+non-tar data both caused rejection. Run `bash "$updated/pipe-test"`
+from the repository root with the original archive pool available.
