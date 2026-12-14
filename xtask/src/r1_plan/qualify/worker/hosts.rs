@@ -3,7 +3,6 @@ use super::super::{MANIFEST, plan_for};
 use super::{Candidate, Files, attempts, checked, digest, jobs, receipt, verify};
 use crate::{
     assurance::{self, Campaign},
-    source_archive,
     support::{Run, qualification_inventory, sha},
 };
 use anyhow::{Context, Result, ensure};
@@ -136,22 +135,8 @@ impl ReplaySet<'_> {
 }
 
 fn replay(c: &mut Campaign<'_>, opts: &Options, files: &Files) -> Result<()> {
-    let output = c.output.clone();
-    let (revision, src, _) = source_archive::revision(
-        &output,
-        &opts.candidate.revision,
-        None,
-        |mut args, name, limit| {
-            if args[0] == "git" {
-                args.insert(1, "--no-replace-objects".into());
-            }
-            c.command(args, name, None, limit)
-        },
-    )?;
-    ensure!(
-        revision == opts.candidate.revision,
-        "source revision mismatch"
-    );
+    let src = super::super::extract(c, &opts.candidate)?;
+    let revision = &opts.candidate.revision;
     let source = json!({"source":revision,"copied_source_sha256":qualification_inventory(&src,&[])?,
         "source_hashes":assurance::snapshot(&src)?});
     let registry = fs::read_to_string(src.join("xtask/tests/mutations.json"))?;

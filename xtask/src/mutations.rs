@@ -21,7 +21,7 @@ use std::{
 const FIXTURE: &str = include_str!("../tests/mutations.json");
 #[cfg(windows)]
 const FIXTURE: &str = include_str!("../tests/mutations-windows.json");
-#[cfg(any(windows, test))]
+#[cfg(any(windows, unix))]
 #[path = "mutations_windows.rs"]
 mod windows;
 
@@ -575,6 +575,8 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
 }
 #[cfg(unix)]
 pub(crate) mod receipt;
+#[cfg(unix)]
+pub(crate) mod windows_receipt;
 
 #[cfg(test)]
 mod tests {

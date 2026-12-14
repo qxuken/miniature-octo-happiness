@@ -12,6 +12,7 @@ use std::{
 };
 
 mod comparison;
+mod windows;
 mod worker;
 
 const MANIFEST: &str = "plan.json";
@@ -35,6 +36,8 @@ pub enum Command {
     Audit(worker::Options),
     /// Replay archived Linux and macOS R1 receipts against the candidate tree.
     VerifyHosts(worker::hosts::Options),
+    /// Replay both hosted Windows coordinator profiles against a pinned plan.
+    VerifyWindows(windows::Options),
     /// Compare two pinned full native coverage replays. Incomplete pairs exit nonzero.
     CompareCoverage(comparison::Options),
     /// Write a fresh plan and print its SHA-256.
@@ -226,9 +229,27 @@ fn verify(dir: &Path, files: &Files, pin: &str) -> Result<()> {
     Ok(())
 }
 
+fn extract(c: &mut crate::assurance::Campaign<'_>, candidate: &Candidate) -> Result<PathBuf> {
+    let output = c.output.clone();
+    let (revision, src, _) = crate::source_archive::revision(
+        &output,
+        &candidate.revision,
+        None,
+        |mut args, name, limit| {
+            if args[0] == "git" {
+                args.insert(1, "--no-replace-objects".into());
+            }
+            c.command(args, name, None, limit)
+        },
+    )?;
+    ensure!(revision == candidate.revision, "source revision mismatch");
+    Ok(src)
+}
+
 impl Command {
     pub fn run(self, run: &Run) -> Result<()> {
         match self {
+            Self::VerifyWindows(options) => windows::run(run, options),
             Self::VerifyHosts(options) => worker::hosts::verify_hosts(run, options),
             Self::CompareCoverage(options) => comparison::run(run, options),
             Self::Run(options) => worker::execute(run, options),
