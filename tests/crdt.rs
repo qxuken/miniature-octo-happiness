@@ -26,6 +26,23 @@ const POLICY: CounterPolicy = CounterPolicy {
 };
 
 #[test]
+fn fixed_width_record_encoders_require_exact_output_and_preserve_rejected_buffers() {
+    fn check<R: Record>() {
+        for size in [R::SIZE - 1, R::SIZE + 1] {
+            let mut bytes = vec![0xa5; size];
+            assert_eq!(R::default().encode(&mut bytes), Err(Error::Buffer));
+            assert_eq!(bytes, vec![0xa5; size]);
+        }
+        let mut bytes = vec![0xa5; R::SIZE];
+        R::default().encode(&mut bytes).unwrap();
+        assert_eq!(bytes, vec![0; R::SIZE]);
+        assert!(R::decode(&bytes).unwrap() == R::default());
+    }
+    check::<weekend_db::crdt::GrowSet>();
+    check::<weekend_db::crdt::GrowCounter>();
+}
+
+#[test]
 fn study_progress_merge_laws_hold_across_reachable_history() {
     let db_a = Database::new().unwrap();
     let db_b = Database::new().unwrap();

@@ -116,7 +116,7 @@
     "src/storage/codec/packed.rs": "139311fa125278dd59ee62ba52133d8a67340d37a75638a3a22009da127174fb",
     "src/storage/codec/packed/blob.rs": "bff948812058f14d392314e2e839d8996545bbd2a9d9bfc41625ae9e5b025b5c",
     "src/storage/codec/packed/write.rs": "7fecf41a5945e7a8316f9849e7afc1482d21456ea8e3215603d9ba7c7aaafc82",
-    "src/storage/codec/paging.rs": "a82beb380b82aaf618c869e2f8e03f5529a13d83e6bd7d1cce0e2d3e0a32ad66",
+    "src/storage/codec/paging.rs": "0abec3a817ac46be1bbbee8da96bea1fba7d8bcd2095c3f1e7220805c491240d",
     "src/storage/diagnostics.rs": "1387cc634a599b19426b4fd2c83ac6b014f3fd25018cb72f37b4b74b637a89eb",
     "src/storage/file.rs": "ac0db2d032219c30c5fe8349d830b66ab5128df18118d8ab5eee9ccab27a5071",
     "src/storage/format.rs": "191b6c08c36ba851507870d723712c01e8705191de8fe0b018c3d4ec5a164528",
@@ -208,7 +208,7 @@
     "xtask/src/migration.rs": "59a95a3f58847ed13b95e2c416d4cdbf630ea5b138462b3be71b7e3bc1a11895",
     "xtask/src/monthly_workload.rs": "908c0003f5d40873e75f5f2a573826f9abe91818f21370fd4ec1765910ce90fe",
     "xtask/src/msrv.rs": "d876ce05f0186880ecaccad0127023f48c865fccdd936665f47f4995be3e7910",
-    "xtask/src/mutations.rs": "2a622e072c5723f0125feadf45d78d5ae555699253a98d5790841bfb7dc0a337",
+    "xtask/src/mutations.rs": "217cf171b21348e4649a103962c70a3d25ad30621f11965ef3c36573c1abacaf",
     "xtask/src/mutations/preview.rs": "090529dafa0a69690aa5be6a089ef1784551021297d55002822219ac0e51d4c4",
     "xtask/src/mutations/receipt.rs": "90d205e2a5b63fa25d149f7f2f1a4f65d5e0309d886f59bdf4e79f5ba65276ee",
     "xtask/src/mutations/windows_receipt.rs": "63446c8e6801230d98b1502df2ae43b4f65223c42bb76e3036adaca215a07b9b",
@@ -236,7 +236,7 @@
     "xtask/src/r1_plan/qualify/dispatch/unix.rs": "52fb4930781ba67ea34c2e9aca307607391f52b30d8cc2ab9264513eb4ba04d2",
     "xtask/src/r1_plan/qualify/dispatch/unix/stage.rs": "26b629a985b79c39cb86de70590cb497fbf22d128ec3b2bb93e1b4919884da49",
     "xtask/src/r1_plan/qualify/windows.rs": "ede74d2edf20620cd990594b567bb2243eed16531501b748b61f33bde9c2f027",
-    "xtask/src/r1_plan/qualify/worker.rs": "a6a638ab2a4fef64e4d855f0294d5e45a87efde0f8201757bea8a394cab04ecf",
+    "xtask/src/r1_plan/qualify/worker.rs": "b8b71f4cd12c9b9090140ce927196fc8fcd116e86d759c6bd6cd89e608f9d122",
     "xtask/src/r1_plan/qualify/worker/hosts.rs": "82d87aaa74ba5880da85da85ab5efa2ef1089ee5ed08309bfb023bdd5146b620",
     "xtask/src/replica_progress.rs": "5b72a1aa368303d3c43ea004a95e9de59e87f78df2f45614ad56a548601d2830",
     "xtask/src/replica_progress/monitor.rs": "53081b155fe4a54391d4cee507f711013dcbac79cfb2c181963f05b26066061c",
@@ -285,7 +285,7 @@
     "crates/weekend-db-macros/tests/generated.rs": "cc139188912a1d04139bb834f8ff28e78d530e6ac7a70af194a6bd98fb58ead5",
     "crates/weekend-db-macros/tests/expansion_guards.rs": "9c624cb5b48ccea21f21c4b7b459597a2273d2223e3326a08e6b3f9a61d90ab6",
     "crates/weekend-db-typed/tests/migration_allocator.rs": "970fba9fe1555a04d807a069cd56e6e3315f636361584042f60c3ccbe37eba0c",
-    "crates/weekend-db-typed/tests/models.rs": "f080864d86f8e5fc63a18c282d3910bd706f23a191b9ee870fcb6647bcefc703",
+    "crates/weekend-db-typed/tests/models.rs": "cbd6c074ae64249f76c9af09b1befce70a27eeb33029bf915da47b5029878ec2",
     "crates/weekend-db-typed/tests/runtime_decisions.rs": "b3a132cb4768c0623aef71bbd1acb28136222da49660cde318e8def85c7d8a6d",
     "docs/coordinator-artifact-recovery.md": "89679ef0737929ae332126527d3532695f8e92c3716ccc33bea9d72fc1c6e60e",
     "docs/coordinator-operator-handoff.md": "b87f399fc29eb77a18fb1ea99fb62bfae6ae0f025ca50e06a6cc29dc85dc088a",
@@ -470,7 +470,7 @@
     "docs/decisions/windows-rng-results-current.md": "cc3e39c76f21ce226d474403cb5a31c14de93e5b3916350abee4e1e045f42a8f",
     "docs/helper-controls.md": "453f8231da95b7f68dafafbfa2687618f8ff4a5e1271b6c8ff4f6a0ddc338184",
     "docs/memory-budget-decisions.md": "eb7988af2064bcc8076d3fc8c8def3653d8c4932340863b8ca7a5fc915661500",
-    "docs/mutations.md": "16fc49f72fba7aafc980f58a07bb28c8e94a82f60131ef2d321acf67dad85b87",
+    "docs/mutations.md": "d1f65f26635796ff41233aafb4b1790dec032089c4e08894f2cc9a49fb99fef4",
     "docs/native-identity-assurance.md": "ffdc001bb853f4b312cfe13ec4caee281aa3964ebaea051449108aa65ab1addd",
     "docs/r1-ci-shards.md": "4ab5df8b04da818bb73547c39fd6aca3f677a7171404ec1797969d63527ce61c",
     "docs/release-contract.md": "027731e6fa84acdb604c8b7f66263929e442ca485c66553eb722d73687975d63",
@@ -494,21 +494,21 @@
     "tests/bytestore.rs": "40bf48f20083f6dca4ffa29f63284d11e5789dcb142ecc11ab2f5ff5be03a8cd",
     "tests/compaction.rs": "b20b03d3ffedd20b27f92aab9ec5bffc236e0c9c92318ce5d3146ce1e5ab5efa",
     "tests/concurrency.rs": "2455b3fc5fc857a26753d3182ebd2186f2322222a07dabcd09df8e1baffb8774",
-    "tests/crdt.rs": "640453983ad46e445c360fd75a90e1cd5e81ccb3e9ba3df69c9aa305eb2e38ef",
+    "tests/crdt.rs": "e841cee04723b84fa965339871a5757ce3fa19a796c86121df6b3a63247c88bf",
     "tests/durability.rs": "345287a3ca0f089e85dc2a01de79c6f9d029d15ecff8ddb44186bcf36c75a0c0",
-    "tests/engine_decisions.rs": "db773b5becf49d0fec60ade92531b1da6fbff9c5e5c77fb26c9789902f2f5ec8",
+    "tests/engine_decisions.rs": "21c4cd23e710134654a91292ab5d671818b997ab935395cb327299cdb3041503",
     "tests/files.rs": "328a223cf01635b0d531c67396a5bcb1dc032c6138410145ab8f972824c6edf8",
     "tests/headroom.rs": "4dea2b456d23b13ee03dda1f942c9c695e7c3ee0c3177455de0bd37652ebab15",
     "tests/inspection.rs": "804db5d31e280637a7413b7e684e8a14676ea1b10e7274b773d3f0a350df2251",
     "tests/linux_architecture.rs": "fb8f97caa28df8c220ae2a2d202a7f1e51e319489e592aee2cf497f6c1685c2b",
     "tests/live_budget_decisions.rs": "d57f2af87a5e1cc928eee832397792f342153dedbc25351784904f5b71e0393b",
     "tests/logical.rs": "6fdc044ed527d0df0d8aeb85873d1984415fb616d469ff0802119463a546793b",
-    "tests/packed_blobs.rs": "6e6254cdf03d80bd31242fd419c00c94757e5ad236329a3bd3c6ca32fb8825b0",
+    "tests/packed_blobs.rs": "979514fb50e81f3209a25b191d4af47c4c4bbe150e83d66806601a94d4901448",
     "tests/packed_directory.rs": "241a23cd7c66aa2fe76c0d88d44753a4dcd65b13a3c7d9cebd5d386c0ded4c75",
     "tests/paging.rs": "45045f5690f751e9524d7ca5328df61d36d48c7be922fbf7e5b9db04063a8f48",
     "tests/power_cut.rs": "0c3a8ee361a297c49d75ae7620c462757c8d96069ca7efa92e818b1f5343a033",
     "tests/replication.rs": "f63e0752a54dc5b2cf3618071fa1a050852f76065b776cd379db2eeb18e7df23",
-    "tests/retention.rs": "22a5af8597b3bc29e7cebb87939d7444594269226f2b5052cd83e5c0052e6a9d",
+    "tests/retention.rs": "365c406c53592cc6502372b691f9b7607c704bc1f8554bb0173fc2df681ea5cd",
     "tests/salvage.rs": "1d9d7ce33fb29d6c9d5200752351db8b231f837f29b6db97f6a36781d1239773",
     "tests/schema.rs": "72b65f0b67d49bf89ce681b800e31749ca0a6fdf64ea7855be9bb25511ac98fd",
     "tests/schema_decisions.rs": "ca5f9e7a26c635791848e70365c4f21be59bf38ab2d6117579ec69a954b8fb07",
@@ -527,14 +527,14 @@
     "xtask/src/assurance.rs": "a905e07220d815c4655344f95e88ff9db10d0ff69e4b0e8309d9d19b0f082dee",
     "xtask/src/coordinator_recovery.rs": "44348037701dc920aef2c1347811959dd59825118fdc84e85110b18d616d750d",
     "xtask/src/incident_recovery.rs": "31caed485012a32064b678a8813c2536b8af550f3396bab2cc9acde893397cdb",
-    "xtask/src/mutations.rs": "2a622e072c5723f0125feadf45d78d5ae555699253a98d5790841bfb7dc0a337",
+    "xtask/src/mutations.rs": "217cf171b21348e4649a103962c70a3d25ad30621f11965ef3c36573c1abacaf",
     "xtask/src/windows_compatibility.rs": "addca6fc20d300c52b5dcd956e1fadc0e6e38dc6795799d0849a2367b5935f46",
     "xtask/tests/commands.rs": "5e2eaf63ee8cb1363e987508b7ddceff2f7983fab24f0816da93cd2cd8f8366b",
     "xtask/tests/incident-steps.tsv": "ec2a59ca91cd4258b55577b9b139f0a3a0552a09587d20c2f41e63aec0e3d0da",
     "xtask/tests/coordinator-windows-oracle.json": "c539f77fb53b8bdc2747f1e8713378b67b0a0bb026325be5891e5534623f2790",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "adb1692ca9d15e80009c44e6f05984053162afca6fbe4ffce4a0a747a8d821a0",
+    "xtask/tests/mutations.json": "efb5098739e6ccab56920433198fc7a3a38ac510a853b5249954212fec7adeb8",
     "xtask/tests/supervise.rs": "955720b31584d42599caa0b73c0f4a3e684455c591e9b72ed87f7777f312b474",
     "tests/logical_stream.rs": "053173f06529a44027bf5b0cbb3e39586d354f57bd121e89e58c3c1dc76f6081",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -542,7 +542,7 @@
     "src/storage/codec.rs": "163e7404d72eb4ae8d4b2c3ab3fd50abedfebd9b1ed6b2192743563823a9d873",
     "src/engine/catalog/tests.rs": "ffed105c348e1aee3be570ca68d8752e551cd0d00a769003e0fdcbbb15027af0",
     "docs/decisions/value-input-invariants.md": "b2d73ab3e486d8db5aa9233dea1388c66a1dc06a03bf50c44834bc707fb3e2fb",
-    "src/storage/codec/paging.rs": "a82beb380b82aaf618c869e2f8e03f5529a13d83e6bd7d1cce0e2d3e0a32ad66",
+    "src/storage/codec/paging.rs": "0abec3a817ac46be1bbbee8da96bea1fba7d8bcd2095c3f1e7220805c491240d",
     "docs/decisions/encoder-value-invariants.md": "ee64819bfa2b733759061a0333ee519016ea4dc06267b35df569f151d8f7956e",
     "docs/decisions/packed-promotion-pairs.md": "3862fad396531a29ee87b9a1a442459b59f270e782bdc801079085ee81867e07",
     "docs/decisions/storage-length-width.md": "02e2d023de6bb839d0e6faf4a055f8b5a9f751c5a9c43f9e2dadab9e0cb2cd9c",
@@ -576,7 +576,10 @@
     "docs/decisions/power-ledger-io.md": "ae60163b49b27fcb6d1d46481eae50dbfb30dc9b30d44b9a39da3d85564efbae",
     "docs/decisions/verifier-bookmarks.md": "2307f890b9897ac7ee6b54d2a4e064780d691e5bf9bf2f14412a006ed0016028",
     "crates/weekend-db-macros/tests/ui/cases.rs": "4d7f0f1c16eef72a5c4dfe84c24f2125409480e38be30f7c31b5d221f4e3b299",
-    "docs/decisions/v2-scratch-current.md": "fd5f25b85c847efc526059f0a1174a23d74ae788da58ddb0342b7c847c69aca7"
+    "docs/decisions/v2-scratch-current.md": "fd5f25b85c847efc526059f0a1174a23d74ae788da58ddb0342b7c847c69aca7",
+    "docs/decisions/architecture-revalidation.md": "af512081eff05f52f255da13e3f82252c57b290b18df786f0b4e9b843ca5b656",
+    "docs/decisions/publication-restore-current.md": "96628f4a46f5a9ab2724d20001562e5aee248124300f6b1aebb31da5f35cbe61",
+    "crates/weekend-db-typed/tests/catalog_admission.rs": "802ca0f9895f75c6916830a7eca958977b25302147b47f4ac0e2563a7d94948c"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 15,
@@ -647,7 +650,7 @@
     "weekend-tasks::weekend-tasks": 60,
     "weekend-tasks::weekend_tasks": 39,
     "write-coordinator::write-coordinator": 352,
-    "xtask::xtask": 6700
+    "xtask::xtask": 6703
   },
   "groups": [
     {
@@ -678,7 +681,9 @@
         "docs/decisions/draft-catalog-lookups.md",
         "docs/decisions/draft-application-outcomes.md",
         "docs/decisions/published-directory.md",
-        "docs/decisions/engine-page-read-and-revision.md"
+        "docs/decisions/engine-page-read-and-revision.md",
+        "docs/decisions/architecture-revalidation.md",
+        "docs/decisions/publication-restore-current.md"
       ],
       "residual": "Native/callback error combinations and implicit/library branches retain their scoped dispositions."
     },
@@ -721,7 +726,8 @@
         "docs/decisions/provider-ownership-current.md",
         "tools/atomic-model/README.md",
         "docs/decisions/memory-growth-current.md",
-        "docs/decisions/value-input-invariants.md"
+        "docs/decisions/value-input-invariants.md",
+        "docs/decisions/architecture-revalidation.md"
       ],
       "residual": "Allocator implementation and unsupported platform/resource combinations remain separate."
     },
@@ -780,7 +786,8 @@
         "examples/support/file_allocator_contract.h",
         "docs/decisions/ffi-transaction-reads-current.md",
         "docs/decisions/runtime-identity-current.md",
-        "docs/decisions/windows-ffi-path.md"
+        "docs/decisions/windows-ffi-path.md",
+        "docs/decisions/architecture-revalidation.md"
       ],
       "residual": "Generated export templates, pointer/lifetime contracts and per-ABI outcomes retain supplemental scope."
     },
@@ -807,7 +814,8 @@
         "docs/decisions/windows-open-flow-current.md",
         "tests/bytestore.rs",
         "tests/support/bytestore_contract.rs",
-        "docs/decisions/v2-scratch-current.md"
+        "docs/decisions/v2-scratch-current.md",
+        "docs/decisions/publication-restore-current.md"
       ],
       "residual": "Native persistence assumptions and delegated calls remain separate from simulated pairs."
     },
@@ -849,7 +857,9 @@
         "docs/decisions/recovery-extent-bounds.md",
         "docs/decisions/witness-prefix-and-cached-parents.md",
         "docs/decisions/cache-owner-transition.md",
-        "docs/decisions/v2-scratch-current.md"
+        "docs/decisions/v2-scratch-current.md",
+        "docs/decisions/architecture-revalidation.md",
+        "docs/decisions/publication-restore-current.md"
       ],
       "residual": "Checked/implicit arithmetic, delegated primitives and compiler-expanded records remain separate. Cursor conversion is scoped to qualified 64-bit ABIs; narrower targets remain delegated."
     },
@@ -900,7 +910,9 @@
         "docs/decisions/windows-native-import-paths.md",
         "docs/decisions/unix-migration-refusals.md",
         "docs/decisions/unix-binding-rechecks.md",
-        "docs/decisions/v2-scratch-current.md"
+        "docs/decisions/v2-scratch-current.md",
+        "docs/decisions/architecture-revalidation.md",
+        "docs/decisions/publication-restore-current.md"
       ],
       "residual": "Kernel outcomes, coupled pathname predicates, unsupported ABIs and physical power loss remain separate from callback controls."
     },
@@ -964,7 +976,9 @@
         "docs/decisions/windows-native-import-paths.md",
         "docs/decisions/logical-format-and-replication-admission.md",
         "docs/decisions/windows-logical-path-refusals.md",
-        "docs/decisions/native-logical-publication.md"
+        "docs/decisions/native-logical-publication.md",
+        "docs/decisions/architecture-revalidation.md",
+        "docs/decisions/publication-restore-current.md"
       ],
       "residual": "Complete-root salvage and known format/version profiles do not imply arbitrary partial salvage/conversion."
     },
@@ -1014,7 +1028,10 @@
         "docs/decisions/typed-migration-recovery-current.md",
         "docs/decisions/typed-store-current.md",
         "docs/decisions/typed-catalog-current.md",
-        "docs/decisions/typed-lookup-current.md"
+        "docs/decisions/typed-lookup-current.md",
+        "docs/decisions/architecture-revalidation.md",
+        "docs/decisions/publication-restore-current.md",
+        "crates/weekend-db-typed/tests/catalog_admission.rs"
       ],
       "residual": "Generic instantiations and primitive errors retain scoped E/D evidence; named admission pairs do not close all residuals."
     },
@@ -1052,7 +1069,9 @@
         "tests/crdt.rs",
         "docs/decisions/crdt-admission-current.md",
         "src/crdt/decisions.rs",
-        "docs/decisions/crdt-causality-current.md"
+        "docs/decisions/crdt-causality-current.md",
+        "docs/decisions/architecture-revalidation.md",
+        "docs/decisions/publication-restore-current.md"
       ],
       "residual": "Lawful compatible histories and concrete Record instantiations do not prove arbitrary app algebra or all callback failures."
     },
@@ -1083,7 +1102,8 @@
       "references": [
         "docs/decisions/current.md",
         "docs/decisions/command-line.md",
-        "apps/weekend-tasks/tests/decisions.rs"
+        "apps/weekend-tasks/tests/decisions.rs",
+        "docs/decisions/architecture-revalidation.md"
       ],
       "residual": "Underlying typed/core errors and command platform variants retain their named scope."
     },
@@ -1112,7 +1132,8 @@
         "docs/decisions/study-receive-current.md",
         "docs/decisions/study-listener-retirement-current.md",
         "docs/decisions/study-listener-current.md",
-        "docs/decisions/study-protocol-current.md"
+        "docs/decisions/study-protocol-current.md",
+        "docs/decisions/architecture-revalidation.md"
       ],
       "residual": "Fixed-roster deployment, raw reserved rows and native stream errors remain explicit application obligations."
     },
@@ -1139,7 +1160,8 @@
         "docs/decisions/snapshot-command-effects-current.md",
         "docs/decisions/snapshot-admission-retirement-current.md",
         "docs/decisions/snapshot-reaper-fixture-current.md",
-        "docs/decisions/logical-format-and-replication-admission.md"
+        "docs/decisions/logical-format-and-replication-admission.md",
+        "docs/decisions/architecture-revalidation.md"
       ],
       "residual": "Native/socket/dependency errors and operator/device profiles retain their separate scoped evidence."
     },
@@ -1172,7 +1194,8 @@
         "docs/decisions/coordinator-initialization-current.md",
         "docs/decisions/coordinator-client-io-current.md",
         "docs/decisions/coordinator-service-errors-current.md",
-        "docs/decisions/coordinator-platform-signals-current.md"
+        "docs/decisions/coordinator-platform-signals-current.md",
+        "docs/decisions/architecture-revalidation.md"
       ],
       "residual": "Slot/receipt retirement, stale restore, I/O and deployment policies retain explicit acceptance gates."
     },
@@ -122066,6 +122089,777 @@
       ],
       "mutations": [
         "r1-storage-scratch-encode"
+      ]
+    },
+    {
+      "name": "PUBLISH-RESTORE-POISON",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/mod.rs",
+        "owner": "requires_recovery",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "self.poisoned",
+          "self\n                .packed\n                .as_ref()\n                .is_some_and(codec::paging::Source::append_failed)"
+        ],
+        "start_byte": 18922
+      },
+      "tests": [
+        {
+          "file": "tests/engine_decisions.rs",
+          "name": "absent_and_poisoned_storage_reject_publication_and_compaction"
+        },
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "streamed_replacement_stops_at_each_io_before_the_first_flush"
+        }
+      ],
+      "mutations": [
+        "r1-publish-restore-poison",
+        "r1-publish-restore-append"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PUBLISH-RESTORE-LEASE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/paging.rs",
+        "owner": "append",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.0.lock().map_err(|_| Error::RecoveryRequired)"
+        ],
+        "start_byte": 2512
+      },
+      "tests": [
+        {
+          "file": "src/storage/codec/paging.rs",
+          "name": "poisoned_source_refuses_later_io_and_releases_the_lease"
+        }
+      ],
+      "mutations": [
+        "r1-publish-restore-lease"
+      ]
+    },
+    {
+      "name": "PUBLISH-RESTORE-RETAIN",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine.rs",
+        "owner": "retain_snapshot",
+        "kind": "try_propagation",
+        "conditions": [
+          "state\n                .retention\n                .retaining(&self.mem, &snapshot.head, snapshot.next_collection)"
+        ],
+        "start_byte": 19695
+      },
+      "tests": [
+        {
+          "file": "tests/retention.rs",
+          "name": "retention_preparation_allocation_failures_are_atomic"
+        }
+      ],
+      "mutations": [
+        "r1-publish-restore-retain"
+      ]
+    },
+    {
+      "name": "PUBLISH-RESTORE-REDO",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine.rs",
+        "owner": "publish",
+        "kind": "try_propagation",
+        "conditions": [
+          "retain_previous\n            .then(|| {\n                state\n                    .retention\n                    .retaining(&self.db.mem, &state.head, next_collection)\n            })\n            .transpose()"
+        ],
+        "start_byte": 36173
+      },
+      "tests": [
+        {
+          "file": "tests/retention.rs",
+          "name": "retention_preparation_allocation_failures_are_atomic"
+        }
+      ],
+      "mutations": [
+        "r1-publish-restore-redo"
+      ]
+    },
+    {
+      "name": "PUBLISH-RESTORE-MISSING",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db-typed::weekend_db_typed",
+        "file": "crates/weekend-db-typed/src/store.rs",
+        "owner": "restore_draft",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.db.retained_snapshot(checkpoint)"
+        ],
+        "start_byte": 14787
+      },
+      "tests": [
+        {
+          "file": "crates/weekend-db-typed/tests/models.rs",
+          "name": "restore_spends_writes_only_on_the_difference"
+        }
+      ],
+      "mutations": [
+        "r1-publish-restore-missing"
+      ]
+    },
+    {
+      "name": "PUBLISH-RESTORE-CURRENT-TAIL",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db-typed::weekend_db_typed",
+        "file": "crates/weekend-db-typed/src/store.rs",
+        "owner": "restore_draft",
+        "kind": "while",
+        "conditions": [
+          "old.peek().is_some()",
+          "new.peek().is_some()"
+        ],
+        "start_byte": 15409
+      },
+      "tests": [
+        {
+          "file": "crates/weekend-db-typed/tests/models.rs",
+          "name": "restore_merges_both_tails_exchanges_claims_and_preserves_redo"
+        }
+      ],
+      "mutations": [
+        "r1-publish-restore-current-tail",
+        "r1-publish-restore-desired-tail"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PUBLISH-RESTORE-COMPARE",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db-typed::weekend_db_typed",
+        "file": "crates/weekend-db-typed/src/store.rs",
+        "owner": "restore_draft",
+        "kind": "match",
+        "conditions": [
+          "(old.peek(), new.peek())"
+        ],
+        "start_byte": 15486
+      },
+      "tests": [
+        {
+          "file": "crates/weekend-db-typed/tests/models.rs",
+          "name": "restore_merges_both_tails_exchanges_claims_and_preserves_redo"
+        }
+      ],
+      "mutations": [
+        "r1-publish-restore-compare",
+        "r1-publish-restore-current-only",
+        "r1-publish-restore-desired-only"
+      ],
+      "arms": [
+        "(Some (a) , Some (b))",
+        "(Some (_) , None)",
+        "_"
+      ]
+    },
+    {
+      "name": "PUBLISH-RESTORE-TAKE-CURRENT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db-typed::weekend_db_typed",
+        "file": "crates/weekend-db-typed/src/store.rs",
+        "owner": "restore_draft",
+        "kind": "if",
+        "conditions": [
+          "order.is_gt()"
+        ],
+        "start_byte": 15723
+      },
+      "tests": [
+        {
+          "file": "crates/weekend-db-typed/tests/models.rs",
+          "name": "restore_merges_both_tails_exchanges_claims_and_preserves_redo"
+        }
+      ],
+      "mutations": [
+        "r1-publish-restore-take-current"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PUBLISH-RESTORE-TAKE-DESIRED",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db-typed::weekend_db_typed",
+        "file": "crates/weekend-db-typed/src/store.rs",
+        "owner": "restore_draft",
+        "kind": "if",
+        "conditions": [
+          "order.is_lt()"
+        ],
+        "start_byte": 15794
+      },
+      "tests": [
+        {
+          "file": "crates/weekend-db-typed/tests/models.rs",
+          "name": "restore_merges_both_tails_exchanges_claims_and_preserves_redo"
+        }
+      ],
+      "mutations": [
+        "r1-publish-restore-take-desired"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PUBLISH-RESTORE-EQUAL",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db-typed::weekend_db_typed",
+        "file": "crates/weekend-db-typed/src/store.rs",
+        "owner": "restore_draft",
+        "kind": "if",
+        "conditions": [
+          "unchanged"
+        ],
+        "start_byte": 16498
+      },
+      "tests": [
+        {
+          "file": "crates/weekend-db-typed/tests/models.rs",
+          "name": "restore_spends_writes_only_on_the_difference"
+        }
+      ],
+      "mutations": [
+        "r1-publish-restore-equal"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PUBLISH-RESTORE-OLD-OWNER",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db-typed::weekend_db_typed",
+        "file": "crates/weekend-db-typed/src/store.rs",
+        "owner": "restore_draft",
+        "kind": "if",
+        "conditions": [
+          "tx.get(indexes, index)?.and_then(|v| v.as_u64().ok()) != Some(id)"
+        ],
+        "start_byte": 16608
+      },
+      "tests": [
+        {
+          "file": "crates/weekend-db-typed/tests/models.rs",
+          "name": "restore_rejects_stale_malformed_and_conflicting_claims_without_publishing"
+        }
+      ],
+      "mutations": [
+        "r1-publish-restore-old-owner"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PUBLISH-RESTORE-REMOVE-CLAIM",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db-typed::weekend_db_typed",
+        "file": "crates/weekend-db-typed/src/store.rs",
+        "owner": "restore_draft",
+        "kind": "if",
+        "conditions": [
+          "next\n                    .as_ref()\n                    .is_some_and(|keys| !keys.iter().any(|(_, k)| k == index))"
+        ],
+        "start_byte": 16771
+      },
+      "tests": [
+        {
+          "file": "crates/weekend-db-typed/tests/models.rs",
+          "name": "restore_merges_both_tails_exchanges_claims_and_preserves_redo"
+        }
+      ],
+      "mutations": [
+        "r1-publish-restore-remove-claim"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PUBLISH-RESTORE-STAGE-CLAIM",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db-typed::weekend_db_typed",
+        "file": "crates/weekend-db-typed/src/store.rs",
+        "owner": "restore_draft",
+        "kind": "if",
+        "conditions": [
+          "!previous.iter().any(|(_, k)| k == &index)"
+        ],
+        "start_byte": 17096
+      },
+      "tests": [
+        {
+          "file": "crates/weekend-db-typed/tests/models.rs",
+          "name": "restore_merges_both_tails_exchanges_claims_and_preserves_redo"
+        }
+      ],
+      "mutations": [
+        "r1-publish-restore-stage-claim"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PUBLISH-RESTORE-PRIMARY",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db-typed::weekend_db_typed",
+        "file": "crates/weekend-db-typed/src/store.rs",
+        "owner": "restore_draft",
+        "kind": "if",
+        "conditions": [
+          "let Some((_, v)) = &after"
+        ],
+        "start_byte": 17293
+      },
+      "tests": [
+        {
+          "file": "crates/weekend-db-typed/tests/models.rs",
+          "name": "restore_merges_both_tails_exchanges_claims_and_preserves_redo"
+        }
+      ],
+      "mutations": [
+        "r1-publish-restore-primary"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PUBLISH-RESTORE-COLLISION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db-typed::weekend_db_typed",
+        "file": "crates/weekend-db-typed/src/store.rs",
+        "owner": "restore_draft",
+        "kind": "if",
+        "conditions": [
+          "let Some(existing) = tx.get(indexes, &key)?"
+        ],
+        "start_byte": 17521
+      },
+      "tests": [
+        {
+          "file": "crates/weekend-db-typed/tests/models.rs",
+          "name": "restore_rejects_stale_malformed_and_conflicting_claims_without_publishing"
+        }
+      ],
+      "mutations": [
+        "r1-publish-restore-collision"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PUBLISH-RESTORE-SAME-OWNER",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db-typed::weekend_db_typed",
+        "file": "crates/weekend-db-typed/src/store.rs",
+        "owner": "restore_draft",
+        "kind": "if",
+        "conditions": [
+          "existing.as_u64().map_err(|_| Error::IndexInconsistent)? == id"
+        ],
+        "start_byte": 17586
+      },
+      "tests": [
+        {
+          "file": "crates/weekend-db-typed/tests/models.rs",
+          "name": "restore_rejects_stale_malformed_and_conflicting_claims_without_publishing"
+        }
+      ],
+      "mutations": [
+        "r1-publish-restore-same-owner"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PUBLISH-RESTORE-MALFORMED",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db-typed::weekend_db_typed",
+        "file": "crates/weekend-db-typed/src/store.rs",
+        "owner": "restore_draft",
+        "kind": "try_propagation",
+        "conditions": [
+          "existing.as_u64().map_err(|_| Error::IndexInconsistent)"
+        ],
+        "start_byte": 17644
+      },
+      "tests": [
+        {
+          "file": "crates/weekend-db-typed/tests/models.rs",
+          "name": "restore_rejects_stale_malformed_and_conflicting_claims_without_publishing"
+        }
+      ],
+      "mutations": [
+        "r1-publish-restore-malformed"
+      ]
+    },
+    {
+      "name": "PUBLISH-RESTORE-OVERLAY-COLLECTION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine.rs",
+        "owner": "contains",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "w.collection == id",
+          "w.key.as_slice() == k"
+        ],
+        "start_byte": 30355
+      },
+      "tests": [
+        {
+          "file": "tests/engine_decisions.rs",
+          "name": "membership_checks_both_overlay_coordinates_and_closed_write_capacity"
+        }
+      ],
+      "mutations": [
+        "r1-publish-restore-overlay-collection",
+        "r1-publish-restore-overlay-key"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "PUBLISH-RESTORE-OVERLAY-STATE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine.rs",
+        "owner": "remaining_writes",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.active()"
+        ],
+        "start_byte": 34406
+      },
+      "tests": [
+        {
+          "file": "tests/engine_decisions.rs",
+          "name": "membership_checks_both_overlay_coordinates_and_closed_write_capacity"
+        }
+      ],
+      "mutations": [
+        "r1-publish-restore-overlay-state"
+      ]
+    },
+    {
+      "name": "PUBLISH-RESTORE-OVERLAY-DELETE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/engine/pages.rs",
+        "owner": "visit_paged",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "b.deleted.get(key).is_none()",
+          "self.records.get(key).is_none()"
+        ],
+        "start_byte": 5943
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "metadata_and_shadowed_rows_never_materialize_an_oversized_blob"
+        }
+      ],
+      "mutations": [
+        "r1-publish-restore-overlay-delete",
+        "r1-publish-restore-overlay-replace"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "PUBLISH-RESTORE-OVERLAY-FILTER",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend_db",
+        "file": "src/storage/codec/packed.rs",
+        "owner": "visit_visible",
+        "kind": "if",
+        "conditions": [
+          "!visible(r.key)"
+        ],
+        "start_byte": 7834
+      },
+      "tests": [
+        {
+          "file": "tests/packed_blobs.rs",
+          "name": "metadata_and_shadowed_rows_never_materialize_an_oversized_blob"
+        }
+      ],
+      "mutations": [
+        "r1-publish-restore-overlay-filter"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PUBLISH-RESTORE-OVERLAY-SLOTS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db-typed::weekend_db_typed",
+        "file": "crates/weekend-db-typed/src/store.rs",
+        "owner": "table",
+        "kind": "if",
+        "conditions": [
+          "tx.remaining_writes()? == 0"
+        ],
+        "start_byte": 13245
+      },
+      "tests": [
+        {
+          "file": "crates/weekend-db-typed/tests/models.rs",
+          "name": "registration_checks_write_capacity_before_creating_records"
+        }
+      ],
+      "mutations": [
+        "r1-publish-restore-overlay-slots"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],

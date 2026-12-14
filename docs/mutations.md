@@ -51,6 +51,13 @@ cases run on both. The runner applies the host filter before prefix filtering
 and sharding. Compare each host's shard union against its own `--list`
 output. Evidence records `host_os` and the host's matching case names.
 
+After a successful standalone Unix run, the controller removes only its
+private `build/` and `source/` directories. Keep the report, process
+receipts and both log streams together. They contain the source hashes,
+commands and exact test outcomes. Failed clean runs keep their scratch
+for diagnosis. Local qualification workers still replay and seal the
+receipt before removing those two directories.
+
 On Unix, the 56 historical guard mutations retain their original expressions,
 occurrence counts, package/test selection and replacement text in
 `xtask/tests/mutations.json`. Its provenance binds the retired Python controller.

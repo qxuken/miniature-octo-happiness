@@ -409,10 +409,35 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
     campaign(run, options, inventory()?, Mode::Qualification)
 }
 
+// The local qualification worker replays and seals the logs before it
+// retires its own scratch. A direct CLI run has no separate sealing step.
+#[cfg(unix)]
+pub(crate) fn run_worker(run: &Run, options: Options) -> Result<()> {
+    campaign(run, options, inventory()?, Mode::Worker)
+}
+
 #[cfg(unix)]
 enum Mode {
     Qualification,
+    Worker,
     Preview { cold: bool },
+}
+
+#[cfg(unix)]
+fn finish_output(mode: Mode, output: &Path, result: Result<()>) -> Result<()> {
+    if matches!(mode, Mode::Preview { .. })
+        || (matches!(mode, Mode::Qualification) && result.is_ok())
+    {
+        for name in ["build", "source"] {
+            let dir = output.join(name);
+            match fs::remove_dir_all(&dir) {
+                Ok(()) => (),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+                Err(e) => return Err(e).with_context(|| format!("remove {}", dir.display())),
+            }
+        }
+    }
+    result
 }
 
 #[cfg(unix)]
@@ -677,15 +702,8 @@ fn campaign(run: &Run, options: Options, inventory: Inventory, mode: Mode) -> Re
             eprintln!("Process cleanup unconfirmed. Leaving the preview cache isolated.");
         }
     }
-    if preview {
-        for dir in ["build", "source"] {
-            let dir = c.output.join(dir);
-            if dir.exists() {
-                fs::remove_dir_all(dir)?;
-            }
-        }
-    }
-    c.finish(result)
+    let output = c.output.clone();
+    finish_output(mode, &output, c.finish(result))
 }
 #[cfg(unix)]
 pub(crate) mod receipt;
@@ -695,6 +713,40 @@ pub(crate) mod windows_receipt;
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    #[test]
+    fn standalone_cleanup_requires_success_and_keeps_receipt_inputs() -> Result<()> {
+        let scratch = crate::support::Scratch::new(&std::env::temp_dir(), "mutation-output")?;
+        let dir = scratch.path();
+        for name in ["build", "source"] {
+            fs::create_dir(dir.join(name))?;
+            fs::write(dir.join(name).join("copy"), b"scratch")?;
+        }
+        let logs = [
+            "evidence.json",
+            "case.process.json",
+            "case.stdout.log",
+            "case.stderr.log",
+            "source.stdout.log",
+        ];
+        for name in logs {
+            fs::write(dir.join(name), name)?;
+        }
+        assert!(finish_output(Mode::Qualification, dir, Err(anyhow::anyhow!("drift"))).is_err());
+        finish_output(Mode::Worker, dir, Ok(()))?;
+        for name in ["build", "source"] {
+            assert!(dir.join(name).join("copy").is_file());
+        }
+        finish_output(Mode::Qualification, dir, Ok(()))?;
+        for name in ["build", "source"] {
+            assert!(!dir.join(name).exists());
+        }
+        for name in logs {
+            assert_eq!(fs::read_to_string(dir.join(name))?, name);
+        }
+        Ok(())
+    }
+
     #[test]
     #[cfg(unix)]
     fn shards_cover_the_selection_once_without_reordering_or_case_changes() {
