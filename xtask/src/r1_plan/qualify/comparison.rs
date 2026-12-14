@@ -178,8 +178,11 @@ fn inspect(rev: &str, triple: &str, proof: &Value, collector: &Value) -> Result<
         && proof["dirty"] == false
         && proof["source"] == rev
         && proof["source_hashes"] == *sources;
-    let report = json!({"measured":measured,"unqualified":rows.len()-measured,"host":triple,"collector_commit":source,
+    let mut report = json!({"measured":measured,"unqualified":rows.len()-measured,"host":triple,"collector_commit":source,
         "collector_sha256":replay["evidence_sha256"],"replay_commit":proof["source"],"replay_dirty":proof["dirty"],"same_clean_revision":clean});
+    if proof.get("tooling_replay").is_some() {
+        report["tooling"] = crate::coverage_verify::tooling_receipt(proof, collector)?;
+    }
     Ok(Host {
         sources: sources.clone(),
         rows,
@@ -203,6 +206,10 @@ fn load(dir: &Path, pin: &str, rev: &str, triple: &str) -> Result<Host> {
 }
 
 fn compare(rev: &str, mac: Host, linux: Host) -> Result<Value> {
+    ensure!(
+        mac.report.get("tooling").is_some() == linux.report.get("tooling").is_some(),
+        "only one host supplied tooling evidence"
+    );
     ensure!(
         mac.sources == linux.sources && mac.rows.keys().eq(linux.rows.keys()),
         "host sources or target sets differ"
@@ -281,6 +288,12 @@ mod tests {
             inspect(REV, "native", &p, &c).unwrap()
         };
         assert_eq!(compare(REV, host(), host()).unwrap()["complete"], true);
+        let mut one = host();
+        one.report["tooling"] = json!({});
+        assert!(compare(REV, one, host()).is_err());
+        let mut invalid = p.clone();
+        invalid["tooling_replay"] = Value::Null;
+        assert!(inspect(REV, "native", &invalid, &c).is_err());
         p["dirty"] = json!(true);
         assert_eq!(
             compare(REV, host(), inspect(REV, "native", &p, &c).unwrap()).unwrap()["complete"],
