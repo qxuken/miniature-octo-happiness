@@ -25,7 +25,11 @@ pub struct Options {
 }
 
 fn git(root: &Path, args: &[&str]) -> Result<String> {
-    let out = Command::new("git").current_dir(root).args(args).output()?;
+    let out = Command::new("git")
+        .env("GIT_NO_REPLACE_OBJECTS", "1")
+        .current_dir(root)
+        .args(args)
+        .output()?;
     ensure!(
         out.status.success(),
         "git {args:?}: {}",
@@ -164,12 +168,30 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
     let root = &run.root;
     let registry: Registry = serde_json::from_slice(&fs::read(root.join(REGISTRY))?)?;
     let ledger: Ledger = serde_json::from_slice(&fs::read(root.join(LEDGER))?)?;
-    let sel = if let Some(base) = opts.base {
+    let (sel, _) = selection(root, "HEAD", opts.base.as_deref(), &registry, &ledger)?;
+    let files = render(&registry, &ledger, &sel)?;
+    fs::create_dir_all(&opts.output)?;
+    for (path, bytes) in files {
+        fs::write(opts.output.join(path), bytes)?;
+    }
+    Ok(())
+}
+
+pub mod qualify;
+
+fn selection(
+    root: &Path,
+    revision: &str,
+    base: Option<&str>,
+    registry: &Registry,
+    ledger: &Ledger,
+) -> Result<(Selection, Option<String>)> {
+    if let Some(base) = base {
         ensure!(
             base.len() == 40 && base.bytes().all(|b| b.is_ascii_hexdigit()),
             "base must be a commit SHA"
         );
-        let ancestor = git(root, &["merge-base", &base, "HEAD"])?;
+        let ancestor = git(root, &["merge-base", base, revision])?;
         let ancestor = ancestor.trim();
         let old = |path: &str| git(root, &["show", &format!("{ancestor}:{path}")]);
         let diff = git(
@@ -180,24 +202,33 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
                 "--name-only",
                 "-z",
                 ancestor,
-                "HEAD",
+                revision,
             ],
         )?;
-        affected(
-            &registry,
-            &ledger,
+        let selection = affected(
+            registry,
+            ledger,
             &serde_json::from_str(&old(REGISTRY)?)?,
             &serde_json::from_str(&old(LEDGER)?)?,
             &diff.split_terminator('\0').collect(),
-        )?
+        )?;
+        Ok((selection, Some(ancestor.to_owned())))
     } else {
-        Selection {
-            full: true,
-            names: BTreeSet::new(),
-        }
-    };
-    fs::create_dir_all(&opts.output)?;
-    let campaign = campaign_cases(&registry, &ledger, &sel)?;
+        Ok((
+            Selection {
+                full: true,
+                names: BTreeSet::new(),
+            },
+            None,
+        ))
+    }
+}
+
+type Files = BTreeMap<String, Vec<u8>>;
+
+fn render(registry: &Registry, ledger: &Ledger, sel: &Selection) -> Result<Files> {
+    let mut files = Files::new();
+    let campaign = campaign_cases(registry, ledger, sel)?;
     let mut jobs = Vec::new();
     for os in ["ubuntu-latest", "macos-latest", "windows-latest"] {
         let mut names = Vec::new();
@@ -215,7 +246,7 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
         for shard in 0..count {
             let list = format!("{os}-{shard}.txt");
             let cases: Vec<_> = names.iter().skip(shard).step_by(count).copied().collect();
-            fs::write(opts.output.join(&list), cases.join("\n") + "\n")?;
+            files.insert(list.clone(), (cases.join("\n") + "\n").into_bytes());
             for profile in ["debug", "release"] {
                 jobs.push(Job {
                     os,
@@ -226,12 +257,12 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
             }
         }
     }
-    fs::write(
-        opts.output.join("matrix.json"),
+    files.insert(
+        "matrix.json".into(),
         serde_json::to_vec(&json!({"include":jobs}))?,
-    )?;
+    );
     eprintln!("R1 full={} profile jobs={}", sel.full, jobs.len());
-    Ok(())
+    Ok(files)
 }
 
 #[cfg(test)]

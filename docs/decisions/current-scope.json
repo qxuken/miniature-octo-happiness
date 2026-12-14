@@ -194,7 +194,7 @@
     "xtask/src/instrumentation.rs": "3854dbf5a03081fa56d57c1ca385054b5d6c2a4468e7cb26b87bd0d885d1632d",
     "xtask/src/interactive.rs": "a7f1b446652b9ee1f5acdaae4c6d3bc5294fbf03c26cfbc65ebf0c66d569975f",
     "xtask/src/macos_volume.rs": "560c40edb20337480643a256bbcf0f863bc4ad3e9f7e2309f4d23314a1212673",
-    "xtask/src/main.rs": "094d90784eed1c8d339e8149132f40353039f52404fd0fac00b43c60d9773139",
+    "xtask/src/main.rs": "021cfcce283fcb789697fb2953a51d9f8df066aa4b9310befc2915a75745d604",
     "xtask/src/maintenance_space.rs": "402ec5e967227f12fc6e901e393fdedb253bef1bb235b510a94f8948753b43a0",
     "xtask/src/migration.rs": "59a95a3f58847ed13b95e2c416d4cdbf630ea5b138462b3be71b7e3bc1a11895",
     "xtask/src/monthly_workload.rs": "908c0003f5d40873e75f5f2a573826f9abe91818f21370fd4ec1765910ce90fe",
@@ -213,7 +213,8 @@
     "xtask/src/quota_host.rs": "b16a0959de3c526c80cb671d9d851da35f7414a23371da9fa229dbd23fb377fa",
     "xtask/src/quota_oracle.rs": "b7140f47ab10e3c96237a22f76cd995103a884e0375fc4843e3d27e56cc36756",
     "xtask/src/quota_writeback.rs": "946fba589218567fc275f45e648b8fed8cb87a91ef1dcc3a3bbf071b0fe2d4b4",
-    "xtask/src/r1_plan.rs": "13d04ef0bc8d82a05c199a04a68a280448b990fc4c0d9c024a09484d2dd0a91c",
+    "xtask/src/r1_plan.rs": "e43b6da637f83e41fef26b35485a682afe4f7409e153e0e137dc4625bcc6c1d1",
+    "xtask/src/r1_plan/qualify.rs": "80692b9450673e0f29bb2cde76e2b5b72388da128b575a8f32f2f582f55dee23",
     "xtask/src/replica_progress.rs": "b563f10ff6b6f51620ca67ad861f4fc0bfaa036127d14b19bd7a05e4d570d7f6",
     "xtask/src/replica_progress/monitor.rs": "53081b155fe4a54391d4cee507f711013dcbac79cfb2c181963f05b26066061c",
     "xtask/src/resource_campaign.rs": "eb06d4a102edb476b24da4b26492c6fee147c078fbf1475b55b5f1174bf49aa7",
@@ -619,7 +620,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 5712
+    "xtask::xtask": 5754
   },
   "groups": [
     {
@@ -101358,7 +101359,7 @@
           "paths.contains(file)",
           "previous.get(n) != Some(&c)"
         ],
-        "start_byte": 2700
+        "start_byte": 2771
       },
       "tests": [
         {
@@ -101406,7 +101407,7 @@
           "paths.contains(file)",
           "previous.get(n) != Some(&c)"
         ],
-        "start_byte": 2703
+        "start_byte": 2774
       },
       "tests": [
         {
@@ -101453,7 +101454,7 @@
         "conditions": [
           "changed"
         ],
-        "start_byte": 3160
+        "start_byte": 3231
       },
       "tests": [
         {
@@ -101491,7 +101492,7 @@
           "p.starts_with(\"xtask/src/\")",
           "p.starts_with(\"tools/decision-inventory/\")"
         ],
-        "start_byte": 3556
+        "start_byte": 3627
       },
       "tests": [
         {
@@ -101540,7 +101541,7 @@
           "p.starts_with(\"tools/decision-inventory/\")",
           "p.starts_with(\".github/workflows/\")"
         ],
-        "start_byte": 3556
+        "start_byte": 3627
       },
       "tests": [
         {
@@ -101605,7 +101606,7 @@
           "ledger.reference_files.contains_key(*p)",
           "old_ledger.reference_files.contains_key(*p)"
         ],
-        "start_byte": 3556
+        "start_byte": 3627
       },
       "tests": [
         {
@@ -101747,7 +101748,7 @@
           "ledger.reference_files.contains_key(*p)",
           "old_ledger.reference_files.contains_key(*p)"
         ],
-        "start_byte": 3709
+        "start_byte": 3780
       },
       "tests": [
         {
@@ -101830,7 +101831,7 @@
           "!p.ends_with(\".md\")",
           "ledger.reference_files.contains_key(*p)"
         ],
-        "start_byte": 3749
+        "start_byte": 3820
       },
       "tests": [
         {
@@ -101879,7 +101880,7 @@
           "ledger.reference_files.contains_key(*p)",
           "old_ledger.reference_files.contains_key(*p)"
         ],
-        "start_byte": 3749
+        "start_byte": 3820
       },
       "tests": [
         {
@@ -101941,7 +101942,7 @@
           "selection.full",
           "selection.names.contains(n)"
         ],
-        "start_byte": 4642
+        "start_byte": 4713
       },
       "tests": [
         {
@@ -102026,7 +102027,7 @@
           "selection.full",
           "selection.names.contains(n)"
         ],
-        "start_byte": 4645
+        "start_byte": 4716
       },
       "tests": [
         {
@@ -102109,7 +102110,7 @@
           "n.starts_with(\"r1-\")",
           "bound.contains(n)"
         ],
-        "start_byte": 4646
+        "start_byte": 4717
       },
       "tests": [
         {
@@ -102157,7 +102158,7 @@
           "selection.full",
           "selection.names.contains(n)"
         ],
-        "start_byte": 4705
+        "start_byte": 4776
       },
       "tests": [
         {
@@ -102209,7 +102210,7 @@
           "matches!(\n                    test,\n                    \"ffi::tests::file_factories_forward_options_and_preserve_stage_errors\"\n                        | \"ffi::decision_tests::native_path_length_boundary_and_encoding_contract\"\n                )",
           "c[\"exact_test\"]\n                    .as_str()\n                    .is_some_and(|n| n.starts_with(\"native_\"))"
         ],
-        "start_byte": 1482
+        "start_byte": 1553
       },
       "tests": [
         {
@@ -102331,7 +102332,7 @@
           "matches!(\n                    test,\n                    \"ffi::tests::file_factories_forward_options_and_preserve_stage_errors\"\n                        | \"ffi::decision_tests::native_path_length_boundary_and_encoding_contract\"\n                )",
           "c[\"exact_test\"]\n                    .as_str()\n                    .is_some_and(|n| n.starts_with(\"native_\"))"
         ],
-        "start_byte": 1513
+        "start_byte": 1584
       },
       "tests": [
         {
@@ -102431,7 +102432,7 @@
           "matches!(\n                c[\"file\"].as_str(),\n                Some(\"src/storage/file.rs\" | \"src/storage/replacement.rs\")\n            )",
           "test.starts_with(\"storage::file::\")"
         ],
-        "start_byte": 1547
+        "start_byte": 1618
       },
       "tests": [
         {
@@ -102480,7 +102481,7 @@
           "test.starts_with(\"storage::file::\")",
           "matches!(\n                    test,\n                    \"ffi::tests::file_factories_forward_options_and_preserve_stage_errors\"\n                        | \"ffi::decision_tests::native_path_length_boundary_and_encoding_contract\"\n                )"
         ],
-        "start_byte": 1547
+        "start_byte": 1618
       },
       "tests": [
         {
@@ -102542,7 +102543,7 @@
           "matches!(\n                    test,\n                    \"ffi::tests::file_factories_forward_options_and_preserve_stage_errors\"\n                        | \"ffi::decision_tests::native_path_length_boundary_and_encoding_contract\"\n                )",
           "c[\"exact_test\"]\n                    .as_str()\n                    .is_some_and(|n| n.starts_with(\"native_\"))"
         ],
-        "start_byte": 1547
+        "start_byte": 1618
       },
       "tests": [
         {

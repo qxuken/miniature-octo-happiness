@@ -250,6 +250,10 @@ enum Task {
     /// Plan exact native R1 case lists for a Git comparison or a full campaign.
     #[cfg(unix)]
     R1Plan(r1_plan::Options),
+    /// Freeze or verify the qualification schedule for a committed revision.
+    #[cfg(unix)]
+    #[command(subcommand)]
+    Qualify(r1_plan::qualify::Command),
     /// Produce independent reports for exact parent test executables.
     #[cfg(unix)]
     CoverageExecutables(coverage_executables::Options),
@@ -438,6 +442,8 @@ fn execute(cli: Cli) -> Result<()> {
         Task::Mutations(options) => mutations::run(&run, options),
         #[cfg(unix)]
         Task::R1Plan(options) => r1_plan::run(&run, options),
+        #[cfg(unix)]
+        Task::Qualify(command) => command.run(&run),
         #[cfg(unix)]
         Task::CoverageExecutables(options) => coverage_executables::run(&run, options),
         #[cfg(unix)]
