@@ -146,6 +146,43 @@ scheduled jobs, Windows publication and coverage under `outside_scope`.
 The pins protect against changes after capture. They cannot establish
 the trustworthiness of the original worker or its host.
 
+## Replay Windows coordinator jobs on Unix
+
+Use `qualify verify-windows` for the single planned Windows coordinator
+shard in debug and release. Extract the two hosted artifacts separately
+under `$bundle/debug` and `$bundle/release`. Each contains `selected.txt`
+and `mutations/`. Check each ZIP against its independently recorded
+GitHub digest before extraction. Save the SHA-256 of each original
+`mutations/evidence.json` independently of the working copies.
+
+Use the original frozen plan and its digest. Include the original
+`--base "$base"` for a comparison plan. The default verifier checks
+the candidate's own planner and selection hashes.
+
+```bash
+cargo +1.100.0 xtask qualify verify-windows \
+  --revision "$sha" --plan "$plan" --plan-sha256 "$pin" \
+  --input "$bundle" --debug-sha256 "$debug_pin" --release-sha256 "$release_pin" \
+  --output target/windows-coordinator-replay
+```
+
+For a historical commit that predates frozen plans, run `qualify plan`
+with the current verifier and add `--reconstructed-plan` to the replay.
+The report marks that distinction. Keep the same verifier build for
+both steps. A reconstructed plan cannot prove what a scheduler originally
+dispatched.
+
+The replay extracts the Git source, checks every copied file hash,
+recreates the reviewed edits and compares the exact case lists and
+profiles. It checks commands, process retirement, both log streams,
+the expected assertion and the Cargo test executable path and digest.
+It reads archived artifacts as data. Runner hashes are reported as
+recorded by the two jobs. These artifacts omit the worker executables,
+so replay cannot independently verify those runner hashes. The current
+contract requires x86-64 MSVC, Rust 1.100.0, exact source bytes and the
+reviewed coordinator oracle. Unix jobs, Windows logical publication and
+coverage have separate evidence.
+
 ## Reuse existing commands
 
 Keep `coverage-executables` for collection, `r1-plan` for mutation case

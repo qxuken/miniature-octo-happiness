@@ -6459,3 +6459,42 @@ with the matching Linux LLVM tools reproduced both summaries byte for byte.
 These unprivileged tests use simulated device responses and real temporary
 directories. The privileged ext4 quota and writeback suite at this revision
 and independent NAS custody remain open.
+
+### Windows coordinator replay at fcfa926
+
+The private [Windows verifier](qualification-automation.md#replay-windows-coordinator-jobs-on-unix)
+replayed [the hosted coordinator jobs](#hosted-mutation-receipts-at-20d26b0)
+for `20d26b0a7200ad142d37010d50dea027dfb4e38b` on macOS and Docker
+Linux arm64. The commit predates frozen plans. With verifier `fcfa926`
+and no base, `qualify plan` produced reconstructed plan SHA-256
+`d3334b19757d127a45170bff5f08c1f949b31c67ec1c59c2d8ef801d78fc5bc2`.
+Use `--reconstructed-plan` for this historical replay.
+
+| Original artifact | ZIP SHA-256 | Extracted mutations/evidence.json SHA-256 |
+|---|---|---|
+| [Debug](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49083652052/artifacts/16662779564) | `763f6e6f8f2a3018e1034a8defc17a84054de8fc2f77f92c4fbb9f19991e6715` | `736e92d83084bff828d42131f5c10fd9d621d44a2d94e40de62458fd85ad3389` |
+| [Release](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49083652052/artifacts/16663704206) | `1f0176818a1bf657b05511e2628f1dbb76caf680a90202c27e50fdb4f2176d9e` | `2f2b63aaed92e6e28743bf1890b9aec53ae6be8d4e3a5e9ecc6448b565ec3b67` |
+
+Each profile matched 1,383 source files, 32 controls, 64 test binaries,
+137 command records and 404 artifact files. Both replays produced the same
+report. On each replay host, Rust 1.100.0 passed 46 focused tests in each
+profile and xtask Clippy with warnings denied. macOS rejected 13 altered
+inputs covering pins, commit, file inventory, case order, timeout, cleanup,
+arguments, streams, assertion, binary and source hashes, missing results and
+extra commands. The assertion control recalculated the stream and evidence
+hashes. The two runner hashes are reported separately. Original worker
+executables were absent. No new native Windows execution is claimed.
+
+Source reconciliation found 12,697 decisions in 250 files, 5,562 scanner
+blind spots and zero failures. The verifier adds 55 net tooling gaps,
+bringing the total to 7,654 including 5,626 in the xtask binary. Runtime
+and driver queues remain clear. Compiler-wide MC/DC remains unmeasured.
+
+Check the [replay archive](decisions/r1-win-replay-fcfa926.sha256) under
+`target/archived-proof`, extract into an empty directory and run
+`sh restore.sh` with Git, tar, jq and shasum. Fresh restoration verified
+96 entries including both Git trees, plan files, report agreement and
+all rejection results. The original ZIPs remain under `current/` in
+[the earlier archive](decisions/hosted-r1-20d26b0.sha256). Independent
+NAS custody, Windows logical publication replay and combined acceptance
+of a single release candidate remain open.
