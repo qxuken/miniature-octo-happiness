@@ -6312,3 +6312,30 @@ separately and keep the excluded tooling scope explicit. The Linux
 architecture harness is still empty on macOS. Neither host has a
 complete parent set. Compiler MC/DC, Windows receipts and combined
 release acceptance remain open.
+
+## Direct CLI children at 79aab53
+
+[Three independent child reports](coverage-executables.md#direct-cli-replay-at-79aab53)
+now account for 41 direct launches per host. All seven selected parent
+tests passed on both arm64 hosts. The parent collector still returns 1
+because the three integration harnesses have empty production scopes.
+The verifier with `--require-children` succeeded on each host and again
+after restoring the archives. Local restoration checked 1,921 macOS and
+1,922 Docker Linux manifest entries. Both rebuilt verifiers reproduced
+the original summary, CSV and child report byte for byte.
+
+An altered macOS copy rejected a missing launch, symlink, extra launch
+and changed path. Rewriting both saved launch maps and recomputing the
+campaign pin still rejected a different application's executable path
+and a substituted PID. Restoring the originals reproduced the report.
+
+Rust 1.100.0 strict Clippy passed for xtask and both applications.
+Each profile passed 33 filtered xtask coverage tests per host plus
+13 CLI and diagnostics tests on macOS and 14 on Linux with one ignored.
+Inventory reconciliation found 12,604 decisions in 247 files, 5,498
+scanner blind spots and zero failures. The 69 existing coverage controls
+retain their selectors with updated source offsets. The open tooling
+count is 7,570 including 5,542 in the xtask binary. Runtime and driver
+queues remain clear. This was a targeted run and did not replace the
+full parent campaign. Compiler and tooling attribution, a combined
+candidate gate, Windows receipts and independent custody remain open.

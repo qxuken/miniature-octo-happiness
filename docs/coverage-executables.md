@@ -37,7 +37,7 @@ are explicitly unqualified; they do not stop subsequent targets. Test failures,
 changed binaries, invalid profile names, missing parent profiles, LLVM warnings,
 and source/tool drift reject qualification. Build timeout is 600 seconds.
 
-Only `%p-%m.profraw` files matching the exact parent PID are merged. Child raw
+Each parent merge uses only `%p-%m.profraw` files matching its exact PID. Child raw
 profiles, their PIDs and hashes are retained **unqualified**. Their executable
 identity is not inferred from PID alone. Build-time profiles are separately
 retained and unqualified. Every discovered executable is recorded, including
@@ -52,8 +52,8 @@ spawned CLI: dropping those children from a global claim would be misleading.
 The command exits nonzero if any selected artifact is rejected or unqualified;
 `degraded-separated-reports` can still contain individually qualified reports.
 There is no successful whole-workspace coverage claim hidden behind that status.
-Doctests are not executed by this companion. No projectwide source-region union
-or child executable attribution is implemented.
+Doctests are not executed by this companion. There is no projectwide source-region union.
+[Direct CLI replay](#direct-cli-replay-at-79aab53) covers three named harnesses separately.
 
 ## Controls and scope
 
@@ -654,3 +654,67 @@ archive includes the paired inputs for `qualify compare-coverage`.
 Use the recorded replay digests from the comparison. Expect exit 1
 with nine shared empty production scopes and one additional empty
 Linux architecture harness on macOS.
+
+## Direct CLI replay at 79aab53
+
+The collector enables test-only launch recording for the three harnesses
+below. The harness writes one new file per direct child, named by PID,
+containing the path it gave to `Command`. The record contains no arguments,
+environment values, credentials or service responses. The collector pins
+the launch map in each object result and the campaign. Keep the complete
+campaign digest separately.
+
+The optional `verify-coverage --require-children` check requires at least
+one supported harness and checks every selected supported harness. It
+rechecks the pinned parent, original raw profile set and Cargo build
+inventory first. For each harness, every launch must have exactly one
+nonparent profile, with distinct PIDs and the expected executable path.
+The path must identify the unique production binary for the same package.
+The verifier checks its digest and rechecks the individual profile hashes
+before merging. Each merge uses a single binary and a single harness.
+LLVM mapping diagnostics, missing application source mappings and zero
+branch denominators reject replay. Output is recorded in `children.json`
+and the verifier's `child_replay` field.
+
+| Harness | Child profiles per host | macOS arm64 covered / mapped | Linux arm64 covered / mapped |
+|---|---:|---:|---:|
+| `study-peer::cli` | 9 | 23 / 1,737 | 23 / 1,770 |
+| `study-peer::service_diagnostics` | 23 | 382 / 1,737 | 384 / 1,770 |
+| `weekend-replicate::audit_cli` | 9 | 19 / 1,749 | 19 / 1,782 |
+
+These are observations from [macOS](decisions/r1-children-mac-79aab53.json)
+and [Docker Linux](decisions/r1-children-linux-79aab53.json). Each includes
+the binary's linked production code. The two Study rows use the same binary
+on each host. Adding their outcomes would double count shared code.
+The three parent scopes remain empty. This evidence depends on trusted
+test harnesses and the original campaign pin. It provides no attribution
+for compiler children, other harnesses or unrecorded grandchildren.
+
+Use clean revision `79aab534b81ad5b896339f478ae7208481e7ede7` with
+absolute paths for a fresh collection and replay. The parent collector
+returns 1 for the empty scopes. Check the three process exits and the
+replay result before accepting any child report.
+
+```bash
+export RUSTUP_TOOLCHAIN=1.100.0 CARGO_INCREMENTAL=0
+export CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=3
+unset CARGO_TARGET_DIR
+cargo build --release --offline --locked -p xtask
+runner=target/release/xtask
+cases=(--select study-peer::cli --select study-peer::service_diagnostics \
+       --select weekend-replicate::audit_cli)
+"$runner" coverage-executables --mode condition --timeout 1200 \
+  --output "$scratch/full" "${cases[@]}"
+# Supply the digest saved at collection time.
+"$runner" verify-coverage --require-children --revision "$(git rev-parse HEAD)" \
+  --input "$scratch/full" --output "$scratch/controller" \
+  --evidence-sha256 "$pin" "${cases[@]}"
+```
+
+Check the [macOS archive](decisions/r1-children-mac-79aab53.sha256) or
+[Linux archive](decisions/r1-children-linux-79aab53.sha256) under
+`target/archived-proof`. Extract into a fresh directory on the original
+platform and run `bash evidence/restore mac` or `bash evidence/restore linux`
+with the same LLVM tools, nightly and cache paths described above.
+The replay builds the verifier from source and compares the parent
+summary, CSV and child report byte for byte.
