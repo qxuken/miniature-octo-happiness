@@ -7946,3 +7946,51 @@ detections overall. The macOS debug xtask binary suite passed 391 tests
 with three ignored. Strict xtask Clippy and workspace formatting passed.
 The inventory reconciled 13,102 decisions in 258 files, 5,849 blind
 spots and 7,921 open tooling decisions, including the new helper.
+
+### Combined candidate replay for merged main at `ab15359e`
+
+The [candidate mode](qualification-automation.md#check-a-full-candidate-against-one-source-tree)
+adds eight required pins to the existing full-plan index. It replays the
+campaigns and minimum-Rust controllers against the same extracted Git
+tree. The tested source was `ab15359ebfa70a9dc2703b0c93254e262c57b923`.
+Results from the follow-up checkout were excluded after the first local
+runner reported a different revision. Rebuilding xtask inside a clean
+checkout of the merge fixed the source selection.
+
+* All sixteen private packages verified with Rust 1.100.0. Linux x64 and
+  Windows x64 came from the [merge workflow](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49293802416).
+  macOS arm64 ran on APFS. Docker Linux arm64 ran the database on ext4
+  with memory-backed workspace build storage. Both arm64 lanes ran
+  locally with Odin and all three isolated package profiles. The Linux
+  trace used the existing offline registry at Cargo's default location.
+* [Bounded ASan](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49293802355)
+  retained 20,881 completed executions across all 22 targets. The
+  macOS campaigns covered three release benchmark samples with compaction,
+  a 60-second native soak with 74 completed rounds and the resource
+  envelope. These are short observations without deployment thresholds.
+* All eight entries verified. **The full index is incomplete.** It lists
+  seven missing pins for both Unix worker sets, two Windows coordinator
+  profiles, Windows logical publication and both parent coverage replays.
+  The scheduled source-specific checks from #116 cannot fill those slots.
+  No distribution or release qualification follows from this result.
+* A negative replay swapped the Windows and fuzz pins independently,
+  altered the resource archive and re-pinned a different soak revision.
+  The index rejected exactly those four entries and retained the others.
+
+The [archive digest](decisions/candidate-index-ab15359e.sha256) pins
+`qualification-ab15359e/index/candidate-index-ab15359e.tar.zst` on the
+NAS. Verify the digest, extract into a new directory and run
+`bash "$extracted/restore"` from a repository with the original commit
+and the updated release xtask. The script requires two incomplete
+reports and checks their exact missing and rejected groups. Fresh
+extraction from the NAS reproduced both reports byte for byte.
+A separate Docker Linux release build reproduced both macOS reports
+byte for byte. Immediate readback leaves independent custody open.
+
+macOS passed 394 xtask binary tests with three ignored, 43 selected
+release tests and strict xtask Clippy. Docker Linux arm64 passed 44
+selected tests in each profile. Both macOS profiles caught all nine
+`r1-candidate-index-` controls and the existing `r1-run-bind-revision`
+control. Source review reconciled 13,117 decisions in 259 files,
+5,860 blind spots and 7,936 open tooling decisions. Compiler MC/DC
+and final candidate acceptance remain open.

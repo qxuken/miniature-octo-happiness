@@ -31,6 +31,9 @@ pub struct Options {
     pins_sha256: String,
     #[arg(long)]
     output: PathBuf,
+    /// Also require all sixteen private packages, ASan fuzz, benchmark, soak and resource receipts.
+    #[arg(long, conflicts_with = "base")]
+    candidate_evidence: bool,
 }
 
 #[derive(Deserialize)]
@@ -87,6 +90,9 @@ impl Index {
             && self.degraded.is_empty()
     }
 }
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+mod candidate;
 
 fn replay(c: &mut Campaign<'_>, opts: &Options, files: &Files) -> Result<()> {
     let rev = &opts.candidate.revision;
@@ -163,6 +169,12 @@ fn replay(c: &mut Campaign<'_>, opts: &Options, files: &Files) -> Result<()> {
             },
         );
     }
+    if opts.candidate_evidence {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        candidate::check(&mut index, &mut pins, root, &src, &manifest)?;
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        anyhow::bail!("candidate replay requires Linux or macOS");
+    }
     ensure!(
         pins.receipts.is_empty(),
         "unscheduled receipt pins: {:?}",
@@ -170,13 +182,18 @@ fn replay(c: &mut Campaign<'_>, opts: &Options, files: &Files) -> Result<()> {
     );
     let complete = index.complete();
     c.evidence["replay"] = json!({
-        "scope":"scheduled R1 mutations and parent coverage only",
+        "scope":if opts.candidate_evidence {
+            "full R1 schedule, parent coverage, private delivery, bounded fuzz, benchmark, soak and resource envelope"
+        } else { "scheduled R1 mutations and parent coverage only" },
         "revision":rev,"tree":manifest["tree"],"base":manifest["base"],"plan_sha256":opts.plan_sha256,
         "pins_sha256":pin,"mutation_jobs":jobs.len(),"complete":complete,
         "publication_required":manifest["r1"]["windows_publication"]["required"],
         "coverage_required":manifest["coverage"]["required"],
         "missing":index.missing,"rejected":index.rejected,"degraded":index.degraded,"receipts":index.rows
     });
+    if opts.candidate_evidence {
+        c.evidence["replay"]["candidate_evidence"] = json!(true);
+    }
     ensure!(complete, "incomplete scheduled evidence");
     Ok(())
 }

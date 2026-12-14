@@ -197,13 +197,25 @@ fn verify_duration(
 }
 
 fn verify_evidence(root: &Path) -> Result<Value> {
+    Ok(replay(root, None)?.0)
+}
+
+pub(crate) fn replay(root: &Path, pin: Option<&str>) -> Result<(Value, Value)> {
     let evidence_path = root.join("evidence.json");
     let meta = fs::symlink_metadata(&evidence_path)?;
     ensure!(
         meta.is_file() && meta.len() <= 16 * 1024 * 1024,
         "regular soak evidence within size budget required"
     );
-    let evidence = delivery::json(&fs::read(evidence_path)?)?;
+    let bytes = fs::read(evidence_path)?;
+    if let Some(expected) = pin {
+        use sha2::{Digest, Sha256};
+        ensure!(
+            format!("{:x}", Sha256::digest(&bytes)) == expected,
+            "soak evidence pin mismatch"
+        );
+    }
+    let evidence = delivery::json(&bytes)?;
     ensure!(
         evidence["passed"] == true
             && evidence["verified"] == true
@@ -274,12 +286,15 @@ fn verify_evidence(root: &Path) -> Result<Value> {
         last == evidence["last_record"] && timings == evidence["round_timing_ns"],
         "soak summaries differ from round records"
     );
-    Ok(json!({
-        "verified":true,
-        "engine_revision":evidence["engine_revision"],
-        "last_record":last,
-        "round_timing_ns":timings,
-    }))
+    Ok((
+        json!({
+            "verified":true,
+            "engine_revision":evidence["engine_revision"],
+            "last_record":last,
+            "round_timing_ns":timings,
+        }),
+        evidence,
+    ))
 }
 
 pub fn verify(root: &Path) -> Result<()> {

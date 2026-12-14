@@ -708,14 +708,41 @@ fn verify_lane(
     Ok((report, sources.clone(), locks.clone()))
 }
 
-struct Candidate {
+pub(crate) struct Candidate {
     source: String,
     version: String,
-    files: Value,
+    pub(crate) files: Value,
     locks: Value,
 }
 
 impl Candidate {
+    pub(crate) fn from_tree(source: String, tree: &Path) -> Result<Self> {
+        let files = qualification_inventory(tree, &[])?;
+        let locks: BTreeMap<_, _> = files
+            .iter()
+            .filter(|(name, _)| name.as_str() == "Cargo.lock" || name.ends_with("/Cargo.lock"))
+            .collect();
+        Ok(Self {
+            source,
+            version: minimum(tree)?,
+            files: json!(files),
+            locks: json!(locks),
+        })
+    }
+
+    #[cfg(unix)]
+    pub(crate) fn lanes() -> impl Iterator<Item = &'static str> {
+        LANES.into_iter().map(|lane| lane.name)
+    }
+
+    pub(crate) fn pinned_lane(&self, root: &Path, name: &str, pin: &str) -> Result<Value> {
+        let lane = LANES
+            .into_iter()
+            .find(|lane| lane.name == name)
+            .context("unknown delivery lane")?;
+        self.lane(root, lane, true, Some(pin))
+    }
+
     fn lane(
         &self,
         root: &Path,
@@ -777,17 +804,7 @@ fn with_candidate(
             run.capture(&command)
         })?;
     ensure!(source == revision, "Git archive source mismatch");
-    let files = qualification_inventory(&tree, &[])?;
-    let locks: BTreeMap<_, _> = files
-        .iter()
-        .filter(|(name, _)| name.as_str() == "Cargo.lock" || name.ends_with("/Cargo.lock"))
-        .collect();
-    let candidate = Candidate {
-        source,
-        version: minimum(&tree)?,
-        files: json!(files),
-        locks: json!(locks),
-    };
+    let candidate = Candidate::from_tree(source, &tree)?;
     let mut report = check(&candidate, &tree)?;
     report["source_archive_sha256"] = json!(archive);
     report["verifier_sha256"] = json!(sha(&std::env::current_exe()?)?);
@@ -797,15 +814,12 @@ fn with_candidate(
 }
 
 pub fn run_lane(run: &mut Run, options: LaneOptions) -> Result<()> {
-    let lane = LANES
-        .into_iter()
-        .find(|lane| lane.name == options.lane)
-        .context("unknown delivery lane")?;
     with_candidate(run, &options.source, |candidate, _| {
-        let report = candidate.lane(&options.input, lane, true, Some(&options.evidence_sha256))?;
+        let report =
+            candidate.pinned_lane(&options.input, &options.lane, &options.evidence_sha256)?;
         Ok(json!({
             "scope":"single minimum-Rust combined and isolated private delivery",
-            "source":candidate.source, "lane":lane.name, "lane_verified":true,
+            "source":candidate.source, "lane":options.lane, "lane_verified":true,
             "profile":report
         }))
     })

@@ -409,7 +409,7 @@ fn execute(cli: Cli) -> Result<()> {
             profile,
             directory,
             evidence_sha256,
-        } => resource_campaign::verify(&directory, &evidence_sha256, profile),
+        } => resource_campaign::run_verify(&directory, &evidence_sha256, profile),
         #[cfg(unix)]
         Task::StudyPeerSoak(options) => study_soak::run(&run, options),
         #[cfg(unix)]
