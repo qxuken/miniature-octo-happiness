@@ -6777,3 +6777,15 @@ Fresh [archive](decisions/posix-helpers-f0d257f.sha256) extraction checked
 results and compared the executable inventories. Linux retained every
 original test and gained two regression tests. Strict Clippy passed and
 the inventory reconciled 12,810 decisions in 252 files with zero failures.
+
+### Windows Study confirmation at 0a2f85f
+
+[Windows MSVC minimum Rust](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49207232102/job/151378504020)
+passed on clean test merge `b8307f28`. Its Git tree
+`139ebdaa57d40911ccd2195eaa3da0581ba0de18` matches head `0a2f85f0`.
+The [ZIP](decisions/windows-msrv-0a2f85f.sha256) matched GitHub's
+digest. Both debug and release logs recorded success for both interactive
+tests, incoming disconnect and retry, and the independent copy regression.
+The retry error did not recur and its original cause remains unconfirmed.
+Windows logical publication on this head also replayed both profiles and
+both cases with 17 verified commands.
