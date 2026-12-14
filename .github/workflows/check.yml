@@ -7,9 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       windows_candidate:
-        description: 'Optional full commit SHA for Windows compatibility and operator recovery only. Leave empty for the full matrix.'
+        description: 'Optional full commit SHA for Windows compatibility and operator recovery only. Takes precedence over the MSRV option.'
         type: string
         required: false
+      windows_msrv_only:
+        description: 'Run only Windows minimum Rust and Odin verification at the selected branch head'
+        type: boolean
+        default: false
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -17,6 +21,7 @@ permissions:
   contents: read
 jobs:
   operator-recovery:
+    if: github.ref_type == 'tag' || inputs.windows_candidate != '' || !inputs.windows_msrv_only
     name: Operator recovery (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -102,7 +107,7 @@ jobs:
             target/candidate-operator-build/*/weekend-admin.exe
             target/candidate-operator-build/*/write-coordinator.exe
   coordinator-package-recovery:
-    if: &full_matrix github.ref_type == 'tag' || !inputs.windows_candidate
+    if: &full_matrix github.ref_type == 'tag' || (!inputs.windows_candidate && !inputs.windows_msrv_only)
     name: Packaged coordinator recovery (${{ matrix.os }})
     permissions:
       actions: read
@@ -572,7 +577,7 @@ jobs:
         run: exit 1
   candidate-compatibility:
     name: Candidate compatibility (${{ matrix.os }})
-    if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && (inputs.windows_candidate != '' || !inputs.windows_msrv_only))
     strategy:
       fail-fast: false
       matrix:
@@ -672,7 +677,7 @@ jobs:
           if-no-files-found: warn
           path: target/windows-maintenance-quota/
   windows-msrv:
-    if: *full_matrix
+    if: github.ref_type == 'tag' || !inputs.windows_candidate
     name: Windows MSVC minimum Rust
     runs-on: windows-latest
     # Leave time for the separately bounded release build, tests and Odin
