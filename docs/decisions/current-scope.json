@@ -219,9 +219,10 @@
     "xtask/src/quota_oracle.rs": "2e2be7f19cfd404eabe99e716a53f5eb97558b68431da95f1ba29b4ecc5c9bf9",
     "xtask/src/quota_writeback.rs": "946fba589218567fc275f45e648b8fed8cb87a91ef1dcc3a3bbf071b0fe2d4b4",
     "xtask/src/r1_plan.rs": "e43b6da637f83e41fef26b35485a682afe4f7409e153e0e137dc4625bcc6c1d1",
-    "xtask/src/r1_plan/qualify.rs": "cedc9f86926185b6babdc711e4da4fe70237dc08a4e2fcb1ea86257efe0bebfc",
+    "xtask/src/r1_plan/qualify.rs": "e7b4f112e17eac745c9bfe583734eba8b08ad0ae516a7ad6fe83362e65ee5dab",
     "xtask/src/r1_plan/qualify/bundle.rs": "f7776f7a844d9f08e26e6d088653278d590470643f2ec4bc4aa543687e716ba0",
     "xtask/src/r1_plan/qualify/comparison.rs": "45123a6542f5bde7e3c7dd897622aa474b66949cf70815d5a48b6353257b09f6",
+    "xtask/src/r1_plan/qualify/dispatch.rs": "05a4d977138f0ea49cfbe0ed140ee861a777065757f634bbe823c6cb5387ac5e",
     "xtask/src/r1_plan/qualify/windows.rs": "ede74d2edf20620cd990594b567bb2243eed16531501b748b61f33bde9c2f027",
     "xtask/src/r1_plan/qualify/worker.rs": "a6a638ab2a4fef64e4d855f0294d5e45a87efde0f8201757bea8a394cab04ecf",
     "xtask/src/r1_plan/qualify/worker/hosts.rs": "454de0d5cddb99ae9e2ec98ebeb8616f1f45a4aba9525ae989896506cc43a88b",
@@ -632,7 +633,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 6165
+    "xtask::xtask": 6194
   },
   "groups": [
     {

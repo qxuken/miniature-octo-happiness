@@ -13,6 +13,7 @@ use std::{
 
 mod bundle;
 mod comparison;
+mod dispatch;
 mod windows;
 mod worker;
 
@@ -50,6 +51,8 @@ pub enum Command {
         #[arg(long)]
         output: PathBuf,
     },
+    /// Compare the hosted R1 plan and dispatched GitHub jobs against a frozen plan.
+    VerifyDispatch(dispatch::Options),
     /// Recompute the expected schedule and compare every file and the saved pin.
     VerifyPlan {
         #[command(flatten)]
@@ -212,6 +215,10 @@ fn save(output: &Path, files: &Files) -> Result<()> {
 
 fn verify(dir: &Path, files: &Files, pin: &str) -> Result<()> {
     ensure!(digest(&files[MANIFEST]) == pin, "plan pin mismatch");
+    verify_files(dir, files)
+}
+
+fn verify_files(dir: &Path, files: &Files) -> Result<()> {
     ensure!(
         fs::symlink_metadata(dir)?.is_dir(),
         "plan must be a directory"
@@ -252,6 +259,7 @@ fn extract(c: &mut crate::assurance::Campaign<'_>, candidate: &Candidate) -> Res
 impl Command {
     pub fn run(self, run: &Run) -> Result<()> {
         match self {
+            Self::VerifyDispatch(options) => dispatch::run(run, options),
             Self::VerifyWindows(options) => windows::run(run, options),
             Self::VerifyBundle(options) => bundle::run(run, options),
             Self::VerifyHosts(options) => worker::hosts::verify_hosts(run, options),
