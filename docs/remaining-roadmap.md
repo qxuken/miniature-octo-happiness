@@ -8135,3 +8135,19 @@ Fresh extraction reproduced both reports and the failed-copy retry.
 * The decision inventory still has 13,179 decisions in 260 files and
   5,875 blind spots. Compiler MC/DC and same-source release qualification
   remain open. These reports do not replace any earlier revision's pins.
+
+### Macro and Unix contract evidence at cae0b1c7
+
+* The [paired coverage replay](coverage-executables.md#macro-and-unix-contract-replay-at-cae0b1c7)
+  measured 65/68 parents on each arm64 host. All 24 downstream diagnostic
+  fixtures now also check expansion errors. All six declaration orders
+  produce the same explicit record encoding implementation. macOS runs
+  the Unix file and simulated reopen contract alongside Linux.
+* Each profile passed 62 test executions on macOS and Docker Linux.
+  Both caught 17 emitted-code mutations per profile. Linux caught two
+  additional architecture guards. Formatting, strict Clippy on the
+  affected targets and source reconciliation passed on macOS.
+* Three xtask parents remain empty in production scope. Their separate
+  reports cover tooling. Keep the incomplete production comparison,
+  compiler MC/DC, 5,875 inventory blind spots and final same-source
+  qualification open.
