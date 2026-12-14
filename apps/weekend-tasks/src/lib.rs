@@ -113,12 +113,24 @@ impl Tasks {
             Ok(())
         })
     }
+    /// Each chunk is atomic. A subsequent run skips already migrated rows.
+    pub fn upgrade(&self, store: &Store) -> Result<usize> {
+        let pending: Vec<_> = store
+            .read(|r| r.list(&self.table))?
+            .into_iter()
+            .filter(|d| d.version() < Task::VERSION)
+            .map(|d| d.id())
+            .collect();
+        let mut migrated = 0;
+        for batch in pending.chunks(128) {
+            migrated += store.write(|w| w.migrate_ids(&self.table, batch, |_, _, _| Ok(())))?;
+        }
+        Ok(migrated)
+    }
     pub fn undo(&self, store: &Store, id: u64) -> Result<u64> {
         // Restore task data; keep the allocator advancing across delete/undo.
         store.read_retained(id, |r| r.list(&self.table))?;
-        let backup = store.checkpoint()?;
-        store.restore_table(&self.table, id)?;
-        Ok(backup)
+        store.restore_with_redo(&self.table, id)
     }
 }
 pub fn demo() -> Result<()> {

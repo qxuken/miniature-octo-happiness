@@ -86,3 +86,90 @@ fn cli_reopens_history_and_restores_real_files() {
     run(&["upgrade"], true);
     run(&["forget", checkpoint], true);
 }
+
+#[test]
+fn restore_charges_only_the_diff_and_redo_is_atomic() -> Result<()> {
+    use weekend_tasks::Task;
+    let mut store = Store::memory()?;
+    let tasks = Tasks::attach(&mut store)?;
+    let empty = store.checkpoint()?;
+    for i in 0..513 {
+        tasks.add(&store, format!("t{i}"), "t".into())?;
+        if i == 511 {
+            let id = store.checkpoint()?;
+            tasks.undo(&store, id)?;
+        }
+    }
+    let full = store.checkpoint()?;
+    assert_eq!(store.read(|r| r.count(&tasks.table))?, 513);
+    tasks.update(&store, "t0", |v| {
+        v.done = true;
+        Ok(())
+    })?;
+    let rev = store.database().snapshot().revision();
+    let redo = tasks.undo(&store, full)?;
+    assert_eq!(store.database().snapshot().revision(), rev + 1);
+    assert!(!store.read(|r| Ok(r.get(&tasks.table, 1)?.unwrap().done))?);
+    assert!(store.read_retained(redo, |r| Ok(r.get(&tasks.table, 1)?.unwrap().done))?);
+    let history = store.history()?;
+    for _ in 0..2 {
+        assert!(matches!(
+            tasks.undo(&store, empty),
+            Err(weekend_db_typed::Error::Engine(
+                weekend_db_typed::engine::Error::Limit
+            ))
+        ));
+        assert_eq!(store.history()?, history);
+        assert_eq!(store.database().snapshot().revision(), rev + 1);
+    }
+    for (old, new) in [("t0", "temp"), ("t1", "t0"), ("temp", "t1")] {
+        tasks.update(&store, old, |v| {
+            v.slug = new.into();
+            Ok(())
+        })?;
+    }
+    tasks.undo(&store, full)?;
+    store.read(|r| {
+        assert_eq!(r.find(&tasks.table, Task::SLUG, "t0")?.unwrap().id(), 1);
+        assert_eq!(r.find(&tasks.table, Task::SLUG, "t1")?.unwrap().id(), 2);
+        r.check_indexes(&tasks.table)?;
+        Ok(())
+    })
+}
+
+#[test]
+fn registration_preflight_and_batched_upgrade_are_repeatable() -> Result<()> {
+    use weekend_db_typed::engine::{Database, Limits};
+    use weekend_tasks::LegacyTask;
+    let mut limited = Store::initialize(Database::with_limits(Limits {
+        max_writes: 1,
+        ..Limits::default()
+    })?)?;
+    for _ in 0..2 {
+        assert!(limited.table::<LegacyTask>("tasks").is_err());
+        assert_eq!(limited.database().snapshot().revision(), 4);
+    }
+    let mut store = Store::memory()?;
+    let table = store.table::<LegacyTask>("tasks")?;
+    store.write(|w| {
+        for id in 1..=129 {
+            w.insert(
+                &table,
+                id,
+                &LegacyTask {
+                    slug: format!("item{id}"),
+                    title: "t".into(),
+                    done: false,
+                    tags: vec![],
+                },
+            )?;
+        }
+        Ok(())
+    })?;
+    let tasks = Tasks::attach(&mut store)?;
+    let rev = store.database().snapshot().revision();
+    assert_eq!(tasks.upgrade(&store)?, 129);
+    assert_eq!(tasks.upgrade(&store)?, 0);
+    assert_eq!(store.database().snapshot().revision(), rev + 2);
+    Ok(())
+}

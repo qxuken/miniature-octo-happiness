@@ -227,11 +227,25 @@ impl Store {
     }
     #[cfg(any(target_os = "macos", target_os = "linux", windows))]
     pub fn create_file(path: impl AsRef<std::path::Path>) -> Result<Self> {
-        Self::initialize(Database::create_file(path, Limits::default())?)
+        Self::create_file_with_options(path, engine::DatabaseOptions::default())
+    }
+    #[cfg(any(target_os = "macos", target_os = "linux", windows))]
+    pub fn create_file_with_options(
+        path: impl AsRef<std::path::Path>,
+        options: engine::DatabaseOptions,
+    ) -> Result<Self> {
+        Self::initialize(Database::create_file_with_options(path, options)?)
     }
     #[cfg(any(target_os = "macos", target_os = "linux", windows))]
     pub fn open_file(path: impl AsRef<std::path::Path>) -> Result<Self> {
-        Self::from_database(Database::open_file(path, Limits::default())?)
+        Self::open_file_with_options(path, engine::DatabaseOptions::default())
+    }
+    #[cfg(any(target_os = "macos", target_os = "linux", windows))]
+    pub fn open_file_with_options(
+        path: impl AsRef<std::path::Path>,
+        options: engine::DatabaseOptions,
+    ) -> Result<Self> {
+        Self::from_database(Database::open_file_with_options(path, options)?)
     }
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub fn compact_file(
@@ -377,6 +391,11 @@ impl Store {
         }
         let mut tx = self.db.begin();
         schema.publish(&mut tx, self.db.collection_id(2))?;
+        // Do not create an orphan collection when the schema has already
+        // consumed the last available write slot.
+        if tx.remaining_writes()? == 0 {
+            return Err(Error::Engine(engine::Error::Limit));
+        }
         let records = match &existing {
             Some(entry) => entry.records,
             None => self.db.create_collection()?.as_u64(),
@@ -399,21 +418,94 @@ impl Store {
         })
     }
     pub fn restore_table<T: Model>(&self, table: &Table<T>, checkpoint: u64) -> Result<()> {
+        self.restore_draft(table, checkpoint)?.commit()?;
+        Ok(())
+    }
+
+    /// Restore one table and retain the immediately preceding database state
+    /// in the same publication. Returns the redo bookmark ID.
+    pub fn restore_with_redo<T: Model>(&self, table: &Table<T>, checkpoint: u64) -> Result<u64> {
+        Ok(self
+            .restore_draft(table, checkpoint)?
+            .commit_retaining_previous()?
+            .1)
+    }
+
+    fn restore_draft<T: Model>(
+        &self,
+        table: &Table<T>,
+        checkpoint: u64,
+    ) -> Result<Transaction<'_>> {
         let mut historical = self.db.retained_snapshot(checkpoint)?;
         info(self, &mut historical, table)?;
-        let rows = historical.scan(table.records)?;
-        self.write(|w| {
-            w.checked(|w| {
-                let entry = info(w.store, &mut w.tx, table)?;
-                for (key, _) in w.tx.scan(table.records)? {
-                    w.remove_raw(table, &entry, row_id(&key)?)?;
+        let desired = historical.scan(table.records)?;
+        let mut tx = self.db.begin();
+        let entry = info(self, &mut tx, table)?;
+        let current = tx.scan(table.records)?;
+        let indexes = self.db.collection_id(3);
+        let mut additions = Vec::new_in(self.db.allocator());
+        // Both scans are ordered by the encoded ID. Stage removals before
+        // additions so two records can exchange unique values without a collision.
+        let mut old = current.into_iter().peekable();
+        let mut new = desired.into_iter().peekable();
+        while old.peek().is_some() || new.peek().is_some() {
+            let order = match (old.peek(), new.peek()) {
+                (Some(a), Some(b)) => a.0.cmp(&b.0),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                _ => std::cmp::Ordering::Greater,
+            };
+            let before = if order.is_gt() { None } else { old.next() };
+            let after = if order.is_lt() { None } else { new.next() };
+            let (key, _) = before
+                .as_ref()
+                .or(after.as_ref())
+                .ok_or(Error::InvalidCatalog)?;
+            let id = row_id(key)?;
+            let mut keys = |row: &Option<(Vec<u8>, Value)>| -> Result<IndexKeys> {
+                match row {
+                    Some((_, v)) => {
+                        record_keys::<T>(self, &mut tx, &entry, &Record::from_value(v.clone())?)
+                    }
+                    None => Ok(Vec::new_in(self.db.allocator())),
                 }
-                for (key, value) in rows {
-                    w.put_raw(table, &entry, row_id(&key)?, Record::from_value(value)?)?;
+            };
+            let previous = keys(&before)?;
+            let unchanged = before == after;
+            let next = if unchanged { None } else { Some(keys(&after)?) };
+            for (_, index) in &previous {
+                if tx.get(indexes, index)?.and_then(|v| v.as_u64().ok()) != Some(id) {
+                    return Err(Error::IndexInconsistent);
                 }
-                Ok(())
-            })
-        })
+                if next
+                    .as_ref()
+                    .is_some_and(|keys| !keys.iter().any(|(_, k)| k == index))
+                {
+                    tx.delete(indexes, index)?;
+                }
+            }
+            let Some(next) = next else { continue };
+            for (field, index) in next {
+                if !previous.iter().any(|(_, k)| k == &index) {
+                    reserve(&mut additions, 1)?;
+                    additions.push((field, index, id));
+                }
+            }
+            if let Some((_, v)) = &after {
+                tx.put(table.records, key, v)?;
+            } else {
+                tx.delete(table.records, key)?;
+            }
+        }
+        for (field, key, id) in additions {
+            if let Some(existing) = tx.get(indexes, &key)? {
+                if existing.as_u64().map_err(|_| Error::IndexInconsistent)? == id {
+                    return Err(Error::IndexInconsistent);
+                }
+                return Err(Error::UniqueViolation(field));
+            }
+            tx.put(indexes, &key, &self.db.unsigned(id)?)?;
+        }
+        Ok(tx)
     }
 }
 fn info<T: Model>(store: &Store, view: &mut impl View, table: &Table<T>) -> Result<Entry> {
@@ -636,8 +728,11 @@ fn find<T: Model, V: FieldValue, Q: LookupValue<V> + ?Sized>(
         return Ok(None);
     };
     let id = id.as_u64().map_err(|_| Error::IndexInconsistent)?;
-    let doc = get(store, view, table, id)?.ok_or(Error::IndexInconsistent)?;
-    let schema = Schema::load(view, store.db.collection_id(2), T::TYPE_ID, doc.version())?;
+    let value = view
+        .get_record(table.records, &id_key(id)?)?
+        .ok_or(Error::IndexInconsistent)?;
+    let doc = decode::<T>(store, view, id, value)?;
+    let schema = doc.schema();
     // Defaults affect read projections, never physical index membership.
     // A legacy/default-derived or corrupt entry must not resolve an absent field.
     if doc.record().field(index.id)?.is_none() {
@@ -652,6 +747,11 @@ fn find<T: Model, V: FieldValue, Q: LookupValue<V> + ?Sized>(
     Ok(Some(doc))
 }
 impl Read<'_> {
+    /// Count visible records without decoding each model.
+    pub fn count<T: Model>(&mut self, table: &Table<T>) -> Result<usize> {
+        info(self.store, &mut self.snapshot, table)?;
+        Ok(self.snapshot.count(table.records)?)
+    }
     /// Compare this table's primary records with its stored unique indexes.
     pub fn check_indexes<T: Model>(&mut self, table: &Table<T>) -> Result<IndexReport> {
         Ok(index_state(self.store, &mut self.snapshot, table)?.report)
@@ -672,6 +772,12 @@ impl Read<'_> {
     }
 }
 impl Write<'_> {
+    pub fn count<T: Model>(&mut self, table: &Table<T>) -> Result<usize> {
+        self.checked(|w| {
+            info(w.store, &mut w.tx, table)?;
+            Ok(w.tx.count(table.records)?)
+        })
+    }
     fn checked<R>(&mut self, action: impl FnOnce(&mut Self) -> Result<R>) -> Result<R> {
         if self.failed {
             return Err(Error::Engine(engine::Error::Closed));

@@ -547,3 +547,62 @@ fn checked_read_only_catalog_lists_then_opens_the_same_root_under_refusal() {
     assert_eq!(reopened.retained_snapshot(1).unwrap().revision(), 2);
     assert_eq!(reopened.snapshot().revision(), 4);
 }
+
+#[test]
+fn commit_with_redo_recovers_both_effects_or_neither() {
+    for options in [
+        DatabaseOptions::default(),
+        DatabaseOptions::default().with_file_capacity(weekend_db::storage::FileCapacity::MiB64),
+    ] {
+        let image = fixture_with_options(options);
+        fn change(db: &Database) -> weekend_db::Transaction<'_> {
+            let mut tx = db.begin();
+            tx.put(db.collection_id(1), b"a", &db.bytes(b"restored").unwrap())
+                .unwrap();
+            tx
+        }
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        let db = open(&disk);
+        let mut tx = change(&db);
+        disk.arm(usize::MAX, Fault::Error);
+        assert_eq!(tx.commit_retaining_previous(), Ok((5, 2)));
+        let trace = disk.trace().unwrap();
+        assert_eq!(trace.iter().filter(|e| e.kind == IoKind::Sync).count(), 3);
+        for step in 0..trace.len() {
+            for policy in [Crash::DropAll, Crash::PersistAll] {
+                let disk = SimulatedDisk::from_image(&image).unwrap();
+                {
+                    let db = open(&disk);
+                    let mut tx = change(&db);
+                    disk.arm(step, Fault::Error);
+                    assert!(matches!(
+                        tx.commit_retaining_previous(),
+                        Err(Error::Io | Error::OutcomeUnknown)
+                    ));
+                    assert_eq!(db.snapshot().revision(), 4);
+                    assert_eq!(db.retained_ids().unwrap(), [1]);
+                }
+                disk.crash(policy).unwrap();
+                let db = open(&disk);
+                assert_eq!(
+                    bytes(&db.retained_snapshot(1).unwrap(), &db),
+                    b"historical-only"
+                );
+                match db.snapshot().revision() {
+                    4 => {
+                        assert_eq!(bytes(&db.snapshot(), &db), b"current");
+                        assert_eq!(db.retained_ids().unwrap(), [1]);
+                    }
+                    5 => {
+                        assert_eq!(bytes(&db.snapshot(), &db), b"restored");
+                        assert_eq!(db.retained_ids().unwrap(), [1, 2]);
+                        let redo = db.retained_snapshot(2).unwrap();
+                        assert_eq!(redo.revision(), 4);
+                        assert_eq!(bytes(&redo, &db), b"current");
+                    }
+                    n => panic!("unexpected revision {n}"),
+                }
+            }
+        }
+    }
+}

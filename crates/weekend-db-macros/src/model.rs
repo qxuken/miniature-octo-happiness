@@ -85,15 +85,17 @@ pub(crate) fn expand(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream
             ));
         }
     };
-    let mut ids = Vec::new();
-    let mut constants = Vec::new();
-    let mut specs = Vec::new();
-    let mut decodes = Vec::new();
-    let mut patches = Vec::new();
-    let mut uniques = Vec::new();
-    let mut checks = Vec::new();
-    let mut names = Vec::new();
-    for field in fields {
+    struct Field<'a> {
+        id: u64,
+        label: String,
+        ident: &'a syn::Ident,
+        ty: &'a syn::Type,
+        unique: bool,
+        default: Option<Expr>,
+        constant: syn::Ident,
+    }
+    let mut model: Vec<Field<'_>> = Vec::new();
+    for field in &fields {
         let ident = field
             .ident
             .as_ref()
@@ -145,50 +147,69 @@ pub(crate) fn expand(input: DeriveInput) -> syn::Result<proc_macro2::TokenStream
         let id = id.ok_or_else(|| {
             syn::Error::new(ident.span(), "each field needs #[weekend(id = ...)]")
         })?;
-        if ids.contains(&id) || retired.contains(&id) {
+        if model.iter().any(|f| f.id == id) || retired.contains(&id) {
             return Err(syn::Error::new(
                 ident.span(),
                 "field ID duplicates an active or reserved ID",
             ));
         }
-        ids.push(id);
-        if names.contains(&label) {
+        if model.iter().any(|f| f.label == label) {
             return Err(syn::Error::new(ident.span(), "duplicate stored field name"));
         }
-        names.push(label.clone());
         let constant = format_ident!(
             "{}",
             ident.to_string().trim_start_matches("r#").to_uppercase()
         );
-        if constants.iter().any(|(name, _)| name == &constant) {
+        if model.iter().any(|f| f.constant == constant) {
             return Err(syn::Error::new(
                 ident.span(),
                 "generated field constant names collide",
             ));
         }
-        let declaration = if unique {
-            uniques.push(id);
-            checks.push(quote!(#path::__private::unique::<#ty>();));
-            quote!(pub const #constant: #path::Index<Self,#ty> = #path::Index::new(#id);)
-        } else {
-            quote!(pub const #constant: u64 = #id;)
-        };
-        constants.push((constant, declaration));
-        let default_value = default
-            .as_ref()
-            .map(|expr| quote!(<#ty as #path::FieldValue>::encode_field(&(#expr), db)?))
-            .unwrap_or_else(|| quote!(::core::option::Option::None));
-        let default_read = default
-            .as_ref()
-            .map(|expr| quote!(::core::option::Option::Some(|| -> #ty {#expr})))
-            .unwrap_or_else(|| quote!(::core::option::Option::None));
-        checks.push(quote!(<#ty as #path::FieldValue>::validate_type()?;));
-        specs.push(quote!(#path::engine::schema::FieldSpec {id:#id,name:#label,kind:<#ty as #path::FieldValue>::KIND,required:!<#ty as #path::FieldValue>::OPTIONAL,nullable:<#ty as #path::FieldValue>::NULLABLE,default:#default_value}));
-        decodes.push(quote!(#ident: #path::__private::read::<#ty>(record, schema, #id, <Self as #path::Model>::VERSION, #default_read)?));
-        patches.push(quote!(raw = #path::__private::set(db, raw, #id, &self.#ident)?;));
+        model.push(Field {
+            id,
+            label,
+            ident,
+            ty,
+            unique,
+            default,
+            constant,
+        });
     }
     let name = input.ident;
-    let constants = constants.into_iter().map(|(_, declaration)| declaration);
+    let constants = model.iter().map(
+        |Field {
+             unique,
+             constant,
+             ty,
+             id,
+             ..
+         }| {
+            if *unique {
+                quote!(pub const #constant: #path::Index<Self,#ty> = #path::Index::new(#id);)
+            } else {
+                quote!(pub const #constant: u64 = #id;)
+            }
+        },
+    );
+    let uniques = model.iter().filter(|f| f.unique).map(|f| f.id);
+    let checks = model.iter().map(|Field { unique, ty, .. }| {
+        let check = unique.then(|| quote!(#path::__private::unique::<#ty>();));
+        quote!(#check <#ty as #path::FieldValue>::validate_type()?;)
+    });
+    let specs = model.iter().map(|Field{id,ty,label,default,..}| {
+        let value = default.as_ref().map(|expr| quote!(<#ty as #path::FieldValue>::encode_field(&(#expr), db)?))
+            .unwrap_or_else(|| quote!(::core::option::Option::None));
+        quote!(#path::engine::schema::FieldSpec {id:#id,name:#label,kind:<#ty as #path::FieldValue>::KIND,required:!<#ty as #path::FieldValue>::OPTIONAL,nullable:<#ty as #path::FieldValue>::NULLABLE,default:#value})
+    });
+    let decodes = model.iter().map(|Field{ident,ty,id,default,..}| {
+        let read = default.as_ref().map(|expr| quote!(::core::option::Option::Some(|| -> #ty {#expr})))
+            .unwrap_or_else(|| quote!(::core::option::Option::None));
+        quote!(#ident: #path::__private::read::<#ty>(record, schema, #id, <Self as #path::Model>::VERSION, #read)?)
+    });
+    let patches = model.iter().map(
+        |Field { id, ident, .. }| quote!(raw = #path::__private::set(db, raw, #id, &self.#ident)?;),
+    );
     Ok(quote! {
         impl #name {#(#constants)*}
         impl #path::Model for #name {

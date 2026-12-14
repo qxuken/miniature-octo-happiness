@@ -128,6 +128,30 @@ fn run() -> Result<()> {
     if command == "list" && !args.is_empty() && args[0] != "--snapshot" {
         return Err(fail("list accepts only --snapshot ID"));
     }
+    // Attaching a task store can publish schemas and initialize counters.
+    // Reject malformed arguments before opening it.
+    let checkpoint = match command {
+        "undo" | "forget" => Some(args[0].parse::<u64>()?),
+        "list" if !args.is_empty() => Some(args[1].parse::<u64>()?),
+        _ => None,
+    };
+    let priority = match command {
+        "add" if args.iter().any(|s| s.trim().is_empty()) => {
+            return Err(fail("Slug and title are required"));
+        }
+        "title" | "rename" if args[1].trim().is_empty() => {
+            return Err(fail("Title/slug cannot be empty"));
+        }
+        "tag" if args[1].trim().is_empty() => return Err(fail("Tag cannot be empty")),
+        "priority" => {
+            let n = args[1].parse::<u8>()?;
+            if n > 5 {
+                return Err(fail("Priority must be 0..5"));
+            }
+            Some(n)
+        }
+        _ => None,
+    };
     let mut store = open(&path, command == "init")?;
     let tasks = Tasks::attach(&mut store)?;
     match command {
@@ -137,10 +161,9 @@ fn run() -> Result<()> {
             tasks.add(&store, args[0].clone(), args[1].clone())?
         ),
         "list" => {
-            let values = if args.is_empty() {
-                store.read(|r| r.list(&tasks.table))?
-            } else {
-                store.read_retained(args[1].parse()?, |r| r.list(&tasks.table))?
+            let values = match checkpoint {
+                Some(id) => store.read_retained(id, |r| r.list(&tasks.table))?,
+                None => store.read(|r| r.list(&tasks.table))?,
             };
             for task in values {
                 print_task(&task);
@@ -157,9 +180,6 @@ fn run() -> Result<()> {
             Ok(())
         })?,
         "title" | "rename" => {
-            if args[1].trim().is_empty() {
-                return Err(fail("Title/slug cannot be empty"));
-            }
             tasks.update(&store, &args[0], |t| {
                 if command == "title" {
                     t.title = args[1].clone();
@@ -170,9 +190,6 @@ fn run() -> Result<()> {
             })?;
         }
         "tag" => {
-            if args[1].trim().is_empty() {
-                return Err(fail("Tag cannot be empty"));
-            }
             tasks.update(&store, &args[0], |t| {
                 if !t.tags.contains(&args[1]) {
                     t.tags.push(args[1].clone());
@@ -189,10 +206,7 @@ fn run() -> Result<()> {
             Ok(())
         })?,
         "priority" => {
-            let n: u8 = args[1].parse()?;
-            if n > 5 {
-                return Err(fail("Priority must be 0..5"));
-            }
+            let n = priority.ok_or_else(|| fail("Missing priority"))?;
             tasks.update(&store, &args[0], |t| {
                 t.priority = n;
                 Ok(())
@@ -202,20 +216,22 @@ fn run() -> Result<()> {
         "checkpoint" => println!("{}", store.checkpoint()?),
         "history" => {
             for id in store.history()? {
-                let count = store.read_retained(id, |r| Ok(r.list(&tasks.table)?.len()))?;
+                let count = store.read_retained(id, |r| r.count(&tasks.table))?;
                 println!("{id}\t{count} tasks");
             }
         }
         "undo" => println!(
             "Restored checkpoint {}; redo checkpoint: {}",
             args[0],
-            tasks.undo(&store, args[0].parse()?)?
+            tasks.undo(
+                &store,
+                checkpoint.ok_or_else(|| fail("Missing checkpoint"))?
+            )?
         ),
-        "forget" => store.release_checkpoint(args[0].parse()?)?,
-        "upgrade" => println!(
-            "Migrated {} tasks",
-            store.write(|w| w.migrate(&tasks.table, |_, _| Ok(())))?
-        ),
+        "forget" => {
+            store.release_checkpoint(checkpoint.ok_or_else(|| fail("Missing checkpoint"))?)?
+        }
+        "upgrade" => println!("Migrated {} tasks", tasks.upgrade(&store)?),
         _ => unreachable!(),
     }
     Ok(())

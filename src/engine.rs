@@ -27,6 +27,19 @@ pub(crate) struct Retention {
     pub entries: Catalog,
 }
 impl Retention {
+    fn retaining(&self, mem: &Memory, head: &Shared<Head>, next_collection: u64) -> Result<Self> {
+        let mut retention = self.clone();
+        retention.next_id = self.next_id.checked_add(1).ok_or(Error::Exhausted)?;
+        retention.entries.push(
+            mem,
+            Retained {
+                id: self.next_id,
+                head: head.clone(),
+                next_collection,
+            },
+        )?;
+        Ok(retention)
+    }
     fn new() -> Self {
         Self {
             next_id: 1,
@@ -544,17 +557,10 @@ impl Database {
         let state = &publication.state;
         let next = state.head.revision.checked_add(1).ok_or(Error::Exhausted)?;
         let id = state.retention.next_id;
-        let following = id.checked_add(1).ok_or(Error::Exhausted)?;
-        let mut retention = state.retention.clone();
-        retention.next_id = following;
-        retention.entries.push(
-            &self.mem,
-            Retained {
-                id,
-                head: snapshot.head.clone(),
-                next_collection: snapshot.next_collection,
-            },
-        )?;
+        let retention =
+            state
+                .retention
+                .retaining(&self.mem, &snapshot.head, snapshot.next_collection)?;
         let head = self.mem.shared(Head {
             revision: next,
             data_revision: state.head.data_revision,
@@ -957,7 +963,12 @@ impl Transaction<'_> {
         }
         Ok(())
     }
-    fn publish(&self) -> Result<u64> {
+    /// Remaining slots for distinct record keys, independent of byte and observation budgets.
+    pub fn remaining_writes(&self) -> Result<usize> {
+        self.active()?;
+        Ok(self.db.limits().max_writes - self.writes.len())
+    }
+    fn publish(&self, retain_previous: bool) -> Result<(u64, u64)> {
         // The commit gate covers validation, rebasing, persistence and publication.
         // ByteStore methods must not call back into this database.
         let publication = self.db.publication_state()?;
@@ -990,14 +1001,31 @@ impl Transaction<'_> {
             collections,
         })?;
         let next_collection = state.next_collection;
-        publication.publish(head, next_collection, None)?;
-        Ok(next)
+        let next_id = state.retention.next_id;
+        let retention = retain_previous
+            .then(|| {
+                state
+                    .retention
+                    .retaining(&self.db.mem, &state.head, next_collection)
+            })
+            .transpose()?;
+        publication.publish(head, next_collection, retention)?;
+        Ok((next, next_id))
     }
     /// Commit errors are terminal. Conflicts abort; preparation failures fail.
     /// A failed candidate never changes the published root or any old snapshot.
     pub fn commit(&mut self) -> Result<u64> {
+        self.finish(false).map(|(revision, _)| revision)
+    }
+    /// Publish the draft and a bookmark of the immediately preceding head
+    /// in one commit. Returns (committed revision, bookmark ID). On an
+    /// uncertain outcome reopen and reconcile both before repeating the edit.
+    pub fn commit_retaining_previous(&mut self) -> Result<(u64, u64)> {
+        self.finish(true)
+    }
+    fn finish(&mut self, retain_previous: bool) -> Result<(u64, u64)> {
         self.active()?;
-        let result = self.publish();
+        let result = self.publish(retain_previous);
         self.state = match result {
             Ok(_) => TransactionState::Committed,
             Err(Error::Conflict | Error::Io) => TransactionState::Aborted,
