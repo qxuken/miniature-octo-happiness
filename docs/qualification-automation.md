@@ -468,6 +468,7 @@ the bundle root.
 | Key | Pinned file | Required alongside |
 |---|---|---|
 | `mac`, `linux` | `unix/<host>/audited.json` | Worker receipts and `unix/<host>-runner` |
+| `hosted_mac`, `hosted_linux` | `unix/<host>/hosted.json` | Original plans, GitHub jobs and extracted worker receipts for that host |
 | `windows_debug`, `windows_release` | `coordinator/<profile>/mutations/evidence.json` | Selection and raw worker outputs |
 | `publication` | `publication/evidence.json` | Both publication profiles |
 | `coverage_mac`, `coverage_linux` | `coverage/<host>/replay.json` | Corresponding `collector.json` |
@@ -482,6 +483,33 @@ Require exit zero and `replay.complete` in the output `evidence.json`.
 This qualifies only the scheduled mutations and parent coverage for that
 plan. An affected run can pass with just four Unix jobs. An empty
 schedule cannot pass.
+
+### Include GitHub workers in a bundle
+
+Choose one source per host. For example, use `hosted_linux` with
+local `mac`. Supplying both keys for a single host fails the check.
+Use `unix/linux` or `unix/mac` as the host directory. Place these files there.
+
+* `plan/` holds the frozen dispatch plan including `plan.json`.
+  `hosted-plan/` holds the verified GitHub plan artifact.
+* `jobs.json` holds all pages for the original attempt. Include
+  `retries.json` for subsequent partial attempts when applicable.
+* `receipts/` holds the extracted worker directories and `pins.json`.
+  Keep only entries for this host from the verified download inventory.
+  Preserve artifact names, including the original attempt suffix.
+* `hosted.json` holds numeric `run_id` and `attempt`, the original
+  `base` commit (null for a full plan), and `plan_sha256`, `jobs_sha256`
+  and `pins_sha256` for the dispatch manifest, jobs and receipt pins.
+  Include `retries_sha256` when using a retry history.
+
+Pin the descriptor in the outer bundle. Replay reconstructs both plans
+at the bundle revision. The host's ordered matrix rows and case list
+digests must match across plans. A push that ran every Linux shard can
+therefore supply Linux evidence even if macOS ran a smaller selection.
+The verifier checks each selected job and raw worker inventory. A missing
+or rejected shard leaves the host incomplete. Hosted reports identify
+the recorded runner digest. The executable remains unavailable for
+independent hashing.
 
 ## Check a full candidate against one source tree
 

@@ -8021,3 +8021,45 @@ the repository with release xtask at `853a4123` and the candidate in Git.
 A fresh NAS extraction reproduced the report byte for byte. The archive
 includes the Linux verifier output and profiles but omits Linux build
 objects. The combined replay uses the saved native verification receipts.
+
+### Joining hosted Unix workers to a candidate plan
+
+[Bundle replay](qualification-automation.md#include-github-workers-in-a-bundle)
+can use a hosted Linux or macOS run independently. The bundle checks
+the original dispatch against Git, compares that host's job rows and case
+lists to the requested plan and replays the raw worker logs. Supplying
+both local and hosted pins for one platform fails replay.
+
+* The [PR #116 run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49248407464)
+  at `817fb5ec` passed the complete **affected** schedule. All 70 Linux
+  and four macOS worker results matched the earlier four-attempt replay.
+  Both Windows coordinator profiles and logical publication passed.
+  macOS and Docker Linux arm64 produced byte-identical reports.
+* At `ab15359e`, the [main run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49293802416)
+  scheduled the full Linux selection. The saved in-progress capture
+  verified 15 workers with 1,912 case executions and 7,645 commands.
+  The 55 missing workers kept Linux incomplete. The reduced macOS
+  schedule was rejected against the full plan. The candidate remains
+  at 13 of 15 pins with coverage gaps.
+* Separate negative checks rejected a changed jobs file, changed case
+  list, wrong descriptor digest, changed inventory pins and competing
+  local and hosted keys. After restoring inputs the original partial
+  report reproduced exactly.
+
+The [two digests](decisions/hosted-bundle-ab15359e.sha256) cover files
+under `qualification-ab15359e/hosted-partial` on the NAS. Verify both,
+extract into a fresh directory and run `bash "$extracted/restore"` from
+the repository with the current release xtask. Run
+`bash "$extracted/extra"` after restore. For the completed dispatch,
+extract the [original archive](decisions/r1-retry-817fb5ec.sha256) into
+`$extracted/hist`, then run `bash "$extracted/hist/combine"`. Compare
+`hist/recheck/report.json` with `expected-817fb5ec.json` in the extracted
+directory. Immediate NAS readback leaves independent custody open.
+
+macOS passed 395 xtask binary tests with three ignored, strict xtask
+Clippy and workspace formatting. The 29 selected tests passed in debug
+and release on both arm64 hosts. Source reconciliation counted 13,131
+decisions in 259 files, 5,864 blind spots and 7,950 open tooling records.
+The four `r1-bundle-` controls and nine `r1-hosted-guard-` controls
+were caught in each macOS profile. Fresh NAS extraction reproduced both
+the partial Linux report and the complete historical report byte for byte.
