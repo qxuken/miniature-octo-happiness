@@ -7784,3 +7784,12 @@ the debug xtask at `73fdcf91`, restore the pinned matrix archive and
 report under `target/archived-proof`, then run `bash "$extracted/matrix"`
 from the repository root using the absolute extraction path.
 Hosted qualification of the changed source remains open.
+
+### R7 local archive restoration at a68c235d
+
+The [macOS restore drill](proof-custody.md#local-restore-drill-at-a68c235d)
+verified 89 archives (4,841,103,137 bytes) and all 50 nested pins from
+the 95 checksum lists added since `70e3c832`. Verification rejected a
+real disk-full partial restore. A fresh run passed all 89 transfers.
+These checkpoints span multiple source revisions. Off-machine storage,
+independent restoration and qualification of one frozen release remain open.

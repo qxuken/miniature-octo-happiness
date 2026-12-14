@@ -82,3 +82,42 @@ replay scripts.
 | `r3-afc92dc` | `sh restore.sh` |
 | `compatibility-afc92dc` | `python3 replay.py .` |
 | `windows-afc92dc` | `bash restore.sh` |
+
+## Local restore drill at a68c235d
+
+The [drill receipt](decisions/custody-a68c235d.sha256) covers all 95
+checksum lists added between `70e3c832` and `a68c235d`. Of these,
+89 pin individual archives and six pin 50 evidence files inside them.
+The release build of xtask on arm64 macOS staged, verified, restored
+and verified each archive individually. The original pool stayed in
+place. Each restored copy matched the trusted SHA-256 and the original
+bytes. All 88 compressed tar listings and the ZIP integrity test passed.
+The separate nested check streamed each specified evidence file from
+the original archives and compared its SHA-256 to the corresponding
+Git pin.
+
+The first attempt ran out of space after 37 archives while restoring
+`r1-expansion-linux-5560c6d.tar.zst`. The 150,317,936-byte staged copy
+still verified. The partial 17,260,544-byte restore lacked a completion
+marker and failed verification. After reclaiming temporary space, the
+drill restarted in a fresh directory and passed all 89 archives totaling
+4,841,103,137 bytes. The retry checks for space for two copies plus
+512 MiB before each transfer. Other writers can still exhaust capacity.
+
+For replay on macOS, use the reviewed tree at `a68c235d`, its Git
+history, the original archive pool and the release build described
+above. Verify the receipt checksum and extract it separately. From
+the repository root with `extracted` set to the absolute extraction
+path, run the following commands.
+
+```sh
+set -eo pipefail
+bash "$extracted/audit"
+bash "$extracted/nested" | diff -u "$extracted/inner.log" -
+bash "$extracted/drill" | diff -u "$extracted/results" -
+```
+
+The audit checks the recorded manifest bindings and outcomes. The
+last two commands reread the evidence and repeat the copy cycle.
+The NAS was unavailable. Independent custody, restore after reconnect
+and semantic replay of the final release remain open.
