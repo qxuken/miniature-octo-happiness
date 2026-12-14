@@ -218,11 +218,12 @@
     "xtask/src/quota_oracle.rs": "2e2be7f19cfd404eabe99e716a53f5eb97558b68431da95f1ba29b4ecc5c9bf9",
     "xtask/src/quota_writeback.rs": "946fba589218567fc275f45e648b8fed8cb87a91ef1dcc3a3bbf071b0fe2d4b4",
     "xtask/src/r1_plan.rs": "e43b6da637f83e41fef26b35485a682afe4f7409e153e0e137dc4625bcc6c1d1",
-    "xtask/src/r1_plan/qualify.rs": "4d3a7cc45d4b9985bc9f76a0b023a9b9ff41348666dcd81a62f3828b2fbac655",
-    "xtask/src/r1_plan/qualify/comparison.rs": "3e60a9fa97449b49f1b7957514e144512b59fc605ed0f7c4aa1cb440e6307730",
+    "xtask/src/r1_plan/qualify.rs": "cedc9f86926185b6babdc711e4da4fe70237dc08a4e2fcb1ea86257efe0bebfc",
+    "xtask/src/r1_plan/qualify/bundle.rs": "f7776f7a844d9f08e26e6d088653278d590470643f2ec4bc4aa543687e716ba0",
+    "xtask/src/r1_plan/qualify/comparison.rs": "45123a6542f5bde7e3c7dd897622aa474b66949cf70815d5a48b6353257b09f6",
     "xtask/src/r1_plan/qualify/windows.rs": "ede74d2edf20620cd990594b567bb2243eed16531501b748b61f33bde9c2f027",
     "xtask/src/r1_plan/qualify/worker.rs": "a6a638ab2a4fef64e4d855f0294d5e45a87efde0f8201757bea8a394cab04ecf",
-    "xtask/src/r1_plan/qualify/worker/hosts.rs": "9dac42e9b8c9ac761df96054566c622d34a32c6980f598d7106cc85c6ba93556",
+    "xtask/src/r1_plan/qualify/worker/hosts.rs": "454de0d5cddb99ae9e2ec98ebeb8616f1f45a4aba9525ae989896506cc43a88b",
     "xtask/src/replica_progress.rs": "5b72a1aa368303d3c43ea004a95e9de59e87f78df2f45614ad56a548601d2830",
     "xtask/src/replica_progress/monitor.rs": "53081b155fe4a54391d4cee507f711013dcbac79cfb2c181963f05b26066061c",
     "xtask/src/resource_campaign.rs": "eb06d4a102edb476b24da4b26492c6fee147c078fbf1475b55b5f1174bf49aa7",
@@ -517,7 +518,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "544ff7dddf911192754e0500393f8c93001a6de0672cd257e462c8316b4348c7",
+    "xtask/tests/mutations.json": "6ab5487fe0d2d72b1423442e8147f35e4da95f0e1692b6bb03e7311056e1d756",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -628,7 +629,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 6071
+    "xtask::xtask": 6100
   },
   "groups": [
     {
@@ -113703,6 +113704,191 @@
         },
         {
           "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BUNDLE-COMPLETE-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/bundle.rs",
+        "owner": "complete",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "!self.rows.is_empty()",
+          "self.missing.is_empty()"
+        ],
+        "start_byte": 2282
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/bundle.rs",
+          "name": "missing_rejected_or_degraded_evidence_independently_prevents_completion"
+        }
+      ],
+      "mutations": [
+        "r1-bundle-rows",
+        "r1-bundle-missing"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BUNDLE-COMPLETE-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/bundle.rs",
+        "owner": "complete",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "!self.rows.is_empty()",
+          "self.missing.is_empty()",
+          "self.rejected.is_empty()"
+        ],
+        "start_byte": 2282
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/bundle.rs",
+          "name": "missing_rejected_or_degraded_evidence_independently_prevents_completion"
+        }
+      ],
+      "mutations": [
+        "r1-bundle-rows",
+        "r1-bundle-missing",
+        "r1-bundle-rejected"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "BUNDLE-COMPLETE-4",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/bundle.rs",
+        "owner": "complete",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "!self.rows.is_empty()",
+          "self.missing.is_empty()",
+          "self.rejected.is_empty()",
+          "self.degraded.is_empty()"
+        ],
+        "start_byte": 2282
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/bundle.rs",
+          "name": "missing_rejected_or_degraded_evidence_independently_prevents_completion"
+        }
+      ],
+      "mutations": [
+        "r1-bundle-rows",
+        "r1-bundle-missing",
+        "r1-bundle-rejected",
+        "r1-bundle-degraded"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
             true
           ],
           "outcome": true

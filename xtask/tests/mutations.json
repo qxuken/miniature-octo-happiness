@@ -51613,6 +51613,54 @@
       "exact_test": "quota_host::tests::cleanup_does_not_detach_a_new_device_after_unmount",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-bundle-rows",
+      "file": "xtask/src/r1_plan/qualify/bundle.rs",
+      "old": "!self.rows.is_empty()",
+      "new": "true",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::bundle::tests::missing_rejected_or_degraded_evidence_independently_prevents_completion",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-bundle-missing",
+      "file": "xtask/src/r1_plan/qualify/bundle.rs",
+      "old": "self.missing.is_empty()",
+      "new": "true",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::bundle::tests::missing_rejected_or_degraded_evidence_independently_prevents_completion",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-bundle-rejected",
+      "file": "xtask/src/r1_plan/qualify/bundle.rs",
+      "old": "self.rejected.is_empty()",
+      "new": "true",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::bundle::tests::missing_rejected_or_degraded_evidence_independently_prevents_completion",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-bundle-degraded",
+      "file": "xtask/src/r1_plan/qualify/bundle.rs",
+      "old": "self.degraded.is_empty()",
+      "new": "true",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::bundle::tests::missing_rejected_or_degraded_evidence_independently_prevents_completion",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

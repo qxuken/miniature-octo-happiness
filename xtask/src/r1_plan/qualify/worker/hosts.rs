@@ -63,17 +63,42 @@ fn read(path: &Path) -> Result<Vec<u8>> {
     Ok(fs::read(path)?)
 }
 
-struct ReplaySet<'a> {
-    options: &'a Options,
+pub struct ReplaySet<'a> {
+    input: &'a Path,
+    revision: &'a str,
+    plan_sha256: &'a str,
     files: &'a Files,
     source: Value,
     registry: String,
 }
 
-impl ReplaySet<'_> {
-    fn host(&self, name: &str, os: &str, label: &str, pin: &str) -> Result<Value> {
-        let opts = self.options;
-        let root = opts.input.join(name);
+impl<'a> ReplaySet<'a> {
+    pub fn new(
+        src: &Path,
+        input: &'a Path,
+        revision: &'a str,
+        plan_sha256: &'a str,
+        files: &'a Files,
+    ) -> Result<Self> {
+        let source = json!({"source":revision,"copied_source_sha256":qualification_inventory(src,&[])?,
+        "source_hashes":assurance::snapshot(src)?});
+        let registry = fs::read_to_string(src.join("xtask/tests/mutations.json"))?;
+        let manifest: Value = serde_json::from_slice(&files[MANIFEST])?;
+        ensure!(
+            digest(registry.as_bytes()) == manifest["r1"]["registry_sha256"],
+            "archived registry mismatch"
+        );
+        Ok(Self {
+            input,
+            revision,
+            plan_sha256,
+            files,
+            source,
+            registry,
+        })
+    }
+    pub fn host(&self, name: &str, os: &str, label: &str, pin: &str) -> Result<Value> {
+        let root = self.input.join(name);
         let store = root.join("receipts");
         ensure!(
             root.symlink_metadata()?.is_dir() && store.symlink_metadata()?.is_dir(),
@@ -81,7 +106,7 @@ impl ReplaySet<'_> {
         );
         let report = read(&root.join("audited.json"))?;
         ensure!(digest(&report) == pin, "{name} audit pin mismatch");
-        let runner = opts.input.join(format!("{name}-runner"));
+        let runner = self.input.join(format!("{name}-runner"));
         ensure!(runner.symlink_metadata()?.is_file(), "invalid runner");
         let mut source = self.source.clone();
         source["runner_sha256"] = json!(sha(&runner)?);
@@ -102,7 +127,7 @@ impl ReplaySet<'_> {
                 .as_u64()
                 .context("missing device")?;
             ensure!(*device.get_or_insert(dev) == dev, "worker device changed");
-            let identity = json!({"plan_sha256":opts.plan_sha256,"job":job.name,
+            let identity = json!({"plan_sha256":self.plan_sha256,"job":job.name,
             "case_sha256":digest(job.list.as_bytes()),"number":number,"device":dev});
             if source["rustc"].is_null() {
                 let worker = dir.join("worker");
@@ -122,8 +147,8 @@ impl ReplaySet<'_> {
             let hash = checked(&dir, &identity, job, &input).with_context(|| job.name.clone())?;
             verified.insert(&job.name, json!({"attempt":number,"sha256":hash}));
         }
-        let expected = json!({"scope":"selected local R1 jobs only","host":label,"revision":opts.candidate.revision,
-        "planned":selected.len(),"job_filter":null,"complete":true,"plan_sha256":opts.plan_sha256,
+        let expected = json!({"scope":"selected local R1 jobs only","host":label,"revision":self.revision,
+        "planned":selected.len(),"job_filter":null,"complete":true,"plan_sha256":self.plan_sha256,
         "verified":verified,"rejected":{}});
         let mut bytes = serde_json::to_vec_pretty(&expected)?;
         bytes.push(b'\n');
@@ -137,20 +162,8 @@ impl ReplaySet<'_> {
 fn replay(c: &mut Campaign<'_>, opts: &Options, files: &Files) -> Result<()> {
     let src = super::super::extract(c, &opts.candidate)?;
     let revision = &opts.candidate.revision;
-    let source = json!({"source":revision,"copied_source_sha256":qualification_inventory(&src,&[])?,
-        "source_hashes":assurance::snapshot(&src)?});
-    let registry = fs::read_to_string(src.join("xtask/tests/mutations.json"))?;
     let manifest: Value = serde_json::from_slice(&files[MANIFEST])?;
-    ensure!(
-        digest(registry.as_bytes()) == manifest["r1"]["registry_sha256"],
-        "archived registry mismatch"
-    );
-    let set = ReplaySet {
-        options: opts,
-        files,
-        source,
-        registry,
-    };
+    let set = ReplaySet::new(&src, &opts.input, revision, &opts.plan_sha256, files)?;
     let mac = set.host("mac", "macos", "macos-latest", &opts.mac_sha256)?;
     let linux = set.host("linux", "linux", "ubuntu-latest", &opts.linux_sha256)?;
     let matrix: Value = serde_json::from_slice(&files["matrix.json"])?;

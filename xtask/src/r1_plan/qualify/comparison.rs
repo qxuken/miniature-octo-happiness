@@ -37,7 +37,7 @@ fn pinned(path: &Path, pin: &str) -> Result<Value> {
         "receipt digest mismatch for {}",
         path.display()
     );
-    Ok(serde_json::from_slice(&data)?)
+    crate::delivery::json(&data)
 }
 
 const MEASURED: &str = "measured-parent-object";
@@ -223,22 +223,33 @@ fn compare(rev: &str, mac: Host, linux: Host) -> Result<Value> {
     )
 }
 
-pub fn run(run: &Run, opts: Options) -> Result<()> {
-    let rev = &opts.revision;
-    commit(&run.root, rev)?;
-    let mac = load(
-        &opts.input.join("mac"),
-        &opts.mac_sha256,
-        rev,
-        "aarch64-apple-darwin",
-    )?;
+pub(super) fn pair(
+    input: &Path,
+    rev: &str,
+    mac_pin: &str,
+    linux_pin: &str,
+    sources: Option<&Value>,
+) -> Result<Value> {
+    let mac = load(&input.join("mac"), mac_pin, rev, "aarch64-apple-darwin")?;
     let linux = load(
-        &opts.input.join("linux"),
-        &opts.linux_sha256,
+        &input.join("linux"),
+        linux_pin,
         rev,
         "aarch64-unknown-linux-gnu",
     )?;
-    let report = compare(rev, mac, linux)?;
+    if let Some(expected) = sources {
+        ensure!(
+            mac.sources == *expected && mac.clean && linux.clean,
+            "coverage source or replay revision mismatch"
+        );
+    }
+    compare(rev, mac, linux)
+}
+
+pub fn run(run: &Run, opts: Options) -> Result<()> {
+    let rev = &opts.revision;
+    commit(&run.root, rev)?;
+    let report = pair(&opts.input, rev, &opts.mac_sha256, &opts.linux_sha256, None)?;
     println!("{}", serde_json::to_string_pretty(&report)?);
     ensure!(
         report["complete"] == true,

@@ -11,6 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod bundle;
 mod comparison;
 mod windows;
 mod worker;
@@ -36,6 +37,8 @@ pub enum Command {
     Audit(worker::Options),
     /// Replay archived Linux and macOS R1 receipts against the candidate tree.
     VerifyHosts(worker::hosts::Options),
+    /// Recheck every scheduled R1 and parent coverage receipt against one pinned plan.
+    VerifyBundle(bundle::Options),
     /// Replay Windows coordinator or logical publication profiles against a pinned plan.
     VerifyWindows(windows::Options),
     /// Compare two pinned full native coverage replays. Incomplete pairs exit nonzero.
@@ -250,6 +253,7 @@ impl Command {
     pub fn run(self, run: &Run) -> Result<()> {
         match self {
             Self::VerifyWindows(options) => windows::run(run, options),
+            Self::VerifyBundle(options) => bundle::run(run, options),
             Self::VerifyHosts(options) => worker::hosts::verify_hosts(run, options),
             Self::CompareCoverage(options) => comparison::run(run, options),
             Self::Run(options) => worker::execute(run, options),
