@@ -1,5 +1,6 @@
-//! Replay parent-only coverage from a pinned campaign. Only local toolchain
+//! Replay parent and optional direct child coverage from a pinned campaign. Only local toolchain
 //! programs run. Saved commands and test executables are data.
+pub(crate) mod children;
 use crate::{
     assurance::{self, Campaign},
     coverage::{self, Mode},
@@ -36,6 +37,9 @@ pub struct Options {
     /// Expected package::target labels. Omit to require every eligible object.
     #[arg(long)]
     select: Vec<String>,
+    /// Additionally require direct CLI child reports for all selected supported harnesses.
+    #[arg(long)]
+    require_children: bool,
 }
 
 fn array(v: &Value) -> Result<&[Value]> {
@@ -737,12 +741,16 @@ fn verify(c: &mut Campaign<'_>, opts: Options, dir: &Path) -> Result<()> {
         "label,status,passed,ignored,parent_profiles,child_profiles,covered_branches,branches,object_sha256\n",
     );
     let mut measured = 0;
+    let mut direct = Vec::new();
     for (i, (row, bin)) in rows.iter().zip(&files).enumerate() {
         csv.push_str(
             &replay
                 .object(c, i, row, bin)
                 .with_context(|| format!("object {i}: {}", row["label"]))?,
         );
+        if opts.require_children && children::policy(text(&row["label"])?).is_some() {
+            direct.push(replay.children(c, i, row, array(&e["artifacts"])?)?);
+        }
         measured += usize::from(row["status"] == "measured-parent-object");
     }
     let qualified = measured == rows.len();
@@ -764,6 +772,15 @@ fn verify(c: &mut Campaign<'_>, opts: Options, dir: &Path) -> Result<()> {
         output.join("summary.json"),
         serde_json::to_vec_pretty(&summary)?,
     )?;
+    if opts.require_children {
+        ensure!(!direct.is_empty(), "no supported CLI child selections");
+        let report = json!({"revision":revision,"evidence_sha256":opts.evidence_sha256,"direct_children":direct});
+        fs::write(
+            output.join("children.json"),
+            serde_json::to_vec_pretty(&report)?,
+        )?;
+        c.evidence["child_replay"] = report;
+    }
     c.evidence["replay"] = summary;
     c.evidence["verified"] = json!(true);
     Ok(())

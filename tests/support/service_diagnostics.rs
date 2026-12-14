@@ -1,4 +1,7 @@
 //! Small process/canary fixture shared by the two service diagnostic targets.
+#[allow(dead_code)] // Only Study uses captured one-shot commands.
+#[path = "coverage_child.rs"]
+pub mod coverage_child;
 use std::{
     fs,
     io::Write,
@@ -75,6 +78,7 @@ impl Process {
             .stderr(fs::File::create(&stderr).unwrap())
             .spawn()
             .unwrap();
+        coverage_child::launched(&command, child.id());
         Self {
             child,
             stdout,

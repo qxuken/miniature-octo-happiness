@@ -3,6 +3,7 @@
 use crate::{
     assurance::{self, Campaign},
     coverage::{self, Mode, Scope},
+    coverage_verify::children as child_coverage,
     instrumentation,
     support::{Run, cmd, path, sha, text},
 };
@@ -220,6 +221,19 @@ fn execute(
             "Executable changed before execution"
         );
         let stage = format!("{label}-tests");
+        let tracked = item["label"]
+            .as_str()
+            .and_then(child_coverage::policy)
+            .is_some();
+        let launch_dir = dest.join("launches");
+        if tracked {
+            fs::create_dir(&launch_dir)?;
+        }
+        let key = path(child_coverage::ENV);
+        let previous = c.env.remove(&key);
+        if tracked {
+            c.env.insert(key.clone(), path(&launch_dir));
+        }
         let execution = c.command_at(
             vec![path(&binary)],
             &stage,
@@ -227,6 +241,13 @@ fn execute(
             timeout as f64,
             Path::new(text(&item["cwd"])?),
         );
+        c.env.remove(&key);
+        if let Some(previous) = previous {
+            c.env.insert(key, previous);
+        }
+        if tracked {
+            result["direct_launches"] = child_coverage::launches(&launch_dir)?;
+        }
         let command = c.evidence["commands"].as_array().unwrap().last().unwrap();
         result["test_exit"] = command["exit_code"].clone();
         result["pid"] = command["supervision"]["pid"].clone();
