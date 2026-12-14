@@ -6368,3 +6368,51 @@ and their totals from raw LLVM summaries. The underlying objects and
 profiles remain in the earlier two platform archives. Independent NAS
 custody is pending. The next shared tooling target is replica progress
 reporting. Linux quota orchestration warrants its own native checks.
+
+### Replica progress rollback at 62e31b1
+
+Two regressions reproduced on the observer at `a96f1c6`. The first allowed
+a source at 3 to reach ship despite a saved observation at 4. The second
+accepted a poll at 3 between source descriptions at 4 and 5. The observer
+now checks the prior before invoking the CLI operation and checks the
+operation revision before accepting the follower receipt. The guard cannot
+undo a ship that already ran. See [replica progress](replica-progress.md).
+
+| Directed control | Reject | Accept |
+|---|---|---|
+| `r1-progress-identity` | Different file identity at 4 | Same enrollment at 4 |
+| `r1-progress-prior` | Saved 4, initial 3, no export | Saved 4, initial 4 or 5 |
+| `r1-progress-operation` | Initial 4, poll or ship 3 | Initial 4, operation 4 or 5, final 5 |
+
+On macOS arm64 and Docker Linux arm64, Rust 1.100.0 passed all 31 focused
+observer and mutation tests in each profile and all-target xtask Clippy
+with warnings denied. The separately invoked authenticated release fixture
+passed on both trees on both hosts. Following the dropped reply, reopening
+reported 3/3, then 4/3 and 4/4 for local/follower progress. Two refused
+polls returned no fresh follower revision. The Unix fixture runs detached.
+The final observer, CLI and fixture hashes match the corresponding builds
+in the clean checkouts. No native Windows run is claimed.
+
+The focused macOS parent profile measured 176/298 branch outcomes before
+and 190/308 after in `xtask/src/replica_progress.rs` with nightly-2026-10-09.
+These runs exclude the authenticated fixture. A shared target directory
+reused the old executable across checkouts. Discarding that run and using
+separate targets yielded 10 and 13 passing tests, distinct executable hashes
+and a single matching file per LLVM summary. This measures branch outcomes
+only. Compiler-wide MC/DC remains unmeasured.
+
+Source reconciliation found 12,642 decisions across 248 files, 5,517
+scanner blind spots and zero failures. Four additional decisions and three
+directed pairs leave 7,605 tooling gaps including 5,577 in the xtask binary.
+Runtime and driver queues remain clear.
+
+All three named mutants failed their exact assertion after passing baselines
+on both hosts in debug and release (12/12). From a clean checkout run
+`target/release/xtask mutations --case r1-progress- --toolchain 1.100.0`
+and repeat with `--release`. Verify the [archive checksum](decisions/r1-progress-62e31b1.sha256)
+under `target/archived-proof`, extract into an empty directory and run
+`sh restore.sh` with Git, jq, tar and shasum. Fresh restoration checked
+383 entries, both source trees, the observed progress transitions, binary
+identities and all mutant verdicts. Re-exporting both restored profiles
+with their matching objects reproduced the LLVM summaries byte for byte.
+Independent NAS custody remains pending.

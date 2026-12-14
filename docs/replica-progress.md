@@ -65,6 +65,15 @@ follower regression and same-revision receipt digest changes. A newer source
 head can appear after capture; `local.revision` identifies the view actually
 used, not a continuously sampled head.
 
+The observer checks enrollment and the previous local revision before it
+invokes `poll` or `ship`. For example, if the saved local revision is 4 and
+the source now describes revision 3, the observer rejects the prior comparison
+and never starts shipping. If the initial description reads 4 and the operation
+reports 3, the observer reports `local_rollback` even if the source subsequently
+advances to 5. In that case the operation has already run. A ship may have
+installed an image, so its follower status is unknown until a fresh poll.
+These comparisons cover observed revisions only.
+
 Prior observations are caller-trusted local records, not signed attestations.
 A prior receipt is labeled historical-only while fresh progress is unknown;
 it is never presented as the result of a failed poll. A fresh newer receipt
