@@ -187,6 +187,12 @@ hard links. The command writes a complete file in a temporary directory
 under the input root before linking it to the final name. A failed write
 leaves the final name free for retry. If the process is interrupted,
 retain any existing pins and use a fresh extraction for another capture.
+
+Replay accepts a regular `pins.json` file up to 1 MiB. It reads at most
+one extra byte to detect growth after the metadata check. A read error
+after a valid JSON prefix fails replay, as does an error while enumerating
+the artifact directories. Keep the input directory unchanged throughout
+replay.
 The index is reproducible from the verified ZIPs and carries no power-loss
 durability guarantee.
 

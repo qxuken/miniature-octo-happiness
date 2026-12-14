@@ -7592,3 +7592,23 @@ The pins SHA-256 was
 No receipt was rejected. Verification exited 1 as required for five
 missing Linux release and 68 missing macOS receipts. Windows minimum
 Rust and TSan are separate gates.
+
+### Hosted replay input bounds at 61aedb33
+
+The [pin reader](qualification-automation.md#pin-extracted-hosted-receipts)
+now enforces the 1 MiB ceiling during the read. A valid document exactly
+at the ceiling succeeds. A longer stream stops at byte 1,048,577 and
+fails before decoding. An I/O failure after valid JSON propagates, as
+does an enumeration error after a valid directory entry. Other cases
+cover missing and oversized metadata, malformed JSON, invalid value
+types, non-directory artifacts and an invalid filename on Linux.
+
+All eight dispatch tests passed on macOS and Docker Linux arm64 in debug
+and release. The [restored archive](decisions/hosted-input-61aedb33.sha256)
+verified 34 detections across 126 commands with matching baselines, logs,
+process records and scheduled names. Run `bash audit` after extraction.
+The updated macOS debug verifier reproduced the previous 66-worker
+report byte for byte, including the 73 missing receipts. Strict macOS
+xtask Clippy passed. The inventory reconciled 13,021 decisions in 257
+files with 5,787 blind spots and 7,889 remaining tooling decisions.
+File open and directory open failures still need individual controls.
