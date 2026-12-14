@@ -7043,3 +7043,28 @@ cleanup, workflow step and both dispatch reports. Run
 `bash "$extracted/restore"` with an absolute path to a new extraction
 and the release xtask built. Hosted execution of the new preflight,
 off-machine restore and full qualification remain open.
+
+### Hosted coordinator recovery at 1426e0d6
+
+The [Linux x64](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916/job/151406520553)
+and [Windows x64](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916/job/151406520249)
+jobs exercised packages built from test merge `16055d09`. The tree
+matches PR head `1426e0d6`. Both packages recorded build and runtime
+feature mask 3. The downloaded manifests covered 1,580 Linux files
+and 1,583 Windows files. The four recovery reports agreed with their
+respective package manifest hashes before upload and after extraction.
+
+Each debug and release run on each side of the download checked four
+pending restore cases. With no prior request the result was revision
+5, value 42 and sequence 1. With a prior request the result was
+revision 6, value 99 and sequence 2. Both forwarding choices survived
+a second lost reply. All 32 recorded outcomes preserved the originals,
+retained both roots and reported stable local replay.
+
+A fresh local [archive](decisions/hosted-coordinator-1426e0d.sha256)
+restore checked the four GitHub ZIP digests, package files, 16 retained
+executable hashes against their respective reports, 40 command outcomes
+and cleanup flags, plus the exact case lines. Run
+`bash "$extracted/check"` with an absolute path to a fresh extraction.
+This checks saved evidence without executing the binaries. Native
+macOS package recovery and final release qualification remain separate.
