@@ -219,6 +219,73 @@ pub fn run(root: &Path, check_only: bool) -> Result<()> {
 mod tests {
     use super::*;
     #[test]
+    fn regeneration_propagates_io_and_parse_errors_before_replacing_output() {
+        let dir = crate::support::Scratch::new(&std::env::temp_dir(), "odin-errors").unwrap();
+        let root = dir.path();
+        let header = root.join("include/weekend_db.h");
+        let binding = root.join("bindings/odin/weekend_db.odin");
+        fs::create_dir(root.join("include")).unwrap();
+        fs::create_dir_all(root.join("bindings/odin")).unwrap();
+        fs::write(&binding, "previous").unwrap();
+        let missing = || {
+            let error = run(root, false).unwrap_err();
+            assert_eq!(
+                error.downcast_ref::<std::io::Error>().unwrap().kind(),
+                std::io::ErrorKind::NotFound
+            );
+        };
+        missing();
+        assert_eq!(fs::read_to_string(&binding).unwrap(), "previous");
+        fs::write(&header, "wdb_status wdb_bad(int (*callback)(int));").unwrap();
+        assert_eq!(
+            run(root, false).unwrap_err().to_string(),
+            "unsupported C declaration: int (*callback)(int)"
+        );
+        assert_eq!(fs::read_to_string(&binding).unwrap(), "previous");
+        fs::write(&header, "uint32_t wdb_version(void);").unwrap();
+        fs::remove_file(&binding).unwrap();
+        fs::remove_dir(root.join("bindings/odin")).unwrap();
+        missing();
+        fs::create_dir(root.join("bindings/odin")).unwrap();
+        run(root, false).unwrap();
+        assert!(
+            fs::read_to_string(&binding)
+                .unwrap()
+                .contains("wdb_version :: proc() -> u32 ---")
+        );
+        run(root, true).unwrap();
+    }
+    #[test]
+    fn mixed_parameters_preserve_types_and_reject_invalid_depths() {
+        let header = "typedef struct wdb_memory_usage {
+            size_t live_bytes; size_t peak_bytes; size_t limit_bytes;
+        } wdb_memory_usage;
+        wdb_status wdb_mix(wdb_tx *tx, wdb_tx **out, wdb_memory_usage *usage,
+            uint8_t *bytes, uint64_t *buffer, int32_t *number, size_t length);";
+        let output = generate(header).unwrap();
+        assert!(output.contains(concat!(
+            "wdb_mix :: proc(tx: Transaction, out: ^Transaction, usage: ^Memory_Usage, ",
+            "bytes: [^]u8, buffer: [^]u64, number: ^i32, length: c.size_t) -> Status ---"
+        )));
+        assert!(!output.contains("Allocator :: struct"));
+        for (replacement, error) in [
+            ("wdb_tx tx", "opaque handle must be a pointer"),
+            (
+                "wdb_memory_usage usage",
+                "wdb_memory_usage pointer required",
+            ),
+            ("uint16_t n", "unsupported C parameter type: uint16_t"),
+            ("uint64_t **n", "unexpected pointer depth"),
+        ] {
+            assert_eq!(
+                generate(&header.replace("wdb_tx *tx", replacement))
+                    .unwrap_err()
+                    .to_string(),
+                error
+            );
+        }
+    }
+    #[test]
     fn checked_out_crlf_binding_passes_but_declaration_drift_rejects() {
         let dir = crate::support::Scratch::new(&std::env::temp_dir(), "odin-crlf").unwrap();
         fs::create_dir_all(dir.path().join("include")).unwrap();

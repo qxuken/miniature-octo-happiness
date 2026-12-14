@@ -1266,3 +1266,460 @@ images at revision 1,669 and checked 4,096 keys, including nested maps,
 in the current view and each of 64 retained views. Hashes were unchanged
 after replay. Extract the [local archive](decisions/r3-long-3a703bf.sha256)
 on macOS arm64 and run `sh restore.sh`.
+
+### Snapshot acquisition deadlines at 5693f06
+
+The earlier scheduled trace measured a request from dispatch through
+value verification. A slow scan could therefore make an impossible
+snapshot look feasible. A reproducer acquired revision 136 in 50 ns,
+then spent most of a 900,000 ns request checking values. The earlier
+oracle accepted a writer that started committing one tick after that
+acquisition had already ended.
+
+The fixed-arrival worker now captures one timestamp when the request
+starts and uses it as the origin for acquisition duration. The seed
+declares `"acquisition_origin":"request_start"`. The verifier requires
+this declaration. Use the original controller to replay earlier
+unmarked traces. The seven reader fields retain their order and size.
+Completion-paced samples do not require this marker.
+
+For each revision, the earliest acquisition end across all readers
+bounds its publication from above. The latest start bounds the next
+publication from below. The verifier checks the acquisition fits inside
+service before adding its duration to the start. It still charges the
+entire scan to service and response. Equality at a shared clock tick
+remains feasible, including zero-duration acquisitions. These intervals
+bound possible publication times without identifying a unique instant.
+
+The 32-cycle trial repeated the 1,000 µs reader and 24,000 µs writer
+periods with 96 MiB for the active database and 256 MiB for compaction.
+Each row represents one run with 98,304 reader requests, 1,536 commits
+and 32 maintenance and reopen operations. Times are p99.
+
+| Host | Acquisition µs | Reader response ms | Commit ms | Writer response ms | Compact ms | Reopen ms | Peak engine bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| macOS arm64 APFS | 1.000 | 4.469 | 35.114 | 167.181 | 655.471 | 150.280 | 93,441,812 |
+| Docker Linux arm64 ext4 | 2.000 | 5.555 | 6.920 | 14.148 | 705.234 | 157.204 | 93,058,312 |
+
+All 1,504 intermediate revisions were observed on each host. An
+independent sweep ordered acquisition and commit intervals by their
+start and finish times. It checked the revision sequence, writer values,
+digest and latency summaries. A fresh macOS reader then scanned the
+final current revision 1,669 and all 64 retained revisions on both
+images, including the nested map values. Image hashes matched before
+and after reading. The macOS and Linux traces used 4,820,546 and
+4,851,685 bytes respectively, below the existing 8 MiB limit.
+
+To repeat, use the [32-cycle command](#longer-contention-and-maintenance-at-3a703bf)
+with checkout and revision `5693f06fe4930f73d60c2b860b06d3fd6217efdf`
+and fresh output directories. The [archive digest](decisions/r3-acquisition-5693f06.sha256)
+pins the local evidence. After extracting into an empty directory on
+macOS arm64, run `sh restore.sh` with Python 3.11 or later and shasum.
+The replay uses the archived independent digest and root readers.
+These are development-host measurements. Deployment budgets and a
+wall-clock soak remain open.
+
+## Copy verification at 372ac0d
+
+Fresh runs on arm64 macOS/APFS and Docker Linux/ext4 both reached revision
+212 after 32 contended commits. The current and 64 retained roots passed
+the independent byte checks. All four application digests agreed across
+hosts. The independently written databases had different file hashes.
+The byte comparison below applies within each run.
+
+| Stage | Bytes on each host |
+|---|---:|
+| Initial revision 180 and draft pressure | 63,401,984 |
+| Published revision 212, image rejection, reopen and rejected copy source | 66,154,496 |
+| Destination after the 96 MiB backup budget rejection | 0 |
+| Each successful backup, restore and compacted copy | 63,074,304 |
+
+The verifier checks the fresh-process source length, the empty rejected
+destination and all three successful lengths against the phase reports.
+It requires the backup, restore and compacted files to have identical
+SHA-256 values. Fresh extraction also compared those files with `cmp`.
+Both workloads passed the eight simulated fault outcomes and verified
+the expected revision and retry state. The synthetic oracle fixture uses
+image lengths from the earlier Linux 6547de5 run. The live checks derive
+lengths from the reports and files.
+
+Run from a clean checkout of `372ac0d` with fresh output paths.
+
+```sh
+cargo +1.100.0 xtask resource compound --revision 372ac0d --output /tmp/compound-mac
+cargo +1.100.0 xtask resource compound --revision 372ac0d --output /tmp/compound-linux --docker-image sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea
+```
+
+The [replay record](remaining-roadmap.md#compound-images-at-372ac0d)
+includes the negative cases and exact control selection.
+
+## Verified maintenance copies at 748a7f0
+
+On each host the 24 ordinary and 24 isolated cycles started from the
+compacted revision-212 image. Each cycle committed 32 updates, checked
+image and copy-budget rejection, then backed up, restored and compacted.
+Before deleting either copy, the worker compared backup bytes with both
+restored and compacted bytes using bounded buffers. All 96 cycles across
+both hosts passed. Each run ended at revision 980 with 64 retained roots
+and a 63,074,304-byte compacted image.
+
+| Host and mode | Worker elapsed | Sampled group peak KiB | Samples with RSS beyond leader |
+|---|---:|---:|---:|
+| macOS arm64 APFS, ordinary | 63.93 s | 131,728 | 3 |
+| macOS arm64 APFS, isolated | 64.51 s | 186,608 | 260 |
+| Docker Linux arm64 ext4, ordinary | 56.18 s | 124,340 | 0 |
+| Docker Linux arm64 ext4, isolated | 56.48 s | 174,088 | 311 |
+
+Elapsed time includes workload verification and byte comparisons. The
+process group measurement sums sampled RSS, including shared pages.
+It cannot establish the engine allocation peak or a deployment ceiling.
+
+The breadth runs on both hosts started at 63,574,016 bytes, compacted
+to 58,523,648 bytes and reopened revision 135 at 62,967,808 bytes after
+the concurrent retry. The 24 phases also covered torn appends, checksum
+edges, witness recovery and exact tail capacity. Each namespace run
+checked all nine outcomes, including quota error 69 on macOS and 122 on
+Linux, followed by fresh opens and retries at revision 212.
+
+To reproduce, use a clean checkout of `748a7f0` and fresh output paths.
+
+```sh
+for profile in compound-isolation compound-breadth namespace-failures
+do
+  cargo +1.100.0 xtask resource "$profile" --revision 748a7f0 --output "/tmp/$profile-mac"
+  cargo +1.100.0 xtask resource "$profile" --revision 748a7f0 --output "/tmp/$profile-linux" \
+    --docker-image sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea
+done
+```
+
+The [replay record](remaining-roadmap.md#resource-oracles-at-748a7f0)
+covers all six retained reports. The per-cycle comparison runs live.
+Replay verifies recorded lengths and the retained final images. Intermediate
+copies are gone by design.
+
+## Writer queue and flush attribution at 22f8911
+
+At 187.5 offered writes/s on this arm64 macOS/APFS development host,
+2,137 of 2,304 writes waited for a previous request on their lane.
+Median run p99 was 250.188 ms for queue wait and 286.201 ms for response.
+At 75/s only 80 writes queued, but one slow cycle still pushed that
+run's p99 response to 808.934 ms. These results support testing admission
+control on the intended hardware. They do not establish a safe rate.
+
+### Unmodified engine
+
+Each trial ran 16 bursts with three writer lanes issuing 16 requests
+each and four reader lanes issuing 1,536 requests each, one per 500 µs.
+The same host ran macOS directly and Linux in Docker with ext4. The
+macOS sweep rotated the order across three trials. Linux ran once per
+rate as a comparison. Each cell for latency or completion rate is the
+median of the per-trial measurements. Worst response is the largest
+per-trial p99. Counts include every trial. The [per-trial measurements](decisions/r3-writer-sweep-22f8911.csv)
+include p50, p95, p99 and maximum latencies. No outliers were removed.
+
+| Host | Offered writes/s | Completed writes/s | Queued / total | Late | Queue p99 ms | Commit p99 ms | Response p99 ms | Worst response p99 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| macOS | 75 | 75.5 | 80 / 2304 | 28 | 0.185 | 35.217 | 40.185 | 808.934 |
+| macOS | 83.33 | 83.4 | 272 / 2304 | 55 | 14.027 | 34.613 | 50.198 | 541.324 |
+| macOS | 93.75 | 90.3 | 919 / 2304 | 118 | 27.944 | 37.529 | 60.084 | 956.548 |
+| macOS | 187.5 | 92.6 | 2137 / 2304 | 1223 | 250.188 | 34.551 | 286.201 | 1134.160 |
+| Linux | 75 | 78.8 | 30 / 768 | 0 | 229.388 | 10.097 | 269.388 | 269.388 |
+| Linux | 83.33 | 87.2 | 1 / 768 | 0 | 0 | 9.345 | 17.321 | 17.321 |
+| Linux | 93.75 | 93.5 | 2 / 768 | 5 | 0 | 7.162 | 14.970 | 14.970 |
+| Linux | 187.5 | 193.3 | 3 / 768 | 0 | 0 | 7.623 | 12.861 | 12.861 |
+
+Queue wait starts when a request is due and ends when the prior request
+on that lane has finished, or is zero if the lane is free. Response also
+includes dispatch, draft preparation and commit. Commit includes waiting
+for the shared writer gate. A late request finishes at or after the end
+of the 16-period writer window. A long delay early in a window can
+produce a queue even if the lane catches up by the end. Completed writes/s
+divides 768 by the sum of times to the final writer completion in each
+burst. All three lanes start at time zero. The short bursts can therefore
+exceed the offered rate. Verification, compaction and reopen separate
+the bursts, so this is not a continuous throughput measurement.
+
+### Diagnostic build
+
+An isolated measurement patch added per-thread timestamps to
+`src/engine.rs` and `src/storage/file.rs`. Each of 4,608 timed commits
+recorded exactly three successful file syncs in append, root-slot and
+witness order. The patch logged the revision after publication released
+the writer gate. These runs include measurement overhead and are excluded
+from the table above. No production code or durability setting changed.
+
+| Host | Offered writes/s | Gate acquisition p50 ms | Preparation p50 ms | Publication p50 ms | Three syncs p50 ms | Sync share | Install lock wait p99 ns |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| macOS | 75 | 9.836 | 0.751 | 9.499 | 8.539 | 81.71% | 375 |
+| macOS | 83.33 | 9.369 | 0.723 | 9.418 | 8.477 | 81.50% | 250 |
+| macOS | 93.75 | 11.056 | 0.875 | 9.667 | 8.711 | 81.84% | 250 |
+| macOS | 187.5 | 17.640 | 1.187 | 9.682 | 8.767 | 78.98% | 167 |
+| Linux | 75 | 0.507 | 0.574 | 1.190 | 0.467 | 26.82% | 208 |
+| Linux | 187.5 | 0.879 | 0.524 | 0.975 | 0.373 | 36.27% | 166 |
+
+Gate acquisition includes the writer mutex, storage guard and state read
+lock. Preparation covers validation and building the candidate head.
+Publication includes persistence and installing that head. Sync share
+divides summed sync durations by summed preparation and publication
+durations. The three-sync p50 uses each commit's sum. Percentiles of
+different stages cannot be added to recover a response percentile.
+
+On macOS at 187.5/s, preparation plus publication averaged 10.475 ms.
+Three continuously busy lanes would each need about 31.4 ms between
+turns at that average, versus 16 ms offered. The median gate acquisition
+was 17.640 ms, while waiting for the final state write lock was only
+167 ns at p99. Sync time dominated the serialized work. The macOS adapter
+uses `F_FULLFSYNC` and Docker Linux uses `sync_all` on a virtual disk.
+These environments have different storage paths. The results cannot
+attribute isolated stalls to a particular device or prove equivalent
+power-loss behavior. A useful next experiment would batch related edits
+within one application transaction where a single acknowledgment and
+revision are acceptable. Any engine-level grouping needs separate
+recovery and acknowledgment tests.
+
+### Reproduction and replay
+
+Use frozen commit `22f89117156213ff45b01089924d86ff38679b93` and Rust
+1.100.0. Run each trial in a fresh output directory. Substitute writer
+periods 40000, 36000, 32000 and 16000 µs. The archive records the order
+in `sweep` and the Docker image ID in `image`.
+
+```sh
+cargo +1.100.0 xtask resource compound-breadth-arrivals \
+  --revision 22f89117156213ff45b01089924d86ff38679b93 \
+  --arrival-period-us 500 --writer-period-us 16000 --cycles 16 \
+  --output target/r3-writers-16000-1
+```
+
+Add `--docker-image` with the recorded image for the Linux lane. To
+reproduce the diagnostic variant, apply the archived `clock.patch` in
+a separate checkout at the frozen commit, commit it locally, build
+xtask there and pass that checkout's new revision. The archive binds
+the two trees and the exact diagnostic delta with Git. The diagnostic
+commit is local to the evidence bundle.
+
+Check the [archive digest](decisions/r3-writer-sweep-22f8911.sha256)
+against `target/archived-proof/r3-writer-sweep-22f8911.tar.zst`. Extract
+into an empty directory on macOS arm64 and compare `controllers.sha256`
+to the [controller pins](decisions/r3-writer-sweep-pins-22f8911.sha256).
+Run `sh restore.sh` there with Git, tar with zstd, jq, shasum and Python
+3.14.8. Set `XTASK` to a trusted absolute release xtask path for Rust
+receipt replay. The script extracts each trial and removes the two
+temporary database copies after checking their hashes. The inner archives
+remain intact. It includes the independent Rust readers and their sources.
+
+Fresh extraction reproduced all 22 reports, 16,896 commits, 2,162,688
+reader requests and 352 maintenance cycles. The independent reader
+opened each final database at revision 901 and scanned all 4,096 keys
+including nested values in the current and 64 retained views. The file
+hashes were unchanged. Peak tracked workload allocation across all runs
+was 93,478,512 bytes under the 96 MiB active budget, and peak sampled
+leader RSS was 219,744 KiB. Maintenance used the existing 256 MiB budget.
+Off-machine retention and deployment qualification remain open.
+
+## Application transaction batching at 27f5d34
+
+At 187.5 offered edits/s on this macOS/APFS host, grouping two edits
+cut median run p99 response from 240.280 ms to 59.357 ms. At 75 edits/s
+on macOS and at both rates on Docker Linux/ext4, committing each edit
+immediately gave the lowest response p99. Four edits per transaction
+minimized append bytes at both rates. The extra wait to fill a group
+outweighed that benefit for latency.
+
+A batch is one application transaction with one revision, one success
+or failure outcome and one acknowledgment. A caller cannot observe an
+intermediate edit or acknowledge it early. Use this only where those
+semantics are acceptable. No engine changes, automatic grouping or
+durability changes are involved.
+
+### Workload
+
+Each trial ran eight bursts on the existing 4,096-key, 64-bookmark
+fixture. Three writers each offered 16 edits per burst. One edit replaces
+256 distinct keys in a rotating quarter of its writer's disjoint
+1,024-key range. A batch contains one, two or four consecutive edits on
+the same lane, with no overwritten work within the batch. The due times,
+key/value stream and final logical contents stay fixed across sizes.
+The earlier [writer sweep](#writer-queue-and-flush-attribution-at-22f8911)
+used 1,024 keys per individual request. Compare the sizes within this
+experiment.
+
+A writer schedules its first edit at the shared start tick. Subsequent
+edits are due every 16 or 40 ms per lane, even when the previous commit
+is still running. Four readers each request a fresh snapshot every 500 µs
+for 768 ms. The driver checks each quarter's endpoints on every read and
+scans the full current view every 128 requests. It validates the visible
+values against commit order and checks that each publication fits the
+recorded commit and snapshot-acquisition intervals. It verifies the
+current and all retained views before and after every compaction and
+checks the durable witness after reopening.
+
+Each edit's response starts at its own due time and ends when its
+transaction returns. Fill is the time until the last edit in the group
+is due. Queue is any remaining wait for the preceding transaction after
+the group fills. These intervals exclude double counting when the prior
+transaction is still running during fill. Dispatch runs from eligibility
+to actual start. Transaction service covers draft creation through commit.
+The distributions below are separate. Adding percentiles would misstate
+the response time.
+
+### Results
+
+All times are in milliseconds. Each latency cell is the median of three
+trial percentiles except the worst column, which is the largest trial p99.
+Batch order rotated between trials. All observations, including slow
+cycles, are in the [per-trial CSV](decisions/r3-batches-27f5d34.csv).
+
+| Host | Edits/s | Batch | Fill p99 | Queue p99 | Transaction service p99 | Edit response p50 | Edit response p95 | Edit response p99 | Worst run p99 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| macOS | 187.5 | 1 | 0 | 208.661 | 39.803 | 124.918 | 220.737 | 240.280 | 1124.249 |
+| macOS | 187.5 | 2 | 16 | 12.301 | 37.666 | 29.623 | 48.091 | 59.357 | 66.789 |
+| macOS | 187.5 | 4 | 48 | 0 | 46.579 | 47.719 | 82.296 | 86.490 | 89.079 |
+| macOS | 75 | 1 | 0 | 0 | 35.364 | 20.733 | 33.484 | 37.419 | 38.365 |
+| macOS | 75 | 2 | 40 | 0 | 38.268 | 47.154 | 73.996 | 77.814 | 78.986 |
+| macOS | 75 | 4 | 120 | 0 | 45.014 | 90.477 | 156.783 | 161.737 | 164.660 |
+| Linux | 187.5 | 1 | 0 | 0 | 8.435 | 3.844 | 7.366 | 9.304 | 18.081 |
+| Linux | 187.5 | 2 | 16 | 0 | 6.243 | 12.077 | 23.298 | 25.378 | 29.027 |
+| Linux | 187.5 | 4 | 48 | 0 | 9.900 | 29.298 | 58.118 | 60.712 | 61.072 |
+| Linux | 75 | 1 | 0 | 0 | 8.039 | 4.633 | 9.477 | 11.625 | 13.906 |
+| Linux | 75 | 2 | 40 | 0 | 10.625 | 15.780 | 49.609 | 53.389 | 53.438 |
+| Linux | 75 | 4 | 120 | 0 | 19.561 | 62.856 | 135.290 | 139.333 | 140.065 |
+
+| Edits per transaction | Transactions per trial | Final revision | Appended bytes per edit |
+|---:|---:|---:|---:|
+| 1 | 384 | 517 | 126,976 |
+| 2 | 192 | 325 | 65,536 |
+| 4 | 96 | 229 | 34,816 |
+
+Append bytes measure file growth before each compaction. The compacted
+image was 58,691,584 bytes for all three sizes. The maximum observed
+active core allocation was 93,080,048 bytes under the 96 MiB budget.
+Compaction used its separate 256 MiB budget. Peak sampled process RSS
+was 219,680 KiB. Each trial paused for checks and maintenance between
+bursts. These shared arm64 development-host runs cannot establish a
+continuous deployment rate or a latency guarantee.
+
+### Reproduction and verification
+
+At `27f5d34ce2be8ca7aa44c303f42a1fedf8d60d4a`, use Rust 1.100.0.
+The [benchmark](../tools/resource-envelope/src/breadth_batch.rs) is an
+explicitly selected Rust test. The output directory must be new. Repeat
+with sizes 1, 2 and 4 and periods 16000 and 40000 µs. The final file and
+raw sample log are left in the output directory.
+
+```sh
+mkdir -p target
+WEEKEND_BATCH_OUTPUT="$PWD/target/batch-2-16000" \
+WEEKEND_BATCH_SIZE=2 WEEKEND_EDIT_US=16000 \
+cargo +1.100.0 test --release --locked \
+  --manifest-path tools/resource-envelope/Cargo.toml \
+  --features compound --bin weekend-compound-resource -- \
+  --ignored --exact breadth::sustained::batch::scheduled_batches
+```
+
+The recorded trials used the release test binary directly under the
+xtask supervisor with a 180-second bound. Both hosts passed the two
+fixture tests in debug and release, strict resource-driver Clippy and
+the debug xtask resource tests (48 macOS, 49 Linux). The initial scratch
+collector attempted to parse Cargo's trailing test output as JSON after
+the tests passed. The corrected collector selected the test executable
+from the JSON artifact records before starting the 36 trials.
+
+Check the [archive checksum](decisions/r3-batches-27f5d34.sha256) against
+`target/archived-proof/r3-batches-27f5d34.tar.zst`. Extract into an empty
+directory on macOS arm64 and run `sh restore.sh` with Git, tar with zstd,
+shasum and Python 3.14.8. The archive contains the two independent Rust
+readers and their sources. The restore checks the source tree and
+executable hashes, process receipts and raw logs, recomputes the summary
+CSV and reopens each database. Fresh extraction reproduced 13,824 edits
+in 8,064 transactions, 1,769,472 snapshot requests and 288 maintenance
+cycles. All 2,340 final current and retained views passed full scans,
+including nested values. File hashes were unchanged after the scans.
+
+## Continuous arrivals through offline compaction at c56b4ab
+
+The [batch driver](../tools/resource-envelope/src/breadth_batch.rs) now
+keeps one clock for all eight waves. Three synchronized writers each
+offer 128 edits, alternating two half-period gaps with two gaps of
+1.5 periods. A transaction starts only when its last edit is due.
+After every 48 edits the application waits for all writers, takes an
+exclusive lock, closes the file, compacts and reopens it. The next
+wave keeps its original deadlines. Four readers each request a snapshot
+every 500 µs for the original 5.12 or 10.24 seconds. Once that window
+ends, outstanding work drains without new arrivals.
+
+Response runs from each edit's due time to its local commit acknowledgment.
+The queue column in the [raw summary](decisions/r3-continuous-c56b4ab.csv)
+counts overlap with the previous transaction after the batch fills.
+Dispatch includes any further delay before starting, including maintenance.
+Read response includes scheduling, lock acquisition and value checks,
+with a full scan every 128 requests. Offline time sums all eight exclusive
+intervals through reopen, including the last one after the final write.
+Late edits count acknowledgments at or beyond the arrival window.
+
+At 75 edits/s every configuration accumulated a backlog. Even the
+median total offline time exceeded the 5.12-second arrival window.
+Four edits per transaction reduced macOS median response p99 from
+5.22 to 3.00 seconds. At 37.5 edits/s both multi-edit configurations
+finished all edits within the window on both hosts. Two edits gave
+the lowest median response p99 at that rate. Readers still saw delays
+around 0.8 seconds at p99. For latency-sensitive workloads, measure
+the maintenance schedule before choosing a batch size.
+
+Values are medians of three run-level measurements, except worst p99
+and the total late edits out of 1,152 per row. Latencies are milliseconds.
+
+| Host | Edits/s | Batch | Edit p50 | Edit p95 | Edit p99 | Worst p99 | Read p99 | Offline seconds | Late edits |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Docker Linux | 75 | 1 | 1302.847 | 2354.118 | 2520.104 | 2562.461 | 819.018 | 6.585 | 432 |
+| Docker Linux | 75 | 2 | 1227.152 | 2254.219 | 2424.226 | 2465.879 | 816.746 | 6.588 | 402 |
+| Docker Linux | 75 | 4 | 1250.145 | 2231.497 | 2408.057 | 2416.853 | 835.200 | 6.593 | 432 |
+| Docker Linux | 37.5 | 1 | 167.219 | 734.332 | 759.094 | 770.019 | 835.313 | 6.768 | 0 |
+| Docker Linux | 37.5 | 2 | 141.648 | 722.183 | 745.378 | 749.036 | 822.587 | 6.672 | 0 |
+| Docker Linux | 37.5 | 4 | 211.012 | 731.919 | 761.690 | 768.283 | 820.858 | 6.663 | 0 |
+| macOS | 75 | 1 | 2312.549 | 5173.569 | 5220.474 | 5336.479 | 834.851 | 6.889 | 576 |
+| macOS | 75 | 2 | 1822.821 | 3558.633 | 3674.788 | 4830.610 | 837.213 | 6.800 | 480 |
+| macOS | 75 | 4 | 1559.228 | 2837.807 | 2995.626 | 3027.730 | 835.370 | 6.747 | 432 |
+| macOS | 37.5 | 1 | 572.564 | 1034.448 | 1134.936 | 1333.035 | 843.985 | 6.848 | 87 |
+| macOS | 37.5 | 2 | 253.319 | 781.006 | 808.789 | 813.323 | 838.447 | 6.804 | 0 |
+| macOS | 37.5 | 4 | 231.006 | 792.780 | 825.116 | 829.994 | 838.516 | 6.791 | 0 |
+
+The active engine peaked at 93,516,872 bytes under a 96 MiB cap.
+Compaction had a separate 256 MiB cap. Sampled process RSS peaked at
+219,952 KiB. Every compacted image measured 58,691,584 bytes. File
+growth per edit matched the earlier batching experiment for each size.
+These finite arm64 trials on a shared development machine deliberately
+compact frequently. Deployment rates and longer soaks remain open.
+
+### Reproduction and verification
+
+Use Rust 1.100.0 at `c56b4abb1af372bd360f558c96c7bd2f2cfedcf1`.
+Use a fresh directory per trial. Repeat three times with batch sizes
+1, 2 and 4 and periods 40000 and 80000 µs, rotating the starting size.
+
+```sh
+mkdir -p target
+WEEKEND_BATCH_OUTPUT="$PWD/target/continuous-2-40000" \
+WEEKEND_BATCH_SIZE=2 WEEKEND_EDIT_US=40000 \
+cargo +1.100.0 test --release --locked \
+  --manifest-path tools/resource-envelope/Cargo.toml \
+  --features compound --bin weekend-compound-resource -- \
+  --ignored --exact breadth::sustained::batch::continuous_batches
+```
+
+The recorded runs used the release binary through xtask supervision
+with a 180-second timeout. Both hosts passed three fixture tests in
+debug and release, strict resource-driver Clippy and the debug xtask
+resource tests (48 macOS, 49 Linux). Both also reran the original
+scheduled test with two edits per transaction and a 16000 µs period.
+
+Verify the [archive checksum](decisions/r3-continuous-c56b4ab.sha256)
+against `target/archived-proof/r3-continuous-c56b4ab.tar.zst`. Extract
+into an empty directory on macOS arm64 and run `sh restore.sh` with
+Git, tar with zstd, shasum and Python 3.14.8. Fresh extraction verified
+source and binary hashes, process receipts, arrival and completion
+order, revision observations around maintenance and the summary CSV.
+The independent reader checked all 2,340 current and retained views
+across 36 final images, including nested values. File hashes were
+unchanged after verification. The runs covered 13,824 edits in 8,064
+transactions, 2,211,840 snapshot requests and 288 maintenance cycles.

@@ -5421,3 +5421,2430 @@ cargo +1.100.0 test --offline --locked -p xtask --all-targets --release
 cargo +1.100.0 xtask mutations --case r1-proof- --toolchain 1.100.0
 cargo +1.100.0 xtask mutations --case r1-proof- --toolchain 1.100.0 --release
 ```
+
+### Hosted mutation receipts at 20d26b0
+
+[PR #115](https://github.com/qxuken/miniature-octo-happiness/pull/115)
+ran [engine checks](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49083652052)
+and [bounded fuzzing](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49083652067)
+on head `20d26b0a7200ad142d37010d50dea027dfb4e38b`. The test merge
+`a1a656bf945533594cfa5159cb1a41832731a65a` has the same source tree,
+`ba5375330db55dd00d76c31f763d2389ec717da7`. The head has 142 successful
+jobs. The separate Windows logical publication controls and candidate
+compatibility jobs were skipped. Neither counts as new evidence.
+
+| Host | Shards per profile | Cases per profile | Median debug job | Median release job |
+| --- | ---: | ---: | ---: | ---: |
+| Ubuntu x86-64 | 31 | 3,848 | 711 s | 1,944 s |
+| macOS arm64 | 30 | 3,787 | 1,067.5 s | 2,717.5 s |
+| Windows x64 coordinator | 1 | 32 | 301 s | 408 s |
+
+The 60 macOS jobs used 108,802 runner seconds. Their first start and
+last finish were 6 h 49 min 47 s apart. At five simultaneous jobs the
+same work would require at least 6 h 2 min 40.4 s. Splitting shards
+alone cannot remove that cost. Changes to shared tooling triggered
+the full Unix matrix for this PR.
+
+Fresh extraction verified all 126 R1 ZIPs against their recorded GitHub
+digests, including the plan and source review. Rebuilding the planned
+case lists from the registry and ledger matched all 124 shards. The
+two profiles together covered 15,334 mutation executions and 61,236
+command receipts. The replay checked source hashes, selections, baselines,
+exit status, test verdicts, process cleanup and the native Windows oracle.
+It also rejected 74 deliberately inconsistent receipt variants.
+
+The [local checkpoint archive](decisions/hosted-r1-20d26b0.sha256)
+includes the four local proof-set campaigns from tree `ec0f0de5`.
+Their synthetic checkout commits differ from the hosted SHA. Reconstructing
+both source trees found only the two roadmap documents changed.
+All four local runs caught 14 mutations each. This confirms the release
+profile as well as the earlier debug results.
+
+From the archive directory, check the ZIP collection's outer archive with
+`shasum -a 256 -c "$repo/docs/decisions/hosted-r1-20d26b0.sha256"`,
+where `repo` is the checkout's absolute path. Extract
+`hosted-r1-20d26b0.tar.zst` into an empty directory and run
+`sh restore.sh` there with Git, zstd-capable tar and Python 3.10 or later.
+The replay reads saved outputs and does not rerun CI. The archive remains
+on the local machine pending independent storage. The tooling gap count
+remains 7,442 and compiler-wide MC/DC remains unmeasured.
+
+### R1 campaign selection at 0ee97ba
+
+The planner tests add 18 directed source records covering 58 condition
+positions, including nested expressions. They leave the scheduling rules
+unchanged. The [ledger](decisions/current-scope.json) contains the rows
+and 20 named mutations with prefix `r1-planner-`.
+
+| Source | Decisions checked | Controls caught per host and profile |
+| --- | --- | ---: |
+| `5d906955` | Shared path prefixes, unbound files, old and new Markdown references, source and registry changes, test mapping, campaign membership and explicit selection | 14 |
+| `0ee97bac` | Explicit platform, untagged case, storage paths and test names, FFI tests and native exact-test names | 6 |
+
+Both commits passed the complete xtask test suite in debug and release
+on macOS arm64 and Docker Linux arm64, plus strict xtask Clippy.
+The second suite ran 291 tests on macOS and 323 on Linux per profile,
+with three and one ignored respectively. The mutation campaigns used
+each row's tree, including the exact checked-in fixture. All 80 mutant
+executions failed the intended tests, with 16 successful baseline runs.
+The [local archive](decisions/r1-planner-0ee97ba.sha256) passed
+`sh restore.sh` in a fresh extraction, checking both source trees and
+288 command receipts. Replay uses Git, tar and Python 3.10 or later.
+
+Reconstructing the registry order from each plan's shards preserved all
+of PR #115's cases and added only the new controls. The final full plan
+has 3,868 Linux, 3,807 macOS and 32 Windows cases per profile across
+124 jobs. The comparison verifies selection. It does not count as a new
+hosted campaign. To rerun both groups together at the second commit,
+use `cargo +1.100.0 xtask mutations --case r1-planner- --toolchain 1.100.0`
+and repeat with `--release`.
+
+Inventory review found 12,139 decisions, 5,229 blind spots and 7,424
+open tooling records, including 5,396 in the xtask binary. Runtime and
+driver gaps remain zero. These counts do not establish compiler MC/DC.
+
+### R1 worker selection and verdicts at 65455661
+
+The planner and mutation worker agreed byte for byte on all 62 Linux
+and 60 macOS debug and release lists. Missing, empty, duplicate and
+unknown selections each failed without emitting a partial list.
+Each profile schedules 3,895 Linux, 3,834 macOS and 32 Windows cases.
+Both hosts generated identical plans. Windows execution and a new
+hosted full run are outside this local check.
+
+| Worker behavior | Evidence |
+| --- | --- |
+| Exact selection and inventory | No list preserves all cases. A valid subset preserves registry order. Missing files, malformed JSON and an invalid second entry fail. |
+| Mutation placement | The default storage match count differs from the ordinary count. Inline tests remain intact in either case. |
+| Cargo invocation | Check the compiler selector, debug and release profiles, manifest, whole suite and exact test argument positions for library and other targets. |
+| Named test verdict | Require the single requested outcome and matching summary. Reject an extra result, missing summary, unknown outcome and incorrect totals. |
+| Host selection | Exercise Linux, macOS and the fallback separately, with and without prefix filters. |
+
+The first debug trial rejected five mutation receipts because panic
+messages printed fixture transcripts as extra test output. Escaping
+line breaks left one empty-run marker visible. Reporting the fixture
+index removed that ambiguity while preserving the worker's strict
+verdict checks. Inventory review also caught a stale second reference
+to the test source. Both pins now match.
+
+On the final source, all 27 controls were caught in each of four runs
+on macOS arm64 and Docker Linux arm64, debug and release. Each run
+passed seven baselines. The xtask suites passed 295 tests on macOS and
+327 on Linux per profile, with three and one ignored respectively.
+Both platforms passed strict Clippy. The [local archive](decisions/r1-worker-65455661.sha256)
+replayed 368 command receipts after fresh extraction with
+`sh restore.sh`. Use Git, zstd-capable tar and Python 3.10 or later for
+the frozen replay. To repeat the mutations with cached dependencies,
+run `cargo +1.100.0 xtask mutations --case r1-worker-plan- --toolchain 1.100.0`
+and repeat with `--release`.
+
+The ledger adds 20 directed source records, two match controls and two
+propagation controls. Of 12,139 inventoried decisions, 7,400 tooling
+records remain open, including 5,372 in the xtask binary. The 5,229
+blind spots and the compiler MC/DC obligation remain separate.
+
+### Acquisition timing correction at 5693f06
+
+The [32-cycle replay](compound-resource-envelope.md#snapshot-acquisition-deadlines-at-5693f06)
+now bounds writer publication by snapshot acquisition, excluding later
+value scans from that deadline. The one-tick regression first reproduced
+an incorrect acceptance. After the correction, both the equality and
+rejection cases passed. The controller rejects unmarked arrival traces.
+
+Rust 1.100.0 passed 25 macOS and 26 Docker Linux resource tests in
+each of debug and release. Strict Clippy passed for xtask and the
+compound driver. The driver test binary contained no unit tests. Its
+execution evidence is the pair of full workloads, independently replayed
+after fresh archive extraction. Reconciliation found 12,139 decisions,
+5,230 blind spots and 7,400 open tooling records. The NAS remained
+unmounted and independent custody is still outstanding.
+
+### Scheduled workload verification at c3588300
+
+The [acquisition deadline correction](compound-resource-envelope.md#snapshot-acquisition-deadlines-at-5693f06)
+now has a named mutation that substitutes request completion for
+acquisition end. A separate case checks the last revision in a cycle.
+There is no next writer to expose an early observation, so dropping the
+last reader window must fail the test. Equality at the acquisition
+deadline is valid. Publishing one tick later is rejected.
+
+| Area | Checks |
+| --- | --- |
+| Schedule and seed | Independent reader and writer options, invalid periods and cycle counts, sample format and seed identity |
+| Receipts | Missing size or timing fields, malformed lanes, writer order, reader state and complete traversal |
+| Publication | Acquisition bounds, prior reader starts, writer deadlines, a zero-tick acquisition and the final revision |
+| Summaries | First scheduled request versus pre-barrier sample, revision transitions, intermediate revision counts, reader-only and dual-clock timing |
+
+At tree `52c55a6afe282fa0d02b56bfa7134f8d681def84`, macOS arm64 and
+Docker Linux arm64 each passed the debug and release xtask suites and
+strict Clippy. Each profile passed 301 tests on macOS and 333 on Linux,
+with three and one ignored respectively. Each of the four mutation runs
+passed ten baselines and caught all 46 deliberate changes. The
+[local archive](decisions/r1-schedule-c3588300.sha256) passed fresh
+extraction and replay of 608 command receipts. Run `sh restore.sh` in
+an empty extraction with Git, zstd-capable tar and Python 3.10 or later.
+To repeat the controls, run
+`cargo +1.100.0 xtask mutations --case r1-schedule-check- --toolchain 1.100.0`
+and repeat with `--release`.
+
+Both hosts generated identical plans. Workers matched all 124 Unix case
+lists across profiles. The reconstructed order preserved every PR #115
+case and added 93 Unix controls across the planner, worker and timing
+batches. The full plan has 3,941 Linux, 3,880 macOS and 32 Windows cases
+per profile. macOS now needs 31 shards per profile, bringing the plan
+to 126 jobs. This verifies selection locally. Hosted execution remains
+separate.
+
+The review adds 38 directed source records and 15 error propagation
+records. Of 12,139 decisions, 7,347 tooling records remain open,
+including 5,319 in the xtask binary. The compiler MC/DC obligation and
+5,230 blind spots remain separate.
+
+### Finite resource evidence at 91d4e5b
+
+Two regressions reproduced false passes on the prior verifier. A row for
+64 retained roots could supply the digest and count for zero roots.
+A rejected commit could report an advanced revision. The verifier now
+derives the expected history from each phase, checks its budget and
+revision, and reconciles image lengths and recovery samples. The
+[20-phase run](resource-envelope.md#phase-verification-at-91d4e5b) passed
+on macOS and Docker Linux. Engine behavior is unchanged.
+
+With Rust 1.100.0, each debug and release xtask suite passed 304 tests
+on macOS (three ignored) and 336 on Linux (one ignored). Strict Clippy
+passed on both. All 19 controls were caught in each run. Reproduce with
+`cargo +1.100.0 xtask mutations --case r1-envelope-phase- --toolchain 1.100.0`
+and repeat with `--release`. The twelve reviewed decisions replace ten open
+records. Of 12,141 decisions, 7,337 tooling records remain open, including
+5,309 in the xtask binary. The 5,229 blind spots and compiler MC/DC
+obligations remain separate.
+
+Both hosts emitted the same 126-job plan and matched all 124 Unix worker
+lists across profiles. It preserves the PR #115 order and adds 112 Unix
+controls, giving 3,960 Linux, 3,899 macOS and 32 Windows cases per profile.
+Only the new batch ran here. Hosted execution and proof transfer remain open.
+
+The [checksum](decisions/r3-envelope-91d4e5b.sha256) identifies the local
+`target/archived-proof/r3-envelope-91d4e5b.tar.zst` bundle. Fresh extraction
+and `sh restore.sh` with Git, tar and Python 3.14.8 rechecked the source tree,
+260 mutation command receipts, worker lists, both workload manifests, raw
+samples, payload digests against the fixture and final database lengths.
+
+### Interruption evidence at 6547de5
+
+The previous interruption verifier accepted a scratch file before target
+creation. It also allowed metadata and publication actions to execute
+multiple times while sampling only their first occurrence. The updated
+[interruption checks](near-cap-interruption-recovery.md#scratch-file-lifetime-at-6547de5)
+passed 52 process kills and 108 repeated-recovery scenarios per host on
+macOS/APFS and Docker Linux/ext4. The change affects qualification only.
+
+The 25 source decisions include the exchange and removal edges, sampled
+occurrences, survival of a pending publication, the acknowledged revision
+floor and propagation of invalid control, recovery and retry evidence.
+The inventory review found zero failures across 12,144 decisions. Closing
+22 existing gaps leaves 7,315 open tooling records, including 5,287 in the
+xtask binary. The 5,230 blind spots and compiler MC/DC remain separate.
+
+Rust 1.100.0 debug and release each passed 306 xtask tests on macOS
+(three ignored) and 338 on Linux (one ignored). Strict Clippy passed.
+All 30 mutations were caught on each host in each profile. Repeat
+`cargo +1.100.0 xtask mutations --case r1-cut-state- --toolchain 1.100.0`
+with and without `--release`. Both hosts produced identical plans and
+matched all 126 Unix worker lists. The new plan has 3,990 Linux, 3,929
+macOS and 32 Windows cases per profile across 128 jobs. Hosted execution
+remains pending.
+
+The [local archive checksum](decisions/r3-cuts-6547de5.sha256) covers
+`target/archived-proof/r3-cuts-6547de5.tar.zst`. Fresh extraction followed
+by `sh restore.sh` with Git, tar and Python 3.14.8 replayed 388 mutation
+command receipts and verified source identity, plan order, workload
+manifests, raw reports, artifact hashes and expected revisions and digests.
+Off-machine custody remains open.
+
+### Resource replay at 8e8d35f
+
+The original check accepted a changed revision in a copied log when the
+inventory matched the changed files and the summary still claimed the old
+revision. Live qualification and the new [offline verifier](../tools/resource-envelope/README.md#replay-saved-resource-evidence)
+now check the raw samples, standalone report, worker summary and process
+evidence together. Offline replay also requires the saved controller
+digest and checks the source archive and worker receipt against it.
+
+The macOS and Docker Linux release binaries each verified all six earlier
+campaigns below. These were independent reads of the existing evidence.
+The engine workloads retain their original revisions.
+
+| Archive | Original hosts | Profile |
+|---|---|---|
+| [91d4e5b](decisions/r3-envelope-91d4e5b.sha256) | macOS and Linux | Finite envelope |
+| [5693f06](decisions/r3-acquisition-5693f06.sha256) | macOS and Linux | Scheduled breadth, 32 cycles |
+| [6547de5](decisions/r3-cuts-6547de5.sha256) | macOS and Linux | Interruption and repeated recovery |
+
+At 8e8d35f, fresh envelope campaigns on both hosts passed 20 phases and
+the completion record. After fresh extraction the macOS release verifier
+accepted both. Independent replay also checked the source, worker manifests,
+payload digests and six database lengths on each host. The [eight pins](decisions/r3-controller-pins-8e8d35f.sha256)
+use paths relative to the extraction of each archive, with the earlier
+three extractions grouped by workload and revision. The earlier pins
+were derived after checking each archive against its committed checksum.
+The [new local archive](decisions/r3-replay-8e8d35f.sha256) is
+`target/archived-proof/r3-replay-8e8d35f.tar.zst`. Run `sh restore.sh`
+in a fresh extraction with Git, tar and Python 3.14.8 to repeat the
+independent checks including 440 mutation command receipts. Durable
+off-machine custody and validation on the eventual release remain open.
+
+Rust 1.100.0 debug and release each passed 310 xtask tests on macOS
+(three ignored) and 342 on Linux (one ignored). Both strict Clippy runs
+passed. All 34 mutations were caught on each host in both profiles.
+Repeat `cargo +1.100.0 xtask mutations --case r1-run-bind- --toolchain 1.100.0`
+with and without `--release`. The 128-job plans agreed, with 4,024 Linux,
+3,963 macOS and 32 Windows cases per profile. All 126 Unix lists matched
+locally. Hosted execution is pending.
+
+The ledger adds 30 reviewed records while the inventory grew by 28
+decisions. Of 12,172 decisions, 7,313 tooling records remain open,
+including 5,285 in the xtask binary. There are 5,241 blind spots.
+Compiler MC/DC remains separate.
+
+### Compound images at 372ac0d
+
+A regression reproduced acceptance of a compound campaign with complete
+reports and a matching artifact inventory but no backup, restore or
+compacted image. Live and offline verification now require the five
+native files and compare the three copies using the hashes already
+checked against disk. The [workload record](compound-resource-envelope.md#copy-verification-at-372ac0d)
+covers source growth, rejection, fresh reopen, retry and final images.
+
+The macOS and Docker Linux release verifiers each accepted the same six
+prior campaigns from the [resource replay](#resource-replay-at-8e8d35f).
+Both rejected an absent restored image and a one-byte change in a copy of
+the Linux 6547de5 evidence even after the inventory, receipts and test pins
+were recomputed. Fresh compound runs passed on both hosts. Independent
+extraction checked the manifests, raw output, revisions, application
+digests and file lengths, compared the copies byte for byte, and replayed
+740 mutation command receipts. The macOS release verifier accepted both
+fresh extractions.
+
+The [local archive](decisions/r3-compound-372ac0d.sha256) is
+`target/archived-proof/r3-compound-372ac0d.tar.zst`. Extract into an empty
+directory and run `sh restore.sh` with Git, tar, cmp and Python 3.14.8.
+For Rust replay, use [the saved controller pins](decisions/r3-compound-pins-372ac0d.sha256)
+with `cargo +1.100.0 xtask resource-verify compound DIR --evidence-sha256 PIN`
+for each extracted native directory. Off-machine proof custody remains open.
+
+Both debug and release passed 312 xtask tests on macOS (three ignored)
+and 344 on Linux (one ignored). Strict Clippy passed. All 49 new and nine
+affected mutation cases were caught on both hosts in both profiles.
+Repeat `cargo +1.100.0 xtask mutations --cases-file PATH --toolchain 1.100.0`
+with and without `--release` using the extracted `worker/selection.txt`.
+All 128 Unix worker lists matched. With 4,073 Linux, 4,012 macOS and 32
+Windows cases per profile the full plan has 130 jobs. Hosted execution
+remains pending.
+
+The ledger adds 30 reviewed records and preserves the existing controls
+through the compound report extraction. Of 12,177 decisions, 7,288 tooling
+records remain open, including 5,260 in the xtask binary. The inventory
+lists 5,247 blind spots. Compiler MC/DC remains separate.
+
+### Resource oracles at 748a7f0
+
+A regression reproduced acceptance of a 62 MiB restore from a 61 MiB
+backup in the synthetic cycle report. The verifier now binds the first
+open to the actual seed length, checks growth after the commits, and
+requires the three successful maintenance lengths to agree. The driver
+compares the backup with the restored and compacted files before retiring
+the copies. Both maintenance modes passed all [24 cycles per mode](compound-resource-envelope.md#verified-maintenance-copies-at-748a7f0)
+on macOS/APFS and Docker Linux/ext4. The same source passed all 24 breadth
+phases and nine namespace cases on each host.
+
+All 148 inventoried decisions in `xtask/src/resource_oracle.rs` now have
+named source controls. This batch covers the remaining 33 decisions in
+breadth digests, fresh and recovered states, cycle transitions and native
+namespace diagnostics. The inventory review found zero failures among
+12,177 decisions. The 7,255 remaining open records concern tooling,
+including 5,227 in the xtask binary. The 5,248 blind spots and compiler
+MC/DC still need separate evaluation.
+
+Rust 1.100.0 debug and release each passed 312 xtask tests on macOS
+(three ignored) and 344 on Linux (one ignored). Both strict Clippy runs
+passed. All 52 new mutations were caught in each profile on each host.
+Run `cargo +1.100.0 xtask mutations --case r1-resource-matrix- --toolchain 1.100.0`
+with and without `--release`. Both hosts agreed on the 132-job plan of
+4,125 Linux, 4,064 macOS and 32 Windows cases per profile. All 130
+Unix worker lists matched. Hosted execution remains pending.
+
+The [local archive checksum](decisions/r3-oracles-748a7f0.sha256) covers
+`target/archived-proof/r3-oracles-748a7f0.tar.zst`. Extract into an empty
+directory and run `sh restore.sh` with Git, tar with zstd support, shasum
+and Python 3.14.8. Set `XTASK` to the absolute path of a trusted release
+xtask binary for Rust replay. Optional arguments select campaign names
+from the [controller pins](decisions/r3-oracle-pins-748a7f0.sha256), for
+example `sh restore.sh compound-isolation-linux`. Fresh extraction checked
+652 mutation command receipts, both worker plans, source and artifact hashes,
+raw reports and process measurements. The macOS release verifier replayed
+all six campaigns. Off-machine retention remains open.
+
+## Resource image verification at c2c6c52
+
+A self-consistent envelope report and inventory previously passed without
+any database files. The regression first reproduced this with all six files
+absent. Both live copyback and offline `resource-verify` now require the
+following evidence after checking the worker inventory against disk.
+
+| Workload | Required files and comparisons |
+|---|---|
+| Envelope | Match final lengths for nested, zero-tail, backup, restore, compacted and depth images to zero-based rows 9, 11, 16, 17, 18 and 19. Require identical SHA-256 for backup, restore and compaction. Reject extra entries in either data directory. |
+| Resilience | Match each maintenance control to the native compacted backup. Require one file per maintenance directory and six empty recovery directories. |
+| Namespace failures | Match the control to the native backup in addition to checking its 63,074,304-byte length, directory contents, source and shim. |
+
+The hashes come from the checked inventory. Equal lengths alone cannot
+detect changes to a copy. Files with no identical reference have a final
+length check and the digest bound by the separate controller pin. Replay
+does not open these files in the database engine.
+
+Rust 1.100.0 passed 315 xtask tests on macOS (three ignored) and 347 on
+Docker Linux (one ignored) per profile, plus strict Clippy on both hosts.
+Debug and release each caught all 17 new controls and the existing
+`r1-run-bind-matrix` control on each host, 72 detections total. Reproduce
+with `cargo +1.100.0 xtask mutations --case r1-retained-images- --toolchain 1.100.0`
+and repeat with `--case r1-run-bind-matrix`, each with and without
+`--release`. Both hosts agreed on all 130 Unix worker lists and the
+132-job full plan of 4,142 Linux, 4,081 macOS and 32 Windows cases per
+profile. Hosted execution is pending.
+
+The refreshed review covers 12,183 decisions in 240 files with zero scan
+failures. Six new records and nine directed closures leave 7,252 open
+tooling records, including 5,224 in the xtask binary. Runtime and driver
+queues remain clear. The 5,256 scanner blind spots and compiler-wide
+MC/DC still require separate assessment.
+
+All six fresh envelope, resilience and namespace campaigns passed on
+macOS/APFS and Docker Linux/ext4. On both hosts the three reachable copies
+were identical at 66,416,640 bytes. Each host replayed two maintenance
+runs, six recovery runs and nine namespace failure cases. Fresh extraction
+verified the source tree, 252 mutation command receipts, worker plans,
+controller pins, raw rows, process samples and artifact digests. The macOS
+release verifier replayed all six extracted campaigns.
+
+Check the [local archive digest](decisions/r3-images-c2c6c52.sha256)
+against `target/archived-proof/r3-images-c2c6c52.tar.zst`. Extract into an
+empty directory, compare `controllers.sha256` with the [independent pins](decisions/r3-image-pins-c2c6c52.sha256)
+and run `sh restore.sh` with Git, tar with zstd, shasum and Python 3.14.8.
+Set `XTASK` to the absolute path of a trusted release binary for Rust replay.
+To limit disk use, select one campaign, for example
+`sh restore.sh resilience-linux`. Off-machine retention remains open.
+
+## Resource timing and sampling at 22f8911
+
+Two regressions reproduced impossible timings in otherwise consistent
+evidence. A single writer could spend more time committing than the whole
+cycle took. Also, the sum of workload, compaction and reopen durations
+could exceed the supervisor's elapsed time. Replay now sums commit and
+acquisition times separately for each sequential lane and sums the three
+non-overlapping phases across cycles. Independent lanes may overlap.
+The tests cover equality, a one-nanosecond excess and totals exceeding
+64 bits. The elapsed-time check is a lower bound because the driver also
+performs setup, verification and teardown.
+
+Only the two cycle runs in the isolation profile collect process-group
+RSS. Replay matches their leader samples to the group samples, recalculates
+peaks and overlap counts, and requires observed overlap for isolated
+execution. Other reports must identify leader sampling and omit group
+fields. RSS is sampled, and adding resident sizes can count shared pages
+more than once.
+
+Fresh arm64 runs used completion pacing for eight cycles, then fixed
+arrivals for 16 cycles with a 500 µs reader interval and a 16 ms writer
+interval per lane. Reproduce the second profile with
+`cargo +1.100.0 xtask resource compound-breadth-arrivals --revision 22f89117156213ff45b01089924d86ff38679b93 --output target/timed-arrivals --arrival-period-us 500 --writer-period-us 16000 --cycles 16`
+using a fresh output directory. The Docker run adds `--docker-image` with
+the image recorded in its controller.
+
+| Host and pacing | Commits | Acquisitions | Sequential phases / observed seconds | Commit p99 | Acquisition p99 |
+|---|---:|---:|---:|---:|---:|
+| macOS/APFS completion | 384 | 21,588 | 11.973 / 19.503 | 47.451 ms | 417 ns |
+| Linux/ext4 completion | 384 | 4,257 | 12.427 / 19.266 | 83.980 ms | 1,333 ns |
+| macOS/APFS scheduled | 768 | 98,304 | 25.859 / 39.632 | 36.590 ms | 750 ns |
+| Linux/ext4 scheduled | 768 | 98,304 | 25.133 / 38.428 | 7.024 ms | 1,667 ns |
+
+Scheduled writer response includes queueing, dispatch and service.
+On macOS the p99 response was 285.944 ms, queue wait p99 was 249.780 ms
+and 398 writes finished after their offered window. Docker Linux measured
+11.679 ms, zero queue wait at p99 and no late completions. These are
+single-run observations. Service budget approval and deployment testing
+remain open. The isolated process groups peaked at 179,824 KiB on macOS
+(320 of 947 samples with overlap) and 175,008 KiB on Linux (296 of 939).
+
+Rust 1.100.0 debug and release each passed 320 xtask tests on macOS
+(three ignored) and 352 on Linux (one ignored). Strict Clippy passed on
+both hosts. Both profiles on each host detected the 28 new
+`r1-resource-clock-` mutations and the updated `r1-schedule-check-workload-ns`
+control, 116 detections in all. Use `cargo +1.100.0 xtask mutations --case r1-resource-clock- --toolchain 1.100.0`
+and repeat for the updated control with and without `--release`.
+Both hosts agreed on the 134-job plan with 4,109 macOS, 4,170 Linux and
+32 Windows cases per profile. All 132 Unix lists matched. Hosted
+execution is pending. The review of 12,183 decisions in 240 files had
+zero scan failures, 7,242 open tooling records (5,214 in the xtask binary)
+and 5,260 scanner blind spots. Runtime and driver queues remain clear.
+Compiler-wide MC/DC is still unmeasured.
+
+The [local archive checksum](decisions/r3-timing-22f8911.sha256) covers
+`target/archived-proof/r3-timing-22f8911.tar.zst`. Fresh extraction verified
+392 mutation command receipts, source and worker plans, raw observations,
+artifact hashes and all six Rust replays. Extract into an empty directory,
+compare `controllers.sha256` with the [controller pins](decisions/r3-timing-pins-22f8911.sha256)
+and run `sh restore.sh` with Git, tar with zstd, shasum and Python 3.14.8.
+Set `XTASK` to a trusted absolute release binary path for Rust verification.
+Select a single campaign with e.g. `sh restore.sh compound-isolation-linux`.
+Off-machine retention remains open.
+
+## Writer rate sweep at 22f8911
+
+The [writer queue and flush study](compound-resource-envelope.md#writer-queue-and-flush-attribution-at-22f8911)
+repeated four offered rates on arm64 macOS/APFS and compared Docker
+Linux/ext4. At 187.5 writes/s the median macOS run had 286.201 ms
+writer response p99. Across three runs 2,137 of 2,304 writes queued.
+The isolated diagnostic build measured 79–82% of serialized preparation
+and publication time in three file syncs on macOS. The final state-lock
+wait stayed below 0.4 µs at p99. All 22 archived campaigns replayed,
+including independent scans of 1,430 current and retained views. The
+[trial data](decisions/r3-writer-sweep-22f8911.csv) retain all outliers.
+
+This R3 checkpoint changes no engine or acknowledgment behavior. The
+next performance comparison should test application transaction sizes
+at a fixed offered edit rate and distinguish transaction latency from
+per-edit queueing. Deployment hardware, a continuous workload, accepted
+budgets and off-machine evidence custody remain open.
+
+## Application batching at 27f5d34
+
+The [fixed-rate comparison](compound-resource-envelope.md#application-transaction-batching-at-27f5d34)
+completed 36 trials on macOS/APFS and Docker Linux/ext4. At 187.5 edits/s
+on macOS the median trial's edit response p99 dropped from 240.280 ms
+to 59.357 ms with two edits per transaction, including the time to fill
+the batch. Single-edit transactions won at 75 edits/s on macOS and both
+Linux rates. Four edits per transaction reduced append bytes by 72.6%
+at the cost of a shared acknowledgment and higher response latency
+than pairs. The benchmark adds no runtime API or automatic batching.
+
+Independent replay verified all 8,064 committed revisions and 2,340
+final current and retained views. The R1 review still has 7,242 open
+tooling records and zero open runtime or driver records. The new
+benchmark is test-only. It is outside the production decision inventory.
+Continuous load with varying arrivals, deployment targets, accepted
+budgets and off-machine evidence retention remain open.
+
+### Continuous maintenance trials at c56b4ab
+
+R3 now includes [36 continuous-arrival trials](compound-resource-envelope.md#continuous-arrivals-through-offline-compaction-at-c56b4ab)
+on macOS/APFS and Docker Linux/ext4. Independent replay verified 288
+maintenance cycles and fully scanned 2,340 final views. At 75 edits/s
+every batch size fell behind when compacting every 48 edits. At 37.5
+edits/s batches of two and four drained within the arrival window.
+The archive remains local. Deployment cadence, longer runs on intended
+hardware, agreed latency budgets and off-machine custody remain open.
+
+### Odin binding generation at 75b6ba2
+
+The [generator tests](../xtask/src/odin.rs) and `ODIN-GEN-` entries in
+the [ledger](decisions/current-scope.json) cover all 24 inventoried
+decisions in this module. No generator or emitted ABI changed.
+
+| Records | Evidence |
+|---|---|
+| 7 iterator pairs | The checked-in binding requires the complete handle, record, field, regex, constant, declaration and parameter sequences through exhaustion. |
+| 9 other binary pairs | The real header includes the allocator and all records. A minimal header omits them. A mixed signature selects handles, records and scalars. Void and parameterized declarations exercise both argument paths. Check mode rejects drift without writing and generation repairs it. The three nested pattern records share their enclosing if witnesses. |
+| 4 matches | Options limits, allocator and ordinary fields exercise all record arms. Mixed signatures cover both valid handle depths, all four scalar types and scalar and pointer output. Invalid depth, opaque by value and unknown scalar cases require distinct errors. |
+| 4 propagation records | A malformed callback reaches the argument parser and generator errors. Missing header and missing output directory each yield an I/O error. Existing output survives input and parse failures. The same fixture succeeds after repairs. |
+
+Rust 1.100.0 strict Clippy passed on macOS arm64 and Docker Linux arm64.
+The all-feature xtask binary suite passed in each of debug and release
+with 313 passes and three ignored on macOS, 345 passes and one ignored
+on Linux. Each host and profile passed four exact baselines and caught
+all 31 mutations. Replay checked all 124 expected test failures against
+the named tests, exit codes, process cleanup and raw output. Both hosts
+produced identical full plans with 4,140 macOS, 4,201 Linux and 32 Windows
+cases per profile. Comparing this commit with its parent also selected
+all 134 jobs because the planner treats xtask sources as shared inputs.
+Hosted execution remains pending.
+
+```sh
+cargo +1.100.0 test --offline --locked -p xtask --all-features --bin xtask
+cargo +1.100.0 xtask mutations --case r1-odin-gen- --toolchain 1.100.0
+```
+
+Repeat both commands with `--release`. The isolated test repositories
+used local fixture commits sharing the exact source tree of `75b6ba2`.
+Verify the [checksum](decisions/r1-odin-75b6ba2.sha256) against
+`target/archived-proof/r1-odin-75b6ba2.tar.zst`. Extract into an empty
+directory and run `sh restore.sh` with Git, shasum, tar and Node.js 26.
+Fresh extraction reproduced the tree and receipt checks. Custody is local.
+
+Reconciliation of 12,183 records in 240 files had zero scan failures.
+7,218 tooling records remain open, including 5,190 in the xtask binary.
+Runtime and driver queues remain clear. The 5,260 scanner blind spots,
+including decisions inside macros, remain separate. Compiler-wide MC/DC
+is unmeasured.
+
+### Parent coverage verdicts at 913f23b
+
+The [per-executable coverage runner](coverage-executables.md#parent-test-verdicts-at-913f23b)
+now requires a complete final stdout summary. The regression demonstrated
+that stderr alone could previously supply a positive count. The
+`COV-PARENT-` ledger controls cover 13 source decisions. Ten propagation
+controls exercise absent, malformed and overflowing final summaries,
+malformed and overflowing nested summaries, directory open and iteration
+errors, bad filename encoding, missing metadata and the caller's
+summary error. The three pairs cover nested iteration, regular file
+versus symlink and empty versus nonempty execution.
+
+On macOS and Docker Linux arm64, Rust 1.100.0 strict Clippy and both
+profiles of the all-feature xtask binary suite passed. Each profile had
+315 passes and three ignored on macOS, 347 passes and one ignored on
+Linux. Early mutation trials exposed ambiguous panic output when a test
+printed a literal verdict. The fixture now escapes that diagnostic. The
+final four campaigns each passed three exact baselines and detected all
+16 mutations, including the old stderr concatenation. Reproduce with
+`cargo +1.100.0 xtask mutations --case r1-cov-parent- --toolchain 1.100.0`
+and repeat with `--release`. Both full plans and the parent comparison
+matched across 134 jobs with 4,156 macOS, 4,217 Linux and 32 Windows
+cases per profile. Hosted execution is pending.
+
+The [local archive checksum](decisions/r1-cov-913f23b.sha256) covers
+`target/archived-proof/r1-cov-913f23b.tar.zst`. Extract into an empty
+directory on macOS arm64 and run `sh restore.sh` with Git, shasum, tar,
+Node.js 26 and the LLVM tools for `nightly-2026-10-09`. Fresh extraction
+verified the commit tree against the isolated fixture source, all 64
+mutation verdicts and both plans. Remerging the saved parent profiles
+with their exact objects reproduced both complete LLVM exports. The
+separate summary check compares integer counts exactly and allows
+floating-point rounding of derived percentages during JSON conversion.
+
+The inventory now has 12,184 records in 240 files, 5,259 scanner blind
+spots and zero scan failures. The changed implementation added one net
+record and qualified 13, leaving 7,206 tooling records open, including
+5,178 in the xtask binary. Runtime and driver queues remain clear.
+Compiler-wide MC/DC and off-machine evidence custody remain open.
+
+### Coverage artifact selection at 5cbca9b
+
+[Artifact identity and harness selection](coverage-executables.md#artifact-identity-and-harness-selection-at-5cbca9b)
+now rejects conflicting rows for the same executable in either order.
+The live macOS run matched 89 objects across eight packages to Cargo
+output and identified all 68 test targets. Two selected parent reports
+replayed from the exact binaries and raw profiles. The remaining 66
+eligible targets were inventoried only.
+
+Rust 1.100.0 strict Clippy and the all-feature xtask binary suite passed
+on macOS and Docker Linux arm64 in the isolated source trees. Each of
+debug and release passed 318 tests on macOS with three ignored and 350
+on Linux with one ignored. Each host and profile passed four exact
+baselines and caught 33 mutations. Run
+`cargo +1.100.0 xtask mutations --case r1-cov-select- --toolchain 1.100.0`
+and repeat with `--release`. Full plans on both hosts and the comparison
+to the parent commit matched across 136 jobs, covering 4,189 macOS,
+4,250 Linux and 32 Windows cases per profile. Hosted execution remains
+deferred.
+
+Verify the [checksum](decisions/r1-select-5cbca9b.sha256) of
+`target/archived-proof/r1-select-5cbca9b.tar.zst`. Extract into an empty
+directory on macOS arm64 and run `sh restore.sh` with Git, shasum, tar,
+Node.js 26 and the LLVM tools for `nightly-2026-10-09`. Fresh extraction
+checked the exact tree, 132 verdicts, campaign plans, saved artifacts
+and both LLVM exports. The live pass also hashed all original build
+paths. Replay uses the archived copies. Custody remains local.
+
+Reconciliation found 12,190 decisions in 240 files with zero failures
+and 5,260 scanner blind spots. Six net new records and 30 controls
+(13 directed pairs and 17 propagation controls) leave 7,182 tooling
+records open, including 5,154 in the xtask binary. The previous 13
+parent controls were rebound by owner, kind and exact condition text.
+Their earlier mutation results retain their original source scope.
+Runtime and driver queues remain clear. Compiler-wide MC/DC is unmeasured.
+
+### Parent workspace replay and automation
+
+The [full run](coverage-executables.md#full-workspace-run-at-6f81e7b)
+at `6f81e7b` executed all 68 eligible objects with 1,442 passing tests
+and 20 ignored. Its degraded result retains six empty test runs and
+nine empty production scopes. All 62 nonempty parent exports replayed.
+The [macro follow-up](coverage-executables.md#macro-parent-follow-up-at-9b3db51)
+closed the four missed outcomes on that executable only. Both archives
+are local. The new test modules changed two file digests and temporarily
+reopened 14 historical runtime records.
+
+### Coverage replay at 736fd9c
+
+The [private Rust verifier](coverage-executables.md#rust-replay-at-736fd9c)
+reproduced both archived tables and rejected 12 altered inputs. The
+workspace still has 15 unqualified objects. Candidate planning, resumable
+execution and cross-receipt audit remain [proposals](qualification-automation.md).
+
+The production portions of [model](decisions/model-derive-current.md)
+and [resolution](decisions/resolution-derive-current.md) match the earlier
+files byte for byte. After reviewing eight and six rows respectively,
+we added scoped bindings for the test-only changes. All 108 macro decision
+IDs, dispositions and historical row lists match the earlier review.
+
+The inventory now finds 12,357 decisions in 241 files and 5,341 scanner
+blind spots. The verifier adds 167 open tooling records, bringing the
+total to 7,349 including 5,321 in the xtask binary. Runtime and driver
+queues are clear. Compiler-wide MC/DC remains unmeasured.
+
+### Parent coverage at 4f9f435
+
+The [full workspace rerun](coverage-executables.md#full-workspace-at-4f9f435)
+measured 56 of 68 parent executables after adding typed and task tests.
+All 65 nonempty exports replayed after local restoration. Twelve parents
+remain unqualified. Check the Linux-only suite on Linux and account for
+child executions, macro compilation and excluded tooling separately.
+The decision inventory is unchanged. Both new archives await independent
+storage and restore. These results do not establish compiler-wide MC/DC.
+
+### Linux parent replay at 4f9f435
+
+The [Docker Linux arm64 run](coverage-executables.md#docker-linux-arm64-at-4f9f435)
+passed the three Linux architecture tests in both stable profiles and
+measured that parent on pinned nightly. Linux measured 57 of 68 parents.
+The 11 common gaps across Linux and macOS are the benchmark and file
+worker plus nine parents with no mapped production scope. Keep child
+processes, compile-time macros and excluded tool code separate. All 66
+nonempty Linux exports replayed after local restoration. This adds no
+compiler-wide MC/DC claim or new architecture support.
+
+### Verifier decision controls at 4438380
+
+The [decision table and rerun commands](coverage-executables.md#coverage-replay-controls-at-4438380)
+bind 12 directed pairs, two complete matches and 12 error propagation
+records to six tests. Rust 1.100.0 strict Clippy passed for all xtask
+targets with all features. Each profile passed 326 xtask binary tests
+on macOS arm64 (three ignored) and 358 on Docker Linux arm64 (one
+ignored). Each of the four runs passed all six exact baselines and caught
+all 28 mutations by failure of the expected test. Full plans matched
+across 136 jobs with 4,217 macOS, 4,278 Linux and 32 Windows cases per
+profile. These job counts describe selection. Only the new Unix controls
+ran in this batch.
+
+Check the [archive checksum](decisions/r1-verifier-4438380.sha256) for
+`target/archived-proof/r1-verifier-4438380.tar.zst`. Extract into a fresh
+directory and run `sh restore.sh` with Git, tar, shasum and Node.js 26.
+Local restoration checked the source tree, copied files, plans, process
+records, output lengths, baselines, all 112 mutation verdicts and
+cleanup. The two temporary Git fixtures have independent commit IDs
+and the same tree as the committed revision. Custody remains local.
+
+The inventory found 12,357 decisions in 241 files, 5,341 scanner blind
+spots and zero failures. Exactly 26 open tooling records gained controls.
+The remaining 12,331 decision IDs, dispositions, control bindings and
+historical rows match the prior inventory. The open tooling queue is
+7,323 including 5,295 in the xtask binary and 141 in its coverage
+verifier. Runtime and driver queues remain clear. Compiler-wide MC/DC
+is still unmeasured.
+
+### Frozen qualification plans at a3a7889
+
+The [private plan commands](qualification-automation.md#freeze-and-verify-a-plan)
+bind the R1 matrix, native Windows publication selection and Rust coverage
+requirements to a commit. Arm64 macOS and Docker Linux produced identical
+plans for a clean fixture with the candidate tree, an explicit comparison
+to its parent, an empty comparison, and the prior commit while the fixture
+remained checked out. The full plan matched the previous planner across
+136 jobs, including the order of all case names. The comparison involving
+shared planner code selected all R1 shards without forcing the separate
+Windows publication or coverage campaigns. The empty comparison selected
+zero jobs. No hosted workflow or execution policy changed.
+
+Strict Clippy and all-feature xtask binary tests passed on Rust 1.100.0
+in the isolated trees. Debug and release each passed 330 tests on macOS
+(three ignored) and 362 on Linux (one ignored). The four new tests cover
+dirty and advanced checkouts, case changes and shared inputs, malformed
+bindings, pin drift, missing, extra and linked entries, and a reordered
+list with a recomputed digest. The inventory now records 12,399 decisions
+across 242 files, 5,360 scanner blind spots and zero failures. The 18
+existing planner controls were rebound by exact condition text, kind and
+owner after their offsets moved. Their earlier execution evidence keeps
+its original scope. The tooling queue increased by 42 to 7,365, including
+5,337 in the xtask binary. Runtime and driver queues remain clear.
+
+Verify the [archive checksum](decisions/r1-plan-a3a7889.sha256) against
+`target/archived-proof/r1-plan-a3a7889.tar.zst`. Extract into a fresh
+directory and run `sh restore.sh` with Git, tar, shasum and cached Rust
+1.100.0 dependencies. Fresh local extraction rebuilt the planner and
+verified all four fixture plans plus the full plan for the actual commit
+`a3a78895b40b16952e166082b20448fb3a94c581` with 14 lockfiles and plan
+SHA-256 `7904b13af7b8df81e639a9573a8a81455f484fa25735cd8af01be82c56d29cfe`.
+The plans establish work selection only. Execution, receipt audit and
+off-machine restoration remain open.
+
+### Local R1 execution at 23711fa
+
+The [local run and audit commands](qualification-automation.md#run-and-audit-local-r1-jobs)
+recheck the plan and saved mutation evidence before reusing an attempt.
+This checkpoint exercised two real file replacement controls on macOS
+and Docker Linux arm64. To isolate a small comparison, the test used
+a synthetic base with one extra comment in `src/storage/replacement.rs`.
+The candidate fixture `4830f5a62a5fac3a49d8de7dc2c5bfff554bd5cf` shared
+the exact tree of `23711fa`. Both hosts produced the same four-job plan.
+
+Each host ran debug, reused the verified result, then rejected a missing
+release job, changed list, altered failure verdict, damaged completion
+record and a simulated interruption. The latter was a partial second
+attempt directory without a completion record. A reasoned retry preserved
+both previous attempts and ran debug again. Resuming all local jobs ran
+only release. Final audit and repeat resume returned identical reports.
+The six successful campaigns recorded twelve mutation detections. Nine
+additional macOS tests changed evidence and updated its local checksum.
+All failed replay for the expected identity, selection, result or command
+mismatch. The original evidence passed again after restoration.
+
+Rust 1.100.0 strict Clippy passed on both hosts. Each profile passed
+333 xtask binary tests on macOS with three ignored and 365 on Linux
+with one ignored. The inventory recorded 12,483 decisions in 244 files,
+5,429 scanner blind spots and zero failures. All 3,520 existing control
+names remain bound. The new tooling adds 84 open records for a total of
+7,449 including 5,421 in the xtask binary. Runtime and driver queues are
+clear. Compiler-wide MC/DC remains unmeasured.
+
+Check the [archive digest](decisions/r1-resume-23711fa.sha256) against
+`target/archived-proof/r1-resume-23711fa.tar.zst`. Extract into an empty
+directory and run `sh restore.sh` with Git, tar, shasum and Node.js 26.
+Fresh local extraction checked both trees, runner hashes, plans, attempt
+records, copied source hashes, command counts, exit codes, streams,
+cleanup and test failures. This archive check does not execute saved
+binaries. Independent storage, cross-host audit, Windows workers and
+coverage integration remain open. No hosted workflow was changed.
+
+## Cross-host R1 replay at e9725c2
+
+The private [Unix receipt verifier](qualification-automation.md#replay-two-archived-unix-workers)
+reconstructed both debug and release jobs per host from the earlier
+[resume fixture](decisions/r1-resume-23711fa.sha256). The fixture uses a
+synthetic comparison commit. Both macOS arm64 and Docker Linux arm64
+produced byte-identical reports for the same four archived jobs, with
+debug attempt three and release attempt one on each host. This checks
+saved evidence without rerunning mutations. The fixture has no scheduled
+Windows or coverage jobs.
+
+On macOS, eight separate changes failed replay as expected. These were
+a changed report, missing job, extra job, missing intermediate attempt,
+swapped runner, same-length change to a baseline verdict, changed source
+hash and inconsistent device. Restoring the inputs reproduced the report.
+
+Rust 1.100.0 strict Clippy passed on both hosts. In each of debug and
+release, the xtask binary passed 334 tests on macOS with three ignored and
+366 on Linux with one ignored. Inventory reconciliation found 12,515
+decisions in 245 files, 5,453 scanner blind spots and zero failures.
+The 32 new tooling records bring the open tooling count to 7,481 including
+5,453 in the xtask binary. Runtime and driver queues remain clear.
+Compiler-wide MC/DC remains unmeasured.
+
+Verify the [archive checksum](decisions/r1-hosts-e9725c2.sha256) in
+`target/archived-proof`. Extract into an empty directory and run
+`sh restore.sh` with Git, tar, jq and shasum. Fresh local restoration
+checked the source tree, historical Git pack, logs and matching reports.
+To repeat the checks, extract the verified earlier resume archive into
+`proof/` alongside the scripts and run `bash "$PWD/check-both" mac` on
+macOS with the locked dependencies cached. The Docker script records the
+local image and cache volume used on Linux. Independent NAS custody,
+Windows receipt replay and combined coverage verification remain open.
+
+## Native parent comparison at 35ae6dd
+
+The new [coverage comparison](coverage-executables.md#compare-two-full-native-replays)
+checks the two saved verifier receipts and their pinned full collectors.
+The four Rust 1.100.0 debug and release builds across macOS arm64 and
+Docker Linux arm64 returned identical JSON. A separate comparison against
+both historical CSVs reproduced the exact per-label gaps across 68 targets.
+The command exited 1 as required. Eleven targets were unqualified on both
+hosts, with an additional empty test on macOS. The macOS fixture commit
+and dirty verifier checkout prevent exact clean qualification as well.
+This comparison reuses the prior native LLVM replays at `4f9f435`.
+
+Eleven altered input pairs failed before report emission on macOS.
+Two broke the replay or collector digest. Nine recomputed both pins
+after changing selection, mode, compiler host, result membership
+(omission or duplicate), row status, measured count, source inventory
+or labels. Both original digests come from the checksummed archives.
+
+The initial scratch repositories lacked HEAD. Five tests on each host
+failed when Git exited 128. Committing the identical source tree in each
+scratch repository fixed the setup. Strict Clippy passed and the xtask
+binary passed 336 tests on macOS with three ignored and 368 on Linux
+with one ignored per profile. Inventory reconciliation found 12,548
+decisions in 246 files, 5,478 scanner blind spots and zero failures.
+The new comparator adds 33 open tooling records, bringing the total to
+7,514 including 5,486 in the xtask binary. Runtime and driver queues
+remain clear. Compiler MC/DC remains unmeasured.
+
+Verify the [archive digest](decisions/r1-coverage-pair-35ae6dd.sha256) in
+`target/archived-proof`. Extract into a fresh directory and run
+`sh restore.sh` with Git, shasum, tar and Node.js. This checks the source
+tree, pinned receipt copies, logs, four reports and both CSVs. To rebuild
+with cached locked dependencies, run `bash "$PWD/check" mac` on macOS.
+The Docker script records the local Linux cache volume and image.
+Independent storage, resolving the missing parent measurements, Windows
+receipt verification and a combined candidate gate remain open.
+
+## Benchmark and worker parents at 31d9322
+
+The [two new parent suites](coverage-executables.md#benchmark-and-file-worker-parents-at-31d9322)
+ran three tests under Rust 1.100.0 in each profile on macOS and Docker
+Linux arm64. Strict Clippy passed on both hosts. All 126 driver decision
+records for these files matched the previous inventory exactly. The
+[updated source pins](decisions/command-line.md#additional-test-only-source-pins)
+retain the prior classifications. Reconciliation still has zero runtime
+or driver gaps and 7,514 open tooling records.
+
+Both complete instrumented workspace runs used clean commit `31d9322d`.
+The [paired comparison](decisions/r1-coverage-31d9322.json) verified the
+same 68 labels as before. Only benchmark and file-worker moved from empty
+tests to measured parents. No test executable failed in the final runs.
+Linux measured 59 and macOS measured 58. Fresh extraction checked 6,779
+Linux and 6,730 macOS manifest entries. Native replays reproduced all
+68 Linux and 67 macOS exports, both CSVs and both summaries. A rebuilt
+verifier reproduced the paired JSON. Copies remain local pending NAS
+custody.
+
+The nine shared empty production scopes involve subprocess, macro and
+tooling work. Next, track the executed children and compiler processes
+separately and keep the excluded tooling scope explicit. The Linux
+architecture harness is still empty on macOS. Neither host has a
+complete parent set. Compiler MC/DC, Windows receipts and combined
+release acceptance remain open.
+
+## Direct CLI children at 79aab53
+
+[Three independent child reports](coverage-executables.md#direct-cli-replay-at-79aab53)
+now account for 41 direct launches per host. All seven selected parent
+tests passed on both arm64 hosts. The parent collector still returns 1
+because the three integration harnesses have empty production scopes.
+The verifier with `--require-children` succeeded on each host and again
+after restoring the archives. Local restoration checked 1,921 macOS and
+1,922 Docker Linux manifest entries. Both rebuilt verifiers reproduced
+the original summary, CSV and child report byte for byte.
+
+An altered macOS copy rejected a missing launch, symlink, extra launch
+and changed path. Rewriting both saved launch maps and recomputing the
+campaign pin still rejected a different application's executable path
+and a substituted PID. Restoring the originals reproduced the report.
+
+Rust 1.100.0 strict Clippy passed for xtask and both applications.
+Each profile passed 33 filtered xtask coverage tests per host plus
+13 CLI and diagnostics tests on macOS and 14 on Linux with one ignored.
+Inventory reconciliation found 12,604 decisions in 247 files, 5,498
+scanner blind spots and zero failures. The 69 existing coverage controls
+retain their selectors with updated source offsets. The open tooling
+count is 7,570 including 5,542 in the xtask binary. Runtime and driver
+queues remain clear. This was a targeted run and did not replace the
+full parent campaign. Compiler and tooling attribution, a combined
+candidate gate, Windows receipts and independent custody remain open.
+
+## Separate tooling replay at 85036e2
+
+The [xtask parent report](coverage-executables.md#separate-xtask-reports-at-85036e2)
+reuses both full collections at `31d9322`. Native replays from clean
+`85036e2` reproduced the original production summaries and CSVs. The
+separate reports include compiler-mapped inline test code. The commands
+harness had no mapped branch outcomes. Tooling child attribution and
+compiler subprocess evidence remain open.
+
+Strict Clippy passed. All 35 filtered coverage tests passed in debug and
+release test runs on macOS and Docker Linux arm64. The two new fixtures
+initially omitted the LLVM totals object. Correcting the fixtures kept
+the export checks intact. Both hosts caught `r1-cov-replay-prefix` and
+`r1-cov-replay-parent` in debug and release after extracting the shared
+checkout path resolver. All 26 existing verifier selectors were rebound.
+Reconciliation recorded 12,638 decisions in 248 files, 5,517 scanner
+blind spots and zero failures. The tooling queue grew by 34 to 7,604
+including 5,576 in the xtask binary. Driver and runtime queues remain
+clear. Compiler-wide MC/DC remains unmeasured.
+
+Verify the [archive checksum](decisions/r1-tooling-85036e2.sha256)
+under `target/archived-proof`, extract into an empty directory and run
+`sh restore.sh` with Git, shasum, tar, jq and Node.js. Fresh restoration
+checked 185 entries and independently recalculated all six file tables
+and their totals from raw LLVM summaries. The underlying objects and
+profiles remain in the earlier two platform archives. Independent NAS
+custody is pending. The next shared tooling target is replica progress
+reporting. Linux quota orchestration warrants its own native checks.
+
+### Replica progress rollback at 62e31b1
+
+Two regressions reproduced on the observer at `a96f1c6`. The first allowed
+a source at 3 to reach ship despite a saved observation at 4. The second
+accepted a poll at 3 between source descriptions at 4 and 5. The observer
+now checks the prior before invoking the CLI operation and checks the
+operation revision before accepting the follower receipt. The guard cannot
+undo a ship that already ran. See [replica progress](replica-progress.md).
+
+| Directed control | Reject | Accept |
+|---|---|---|
+| `r1-progress-identity` | Different file identity at 4 | Same enrollment at 4 |
+| `r1-progress-prior` | Saved 4, initial 3, no export | Saved 4, initial 4 or 5 |
+| `r1-progress-operation` | Initial 4, poll or ship 3 | Initial 4, operation 4 or 5, final 5 |
+
+On macOS arm64 and Docker Linux arm64, Rust 1.100.0 passed all 31 focused
+observer and mutation tests in each profile and all-target xtask Clippy
+with warnings denied. The separately invoked authenticated release fixture
+passed on both trees on both hosts. Following the dropped reply, reopening
+reported 3/3, then 4/3 and 4/4 for local/follower progress. Two refused
+polls returned no fresh follower revision. The Unix fixture runs detached.
+The final observer, CLI and fixture hashes match the corresponding builds
+in the clean checkouts. No native Windows run is claimed.
+
+The focused macOS parent profile measured 176/298 branch outcomes before
+and 190/308 after in `xtask/src/replica_progress.rs` with nightly-2026-10-09.
+These runs exclude the authenticated fixture. A shared target directory
+reused the old executable across checkouts. Discarding that run and using
+separate targets yielded 10 and 13 passing tests, distinct executable hashes
+and a single matching file per LLVM summary. This measures branch outcomes
+only. Compiler-wide MC/DC remains unmeasured.
+
+Source reconciliation found 12,642 decisions across 248 files, 5,517
+scanner blind spots and zero failures. Four additional decisions and three
+directed pairs leave 7,605 tooling gaps including 5,577 in the xtask binary.
+Runtime and driver queues remain clear.
+
+All three named mutants failed their exact assertion after passing baselines
+on both hosts in debug and release (12/12). From a clean checkout run
+`target/release/xtask mutations --case r1-progress- --toolchain 1.100.0`
+and repeat with `--release`. Verify the [archive checksum](decisions/r1-progress-62e31b1.sha256)
+under `target/archived-proof`, extract into an empty directory and run
+`sh restore.sh` with Git, jq, tar and shasum. Fresh restoration checked
+383 entries, both source trees, the observed progress transitions, binary
+identities and all mutant verdicts. Re-exporting both restored profiles
+with their matching objects reproduced the LLVM summaries byte for byte.
+Independent NAS custody remains pending.
+
+### Linux quota cleanup at f470c76
+
+Four failures reproduced in the [quota controller](native-quota.md).
+An incomplete loop row allowed scratch removal, conflicting rows identified
+one device with two backing paths, a failed mount query still allowed detach,
+and an association that appeared after unmount could become a detach target.
+Cleanup now validates every row, requires an unambiguous mount query and
+checks the remaining devices against the original ownership list. A timeout
+after an identity-checked unmount still permits independent retirement.
+
+| Linux control under `r1-quota-` | Evidence |
+|---|---|
+| `absence-mount`, `absence-loop` | Holding either resource absent, vary the other. Both absent stops after one observation. All three other combinations exhaust ten rounds and retain scratch. |
+| `remove` | Only verified absence removes the owned directory. |
+| `exit` | Quiet exit 1 reports absence. Exit 0 needs a mount report. Diagnostics, contradictory output and exit 2 reject. |
+| `backing` | Matching and unrelated rows select only the owned loop. Partial and duplicate rows reject. |
+| `changed` | A stable device can detach. Changing loop7 to loop8 stops detach. |
+
+Docker Linux arm64 on Rust 1.100.0 passed 58 focused tests per profile,
+all-target xtask Clippy with warnings denied and 12/12 mutation verdicts.
+Reproduce with `target/release/xtask mutations --case r1-quota- --toolchain 1.100.0`
+in a clean Linux checkout, then repeat with `--release`. macOS passed 33
+planner and mutation tests. Linux verified the macOS plan against parent
+`ddf8b4f`. Each new case appears in one Ubuntu list with both profiles.
+The shared xtask path rule selects all 136 Unix profile jobs for this diff.
+Plan verification does not establish execution of those jobs.
+
+Focused nightly-2026-11-01 parent profiles went from 30 to 36 passing tests.
+Mapped branch outcomes in `quota_host.rs` moved from 56/312 to 67/310.
+`quota_oracle.rs` stayed at 92/114. Source reconciliation counted 12,642
+decisions, 248 files, 5,520 scanner blind spots and zero failures. Six
+directed records leave 7,599 tooling gaps including 5,571 in the xtask
+binary. Runtime and driver queues remain clear. Compiler MC/DC is open.
+
+Verify the [archive checksum](decisions/r1-quota-f470c76.sha256) under
+`target/archived-proof`, extract into an empty directory and run
+`sh restore.sh` with Git, tar, shasum and jq. Fresh restoration checked
+264 entries, source trees, plan lists and both sets of verdicts. Re-export
+with the matching Linux LLVM tools reproduced both summaries byte for byte.
+These unprivileged tests use simulated device responses and real temporary
+directories. The privileged ext4 quota and writeback suite at this revision
+and independent NAS custody remain open.
+
+### Windows coordinator replay at fcfa926
+
+The private [Windows verifier](qualification-automation.md#replay-windows-coordinator-jobs-on-unix)
+replayed [the hosted coordinator jobs](#hosted-mutation-receipts-at-20d26b0)
+for `20d26b0a7200ad142d37010d50dea027dfb4e38b` on macOS and Docker
+Linux arm64. The commit predates frozen plans. With verifier `fcfa926`
+and no base, `qualify plan` produced reconstructed plan SHA-256
+`d3334b19757d127a45170bff5f08c1f949b31c67ec1c59c2d8ef801d78fc5bc2`.
+Use `--reconstructed-plan` for this historical replay.
+
+| Original artifact | ZIP SHA-256 | Extracted mutations/evidence.json SHA-256 |
+|---|---|---|
+| [Debug](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49083652052/artifacts/16662779564) | `763f6e6f8f2a3018e1034a8defc17a84054de8fc2f77f92c4fbb9f19991e6715` | `736e92d83084bff828d42131f5c10fd9d621d44a2d94e40de62458fd85ad3389` |
+| [Release](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49083652052/artifacts/16663704206) | `1f0176818a1bf657b05511e2628f1dbb76caf680a90202c27e50fdb4f2176d9e` | `2f2b63aaed92e6e28743bf1890b9aec53ae6be8d4e3a5e9ecc6448b565ec3b67` |
+
+Each profile matched 1,383 source files, 32 controls, 64 test binaries,
+137 command records and 404 artifact files. Both replays produced the same
+report. On each replay host, Rust 1.100.0 passed 46 focused tests in each
+profile and xtask Clippy with warnings denied. macOS rejected 13 altered
+inputs covering pins, commit, file inventory, case order, timeout, cleanup,
+arguments, streams, assertion, binary and source hashes, missing results and
+extra commands. The assertion control recalculated the stream and evidence
+hashes. The two runner hashes are reported separately. Original worker
+executables were absent. No new native Windows execution is claimed.
+
+Source reconciliation found 12,697 decisions in 250 files, 5,562 scanner
+blind spots and zero failures. The verifier adds 55 net tooling gaps,
+bringing the total to 7,654 including 5,626 in the xtask binary. Runtime
+and driver queues remain clear. Compiler-wide MC/DC remains unmeasured.
+
+Check the [replay archive](decisions/r1-win-replay-fcfa926.sha256) under
+`target/archived-proof`, extract into an empty directory and run
+`sh restore.sh` with Git, tar, jq and shasum. Fresh restoration verified
+96 entries including both Git trees, plan files, report agreement and
+all rejection results. The original ZIPs remain under `current/` in
+[the earlier archive](decisions/hosted-r1-20d26b0.sha256). Independent
+NAS custody, Windows logical publication replay and combined acceptance
+of a single release candidate remain open.
+
+### Windows publication replay at 21217a8
+
+[Publication replay](qualification-automation.md#replay-windows-logical-publication-on-unix)
+verified the [Windows MSVC job](decisions/native-logical-publication.md#windows-publication-mutation-qualification)
+at `d61ee94396314231aa5016da01670ff754ccc4f6`. The original ZIP matched
+[its checksum](decisions/windows-logical-publication-d61ee94.sha256).
+Use verifier `21217a8` and `qualify plan` without a base, then pass
+`--reconstructed-plan` and the following pins to `qualify verify-windows`.
+
+| Input | SHA-256 |
+|---|---|
+| Reconstructed plan | `945d3fd5a910de7d064084c9742ebbb17ba4bca22155108ba5c99830aa90c70d` |
+| Publication evidence.json | `f6195a5658da85f0ee212fddf7379a34e9529f094c5774b21e4cca499513f2c4` |
+
+The two publication cases check canonical source and staging parent
+failures. Both profiles matched all four baselines and four mutants in
+total, eight test executable hashes, 17 process records and 47 files.
+The source inventory matched all 1,285 files. Twelve altered copies were
+rejected for incorrect pin, profiles, order, selection, tree, cleanup,
+arguments, patch, executable, assertion, missing result and extra command.
+The assertion control updated the log hash, claimed assertion and evidence
+pin together.
+
+On macOS and Docker Linux arm64, Rust 1.100.0 passed 49 focused tests
+in each profile and xtask Clippy with warnings denied. Both hosts also
+replayed [the coordinator artifacts](#windows-coordinator-replay-at-fcfa926)
+at `20d26b0` with the new verifier. For that separate revision the new
+reconstructed plan hash is
+`85ed2d123273ab482a95ccfbef07412ff06273dbc9693d9d7c5743f2489c1123`.
+Reports matched byte for byte across hosts for each revision. These
+historical runs cannot be combined into one candidate. Original runner
+binaries remain unavailable. No new native Windows execution is claimed.
+
+Source reconciliation found 12,716 decisions in 250 files, 5,570 scanner
+blind spots and zero failures. The verifier adds 19 net tooling gaps,
+bringing the queue to 7,673 including 5,645 in the xtask binary. Runtime
+and driver queues remain clear. Compiler-wide MC/DC remains unmeasured.
+
+Verify the [local archive](decisions/r1-win-publication-21217a8.sha256)
+under `target/archived-proof`, extract into an empty directory and run
+`sh restore.sh` with Git, tar, shasum and jq. Fresh restoration checked
+265 entries, both historical trees, the verifier tree, plan files,
+report agreement and the rejection count. Original artifacts remain in
+their respective earlier archives. Independent NAS custody and combined
+candidate acceptance remain open.
+
+### Scheduled evidence index at 60be0a3
+
+The [bundle verifier](qualification-automation.md#verify-one-scheduled-bundle)
+recomputes a frozen schedule from Git, checks every plan file and binds
+the required mutation and parent coverage inputs to one revision.
+A passing affected schedule qualifies only its selected jobs. Full
+candidate acceptance still needs all scheduled inputs and the other
+release gates.
+
+Both arm64 hosts produced byte-identical indexes for each historical
+fixture with Rust 1.100.0. macOS and Docker Linux each passed Clippy
+and 51 focused xtask tests in debug and again in release.
+
+| Frozen source | Input | Verdict on each host |
+|---|---|---|
+| `4830f5a` against `0ef5f3d` | Four scheduled Unix jobs from the resume archive | Exit 0. No Windows or coverage inputs scheduled |
+| `31d9322` | 136-job full plan regenerated with its original planner and both native coverage replays | Exit 1. Missing both Unix audits, both coordinator profiles and publication. Coverage degraded |
+
+The full-plan coverage comparison matched the [recorded report](decisions/r1-coverage-31d9322.json)
+exactly. Linux qualified 59 of 68 labels and macOS 58. Nine gaps are
+shared. Replaying the reports did not collect new LLVM or Windows data.
+
+Eight macOS negative cases rejected a bad bundle digest, wrong revision,
+wrong plan, unscheduled pin, swapped audit, absent audit, mixed historical
+receipts and a modified source inventory. The last case changed both
+collectors and both replay reports and recomputed their digests. The Git
+snapshot still exposed the mismatch.
+
+The decision inventory found 12,745 decisions and 5,588 blind spots
+across 251 files. Three new prefix pairs cover the checks for missing,
+rejected and degraded evidence when the index contains a report.
+The tooling backlog increased by 26 to 7,699 records including 5,671
+in the xtask binary. Runtime and driver queues remain clear. Compiler-wide
+MC/DC remains unmeasured.
+
+Verify the [archive checksum](decisions/r1-bundle-60be0a3.sha256) in
+`target/archived-proof`, extract into a fresh directory and run
+`sh restore.sh` with Git, tar, shasum and jq. To rerun both historical
+plans on macOS with cached dependencies, run `bash "$PWD/check" rerun`
+from the extracted directory. Compare `rerun/{small,full}.json` with
+the archived reports. Fresh restoration verified 622 entries and all 16 mutation outcomes
+across both profiles and hosts. Replaying the extracted inputs with the
+macOS verifier reproduced both reports byte for byte. The archive remains
+local pending NAS transfer.
+
+### Commands harness children at c09c523
+
+The [separate CLI reports](coverage-executables.md#commands-harness-children-at-c09c523)
+bind all 12 direct xtask children on macOS and Docker Linux arm64.
+Three commands tests and 36 coverage tests passed per host in each of
+debug and release. Strict Clippy passed. Six macOS probes rejected
+missing, symlinked, extra and replaced records, a substituted test
+executable and a changed PID. The last two changed both inventories
+and recomputed the campaign digest. Restoring the originals reproduced
+the original child report.
+
+The first macOS collection stopped before recording any object results
+when the shared shell exited after Docker could not copy from a temporary
+mount. Reading the Linux evidence inside the container recovered its
+completed run. macOS collected again from the same clean source.
+
+Inventory reconciliation found 12,752 decisions in 251 files, 5,592
+blind spots and no failures. Seven new tooling records bring the open
+queue to 7,706 including 5,678 in the xtask binary. The runtime and
+driver queues remain clear. The parent production scope remains empty.
+Compiler subprocesses, supervision children and compiler-wide MC/DC
+remain open.
+
+Fresh extraction checked 1,817 manifest entries on macOS and 1,818 on
+Linux. Rebuilt verifiers reproduced both native summaries, CSVs and
+child reports byte for byte. Both archives remain local pending NAS
+transfer.
+
+### Supervision children at c84c776
+
+[Paired CLI replay](coverage-executables.md#supervision-children-at-c84c776)
+accounted for 27 direct launches per host. Rust 1.100.0 Clippy and 45
+tests per profile passed on macOS and Docker Linux arm64. Seven macOS
+negative cases rejected a missing, symlinked, extra or replaced record,
+a test executable, a PID belonging to the other harness and an unknown
+PID. The last three probes recomputed the campaign digest and both saved
+inventories. Restoring the originals reproduced the report.
+
+Inventory reconciliation found 12,751 decisions in 251 files, 5,592
+blind spots and no failures. Both harnesses now use the same allowed
+recorder source. Removing the commands-only guard leaves 7,705 tooling
+records open, including 5,677 in xtask. Runtime and driver queues stay
+clear. Compiler processes and compiler-wide MC/DC remain open.
+
+Fresh restoration checked 1,882 macOS and 1,883 Linux entries.
+Both rebuilt verifiers reproduced the native summaries, CSVs and child
+reports byte for byte. Archives remain local pending NAS transfer.
+
+### Macro expansion parents at 5560c6d
+
+[Native parent replay](coverage-executables.md#macro-expansion-parents-at-5560c6d)
+verified both macro expansion and library parents on macOS and Docker
+Linux arm64. The expansion parent now reports all 100 production branch
+outcomes with the original exclusions. On each host Rust 1.100.0
+Clippy passed and the macro package passed 48 tests per profile
+including downstream compiler diagnostics. The source inventory still
+has 12,751 decisions, 5,592 blind spots and zero reconciliation failures.
+
+Fresh restoration verified 1,834 macOS and 1,837 Linux entries. Rebuilt
+verifiers reproduced both native summaries and CSVs byte for byte.
+The archives await NAS transfer. Keep the full workspace totals at
+their measured revision until the next complete campaign. This targeted
+run does not qualify the generated-code harness, compiler subprocesses
+or compiler-wide MC/DC.
+
+### Generated derive behavior at 2ce9573
+
+[Seventeen emitted-code controls](coverage-executables.md#generated-record-and-resolution-controls-at-2ce9573)
+checked wire order, invalid lengths, per-field error propagation, actor
+forwarding and automatic resolution. Each debug and release run on
+macOS and Docker Linux arm64 passed 49 macro tests, 14 CRDT integration
+tests and 51 xtask qualification tests. Strict macro Clippy passed.
+All 68 mutations failed in the named tests. The generated fixture now
+has a ledger pin. The inventory stayed at 12,751 decisions, 5,592 blind
+spots and no reconciliation failures.
+
+Fresh restoration verified 735 entries, the frozen source tree, all four
+campaigns and the macOS LLVM export. The archive awaits NAS transfer.
+LLVM still did not expose branch regions for the emitted Composite or
+Empty implementations. Keep this evidence separate from production
+branch totals. Compiler subprocess attribution, compiler-wide MC/DC and
+the next full workspace collection remain open.
+
+### Downstream compiler diagnostics at e67d738
+
+[Compiler replay](coverage-executables.md#downstream-compiler-diagnostics-at-e67d738)
+bound each of 24 malformed inputs to the exact diagnostic, compiler
+process and instrumented library on macOS and Docker Linux arm64.
+The two hosts agreed on the diagnostic locations and per-module counts.
+The ordinary Cargo integration test now rejects matches in echoed
+source and incidental secondary errors.
+
+Rust 1.100.0 strict Clippy passed. Each host passed 50 macro tests and
+89 focused qualification tests in both debug and release. Twelve altered
+macOS collections failed replay. The controls changed the digest,
+revision, compiler identity, library argument, cleanup record, library
+bytes, stderr length, message, PID, profile inventory, active module
+and merged bytes. Restoring the originals reproduced the report.
+
+Fresh extraction checked 502 macOS and 500 Linux entries. Both rebuilt
+verifiers reproduced all 24 case reports. Local archives await NAS
+transfer. The inventory reconciled 12,806 decisions in 252 files and
+5,644 blind spots with zero failures. All 26 existing parent verifier
+selectors were refreshed, including seven in the shared process checker.
+The tooling queue increased by 55 to 7,760 records, including 5,732 in
+xtask. Runtime and driver queues remain clear.
+
+This addresses direct diagnostic subprocesses. Full workspace build
+profiles, a same-candidate rerun, emitted-method branch attribution and
+compiler-wide MC/DC remain open.
+
+### Full workspace replay at dbd69a2
+
+The [same-source campaign](coverage-executables.md#full-workspace-replay-at-dbd69a2)
+ran all 68 executables on each host, including the expansion guards.
+The [bundle index](decisions/r1-bundle-dbd69a2.json) preserved the eight
+shared parent gaps while accepting both native coverage receipts.
+The full plan selected 138 mutation jobs. Running that matrix and the
+separate Windows publication checks on one frozen release candidate
+remains outstanding.
+
+Track emitted-method attribution, workspace build profiles and compiler
+MC/DC independently. Direct children and tooling reports remain separate
+from production parent measurements. Local archives await NAS transfer
+and independent custody.
+
+### Study fixture setup and incoming retry at e8d3e6f
+
+[Windows MSVC on PR #116](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49204757472/job/151370315197)
+failed three Study tests in debug at `d3afc56`. Two interactive tests
+reported shutdown timeouts. Their 20-second clocks included creation and
+enrollment of nine and five durable databases respectively. A third test
+reported `Io` on the incoming peer retry. The original report cannot
+distinguish elapsed transport time from a storage failure.
+
+Each matrix now enrolls once per actor and copies the closed file to a
+private path per case. A regression checks that an edit survives reopen
+and the sibling file stays byte-identical. The retry assertion records
+elapsed time, channel activity and storage diagnostics. The three-second
+session deadline, 20-second interactive deadline, service behavior and
+durability barriers are unchanged.
+
+On macOS, injecting a 4.1-second sleep at the start of `initialize` in
+scratch copies reproduced both timeouts in 20.01 seconds. The same delay
+with the new fixtures passed both tests in 4.32 seconds. This establishes
+sensitivity to setup time. Native confirmation and diagnosis of any
+recurring retry failure remain open.
+
+All 76 Study binary tests passed in debug and release on macOS and
+Docker Linux arm64. Each of the four clean runs caught all 21 directed
+mutations. A first macOS collection included untracked files and was
+discarded. Fresh [archive](decisions/study-msrv-e8d3e6f.sha256) extraction
+checked 961 entries and reproduced all 1,484 source hashes for each
+mutation run against the Git tree. Strict Study Clippy passed. The
+inventory reconciled 12,806 decisions with zero failures.
+
+The original head's Windows logical publication ZIP matched its GitHub
+digest. Replay verified 17 commands covering both cases and profiles.
+This result belongs to `d3afc56`. The Windows coordinator jobs had yet
+to start when the Study fix was prepared.
+
+### POSIX helper deadline at f0d257f
+
+The [Ubuntu helper job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49207232102/job/151378504263)
+at `0a2f85f` reached 90.35 seconds and verified cleanup. Only the soak
+child test lacked a terminal row. On Docker Linux arm64, running the
+same 392 identities directly with four test threads took 107.16 seconds
+with debug symbols and 81.75 seconds without. Binary size fell from
+116,229,496 to 39,677,096 bytes. Both variants passed 391 tests with
+one registered skip. These are wall times under local load.
+
+The first supervised reruns on both hosts rejected libtest's progress
+notice during the full-image resource replay. The [helper controller](helper-controls.md)
+now distinguishes that notice from a verdict and optimizes the external
+digest dependency. Debug checks, process deadlines, file limits and
+full-image verification remain in force.
+
+| Arm64 host | Tests passed per profile across all four suites | Registered skips | Debug xtask | Release xtask |
+|---|---:|---:|---:|---:|
+| macOS | 373 | 3 | 31.71 s | 16.62 s |
+| Docker Linux | 411 | 1 | 27.19 s | 14.14 s |
+
+Fresh [archive](decisions/posix-helpers-f0d257f.sha256) extraction checked
+29 entries. Running `bash recheck-helpers` verified all 16 supervised
+results and compared the executable inventories. Linux retained every
+original test and gained two regression tests. Strict Clippy passed and
+the inventory reconciled 12,810 decisions in 252 files with zero failures.
+
+### Windows Study confirmation at 0a2f85f
+
+[Windows MSVC minimum Rust](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49207232102/job/151378504020)
+passed on clean test merge `b8307f28`. Its Git tree
+`139ebdaa57d40911ccd2195eaa3da0581ba0de18` matches head `0a2f85f0`.
+The [ZIP](decisions/windows-msrv-0a2f85f.sha256) matched GitHub's
+digest. Both debug and release logs recorded success for both interactive
+tests, incoming disconnect and retry, and the independent copy regression.
+The retry error did not recur and its original cause remains unconfirmed.
+Windows logical publication on this head also replayed both profiles and
+both cases with 17 verified commands.
+
+### Hosted dispatch replay at 8ff1eaf
+
+[Dispatch verification](qualification-automation.md#check-hosted-r1-dispatch)
+reproduced the schedules for [the first PR #116 run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49204757472)
+and [the Study rerun](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49207232102).
+Both returned 157 jobs on two pages. The 140 R1 jobs in each were the
+planner, 138 mutation jobs and Windows publication. The per-profile lists
+contained 4,308 Linux, 4,241 macOS and 32 Windows cases. Some jobs were
+queued at capture. The first run was later cancelled.
+
+Fresh [archive](decisions/dispatch-8ff1eaf.sha256) extraction reproduced
+both reports byte for byte. From the repository root, build the release
+xtask at this revision and run `bash "$extracted/restore"` with an
+absolute path to the extraction. Replay rejected ten separate changes
+covering source, attempt, run ID, repository URL, duplicate job ID,
+missing page, inconsistent total, runner label, case list and missing
+matrix. The original inputs reproduced the report again.
+
+Both arm64 hosts passed 28 planner and helper tests in debug and release.
+Strict macOS Clippy passed. The inventory reconciled 12,839 decisions in
+253 files and 5,664 blind spots with zero failures. The tooling queue
+grew by 29 to 7,793 records. Execution receipts and the final candidate
+remain separate gates.
+
+### Hosted Linux helper replay at 9241d49
+
+The [repaired Ubuntu job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49209851774/job/151386953380)
+passed all eight suites. Test merge `ab92502f` and PR head `9241d49e`
+share tree `6b62b5db3f36b203fefa6ca71e522e21717d491c`. Each profile
+passed 411 tests and recorded one registered skip. The xtask unit suite
+took 43.21 seconds in debug and 13.05 seconds in release. All eight
+supervisors confirmed cleanup.
+
+Fresh [archive](decisions/dispatch-9241d49.sha256) extraction verified
+the GitHub digests of the helper and planner ZIPs. Replaying the two
+jobs pages reproduced all 140 R1 dispatch IDs byte for byte. This
+verifies the helper job and the dispatch schedule only. The remaining
+workers still require separate execution evidence.
+
+### Hosted Unix worker replay at b384cfa
+
+[Hosted Unix replay](qualification-automation.md#replay-hosted-unix-mutation-jobs)
+binds the downloaded job pages, exact scheduled shard, extracted file
+inventory, copied Git source and recorded process results. It preserves
+separate verdicts for missing and rejected jobs. Hosted runner binaries
+are absent from these ZIPs. Their recorded hashes cannot replace the
+local executable checks.
+
+Two completed Linux debug shards from [the superseded Study run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49207232102)
+replayed 254 cases and 1,015 commands. The report listed 134 missing
+Unix jobs and no rejected jobs. It exited 1. No evidence from a later
+head was substituted. Fresh [archive](decisions/hosted-unix-b384cfa.sha256)
+extraction checked 3,049 files and reproduced the report. Run
+`bash "$extracted/restore"` from the repository root using the release
+xtask and an absolute path to a fresh extraction.
+
+Thirteen controls rejected changed bytes, profile, source, runner digest,
+compiler, checkout, arguments, cleanup, case outcome, case order, case
+list, extra file and GitHub job conclusion. The original worker passed
+again after restoration. Both arm64 hosts passed 56 focused tests in
+each profile. Strict macOS Clippy passed. The inventory reconciled 12,879
+decisions in 254 files and 5,688 blind spots. The tooling queue grew by
+40 to 7,833 records. Whole-campaign acceptance remains open.
+
+### Partial hosted replay at 9241d49
+
+On [attempt 1](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49209851774),
+Linux debug shards 1, 3, 4 and 5 replayed 508 cases and 2,031 commands.
+At capture the verifier reported 132 missing Unix jobs, zero rejected
+jobs and exit status 1. The [Windows publication job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49209851774/job/151387466620)
+verified both cases across debug and release with 17 commands. The
+bundle still required the two local Unix receipts and both Windows
+mutation profiles. Neither report certifies the full campaign.
+
+The [Windows minimum Rust job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49209851774/job/151386953421)
+passed on clean test merge `ab92502f` with the same tree as the PR head.
+Both profiles passed the Study enrollment, interactive I/O, disconnect
+and quit tests.
+
+A fresh local [archive](decisions/hosted-partial-9241d49.sha256)
+restore verified the original ZIP digests, checked 6,101 Unix worker
+files and reproduced both partial reports byte for byte. From the
+repository root with the release xtask built, run
+`bash "$extracted/replay-head"` with the absolute path to a fresh
+extraction. Independent storage and restore remain pending.
+
+### Unix artifact collection at 1d9c8af
+
+The [capture planner](qualification-automation.md#plan-hosted-unix-downloads)
+matched seven completed Linux debug shards in a later snapshot of
+[attempt 1](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49209851774).
+The other 129 Unix jobs were pending at capture. The seven include the
+four reported above. Their ZIP sizes and SHA-256 digests matched. Replay
+verified 889 cases and 3,556 commands with zero rejected receipts and
+returned exit status 1 for the outstanding jobs.
+
+Fresh local [archive](decisions/hosted-capture-1d9c8af.sha256) extraction
+reproduced the download plan and partial replay report byte for byte.
+Run `bash "$extracted/replay"` from the repository root with a release
+xtask and the absolute path to a new extraction. NAS restore remains open.
+
+Both macOS and Docker Linux arm64 passed 58 focused tests in each profile
+and strict xtask Clippy on Rust 1.100.0. The source review reconciled
+12,901 decisions across 255 files with 5,706 blind spots. The tooling
+queue grew by 22 to 7,855 individual gaps. The inventory measures source
+scope only.
+
+### Hosted decision controls at 1d1b6a6
+
+The [source ledger](decisions/current-scope.json) adds seven records
+covering six short-circuit expressions and the enclosing skip decision.
+The rows below use 1 for true and 0 for false. Each pair changes only
+the indicated input. The full tables also account for the nested
+expressions.
+
+| Decision | Inputs in order | Independent pairs in input order |
+|---|---|---|
+| Count a completed success | completed, success | 01/11, 10/11 |
+| Recognize a skipped optional job | skipped, publication name, empty matrix, literal matrix placeholder | 0100/1100, 1000/1100, 1001/1011, 1010/1011 |
+| Accept Unix replay | verified count positive, missing count zero, rejected count zero | 011/111, 101/111, 110/111 |
+
+The skip decision still rejects a required publication job that was
+skipped. A literal matrix placeholder is valid only for an empty
+schedule. The seven-shard partial capture reproduced its original
+download plan and replay report with the new verifier. The reconciled
+inventory retains 12,901 decisions and 5,706 blind spots. Individual
+tooling gaps fell from 7,855 to 7,848. Compiler MC/DC remains separate.
+
+Run the following on a clean checkout with locked dependencies cached.
+Use separate fresh output directories for each host.
+
+```bash
+cargo +1.100.0 build --offline --locked -p xtask
+target/debug/xtask mutations --toolchain 1.100.0 --case r1-hosted-guard- --output target/controls/debug
+target/debug/xtask mutations --toolchain 1.100.0 --case r1-hosted-guard- --release --output target/controls/release
+```
+
+### Windows delivery trace at 9241d49
+
+The [native Windows job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49209851774/job/151386953416)
+ran the PR test merge `ab92502f`. Its tree matches `9241d49e`. Offline
+replay checked the GitHub ZIP digest, 24 input hashes against Git and
+170 artifact hashes. Both C and C++ DLL copies matched the relocated
+package byte for byte with SHA-256
+`ab001978047128ff2e8c3d8dae77e15378320306377c6c050e4aee499c83d92d`.
+All 20 recorded cases matched their expected outputs and exit codes.
+Both languages agreed on the 134-cell trace and the legacy trace, which
+also matched the committed expected bytes. This evidence applies to the
+PR test merge only.
+
+### Evidence for the hosted controls and Windows trace
+
+All nine controls were caught in debug and release on both macOS and
+Docker Linux arm64. The [local archive](decisions/hosted-guards-1d1b6a6.sha256)
+contains four clean mutation reports and the Windows trace ZIP from the
+separate PR revision above. Fresh extraction checked all 136 process
+records, stream lengths and cleanup verdicts. The 12 pristine tests
+passed and all 36 mutations failed the intended named test. macOS also
+passed 60 focused tests per profile and strict xtask Clippy.
+
+From the repository root, use `bash "$extracted/audit"` and
+`bash "$extracted/native/verify"` with an absolute path to a fresh
+extraction. The latter checks Git objects and recorded bytes without
+executing the Windows binaries. Off-machine restore remains pending.
+
+### APFS precommit refill at 97eeec85
+
+The [moving exhaustion regression](delivered-c-faults.md#apfs-space-reclaimed-during-consumer-startup)
+reproduced the original failure with the CI dylib and passed with the
+corrected consumer against that same dylib. Three further runs against
+the local 9241d49e package and a clean combined build of 97eeec85 passed
+all six cases each. All five APFS exercises refilled 16 MiB, observed
+native error 28 before publication, reopened revision 3 with retained
+revision 2 and retried to revision 4. Owned volumes retired successfully.
+Fresh [archive](decisions/apfs-refill-97eeec8.sha256) extraction verified
+the CI ZIP, exact dylib hashes, reproduced failure, local artifact hashes
+and phase verdicts with `bash "$extracted/check"`.
+
+macOS passed 63 focused tests in each profile and strict xtask Clippy.
+Docker Linux compiled the shared C fixture with warnings as errors in
+syntax-only mode. Source review reconciled 12,909 decisions across 255
+files, 5,708 blind spots and 7,856 tooling gaps. Hosted confirmation and
+independent storage remain separate.
+
+### Partial retry history at 62726200
+
+[Retry replay](qualification-automation.md#replay-partial-job-retries)
+accepts consecutive pinned partial attempts after a complete dispatch.
+It preserves the latest ID and artifact suffix for each worker. A later
+unsuccessful job cannot inherit an earlier pass.
+
+Both arm64 hosts passed 62 focused tests per profile and strict xtask
+Clippy. Replaying the single-attempt capture reproduced the seven-shard
+reports byte for byte. A synthetic second attempt replaced Linux debug
+shard 1 with a failure, left shard 3 downloadable and rejected the old
+shard 1 receipt. A changed retry pin also failed. This is a controlled
+fixture, with real partial rerun evidence still outstanding. Fresh local
+[archive](decisions/hosted-retry-6272620.sha256) extraction repeated
+both checks using `bash "$extracted/repeat"` from the repository root
+with the release xtask built. The reconciled source inventory covers
+12,930 decisions across 256 files, with 5,721 blind spots and 7,877
+individual tooling gaps.
+
+### Hosted CLI regression at 6c7f792c
+
+Both the [Ubuntu helper job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215141328/job/151403914753)
+and [native Ubuntu job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215141328/job/151403914885)
+failed the whole-command Clap assertion. The shared dispatch arguments
+and enclosing options derived the same group ID. The original test
+reproduced this locally. Giving the flattened dispatch group a distinct
+ID restored debug parsing for both hosted commands.
+
+The full helper controller passed all eight suites on both clean arm64
+checkouts. Each profile passed 420 tests on Docker Linux with one
+registered skip and 382 tests on macOS with three registered skips.
+A fresh local [archive](decisions/hosted-cli-6c7f792.sha256) restore
+checked 70 recorded artifact hashes per host, process cleanup and
+the whole-command test in each profile with
+`bash "$extracted/audit-help"`. Source review reconciled all 12,909
+records. The control offsets changed and the decision tables stayed
+the same.
+
+### Hosted CLI confirmation and R1 preflight at a6826f5
+
+The [Ubuntu helper job on 1426e0d6](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916/job/151406520542)
+passed all eight suites with 420 passes and one registered skip per
+profile. The debug xtask suite took 43.90 seconds and release took
+12.87 seconds. Both ran the whole-CLI regression. Test merge
+`16055d09` and the PR head share Git tree
+`cfdb3b0558cad8fb46be33f4ff4a7b2e4c4668fe`.
+
+The [hosted planner](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916/job/151406520312)
+matched the independent plan and all 140 R1 job IDs. Each profile
+scheduled 4,317 Linux, 4,250 macOS and 32 Windows cases. All 136 Unix
+workers were pending at capture. This verifies dispatch only. No
+partial retry was present. Older attempts with incomplete API pages
+were excluded.
+
+The follow-up [R1 workflow](../.github/workflows/r1.yml) runs the
+whole-CLI assertion, mutation tests, planner and qualification tests
+in one invocation before any worker can start. On Docker Linux arm64
+the extracted workflow step failed with exit 101 on `45e863b5` at the
+duplicate group assertion. It passed 63 tests on `9100c5f9` in 0.74 s
+of test execution. macOS passed the same 63 tests in 1.14 s. Actionlint
+1.7.12 passed. Removing the CLI result or any one of the three test
+groups failed the check. Cargo exit 101 with a passing log also failed.
+
+A fresh local [archive](decisions/hosted-checks-a6826f5.sha256)
+restore verified the two GitHub ZIP digests, helper artifacts, process
+cleanup, workflow step and both dispatch reports. Run
+`bash "$extracted/restore"` with an absolute path to a new extraction
+and the release xtask built. Hosted execution of the new preflight,
+off-machine restore and full qualification remain open.
+
+### Hosted coordinator recovery at 1426e0d6
+
+The [Linux x64](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916/job/151406520553)
+and [Windows x64](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916/job/151406520249)
+jobs exercised packages built from test merge `16055d09`. The tree
+matches PR head `1426e0d6`. Both packages recorded build and runtime
+feature mask 3. The downloaded manifests covered 1,580 Linux files
+and 1,583 Windows files. The four recovery reports agreed with their
+respective package manifest hashes before upload and after extraction.
+
+Each debug and release run on each side of the download checked four
+pending restore cases. With no prior request the result was revision
+5, value 42 and sequence 1. With a prior request the result was
+revision 6, value 99 and sequence 2. Both forwarding choices survived
+a second lost reply. All 32 recorded outcomes preserved the originals,
+retained both roots and reported stable local replay.
+
+A fresh local [archive](decisions/hosted-coordinator-1426e0d.sha256)
+restore checked the four GitHub ZIP digests, package files, 16 retained
+executable hashes against their respective reports, 40 command outcomes
+and cleanup flags, plus the exact case lines. Run
+`bash "$extracted/check"` with an absolute path to a fresh extraction.
+This checks saved evidence without executing the binaries. Native
+macOS package recovery and final release qualification remain separate.
+
+### Combined hosted capture at e0ede59
+
+The [combined download planner](qualification-automation.md#include-windows-in-the-same-download-plan)
+matched 139 scheduled artifacts for PR head `1426e0d6`. The 136 Unix
+entries matched the Unix-only plan. The two Windows coordinator profiles
+and all Unix jobs were pending at capture. The [Windows publication job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916/job/151407106113)
+had passed. The plan identified its exact job, ZIP size and SHA-256.
+Publication replay verified two cases in both profiles, 17 commands
+and 47 files. The replay report matched the separate Windows verifier.
+
+Fresh local [archive](decisions/hosted-matrix-e0ede59.sha256) extraction
+reproduced both collection plans and the publication receipt. Run
+`bash "$extracted/check"` with an absolute path to a fresh extraction
+and a release xtask built from this revision. Unit controls cover
+different attempt suffixes per worker, failed jobs with uploaded ZIPs,
+unplanned publication, old uploads and artifact ID reuse across hosts.
+Docker Linux and macOS arm64 passed 64 focused tests per profile and
+strict Clippy. The source ledger reconciled 12,938 records across 256
+files with 5,722 blind spots and 7,885 individual tooling gaps. These
+checks do not certify the outstanding matrix workers.
+
+### Hosted retry decisions at e7f7486a
+
+The [ledger](decisions/current-scope.json) binds every current AST
+decision in [partial retries](../xtask/src/r1_plan/qualify/dispatch/retry.rs)
+to a named test and one mutation. Run the commands below under
+Rust 1.100.0 from a clean checkout with cached dependencies.
+
+```bash
+cargo +1.100.0 build --locked --offline -p xtask
+target/debug/xtask mutations --case r1-retry- --toolchain 1.100.0 --output target/retry-debug
+target/debug/xtask mutations --case r1-retry- --toolchain 1.100.0 --release --output target/retry-release
+```
+
+| Control suffix | Positive and negative observations |
+|---|---|
+| attempts, pages, jobs | Two attempts include a two-page retry and two jobs on its first page. Each loop must process the last item and terminate. A third attempt supersedes only its retried worker. |
+| identity | All four identity fields match in the valid case. Changing any individual field rejects the attempt. Omitting the final workflow check admits a mismatch. |
+| workflow, prefix | Standalone names need no prefix. Engine checks use the reusable workflow prefix and ignore unrelated native jobs. |
+| overflow | A valid next attempt advances once. At the maximum attempt number a wrapped zero cannot replace the overflow error. |
+| array, id, name | Complete pages replay. An additional malformed page, a null ID and a null name each return their own error. |
+| planned, prior | A scheduled worker replaces its prior ID. An unknown worker or an absent prior ID fails before accepting a replacement. |
+
+The missing prior ID case directly exercises inconsistent internal state.
+A validated original dispatch supplies those IDs. These tests establish
+directed source pairs and residual behavior. They do not measure compiler
+MC/DC or expand conditions inside macros.
+
+macOS and Docker Linux arm64 each caught 12/12 mutations in debug and
+12/12 in release. All 16 pristine test runs passed. A fresh extraction
+of the local [archive](decisions/hosted-retry-guards-e7f7486.sha256)
+rechecked 176 commands, including log sizes, process reports, exit
+codes, cleanup and the exact failed test for each of the 48 detections.
+Run `bash "$extracted/audit"` with an absolute extraction path.
+Off-machine archival remains pending.
+
+On macOS all 67 focused tests passed per profile and strict Clippy
+passed. Reconciliation counted 12,938 records across 256 files and
+5,722 blind spots. Individual tooling gaps fell from 7,885 to 7,873.
+Runtime and driver had no individual gaps in this inventory.
+
+### One hosted replay at 05536dc0
+
+[Combined replay](qualification-automation.md#replay-the-complete-hosted-schedule)
+uses the same worker selection as the download planner. For PR #116
+head `1426e0d6` and base `70e3c832`, [attempt 1](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916)
+scheduled 138 profile jobs and one Windows publication job. At capture,
+seven Linux debug shards and Windows publication verified together
+(891 cases and 3,571 commands). The verifier returned exit 1 with
+131 missing and zero rejected. This is a partial run. Changing Windows
+publication to report failure rejected that job on inventory mismatch.
+Recalculating the inventory pin still rejected the failed provenance.
+The other seven receipts remained verified.
+
+A fresh extraction of the [local archive](decisions/hosted-combined-05536dc.sha256)
+reproduced the report and both negative checks. Use a release xtask
+built from `05536dc0` and run `bash "$extracted/check"` from the repository
+with an absolute extraction path. macOS and Docker Linux arm64 passed
+32 focused tests per profile and strict Clippy. Reconciliation found
+12,946 decisions in 256 files, 5,723 blind spots and 7,881 individual
+tooling gaps. The eight added tooling decisions still need individual
+controls.
+
+The standalone [historical Windows coordinator replay](#windows-coordinator-replay-at-fcfa926)
+also passed with the shared profile verifier, using the original ZIP
+and evidence pins for `20d26b0` and reconstructed plan
+`69a384491edcfd14fdc9d678ffaf1f54ca8e3d3aaba68f2fb07b08de020d1a07`.
+Each profile verified 32 cases, 137 commands and 404 files. These older
+receipts do not fill the two outstanding coordinator jobs on #116.
+
+### Hosted APFS exhaustion at 1426e0d6
+
+The [native macOS job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916/job/151406520211)
+passed at merge `16055d09`, with the same Git tree as PR head
+`1426e0d6`. The [uploaded artifact](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916/artifacts/16720605196)
+and fresh [local extraction](decisions/hosted-apfs-1426e0d.sha256)
+verified the ZIP, 103 file hashes, archived database and relocated
+dylib SHA-256 `51e69505e7f6797d7a47a15844814709c0c03a0a2e137efd0bc86696434dade3`.
+Run `bash "$extracted/check"` on a fresh absolute extraction path.
+
+The controller released 16 MiB and the consumer refilled 16 MiB
+before committing. The engine encountered native ENOSPC (28) with
+zero syncs, root writes or witness writes. Visible and reopened
+revision stayed at 3 while full. Retry after freeing space opened
+at 3 and reached 4. Retained revision 2 survived both opens and
+volume cleanup passed. In modes 0 through 5 the observed reopen
+revisions were 4, 3, 4, 4, 3 and 3. All six finished at 4 with
+retained revision 2. This covers hosted filesystem exhaustion.
+Off-machine archive custody and release qualification remain open.
+
+### Windows minimum-Rust job deadline on #116
+
+GitHub [cancelled the Windows job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916/job/151406520617)
+at its 35-minute ceiling. The [partial archive](decisions/hosted-msrv-timeout-1426e0d.sha256)
+preserves GitHub's timeout annotation and the incomplete receipt.
+Run `bash "$extracted/check"` after fresh extraction. All 26 recorded
+commands through debug native consumers succeeded, with verified
+cleanup and 52 matching stream hashes. Release compilation had started.
+The receipt explicitly records `passed=false` and `verified=false`.
+Release tests and the subsequent Odin fault steps remain unqualified.
+
+| Completed command | Previous pass at 0a2f85f | Timed out run at 1426e0d6 |
+|---|---:|---:|
+| Native package | 48.7 s | 249.1 s |
+| Debug compile | 101.3 s | 445.2 s |
+| Debug workspace tests | 273.4 s | 421.5 s |
+
+The [previous job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49207232102/job/151378504020)
+finished in 21 min 25 s. The slowdowns span packaging, compilation and
+test execution. The underlying host cause is unknown. The follow-up
+allows 65 minutes for this job, reserving 10 minutes each for release
+compilation and workspace tests plus 10 minutes for other checks and
+cleanup after a 35-minute debug phase. Per-command limits, assertions
+and the artifact requirements remain unchanged. Workflow lint passed
+with `mise exec actionlint@1.7.12 -- actionlint .github/workflows/check.yml`.
+This change requires a hosted rerun on the new workflow revision.
+The existing PR run retains the original timeout.
+
+### Native artifact replay for #116 at 1426e0d6
+
+The [17-ZIP checkpoint](decisions/hosted-native-1426e0d.sha256) covers
+selected [attempt 1](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916)
+artifacts from the same merge tree as the APFS run. Verify the archive
+checksum, extract into an empty directory and run
+`bash "$extracted/check"` from a repository containing `1426e0d6`.
+Use an absolute extraction path. The check expands one large maintenance
+fixture at a time and removes its working copy after verification.
+The original ZIPs remain in the archive. No archived executable runs.
+
+Fresh replay matched 1,498 source files to Git, four combined package
+manifests (1,732 file entries) and 2,468 evidence file hashes across
+11 reports. Counts include repeated files. The three release headers
+matched their corresponding private packages. Only the exact library
+identified below receives credit for its trace or fault results.
+
+| Private package | Library SHA-256 | Replayed scope |
+|---|---|---|
+| Windows x64 | `b573b979bbc5e835fe67e4341066adcb3edc99d442bb0661beb2ab6ead46ce1b` | C/C++ trace, publication faults and disk full |
+| macOS arm64 | `51e69505e7f6797d7a47a15844814709c0c03a0a2e137efd0bc86696434dade3` | Publication faults and APFS exhaustion |
+| Linux x64 minimum Rust with Odin | `4d9a23171498f51007747fa95259ee93a48d3416c8b2ba5f6a47243e4657c9a5` | Odin publication faults and tmpfs exhaustion |
+| Linux x64 native | `74c03bc644f51cbad90feb73329c8646af8c20d207fb16232dcd22e72c419903` | Package manifest and header |
+
+All 20 Windows trace outcomes matched expected case names, exits and
+stream hashes. The 134-line C and C++ outputs matched each other and
+the saved oracle. The six publication modes reopened at 4, 3, 4, 4, 3
+and 3 across the three fault reports, with retained revision 2 and final
+revision 4. The separate fixed NTFS disk-full run returned error 112,
+reopened at 3 while full and retried to 4. The ordinary quota run
+recorded revisions 3, 3, 3, 4, 4 with retained revision 2 throughout.
+
+Backup, restore and compaction each failed after 8 MiB on APFS,
+full NTFS and quota-limited NTFS. All nine failures preserved source
+and backup. Retries rejected and preserved the partial copy and matched
+the backup. The two additional APFS runs covered exchange refusal
+(errno 28) and cleanup. All five maintenance reports preserved 64
+roots, with matching revision 212 digests, a subsequent revision 213
+and the final backup still at 212. These are the maintenance fixture's
+own limits and digests. This checkpoint does not cover Windows MSRV
+completion, release device qualification or off-machine custody.
+
+### Shared hosted schedule and artifact decisions at e9560406
+
+The [ledger](decisions/current-scope.json) now names controls for all
+20 source decisions in `scheduled` and `plan` in
+[the capture module](../xtask/src/r1_plan/qualify/dispatch/capture.rs).
+The download and replay paths consume the same schedule. The following
+pairs apply to both paths at the point of selection.
+
+| Selection | Observations |
+|---|---|
+| Windows publication | With Windows enabled and publication scheduled, one publication receipt is required. Disabling Windows alone excludes it. Removing the publication job alone excludes it. Unix-only selection skips the lookup even when the referenced publication job is absent. |
+| Host and attempt | The Unix-only planner skips Windows. Mixed selection includes both coordinator profiles, with the correct attempt per job. Unsupported and missing hosts fail. The matrix and result loops must include the last row and terminate. |
+| Input errors | Invalid JSON, non-array rows, a missing worker binding and a missing publication job each propagate their own error. The caller cannot turn a schedule error into an empty plan. |
+| Eligibility | Successful completion permits selection. Completed failure or cancellation reports unsuccessful. Queued or running jobs remain pending. A prior upload cannot satisfy the current attempt. |
+| ZIP metadata | A complete current row permits download. An expired row has no download. Removing the ID, byte count, expiry flag or digest produces a field-specific error. |
+
+Run from a clean offline checkout with Rust 1.100.0 and cached inputs.
+
+```bash
+cargo +1.100.0 build --offline --locked -p xtask
+target/debug/xtask mutations --case r1-hosted-capture- --toolchain 1.100.0 --output target/capture-debug
+target/debug/xtask mutations --case r1-hosted-capture- --toolchain 1.100.0 --release --output target/capture-release
+```
+
+macOS and Docker Linux arm64 each caught all 20 mutations in debug
+and release. A fresh extraction of the [local proof](decisions/hosted-capture-guards-e956040.sha256)
+verified 272 commands, 16 successful pristine runs and 80 exact named
+test failures with exit 101. Run `bash "$extracted/audit"` with an
+absolute extraction path. The macOS follow-up at `045b9283` passed
+39 focused tests per profile and strict Clippy. Its comparison plan
+against `1426e0d6` lists each new control once per Unix host across
+the shard lists shared by both profiles.
+
+Reconciliation recorded 20 named source controls across these two
+functions, 12,946 decisions in 256 files, 5,723 blind spots and 7,861
+remaining individual tooling gaps. Compiler MC/DC, macro expansions
+and the outer capture command retain separate obligations.
+
+### Operator replay at 4fd0e45c
+
+The [offline verifier](qualification-automation.md#replay-operator-recovery-after-download)
+replayed eight archived operator drills. All 680 command results and
+2,118 recorded files matched. Counts include repeated files.
+
+| Controller | Declared CLI source | Profiles | Hosts |
+|---|---|---|---|
+| `c33eab88` | `c33eab88` | debug and release | macOS arm64 and Docker Linux arm64 |
+| `16055d09` | `2bc8e795` | debug and release | [hosted Linux and Windows x64](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916) |
+
+The first row used a clean checkout, Rust 1.100.0, offline locked
+builds with all engine features and an unprivileged account on each
+host. Linux used ext4 with external networking disabled. The second
+row reuses the historical controls on #116. Every observer reported
+current revision 4 with value 21 and retained revision 2 with value
+11. The coordinated checkpoint at revision 5 had value 77 and slots
+0 and 1023. After the stale precondition conflict at 6 the final
+observer reported revision 7 and value 111. Both offline local
+acknowledgments remained at 6 and 7 respectively.
+
+Verify the [archive checksum](decisions/incident-replay-4fd0e45.sha256),
+extract into an empty directory, build with
+`cargo +1.100.0 build --offline --locked -p xtask` at `4fd0e45c` and run
+`bash "$extracted/audit"` from the repository with an absolute
+extraction path. Fresh extraction reproduced all eight reports and
+rejected nine altered cases. A changed local acknowledgment failed
+both before and after recalculating the file and report hashes.
+
+Both arm64 hosts passed 39 focused tests per profile and strict Clippy.
+Source reconciliation counted 12,985 decisions in 257 files, 5,759
+blind spots and 7,900 individual tooling gaps, including the new
+verifier. The operator job now replays downloaded drills. Local
+PowerShell 7.6.10 checks used a simulated download of the actual Windows
+ZIP and a four-directory fixture using the macOS results. They rejected
+a changed original pin. Actionlint 1.7.12 and 11 local job-selection
+checks passed. Hosted execution of the new replay steps remains open.
+
+The [focused MSRV run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49221450503)
+and [candidate operator and compatibility run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49221637647)
+target `c33eab88`, before the replay integration. Neither can replace
+a PR check or prove release acceptance. Off-machine proof custody and
+deployment acceptance remain outstanding.
+
+### Read-only recovery of delivered operator images at 49a6b059
+
+[Image verification](qualification-automation.md#reopen-the-downloaded-operator-images)
+now follows the receipt check in the existing operator job. The new
+`ReadOnlyDatabase::storage_identity()` returns the 16-byte identity
+captured at open without further I/O. Compaction and read-only view
+tests verify preservation and distinguish a different identity or slot
+at full check.
+
+On macOS arm64 and Docker Linux arm64, both debug and release observers
+reopened all eight [previous drills](#operator-replay-at-4fd0e45c).
+Each observer checked 184 valid databases and rejected eight damaged
+headers. All 2,126 files, including the eight reports, had the same
+SHA-256 before and after replay on each host. Windows-origin files
+were read on Unix. Native Windows execution of the new step remains open.
+
+| File group per drill | Required result |
+|---|---|
+| Original, backup, restored, damaged | Three current revisions 4 with value 21 and retained revision 2 with value 11. Only the damaged header fails. |
+| Single writer and journal | Revision 4 with receipt 1, then restored revision 5 with receipt 2. Both stale copies remain at revision 3. |
+| Two writers and two journals | Checkpoint 5, value 77, slots 0 and 1023. Restored server 7, value 111 with both sequence-2 receipts. The stale server pair stays at 3 and the initial slot-1023 journal at 2 has no receipt. |
+
+Each host and observer profile rejected eight substitutions, including
+a valid foreign journal at the expected revision, swapped slots, stale
+server and journal images, a different checkpoint transcript, a repaired
+negative control, a damaged restore and a newer journal in the stale
+position. Reinstalling the originals passed. Each host passed one
+read-only unit test and all 13 storage decision tests per profile,
+plus strict observer Clippy. Source reconciliation found 12,993
+decisions in 257 files, 5,776 blind spots and 7,908 individual tooling
+gaps. No new individual runtime gaps were reported.
+
+Four fresh drills with controller and CLIs built from `49a6b059` also
+passed on the same two hosts in both CLI profiles. They added 340
+verified command outcomes and 1,144 files. A local PowerShell 7.6.10
+exercise substituted the prior Windows ZIP for the network download
+and used the Windows receipt metadata. It ran both Cargo commands
+on macOS against both extracted profiles. Actionlint 1.7.12 passed.
+
+To replay the [local archive](decisions/incident-images-49a6b05.sha256),
+keep the [earlier archive](decisions/incident-replay-4fd0e45.sha256)
+under `target/archived-proof`, verify the new checksum and extract
+to a fresh directory. From the source revision, run
+
+```bash
+cargo +1.100.0 build --offline --locked -p xtask
+bash "$extracted/tests"
+bash "$extracted/check"
+```
+
+Use an absolute path for `extracted`. Fresh extraction reproduced
+the reports, read-only checks and substitutions on macOS. Final
+candidate and off-machine archive acceptance remain open.
+
+### ThreadSanitizer proof replay on macOS arm64
+
+[Hosted run 49215925916](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916/job/151406520448)
+on `1426e0d6` hit the workspace command deadline at 2700.54 seconds.
+Cleanup succeeded. The last xtask harness had 362 passes, three ignored
+and two unfinished tests. Its logs showed no reported race or failed assertion.
+CPU samples of both unfinished tests on the same source showed software
+SHA-256 compression during runner and fixture hashing.
+
+With nightly-2026-11-12 and the repository's external runtime, adding
+`--config profile.test.package.sha2.opt-level=3` to the TSan test command
+kept instrumentation, workspace debug builds, all proof reads and the
+45-minute deadline. The soak control took 258.01 seconds originally and
+5.28 seconds with the override. The copied-proof control passed in 23.69
+seconds with the override. The original copied-proof diagnostic was stopped
+after 54.46 seconds following sampling. Concurrent local work varied between
+runs, so these timings are diagnostic. The full local xtask binary on
+`1426e0d6` with that override passed 364 tests with three ignored in 266.05
+seconds. The [local archive pin](decisions/tsan-3bdb4db8.sha256) covers the
+hosted ZIP, samples, build recipe and logs. Its restored `bash check` passed.
+
+On `3bdb4db8`, xtask unit tests passed 374 with three ignored in both debug
+and release. Formatting, strict xtask Clippy and inventory reconciliation
+passed. The tooling backlog remains 7,908. Full hosted workspace TSan with
+the changed command remains open.
+
+### Focused workspace sanitizer dispatch at 3d45c22a
+
+The [focused run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49225783048)
+selected one macOS thread sanitizer job. The initial API page listed only
+eight jobs. A subsequent response confirmed all 12 other jobs skipped.
+[Archived routing evidence](decisions/thread-dispatch-3d45c22a.sha256)
+includes both responses and 19 local job-selection cases spanning PR,
+push, tag and every combination of manual switches on branches and tags.
+The restored check and actionlint 1.7.12 passed. This verifies selection
+only. Use the [dispatch instructions](qualification-automation.md#run-one-hosted-workspace-threadsanitizer-check)
+to collect execution evidence separately.
+
+### Sanitizer calibration and command selection at 85d3a3d3
+
+The [sanitizer runner](../xtask/src/sanitizers.rs) now checks the expected
+race marker and the volatile write frame together when examining stderr,
+in addition to the bounded command's marker check. The quiet control
+rejects race output. All cases require a dyld record for the selected
+runtime. The existing [hosted ZIP](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916/job/151406520448)
+passed all three calibration log replays. Wrong paths, missing markers,
+missing frames and a race on the quiet path failed as expected. The ZIP's
+original workspace timeout still stands.
+
+| Decision | Independent inputs or alternatives |
+|---|---|
+| Loader line | A dyld prefix with an exact runtime path succeeds. An unrelated prefix with the same path fails. A dyld prefix with a changed suffix or missing delimiter fails. |
+| Race trace | The marker and frame together pass. Removing either one fails. |
+| Calibration result | Valid load and expected output pass. An invalid load with expected output fails. A valid load with unexpected output fails. |
+| Diagnostic branch | Both the quiet and intentional-race arms are exercised. |
+| Sanitizer name and command | Both address and thread arms have exact names, arguments and deadlines. Only thread sets the SHA-256 package optimization. |
+
+Six [ledger controls](decisions/current-scope.json) cover three conditions
+of the form A AND B and three two-arm matches. Twelve named mutations
+bind to these controls. Three more check workspace scope, all features
+and the dependency optimization. The full and parent-comparison plans
+matched across 140 profile jobs. Both include all 15 cases once per Unix
+host per profile.
+
+On macOS arm64 and Docker Linux arm64, debug and release each caught
+15 of 15, with two passing baselines and 51 commands per run. The
+[local archive](decisions/calibration-85d3a3d3.sha256) restored cleanly.
+Run `bash audit` from its extracted directory to check all four receipts,
+process reports, expected failures, plans and calibration logs. Strict
+xtask Clippy passed on macOS. Reconciliation found 12,997 decisions,
+257 files, 5,776 blind spots and 7,906 individual tooling gaps. Four
+decisions are newly visible outside the assertion macro. This is source
+evidence only. The separate hosted TSan dispatch targets an earlier
+revision and cannot qualify this checkout.
+
+### Hosted receipt capture and 44-worker replay at 3f120995
+
+The [capture command](qualification-automation.md#pin-extracted-hosted-receipts)
+creates a sorted inventory for every downloaded job and refuses to
+overwrite the original pins. On macOS and Docker Linux arm64, all 35
+R1 planner tests passed in both profiles. The two release builds produced
+identical bytes for the 44-worker capture. Each digest also matched an
+independent sorted shasum inventory. The pins file SHA-256 was
+`fce83ed21dce18f0e81c515335051abbd6075d1b244a3a7e10aea426790e0b5f`.
+
+[Attempt 1](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916)
+at `1426e0d6` supplied 26 Linux debug shards, 17 Linux release shards and
+Windows logical publication. These include the earlier eight receipts.
+The restored [archive](decisions/hosted-44-3f120995.sha256) verified
+5,463 cases across 21,856 commands. No receipts were rejected. At capture
+time 95 jobs were pending, so verification correctly exited 1. To replay,
+build the release xtask at `3f120995` with the candidate and base available
+in Git, extract into a fresh directory and run `bash "$extracted/audit"`
+from the repository root using an absolute path.
+
+Strict macOS xtask Clippy and inventory reconciliation passed. The inventory
+has 13,010 decisions, 257 files, 5,785 blind spots and 7,919 individual
+tooling gaps. The 13 added tooling decisions still require individual
+evidence. This partial run covers the original PR revision only.
+
+### Hosted pin publication and error propagation at ce04c8ac
+
+A failed write to the final filename could leave a partial index and
+prevent a retry. [Capture](qualification-automation.md#pin-extracted-hosted-receipts)
+now stages the complete file on the same filesystem and creates the final
+name with a hard link. A test writes a prefix and returns ENOSPC, checks
+that the original error survives and retries successfully. A second test
+case creates a competing final file during staging. Its bytes survive
+and the losing publisher reports AlreadyExists. Both paths retire their
+temporary directory. This tests ordinary errors on hard-link-capable
+local storage. It provides no power-cut guarantee.
+
+The [ledger](decisions/current-scope.json) binds two iteration controls
+over files and receipts, plus nine error propagation controls for replay
+inventory, JSON decoding, job shape, filename conversion, capture
+inventory, per-receipt digest creation, staging, writing and linking.
+APFS rejected the invalid filename at creation with errno 92. The
+corresponding directory-entry test and mutation run on Linux only.
+
+The [restored evidence](decisions/hosted-pins-ce04c8ac.sha256) verified
+10 mutations per profile on macOS arm64 and 11 per profile on Docker
+Linux arm64. All 42 expected test failures and 158 command records passed
+the archive audit in debug and release. Run `bash audit` in the extraction.
+The macOS planner suite passed 37 tests per profile and strict Clippy
+passed. Replaying the [44 original receipts](decisions/hosted-44-3f120995.sha256)
+with the new release binary reproduced the exact pins and incomplete
+result. Reconciliation found 13,012 decisions, 257 files, 5,785 blind
+spots and 7,910 individual tooling gaps. The checks do not establish
+compiler MC/DC or complete the hosted campaign.
+
+### R3 indexed SQLite history comparison at 9a2584e5
+
+The [updated comparison](sqlite-baseline.md#indexed-sqlite-history-at-9a2584e5)
+replaces a repeated history scan with indexed version lookups. The large
+verified restore advantage in the previous comparison disappeared.
+The macOS and Docker Linux arm64 runs preserved digest
+`6057635051539765093` across all eight workers and independently checked
+24 restored archive images. Ten SQLite worker tests passed per host per
+profile, plus strict worker Clippy on each host. The two existing version
+epoch and retained-state mutations were caught in debug and release on
+both hosts. The source review reconciled 13,014 decisions in 257 files
+with 5,786 blind spots and 7,912 open tooling decisions. Two new error
+propagation decisions remain. Deployment measurements and owner acceptance
+of workload and service budgets remain open.
+
+### SQLite indexed history rollback at 3e0239f0
+
+The [failure table](sqlite-baseline.md#indexed-history-failure-controls-at-3e0239f0)
+covers both key refresh calls, indexed reads, catalog traversal and
+rollback before a successful retry. Both macOS and Docker Linux arm64
+passed all 15 SQLite worker tests in debug and release and strict Clippy.
+The restored archive verified 84 mutation outcomes across 296 commands
+and independently reproduced three full-width SQLite images. The source
+inventory reconciled 13,018 decisions in 257 files, 5,786 blind spots
+and 7,895 individual tooling gaps. These checks cover the comparison
+fixture. Compiler MC/DC and deployment acceptance remain open.
+
+### R3 matched history at b432755b
+
+The [1,024-bookmark comparison](sqlite-baseline.md#1024-retained-revisions-at-b432755b)
+replaced every key at each epoch. Fresh extraction of the
+[archive](decisions/sqlite-history-b432755b.sha256) reproduced the ranks
+and checked all 24 images on macOS arm64, including the Docker Linux arm64
+outputs. Both hosts passed 15 SQLite tests and the packed worker differential
+test in debug and release, plus strict worker Clippy. The two commit-limit
+mutations were caught in all four host/profile combinations. On macOS the
+controller and both workers rejected 1,025 commits before creating output.
+The inventory reconciled 13,018 decisions in 257 files with 5,786 blind
+spots and 7,895 open tooling decisions. Deployment and service budget
+acceptance remain open.
+
+### Windows follow-up at c33eab88
+
+[Run 49221637647](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49221637647)
+passed compatibility and operator recovery on Windows x64. Both downloaded
+ZIPs matched GitHub's SHA-256 digests and passed integrity checks. Six
+compatibility and four recovery evidence files reported passed and verified
+on this revision. The minimum Rust and thread sanitizer checks are separate.
+
+### R1 hosted replay through all Windows workers at 73554923
+
+[Attempt 1](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916)
+on `1426e0d6` supplied 66 of 139 scheduled receipts at capture. All 44
+receipts from the previous capture retained identical verified entries.
+The expanded set covers 8,066 case executions across 32,278 commands.
+Counts include both profiles where available.
+
+| Worker | Receipts | Case executions | Commands |
+|---|---:|---:|---:|
+| Linux debug | 34 | 4,317 | 17,261 |
+| Linux release | 29 | 3,683 | 14,726 |
+| Windows coordinator debug | 1 | 32 | 137 |
+| Windows coordinator release | 1 | 32 | 137 |
+| Windows logical publication | 1 | 2 | 17 |
+
+The [archive](decisions/hosted-66-73554923.sha256) includes the ZIPs,
+job and artifact metadata, original plans, pins and replay report.
+With the candidate and base available in Git, build the release xtask
+at `73554923`, extract into a new directory, then run
+`bash "$extracted/audit"` from the repository root using an absolute path.
+Fresh extraction checked ZIP sizes and hashes, matched independent file
+inventories to the captured pins and reproduced the report byte for byte.
+The pins SHA-256 was
+`59f5647987a4182d4ab9d11a042f615e722fdd0bacbbf42b533bd8b642d0928a`.
+No receipt was rejected. Verification exited 1 as required for five
+missing Linux release and 68 missing macOS receipts. Windows minimum
+Rust and TSan are separate gates.
+
+### Hosted replay input bounds at 61aedb33
+
+The [pin reader](qualification-automation.md#pin-extracted-hosted-receipts)
+now enforces the 1 MiB ceiling during the read. A valid document exactly
+at the ceiling succeeds. A longer stream stops at byte 1,048,577 and
+fails before decoding. An I/O failure after valid JSON propagates, as
+does an enumeration error after a valid directory entry. Other cases
+cover missing and oversized metadata, malformed JSON, invalid value
+types, non-directory artifacts and an invalid filename on Linux.
+
+All eight dispatch tests passed on macOS and Docker Linux arm64 in debug
+and release. The [restored archive](decisions/hosted-input-61aedb33.sha256)
+verified 34 detections across 126 commands with matching baselines, logs,
+process records and scheduled names. Run `bash audit` after extraction.
+The updated macOS debug verifier reproduced the previous 66-worker
+report byte for byte, including the 73 missing receipts. Strict macOS
+xtask Clippy passed. The inventory reconciled 13,021 decisions in 257
+files with 5,787 blind spots and 7,889 remaining tooling decisions.
+File open and directory open failures still need individual controls.
+
+### Windows minimum Rust at c33eab88 and delivery replay at 26c9f1cf
+
+The [dedicated Windows job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49221450503/job/151423790533)
+completed all 11 steps in 21m44s. Both ZIPs matched their published
+sizes and digests. The [single-platform verifier](private-delivery.md#verify-one-delivered-platform)
+replayed 3,581 payloads, all four package masks, workspace checks and
+the 134-cell trace against the Git source. The combined DLL SHA-256 was
+`b829f0de1f44e1294969718e93d9581b4ee0310fb6c678f713aa845d5638b5d4`.
+
+The Odin reports bind the same DLL and manifest. Fault modes 0 through
+5 reopened at revisions 4, 3, 4, 4, 3 and 3 respectively. Each preserved
+retained revision 2 and finished at 4. The NTFS drill recorded Windows
+error 112 and reopened revision 3 with zero free bytes before and after
+read-only recovery. Removing 53,542,912 bytes of ballast allowed retry
+to reach 4 with retained revision 2. Private volume cleanup passed.
+
+The [archive](decisions/windows-msrv-c33eab88.sha256) includes the
+original ZIPs, job log, metadata, test logs and replay scripts. Build
+`cargo +1.100.0 build --locked -p xtask` at `26c9f1cf` with the Windows
+commit available, then run `bash "$extracted/audit"` from the repository
+root with an absolute extraction path. Fresh replay checked both Odin
+inventories and rejected a changed isolated DLL. macOS and Docker Linux
+arm64 produced matching reports apart from verifier identity, rejected
+wrong pin, source and lane choices, and passed seven delivery tests in
+debug and release plus strict Clippy.
+
+Separately, replaying the existing `afc92dc3` matrix with all 16 packages,
+benchmark and fuzz inputs reproduced the original report apart from
+verifier identity. The inventory reconciled 13,027 decisions in 257
+files with 5,790 blind spots and 7,895 open tooling decisions. These
+historical and single-platform checks leave same-source release
+qualification open. The original PR job remains cancelled.
+
+### R1 replay through all Linux and Windows workers at 533d3197
+
+At capture, [attempt 1](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916)
+for `1426e0d6` supplied all 34 Linux shards in each profile and all three
+Windows receipts. The 66 previous entries matched exactly. Each Linux
+profile verified 4,317 cases across 17,261 commands. With Windows, the
+71 receipts covered 8,700 case executions and 34,813 commands. No receipts
+were rejected. All 68 macOS receipts were missing at capture, so the
+verifier correctly returned incomplete.
+
+The [incremental archive](decisions/hosted-71-extra-533d3197.sha256)
+contains the last five Linux ZIPs and the updated plans, metadata and
+pins. Keep the [66-receipt archive](decisions/hosted-66-73554923.sha256)
+under `target/archived-proof`. Build the debug xtask at `533d3197` with
+the candidate and base in Git. Extract the incremental archive to a fresh
+directory and run `bash "$extracted/restore"` from the repository root
+using its absolute path. Restoration verified both archive checksums,
+reproduced the saved report byte for byte and matched the independent
+inventories. The pins SHA-256 was
+`da47293b1fe3be61932fbcacbdd99f499817c7c3d42d3673a4a1e8ad1460fadf`.
+
+### Workspace delivery verification at 533d3197
+
+The [workspace checks](private-delivery.md#workspace-process-and-transcript-checks)
+now bind each command to its process outcome and both transcripts.
+Using the real Windows controller at `c33eab88`, each altered input
+received a fresh matching pin. The prior verifier accepted a nonzero
+process exit, timeout, changed stderr digest and duplicate label with
+different arguments. All four now fail. Linux arm64 replay at `afc92dc3`
+accepted the original and rejected a false pass flag, cancellation,
+inconsistent process ID and changed stderr length even with a refreshed
+transcript digest. The unmodified 16-package, benchmark and fuzz replay
+matched apart from the verifier digest.
+
+All seven delivery tests and 14 named mutations passed in debug and
+release on macOS and Docker Linux arm64. Both hosts passed strict xtask
+Clippy. Running `bash audit` on a fresh extraction of the
+[archive](decisions/delivery-workspace-533d3197.sha256) verified 56
+detections across 188 supervised commands, the scheduled names and the
+saved positive and negative results. The inventory reconciled 13,029
+decisions in 257 files with 5,796 blind spots and 7,883 individual
+tooling gaps. Source controls cover the named decisions. Expressions
+inside unexpanded macros and compiler MC/DC remain open.
+
+### Delivery transcript replay at 39afc738
+
+The [workspace transcript checks](private-delivery.md#workspace-test-results)
+reject empty, failed, filtered, truncated and duplicate-row Windows output.
+All five passed the previous verifier after recomputing the transcript
+and controller digests. Fresh extraction reproduced all five rejections,
+the original Windows report and the historical 16-package matrix with
+its benchmark and fuzz reports, allowing for the changed verifier digest.
+
+Each profile produced 73 suite summaries. Counts below apply separately
+to debug and release.
+
+| Delivery | Passed | Ignored |
+|---|---:|---:|
+| afc92dc3 Linux arm64 and x64, each | 1,447 | 28 |
+| afc92dc3 macOS arm64 | 1,400 | 21 |
+| afc92dc3 Windows x64 | 1,189 | 18 |
+| c33eab88 Windows x64 | 1,202 | 18 |
+
+The first mutation run rejected two ambiguous assertion messages
+beginning with libtest prefixes. Quoting the fixture text kept the
+runner strict. All nine delivery tests and 18 mutations then passed in
+both profiles on macOS and Docker Linux arm64. Strict xtask Clippy
+passed on both hosts. The [archive](decisions/delivery-transcripts-39afc738.sha256)
+verified 72 detections across 244 commands. Run `bash audit` after
+extraction. To replay the original inputs, keep the afc92dc3 matrix
+and c33eab88 Windows archives in `target/archived-proof`, build the
+debug xtask at `39afc738` and run `bash "$extracted/reproduce"` from
+the repository root using the absolute extraction path. The inventory
+reconciled 13,053 decisions across 257 files with 5,809 blind spots
+and 7,889 tooling decisions open. Compiler MC/DC remains open.
+
+### Exact libtest progress notices at 1b5787b2
+
+[PR #116 macOS debug shard 10](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916/job/151407114098)
+stopped before mutation because the `r1-run-bind-sources` baseline printed
+a 60-second notice. The supervisor recorded exit 0, verified cleanup,
+no timeout and 63.31 seconds elapsed. Libtest reported one passing test
+in 62.99 seconds. The original parser treated the notice as a verdict.
+
+Replay now permits one exact notice for the named test in the slot after
+the single-test heading and before its result. A different name, extra
+text, misplaced or repeated notice, absent verdict, wrong outcome or
+contradictory summary fails. Timeouts, cleanup checks and test selection
+are unchanged. Replaying the original 381-byte stdout against the two
+Git revisions reproduced rejection at `1426e0d6` and acceptance at
+`1b5787b2`. Both rejected a changed test identity and outcome.
+
+On macOS and Docker Linux arm64, 19 mutation-runner tests passed in each
+profile. The resource source-binding mutation and both notice controls
+were caught in all four runs. Strict Clippy passed. The [archive](decisions/libtest-notice-1b5787b2.sha256)
+verified 12 detections and 60 commands after extraction. Run `bash audit`
+inside the extracted directory. From the repository root with a debug
+xtask build for Rust 1.100.0 and both Git commits available, run
+`bash "$extracted/replay"` using the absolute extraction path.
+The inventory reconciled 13,054 decisions in 257 files, 5,810 blind
+spots and 7,889 open tooling decisions. The original hosted shard is
+still failed and needs a fresh run with the fix.
+
+### Full-size resource replay at 73fdcf91
+
+The source-binding test hashes six sparse files totaling 235,544,576
+bytes per inventory. With Rust 1.100.0 at `4b1f8ef4`, two runs of the
+prebuilt debug test gave the following elapsed times in seconds. The
+middle column changed only the test profile for the sha2 dependency.
+The final column also streams proof files through SHA-256 at `73fdcf91`.
+
+| arm64 host | Default | sha2 opt-level 3 | Streaming and optimized sha2 |
+|---|---:|---:|---:|
+| macOS | 20.69, 19.81 | 3.34, 3.29 | 3.36, 3.34 |
+| Docker Linux | 19.06, 18.78 | 3.33, 3.36 | 3.36, 3.31 |
+
+Separate macOS runs with optimized sha2 measured peak RSS of 106.6
+and 106.7 MiB before streaming and 8.6 MiB twice after streaming
+(`/usr/bin/time -l`). These are local diagnostics on a shared machine.
+The workspace test profile keeps overflow checks and debug assertions
+enabled. The release profile and fixture sizes are unchanged.
+
+Strict xtask Clippy and both debug and release selections passed on
+both hosts (30 tests per profile on macOS and 31 on Linux). They
+include short and interrupted reads and an error after a valid prefix.
+Both `r1-proof-hash-read` and `r1-run-bind-sources` were caught in
+each run. The full plan selects each once per host per profile.
+Reconciliation reported 13,055 decisions in 257 files, 5,811 blind
+spots and 7,889 open tooling decisions.
+
+The restored [archive](decisions/resource-speed-73fdcf91.sha256)
+passed `bash audit` with eight detections and 48 supervised commands.
+The isolated delivery replay at `afc92dc3` matched the original report
+after excluding only the verifier binary digest. To repeat it, build
+the debug xtask at `73fdcf91`, restore the pinned matrix archive and
+report under `target/archived-proof`, then run `bash "$extracted/matrix"`
+from the repository root using the absolute extraction path.
+Hosted qualification of the changed source remains open.
+
+### R7 local archive restoration at a68c235d
+
+The [macOS restore drill](proof-custody.md#local-restore-drill-at-a68c235d)
+verified 89 archives (4,841,103,137 bytes) and all 50 nested pins from
+the 95 checksum lists added since `70e3c832`. Verification rejected a
+real disk-full partial restore. A fresh run passed all 89 transfers.
+These checkpoints span multiple source revisions. Off-machine storage,
+independent restoration and qualification of one frozen release remain open.
+
+### Proof transfer errors at 9b312ce8
+
+The [restore fault test](proof-custody.md#restore-failure-boundaries-at-9b312ce8)
+reproduces the disk-full outcome and checks late failures through the
+parent directory sync. All nine proof-set tests passed in debug and
+release on arm64 macOS and Docker Linux. Both hosts passed strict xtask
+Clippy. Six new propagation controls and the existing transfer control
+were caught in each profile. The full plan selects each once per host
+per profile. Reconciliation reported 13,055 decisions across 257 files,
+5,811 blind spots and 7,883 open tooling decisions.
+
+The macOS release build repeated the 89-archive drill after correcting
+the listing pipeline. Its complete output matched the previous drill.
+Run `bash audit` in the extracted [receipt](decisions/proof-faults-9b312ce8.sha256)
+to check all 28 detections, 108 supervised commands and the replay
+comparison. This covers transfer error handling and local byte equality.
+The off-machine restore gate remains open.
+
+### R1 platform routing at eefa2caa
+
+Shared tooling changes selected every case and previously scheduled
+70 macOS jobs on this branch. The [updated planner](qualification-automation.md#freeze-and-verify-a-plan)
+keeps both profiles and all 4,465 distinct cases on a comparison to
+`70e3c832`. Of 186 macOS cases per profile, 14 run only on macOS.
+Every one of the 4,196 omitted portable repeats is scheduled on Linux.
+The comparison keeps four macOS R1 jobs with 93 cases each. This count
+excludes native and sanitizer jobs outside R1.
+
+| Plan | Linux cases per profile | macOS cases per profile | Windows cases per profile | Total profile jobs |
+| --- | ---: | ---: | ---: | ---: |
+| Shared change with base | 4,451 | 186 | 32 | 76 |
+| Full qualification without base | 4,451 | 4,382 | 32 | 142 |
+
+Both direct plans matched the frozen case lists and matrices. Replaying
+the old policy for `1426e0d6` reproduced the GitHub plan artifact
+16718168772 from run 49215925916. These comparisons establish scheduling
+only. The new matrix still needs hosted execution.
+
+All 75 selected tests passed in debug and release on macOS and Docker
+Linux arm64. Both hosts passed strict xtask Clippy. The shared change,
+ledger policy, Linux exclusion, full macOS and native selection controls
+were caught in all four runs. The inventory reconciled 13,056 decisions
+and 5,811 blind spots with 7,881 open tooling decisions.
+Run `bash audit` inside the extracted [receipt](decisions/planner-hosts-eefa2caa.sha256)
+to verify 20 detections, 80 supervised commands and all three plan comparisons.
+
+### R7 NAS readback through d9122921
+
+The [SMB drill](proof-custody.md#smb-copy-and-immediate-restoration-through-d9122921)
+restored 91 archives totaling 4,841,286,297 bytes. Two subsequent receipt
+copies also verified. Direct staging reported unsupported sync on SMB.
+The transport used local staging and POSIX fsync with immediate readback.
+The strict verifier and local originals remain intact. Restore after
+reconnect, independent custody and final candidate qualification remain open.

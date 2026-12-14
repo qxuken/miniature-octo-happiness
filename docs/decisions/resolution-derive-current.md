@@ -100,3 +100,16 @@ cargo xtask mutations --toolchain 1.100.0 --case r1-derive-resolution- \
 ```
 
 Repeat the test commands with `--release` for optimized test execution.
+
+### Test-only extension at 9b3db51
+
+The six scoped rows above also apply to the following file. The first
+3,097 bytes up to the test module match the file at `6f81e7b` byte for
+byte. The lockfile and downstream tests are unchanged. The added
+[macro unit inputs](../coverage-executables.md#macro-parent-follow-up-at-9b3db51)
+run after the production definitions. Original receipts keep their
+recorded revisions and scope.
+
+| Source | SHA-256 |
+| --- | --- |
+| `crates/weekend-db-macros/src/resolution.rs` | `d0ed3f2be4e0ec996449970e5dd7964427a4cf7dc732a6ca391caaa3901c8d39` |

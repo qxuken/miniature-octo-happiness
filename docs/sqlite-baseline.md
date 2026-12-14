@@ -496,3 +496,117 @@ reader scanned 256 keys in each current view and 512 retained views for
 all 12 packed main, backup and restored files. The corresponding 12 SQLite
 files passed integrity checks and direct version and payload comparison.
 All 24 main file hashes stayed unchanged.
+
+### Indexed SQLite history at 9a2584e5
+
+Use this result for the 512-bookmark comparison. The earlier SQLite
+query grouped all visible versions by key for every bookmark. The macOS
+query plan showed a scan of `versions` each time. The updated worker
+loads distinct keys from the database once per verification or garbage
+collection pass, then seeks each visible version with the existing
+`(k, epoch)` primary key. Using observed keys preserves detection of
+unexpected rows. The timed writes, schema, synchronization and validation
+requirements are unchanged. A differential test compares all eight epochs
+of a sparse history with the original grouped query.
+
+In a single unpaced macOS diagnostic with one reopen, verified SQLite
+restore fell from 7,049 to 334 ms, and verified reopen from 3,487 to
+129 ms. These runs overlapped briefly and are diagnostic. The comparison
+below ran the hosts serially, alternating engine order within each host.
+It used SQLite 3.54.0 on macOS and 3.40.1 on Docker Linux. To reproduce
+from a clean checkout at `9a2584e5`, build the private release xtask and run
+
+```sh
+target/release/xtask sqlite-baseline --revision "$(git rev-parse HEAD)" \
+  --output target/measurement --packed-pages --commits 512 --keys 256 \
+  --batch 256 --payload 64 --retain-every 1 --reopens 4 --rounds 2 \
+  --write-period-us 25000 --sample-rss
+```
+
+Each row includes 1,024 scheduled edits with a separate durable bookmark.
+Response runs from the scheduled arrival through bookmark completion.
+Restore and compaction include verification. RSS is the largest sampled
+worker observation in the two rounds, including fixture overhead.
+
+| Host arm64 | Engine | Response p50 / p95 / p99 ms | Queued | Restore ms | Compaction ms | RSS KiB | Compacted bytes with sidecars |
+|---|---|---:|---:|---:|---:|---:|---:|
+| macOS APFS | Packed | 23.370 / 26.105 / 29.034 | 237 | 417 / 381 | 394 / 312 | 6,016 | 16,875,520 |
+| macOS APFS | SQLite | 15.585 / 22.729 / 24.058 | 4 | 326 / 343 | 415 / 421 | 50,448 | 10,964,992 |
+| Docker Linux ext4 | Packed | 12.532 / 15.279 / 16.130 | 0 | 302 / 289 | 245 / 219 | 4,572 | 16,875,520 |
+| Docker Linux ext4 | SQLite | 10.966 / 18.267 / 22.256 | 7 | 332 / 326 | 448 / 416 | 27,532 | 10,932,224 |
+
+SQLite restored faster on macOS and packed restored faster on Linux.
+The earlier large restore gap depended on the application query. SQLite
+had the lower median response and smaller files on both hosts. Packed
+had lower Linux p99 and lower sampled RSS. The workers use different
+oracles, including a forward history map in the SQLite worker. These
+memory observations cover the entire process. Docker used two CPUs and
+2 GiB on the same physical machine as the macOS run.
+
+The [archive checksum](decisions/sqlite-seek-9a2584e5.sha256) binds the
+workers, raw samples and database files. After fresh extraction on macOS
+arm64, `bash restore` reproduced both response distributions per host.
+The read-only observer checked every graph, revision and payload at the
+head and 512 bookmarks in each of 12 packed files. SQLite integrity,
+head, catalog and every ordered key, epoch and payload matched an
+independent generator in all 12 SQLite files. The compacted files start
+at epoch 1 and the backup and restored images include seed epoch 0.
+All recorded artifact hashes matched before and after replay.
+
+### Indexed history failure controls at 3e0239f0
+
+The SQLite fixture now starts an immediate transaction before constructing
+the keep set. It checks the independent required version count before
+commit. Previously a count mismatch could fail the benchmark after the
+deletion had committed. The fixture now rolls back on an early return,
+including a failed deferred constraint at commit. The earlier timing
+table remains specific to its original revision.
+
+| Operation | Successful observation | Failure observation |
+|---|---|---|
+| Key refresh in verification and reclamation | A new temporary key table reflects all stored keys | A preexisting view supplies the right keys but cannot be dropped as a table. Both paths propagate the refresh error. |
+| Read visible versions | Empty, single-row and multi-row views match the grouped query | Missing key table, invalid key type or width, text payload and negative epoch fail before acceptance. |
+| Read bookmarks | All catalog entries and retained states match | Invalid ID and epoch preserve the column error. Damage to the last expected view fails even after earlier views pass. A misdated stored row preserves the epoch error. |
+| Start reclamation | The worker obtains its own transaction and builds the keep set for every bookmark | An existing transaction remains active. A conflicting temporary table or incomplete version schema fails before deletion. |
+| Delete and count | Surviving versions match the required count | An AFTER DELETE trigger fails after a deletion or reinserts discarded seed rows. Both restore the original count. |
+| Commit | A fresh connection retries and verifies the surviving history | A deferred foreign-key failure rolls back. All pre-GC versions remain after reopen. |
+
+The [ledger](decisions/current-scope.json) binds 21 decisions to seven
+tests. The [archive](decisions/sqlite-errors-3e0239f0.sha256) contains
+the four mutation campaigns and a separate unpaced macOS run. After
+extraction on macOS arm64, run `bash audit` and `bash check-images`.
+The independent generator compares SQLite integrity, head, ordered
+bookmarks and every key, epoch and payload. It expects 131,328 versions
+in backup and restore and 131,072 after compaction for 512 bookmarks
+with all 256 keys replaced at each epoch.
+
+### 1,024 retained revisions at b432755b
+
+Each transaction replaced all 256 keys with 64-byte values and booked a
+separate durable snapshot. The two rounds reversed engine order, with four
+reopens per round. The macOS arm64 and Docker Linux arm64 runs used the
+same machine sequentially. Worker arguments after the output path were
+`1024 256 256 64 1 4 25000` with packed pages and RSS sampling enabled.
+
+| Host | Engine | Response p50 / p95 / p99 (ms) | Queued of 2,048 | Restore (ms) | Compact (ms) | Peak sampled RSS (KiB) |
+|---|---|---:|---:|---:|---:|---:|
+| macOS | Packed | 23.295 / 26.602 / 29.285 | 352 | 727 / 792 | 598 / 578 | 7,952 |
+| macOS | SQLite | 16.405 / 25.089 / 26.669 | 111 | 679 / 677 | 862 / 861 | 95,520 |
+| Linux | Packed | 12.199 / 15.109 / 16.800 | 5 | 530 / 530 | 432 / 430 | 6,940 |
+| Linux | SQLite | 10.974 / 18.031 / 20.665 | 1 | 676 / 668 | 861 / 861 | 43,208 |
+
+Response starts at scheduled arrival and includes both durable operations.
+At 40 arrivals/s, the packed macOS worker queued 17.2% of arrivals. Both
+Linux p99s stayed below the 25 ms interval. RSS covers the entire worker.
+The 64 MiB oracle limit applies to copied retained payloads alone, with
+16 MiB in this schedule. These warm-cache measurements include the updated
+verifier, which computes the last edit directly from the cyclic key order.
+They do not isolate the effect of doubling history.
+
+All eight worker runs returned digest `15389756238986411757`. Extract the
+[archive](decisions/sqlite-history-b432755b.sha256) on macOS arm64 and run
+`bash restore`. It recomputes response ranks, checks artifact hashes and
+replays the main, backup and restored images. The packed reader checks the
+graph and every key in current and retained views. The SQLite observer
+checks integrity, head, ordered bookmarks and every version against an
+independent generator.

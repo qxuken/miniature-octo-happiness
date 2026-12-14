@@ -480,7 +480,7 @@ CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=target/typed-decisions cargo clippy --offli
 
 | File | SHA-256 |
 |---|---|
-| `crates/weekend-db-typed/src/codec.rs` | `7725f08e3d1df5180cf839899c929e9d6219c92e7352d17e2758ef3f1fe127aa` |
+| `crates/weekend-db-typed/src/codec.rs` | `0590402e30ca43f307d5893a64ad023261cb23e44939cf89616229f43816796e` |
 | `crates/weekend-db-typed/src/lib.rs` | `e6a706a0b017b605cdde1d660f5e2c36504a61239500acb8b18f3d1fca98345d` |
 | `crates/weekend-db-typed/src/store.rs` | `2157407964fc4ff889737efb29f21270fe6ae2985db1288aac5d2dc740c1f7fa` |
 | `crates/weekend-db-typed/tests/runtime_decisions.rs` | `81adbbd3942b414f9ad080348e866ac6bc94031e2ca0ffd01528069f2f0fcba5` |
@@ -1157,3 +1157,12 @@ experiment or automatic compiler MC/DC claim. It does not exhaust i64/u64
 ranges, all Rust field types/generic instantiations, delegated errors or other
 platforms. The structural, propagation, allocator and unsupported-container
 limits in T5/T11 remain in force; no E record is cosmetically promoted to P.
+
+### Parent test binding at 1febce68
+
+The codec digest in the table above identifies the current source for
+the abbreviated rows. The historical runs used SHA-256
+`7725f08e3d1df5180cf839899c929e9d6219c92e7352d17e2758ef3f1fe127aa`.
+The entire historical file remains a byte-identical prefix. Only the
+test module declaration follows it. The new parent tests have separate
+evidence and leave all production positions unchanged.

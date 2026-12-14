@@ -8,6 +8,10 @@
 #if !defined(_WIN32)
 #include <dlfcn.h>
 #include <sys/resource.h>
+#if defined(__APPLE__)
+#include <sys/mount.h>
+#include <sys/stat.h>
+#endif
 #include <unistd.h>
 #endif
 #include <errno.h>
@@ -118,6 +122,35 @@ static wdb_database *seed_database(const char *path) {
 }
 #if defined(__linux__)
 static void (*fill_tmpfs)(const char*);
+#elif defined(__APPLE__)
+/* APFS can reclaim space while the consumer starts and builds its transaction.
+ * Only extend the controller's existing ballast on its bounded test volume. */
+static void refill_apfs(const char *directory,const char *database) {
+    char path[1024];
+    int n=snprintf(path,sizeof path,"%s/ballast",directory);
+    assert(n>0 && (size_t)n<sizeof path);
+    int fd=open(path,O_WRONLY|O_APPEND|O_NOFOLLOW);
+    assert(fd>=0);
+    struct stat file,db;
+    struct statfs volume;
+    assert(fstat(fd,&file)==0 && stat(database,&db)==0 && fstatfs(fd,&volume)==0);
+    assert(S_ISREG(file.st_mode) && file.st_nlink==1 && file.st_dev==db.st_dev && file.st_ino!=db.st_ino);
+    const off_t limit=256*1024*1024;
+    assert(!strcmp(volume.f_fstypename,"apfs") && volume.f_bsize==4096);
+    assert(volume.f_blocks<=(uint64_t)limit/4096 && file.st_size>0);
+    unsigned char block[4096];
+    memset(block,0x5a,sizeof block);
+    off_t end=file.st_size;
+    for(;;) {
+        assert(end<=limit-(off_t)sizeof block);
+        ssize_t written=write(fd,block,sizeof block);
+        if(written<0) {assert(errno==ENOSPC);break;}
+        assert(written>0);
+        end+=written;
+    }
+    assert(close(fd)==0);
+    fprintf(stderr,"APFS precommit refill=%lld errno=%d\n",(long long)(end-file.st_size),ENOSPC);
+}
 #endif
 int main(int argc,char **argv) {
 #if !defined(_WIN32)
@@ -199,6 +232,9 @@ int main(int argc,char **argv) {
     }
 #endif
     candidate(db,&tx);
+#if defined(__APPLE__)
+    if(apfs_exhaustion)refill_apfs(argv[2],path);
+#endif
 #if defined(_WIN32)
     arm(path,mode);
 #else

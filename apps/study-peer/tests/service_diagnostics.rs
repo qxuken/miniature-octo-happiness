@@ -1,6 +1,7 @@
 #![cfg(any(target_os = "macos", target_os = "linux", windows))]
 #[path = "../../../tests/support/service_diagnostics.rs"]
 mod diagnostics;
+use diagnostics::coverage_child::Capture;
 use diagnostics::{BUDGET, CREDENTIAL_CANARY, ID, PATH_CANARY, Process, RECORD_CANARY, Root, safe};
 use std::{
     fs,
@@ -100,7 +101,7 @@ fn closed_ready_pipe_is_a_local_command_error() {
         .arg("init")
         .arg(&database)
         .args(["a", ID])
-        .output()
+        .captured()
         .unwrap();
     assert!(init.status.success());
     let original = fs::read(&database).unwrap();
@@ -116,7 +117,7 @@ fn closed_ready_pipe_is_a_local_command_error() {
         .arg(pin)
         .arg("--no-push")
         .stdout(write)
-        .output()
+        .redirected()
         .unwrap();
     assert_eq!(output.status.code(), Some(1));
     diagnostic(
@@ -146,7 +147,7 @@ fn roster_stdout_refusal_reports_io_and_preserves_the_staged_pair() {
             .arg("init")
             .arg(path)
             .args([name, ID])
-            .output()
+            .captured()
             .unwrap();
         assert!(out.status.success());
     }
@@ -179,14 +180,14 @@ fn roster_stdout_refusal_reports_io_and_preserves_the_staged_pair() {
     let refuse_stdout = |mut c: Command| {
         let (read, write) = io::pipe().unwrap();
         drop(read);
-        let out = c.stdout(write).output().unwrap();
+        let out = c.stdout(write).redirected().unwrap();
         assert_eq!(out.status.code(), Some(1));
         let text = String::from_utf8(out.stderr).unwrap();
         diagnostic(&text, "local_command", "io", "broken_pipe");
     };
     refuse_stdout(checkpoint());
     assert!(!new_a.exists() && !new_b.exists());
-    let receipt = checkpoint().output().unwrap();
+    let receipt = checkpoint().captured().unwrap();
     assert!(receipt.status.success() && receipt.stderr.is_empty());
     assert!(receipt.stdout.starts_with(b"study-roster-checkpoint-v1 "));
     fs::write(&expected, receipt.stdout).unwrap();
@@ -208,7 +209,7 @@ fn roster_stdout_refusal_reports_io_and_preserves_the_staged_pair() {
         c
     };
     refuse_stdout(verify());
-    let recovered = verify().output().unwrap();
+    let recovered = verify().captured().unwrap();
     assert!(recovered.status.success() && recovered.stderr.is_empty());
     assert!(recovered.stdout.starts_with(b"verified generation=8 "));
     assert_eq!(sources.map(|path| fs::read(path).unwrap()), original);

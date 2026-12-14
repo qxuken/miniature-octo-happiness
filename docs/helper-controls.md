@@ -24,7 +24,19 @@ for tests it runs. A real libtest regression checks both APFS registrations
 and still rejects unregistered or missing skips. The five external fixture
 hashes and source inventory must remain stable.
 
-Each suite gets 90 seconds within a 600-second launch budget. Each worker has
+Each suite gets 90 seconds within a 600-second launch budget. A long test
+may emit one libtest progress notice at 60 seconds. The parser accepts it
+only for a registered, pending, non-ignored test and still requires that
+test's final result. An unknown, repeated or late notice fails verification.
+
+Debug workers omit debug symbols because each nested campaign hashes its
+own executable. Cargo builds the external `sha2` dependency at optimization
+level 3 for repeated full-image digests. The verifier checks Cargo's profile
+for every debug test executable, requiring optimization level 0, debug
+assertions, overflow checks and no debug symbols. Release builds retain
+their existing profile. Both modes still hash all evidence.
+
+Each worker has
 independent 8 MiB stdout/stderr caps and an inherited regular-file limit. The
 xtask unit binary allows files up to 128 MiB plus one byte for its sparse
 oversize-input regression. Other workers have an 8 MiB file limit. The process

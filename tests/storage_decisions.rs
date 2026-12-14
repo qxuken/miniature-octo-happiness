@@ -32,8 +32,15 @@ fn storage_identity_is_read_without_io_and_survives_compaction() {
 
     let destination = SimulatedDisk::new().unwrap();
     db.compact_to(destination.clone()).unwrap();
-    let reopened = Database::open_on(destination, Limits::default()).unwrap();
+    let reopened = Database::open_on(destination.clone(), Limits::default()).unwrap();
     assert_eq!(reopened.storage_identity(), Ok(identity));
+    drop(reopened);
+    let view =
+        weekend_db::ReadOnlyDatabase::open_on(destination.clone(), Default::default()).unwrap();
+    destination.arm(usize::MAX, Fault::Error);
+    assert_eq!(view.storage_identity(), identity);
+    assert!(destination.trace().unwrap().is_empty());
+    view.check().unwrap();
 }
 
 struct ReportedLength {

@@ -512,3 +512,60 @@ and tests. Native x86-64 Linux and Windows runs on other commits retain
 their recorded scope. The full candidate also needs the final platform
 matrix, feature profiles, sanitizer and fuzz evidence, deployment workload
 and recovery evidence, and owner approval.
+
+### Verify one delivered platform
+
+Use `verify-delivery-lane` when a single native job finishes. Check the
+downloaded ZIP against its GitHub digest before extraction and retain
+the digest of its top-level `evidence.json` separately. For the Windows
+x64 [minimum-Rust run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49221450503/job/151423790533),
+extract artifact 16725719441 into a fresh directory and run
+
+```bash
+cargo xtask verify-delivery-lane \
+  --source c33eab8805ced2738a8fffe29dd4107df71e5d17 \
+  --lane windows-x64 --input "$extracted" \
+  --evidence-sha256 6eb2b546f4fb5e3da8d0e6e9d0ab598e3bb97316370a36171dc75d16a79079d7
+```
+
+The command accepts `macos-arm64`, `linux-arm64`, `linux-x64` and
+`windows-x64`. Each requires the combined package and all three isolated
+packages. It checks the controller digest before processing its inventory,
+compares the recorded sources and lockfiles to the Git archive and runs
+the matrix verifier's package and trace checks without executing delivered
+binaries. The output names the lane and sets `lane_verified`. Only
+`verify-delivery --require-isolated` checks all 16 packages together.
+
+### Workspace process and transcript checks
+
+Both delivery commands require distinct command labels and an exact
+`cargo test --locked --offline --workspace --all-features` invocation in
+debug and release. Replay checks every recorded command. Each needs a
+successful exit and cleanup with no stop, timeout or process failure.
+
+| Record | Additional checks |
+|---|---|
+| Windows | Compare the process ID and exit with the controller, require a zero expected exit, reject output overflow and verify both transcript hashes. |
+| Unix | Reject cancellation, invocation and cleanup errors. Compare the embedded process report to the inventoried JSON file and require the expected stdout and stderr filenames and byte counts. |
+
+These checks detect inconsistent records even when the caller has a
+matching digest for the altered controller. Keep the original artifact
+and controller digests independently for provenance.
+
+### Workspace test results
+
+Both delivery commands read the debug and release workspace stdout and
+stderr transcripts again, with a 64 MiB limit per stream, and check their
+bytes against the inventory. Replay requires Cargo's matching build
+profile, at least one test binary and at least one passing test. It
+compares each libtest heading, the unique names and outcomes reported
+within that suite, and the final counts. Failed, measured and filtered
+counts must be zero. Ignored tests remain separate from passes.
+
+Rustdoc can split a package's normal and compile-fail tests. Replay
+therefore requires one summary per Cargo test binary and between one and
+two per documented package. A nested single-test heading from the
+interrupted import child does not start another suite. Long-running test
+notices do not count as completions. The check establishes internal
+consistency of the recorded run. It cannot establish exhaustive discovery
+of source tests or prove execution of ignored cases.

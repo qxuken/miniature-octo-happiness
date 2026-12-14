@@ -1,12 +1,15 @@
 //! Native Windows mutation controls using the existing Job-owned process boundary.
 use super::*;
+#[cfg(any(windows, test))]
 use crate::trace_process::Report;
 use sha2::Digest;
+#[cfg(any(windows, test))]
 const TEST: &str =
     "storage::windows_rng::tests::identity_rejects_every_nonzero_status_before_accepting_bytes";
-const PUBLICATION_CASES: &str = include_str!("../tests/mutations-windows-logical.json");
+pub(super) const PUBLICATION_CASES: &str = include_str!("../tests/mutations-windows-logical.json");
 const COORDINATOR_CASES: &str = include_str!("../tests/mutations.json");
-const COORDINATOR_ORACLE: &str = include_str!("../tests/coordinator-windows-oracle.json");
+pub(super) const COORDINATOR_ORACLE: &str =
+    include_str!("../tests/coordinator-windows-oracle.json");
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -20,7 +23,7 @@ fn coordinator_oracle() -> Result<CoordinatorOracle> {
     Ok(serde_json::from_str(COORDINATOR_ORACLE)?)
 }
 
-fn coordinator_cases() -> Result<Inventory> {
+pub(super) fn coordinator_cases() -> Result<Inventory> {
     let oracle = coordinator_oracle()?;
     ensure!(
         oracle.source_commit.len() == 40
@@ -54,7 +57,7 @@ fn coordinator_cases() -> Result<Inventory> {
     Ok(data)
 }
 
-fn assertion(case: &Case) -> Result<String> {
+pub(super) fn assertion(case: &Case) -> Result<String> {
     match case.name.as_str() {
         "windows-rng-status-negative" => Ok(
             "called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7]".into(),
@@ -67,17 +70,20 @@ fn assertion(case: &Case) -> Result<String> {
         _ => anyhow::bail!("unknown Windows mutation contract"),
     }
 }
+#[cfg(any(windows, test))]
 fn qualifies(report: &Report, stdout: &str, stderr: &str, case: &Case, mutant: bool) -> bool {
     #[cfg(windows)]
     if report.stopped || report.timed_out || report.output_exceeded {
         return false;
     }
-    let (exit, outcome) = if mutant { (101, "FAILED") } else { (0, "ok") };
-    if report.exit != Some(exit)
-        || !report.qualifies(mutant)
-        || stdout.contains("running 0 tests")
-        || stderr.contains("running 0 tests")
-    {
+    report.exit == Some(if mutant { 101 } else { 0 })
+        && report.qualifies(mutant)
+        && verdict(stdout, stderr, case, mutant)
+}
+
+pub(super) fn verdict(stdout: &str, stderr: &str, case: &Case, mutant: bool) -> bool {
+    let outcome = if mutant { "FAILED" } else { "ok" };
+    if stdout.contains("running 0 tests") || stderr.contains("running 0 tests") {
         return false;
     }
     for line in stdout.lines().chain(stderr.lines()) {
@@ -101,6 +107,7 @@ fn qualifies(report: &Report, stdout: &str, stderr: &str, case: &Case, mutant: b
         || assertion(case)
             .is_ok_and(|needle| stdout.lines().filter(|line| *line == needle).count() == 1))
 }
+#[cfg(any(windows, test))]
 fn windows_cases() -> Result<Inventory> {
     #[cfg(windows)]
     let data = inventory()?;
@@ -124,7 +131,7 @@ fn windows_cases() -> Result<Inventory> {
     }
     Ok(data)
 }
-fn test_command(case: &Case, toolchain: Option<&str>, release: bool) -> Vec<String> {
+pub(super) fn test_command(case: &Case, toolchain: Option<&str>, release: bool) -> Vec<String> {
     let mut argv = command(case, toolchain, release);
     if let Some(separator) = argv.iter().position(|arg| arg == "--") {
         argv.insert(separator, "--message-format=json".into());
@@ -145,7 +152,7 @@ pub(super) fn apply_native(case: &Case, original: &str) -> Result<String> {
         apply(case, original)
     }
 }
-fn pinned_source(data: &Inventory, case: &Case, original: &str) -> Result<()> {
+pub(super) fn pinned_source(data: &Inventory, case: &Case, original: &str) -> Result<()> {
     let expected = if case.package == "write-coordinator" {
         coordinator_oracle()?
             .source_sha256
@@ -163,7 +170,7 @@ fn pinned_source(data: &Inventory, case: &Case, original: &str) -> Result<()> {
     );
     Ok(())
 }
-fn artifact(log: &str, target: &Path, case: &Case) -> Result<PathBuf> {
+pub(super) fn artifact_path(log: &str, case: &Case) -> Result<PathBuf> {
     let (name, kind) = match case.target.as_str() {
         "--bin" => (case.test.as_str(), json!(["bin"])),
         "--lib" => ("weekend_db", json!(["rlib", "cdylib"])),
@@ -184,7 +191,12 @@ fn artifact(log: &str, target: &Path, case: &Case) -> Result<PathBuf> {
         }
     }
     ensure!(paths.len() == 1, "one actual libtest executable required");
-    let file = paths.into_iter().next().unwrap();
+    Ok(paths.into_iter().next().unwrap())
+}
+
+#[cfg(any(windows, test))]
+fn artifact(log: &str, target: &Path, case: &Case) -> Result<PathBuf> {
+    let file = artifact_path(log, case)?;
     let meta = fs::symlink_metadata(&file)?;
     ensure!(
         meta.is_file()
@@ -195,10 +207,12 @@ fn artifact(log: &str, target: &Path, case: &Case) -> Result<PathBuf> {
     );
     Ok(file)
 }
+#[cfg(any(windows, test))]
 struct Restore {
     file: PathBuf,
     bytes: Vec<u8>,
 }
+#[cfg(any(windows, test))]
 fn input_names(root: &Path, output: &Path, names: &str) -> BTreeSet<String> {
     names
         .split('\0')
@@ -206,6 +220,7 @@ fn input_names(root: &Path, output: &Path, names: &str) -> BTreeSet<String> {
         .map(str::to_owned)
         .collect()
 }
+#[cfg(any(windows, test))]
 impl Restore {
     fn finish(&self) -> Result<()> {
         fs::write(&self.file, &self.bytes)?;
@@ -216,6 +231,7 @@ impl Restore {
         Ok(())
     }
 }
+#[cfg(any(windows, test))]
 impl Drop for Restore {
     fn drop(&mut self) {
         let _ = fs::write(&self.file, &self.bytes);

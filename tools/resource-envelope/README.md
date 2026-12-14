@@ -32,6 +32,37 @@ sampled RSS, file lengths and requested worker stack are separate quantities.
 See [the qualification report](../../docs/resource-envelope.md) for actual results
 and exclusions. No publication or remote service is used.
 
+## Replay saved resource evidence
+
+Keep the SHA-256 of the controller's top-level `evidence.json` separately
+when collecting a successful run. Preserve that file, `source.tar` and
+the complete `run/` directory, including raw logs and database images.
+The disposable `run/cargo-target` build cache can be omitted.
+
+From a trusted checkout, supply the original workload profile, extracted
+campaign directory and the previously recorded digest. For example,
+to replay the Linux envelope run from the 91d4e5b archive on either host,
+use the following command from the repository root.
+
+```sh
+cargo +1.100.0 xtask resource-verify envelope /tmp/restore/native-linux \
+  --evidence-sha256 458d2a5edb5909b485f337cbed4867ca118422e918aaa5603a86579ae7624217
+```
+
+The verifier reads the saved files without running the archived binary.
+It checks the controller pin, worker receipt, source archive digest, source
+inventory agreement, driver and artifact hashes, exit and cleanup results,
+stream lengths, RSS sample count and peak. It compares each standalone
+report with the worker's copy. It checks raw rows before applying the
+workload oracle. Sustained workloads retain only a log digest in the report
+and recompute the summary from the raw data. The original worker toolchain
+determines the expected platform-specific quota error.
+
+The pin identifies a prior observation. Generating a fresh digest from the
+files under review cannot establish their origin. This replay depends on
+trusted collection and digest custody. It does not rebuild the archived
+engine or repeat the original process interruptions.
+
 ## Compound workload (macOS/Linux)
 
 ```sh

@@ -21,7 +21,7 @@ use std::{
 const FIXTURE: &str = include_str!("../tests/mutations.json");
 #[cfg(windows)]
 const FIXTURE: &str = include_str!("../tests/mutations-windows.json");
-#[cfg(any(windows, test))]
+#[cfg(any(windows, unix))]
 #[path = "mutations_windows.rs"]
 mod windows;
 
@@ -251,9 +251,14 @@ fn command(case: &Case, toolchain: Option<&str>, release: bool) -> Vec<String> {
     args
 }
 fn exact_test_result(log: &str, test: &str, outcome: &str) -> bool {
+    let progress = format!("test {test} has been running for over 60 seconds");
     let mut results = log
         .lines()
-        .filter(|line| line.starts_with("running ") || line.starts_with("test "));
+        .filter(|line| line.starts_with("running ") || line.starts_with("test "))
+        .enumerate()
+        // Only the slot between the single-test heading and its result is optional.
+        .filter(|(index, line)| *index != 1 || *line != progress)
+        .map(|(_, line)| line);
     let expected = format!("test {test} ... {outcome}");
     if results.next() != Some("running 1 test") || results.next() != Some(expected.as_str()) {
         return false;
@@ -573,6 +578,11 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
     })();
     c.finish(result)
 }
+#[cfg(unix)]
+pub(crate) mod receipt;
+#[cfg(unix)]
+pub(crate) mod windows_receipt;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1052,5 +1062,127 @@ mod tests {
         assert!(baseline(&r, "test result: ok. 1 passed; 0 failed;"));
         assert!(!baseline(&r, "running 0 tests\ntest result: ok"));
         assert!(!caught(&r, FAILED));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn exact_lists_preserve_registry_order_and_never_fall_back_on_read_error() {
+        let scratch = crate::support::Scratch::new(&std::env::temp_dir(), "worker-plan").unwrap();
+        let list = scratch.path().join("cases");
+        let mut cases = inventory().unwrap().cases;
+        cases.truncate(3);
+        let names = |file: Option<&Path>| {
+            exact_cases(cases.clone(), file)
+                .map(|items| items.into_iter().map(|c| c.name).collect::<Vec<_>>())
+        };
+        assert_eq!(names(None).unwrap().len(), 3);
+        let error = names(Some(&list)).unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<std::io::Error>().unwrap().kind(),
+            std::io::ErrorKind::NotFound
+        );
+        fs::write(&list, "").unwrap();
+        assert!(names(Some(&list)).is_err());
+        fs::write(&list, format!("{}\r\n{}", cases[2].name, cases[0].name)).unwrap();
+        assert_eq!(
+            names(Some(&list)).unwrap(),
+            [cases[0].name.clone(), cases[2].name.clone()]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn malformed_empty_and_invalid_late_cases_reject_the_inventory() {
+        assert!(parse_inventory("{").is_err());
+        let mut data: Value = serde_json::from_str(FIXTURE).unwrap();
+        data["cases"].as_array_mut().unwrap().truncate(2);
+        assert_eq!(parse_inventory(&data.to_string()).unwrap().cases.len(), 2);
+        data["cases"][1]["occurrence"] = json!(0);
+        assert!(parse_inventory(&data.to_string()).is_err());
+        data["cases"] = json!([]);
+        assert!(parse_inventory(&data.to_string()).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn default_match_count_and_inline_test_boundary_are_independent() {
+        let mut case = inventory().unwrap().cases.remove(0);
+        case.old = "guard".into();
+        case.new = "false".into();
+        case.occurrence = 1;
+        case.matches = None;
+        for (file, source, expected) in [
+            ("src/storage/mod.rs", "guard guard", "false guard"),
+            ("src/other.rs", "guard", "false"),
+        ] {
+            case.file = file.into();
+            assert_eq!(apply(&case, source).unwrap(), expected);
+            let tests = "\n#[cfg(test)]\nmod tests { guard }";
+            assert_eq!(
+                apply(&case, &format!("{source}{tests}")).unwrap(),
+                format!("{expected}{tests}")
+            );
+        }
+    }
+
+    #[test]
+    fn exact_verdict_allows_one_matching_progress_notice_before_the_result() {
+        let test = "resource_campaign::tests::restored_resource_evidence_requires_separate_controller_pin_and_worker_identity";
+        let notice = format!("test {test} has been running for over 60 seconds");
+        let pass = format!(
+            "\nrunning 1 test\n{notice}\ntest {test} ... ok\n\n\
+             test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 366 filtered out; finished in 62.99s\n\n"
+        );
+        assert!(exact_test_result(&pass, test, "ok"));
+        let fail = pass
+            .replace("ok", "FAILED")
+            .replace("1 passed; 0 failed", "0 passed; 1 failed")
+            .replace('\n', "\r\n");
+        assert!(exact_test_result(&fail, test, "FAILED"));
+        assert!(!exact_test_result(&fail, test, "ok"));
+        for invalid in [
+            pass.replace(&notice, &format!("{notice}\n{notice}")),
+            pass.replace(&notice, "test other has been running for over 60 seconds"),
+            pass.replace("60 seconds", "60 seconds extra"),
+            pass.replace(&format!("test {test} ... ok"), ""),
+            pass.replace(&format!("{notice}\n"), "")
+                .replace("... ok", &format!("... ok\n{notice}")),
+            pass.replace("running 1 test", &format!("{notice}\nrunning 1 test")),
+            pass.replace("0 failed", "1 failed"),
+        ] {
+            assert!(!exact_test_result(&invalid, test, "ok"));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn named_verdict_requires_a_single_complete_matching_summary() {
+        let pass = "diagnostic\nrunning 1 test\ntest a ... ok\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0s\n";
+        let fail = pass
+            .replace("ok", "FAILED")
+            .replace("1 passed; 0 failed", "0 passed; 1 failed");
+        assert!(exact_test_result(pass, "a", "ok"));
+        assert!(exact_test_result(&fail, "a", "FAILED"));
+        assert!(!exact_test_result(
+            &pass.replace("a ... ok", "a ... ignored"),
+            "a",
+            "ignored"
+        ));
+        for (index, invalid) in [
+            pass.replace("running 1 test", "running 2 tests"),
+            pass.replace("test a", "test b"),
+            pass.split_once("test result").unwrap().0.to_owned(),
+            pass.replace("0 ignored", "1 ignored"),
+            format!("{pass}running 0 tests\n"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            // Raw fixture text can itself contain libtest verdicts or an empty-run marker.
+            assert!(
+                !exact_test_result(&invalid, "a", "ok"),
+                "invalid transcript {index}"
+            );
+        }
     }
 }

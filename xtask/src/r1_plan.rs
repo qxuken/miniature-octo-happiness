@@ -25,7 +25,11 @@ pub struct Options {
 }
 
 fn git(root: &Path, args: &[&str]) -> Result<String> {
-    let out = Command::new("git").current_dir(root).args(args).output()?;
+    let out = Command::new("git")
+        .env("GIT_NO_REPLACE_OBJECTS", "1")
+        .current_dir(root)
+        .args(args)
+        .output()?;
     ensure!(
         out.status.success(),
         "git {args:?}: {}",
@@ -41,6 +45,10 @@ struct Registry {
 
 #[derive(Deserialize)]
 struct Ledger {
+    // Older campaigns duplicated every portable case on macOS when a
+    // shared change forced full case selection. Preserve their replay.
+    #[serde(default)]
+    native_macos_on_diff: bool,
     controls: Vec<Value>,
     reference_files: BTreeMap<String, String>,
 }
@@ -73,6 +81,7 @@ fn darwin_case(c: &Value) -> bool {
 
 struct Selection {
     full: bool,
+    all_macos: bool,
     names: BTreeSet<String>,
 }
 
@@ -121,7 +130,11 @@ fn affected(
                     || ledger.reference_files.contains_key(*p)
                     || old_ledger.reference_files.contains_key(*p)))
     });
-    Ok(Selection { full, names })
+    Ok(Selection {
+        full,
+        all_macos: full && !ledger.native_macos_on_diff,
+        names,
+    })
 }
 
 // Historical controls keep their original CLI names. A ledger reference brings
@@ -164,12 +177,30 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
     let root = &run.root;
     let registry: Registry = serde_json::from_slice(&fs::read(root.join(REGISTRY))?)?;
     let ledger: Ledger = serde_json::from_slice(&fs::read(root.join(LEDGER))?)?;
-    let sel = if let Some(base) = opts.base {
+    let (sel, _) = selection(root, "HEAD", opts.base.as_deref(), &registry, &ledger)?;
+    let files = render(&registry, &ledger, &sel)?;
+    fs::create_dir_all(&opts.output)?;
+    for (path, bytes) in files {
+        fs::write(opts.output.join(path), bytes)?;
+    }
+    Ok(())
+}
+
+pub mod qualify;
+
+fn selection(
+    root: &Path,
+    revision: &str,
+    base: Option<&str>,
+    registry: &Registry,
+    ledger: &Ledger,
+) -> Result<(Selection, Option<String>)> {
+    if let Some(base) = base {
         ensure!(
             base.len() == 40 && base.bytes().all(|b| b.is_ascii_hexdigit()),
             "base must be a commit SHA"
         );
-        let ancestor = git(root, &["merge-base", &base, "HEAD"])?;
+        let ancestor = git(root, &["merge-base", base, revision])?;
         let ancestor = ancestor.trim();
         let old = |path: &str| git(root, &["show", &format!("{ancestor}:{path}")]);
         let diff = git(
@@ -180,31 +211,41 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
                 "--name-only",
                 "-z",
                 ancestor,
-                "HEAD",
+                revision,
             ],
         )?;
-        affected(
-            &registry,
-            &ledger,
+        let selection = affected(
+            registry,
+            ledger,
             &serde_json::from_str(&old(REGISTRY)?)?,
             &serde_json::from_str(&old(LEDGER)?)?,
             &diff.split_terminator('\0').collect(),
-        )?
+        )?;
+        Ok((selection, Some(ancestor.to_owned())))
     } else {
-        Selection {
-            full: true,
-            names: BTreeSet::new(),
-        }
-    };
-    fs::create_dir_all(&opts.output)?;
-    let campaign = campaign_cases(&registry, &ledger, &sel)?;
+        Ok((
+            Selection {
+                full: true,
+                all_macos: true,
+                names: BTreeSet::new(),
+            },
+            None,
+        ))
+    }
+}
+
+type Files = BTreeMap<String, Vec<u8>>;
+
+fn render(registry: &Registry, ledger: &Ledger, sel: &Selection) -> Result<Files> {
+    let mut files = Files::new();
+    let campaign = campaign_cases(registry, ledger, sel)?;
     let mut jobs = Vec::new();
     for os in ["ubuntu-latest", "macos-latest", "windows-latest"] {
         let mut names = Vec::new();
         for &(n, case) in &campaign {
             let eligible = match os {
                 "ubuntu-latest" => case["os"] != "macos",
-                "macos-latest" => case["os"] != "linux" && (sel.full || darwin_case(case)),
+                "macos-latest" => case["os"] != "linux" && (sel.all_macos || darwin_case(case)),
                 _ => n.starts_with("r1-coordinator-"),
             };
             if eligible {
@@ -215,7 +256,7 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
         for shard in 0..count {
             let list = format!("{os}-{shard}.txt");
             let cases: Vec<_> = names.iter().skip(shard).step_by(count).copied().collect();
-            fs::write(opts.output.join(&list), cases.join("\n") + "\n")?;
+            files.insert(list.clone(), (cases.join("\n") + "\n").into_bytes());
             for profile in ["debug", "release"] {
                 jobs.push(Job {
                     os,
@@ -226,12 +267,17 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
             }
         }
     }
-    fs::write(
-        opts.output.join("matrix.json"),
+    files.insert(
+        "matrix.json".into(),
         serde_json::to_vec(&json!({"include":jobs}))?,
-    )?;
-    eprintln!("R1 full={} profile jobs={}", sel.full, jobs.len());
-    Ok(())
+    );
+    eprintln!(
+        "R1 full={} all_macos={} profile jobs={}",
+        sel.full,
+        sel.all_macos,
+        jobs.len()
+    );
+    Ok(files)
 }
 
 #[cfg(test)]
@@ -247,12 +293,57 @@ mod tests {
     }
     fn ledger() -> Ledger {
         Ledger {
+            native_macos_on_diff: true,
             controls: vec![
                 json!({"name":"A","tests":[{"file":"tests/a.rs"}],"mutations":["r1-a"]}),
             ],
             reference_files: BTreeMap::new(),
         }
     }
+    #[test]
+    fn shared_changes_select_all_cases_without_duplicating_portable_workers() {
+        let mut registry = registry();
+        registry.cases.extend([
+            json!({"name":"r1-native","file":"src/storage/file.rs"}),
+            json!({"name":"r1-mac","file":"src/a.rs","os":"macos"}),
+            json!({"name":"r1-linux","file":"src/storage/file.rs","os":"linux"}),
+            json!({"name":"r1-coordinator-test","file":"src/a.rs"}),
+        ]);
+        let plan = |ledger: &Ledger, path| {
+            let selection = affected(
+                &registry,
+                ledger,
+                &registry,
+                ledger,
+                &BTreeSet::from([path]),
+            )
+            .unwrap();
+            render(&registry, ledger, &selection).unwrap()
+        };
+        let current = ledger();
+        let legacy: Ledger = serde_json::from_value(json!({
+            "controls":current.controls, "reference_files":{}
+        }))
+        .unwrap();
+        let shared = plan(&current, "xtask/src/support.rs");
+        let old = plan(&legacy, "xtask/src/support.rs");
+        assert_eq!(
+            shared["ubuntu-latest-0.txt"],
+            b"r1-a\nr1-ab\nr1-native\nr1-linux\nr1-coordinator-test\n"
+        );
+        assert_eq!(shared["windows-latest-0.txt"], b"r1-coordinator-test\n");
+        assert_eq!(shared["macos-latest-0.txt"], b"r1-native\nr1-mac\n");
+        assert_eq!(
+            old["macos-latest-0.txt"],
+            b"r1-a\nr1-ab\nr1-native\nr1-mac\nr1-coordinator-test\n"
+        );
+        assert_eq!(shared["ubuntu-latest-0.txt"], old["ubuntu-latest-0.txt"]);
+        assert_eq!(shared["windows-latest-0.txt"], old["windows-latest-0.txt"]);
+        for ledger in [&legacy, &current] {
+            assert!(!plan(ledger, "src/b.rs").contains_key("macos-latest-0.txt"));
+        }
+    }
+
     #[test]
     fn ledger_bound_cases_survive_full_and_affected_planning() {
         let mut registry = registry();
@@ -275,6 +366,7 @@ mod tests {
         };
         let full = Selection {
             full: true,
+            all_macos: true,
             names: BTreeSet::new(),
         };
         assert_eq!(selected(&full), ["r1-a", "r1-ab", "memory-depth-zero"]);
@@ -330,5 +422,133 @@ mod tests {
         )
         .unwrap();
         assert!(s.full);
+    }
+
+    #[test]
+    fn shared_paths_and_unmapped_inputs_force_full_planning() {
+        let full = |path: &str, mapped: bool, current: bool, previous: bool| {
+            let mut cases = registry();
+            if mapped {
+                cases.cases[0]["file"] = json!(path);
+            }
+            let mut now = ledger();
+            let mut old = ledger();
+            if current {
+                now.reference_files.insert(path.into(), "current".into());
+            }
+            if previous {
+                old.reference_files.insert(path.into(), "previous".into());
+            }
+            affected(&cases, &now, &cases, &old, &BTreeSet::from([path]))
+                .unwrap()
+                .full
+        };
+
+        // Keep the unmapped-input fallback false when testing each prefix.
+        for path in [
+            "xtask/src/planner.md",
+            "tools/decision-inventory/spec.md",
+            ".github/workflows/check.md",
+        ] {
+            assert!(full(path, true, false, false), "{path}");
+        }
+        assert!(!full("ordinary.md", true, false, false));
+        assert!(!full("ordinary.md", false, false, false));
+        assert!(full("ordinary.md", false, true, false));
+        assert!(full("ordinary.md", false, false, true));
+        assert!(full("oracle.rs", false, false, false));
+        assert!(!full("oracle.rs", true, false, false));
+        // An actual shared runner can itself be a mapped mutation source.
+        assert!(full("xtask/src/mutations.rs", true, false, false));
+    }
+
+    #[test]
+    fn source_registry_and_test_changes_select_exact_names() {
+        let check = |new: &Registry, controls: &Ledger, path, expected: &[&str]| {
+            let result = affected(
+                new,
+                controls,
+                &registry(),
+                &ledger(),
+                &BTreeSet::from([path]),
+            )
+            .unwrap();
+            assert!(!result.full);
+            assert_eq!(
+                result.names.iter().map(String::as_str).collect::<Vec<_>>(),
+                expected
+            );
+        };
+        let mut new = registry();
+        check(&new, &ledger(), REGISTRY, &[]);
+        check(&new, &ledger(), "src/b.rs", &["r1-ab"]);
+        new.cases[1]["new"] = json!("alternate");
+        check(&new, &ledger(), REGISTRY, &["r1-ab"]);
+        check(&registry(), &ledger(), "tests/a.rs", &["r1-a"]);
+        let mut changed = ledger();
+        changed.controls[0]["table"] = json!([]);
+        check(&registry(), &changed, LEDGER, &["r1-a"]);
+    }
+
+    #[test]
+    fn campaign_requires_both_membership_and_selection() {
+        // Each row exercises a single case. An explicit request cannot turn a
+        // standalone non-R1 fixture into a campaign case.
+        let included = |prefixed: bool, bound: bool, full: bool, requested: bool| {
+            let name = if prefixed { "r1-case" } else { "historical" };
+            let registry = Registry {
+                cases: vec![json!({"name":name,"file":"src/case.rs"})],
+            };
+            let mut controls = ledger();
+            if bound {
+                controls.controls[0]["mutations"] = json!([name]);
+            } else {
+                controls.controls.clear();
+            }
+            let sel = Selection {
+                full,
+                all_macos: full,
+                names: if requested {
+                    BTreeSet::from([name.to_owned()])
+                } else {
+                    BTreeSet::new()
+                },
+            };
+            let cases = campaign_cases(&registry, &controls, &sel).unwrap();
+            assert!(cases.iter().all(|(n, _)| *n == name));
+            cases.len() == 1
+        };
+        assert!(!included(false, false, true, false));
+        assert!(included(true, false, true, false));
+        assert!(included(false, true, true, false));
+        assert!(!included(true, false, false, false));
+        assert!(included(true, false, false, true));
+        assert!(!included(false, false, false, true));
+    }
+
+    #[test]
+    fn darwin_routes_each_native_source_and_oracle_independently() {
+        // A plain case is portable. Linux-only controls stay excluded even
+        // if the file would normally select a native macOS worker.
+        assert!(!darwin_case(&json!({"os":"linux"})));
+        assert!(darwin_case(&json!({"os":"macos"})));
+        assert!(!darwin_case(&json!({})));
+        for file in ["src/storage/file.rs", "src/storage/replacement.rs"] {
+            assert!(darwin_case(&json!({"file":file})));
+            assert!(!darwin_case(&json!({"os":"linux","file":file})));
+        }
+        for test in [
+            "storage::file::native_open",
+            "ffi::tests::file_factories_forward_options_and_preserve_stage_errors",
+            "ffi::decision_tests::native_path_length_boundary_and_encoding_contract",
+        ] {
+            assert!(darwin_case(&json!({"test":test})), "{test}");
+        }
+        assert!(darwin_case(&json!({"exact_test":"native_reopen"})));
+        assert!(!darwin_case(&json!({
+            "file":"src/storage/file.rs.bak",
+            "test":"storage::file_other::open",
+            "exact_test":"non_native_reopen",
+        })));
     }
 }

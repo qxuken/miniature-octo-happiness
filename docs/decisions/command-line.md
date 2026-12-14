@@ -98,6 +98,22 @@ stdout/mutex failures have no supported user-facing contract. The native tests
 classify process interruption. Simulator and device assumptions remain separate
 in the storage ledgers.
 
+## Additional test-only source pins
+
+The parent tests added after `7a550e6a` leave every B1 and F1 decision
+unchanged. The two inventories matched all 126 decision records including
+their conditions, locations and alternatives. All changes to these two
+files are inside new `#[cfg(test)]` modules following the reviewed spans.
+The original rows below retain their previous scope. The benchmark now
+checks conflict rollback and batch values against a retained seed after
+reopen. The file worker checks the publication and recovery barriers
+through its tracing store and reads both roots after reopening.
+
+| Source | SHA-256 |
+|---|---|
+| `tools/benchmark.rs` | `4a3a29eaae8c6b47abcb80056f6ef64d41b8d046502b9ab11dded7c37dbf96b3` |
+| `tools/file_worker.rs` | `b32689e5abc5104815c9d690258d694e5b168b77615369db7145dac0ed30e5ab` |
+
 ## Inventory
 
 | Source | SHA-256 |
@@ -359,3 +375,15 @@ Classification totals: C=11, D=168, E=20, I=1, P=46.
 | D | apps/weekend-tasks/src/lib.rs:165:7–165:8 | 5008..5009 | try_propagation | demo | T1 |
 | D | apps/weekend-tasks/src/lib.rs:166:44–166:45 | 5054..5055 | try_propagation | demo | T1 |
 | D | apps/weekend-tasks/src/lib.rs:168:29–168:30 | 5159..5160 | try_propagation | demo | T1 |
+
+### Parent test bindings after a35cb90
+
+These files retain the complete earlier source as a byte-identical prefix.
+Only a test-only module declaration follows it. The production spans and
+historical controls above retain their scope. The added unit tests are
+measured separately from the historical receipts.
+
+| Source | SHA-256 |
+| --- | --- |
+| `apps/weekend-tasks/src/main.rs` | `c281db18b2c3430074c4f25cebb17a41859ed64e489530d3739c790b905af777` |
+| `apps/weekend-tasks/src/lib.rs` | `168a14c474e2ba27cbebec313e1309900986b9a4fc508717c2dd39c80d6dfee2` |

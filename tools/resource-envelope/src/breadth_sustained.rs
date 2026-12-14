@@ -41,9 +41,9 @@ fn expected(key: u32, sequences: [u64; WRITERS]) -> u64 {
 fn snapshot_sample(
     db: &Database,
     collection: CollectionId,
+    start: Instant,
     scan: impl FnOnce(u64) -> bool,
 ) -> [u64; 5] {
-    let start = Instant::now();
     let snapshot = db.snapshot();
     let acquired = u64::try_from(start.elapsed().as_nanos()).unwrap();
     let revision = snapshot.revision();
@@ -146,6 +146,10 @@ fn run_cycle<const N: usize>(
                     for seq in first..=last {
                         let began = schedule.map_or(0, |(epoch, period)| {
                             wait_for_arrival(epoch, period * (seq - first) as u32)
+                                .duration_since(epoch)
+                                .as_nanos()
+                                .try_into()
+                                .unwrap()
                         });
                         let mut draft = db.begin();
                         let value = db.unsigned(encoded(writer, seq)).unwrap();
@@ -205,14 +209,16 @@ fn completion_paced(
     first: u64,
     last: u64,
 ) -> Vec<[u64; 5]> {
-    let initial = snapshot_sample(db, collection, |_| true);
+    let initial = snapshot_sample(db, collection, Instant::now(), |_| true);
     assert_eq!(initial[0], first);
     let mut samples = vec![initial];
     start.wait();
     while samples.last().unwrap()[0] < last {
         assert!(samples.len() < SAMPLES, "fresh snapshot sample limit");
         let previous = samples.last().unwrap()[0];
-        let sample = snapshot_sample(db, collection, |revision| revision != previous);
+        let sample = snapshot_sample(db, collection, Instant::now(), |revision| {
+            revision != previous
+        });
         assert!(sample[0] >= previous);
         samples.push(sample);
         if sample[0] < last {
@@ -236,20 +242,24 @@ fn fixed_arrivals(
         .map(|index| {
             // Requests are scheduled by their ordinal. An overdue request
             // keeps its original deadline and is serviced in lane order.
-            let began = wait_for_arrival(epoch, period * index);
+            // One timestamp anchors dispatch and snapshot acquisition. Later
+            // value checks count toward service but cannot change the snapshot.
+            let start = wait_for_arrival(epoch, period * index);
             let [rev, acquire, a, b, c] =
-                snapshot_sample(db, collection, |_| index.is_multiple_of(128));
+                snapshot_sample(db, collection, start, |_| index.is_multiple_of(128));
+            let began = u64::try_from(start.duration_since(epoch).as_nanos()).unwrap();
             let done = u64::try_from(epoch.elapsed().as_nanos()).unwrap();
             [rev, acquire, a, b, c, began, done]
         })
         .collect()
 }
 
-fn wait_for_arrival(epoch: Instant, due: Duration) -> u64 {
+fn wait_for_arrival(epoch: Instant, due: Duration) -> Instant {
     loop {
-        let elapsed = epoch.elapsed();
+        let now = Instant::now();
+        let elapsed = now.duration_since(epoch);
         if elapsed >= due {
-            return elapsed.as_nanos().try_into().unwrap();
+            return now;
         }
         thread::sleep(due - elapsed);
     }
@@ -315,7 +325,9 @@ fn run_profile<const N: usize>(
     );
     if let Some(period_us) = period_us {
         let arrivals = ARRIVAL_WINDOW_US / period_us;
-        print!(",\"arrival_period_us\":{period_us},\"arrivals_per_lane\":{arrivals}");
+        print!(
+            ",\"arrival_period_us\":{period_us},\"arrivals_per_lane\":{arrivals},\"acquisition_origin\":\"request_start\""
+        );
     }
     if let Some(writer_period_us) = writer_period_us {
         print!(",\"writer_period_us\":{writer_period_us},\"writes_per_lane\":{ROUNDS}");
@@ -373,3 +385,7 @@ fn run_profile<const N: usize>(
     }
     complete(profile);
 }
+
+#[cfg(test)]
+#[path = "breadth_batch.rs"]
+mod batch;

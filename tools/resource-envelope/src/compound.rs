@@ -715,6 +715,10 @@ fn cycles(dir: &Path, seed: &Path, isolated: bool) {
             let db = Database::open_file(path, limits(CORE)).unwrap();
             event(phase, &db, revision, seq, false, elapsed, &detail, true);
         }
+        // Compare before retiring the only copies. Equal lengths and logical
+        // digests alone would miss a change to an unread physical byte.
+        verify_file_bytes(&backup, &restored);
+        verify_file_bytes(&backup, &source);
         fs::remove_file(&backup).unwrap();
         fs::remove_file(&restored).unwrap();
     }

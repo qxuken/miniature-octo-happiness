@@ -1,0 +1,376 @@
+{
+  "scope": "Malformed downstream derives, one library mapping per rustc process",
+  "hosts": {
+    "mac": {
+      "evidence_sha256": "8d2c88268c24639550be6b65b7c87f8ac1754d433e8c55849baa18427b23f2df",
+      "library_sha256": "ea83f97ba8c2978308640ad9f6b32b09c785460cb6f5405b015c2f9ffca9cfc6",
+      "tools": {
+        "compiler": "rustc 1.101.0-nightly (a30aa9064 2026-10-08)\nbinary: rustc\ncommit-hash: a30aa9064df6a504b6a323c6884a2f4cfbfff666\ncommit-date: 2026-10-08\nhost: aarch64-apple-darwin\nrelease: 1.101.0-nightly\nLLVM version: 23.1.3",
+        "cov": "34ace640aee501db757ceb97110d62f92c9ff6203829a506407db323a15f80c3",
+        "flags": [
+          "-C",
+          "instrument-coverage",
+          "-Z",
+          "coverage-options=condition"
+        ],
+        "profdata": "2f398810ccf9dc61e296006a1f062f87c9dedfa36639eae467a0b498828d3c19",
+        "rustc": "02f36f0159c2b42c662aa1f858fc939f4427a1244e3c038437f9594292e429d5"
+      }
+    },
+    "linux": {
+      "evidence_sha256": "7185568c7ef2fd9e375d4d266b41a560dc1399ff1610725369be322501f3104b",
+      "library_sha256": "5514917838af3ab55d9265bb55ed355e9ad1e70f9f9fe9e71e3aaf0766b3e877",
+      "tools": {
+        "compiler": "rustc 1.101.0-nightly (a30aa9064 2026-10-08)\nbinary: rustc\ncommit-hash: a30aa9064df6a504b6a323c6884a2f4cfbfff666\ncommit-date: 2026-10-08\nhost: aarch64-unknown-linux-gnu\nrelease: 1.101.0-nightly\nLLVM version: 23.1.3",
+        "cov": "5021c6628f5035a77176bf5295cbe879369badce25f5c2e610f9cfadc8142d07",
+        "flags": [
+          "-C",
+          "instrument-coverage",
+          "-Z",
+          "coverage-options=condition"
+        ],
+        "profdata": "676024a0dfd3423ba384af2437f3589bcedb60187de84b2f1947895f113fec5b",
+        "rustc": "4e65835dc09bb9825f23687e5e2904df3e353865011f9616c600c08cde50f02e"
+      }
+    }
+  },
+  "revision": "e67d738b9ffd3da056a17ed661647a9ab08a6d70",
+  "cases": [
+    {
+      "case": "ui00",
+      "column": 29,
+      "derive": "Model",
+      "input_sha256": "ba91039e70f77e3f9856c36162a9b4b229555c10f10a3c43fc7fa2af048c47b9",
+      "line": 2,
+      "message": "stable IDs and versions must be nonzero",
+      "module": {
+        "branches": 56,
+        "covered_branches": 10,
+        "covered_regions": 36,
+        "regions": 200
+      }
+    },
+    {
+      "case": "ui01",
+      "column": 21,
+      "derive": "Model",
+      "input_sha256": "5c1ce41c9ba272da81d5b8b93c09d1f3c894f9cdd9ad29b1431dffbd2f8ad443",
+      "line": 2,
+      "message": "duplicate type_id",
+      "module": {
+        "branches": 56,
+        "covered_branches": 7,
+        "covered_regions": 29,
+        "regions": 200
+      }
+    },
+    {
+      "case": "ui02",
+      "column": 87,
+      "derive": "Model",
+      "input_sha256": "3425a442644a5f313249d228d49511640e7c9b47d2d386d5c04afc6d4f1dcf62",
+      "line": 2,
+      "message": "field ID duplicates an active or reserved ID",
+      "module": {
+        "branches": 56,
+        "covered_branches": 18,
+        "covered_regions": 92,
+        "regions": 200
+      }
+    },
+    {
+      "case": "ui03",
+      "column": 75,
+      "derive": "Model",
+      "input_sha256": "2bff14af81f7ead5f9329782cbf31524d162c76cd5868a898574dc87ac1b648f",
+      "line": 2,
+      "message": "field ID duplicates an active or reserved ID",
+      "module": {
+        "branches": 56,
+        "covered_branches": 17,
+        "covered_regions": 80,
+        "regions": 200
+      }
+    },
+    {
+      "case": "ui04",
+      "column": 61,
+      "derive": "Model",
+      "input_sha256": "054d50fe0d19e678f924e25e861a9a6e45652f9972e706af6467c26b1bbbf813",
+      "line": 2,
+      "message": "expected id, unique, default, or name",
+      "module": {
+        "branches": 56,
+        "covered_branches": 16,
+        "covered_regions": 71,
+        "regions": 200
+      }
+    },
+    {
+      "case": "ui05",
+      "column": 43,
+      "derive": "Model",
+      "input_sha256": "ba9ab2365a88d189834dd8d1fc4eeff964be40443c0977365abe2eac917fa456",
+      "line": 2,
+      "message": "Model requires an owned, nongeneric struct",
+      "module": {
+        "branches": 56,
+        "covered_branches": 1,
+        "covered_regions": 5,
+        "regions": 200
+      }
+    },
+    {
+      "case": "ui06",
+      "column": 38,
+      "derive": "Model",
+      "input_sha256": "ada41603056b09f1d33a6efca9036a1ee21fb41facfcd6ead465ad71b569b7c3",
+      "line": 2,
+      "message": "Model supports structs only",
+      "module": {
+        "branches": 56,
+        "covered_branches": 9,
+        "covered_regions": 38,
+        "regions": 200
+      }
+    },
+    {
+      "case": "ui07",
+      "column": 39,
+      "derive": "Model",
+      "input_sha256": "81eeae7ce8ee73a08c92b01b337a49517a215ee68a2672c7fb8d2c21e586c0bc",
+      "line": 2,
+      "message": "Model supports structs only",
+      "module": {
+        "branches": 56,
+        "covered_branches": 9,
+        "covered_regions": 38,
+        "regions": 200
+      }
+    },
+    {
+      "case": "ui08",
+      "column": 43,
+      "derive": "Model",
+      "input_sha256": "cedd9c3c396792b4908d41f66238b42138de3c3490fc84bd7dc670445f011f56",
+      "line": 2,
+      "message": "Model requires named fields",
+      "module": {
+        "branches": 56,
+        "covered_branches": 9,
+        "covered_regions": 39,
+        "regions": 200
+      }
+    },
+    {
+      "case": "ui09",
+      "column": 10,
+      "derive": "Model",
+      "input_sha256": "4a0826508050f7ceb600a5a5ac24f664cf3e564d59cc14a93b8cc0064869523f",
+      "line": 1,
+      "message": "Model requires named fields",
+      "module": {
+        "branches": 56,
+        "covered_branches": 9,
+        "covered_regions": 39,
+        "regions": 200
+      }
+    },
+    {
+      "case": "ui10",
+      "column": 44,
+      "derive": "Record",
+      "input_sha256": "cc5d43e1e7c59c1ef0cd99f23fec39eb082c9a3a775412569832454c7014a456",
+      "line": 2,
+      "message": "duplicate field in wire order",
+      "module": {
+        "branches": 24,
+        "covered_branches": 12,
+        "covered_regions": 58,
+        "regions": 116
+      }
+    },
+    {
+      "case": "ui11",
+      "column": 42,
+      "derive": "Record",
+      "input_sha256": "77a104343e728bfaa9cf92ca7ddc0c3aa76bd286e384115d37cc5a766a79f9dc",
+      "line": 2,
+      "message": "unknown field in wire order",
+      "module": {
+        "branches": 24,
+        "covered_branches": 11,
+        "covered_regions": 58,
+        "regions": 116
+      }
+    },
+    {
+      "case": "ui12",
+      "column": 53,
+      "derive": "Record",
+      "input_sha256": "e406b412ff75ca183eeb430199528b9f3d016c13d4efc3fd9f3921d6a0a9f204",
+      "line": 2,
+      "message": "list every field exactly once in fields(...)",
+      "module": {
+        "branches": 24,
+        "covered_branches": 11,
+        "covered_regions": 52,
+        "regions": 116
+      }
+    },
+    {
+      "case": "ui13",
+      "column": 54,
+      "derive": "Record",
+      "input_sha256": "5dddeb0cacde74c63c185c7a5acfdaf507a9885973a14ff29b0515a05327013d",
+      "line": 2,
+      "message": "Record supports structs only",
+      "module": {
+        "branches": 24,
+        "covered_branches": 9,
+        "covered_regions": 43,
+        "regions": 116
+      }
+    },
+    {
+      "case": "ui14",
+      "column": 56,
+      "derive": "Record",
+      "input_sha256": "0d08591b5114374214fa497910d99e9621563e18c81c18003e5046132087d61f",
+      "line": 2,
+      "message": "Record supports structs only",
+      "module": {
+        "branches": 24,
+        "covered_branches": 9,
+        "covered_regions": 43,
+        "regions": 116
+      }
+    },
+    {
+      "case": "ui15",
+      "column": 59,
+      "derive": "Record",
+      "input_sha256": "47820394cb5f2b28cb7f9245b81d2bd4838130c3481b91e3e40ce41248f3e03d",
+      "line": 2,
+      "message": "Record requires named fields",
+      "module": {
+        "branches": 24,
+        "covered_branches": 9,
+        "covered_regions": 44,
+        "regions": 116
+      }
+    },
+    {
+      "case": "ui16",
+      "column": 10,
+      "derive": "Record",
+      "input_sha256": "3c28defe3b30ece0d716f5e2d5a6a2ee6d16f6ec53eef230cb0e084f1a53c66d",
+      "line": 1,
+      "message": "Record requires named fields",
+      "module": {
+        "branches": 24,
+        "covered_branches": 9,
+        "covered_regions": 44,
+        "regions": 116
+      }
+    },
+    {
+      "case": "ui17",
+      "column": 1,
+      "derive": "Resolution",
+      "input_sha256": "fd80cece946e9e57a41718c35b318fdb432317c0a9e13bd3f7ab873eba1e3d8e",
+      "line": 2,
+      "message": "put #[resolve] on a field",
+      "module": {
+        "branches": 20,
+        "covered_branches": 1,
+        "covered_regions": 9,
+        "regions": 71
+      }
+    },
+    {
+      "case": "ui18",
+      "column": 14,
+      "derive": "Resolution",
+      "input_sha256": "686875175ad3221f5114a96637c0985948bea5909acb55a19dc5236afa97d48c",
+      "line": 2,
+      "message": "expected crate",
+      "module": {
+        "branches": 20,
+        "covered_branches": 3,
+        "covered_regions": 15,
+        "regions": 71
+      }
+    },
+    {
+      "case": "ui19",
+      "column": 25,
+      "derive": "Resolution",
+      "input_sha256": "468a7979e58eb8bead2203add2e9b5cb578ff8455509cc080645d14bd015ffb3",
+      "line": 2,
+      "message": "duplicate #[resolve]",
+      "module": {
+        "branches": 20,
+        "covered_branches": 5,
+        "covered_regions": 22,
+        "regions": 71
+      }
+    },
+    {
+      "case": "ui20",
+      "column": 6,
+      "derive": "Resolution",
+      "input_sha256": "c6fd2539274c94c2478b8fd3400014238278ca73f4a25e10cdf121f25bfb33c8",
+      "line": 2,
+      "message": "Resolution supports structs only",
+      "module": {
+        "branches": 20,
+        "covered_branches": 0,
+        "covered_regions": 9,
+        "regions": 71
+      }
+    },
+    {
+      "case": "ui21",
+      "column": 7,
+      "derive": "Resolution",
+      "input_sha256": "a83545d855cf9971bdc39cd082f06d7b658e10af530297c1bdff0d8e329c196c",
+      "line": 2,
+      "message": "Resolution supports structs only",
+      "module": {
+        "branches": 20,
+        "covered_branches": 0,
+        "covered_regions": 9,
+        "regions": 71
+      }
+    },
+    {
+      "case": "ui22",
+      "column": 11,
+      "derive": "Resolution",
+      "input_sha256": "8d93639a5fa90f043c02df99d649379d5ff9d79b2d1134687756938ce9746298",
+      "line": 2,
+      "message": "Resolution requires named fields",
+      "module": {
+        "branches": 20,
+        "covered_branches": 0,
+        "covered_regions": 10,
+        "regions": 71
+      }
+    },
+    {
+      "case": "ui23",
+      "column": 10,
+      "derive": "Resolution",
+      "input_sha256": "78d7e8874775337ea22803fa3cefc30b60cd0c28bf4600d6abe9a91e15d0bf28",
+      "line": 1,
+      "message": "Resolution requires named fields",
+      "module": {
+        "branches": 20,
+        "covered_branches": 0,
+        "covered_regions": 10,
+        "regions": 71
+      }
+    }
+  ]
+}

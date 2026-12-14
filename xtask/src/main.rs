@@ -20,6 +20,8 @@ mod coverage;
 #[cfg(unix)]
 mod coverage_executables;
 #[cfg(unix)]
+mod coverage_verify;
+#[cfg(unix)]
 mod delivered_faults;
 mod delivery;
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
@@ -177,6 +179,14 @@ enum Task {
     /// Qualify bounded resource and compound workloads on a frozen engine.
     #[cfg(unix)]
     Resource(resource_campaign::Options),
+    /// Replay an extracted resource campaign against an independently saved digest.
+    #[cfg(unix)]
+    ResourceVerify {
+        profile: resource_campaign::Profile,
+        directory: PathBuf,
+        #[arg(long)]
+        evidence_sha256: String,
+    },
     /// Measure disposable allocation and cache work against a clean reference.
     #[cfg(unix)]
     ResourceProbe(resource_probe::Options),
@@ -213,6 +223,9 @@ enum Task {
     /// Verify one exact-source minimum-Rust private delivery matrix.
     #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     VerifyDelivery(delivery_matrix::Options),
+    /// Verify one pinned combined and isolated delivery lane independently.
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
+    VerifyDeliveryLane(delivery_matrix::LaneOptions),
     /// Verify publication errors and fresh recovery using the exact Windows DLL.
     #[cfg(windows)]
     WindowsFaults(windows_trace::FaultOptions),
@@ -240,9 +253,19 @@ enum Task {
     /// Plan exact native R1 case lists for a Git comparison or a full campaign.
     #[cfg(unix)]
     R1Plan(r1_plan::Options),
+    /// Freeze or verify the qualification schedule for a committed revision.
+    #[cfg(unix)]
+    #[command(subcommand)]
+    Qualify(r1_plan::qualify::Command),
     /// Produce independent reports for exact parent test executables.
     #[cfg(unix)]
     CoverageExecutables(coverage_executables::Options),
+    /// Replay pinned parent coverage reports without rerunning the tests.
+    #[cfg(unix)]
+    VerifyCoverage(coverage_verify::Options),
+    /// Measure direct compiler invocations or replay their pinned evidence.
+    #[cfg(unix)]
+    CoverageMacros(coverage_verify::macros::Options),
     /// Measure source coverage; reject unavailable metrics or LLVM warnings.
     #[cfg(unix)]
     Coverage(coverage::Options),
@@ -269,6 +292,9 @@ enum Task {
     /// Rehearse offline administrative restore and isolated journal reconciliation.
     #[cfg(any(unix, windows))]
     IncidentRecovery(incident_recovery::Options),
+    /// Replay a pinned operator drill without executing archived binaries.
+    #[cfg(any(target_os = "macos", target_os = "linux", windows))]
+    VerifyIncident(incident_recovery::verify::Options),
     /// Run pending-journal recovery against a verified private Rust-source package.
     #[cfg(any(unix, windows))]
     CoordinatorRecovery(coordinator_recovery::Options),
@@ -376,6 +402,12 @@ fn execute(cli: Cli) -> Result<()> {
         #[cfg(unix)]
         Task::Resource(options) => resource_campaign::run(&run, options),
         #[cfg(unix)]
+        Task::ResourceVerify {
+            profile,
+            directory,
+            evidence_sha256,
+        } => resource_campaign::verify(&directory, &evidence_sha256, profile),
+        #[cfg(unix)]
         Task::StudyPeerSoak(options) => study_soak::run(&run, options),
         #[cfg(unix)]
         Task::SnapshotMonth(options) => snapshot_month::run(&run, options),
@@ -420,7 +452,13 @@ fn execute(cli: Cli) -> Result<()> {
         #[cfg(unix)]
         Task::R1Plan(options) => r1_plan::run(&run, options),
         #[cfg(unix)]
+        Task::Qualify(command) => command.run(&run),
+        #[cfg(unix)]
         Task::CoverageExecutables(options) => coverage_executables::run(&run, options),
+        #[cfg(unix)]
+        Task::VerifyCoverage(options) => coverage_verify::run(&run, options),
+        #[cfg(unix)]
+        Task::CoverageMacros(options) => coverage_verify::macros::run(&run, options),
         #[cfg(unix)]
         Task::Coverage(options) => coverage::run(&run, options),
         #[cfg(unix)]
@@ -437,6 +475,8 @@ fn execute(cli: Cli) -> Result<()> {
         }
         #[cfg(any(unix, windows))]
         Task::IncidentRecovery(options) => incident_recovery::run(&run, options),
+        #[cfg(any(target_os = "macos", target_os = "linux", windows))]
+        Task::VerifyIncident(options) => incident_recovery::verify::run(options),
         #[cfg(any(unix, windows))]
         Task::CoordinatorRecovery(options) => coordinator_recovery::run(&run, options),
         Task::AbiSmoke(options) => abi::run(options),
@@ -452,6 +492,8 @@ fn execute(cli: Cli) -> Result<()> {
         Task::MacosMsrv(options) => msrv::run(&run, options),
         #[cfg(any(target_os = "linux", target_os = "macos", windows))]
         Task::VerifyDelivery(options) => delivery_matrix::run(&mut run, options),
+        #[cfg(any(target_os = "linux", target_os = "macos", windows))]
+        Task::VerifyDeliveryLane(options) => delivery_matrix::run_lane(&mut run, options),
         #[cfg(windows)]
         Task::WindowsFaults(options) => windows_trace::run_faults(&mut run, options),
         #[cfg(windows)]

@@ -23,10 +23,15 @@ where
     args.into_iter().map(path).collect()
 }
 pub fn sha(file: &Path) -> Result<String> {
-    Ok(format!(
-        "{:x}",
-        Sha256::digest(fs::read(file).with_context(|| format!("read {}", file.display()))?)
-    ))
+    fs::File::open(file)
+        .and_then(hash_reader)
+        .with_context(|| format!("read {}", file.display()))
+}
+
+fn hash_reader(mut input: impl std::io::Read) -> std::io::Result<String> {
+    let mut digest = Sha256::new();
+    std::io::copy(&mut input, &mut digest)?;
+    Ok(format!("{:x}", digest.finalize()))
 }
 pub fn text(value: &Value) -> Result<&str> {
     value.as_str().context("expected JSON string")
@@ -468,4 +473,51 @@ pub(crate) fn copy_qualification_tree(from: &Path, to: &Path) -> Result<()> {
         "trace copy changed inputs"
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{self, Read};
+
+    #[test]
+    fn streaming_file_hash_matches_full_bytes_across_buffer_boundaries() {
+        let dir = Scratch::new(&env::temp_dir(), "sha-stream").unwrap();
+        let file = dir.path().join("payload");
+        assert!(sha(&file).is_err());
+        let data: Vec<_> = (0..131_073).map(|n| (n % 251) as u8).collect();
+        for len in [0, 1, 63, 64, 65, 8191, 8192, 8193, data.len()] {
+            let bytes = &data[..len];
+            fs::write(&file, bytes).unwrap();
+            assert_eq!(sha(&file).unwrap(), format!("{:x}", Sha256::digest(bytes)));
+        }
+    }
+
+    #[test]
+    fn streaming_hash_retries_interrupts_and_rejects_partial_read_errors() {
+        struct ShortReads(u8);
+        impl Read for ShortReads {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                self.0 += 1;
+                match self.0 {
+                    1 => Err(io::ErrorKind::Interrupted.into()),
+                    2..=4 => {
+                        buf[0] = b'a' + self.0 - 2;
+                        Ok(1)
+                    }
+                    5 => Ok(0),
+                    _ => Err(io::ErrorKind::UnexpectedEof.into()),
+                }
+            }
+        }
+        assert_eq!(
+            hash_reader(ShortReads(0)).unwrap(),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        let partial = b"abc".as_slice().chain(ShortReads(5));
+        assert_eq!(
+            hash_reader(partial).unwrap_err().kind(),
+            io::ErrorKind::UnexpectedEof
+        );
+    }
 }

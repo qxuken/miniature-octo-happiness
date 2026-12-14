@@ -130,16 +130,7 @@ version = "0.0.0"
         campaign.command(vec![path(&binary), path(case)], &name, marker, 30.)?;
         let stderr = fs::read_to_string(campaign.output.join(format!("{name}.stderr.log")))?;
         ensure!(
-            stderr.lines().any(|line| {
-                line.starts_with("dyld[")
-                    && line
-                        .split_once("> ")
-                        .is_some_and(|(_, loaded)| loaded == runtime_path)
-            }) && if marker.is_some() {
-                stderr.contains("write_volatile")
-            } else {
-                !stderr.contains("ThreadSanitizer: data race")
-            },
+            calibration_matches(&stderr, runtime_path, marker),
             "unexpected loaded runtime or diagnostic for {case}"
         );
     }
@@ -148,6 +139,44 @@ version = "0.0.0"
         .remove(std::ffi::OsStr::new("DYLD_PRINT_LIBRARIES"));
     campaign.evidence["runtime_calibration_sha256"] = json!(sha(&binary)?);
     Ok(())
+}
+
+fn calibration_matches(stderr: &str, runtime: &str, marker: Option<&str>) -> bool {
+    let loaded = stderr.lines().any(|line| {
+        line.starts_with("dyld[")
+            && line
+                .split_once("> ")
+                .is_some_and(|(_, path)| path == runtime)
+    });
+    let diagnostic = match marker {
+        Some(expected) => stderr.contains(expected) && stderr.contains("write_volatile"),
+        None => !stderr.contains("ThreadSanitizer: data race"),
+    };
+    loaded && diagnostic
+}
+
+fn workspace_command(kind: Kind, toolchain: &str, target: &str) -> (Vec<std::ffi::OsString>, f64) {
+    let mut args = cmd([
+        "cargo",
+        toolchain,
+        "test",
+        "--locked",
+        "-Zbuild-std",
+        "--workspace",
+        "--all-features",
+        "--target",
+        target,
+    ]);
+    let timeout = match kind {
+        Kind::Thread => {
+            // Proof replay repeatedly hashes large fixtures and the runner itself.
+            // Keep TSan on sha2 and leave all workspace crates in debug mode.
+            args.extend(cmd(["--config", "profile.test.package.sha2.opt-level=3"]));
+            45. * 60.
+        }
+        Kind::Address => 1200.,
+    };
+    (args, timeout)
 }
 
 pub fn run(run: &Run, options: Options) -> Result<()> {
@@ -199,25 +228,8 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
                 .retain(|key, _| !key.to_string_lossy().starts_with("DYLD_"));
             calibrate_runtime(&mut c, &toolchain, target, &build, file)?;
         }
-        c.command(
-            cmd([
-                "cargo",
-                &toolchain,
-                "test",
-                "--locked",
-                "-Zbuild-std",
-                "--workspace",
-                "--all-features",
-                "--target",
-                target,
-            ]),
-            "workspace",
-            None,
-            match options.kind {
-                Kind::Thread => 45. * 60.,
-                Kind::Address => 1200.,
-            },
-        )?;
+        let (args, timeout) = workspace_command(options.kind, &toolchain, target);
+        c.command(args, "workspace", None, timeout)?;
         if let Some((file, pin)) = runtime {
             ensure!(
                 sha(&file)? == pin,
@@ -227,4 +239,73 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
         Ok(())
     })();
     c.finish(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn calibration_binds_the_loader_and_expected_diagnostic() {
+        let runtime = "/tmp/dir with spaces/runtime.dylib";
+        let load = format!("dyld[12]: <uuid> {runtime}");
+        let race = "WARNING: ThreadSanitizer: data race";
+        let trace = format!("{race}\n    #0 write_volatile");
+        for (line, accepted) in [
+            (load.clone(), true),
+            (load.replace("dyld[", "other["), false),
+            (load.replace("> ", ":"), false),
+            (format!("{load}.old"), false),
+        ] {
+            assert_eq!(calibration_matches(&line, runtime, None), accepted);
+            assert_eq!(
+                calibration_matches(&format!("{line}\n{trace}"), runtime, Some(race)),
+                accepted
+            );
+        }
+        assert!(!calibration_matches(
+            &format!("{load}\n{trace}"),
+            runtime,
+            None
+        ));
+        for fragment in ["write_volatile", race, ""] {
+            assert!(!calibration_matches(
+                &format!("{load}\n{fragment}"),
+                runtime,
+                Some(race)
+            ));
+        }
+        assert!(calibration_matches(
+            &format!("other\n{load}\n{trace}"),
+            runtime,
+            Some(race)
+        ));
+    }
+
+    #[test]
+    fn workspace_profiles_keep_scope_flags_and_deadlines() {
+        let base = cmd([
+            "cargo",
+            "+pinned",
+            "test",
+            "--locked",
+            "-Zbuild-std",
+            "--workspace",
+            "--all-features",
+            "--target",
+            "native",
+        ]);
+        assert_eq!(Kind::Address.name(), "address");
+        assert_eq!(Kind::Thread.name(), "thread");
+        assert_eq!(
+            workspace_command(Kind::Address, "+pinned", "native"),
+            (base.clone(), 1200.)
+        );
+        let mut thread = base;
+        thread.extend(cmd(["--config", "profile.test.package.sha2.opt-level=3"]));
+        assert_eq!(
+            workspace_command(Kind::Thread, "+pinned", "native"),
+            (thread, 2700.)
+        );
+    }
 }

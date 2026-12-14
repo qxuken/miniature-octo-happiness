@@ -1,0 +1,515 @@
+{
+  "evidence_sha256": "4e1a7e8ba52cf10f8c9ba826a746127156d420cc7e08e3c5ebaef778a4fa2635",
+  "revision": "31d9322d8e96bda8ebf1a99cef0085c574139d06",
+  "scope": "xtask parent code including inline tests, separate per executable",
+  "targets": {
+    "xtask::commands": {
+      "branch_status": "no-mapped-branches",
+      "branches": 0,
+      "covered_branches": 0,
+      "covered_regions": 111,
+      "files": {
+        "xtask/tests/commands.rs": {
+          "branches": 0,
+          "covered_branches": 0,
+          "covered_regions": 111,
+          "regions": 113
+        }
+      },
+      "object_sha256": "e99c1fb9c44c733fd75183d62279cf6b029c5dd402aa624752e944dff2ac17cd",
+      "profile_sha256": "88766f6b25e26a117192816aadaf619cfc0f10ffcd46b8524f93c5de5efb5275",
+      "regions": 113,
+      "tests_passed": 3,
+      "unmapped_xtask_sources": []
+    },
+    "xtask::supervise": {
+      "branch_status": "measured",
+      "branches": 14,
+      "covered_branches": 11,
+      "covered_regions": 284,
+      "files": {
+        "xtask/tests/supervise.rs": {
+          "branches": 14,
+          "covered_branches": 11,
+          "covered_regions": 284,
+          "regions": 291
+        }
+      },
+      "object_sha256": "fa6614173e917009de04c05222ffc254c8df006cab325d79c4277f096d226bfd",
+      "profile_sha256": "6d61be08dccae9b423b2feacd53d9f14a84a19524aca5e0d9f827cadbf509e8d",
+      "regions": 291,
+      "tests_passed": 6,
+      "unmapped_xtask_sources": []
+    },
+    "xtask::xtask": {
+      "branch_status": "measured",
+      "branches": 5089,
+      "covered_branches": 3212,
+      "covered_regions": 30356,
+      "files": {
+        "tools/sqlite-baseline/src/arrivals.rs": {
+          "branches": 0,
+          "covered_branches": 0,
+          "covered_regions": 0,
+          "regions": 19
+        },
+        "tools/sqlite-baseline/src/workload.rs": {
+          "branches": 22,
+          "covered_branches": 22,
+          "covered_regions": 153,
+          "regions": 153
+        },
+        "xtask/src/abi.rs": {
+          "branches": 33,
+          "covered_branches": 0,
+          "covered_regions": 10,
+          "regions": 360
+        },
+        "xtask/src/artifact_trace.rs": {
+          "branches": 114,
+          "covered_branches": 33,
+          "covered_regions": 337,
+          "regions": 1292
+        },
+        "xtask/src/assurance.rs": {
+          "branches": 86,
+          "covered_branches": 73,
+          "covered_regions": 955,
+          "regions": 1065
+        },
+        "xtask/src/atomic_model.rs": {
+          "branches": 0,
+          "covered_branches": 0,
+          "covered_regions": 0,
+          "regions": 78
+        },
+        "xtask/src/benchmark.rs": {
+          "branches": 100,
+          "covered_branches": 67,
+          "covered_regions": 392,
+          "regions": 531
+        },
+        "xtask/src/c_sanitizers.rs": {
+          "branches": 0,
+          "covered_branches": 0,
+          "covered_regions": 0,
+          "regions": 223
+        },
+        "xtask/src/check.rs": {
+          "branches": 28,
+          "covered_branches": 28,
+          "covered_regions": 256,
+          "regions": 305
+        },
+        "xtask/src/clean.rs": {
+          "branches": 34,
+          "covered_branches": 28,
+          "covered_regions": 183,
+          "regions": 193
+        },
+        "xtask/src/compatibility.rs": {
+          "branches": 64,
+          "covered_branches": 35,
+          "covered_regions": 411,
+          "regions": 897
+        },
+        "xtask/src/coordinator_recovery.rs": {
+          "branches": 50,
+          "covered_branches": 32,
+          "covered_regions": 394,
+          "regions": 628
+        },
+        "xtask/src/coverage.rs": {
+          "branches": 58,
+          "covered_branches": 47,
+          "covered_regions": 560,
+          "regions": 973
+        },
+        "xtask/src/coverage_executables.rs": {
+          "branches": 42,
+          "covered_branches": 38,
+          "covered_regions": 900,
+          "regions": 1236
+        },
+        "xtask/src/coverage_verify.rs": {
+          "branches": 136,
+          "covered_branches": 97,
+          "covered_regions": 896,
+          "regions": 1543
+        },
+        "xtask/src/delivered_faults.rs": {
+          "branches": 26,
+          "covered_branches": 25,
+          "covered_regions": 294,
+          "regions": 311
+        },
+        "xtask/src/delivery.rs": {
+          "branches": 68,
+          "covered_branches": 45,
+          "covered_regions": 275,
+          "regions": 313
+        },
+        "xtask/src/delivery_matrix.rs": {
+          "branches": 108,
+          "covered_branches": 73,
+          "covered_regions": 486,
+          "regions": 911
+        },
+        "xtask/src/faults.rs": {
+          "branches": 46,
+          "covered_branches": 30,
+          "covered_regions": 207,
+          "regions": 1467
+        },
+        "xtask/src/follower_backup.rs": {
+          "branches": 0,
+          "covered_branches": 0,
+          "covered_regions": 76,
+          "regions": 593
+        },
+        "xtask/src/fuzz.rs": {
+          "branches": 188,
+          "covered_branches": 128,
+          "covered_regions": 884,
+          "regions": 1208
+        },
+        "xtask/src/helper_controls.rs": {
+          "branches": 60,
+          "covered_branches": 33,
+          "covered_regions": 362,
+          "regions": 639
+        },
+        "xtask/src/incident_recovery.rs": {
+          "branches": 6,
+          "covered_branches": 6,
+          "covered_regions": 162,
+          "regions": 1228
+        },
+        "xtask/src/instrumentation.rs": {
+          "branches": 2,
+          "covered_branches": 2,
+          "covered_regions": 78,
+          "regions": 78
+        },
+        "xtask/src/interactive.rs": {
+          "branches": 30,
+          "covered_branches": 18,
+          "covered_regions": 159,
+          "regions": 188
+        },
+        "xtask/src/main.rs": {
+          "branches": 12,
+          "covered_branches": 6,
+          "covered_regions": 83,
+          "regions": 220
+        },
+        "xtask/src/maintenance_space.rs": {
+          "branches": 26,
+          "covered_branches": 19,
+          "covered_regions": 370,
+          "regions": 396
+        },
+        "xtask/src/migration.rs": {
+          "branches": 10,
+          "covered_branches": 9,
+          "covered_regions": 45,
+          "regions": 48
+        },
+        "xtask/src/monthly_workload.rs": {
+          "branches": 38,
+          "covered_branches": 22,
+          "covered_regions": 185,
+          "regions": 1060
+        },
+        "xtask/src/msrv.rs": {
+          "branches": 30,
+          "covered_branches": 20,
+          "covered_regions": 29,
+          "regions": 502
+        },
+        "xtask/src/mutations.rs": {
+          "branches": 140,
+          "covered_branches": 105,
+          "covered_regions": 961,
+          "regions": 1222
+        },
+        "xtask/src/mutations/receipt.rs": {
+          "branches": 74,
+          "covered_branches": 22,
+          "covered_regions": 131,
+          "regions": 422
+        },
+        "xtask/src/mutations_windows.rs": {
+          "branches": 104,
+          "covered_branches": 74,
+          "covered_regions": 583,
+          "regions": 609
+        },
+        "xtask/src/notices.rs": {
+          "branches": 88,
+          "covered_branches": 63,
+          "covered_regions": 530,
+          "regions": 588
+        },
+        "xtask/src/odin.rs": {
+          "branches": 24,
+          "covered_branches": 24,
+          "covered_regions": 327,
+          "regions": 332
+        },
+        "xtask/src/package.rs": {
+          "branches": 34,
+          "covered_branches": 30,
+          "covered_regions": 176,
+          "regions": 873
+        },
+        "xtask/src/probe.rs": {
+          "branches": 12,
+          "covered_branches": 12,
+          "covered_regions": 106,
+          "regions": 697
+        },
+        "xtask/src/proof_set.rs": {
+          "branches": 26,
+          "covered_branches": 25,
+          "covered_regions": 451,
+          "regions": 479
+        },
+        "xtask/src/qualification_net.rs": {
+          "branches": 8,
+          "covered_branches": 6,
+          "covered_regions": 24,
+          "regions": 30
+        },
+        "xtask/src/quota_append.rs": {
+          "branches": 14,
+          "covered_branches": 13,
+          "covered_regions": 211,
+          "regions": 212
+        },
+        "xtask/src/quota_enospc.rs": {
+          "branches": 0,
+          "covered_branches": 0,
+          "covered_regions": 0,
+          "regions": 256
+        },
+        "xtask/src/quota_guest.rs": {
+          "branches": 0,
+          "covered_branches": 0,
+          "covered_regions": 0,
+          "regions": 414
+        },
+        "xtask/src/quota_host.rs": {
+          "branches": 312,
+          "covered_branches": 56,
+          "covered_regions": 583,
+          "regions": 2230
+        },
+        "xtask/src/quota_oracle.rs": {
+          "branches": 114,
+          "covered_branches": 92,
+          "covered_regions": 1359,
+          "regions": 1442
+        },
+        "xtask/src/quota_writeback.rs": {
+          "branches": 286,
+          "covered_branches": 49,
+          "covered_regions": 291,
+          "regions": 1636
+        },
+        "xtask/src/r1_plan.rs": {
+          "branches": 62,
+          "covered_branches": 58,
+          "covered_regions": 481,
+          "regions": 536
+        },
+        "xtask/src/r1_plan/qualify.rs": {
+          "branches": 40,
+          "covered_branches": 31,
+          "covered_regions": 477,
+          "regions": 537
+        },
+        "xtask/src/r1_plan/qualify/comparison.rs": {
+          "branches": 98,
+          "covered_branches": 63,
+          "covered_regions": 353,
+          "regions": 438
+        },
+        "xtask/src/r1_plan/qualify/worker.rs": {
+          "branches": 14,
+          "covered_branches": 7,
+          "covered_regions": 172,
+          "regions": 401
+        },
+        "xtask/src/r1_plan/qualify/worker/hosts.rs": {
+          "branches": 8,
+          "covered_branches": 7,
+          "covered_regions": 37,
+          "regions": 285
+        },
+        "xtask/src/replica_progress.rs": {
+          "branches": 298,
+          "covered_branches": 176,
+          "covered_regions": 1069,
+          "regions": 1762
+        },
+        "xtask/src/replica_progress/monitor.rs": {
+          "branches": 16,
+          "covered_branches": 14,
+          "covered_regions": 110,
+          "regions": 114
+        },
+        "xtask/src/resource_campaign.rs": {
+          "branches": 274,
+          "covered_branches": 168,
+          "covered_regions": 1932,
+          "regions": 2773
+        },
+        "xtask/src/resource_oracle.rs": {
+          "branches": 464,
+          "covered_branches": 391,
+          "covered_regions": 3435,
+          "regions": 3469
+        },
+        "xtask/src/resource_probe.rs": {
+          "branches": 36,
+          "covered_branches": 32,
+          "covered_regions": 371,
+          "regions": 543
+        },
+        "xtask/src/rust_source.rs": {
+          "branches": 18,
+          "covered_branches": 14,
+          "covered_regions": 295,
+          "regions": 534
+        },
+        "xtask/src/sanitizers.rs": {
+          "branches": 0,
+          "covered_branches": 0,
+          "covered_regions": 0,
+          "regions": 192
+        },
+        "xtask/src/serialization_scale.rs": {
+          "branches": 112,
+          "covered_branches": 42,
+          "covered_regions": 442,
+          "regions": 998
+        },
+        "xtask/src/snapshot_month.rs": {
+          "branches": 54,
+          "covered_branches": 50,
+          "covered_regions": 211,
+          "regions": 744
+        },
+        "xtask/src/snapshot_proof.rs": {
+          "branches": 32,
+          "covered_branches": 25,
+          "covered_regions": 74,
+          "regions": 101
+        },
+        "xtask/src/snapshot_upgrade.rs": {
+          "branches": 10,
+          "covered_branches": 8,
+          "covered_regions": 167,
+          "regions": 922
+        },
+        "xtask/src/snapshot_upgrade_linux.rs": {
+          "branches": 0,
+          "covered_branches": 0,
+          "covered_regions": 16,
+          "regions": 579
+        },
+        "xtask/src/soak.rs": {
+          "branches": 98,
+          "covered_branches": 64,
+          "covered_regions": 704,
+          "regions": 898
+        },
+        "xtask/src/source_archive.rs": {
+          "branches": 24,
+          "covered_branches": 3,
+          "covered_regions": 16,
+          "regions": 100
+        },
+        "xtask/src/source_inventory.rs": {
+          "branches": 14,
+          "covered_branches": 12,
+          "covered_regions": 141,
+          "regions": 153
+        },
+        "xtask/src/sqlite_baseline.rs": {
+          "branches": 48,
+          "covered_branches": 15,
+          "covered_regions": 377,
+          "regions": 698
+        },
+        "xtask/src/study_soak.rs": {
+          "branches": 18,
+          "covered_branches": 13,
+          "covered_regions": 128,
+          "regions": 905
+        },
+        "xtask/src/study_upgrade.rs": {
+          "branches": 32,
+          "covered_branches": 24,
+          "covered_regions": 254,
+          "regions": 828
+        },
+        "xtask/src/supervise.rs": {
+          "branches": 320,
+          "covered_branches": 240,
+          "covered_regions": 1504,
+          "regions": 1781
+        },
+        "xtask/src/support.rs": {
+          "branches": 58,
+          "covered_branches": 31,
+          "covered_regions": 212,
+          "regions": 421
+        },
+        "xtask/src/toolchain.rs": {
+          "branches": 62,
+          "covered_branches": 53,
+          "covered_regions": 695,
+          "regions": 843
+        },
+        "xtask/src/trace_model.rs": {
+          "branches": 72,
+          "covered_branches": 63,
+          "covered_regions": 664,
+          "regions": 682
+        },
+        "xtask/src/trace_process.rs": {
+          "branches": 44,
+          "covered_branches": 30,
+          "covered_regions": 360,
+          "regions": 373
+        },
+        "xtask/src/windows_faults.rs": {
+          "branches": 8,
+          "covered_branches": 8,
+          "covered_regions": 140,
+          "regions": 141
+        },
+        "xtask/src/windows_trace.rs": {
+          "branches": 102,
+          "covered_branches": 63,
+          "covered_regions": 644,
+          "regions": 712
+        }
+      },
+      "object_sha256": "22419326a0962d37c6b7f5534491fa1b1fc6272fe9bfb75557e154d5770c7420",
+      "profile_sha256": "cbbb9b71546799344fb27545fb5d42fa7dea7f27fdd1d38f5b524f12cab387b9",
+      "regions": 53563,
+      "tests_passed": 368,
+      "unmapped_xtask_sources": [
+        "xtask/src/apfs_exhaustion.rs",
+        "xtask/src/macos_volume.rs",
+        "xtask/src/windows_compatibility.rs",
+        "xtask/src/windows_process.rs",
+        "xtask/src/windows_quota.rs",
+        "xtask/src/windows_volume.rs"
+      ]
+    }
+  }
+}

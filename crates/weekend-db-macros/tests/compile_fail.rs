@@ -4,6 +4,8 @@
 //! checks only assert compile-time diagnostics and use an uninstrumented host
 //! build: otherwise global sanitizer flags also instrument the host proc macro,
 //! which rustc rejects before it can diagnose the deliberately malformed input.
+#[path = "ui/cases.rs"]
+mod ui;
 use std::{fs, process::Command};
 
 fn diagnostic_environment(command: &mut Command) {
@@ -76,117 +78,7 @@ fn malformed_attributes_fail_in_downstream_compilation() {
     fs::create_dir_all(dir.join("src")).unwrap();
     fs::write(dir.join("Cargo.toml"), format!(
         "[package]\nname='macro-ui'\nversion='0.0.0'\nedition='2024'\n[workspace]\n[dependencies]\nweekend-db-macros={{path={:?}}}\n", root)).unwrap();
-    let cases = [
-        (
-            "Model",
-            "#[weekend(type_id=1,version=0)] struct Bad { #[weekend(id=1)] a:u64 }",
-            "nonzero",
-        ),
-        (
-            "Model",
-            "#[weekend(type_id=1,type_id=2,version=1)] struct Bad {}",
-            "duplicate type_id",
-        ),
-        (
-            "Model",
-            "#[weekend(type_id=1,version=1)] struct Bad { #[weekend(id=1)] a:u64, #[weekend(id=1)] b:u64 }",
-            "duplicates",
-        ),
-        (
-            "Model",
-            "#[weekend(type_id=1,version=1,reserved(1))] struct Bad { #[weekend(id=1)] a:u64 }",
-            "reserved",
-        ),
-        (
-            "Model",
-            "#[weekend(type_id=1,version=1)] struct Bad { #[weekend(id=1,uniqe)] a:u64 }",
-            "expected id",
-        ),
-        (
-            "Model",
-            "#[weekend(type_id=1,version=1)] struct Bad<T> { #[weekend(id=1)] a:T }",
-            "nongeneric",
-        ),
-        (
-            "Model",
-            "#[weekend(type_id=1,version=1)] enum Bad { Item }",
-            "supports structs only",
-        ),
-        (
-            "Model",
-            "#[weekend(type_id=1,version=1)] union Bad { a:u64 }",
-            "supports structs only",
-        ),
-        (
-            "Model",
-            "#[weekend(type_id=1,version=1)] struct Bad(u64);",
-            "requires named fields",
-        ),
-        (
-            "Model",
-            "#[weekend(type_id=1,version=1)] struct Bad;",
-            "requires named fields",
-        ),
-        (
-            "Record",
-            "#[record(key=1,format=b\"12345678\",fields(a,a))] struct Bad { a:u64 }",
-            "duplicate",
-        ),
-        (
-            "Record",
-            "#[record(key=1,format=b\"12345678\",fields(unknown))] struct Bad { a:u64 }",
-            "unknown",
-        ),
-        (
-            "Record",
-            "#[record(key=1,format=b\"12345678\",fields())] struct Bad { a:u64 }",
-            "field",
-        ),
-        (
-            "Record",
-            "#[record(key=b\"r\",format=b\"12345678\",fields())] enum Bad { Item }",
-            "supports structs only",
-        ),
-        (
-            "Record",
-            "#[record(key=b\"r\",format=b\"12345678\",fields(a))] union Bad { a:u64 }",
-            "supports structs only",
-        ),
-        (
-            "Record",
-            "#[record(key=b\"r\",format=b\"12345678\",fields())] struct Bad(u64);",
-            "requires named fields",
-        ),
-        (
-            "Record",
-            "#[record(key=b\"r\",format=b\"12345678\",fields())] struct Bad;",
-            "requires named fields",
-        ),
-        (
-            "Resolution",
-            "#[resolve] struct Bad { a:u64 }",
-            "put #[resolve] on a field",
-        ),
-        (
-            "Resolution",
-            "#[resolution(unknown)] struct Bad { a:u64 }",
-            "expected crate",
-        ),
-        (
-            "Resolution",
-            "struct Bad { #[resolve] #[resolve] a:u64 }",
-            "duplicate",
-        ),
-        ("Resolution", "enum Bad { Item }", "supports structs only"),
-        ("Resolution", "union Bad { a:u64 }", "supports structs only"),
-        (
-            "Resolution",
-            "struct Bad(#[resolve] u64);",
-            "requires named fields",
-        ),
-        ("Resolution", "struct Bad;", "requires named fields"),
-    ];
-    for (derive, source, expected) in cases {
+    for (derive, source, expected, line, column) in ui::CASES {
         fs::write(
             dir.join("src/lib.rs"),
             format!("#[derive(weekend_db_macros::{derive})]\n{source}\n"),
@@ -194,7 +86,13 @@ fn malformed_attributes_fail_in_downstream_compilation() {
         .unwrap();
         let mut command = Command::new(env!("CARGO"));
         command
-            .args(["check", "--offline", "--quiet"])
+            .args([
+                "check",
+                "--offline",
+                "--quiet",
+                "--color=never",
+                "--message-format=short",
+            ])
             .arg("--manifest-path")
             .arg(dir.join("Cargo.toml"))
             .current_dir(&dir)
@@ -202,11 +100,43 @@ fn malformed_attributes_fail_in_downstream_compilation() {
         diagnostic_environment(&mut command);
         let result = command.output().unwrap();
         let stderr = String::from_utf8_lossy(&result.stderr);
-        assert!(!result.status.success(), "unexpected success for {source}");
+        assert_eq!(result.status.code(), Some(101), "{source}: {stderr}");
         assert!(
-            stderr.contains(expected),
+            expected_failure(
+                &stderr,
+                &format!("src/lib.rs:{line}:{column}: error: {expected}")
+            ),
             "expected {expected:?} for {source}: {stderr}"
         );
     }
     fs::remove_dir_all(dir).unwrap();
+}
+
+fn expected_failure(stderr: &str, expected: &str) -> bool {
+    let normalized = stderr.replace('\\', "/");
+    let mut lines = normalized.lines();
+    lines.next() == Some(expected)
+        && lines.next() == Some("error: could not compile `macro-ui` (lib) due to 1 previous error")
+        && lines.next().is_none()
+}
+
+#[test]
+fn source_echo_or_secondary_error_cannot_supply_the_expected_diagnostic() {
+    let expected = "src/lib.rs:2:42: error: unknown field in wire order";
+    let suffix = "error: could not compile `macro-ui` (lib) due to 1 previous error";
+    assert!(expected_failure(
+        &format!("{expected}\n{suffix}\n"),
+        expected
+    ));
+    assert!(expected_failure(
+        &format!("{}\r\n{suffix}\r\n", expected.replace('/', "\\")),
+        expected
+    ));
+    for bad in [
+        "other error\nunknown field in wire order".to_owned(),
+        expected.replace(":42:", ":41:"),
+        format!("{expected}\nerror: unrelated"),
+    ] {
+        assert!(!expected_failure(&format!("{bad}\n{suffix}"), expected));
+    }
 }

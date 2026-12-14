@@ -42,10 +42,14 @@ wrong source/features and substituted error categories. Fixture modes emit
 their actual process IDs; phases must use distinct processes.
 
 Commands have bounded runtime and output. Proof stays in a mode-0700 directory;
-guest-accessible staging is separate. Cleanup attempts unmount and loop detach
-independently, checks actual absence, and removes scratch only after both are
-absent. A `findmnt` query error cannot prove absence. Cleanup uncertainty fails
-qualification and retains its diagnostic evidence.
+guest-accessible staging is separate. Cleanup checks the complete loop inventory
+and mount identity before making changes. Each loop needs a unique name and
+a nonempty backing path. A failed mount query prevents detach. After a
+verified mount, an unmount timeout still allows a separate detach attempt
+for devices confirmed in both inventories. A newly appearing association
+stops that attempt. Cleanup only removes scratch when a single polling round
+confirms both mount and loop absence. A query error cannot establish absence.
+Unresolved cleanup fails qualification and preserves diagnostic evidence.
 
 The Rust controller records the exact source commit and file hashes, fixture and
 controller executable hashes, resolved command hashes, kernel, quota policy,

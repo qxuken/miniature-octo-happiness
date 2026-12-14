@@ -1,9 +1,12 @@
+#[path = "../../../tests/support/coverage_child.rs"]
+mod coverage_child;
+use coverage_child::Capture;
 use std::process::Command;
 #[test]
 fn cli_dispatch_rejects_invalid_shapes_and_accepts_help() {
     let bin = env!("CARGO_BIN_EXE_study-peer");
     for args in [vec!["--help"], vec!["-h"]] {
-        let output = Command::new(bin).args(args).output().unwrap();
+        let output = Command::new(bin).args(args).captured().unwrap();
         assert!(output.status.success() && output.stderr.is_empty());
         assert!(output.stdout.starts_with(b"study-peer keygen "));
     }
@@ -19,7 +22,7 @@ fn cli_dispatch_rejects_invalid_shapes_and_accepts_help() {
         assert!(
             !Command::new(bin)
                 .args(args)
-                .output()
+                .captured()
                 .unwrap()
                 .status
                 .success()

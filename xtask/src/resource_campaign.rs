@@ -30,6 +30,9 @@ const COMPOUND: &[&str] = &[
     "src/space.rs",
     "namespace_fault.c",
 ];
+const LEADER_RSS: &str = "main child sampled about every 50ms, with separate stack-child telemetry";
+const GROUP_RSS: &str =
+    "leader and sum of RSS in its owned process group, sampled together about every 50ms";
 const MAX_STREAM: u64 = 8 * 1024 * 1024;
 const RESILIENCE_PROFILES: [&str; 8] = [
     "maintenance-copy",
@@ -139,15 +142,14 @@ fn process_evidence(value: &mut Value, result: &Report) -> Result<()> {
     for (key, entry) in fields.as_object().unwrap() {
         value[key] = entry.clone();
     }
+    value["rss_scope"] = json!(LEADER_RSS);
     value["process_group"] = json!(result.pid);
     value["process_group_killed"] = json!(result.cleanup_verified);
     value["rss_sample_count"] = json!(result.rss_samples_kib.len());
     value["sampled_peak_rss_kib"] =
         json!(result.rss_samples_kib.iter().copied().max().unwrap_or(0));
     if !result.group_rss_samples.is_empty() {
-        value["rss_scope"] = json!(
-            "leader and sum of RSS in its owned process group, sampled together about every 50ms"
-        );
+        value["rss_scope"] = json!(GROUP_RSS);
         value["group_rss"] = group_rss_summary(&result.group_rss_samples, &result.rss_samples_kib)?;
     }
     Ok(())
@@ -208,7 +210,7 @@ fn observe_with(
         .create_new(true)
         .write(true)
         .open(request.report)?;
-    let mut evidence = json!({"passed":false,"failure":null,"cleanup_failure":null,"returncode":null,"rss_samples_kib":[],"rss_sample_count":0,"sampled_peak_rss_kib":0,"rss_scope":"main child sampled about every 50ms, with separate stack-child telemetry"});
+    let mut evidence = json!({"passed":false,"failure":null,"cleanup_failure":null,"returncode":null,"rss_samples_kib":[],"rss_sample_count":0,"sampled_peak_rss_kib":0,"rss_scope":LEADER_RSS});
     serde_json::to_writer(&mut report, &evidence)?;
     report.write_all(b"\n")?;
     drop(report);
@@ -445,6 +447,7 @@ pub(crate) fn worker(
             for &mode in profile.cycles() {
                 let seed = output.join("native-data/compact.wdb");
                 let seed_hash = sha(&seed)?;
+                let seed_bytes = fs::metadata(&seed)?.len();
                 let report = output.join(format!("{mode}.json"));
                 let data = output.join(format!("{mode}-data"));
                 let execute: fn(&Request) -> Result<Report> =
@@ -465,7 +468,12 @@ pub(crate) fn worker(
                     },
                     execute,
                     |rows| {
-                        resource_oracle::compound_cycles(rows, revision, mode == "cycles-isolated")
+                        resource_oracle::compound_cycles(
+                            rows,
+                            revision,
+                            mode == "cycles-isolated",
+                            seed_bytes,
+                        )
                     },
                 )?;
                 ensure!(sha(&seed)? == seed_hash, "cycle seed changed");
@@ -782,7 +790,14 @@ fn check_sustained_breadth(
         "sustained sample log changed"
     );
     let rows = rows(&raw)?;
-    let summary = resource_oracle::sustained_breadth(&rows, revision, schedule)?;
+    let (summary, serial_ns) = resource_oracle::sustained_breadth(&rows, revision, schedule)?;
+    let elapsed = run["elapsed_seconds"]
+        .as_f64()
+        .context("missing elapsed time")?;
+    ensure!(
+        serial_ns <= std::time::Duration::try_from_secs_f64(elapsed)?.as_nanos(),
+        "sustained phases exceed observed process time"
+    );
     let data = output.join("data");
     ensure!(
         fs::read_dir(&data)?.count() == 2
@@ -795,6 +810,84 @@ fn check_sustained_breadth(
     Ok(summary)
 }
 
+/// The artifact inventory can be internally consistent even when the worker
+/// summary describes a different observation. Replay the copied files too.
+fn check_observation(output: &Path, label: &str, run: &Value, profile: Profile) -> Result<()> {
+    let report = output.join(format!("{label}.json"));
+    let recorded = delivery::read_json(&report)?;
+    ensure!(&recorded == run, "standalone report differs: {label}");
+    let process: Report = serde_json::from_value(recorded)?;
+    ensure!(
+        run["passed"] == true
+            && process.success()
+            && process.elapsed_seconds > 0.0
+            && !process.timed_out
+            && !process.cancelled
+            && !process.stopped
+            && process.pid.is_some_and(|pid| pid > 0)
+            && run["process_group"] == run["pid"]
+            && run["process_group_killed"] == true,
+        "unsuccessful process or incomplete cleanup: {label}"
+    );
+    if profile != Profile::Envelope {
+        ensure!(
+            run["owned_live_processes_absent"] == true,
+            "unverified process group: {label}"
+        );
+    }
+    let samples = &process.rss_samples_kib;
+    ensure!(
+        run["rss_sample_count"] == samples.len()
+            && samples.iter().max() == Some(&process.sampled_peak_rss_kib)
+            && run["sampled_peak_rss_kib"] == process.sampled_peak_rss_kib,
+        "inconsistent RSS samples: {label}"
+    );
+    if profile == Profile::CompoundIsolation && profile.cycles().contains(&label) {
+        let summary = group_rss_summary(&process.group_rss_samples, samples)?;
+        ensure!(
+            run["rss_scope"] == GROUP_RSS
+                && run["group_rss"] == summary
+                && (label != "cycles-isolated"
+                    || summary["overlap_samples"].as_u64().is_some_and(|n| n > 0)),
+            "missing or inconsistent process group RSS evidence"
+        );
+    } else {
+        ensure!(
+            run["rss_scope"] == LEADER_RSS
+                && run.get("group_rss_samples").is_none()
+                && run.get("group_rss").is_none(),
+            "unexpected process group evidence: {label}"
+        );
+    }
+    for (extension, size) in [
+        ("jsonl", process.stdout_bytes),
+        ("stderr", process.stderr_bytes),
+    ] {
+        let actual = fs::metadata(report.with_extension(extension))?;
+        ensure!(
+            actual.is_file() && actual.len() == size && size < MAX_STREAM,
+            "wrong {extension} size: {label}"
+        );
+    }
+    if matches!(
+        profile,
+        Profile::CompoundBreadthSustained | Profile::CompoundBreadthArrivals
+    ) {
+        // check_sustained_breadth verifies the digest and replays the raw log.
+        ensure!(
+            run.get("rows").is_none(),
+            "unexpected inline sustained rows"
+        );
+    } else {
+        let raw = rows(&report.with_extension("jsonl"))?;
+        ensure!(
+            run["rows"].as_array() == Some(&raw),
+            "raw rows differ: {label}"
+        );
+    }
+    Ok(())
+}
+
 fn check_proof(
     output: &Path,
     source: &BTreeMap<String, String>,
@@ -802,8 +895,8 @@ fn check_proof(
     profile: Profile,
     schedule: BreadthSchedule,
     macos: bool,
-) -> Result<Value> {
-    let proof = delivery::read_json(&output.join("evidence.json"))?;
+    proof: &Value,
+) -> Result<()> {
     ensure!(
         proof["verified"] == true
             && proof["passed"] == true
@@ -826,13 +919,16 @@ fn check_proof(
         proof["binary_sha256"] == sha(&output.join("driver"))?,
         "resource worker binary mismatch"
     );
+    if profile == Profile::Envelope || profile.breadth_mode().is_some() {
+        check_observation(output, "run", &proof["run"], profile)?;
+    }
     if profile == Profile::Envelope {
-        ensure!(proof["run"]["passed"] == true, "unverified resource run");
         resource_oracle::envelope(
             proof["run"]["rows"]
                 .as_array()
                 .context("resource rows missing")?,
         )?;
+        check_envelope_images(output, proof)?;
     } else if profile == Profile::CompoundBreadth {
         check_breadth(&proof["run"], &output.join("data"), revision)?;
     } else if profile.breadth_mode().is_some() {
@@ -841,104 +937,246 @@ fn check_proof(
             "sustained breadth summary differs from raw samples"
         );
     } else {
+        check_compound_runs(output, revision, profile, macos, proof)?;
+        check_compound_images(output, proof)?;
+    }
+    Ok(())
+}
+
+// Final observation for each file retained by the envelope worker.
+const ENVELOPE_IMAGES: [(usize, &str); 6] = [
+    (9, "nested.wdb"),
+    (11, "zero-tail.wdb"),
+    (16, "reachable.backup.wdb"),
+    (17, "reachable.restored.wdb"),
+    (18, "reachable.wdb"),
+    (19, "stack-worker/depth.wdb"),
+];
+
+fn check_envelope_images(output: &Path, proof: &Value) -> Result<()> {
+    let data = output.join("data");
+    for (index, name) in ENVELOPE_IMAGES {
+        let path = data.join(name);
+        let image = fs::metadata(path)?;
         ensure!(
-            proof["runs"]
-                .as_object()
-                .is_some_and(|m| { m.len() == 3 + profile.cycles().len() }),
-            "incomplete compound profiles"
+            image.is_file() && proof["run"]["rows"][index]["file_bytes"] == image.len(),
+            "envelope image differs from report: {name}"
         );
-        for label in ["native", "inspect", "faults"] {
-            let run = &proof["runs"][label];
-            ensure!(
-                run["passed"] == true && run["owned_live_processes_absent"] == true,
-                "unverified compound run: {label}"
-            );
-            resource_oracle::compound(
-                run["rows"].as_array().context("compound rows missing")?,
+    }
+    ensure!(
+        fs::read_dir(&data)?.count() == 6 && fs::read_dir(data.join("stack-worker"))?.count() == 1,
+        "unexpected envelope artifacts"
+    );
+    let hashes = &proof["artifacts"];
+    let backup = &hashes["data/reachable.backup.wdb"];
+    ensure!(
+        backup.is_string()
+            && hashes["data/reachable.restored.wdb"] == *backup
+            && hashes["data/reachable.wdb"] == *backup,
+        "envelope restore or compaction differs from backup"
+    );
+    Ok(())
+}
+
+fn check_control_image(proof: &Value, name: &str) -> Result<()> {
+    let hashes = &proof["artifacts"];
+    let backup = &hashes["native-data/backup.wdb"];
+    ensure!(
+        backup.is_string() && hashes[name] == *backup,
+        "compaction control differs from native backup: {name}"
+    );
+    Ok(())
+}
+
+/// The inventory already binds each path to its actual SHA-256. Reuse those
+/// hashes to compare copies without reading the near-cap images a second time.
+fn check_compound_images(output: &Path, proof: &Value) -> Result<()> {
+    let native = &proof["runs"]["native"]["rows"];
+    let data = output.join("native-data");
+    let source = fs::metadata(data.join("source.wdb"))?;
+    ensure!(
+        source.is_file()
+            && native[6]["file_bytes"] == source.len()
+            && proof["runs"]["inspect"]["rows"][0]["file_bytes"] == source.len(),
+        "source and fresh reopen lengths disagree"
+    );
+    let rejected = fs::metadata(data.join("rejected-backup.wdb"))?;
+    ensure!(
+        rejected.is_file() && rejected.len() == 0,
+        "rejected backup contains data"
+    );
+    let hashes = &proof["artifacts"];
+    let backup = &hashes["native-data/backup.wdb"];
+    for (index, name) in [(8, "backup.wdb"), (9, "restored.wdb"), (10, "compact.wdb")] {
+        let size = fs::metadata(data.join(name))?.len();
+        ensure!(
+            native[index]["file_bytes"] == size
+                && backup.is_string()
+                && hashes[format!("native-data/{name}")] == *backup,
+            "copy differs from report or backup: {name}"
+        );
+    }
+    ensure!(
+        fs::read_dir(data)?.count() == 5,
+        "unexpected native artifacts"
+    );
+    Ok(())
+}
+
+fn check_compound_runs(
+    output: &Path,
+    revision: &str,
+    profile: Profile,
+    macos: bool,
+    proof: &Value,
+) -> Result<()> {
+    ensure!(
+        proof["runs"]
+            .as_object()
+            .is_some_and(|m| { m.len() == 3 + profile.cycles().len() }),
+        "incomplete compound profiles"
+    );
+    for label in ["native", "inspect", "faults"] {
+        let run = &proof["runs"][label];
+        check_observation(output, label, run, profile)?;
+        resource_oracle::compound(
+            run["rows"].as_array().context("compound rows missing")?,
+            label,
+            revision,
+        )?;
+    }
+    for &mode in profile.cycles() {
+        let run = &proof["runs"][mode];
+        check_observation(output, mode, run, profile)?;
+        let rows = run["rows"]
+            .as_array()
+            .context("compound cycle rows missing")?;
+        let seed_bytes = fs::metadata(output.join("native-data/compact.wdb"))?.len();
+        resource_oracle::compound_cycles(rows, revision, mode == "cycles-isolated", seed_bytes)?;
+        let data = output.join(format!("{mode}-data"));
+        ensure!(
+            proof["cycle_seed_sha256"] == sha(&output.join("native-data/compact.wdb"))?
+                && fs::read_dir(&data)?.count() == 1
+                && fs::metadata(data.join("cycles.wdb"))?.len()
+                    == resource_oracle::number(&rows[rows.len() - 2], "file_bytes")?,
+            "compound cycle seed or compacted file changed"
+        );
+    }
+    if profile == Profile::Resilience {
+        ensure!(
+            proof["resilience_runs"]
+                .as_object()
+                .is_some_and(|m| m.len() == RESILIENCE_PROFILES.len()),
+            "incomplete resilience profiles"
+        );
+        for label in RESILIENCE_PROFILES {
+            let data = output.join(format!("{label}-data"));
+            if label.starts_with("maintenance-") {
+                check_control_image(proof, &format!("{label}-data/control.wdb"))?;
+                ensure!(
+                    fs::read_dir(data)?.count() == 1,
+                    "unexpected maintenance artifacts"
+                );
+            } else {
+                ensure!(
+                    fs::read_dir(data)?.count() == 0,
+                    "unexpected recovery artifacts"
+                );
+            }
+            let run = &proof["resilience_runs"][label];
+            check_observation(output, label, run, profile)?;
+            resource_oracle::resilience(
+                run["rows"].as_array().context("resilience rows missing")?,
                 label,
                 revision,
             )?;
         }
-        for &mode in profile.cycles() {
-            let run = &proof["runs"][mode];
-            ensure!(
-                run["passed"] == true && run["owned_live_processes_absent"] == true,
-                "unverified compound cycle run"
-            );
-            let rows = run["rows"]
-                .as_array()
-                .context("compound cycle rows missing")?;
-            resource_oracle::compound_cycles(rows, revision, mode == "cycles-isolated")?;
-            if profile == Profile::CompoundIsolation {
-                let samples: Vec<GroupRssSample> =
-                    serde_json::from_value(run["group_rss_samples"].clone())?;
-                let leaders: Vec<u64> = serde_json::from_value(run["rss_samples_kib"].clone())?;
-                let summary = group_rss_summary(&samples, &leaders)?;
-                ensure!(
-                    run["group_rss"] == summary
-                        && (mode != "cycles-isolated"
-                            || summary["overlap_samples"].as_u64().is_some_and(|n| n > 0)),
-                    "missing or inconsistent process group RSS evidence"
-                );
-            }
-            let data = output.join(format!("{mode}-data"));
-            ensure!(
-                proof["cycle_seed_sha256"] == sha(&output.join("native-data/compact.wdb"))?
-                    && fs::read_dir(&data)?.count() == 1
-                    && fs::metadata(data.join("cycles.wdb"))?.len()
-                        == resource_oracle::number(&rows[rows.len() - 2], "file_bytes")?,
-                "compound cycle seed or compacted file changed"
-            );
-        }
-        if profile == Profile::Resilience {
-            ensure!(
-                proof["resilience_runs"]
-                    .as_object()
-                    .is_some_and(|m| m.len() == RESILIENCE_PROFILES.len()),
-                "incomplete resilience profiles"
-            );
-            for label in RESILIENCE_PROFILES {
-                let run = &proof["resilience_runs"][label];
-                ensure!(
-                    run["passed"] == true && run["owned_live_processes_absent"] == true,
-                    "unverified resilience run: {label}"
-                );
-                resource_oracle::resilience(
-                    run["rows"].as_array().context("resilience rows missing")?,
-                    label,
-                    revision,
-                )?;
-            }
-            ensure!(
-                proof["image_sha256"] == sha(&output.join("native-data/source.wdb"))?,
-                "resilience image changed after copyback"
-            );
-        }
-        if profile == Profile::NamespaceFailures {
-            let run = &proof["namespace_run"];
-            ensure!(
-                run["passed"] == true && run["owned_live_processes_absent"] == true,
-                "unverified namespace failure run"
-            );
-            resource_oracle::namespace_failures(
-                run["rows"].as_array().context("namespace rows missing")?,
-                revision,
-                macos,
-            )?;
-            let data = output.join("namespace-data");
-            let control = data.join("control");
-            ensure!(
-                proof["namespace_shim_sha256"] == sha(&output.join("namespace-shim"))?
-                    && proof["image_sha256"] == sha(&output.join("native-data/source.wdb"))?
-                    && fs::read_dir(&data)?.count() == 1
-                    && fs::read_dir(&control)?.count() == 1
-                    && fs::metadata(control.join("store.wdb"))?.len() == 63_074_304,
-                "namespace shim, seed or compacted control changed"
-            );
-        }
+        ensure!(
+            proof["image_sha256"] == sha(&output.join("native-data/source.wdb"))?,
+            "resilience image changed after copyback"
+        );
     }
-    Ok(proof)
+    if profile == Profile::NamespaceFailures {
+        let run = &proof["namespace_run"];
+        check_observation(output, "namespace", run, profile)?;
+        resource_oracle::namespace_failures(
+            run["rows"].as_array().context("namespace rows missing")?,
+            revision,
+            macos,
+        )?;
+        let data = output.join("namespace-data");
+        let control = data.join("control");
+        check_control_image(proof, "namespace-data/control/store.wdb")?;
+        ensure!(
+            proof["namespace_shim_sha256"] == sha(&output.join("namespace-shim"))?
+                && proof["image_sha256"] == sha(&output.join("native-data/source.wdb"))?
+                && fs::read_dir(&data)?.count() == 1
+                && fs::read_dir(&control)?.count() == 1
+                && fs::metadata(control.join("store.wdb"))?.len() == 63_074_304,
+            "namespace shim, seed or compacted control changed"
+        );
+    }
+    Ok(())
 }
+/// Replay an extracted resource campaign without executing its driver. A
+/// separately retained controller digest binds the archive and worker receipt.
+pub fn verify(directory: &Path, expected: &str, profile: Profile) -> Result<()> {
+    let (controller, digest) = delivery::read_json_hashed(&directory.join("evidence.json"))?;
+    ensure!(digest == expected, "controller evidence digest mismatch");
+    ensure!(
+        controller["scope"] == "frozen resource qualification"
+            && controller["passed"] == true
+            && controller["verified"] == true
+            && controller["cancelled"] == false
+            && controller["dirty"] == false,
+        "unqualified resource controller"
+    );
+    if let Some(docker) = controller.get("docker") {
+        ensure!(
+            docker["cleanup_verified"] == true,
+            "unverified Docker cleanup"
+        );
+    }
+    let revision = controller["engine_revision"]
+        .as_str()
+        .context("missing engine revision")?;
+    let archive = sha(&directory.join("source.tar"))?;
+    ensure!(
+        controller["archive_sha256"] == archive,
+        "source archive changed"
+    );
+    let source = serde_json::from_value(controller["source_sha256"].clone())?;
+    let schedule = BreadthSchedule {
+        reader_period_us: serde_json::from_value(controller["arrival_period_us"].clone())?,
+        writer_period_us: serde_json::from_value(controller["writer_period_us"].clone())?,
+        cycles: serde_json::from_value(controller["cycles"].clone())?,
+    };
+    schedule.validate()?;
+    ensure!(
+        schedule.reader_period_us.is_some() == (profile == Profile::CompoundBreadthArrivals),
+        "profile and reader schedule disagree"
+    );
+    let worker = directory.join("run");
+    let (proof, hash) = delivery::read_json_hashed(&worker.join("evidence.json"))?;
+    ensure!(
+        controller["worker_sha256"] == hash && controller["filesystem"] == proof["filesystem"],
+        "worker receipt differs from controller"
+    );
+    let macos = proof["rustc"]
+        .as_str()
+        .context("missing worker toolchain")?
+        .lines()
+        .find_map(|line| line.strip_prefix("host: "))
+        .context("missing worker host")?
+        .ends_with("-apple-darwin");
+    check_proof(&worker, &source, revision, profile, schedule, macos, &proof)?;
+    println!(
+        "Verified {} resource evidence for {revision}",
+        profile.name()
+    );
+    Ok(())
+}
+
 pub fn run(run: &Run, options: Options) -> Result<()> {
     let schedule = if options.profile == Profile::CompoundBreadthArrivals {
         BreadthSchedule {
@@ -994,19 +1232,21 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
                 schedule,
             )?;
         }
-        let proof = check_proof(
+        let (proof, hash) = delivery::read_json_hashed(&run_path.join("evidence.json"))?;
+        check_proof(
             &run_path,
             &hashes,
             &revision,
             options.profile,
             schedule,
             options.docker_image.is_none() && cfg!(target_os = "macos"),
+            &proof,
         )?;
         ensure!(
             inventory(&source, &[])? == hashes,
             "archived resource source changed"
         );
-        c.evidence["worker_sha256"] = json!(sha(&run_path.join("evidence.json"))?);
+        c.evidence["worker_sha256"] = json!(hash);
         c.evidence["filesystem"] = proof["filesystem"].clone();
         Ok(())
     })();
@@ -1019,6 +1259,683 @@ mod tests {
     use super::*;
     use crate::support::Scratch;
     use std::os::unix::fs::{PermissionsExt, symlink};
+
+    fn observation_fixture(output: &Path) -> Value {
+        let rows: Vec<Value> =
+            serde_json::from_str(include_str!("../tests/resource-envelope-rows.json")).unwrap();
+        write_observation(output, "run", &rows)
+    }
+
+    fn envelope_files(output: &Path, run: &Value) {
+        let data = output.join("data");
+        fs::create_dir_all(data.join("stack-worker")).unwrap();
+        for (index, name) in ENVELOPE_IMAGES {
+            fs::File::create(data.join(name))
+                .unwrap()
+                .set_len(run["rows"][index]["file_bytes"].as_u64().unwrap())
+                .unwrap();
+        }
+    }
+
+    #[test]
+    fn envelope_images_require_each_final_length_and_identical_copies() {
+        let scratch = Scratch::new(&std::env::temp_dir(), "resource-envelope-images").unwrap();
+        let dir = scratch.path();
+        let mut rows = vec![Value::Null; 20];
+        for (index, size) in [(9, 1), (11, 2), (16, 3), (17, 3), (18, 3), (19, 4)] {
+            rows[index] = json!({"file_bytes":size});
+        }
+        let run = json!({"rows":rows});
+        envelope_files(dir, &run);
+        let check = || {
+            check_envelope_images(
+                dir,
+                &json!({"run":run,"artifacts":inventory(dir, &[]).unwrap()}),
+            )
+        };
+        check().unwrap();
+        let data = dir.join("data");
+        for (_, name) in ENVELOPE_IMAGES {
+            let path = data.join(name);
+            fs::remove_file(&path).unwrap();
+            assert!(check().is_err(), "missing {name}");
+            fs::write(&path, []).unwrap();
+            assert!(check().is_err(), "length {name}");
+            envelope_files(dir, &run);
+        }
+        for name in [
+            "reachable.backup.wdb",
+            "reachable.restored.wdb",
+            "reachable.wdb",
+        ] {
+            fs::write(data.join(name), b"bad").unwrap();
+            assert!(check().is_err(), "same-size change {name}");
+            envelope_files(dir, &run);
+        }
+        for name in ["leftover", "stack-worker/leftover"] {
+            fs::write(data.join(name), []).unwrap();
+            assert!(check().is_err(), "extra {name}");
+            fs::remove_file(data.join(name)).unwrap();
+        }
+        check().unwrap();
+    }
+
+    #[test]
+    fn control_images_require_a_native_backup_and_matching_digest() {
+        let mut proof = json!({"artifacts":{}});
+        let key = "namespace-data/control/store.wdb";
+        assert!(check_control_image(&proof, key).is_err());
+        proof["artifacts"]["native-data/backup.wdb"] = json!("copy");
+        assert!(check_control_image(&proof, key).is_err());
+        proof["artifacts"][key] = json!("edit");
+        assert!(check_control_image(&proof, key).is_err());
+        proof["artifacts"][key] = json!("copy");
+        check_control_image(&proof, key).unwrap();
+    }
+
+    fn write_observation(output: &Path, label: &str, rows: &[Value]) -> Value {
+        let mut raw = Vec::new();
+        for row in rows {
+            serde_json::to_writer(&mut raw, row).unwrap();
+            raw.push(b'\n');
+        }
+        fs::write(output.join(format!("{label}.jsonl")), &raw).unwrap();
+        fs::write(output.join(format!("{label}.stderr")), []).unwrap();
+        let mut run = json!({"passed":true,"rows":rows});
+        if label != "run" {
+            run["owned_live_processes_absent"] = json!(true);
+        }
+        process_evidence(
+            &mut run,
+            &Report {
+                pid: Some(22),
+                elapsed_seconds: 1.,
+                returncode: Some(0),
+                stdout_bytes: raw.len() as u64,
+                rss_samples_kib: vec![100, 400, 200],
+                cleanup_verified: true,
+                ..Report::default()
+            },
+        )
+        .unwrap();
+        write_json(&output.join(format!("{label}.json")), &run).unwrap();
+        run
+    }
+
+    #[test]
+    fn compound_images_bind_the_source_rejection_and_all_copies() {
+        let scratch = Scratch::new(&std::env::temp_dir(), "resource-images").unwrap();
+        let dir = scratch.path();
+        let data = dir.join("native-data");
+        fs::create_dir(&data).unwrap();
+        let mut native = vec![Value::Null; 11];
+        native[6] = json!({"file_bytes":6});
+        for row in &mut native[8..] {
+            *row = json!({"file_bytes":4});
+        }
+        let proof = json!({"runs":{
+            "native":{"rows":native},"inspect":{"rows":[{"file_bytes":6}]}
+        }});
+        let check = |mut value: Value| {
+            value["artifacts"] = json!(inventory(dir, &[]).unwrap());
+            check_compound_images(dir, &value)
+        };
+        let files = [
+            ("source.wdb", "source"),
+            ("rejected-backup.wdb", ""),
+            ("backup.wdb", "copy"),
+            ("restored.wdb", "copy"),
+            ("compact.wdb", "copy"),
+        ];
+        for (name, bytes) in files {
+            assert!(check(proof.clone()).is_err(), "missing {name}");
+            fs::write(data.join(name), bytes).unwrap();
+        }
+        check(proof.clone()).unwrap();
+        for (name, bytes) in files {
+            fs::write(data.join(name), "edit").unwrap();
+            assert!(check(proof.clone()).is_err(), "changed {name}");
+            fs::write(data.join(name), bytes).unwrap();
+        }
+        for i in [6, 8, 9, 10] {
+            let mut bad = proof.clone();
+            bad["runs"]["native"]["rows"][i]["file_bytes"] = json!(3);
+            assert!(check(bad).is_err(), "native row {i}");
+        }
+        let mut bad = proof.clone();
+        bad["runs"]["inspect"]["rows"][0]["file_bytes"] = json!(5);
+        assert!(check(bad).is_err());
+        fs::write(data.join("scratch.wdb"), []).unwrap();
+        assert!(check(proof).is_err());
+    }
+
+    #[test]
+    fn namespace_copyback_requires_the_report_and_exact_compacted_control() {
+        let scratch = Scratch::new(&std::env::temp_dir(), "resource-namespace").unwrap();
+        let dir = scratch.path();
+        let fixture: Value =
+            serde_json::from_str(include_str!("../tests/resource-oracles.json")).unwrap();
+        let revision = fixture["source"].as_str().unwrap();
+        let native = dir.join("native-data");
+        let control = dir.join("namespace-data/control/store.wdb");
+        fs::create_dir_all(control.parent().unwrap()).unwrap();
+        fs::create_dir(&native).unwrap();
+        let source = native.join("source.wdb");
+        let shim = dir.join("namespace-shim");
+        fs::write(&source, b"source").unwrap();
+        fs::write(&shim, b"shim").unwrap();
+        for path in [&control, &native.join("backup.wdb")] {
+            fs::File::create(path).unwrap().set_len(63_074_304).unwrap();
+        }
+        let rows = resource_oracle::tests::namespace_rows();
+        let mut proof = json!({
+            "image_sha256":sha(&source).unwrap(),
+            "namespace_shim_sha256":sha(&shim).unwrap(),
+            "namespace_run":write_observation(dir, "namespace", &rows),
+        });
+        for (label, child) in fixture["compound"].as_object().unwrap() {
+            proof["runs"][label] = write_observation(dir, label, child.as_array().unwrap());
+        }
+        let check = |proof: &Value| {
+            check_compound_runs(dir, revision, Profile::NamespaceFailures, true, proof)
+        };
+        proof["artifacts"] = json!(inventory(dir, &[]).unwrap());
+        check(&proof).unwrap();
+        write_json(&dir.join("namespace.json"), &json!({"passed":false})).unwrap();
+        assert!(check(&proof).is_err());
+        let mut wrong = rows.clone();
+        wrong[29]["cleanup"] = json!(false);
+        proof["namespace_run"] = write_observation(dir, "namespace", &wrong);
+        assert!(check(&proof).is_err());
+        proof["namespace_run"] = write_observation(dir, "namespace", &rows);
+        check(&proof).unwrap();
+        OpenOptions::new()
+            .write(true)
+            .open(&control)
+            .unwrap()
+            .write_all(b"edit")
+            .unwrap();
+        proof["artifacts"] = json!(inventory(dir, &[]).unwrap());
+        assert!(
+            check(&proof).is_err(),
+            "same-size namespace control replacement"
+        );
+    }
+
+    #[test]
+    fn compound_copyback_checks_each_child_and_replays_consistent_but_wrong_rows() {
+        let scratch = Scratch::new(&std::env::temp_dir(), "resource-compound").unwrap();
+        let dir = scratch.path();
+        let fixture: Value =
+            serde_json::from_str(include_str!("../tests/resource-oracles.json")).unwrap();
+        let revision = fixture["source"].as_str().unwrap();
+        fs::write(dir.join("driver"), b"fixture").unwrap();
+        fs::create_dir(dir.join("native-data")).unwrap();
+        let source = dir.join("native-data/source.wdb");
+        fs::write(&source, b"source").unwrap();
+        fs::write(dir.join("native-data/backup.wdb"), b"copy").unwrap();
+        for label in RESILIENCE_PROFILES {
+            let data = dir.join(format!("{label}-data"));
+            fs::create_dir(&data).unwrap();
+            if label.starts_with("maintenance-") {
+                fs::write(data.join("control.wdb"), b"copy").unwrap();
+            }
+        }
+        let mut proof = json!({
+            "verified":true, "passed":true, "revision":revision, "source_hashes":{},
+            "binary_sha256":sha(&dir.join("driver")).unwrap(),"image_sha256":sha(&source).unwrap()
+        });
+        let check = |proof: &mut Value, profile: Profile| {
+            proof["profile"] = json!(profile.name());
+            proof["artifacts"] = json!(inventory(dir, &[]).unwrap());
+            check_compound_runs(dir, revision, profile, true, proof)
+        };
+        for (group, key, profile, last) in [
+            ("runs", "compound", Profile::Compound, "faults"),
+            (
+                "resilience_runs",
+                "resilience",
+                Profile::Resilience,
+                "recovery-5",
+            ),
+        ] {
+            for (label, rows) in fixture[key].as_object().unwrap() {
+                proof[group][label] = write_observation(dir, label, rows.as_array().unwrap());
+            }
+            check(&mut proof, profile).unwrap();
+            let report = dir.join(format!("{last}.json"));
+            write_json(&report, &json!({"passed": false})).unwrap();
+            assert!(check(&mut proof, profile).is_err());
+            let rows = fixture[key][last].as_array().unwrap();
+            let mut wrong = rows.clone();
+            wrong.last_mut().unwrap()["source_id"] = json!("other");
+            proof[group][last] = write_observation(dir, last, &wrong);
+            assert!(check(&mut proof, profile).is_err());
+            proof[group][last] = write_observation(dir, last, rows);
+        }
+        for label in RESILIENCE_PROFILES {
+            let data = dir.join(format!("{label}-data"));
+            fs::write(data.join("extra"), []).unwrap();
+            assert!(
+                check(&mut proof, Profile::Resilience).is_err(),
+                "extra {label}"
+            );
+            fs::remove_file(data.join("extra")).unwrap();
+            if label.starts_with("maintenance-") {
+                fs::write(data.join("control.wdb"), b"edit").unwrap();
+                assert!(
+                    check(&mut proof, Profile::Resilience).is_err(),
+                    "changed {label}"
+                );
+                fs::write(data.join("control.wdb"), b"copy").unwrap();
+            }
+        }
+        check(&mut proof, Profile::Resilience).unwrap();
+        assert!(
+            check_proof(
+                dir,
+                &BTreeMap::new(),
+                revision,
+                Profile::Resilience,
+                BreadthSchedule::default(),
+                true,
+                &proof
+            )
+            .is_err(),
+            "accepted a compound proof with no backup, restore or compacted image"
+        );
+        fs::write(source, b"changed").unwrap();
+        assert!(check(&mut proof, Profile::Resilience).is_err());
+    }
+
+    #[test]
+    fn copied_proof_requires_the_report_and_original_sample_rows() {
+        let scratch = Scratch::new(&std::env::temp_dir(), "resource-replay").unwrap();
+        let output = scratch.path();
+        let run = observation_fixture(output);
+        envelope_files(output, &run);
+        let driver = output.join("driver");
+        fs::write(&driver, b"fixture").unwrap();
+        let mut proof = json!({
+            "verified":true,"passed":true,"revision":"fixture","profile":"envelope",
+            "source_hashes":{},"binary_sha256":sha(&driver).unwrap(),"run":run,
+        });
+        let mut check = || {
+            proof["artifacts"] =
+                json!(inventory(output, &["evidence.json", "cargo-target"]).unwrap());
+            write_json(&output.join("evidence.json"), &proof).unwrap();
+            check_proof(
+                output,
+                &BTreeMap::new(),
+                "fixture",
+                Profile::Envelope,
+                BreadthSchedule::default(),
+                true,
+                &proof,
+            )
+        };
+        check().unwrap();
+        fs::remove_dir_all(output.join("data")).unwrap();
+        assert!(check().is_err(), "accepted missing envelope images");
+        envelope_files(output, &run);
+        let raw = fs::read_to_string(output.join("run.jsonl")).unwrap();
+        let changed = raw.replacen("\"revision\":129", "\"revision\":130", 1);
+        assert_ne!(changed, raw);
+        fs::write(output.join("run.jsonl"), changed).unwrap();
+        assert!(check().is_err(), "accepted a changed raw revision");
+        fs::write(output.join("run.jsonl"), raw).unwrap();
+        write_json(&output.join("run.json"), &json!({"passed":false})).unwrap();
+        assert!(check().is_err(), "accepted a failed standalone report");
+        let mut other = run;
+        other["elapsed_seconds"] = json!(1.25);
+        write_json(&output.join("run.json"), &other).unwrap();
+        assert!(check().is_err(), "accepted conflicting elapsed times");
+    }
+
+    #[test]
+    fn process_evidence_preserves_scope_and_rejects_inconsistent_samples() {
+        let mut report = Report {
+            pid: Some(22),
+            rss_samples_kib: vec![10, 20],
+            ..Report::default()
+        };
+        let mut leader = json!({});
+        process_evidence(&mut leader, &report).unwrap();
+        assert_eq!(leader["rss_scope"], LEADER_RSS);
+        assert_eq!(leader["rss_samples_kib"], json!([10, 20]));
+        assert!(leader.get("group_rss").is_none());
+        report.group_rss_samples.push(GroupRssSample {
+            leader_kib: 10,
+            group_kib: 30,
+            members: 2,
+        });
+        assert!(process_evidence(&mut json!({}), &report).is_err());
+        report.group_rss_samples.push(GroupRssSample {
+            leader_kib: 20,
+            group_kib: 60,
+            members: 3,
+        });
+        let mut group = json!({});
+        process_evidence(&mut group, &report).unwrap();
+        assert_eq!(group["rss_scope"], GROUP_RSS);
+        assert_eq!(group["group_rss_samples"], json!(report.group_rss_samples));
+        assert_eq!(
+            group["group_rss"],
+            json!({"samples":2,"sampled_peak_kib":60,
+            "overlap_samples":2,"sampled_peak_non_leader_kib":40})
+        );
+        for (leader, group, members) in [(0, 10, 2), (1, 1, 0), (1, 10, 1), (2, 1, 2)] {
+            let sample = GroupRssSample {
+                leader_kib: leader,
+                group_kib: group,
+                members,
+            };
+            assert!(group_rss_summary(&[sample], &[leader]).is_err());
+        }
+        assert!(group_rss_summary(&[], &[]).is_err());
+        assert!(group_rss_summary(&report.group_rss_samples, &[10, 19]).is_err());
+    }
+
+    #[test]
+    fn group_sampling_is_bound_to_the_isolation_cycles() {
+        let scratch = Scratch::new(&std::env::temp_dir(), "resource-group").unwrap();
+        let dir = scratch.path();
+        let check = |label: &str, profile, evidence: &Value| {
+            write_json(&dir.join(format!("{label}.json")), evidence).unwrap();
+            check_observation(dir, label, evidence, profile)
+        };
+        let isolation = Profile::CompoundIsolation;
+        let mut grouped = write_observation(dir, "cycles", &[]);
+        let leader = grouped.clone();
+        write_observation(dir, "cycles-isolated", &[]);
+        write_observation(dir, "native", &[]);
+        check("cycles", Profile::CompoundCycles, &leader).unwrap();
+        check("native", isolation, &leader).unwrap();
+        assert!(check("cycles", isolation, &leader).is_err());
+        grouped["rss_scope"] = json!(GROUP_RSS);
+        grouped["group_rss_samples"] = json!([
+            {"leader_kib":100,"group_kib":600,"members":2},
+            {"leader_kib":400,"group_kib":700,"members":3},
+            {"leader_kib":200,"group_kib":200,"members":1}
+        ]);
+        grouped["group_rss"] = json!({"samples":3,"sampled_peak_kib":700,
+            "overlap_samples":2,"sampled_peak_non_leader_kib":500});
+        check("cycles", isolation, &grouped).unwrap();
+        check("cycles-isolated", isolation, &grouped).unwrap();
+        assert!(check("cycles", Profile::CompoundCycles, &grouped).is_err());
+        assert!(check("native", isolation, &grouped).is_err());
+        for key in ["rss_scope", "group_rss_samples", "group_rss"] {
+            let mut bad = leader.clone();
+            bad[key] = grouped[key].clone();
+            assert!(
+                check("cycles", Profile::CompoundCycles, &bad).is_err(),
+                "{key}"
+            );
+            let mut bad = grouped.clone();
+            bad.as_object_mut().unwrap().remove(key);
+            assert!(check("cycles", isolation, &bad).is_err(), "{key}");
+        }
+        for key in [
+            "samples",
+            "sampled_peak_kib",
+            "overlap_samples",
+            "sampled_peak_non_leader_kib",
+        ] {
+            let mut bad = grouped.clone();
+            bad["group_rss"][key] = json!(0);
+            assert!(check("cycles", isolation, &bad).is_err(), "{key}");
+        }
+        for (key, value) in [
+            ("members", 0),
+            ("members", 1),
+            ("leader_kib", 99),
+            ("group_kib", 99),
+        ] {
+            let mut bad = grouped.clone();
+            bad["group_rss_samples"][0][key] = json!(value);
+            assert!(check("cycles", isolation, &bad).is_err(), "{key}");
+        }
+        for sample in grouped["group_rss_samples"].as_array_mut().unwrap() {
+            sample["members"] = json!(1);
+            sample["group_kib"] = sample["leader_kib"].clone();
+        }
+        grouped["group_rss"] = json!({"samples":3,"sampled_peak_kib":400,
+            "overlap_samples":0,"sampled_peak_non_leader_kib":0});
+        check("cycles", isolation, &grouped).unwrap();
+        assert!(check("cycles-isolated", isolation, &grouped).is_err());
+    }
+
+    #[test]
+    fn sustained_replay_requires_raw_log_and_matching_images() {
+        let scratch = Scratch::new(&std::env::temp_dir(), "resource-replay-clock").unwrap();
+        let dir = scratch.path();
+        let data = dir.join("data");
+        fs::create_dir(&data).unwrap();
+        let rows = resource_oracle::tests::sustained_fixture();
+        let log = dir.join("run.jsonl");
+        let mut run = write_observation(dir, "run", &rows);
+        run["owned_live_processes_absent"] = json!(true);
+        run["sample_log_sha256"] = json!(sha(&log).unwrap());
+        let check =
+            |run: &Value| check_sustained_breadth(run, dir, "sample", BreadthSchedule::default());
+        let images = [("seed.wdb", 58_523_648), ("sustained.wdb", 58_654_720)];
+        for (name, size) in images {
+            assert!(check(&run).is_err());
+            fs::File::create(data.join(name))
+                .unwrap()
+                .set_len(size)
+                .unwrap();
+        }
+        check(&run).unwrap();
+        for (name, size) in images {
+            let file = OpenOptions::new()
+                .write(true)
+                .open(data.join(name))
+                .unwrap();
+            file.set_len(size - 1).unwrap();
+            assert!(check(&run).is_err(), "{name}");
+            file.set_len(size).unwrap();
+        }
+        for field in [
+            "elapsed_seconds",
+            "sample_log_sha256",
+            "owned_live_processes_absent",
+            "passed",
+        ] {
+            let mut bad = run.clone();
+            bad.as_object_mut().unwrap().remove(field);
+            assert!(check(&bad).is_err(), "{field}");
+        }
+        for bad in [-1., f64::MAX] {
+            let mut bad_run = run.clone();
+            bad_run["elapsed_seconds"] = json!(bad);
+            assert!(check(&bad_run).is_err());
+        }
+        for bytes in [b"{".as_slice(), b"{}\n"] {
+            fs::write(&log, bytes).unwrap();
+            run["sample_log_sha256"] = json!(sha(&log).unwrap());
+            assert!(check(&run).is_err());
+        }
+    }
+
+    #[test]
+    fn sustained_replay_bounds_serial_phases_by_process_time() {
+        let scratch = Scratch::new(&std::env::temp_dir(), "resource-clock").unwrap();
+        let dir = scratch.path();
+        let data = dir.join("data");
+        fs::create_dir(&data).unwrap();
+        for (name, size) in [("seed.wdb", 58_523_648), ("sustained.wdb", 58_654_720)] {
+            fs::File::create(data.join(name))
+                .unwrap()
+                .set_len(size)
+                .unwrap();
+        }
+        let mut rows = resource_oracle::tests::sustained_fixture();
+        let check = |rows: &[Value], elapsed: f64| {
+            let mut run = write_observation(dir, "run", rows);
+            run["elapsed_seconds"] = json!(elapsed);
+            run["owned_live_processes_absent"] = json!(true);
+            run["sample_log_sha256"] = json!(sha(&dir.join("run.jsonl")).unwrap());
+            check_sustained_breadth(&run, dir, "sample", BreadthSchedule::default())
+        };
+        // The eight cycles each take at least 176 + 19 + 16 ns.
+        check(&rows, 0.000001688).unwrap();
+        assert!(check(&rows, 0.000001687).is_err());
+        for field in ["workload_ns", "maintenance_ns", "reopen_ns"] {
+            let saved = rows[8][field].take();
+            rows[8][field] = json!(u64::MAX);
+            assert!(check(&rows, 1.).is_err(), "{field}");
+            rows[8][field] = saved;
+        }
+    }
+
+    #[test]
+    fn observation_rechecks_exit_cleanup_samples_and_stream_lengths() {
+        let scratch = Scratch::new(&std::env::temp_dir(), "resource-observation").unwrap();
+        let output = scratch.path();
+        let run = observation_fixture(output);
+        let check = |value: &Value, profile| {
+            write_json(&output.join("run.json"), value).unwrap();
+            check_observation(output, "run", value, profile)
+        };
+        check(&run, Profile::Envelope).unwrap();
+        for (field, value) in [
+            ("passed", json!(false)),
+            ("returncode", json!(1)),
+            ("elapsed_seconds", json!(0)),
+            ("elapsed_seconds", json!(-1.)),
+            ("failure", json!("failed")),
+            ("cleanup_failure", json!("cleanup")),
+            ("cleanup_verified", json!(false)),
+            ("process_group_killed", json!(false)),
+            ("process_group", json!(23)),
+            ("pid", Value::Null),
+            ("cancelled", json!(true)),
+            ("stopped", json!(true)),
+            ("timed_out", json!(true)),
+            ("rss_sample_count", json!(1)),
+            ("sampled_peak_rss_kib", json!(200)),
+            ("rss_samples_kib", json!([100, 500, 200])),
+            ("stdout_bytes", json!(0)),
+            ("stderr_bytes", json!(1)),
+        ] {
+            let mut bad = run.clone();
+            bad[field] = value;
+            assert!(check(&bad, Profile::Envelope).is_err(), "{field}");
+        }
+        let mut empty = run.clone();
+        empty["rss_samples_kib"] = json!([]);
+        empty["rss_sample_count"] = json!(0);
+        empty["sampled_peak_rss_kib"] = json!(0);
+        assert!(check(&empty, Profile::Envelope).is_err());
+
+        let mut malformed = run.clone();
+        malformed["pid"] = json!("22");
+        assert!(check(&malformed, Profile::Envelope).is_err());
+        let mut grouped = run;
+        assert!(check(&grouped, Profile::Compound).is_err());
+        grouped["owned_live_processes_absent"] = json!(true);
+        check(&grouped, Profile::Compound).unwrap();
+        for profile in [
+            Profile::CompoundBreadthArrivals,
+            Profile::CompoundBreadthSustained,
+        ] {
+            assert!(check(&grouped, profile).is_err());
+            let mut detached = grouped.clone();
+            detached.as_object_mut().unwrap().remove("rows");
+            check(&detached, profile).unwrap();
+            assert!(check(&detached, Profile::Compound).is_err());
+        }
+        let raw = output.join("run.jsonl");
+        let mut bytes = fs::read(&raw).unwrap();
+        bytes[0] = b'!';
+        fs::write(&raw, bytes).unwrap();
+        assert!(check(&grouped, Profile::Compound).is_err());
+        fs::remove_file(output.join("run.stderr")).unwrap();
+        grouped.as_object_mut().unwrap().remove("rows");
+        assert!(check(&grouped, Profile::CompoundBreadthSustained).is_err());
+        fs::remove_file(output.join("run.json")).unwrap();
+        assert!(check_observation(output, "run", &grouped, Profile::Compound).is_err());
+    }
+
+    #[test]
+    fn restored_resource_evidence_requires_separate_controller_pin_and_worker_identity() {
+        let scratch = Scratch::new(&std::env::temp_dir(), "resource-restored").unwrap();
+        let dir = scratch.path();
+        let worker = dir.join("run");
+        fs::create_dir(&worker).unwrap();
+        let run = observation_fixture(&worker);
+        envelope_files(&worker, &run);
+        let driver = worker.join("driver");
+        fs::write(&driver, b"fixture").unwrap();
+        let manifest = worker.join("evidence.json");
+        let proof = json!({
+            "verified":true,"passed":true,"revision":"fixture","profile":"envelope",
+            "source_hashes":{},"binary_sha256":sha(&driver).unwrap(),"run":run,
+            "rustc":"host: aarch64-apple-darwin","filesystem":"APFS",
+            "artifacts":inventory(&worker, &["evidence.json","cargo-target"]).unwrap()
+        });
+        write_json(&manifest, &proof).unwrap();
+        let archive = dir.join("source.tar");
+        fs::write(&archive, b"archive").unwrap();
+        let controller = json!({
+            "scope":"frozen resource qualification","verified":true,"passed":true,
+            "dirty":false,"cancelled":false,"archive_sha256":sha(&archive).unwrap(),
+            "engine_revision":"fixture","worker_sha256":sha(&manifest).unwrap(),
+            "filesystem":"APFS","source_sha256":{}
+        });
+        let path = dir.join("evidence.json");
+        let check = |receipt: &Value| {
+            write_json(&path, receipt).unwrap();
+            verify(dir, &sha(&path).unwrap(), Profile::Envelope)
+        };
+        check(&controller).unwrap();
+        assert!(verify(dir, "wrong", Profile::Envelope).is_err());
+        assert!(verify(dir, &sha(&path).unwrap(), Profile::Compound).is_err());
+        for (field, value) in [
+            ("verified", json!(false)),
+            ("dirty", json!(true)),
+            ("cancelled", json!(true)),
+            ("archive_sha256", json!("other")),
+            ("engine_revision", json!("other")),
+            ("engine_revision", Value::Null),
+            ("source_sha256", json!(42)),
+            ("arrival_period_us", json!("500")),
+            ("writer_period_us", json!("4000")),
+            ("cycles", json!("16")),
+            ("worker_sha256", json!("other")),
+            ("filesystem", json!("ext4")),
+            ("source_sha256", json!({"other":"other"})),
+            ("arrival_period_us", json!(500)),
+            ("writer_period_us", json!(4000)),
+            ("cycles", json!(16)),
+            ("docker", json!({"cleanup_verified":false})),
+        ] {
+            let mut bad = controller.clone();
+            bad[field] = value;
+            assert!(check(&bad).is_err(), "{field}");
+        }
+        let mut docker = controller.clone();
+        docker["docker"] = json!({"cleanup_verified":true});
+        check(&docker).unwrap();
+        for rustc in [Value::Null, json!("rustc without host")] {
+            let mut malformed = proof.clone();
+            malformed["rustc"] = rustc;
+            write_json(&manifest, &malformed).unwrap();
+            let mut updated = controller.clone();
+            updated["worker_sha256"] = json!(sha(&manifest).unwrap());
+            assert!(check(&updated).is_err());
+        }
+        fs::remove_file(&manifest).unwrap();
+        assert!(check(&controller).is_err());
+        write_json(&manifest, &proof).unwrap();
+        fs::write(&archive, b"changed").unwrap();
+        assert!(check(&controller).is_err());
+        fs::remove_file(&archive).unwrap();
+        assert!(check(&controller).is_err());
+        fs::remove_file(&path).unwrap();
+        assert!(verify(dir, "missing", Profile::Envelope).is_err());
+    }
 
     #[test]
     fn invalid_arrival_options_reject_before_creating_output() {

@@ -5,9 +5,29 @@ The [v2 paged reader](paged-reads.md) supports existing files. The [v3 packed di
 Release scope includes the local store, typed Rust, snapshot replication,
 CRDT peers and coordinator, as requested on 2026-11-09. The project uses
 `MIT OR Apache-2.0`. Cargo packages stay private with `publish = false`.
-After [PR #112](https://github.com/qxuken/miniature-octo-happiness/pull/112) merged, [PR #113](https://github.com/qxuken/miniature-octo-happiness/pull/113) continued storage propagation qualification. [PR #114](https://github.com/qxuken/miniature-octo-happiness/pull/114) follows with runtime and capacity qualification. The [remaining-work handoff](remaining-roadmap.md#follow-up-implementation-and-qualification) tracks the seven release gates.
+After [PR #112](https://github.com/qxuken/miniature-octo-happiness/pull/112) merged, [PR #113](https://github.com/qxuken/miniature-octo-happiness/pull/113) continued storage propagation qualification. [PR #114](https://github.com/qxuken/miniature-octo-happiness/pull/114) merged with runtime and capacity qualification. [PR #115](https://github.com/qxuken/miniature-octo-happiness/pull/115) merged into main at `70e3c832` with [124 replayed shard receipts](remaining-roadmap.md#hosted-mutation-receipts-at-20d26b0) and the proof transfer checks. The [remaining-work handoff](remaining-roadmap.md#follow-up-implementation-and-qualification) tracks the seven release gates.
 
-The R1 source ledger has **zero open runtime and driver records** across 4,036 runtime and 333 driver decisions. The remaining 7,442 open records concern tooling, including 5,414 in the xtask binary target. [Mutation verdict evidence](remaining-roadmap.md#mutation-verdict-streams-at-0afecc9) · [Final driver evidence](remaining-roadmap.md#worker-errors-and-receipts-at-3a4c97c). Compiler-wide MC/DC remains unmeasured. [Native Windows evidence](decisions/native-logical-publication.md#windows-publication-mutation-qualification) · [Deferred prefix decision pairs](remaining-roadmap.md#deferred-prefix-selection-at-e528b40) · [Fuzz campaign verdict checks](remaining-roadmap.md#consistent-live-and-restored-fuzz-verdicts-at-5435075)
+The [full workspace replay](coverage-executables.md#full-workspace-replay-at-dbd69a2)
+at `dbd69a2` measured 59 of 68 parents on macOS arm64 and 60 on Docker
+Linux arm64. Eight parent scopes were empty on both hosts. The Linux-only
+suite accounts for the difference. Each host separately verified 68 direct
+launch profiles, three tooling reports and 24 compiler diagnostics.
+[Generated-code controls](coverage-executables.md#generated-record-and-resolution-controls-at-2ce9573)
+caught 17 mutations per host and profile in an earlier campaign.
+
+[Frozen plans](qualification-automation.md#freeze-and-verify-a-plan),
+[resumable local R1 execution](qualification-automation.md#run-and-audit-local-r1-jobs)
+and [Unix mutation receipts](qualification-automation.md#replay-two-archived-unix-workers)
+support repeatable checks.
+[Windows coordinator replay](remaining-roadmap.md#windows-coordinator-replay-at-fcfa926) now checks both hosted profiles. [Windows publication replay](remaining-roadmap.md#windows-publication-replay-at-21217a8) checks both path errors. The [scheduled bundle verifier](qualification-automation.md#verify-one-scheduled-bundle) now checks these inputs against one frozen plan. Combined candidate acceptance remains open.
+
+The [continuous maintenance trials](compound-resource-envelope.md#continuous-arrivals-through-offline-compaction-at-c56b4ab) kept arrival deadlines across eight offline compactions. All 36 trials replayed. At 75 edits/s every configuration accumulated a backlog. At 37.5 edits/s, batches of two and four cleared all edits within the arrival window on both hosts.
+
+The [application batching comparison](compound-resource-envelope.md#application-transaction-batching-at-27f5d34) measured per-edit response including time to fill each transaction. Two edits per transaction performed best at the higher macOS rate. Single edits performed best at the lower macOS rate and both Docker Linux rates.
+
+The [R3 writer rate sweep](compound-resource-envelope.md#writer-queue-and-flush-attribution-at-22f8911) verified 22 runs and all 64 retained views per final image. At 187.5 offered writes/s, the median macOS run reached 286.201 ms response p99. File syncs dominated serialized publication in the separate timing build. The production engine retains all three barriers.
+
+The R1 source ledger has **zero open runtime and driver records** across 4,036 runtime and 333 driver decisions. The remaining [7,760 open records](remaining-roadmap.md#downstream-compiler-diagnostics-at-e67d738) concern tooling, including 5,732 in the xtask binary target. [Mutation verdict evidence](remaining-roadmap.md#mutation-verdict-streams-at-0afecc9) · [Final driver evidence](remaining-roadmap.md#worker-errors-and-receipts-at-3a4c97c). Compiler-wide MC/DC remains unmeasured. [Native Windows evidence](decisions/native-logical-publication.md#windows-publication-mutation-qualification) · [Deferred prefix decision pairs](remaining-roadmap.md#deferred-prefix-selection-at-e528b40) · [Fuzz campaign verdict checks](remaining-roadmap.md#consistent-live-and-restored-fuzz-verdicts-at-5435075)
 
 The [immutable `e2d2268` qualification](candidate-qualification-e2d2268.md) records package, CI/sanitizer, fuzz and benchmark evidence at that source. The [`7ec2cb5` rehearsal](candidate-qualification-7ec2cb5.md) records its own recovery and distributed workloads.
 The project name is provisional. Baseline `1e883c8` checkpoints the prior

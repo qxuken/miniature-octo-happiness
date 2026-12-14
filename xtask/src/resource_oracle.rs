@@ -90,6 +90,7 @@ pub fn digests(seq: u64, changed: bool) -> [u64; 4] {
 pub fn completion(profile: &str, source: &str) -> Value {
     json!({"complete":true,"profile":profile,"source_id":source,"features":4,"abi":1,"format":2})
 }
+/// Validate one state and return the checked image length for cross-phase comparisons.
 fn state_at(
     row: &Value,
     phase: &str,
@@ -98,7 +99,7 @@ fn state_at(
     changed: bool,
     min_file: u64,
     expected_digests: [u64; 4],
-) -> Result<()> {
+) -> Result<u64> {
     ensure!(
         row["phase"] == phase && row["revision"] == revision,
         "wrong phase/revision: {phase}"
@@ -124,7 +125,7 @@ fn state_at(
         bytes > min_file && bytes <= 64 * MIB,
         "not a reachable near-cap image: {phase}"
     );
-    Ok(())
+    Ok(bytes)
 }
 pub fn state(
     row: &Value,
@@ -133,7 +134,7 @@ pub fn state(
     changed: bool,
     file_bytes: Option<u64>,
 ) -> Result<()> {
-    state_at(
+    let bytes = state_at(
         row,
         phase,
         revision,
@@ -143,7 +144,7 @@ pub fn state(
         digests(4, changed),
     )?;
     ensure!(
-        file_bytes.is_none_or(|n| row["file_bytes"] == n),
+        file_bytes.is_none_or(|n| bytes == n),
         "wrong replacement image length"
     );
     Ok(())
@@ -159,6 +160,7 @@ pub fn compound(rows: &[Value], profile: &str, source: &str) -> Result<()> {
         rows.len() == phases.len() + 1 && rows.last() == Some(&completion(profile, source)),
         "wrong compound build identity or phase count"
     );
+    let mut sizes = [0; NATIVE.len()];
     for (i, (row, phase)) in rows.iter().zip(phases).enumerate() {
         let changed = profile == "faults";
         let seq = if profile == "native" && i < 4 { 0 } else { 4 };
@@ -170,7 +172,7 @@ pub fn compound(rows: &[Value], profile: &str, source: &str) -> Result<()> {
         } else {
             212
         };
-        state_at(
+        sizes[i] = state_at(
             row,
             phase,
             revision,
@@ -207,6 +209,9 @@ pub fn compound(rows: &[Value], profile: &str, source: &str) -> Result<()> {
                 *detail == json!({"copy_budget":256*MIB}),
                 "wrong copy budget"
             ),
+            "fixture" | "reopen" | "fresh_process_reopen" => {
+                ensure!(*detail == json!({}), "unexpected detail: {phase}")
+            }
             _ => (),
         }
         if changed {
@@ -228,14 +233,16 @@ pub fn compound(rows: &[Value], profile: &str, source: &str) -> Result<()> {
         }
     }
     if profile == "native" {
-        for group in [&rows[..4], &rows[4..8]] {
+        for group in [&sizes[..4], &sizes[4..8], &sizes[8..]] {
             ensure!(
-                group
-                    .iter()
-                    .all(|r| r["file_bytes"] == group[0]["file_bytes"]),
-                "rejection/pressure/reopen changed image length"
+                group.iter().all(|&size| size == group[0]),
+                "inconsistent pressure, published or copied image lengths"
             );
         }
+        ensure!(
+            sizes[4] > sizes[0] && sizes[4] > sizes[8],
+            "missing commit growth or copy reclamation"
+        );
         ensure!(
             rows[0]["live_bytes"] == rows[3]["live_bytes"],
             "baseline charge not restored"
@@ -495,7 +502,7 @@ pub(crate) fn sustained_breadth(
     rows: &[Value],
     source: &str,
     schedule: BreadthSchedule,
-) -> Result<Value> {
+) -> Result<(Value, u128)> {
     let arrivals = schedule.reader_period_us.is_some();
     let profile = if arrivals {
         "breadth-arrivals"
@@ -515,6 +522,7 @@ pub(crate) fn sustained_breadth(
     }
     if let Some(period_us) = schedule.reader_period_us {
         expected_seed["arrival_period_us"] = json!(period_us);
+        expected_seed["acquisition_origin"] = json!("request_start");
         expected_seed["arrivals_per_lane"] = json!(requests.unwrap());
     }
     if let Some(period_us) = schedule.writer_period_us {
@@ -525,6 +533,7 @@ pub(crate) fn sustained_breadth(
         rows[0] == expected_seed,
         "invalid sustained breadth seed or arrival schedule"
     );
+    let mut serial_ns = 0u128;
     let mut commits = Vec::new();
     let mut acquisitions = Vec::new();
     let mut transitions = Vec::new();
@@ -561,6 +570,9 @@ pub(crate) fn sustained_breadth(
         let maintenance = number(row, "maintenance_ns")?;
         let reopen = number(row, "reopen_ns")?;
         ensure!(maintenance > 0 && reopen > 0, "missing maintenance timing");
+        // The driver joins every lane before compaction, then reopens
+        // before starting the next cycle. Setup and verification add time.
+        serial_ns += u128::from(wall) + u128::from(maintenance) + u128::from(reopen);
         compactions.push(maintenance);
         reopens.push(reopen);
 
@@ -577,6 +589,8 @@ pub(crate) fn sustained_breadth(
                 "writer receipts out of order"
             );
             let mut prior_done = 0;
+            // Calls on one lane are serial. Other lanes can overlap freely.
+            let mut commit_ns = 0u128;
             for (index, &[revision, began, commit, done]) in samples.iter().enumerate() {
                 ensure!(
                     began <= commit && commit < done && done <= wall,
@@ -588,6 +602,8 @@ pub(crate) fn sustained_breadth(
                     drafts.push(commit - began);
                     prior_done = done;
                 }
+                commit_ns += u128::from(ns);
+                ensure!(commit_ns <= u128::from(wall), "writer lane exceeds cycle");
                 commits.push(ns);
                 order.push((revision, writer, commit, done));
             }
@@ -604,7 +620,7 @@ pub(crate) fn sustained_breadth(
             states.push(sequences);
         }
         // Readers of the same revision can run in any order. Only the
-        // earliest finish and latest start constrain adjacent publications.
+        // earliest acquisition end and latest start constrain publications.
         let mut windows = vec![(u64::MAX, 0); states.len()];
         let mut seen = std::collections::BTreeSet::new();
         for samples in readers {
@@ -623,13 +639,18 @@ pub(crate) fn sustained_breadth(
             }
             let mut previous = start;
             let mut prior_done = 0;
+            let mut acquisition_ns = 0u128;
             for (i, [revision, ns, a, b, c, began, done]) in samples.into_iter().enumerate() {
                 ensure!(
                     (previous..=end).contains(&revision),
                     "reader revision out of order"
                 );
                 // An uncontended acquisition can start and end in one clock tick.
-                ensure!(ns <= wall, "reader timing exceeds the writer window");
+                acquisition_ns += u128::from(ns);
+                ensure!(
+                    acquisition_ns <= u128::from(wall),
+                    "reader lane exceeds cycle"
+                );
                 ensure!(
                     states[(revision - start) as usize] == [a, b, c],
                     "reader observed a state inconsistent with the acknowledged order"
@@ -639,8 +660,10 @@ pub(crate) fn sustained_breadth(
                     prior_done = done;
                 }
                 if writer_clock.is_some() {
-                    let (first_done, last_start) = &mut windows[(revision - start) as usize];
-                    *first_done = (*first_done).min(done);
+                    let (first_acquired, last_start) = &mut windows[(revision - start) as usize];
+                    // record() checked ns <= done - began. Value scans after
+                    // acquisition must not extend the publication deadline.
+                    *first_acquired = (*first_acquired).min(began + ns);
                     *last_start = (*last_start).max(began);
                 }
                 if arrivals || i != 0 {
@@ -659,9 +682,9 @@ pub(crate) fn sustained_breadth(
             // Place each publication at the earliest feasible tick. It must
             // follow every read of the prior state and fit its commit interval.
             let mut published = 0;
-            for (offset, (first_done, last_start)) in windows.into_iter().enumerate() {
+            for (offset, (first_acquired, last_start)) in windows.into_iter().enumerate() {
                 ensure!(
-                    published <= first_done,
+                    published <= first_acquired,
                     "reader timing disagrees with writer publication"
                 );
                 if let Some(&(_, _, commit, done)) = order.get(offset) {
@@ -695,7 +718,7 @@ pub(crate) fn sustained_breadth(
         timings["draft"] = latency_samples(drafts);
         summary["writer_arrivals"] = timings;
     }
-    Ok(summary)
+    Ok((summary, serial_ns))
 }
 
 #[cfg(unix)]
@@ -705,7 +728,9 @@ pub fn compound_breadth(rows: &[Value], source: &str) -> Result<()> {
             && rows.last() == Some(&completion("breadth", source)),
         "incomplete breadth phases or wrong build identity"
     );
-    let [old_digest, first_digest, final_digest] = [133, 134, 135].map(breadth_digest);
+    static EXPECTED: OnceLock<[u64; 3]> = OnceLock::new();
+    let [old_digest, first_digest, final_digest] =
+        *EXPECTED.get_or_init(|| [133, 134, 135].map(breadth_digest));
     let source_bytes = number(&rows[0], "file_bytes")?;
     let compact = number(&rows[3], "file_bytes")?;
     let appended = number(&rows[7], "file_bytes")?;
@@ -781,7 +806,12 @@ pub fn compound_breadth(rows: &[Value], source: &str) -> Result<()> {
 }
 
 #[cfg(unix)]
-pub fn compound_cycles(rows: &[Value], source: &str, isolated: bool) -> Result<()> {
+pub fn compound_cycles(
+    rows: &[Value],
+    source: &str,
+    isolated: bool,
+    seed_bytes: u64,
+) -> Result<()> {
     const PHASES: [&str; 7] = [
         "cycle_open",
         "contended_commits",
@@ -796,17 +826,17 @@ pub fn compound_cycles(rows: &[Value], source: &str, isolated: bool) -> Result<(
         *terminal == completion("cycles", source) && events.len() == 24 * PHASES.len(),
         "incomplete cycle sequence or wrong build identity"
     );
-    let mut compacted = None;
+    let mut compacted = seed_bytes;
     let mut before = digests(4, false);
     let (cycles, _) = events.as_chunks::<{ PHASES.len() }>();
     for (index, cycle) in cycles.iter().enumerate() {
         let revision = 212 + 32 * index as u64;
         let seq = 4 + 4 * index as u64;
         let after = digests(seq + 4, false);
-        let written = number(&cycle[1], "file_bytes")?;
+        let mut lengths = [0; PHASES.len()];
         for (i, (row, phase)) in cycle.iter().zip(PHASES).enumerate() {
             let advance = u64::from(i != 0);
-            state_at(
+            let bytes = state_at(
                 row,
                 phase,
                 revision + 32 * advance,
@@ -815,32 +845,31 @@ pub fn compound_cycles(rows: &[Value], source: &str, isolated: bool) -> Result<(
                 60 * MIB,
                 if i == 0 { before } else { after },
             )?;
-            let bytes = number(row, "file_bytes")?;
+            lengths[i] = bytes;
             let detail = &row["detail"];
             match phase {
                 "cycle_open" => ensure!(
-                    *detail == json!({"cycle": index + 1})
-                        && compacted.is_none_or(|previous| previous == bytes),
+                    *detail == json!({"cycle": index + 1}) && compacted == bytes,
                     "cycle did not resume the compacted file"
                 ),
                 "contended_commits" => {
                     contention_samples(detail)?;
                     ensure!(
-                        written > 64 * MIB * 96 / 100,
+                        bytes > 64 * MIB * 96 / 100 && bytes > compacted,
                         "workload did not reach the image cap"
                     );
                 }
                 "image_limit_rejected" => ensure!(
-                    bytes == written
+                    bytes == lengths[1]
                         && *detail == json!({"error":"Limit","new_payload_bytes":4*MIB}),
                     "wrong image-limit rejection"
                 ),
                 _ => {
                     let mut expected = if phase == "cycle_backup_rejected" {
-                        ensure!(bytes == written, "wrong backup-budget rejection");
+                        ensure!(bytes == lengths[1], "wrong backup-budget rejection");
                         json!({"copy_budget":CORE,"error":"Limit"})
                     } else {
-                        ensure!(bytes < written, "maintenance did not reclaim space");
+                        ensure!(bytes < lengths[1], "maintenance did not reclaim space");
                         json!({"copy_budget":256*MIB})
                     };
                     if isolated {
@@ -852,7 +881,11 @@ pub fn compound_cycles(rows: &[Value], source: &str, isolated: bool) -> Result<(
                 }
             }
         }
-        compacted = Some(number(&cycle[6], "file_bytes")?);
+        ensure!(
+            lengths[4] == lengths[5] && lengths[4] == lengths[6],
+            "backup, restore and compaction lengths disagree"
+        );
+        compacted = lengths[6];
         before = after;
     }
     Ok(())
@@ -862,96 +895,85 @@ pub fn compound_cycles(rows: &[Value], source: &str, isolated: bool) -> Result<(
 /// digest of the application payloads. Check its order and each root's contents.
 #[cfg(unix)]
 pub fn envelope(rows: &[Value]) -> Result<()> {
-    const PHASES: [&str; 20] = [
-        "nested_first_root",
-        "nested_64_roots",
-        "nested_reopen",
-        "nested_reopen",
-        "nested_reopen",
-        "draft_pressure",
-        "core_limit_rejected",
-        "drafts_released_admission_recovers",
-        "pins_released_admission_recovers",
-        "pins_released_reopen_reclaims_cache",
-        "synthetic_exact_image_boundary",
-        "synthetic_compact_reopens_admission",
-        "reachable_natural_image_limit",
-        "reachable_reopen",
-        "reachable_reopen",
-        "reachable_reopen",
-        "reachable_backup",
-        "reachable_restore",
-        "reachable_compact",
-        "bounded_stack_depth64",
-    ];
+    const IMAGE: u64 = 64 * MIB;
+    const PAYLOAD: u64 = 896 * 1024;
+    const PHASE_COUNT: usize = 20;
+    #[derive(Clone, Copy)]
+    enum Retained {
+        Released = 0,
+        First = 1,
+        Large = 8,
+        Pinned = 64,
+    }
     ensure!(
-        rows.len() == PHASES.len() + 1 && rows.last() == Some(&json!({"complete":true,"cases":4})),
+        rows.len() == PHASE_COUNT + 1 && rows.last() == Some(&json!({"complete":true,"cases":4})),
         "incomplete resource phase set"
     );
     let natural = &rows[12];
     let count = number(&natural["detail"], "accepted_keys")?;
     ensure!(
-        (8..80).contains(&count),
-        "missing natural image-limit rejection"
+        (8..80).contains(&count) && integers(&natural["detail"]["commit_ns"], count as usize),
+        "invalid natural image-limit samples"
     );
-    ensure!(
-        integers(&natural["detail"]["commit_ns"], count as usize),
-        "commit sample count mismatch"
-    );
-    let mut digests = std::collections::BTreeMap::new();
-    for (row, phase) in rows.iter().zip(PHASES) {
+
+    // A valid digest of a different phase is not evidence for this one.
+    // Each retained snapshot or release advances the database revision.
+    let pinned = ("nested", 129, Retained::Pinned);
+    let released = ("nested", 193, Retained::Released);
+    let boundary = ("nested", 130, Retained::Pinned);
+    let large = ("large", 1 + count + 8, Retained::Large);
+    let phases: [_; PHASE_COUNT] = [
+        ("nested_first_root", ("nested", 3, Retained::First)),
+        ("nested_64_roots", pinned),
+        ("nested_reopen", pinned),
+        ("nested_reopen", pinned),
+        ("nested_reopen", pinned),
+        ("draft_pressure", pinned),
+        ("core_limit_rejected", pinned),
+        ("drafts_released_admission_recovers", pinned),
+        ("pins_released_admission_recovers", released),
+        ("pins_released_reopen_reclaims_cache", released),
+        ("synthetic_exact_image_boundary", boundary),
+        ("synthetic_compact_reopens_admission", boundary),
+        ("reachable_natural_image_limit", large),
+        ("reachable_reopen", large),
+        ("reachable_reopen", large),
+        ("reachable_reopen", large),
+        ("reachable_backup", large),
+        ("reachable_restore", large),
+        ("reachable_compact", large),
+        ("bounded_stack_depth64", ("stack", 3, Retained::First)),
+    ];
+    let mut sizes = [0; PHASE_COUNT];
+    let mut live = [0; PHASE_COUNT];
+    for (i, (phase, (kind, revision, roots))) in phases.into_iter().enumerate() {
+        let row = &rows[i];
+        let (current, cap) = if kind == "large" {
+            (count, 256 * MIB)
+        } else {
+            (1, 64 * MIB)
+        };
         ensure!(
-            row["phase"] == phase,
-            "resource phase ordering mismatch: {phase}"
+            row["phase"] == phase
+                && row["oracle_kind"] == kind
+                && row["revision"] == revision
+                && row["retained_count"] == roots as u64
+                && row["current_count"] == current,
+            "wrong resource phase or snapshot state: {phase}"
         );
-        let (live, peak, cap) = (
-            number(row, "live_bytes")?,
-            number(row, "peak_bytes")?,
-            number(row, "cap_bytes")?,
-        );
+        live[i] = number(row, "live_bytes")?;
+        let peak = number(row, "peak_bytes")?;
+        sizes[i] = number(row, "file_bytes")?;
         ensure!(
-            live <= peak && peak <= cap,
+            row["cap_bytes"] == cap && live[i] > 0 && live[i] <= peak && peak <= cap,
             "core accounting invalid: {phase}"
         );
         ensure!(
-            number(row, "rss_kib")? > 0 && number(row, "file_bytes")? <= 64 * MIB,
+            number(row, "rss_kib")? > 0
+                && (1..=IMAGE).contains(&sizes[i])
+                && sizes[i].is_multiple_of(4096)
+                && row["elapsed_ns"].is_u64(),
             "resource sample invalid: {phase}"
-        );
-        let roots = number(row, "retained_count")?;
-        let expected = match row["oracle_kind"].as_str() {
-            Some("large") => {
-                ensure!(
-                    row["current_count"] == count && roots == 8,
-                    "large root set mismatch"
-                );
-                *digests.entry(("large", count)).or_insert_with(|| {
-                    fnv((1..=count)
-                        .chain((1..=8).flat_map(|root| 1..=root))
-                        .flat_map(|epoch| payload(epoch, 896 * 1024)))
-                })
-            }
-            Some("nested" | "stack") => {
-                ensure!(row["current_count"] == 1, "nested row count mismatch");
-                if phase == "nested_first_root" || row["oracle_kind"] == "stack" {
-                    ensure!(roots == 1, "one-root fixture mismatch");
-                    *digests.entry(("nested", 1)).or_insert_with(|| {
-                        fnv([1, 1].into_iter().flat_map(|epoch| payload(epoch, 8192)))
-                    })
-                } else {
-                    ensure!(matches!(roots, 0 | 64), "nested root count mismatch");
-                    *digests.entry(("nested", roots)).or_insert_with(|| {
-                        fnv([64]
-                            .into_iter()
-                            .chain(1..=roots)
-                            .flat_map(|epoch| payload(epoch, 8192)))
-                    })
-                }
-            }
-            _ => anyhow::bail!("unknown resource oracle kind: {phase}"),
-        };
-        ensure!(
-            row["oracle_digest"] == expected,
-            "independent byte oracle mismatch: {phase}"
         );
     }
     for field in ["commit_ns", "pin_ns"] {
@@ -960,16 +982,80 @@ pub fn envelope(rows: &[Value]) -> Result<()> {
             "nested sample count mismatch"
         );
     }
-    let pressure = &rows[6];
+    for base in [1, 12] {
+        for sample in 0..3 {
+            let i = base + 1 + sample;
+            let detail = &rows[i]["detail"];
+            ensure!(
+                sizes[i] == sizes[base]
+                    && detail["sample"] == sample
+                    && number(detail, "open_verify_ns")? >= number(&rows[i], "elapsed_ns")?,
+                "invalid reopen sample {sample} after {}",
+                phases[base].0
+            );
+        }
+    }
+    let drafts = number(&rows[5]["detail"], "drafts")?;
     ensure!(
-        u128::from(number(pressure, "live_bytes")?) * 100
-            > u128::from(number(pressure, "cap_bytes")?) * 95,
-        "not near core cap"
+        (1..512).contains(&drafts)
+            && rows[6]["detail"]["drafts"] == drafts
+            && number(&rows[5]["detail"], "pre_draft_live")? < live[5]
+            && number(&rows[6]["detail"], "owned_fillers")? < 2048
+            && live[6] * 100 > IMAGE * 95
+            && live[7] < live[6] / 2
+            && sizes[5..=7].iter().all(|&size| size == sizes[1]),
+        "invalid pressure or draft release evidence"
     );
     ensure!(
-        number(natural, "file_bytes")? > 64 * MIB * 9 / 10,
-        "reachable image below 90 percent"
+        live[8] < live[7]
+            && live[9] < live[8]
+            && sizes[8] == sizes[9]
+            && rows[9]["detail"]["before_reopen_live"] == live[8],
+        "invalid retained release or cache recovery"
     );
+    ensure!(
+        sizes[10] == IMAGE
+            && rows[10]["detail"]["tail_kind"] == "dense_zero_tail"
+            && sizes[11] < IMAGE,
+        "synthetic image did not reach and recover from its limit"
+    );
+    let remaining = IMAGE - sizes[12];
+    ensure!(
+        remaining < PAYLOAD
+            && natural["detail"]["remaining_append_bytes"] == remaining
+            && natural["detail"]["reachable_payload_bytes"] == count * PAYLOAD
+            && sizes[12..=18].iter().all(|&size| size >= count * PAYLOAD),
+        "invalid reachable image accounting"
+    );
+    ensure!(
+        rows[19]["detail"]
+            == json!({"requested_stack_bytes":MIB,"valid_depth":64,
+            "rejected_wrapper_depth":65,"parser_rejection_limit":63}),
+        "invalid stack or parser limits"
+    );
+
+    // Recompute the four payload histories only after validating cheap fields.
+    let first = fnv([1, 1].into_iter().flat_map(|epoch| payload(epoch, 8192)));
+    let all = fnv([64]
+        .into_iter()
+        .chain(1..=64)
+        .flat_map(|epoch| payload(epoch, 8192)));
+    let current = fnv(payload(64, 8192));
+    let reachable = fnv((1..=count)
+        .chain((1..=8).flat_map(|root| 1..=root))
+        .flat_map(|epoch| payload(epoch, PAYLOAD)));
+    for (row, (phase, (_, _, roots))) in rows.iter().zip(phases) {
+        let expected = match roots {
+            Retained::Released => current,
+            Retained::First => first,
+            Retained::Large => reachable,
+            Retained::Pinned => all,
+        };
+        ensure!(
+            row["oracle_digest"] == expected,
+            "independent byte oracle mismatch: {phase}"
+        );
+    }
     Ok(())
 }
 
@@ -1105,6 +1191,11 @@ pub fn resilience(rows: &[Value], profile: &str, source: &str) -> Result<()> {
                 *counts.entry(step).or_insert(observed) == observed,
                 "inconsistent calibration count"
             );
+            // Metadata copying and each publication action execute once.
+            // Repeating a barrier could leave a second cut untested.
+            if step >= 8 {
+                ensure!(observed == 1, "repeated metadata or publication action");
+            }
             let chosen = match selection {
                 First => 0,
                 Middle => observed / 2,
@@ -1128,9 +1219,12 @@ pub fn resilience(rows: &[Value], profile: &str, source: &str) -> Result<()> {
                     && boundary["exchanged"] == exchanged,
                 "missing kill/exchange evidence"
             );
+            // The private case has one extra name from target creation
+            // through exchange until removal of the old file (step 14).
+            let scratch = (4..14).contains(&step) || (step == 14 && !after);
             ensure!(
-                number(boundary, "orphans")? <= 1,
-                "unexpected private namespace"
+                number(boundary, "orphans")? == u64::from(scratch),
+                "wrong scratch file count at {name}"
             );
             state(
                 killed,
@@ -1204,7 +1298,7 @@ pub fn resilience(rows: &[Value], profile: &str, source: &str) -> Result<()> {
 }
 
 #[cfg(all(test, unix))]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     fn fixtures() -> Value {
         serde_json::from_str(include_str!("../tests/resource-oracles.json")).unwrap()
@@ -1220,7 +1314,12 @@ mod tests {
             ]
         );
         assert_eq!(digests(0, false)[2], 6765992199539664772);
-        assert_ne!(digests(4, false)[2], digests(4, true)[2]);
+        // Check both sides of the short-state cache, including the case
+        // where only the first writer advances after a retry.
+        assert_eq!(digests(4, false)[2], 13642646465732332693);
+        assert_eq!(digests(4, true)[2], 2096980158401681248);
+        assert_eq!(digests(8, false)[2], 13589872851058492109);
+        assert_eq!(digests(8, true)[2], 4417123304909042720);
         assert_eq!(fnv(b"hello".iter().copied()), 0xa430d84680aabd0b);
         assert_eq!(
             fnv([1, 1].into_iter().flat_map(|epoch| payload(epoch, 8192))),
@@ -1244,6 +1343,104 @@ mod tests {
             assert!(envelope(&corrupt).is_err(), "{field}");
         }
         assert!(envelope(&rows[..rows.len() - 1]).is_err());
+    }
+
+    #[test]
+    fn envelope_rejects_valid_payloads_from_the_wrong_phase() {
+        let rows: Vec<Value> =
+            serde_json::from_str(include_str!("../tests/resource-envelope-rows.json")).unwrap();
+        for (target, donor) in [(1, 8), (8, 1), (2, 19), (17, 1), (19, 0)] {
+            let mut changed = rows.clone();
+            for key in [
+                "oracle_kind",
+                "current_count",
+                "retained_count",
+                "oracle_digest",
+            ] {
+                changed[target][key] = rows[donor][key].clone();
+            }
+            assert!(
+                envelope(&changed).is_err(),
+                "phase {target} accepted evidence from {donor}"
+            );
+        }
+    }
+
+    #[test]
+    fn envelope_binds_recovery_to_revision_budget_and_image_history() {
+        let rows: Vec<Value> =
+            serde_json::from_str(include_str!("../tests/resource-envelope-rows.json")).unwrap();
+        for (index, key, value) in [
+            (6, "revision", 130),
+            (7, "retained_count", 0),
+            (8, "revision", 129),
+            (11, "revision", 129),
+            (17, "revision", 80),
+            (18, "cap_bytes", 512 * MIB),
+            (3, "file_bytes", 4096),
+            (6, "file_bytes", 4096),
+            (10, "file_bytes", 64 * MIB - 4096),
+            (11, "file_bytes", 64 * MIB),
+            (17, "file_bytes", 4096),
+            (19, "cap_bytes", 256 * MIB),
+        ] {
+            let mut changed = rows.clone();
+            changed[index][key] = json!(value);
+            assert!(envelope(&changed).is_err(), "phase {index} accepted {key}");
+        }
+        for (index, key, value) in [
+            (3, "sample", 0),
+            (6, "drafts", 0),
+            (9, "before_reopen_live", 0),
+            (12, "reachable_payload_bytes", 0),
+            (12, "remaining_append_bytes", 0),
+            (14, "open_verify_ns", 0),
+            (19, "parser_rejection_limit", 64),
+        ] {
+            let mut changed = rows.clone();
+            changed[index]["detail"][key] = json!(value);
+            assert!(envelope(&changed).is_err(), "phase {index} accepted {key}");
+        }
+    }
+
+    #[test]
+    fn envelope_requires_every_sample_and_all_four_digest_histories() {
+        let rows: Vec<Value> =
+            serde_json::from_str(include_str!("../tests/resource-envelope-rows.json")).unwrap();
+        for (index, field) in [
+            (12, "accepted_keys"),
+            (5, "drafts"),
+            (1, "commit_ns"),
+            (1, "pin_ns"),
+            (4, "sample"),
+            (15, "sample"),
+        ] {
+            let mut bad = rows.clone();
+            bad[index]["detail"][field] = Value::Null;
+            assert!(
+                envelope(&bad).is_err(),
+                "phase {index} accepted missing {field}"
+            );
+        }
+        for field in ["live_bytes", "peak_bytes", "file_bytes", "elapsed_ns"] {
+            let mut bad = rows.clone();
+            bad[19][field] = Value::Null;
+            assert!(
+                envelope(&bad).is_err(),
+                "stack phase accepted missing {field}"
+            );
+        }
+        for index in [8, 11, 17, 19] {
+            let mut bad = rows.clone();
+            bad[index]["oracle_digest"] = json!(0);
+            assert_eq!(
+                envelope(&bad).unwrap_err().to_string(),
+                format!(
+                    "independent byte oracle mismatch: {}",
+                    rows[index]["phase"].as_str().unwrap()
+                )
+            );
+        }
     }
 
     #[test]
@@ -1286,6 +1483,21 @@ mod tests {
             .collect();
         rows.push(completion("breadth", "fixture"));
         compound_breadth(&rows, "fixture").unwrap();
+        for (i, field) in [
+            (0, "file_bytes"),
+            (3, "file_bytes"),
+            (7, "file_bytes"),
+            (8, "file_bytes"),
+            (6, "draft_live_bytes"),
+            (6, "reader_ns"),
+        ] {
+            let mut bad = rows.clone();
+            bad[i][field] = Value::Null;
+            assert_eq!(
+                compound_breadth(&bad, "fixture").unwrap_err().to_string(),
+                format!("non-integer or missing {field}")
+            );
+        }
         assert!(compound_breadth(&rows[1..], "fixture").is_err());
         assert!(compound_breadth(&rows, "different-build").is_err());
         for (index, field, replacement) in [
@@ -1313,7 +1525,7 @@ mod tests {
         }
     }
 
-    fn sustained_fixture() -> Vec<Value> {
+    pub(crate) fn sustained_fixture() -> Vec<Value> {
         let mut rows = vec![json!({"phase":"sustained_seed","revision":133,
                 "digest":7_918_828_611_224_877_843u64,"file_bytes":58_523_648})];
         for cycle in 1..=8u64 {
@@ -1337,7 +1549,7 @@ mod tests {
                 "phase":"sustained_cycle","cycle":cycle,"revision":start+48,"digest":sustained_digest(cycle),
                 "file_bytes":if cycle==1 {64_618_496} else {64_749_568},
                 "compact_bytes":58_654_720,"core_peak_bytes":CORE,
-                "workload_ns":20,"maintenance_ns":19,"reopen_ns":16,"writers":writers,"readers":([reader;4]),
+                "workload_ns":176,"maintenance_ns":19,"reopen_ns":16,"writers":writers,"readers":([reader;4]),
             }));
         }
         rows.push(completion("breadth-sustained", "sample"));
@@ -1345,11 +1557,33 @@ mod tests {
     }
 
     #[test]
+    fn sequential_lane_samples_must_fit_the_cycle() {
+        let check = |rows: &[Value]| sustained_breadth(rows, "sample", BreadthSchedule::default());
+        let mut rows = sustained_fixture();
+        // Each writer spends exactly 176 ns across 16 commits. Independent
+        // lanes may overlap, including the four readers.
+        rows[8]["readers"][3][3][1] = json!(154);
+        check(&rows).unwrap();
+        for (field, lane, sample) in [("writers", 2, 15), ("readers", 3, 3)] {
+            let mut bad = rows.clone();
+            let duration = &mut bad[8][field][lane][sample][1];
+            *duration = json!(duration.as_u64().unwrap() + 1);
+            assert!(check(&bad).is_err(), "{field} exceeds wall by one tick");
+            bad[8]["workload_ns"] = json!(u64::MAX);
+            bad[8][field][lane][sample][1] = json!(u64::MAX);
+            assert!(check(&bad).is_err(), "{field} accumulated time wrapped");
+        }
+    }
+
+    #[test]
     fn sustained_breadth_replays_reader_states_from_writer_receipts() {
         let rows = sustained_fixture();
         let paced = BreadthSchedule::default();
-        let summary = sustained_breadth(&rows, "sample", paced).unwrap();
+        let (summary, _) = sustained_breadth(&rows, "sample", paced).unwrap();
         assert_eq!(summary["commits"]["count"], 384);
+        assert_eq!(summary["intermediate_revisions"], 8);
+        assert!(summary.get("arrivals").is_none());
+        assert!(summary.get("writer_arrivals").is_none());
         assert_eq!(summary["snapshot_acquisition"]["count"], 96);
         assert_eq!(summary["snapshot_acquisition"]["zero_ticks"], 32);
         assert_eq!(summary["snapshot_acquisition"]["p99_ns"], 9);
@@ -1377,6 +1611,7 @@ mod tests {
         }
         incomplete[9] = completion("breadth-arrivals", "sample");
         incomplete[0]["arrival_period_us"] = json!(500);
+        incomplete[0]["acquisition_origin"] = json!("request_start");
         incomplete[0]["arrivals_per_lane"] = json!(1536);
         let default_rate = BreadthSchedule {
             reader_period_us: Some(500),
@@ -1439,6 +1674,7 @@ mod tests {
         };
         let mut rows = sustained_fixture();
         rows[0]["arrival_period_us"] = json!(1_000);
+        rows[0]["acquisition_origin"] = json!("request_start");
         rows[0]["arrivals_per_lane"] = json!(768);
         rows[0]["writer_period_us"] = json!(8_000);
         rows[0]["writes_per_lane"] = json!(16);
@@ -1485,6 +1721,26 @@ mod tests {
     }
 
     #[test]
+    fn value_scan_cannot_extend_the_snapshot_acquisition_window() {
+        let (mut rows, schedule) = scheduled_fixture();
+        // The first lane finishes its scan last but acquires revision 136
+        // first. Its 50 ns acquisition bounds publication for all four lanes.
+        for lane in 0..4 {
+            rows[1]["readers"][lane][16] = json!([136, 100, 1, 1, 1, 16_000_000, 16_000_100]);
+        }
+        rows[1]["readers"][0][16] = json!([136, 50, 1, 1, 1, 16_000_000, 16_900_000]);
+        rows[1]["writers"][0][0][2] = json!(16_000_050);
+        sustained_breadth(&rows, "sample", schedule).unwrap();
+        rows[1]["writers"][0][0][2] = json!(16_000_051);
+        assert!(
+            sustained_breadth(&rows, "sample", schedule)
+                .unwrap_err()
+                .to_string()
+                .contains("reader timing disagrees")
+        );
+    }
+
+    #[test]
     fn scheduled_history_requires_one_publication_order_across_lanes() {
         let (rows, schedule) = scheduled_fixture();
         let reject = |history: &[Value]| {
@@ -1492,15 +1748,15 @@ mod tests {
             assert!(err.to_string().contains("writer publication"), "{err}");
         };
 
-        // A reader can finish exactly when the first of three commits starts.
+        // A reader can acquire exactly when the first of three commits starts.
         // Moving that start one tick later makes the entire prefix impossible.
         let mut early = rows.clone();
         for lane in 0..4 {
-            early[1]["readers"][lane][16] = json!([136, 50, 1, 1, 1, 16_000_000, 16_000_100]);
+            early[1]["readers"][lane][16] = json!([136, 0, 1, 1, 1, 16_000_000, 16_000_100]);
         }
-        early[1]["writers"][0][0][2] = json!(16_000_100);
+        early[1]["writers"][0][0][2] = json!(16_000_000);
         sustained_breadth(&early, "sample", schedule).unwrap();
-        early[1]["writers"][0][0][2] = json!(16_000_101);
+        early[1]["writers"][0][0][2] = json!(16_000_001);
         reject(&early);
 
         // A different lane still sees 133 after this lane finished reading 136.
@@ -1522,8 +1778,12 @@ mod tests {
     #[test]
     fn scheduled_writers_charge_the_queue_and_bind_reader_times_to_commits() {
         let (rows, schedule) = scheduled_fixture();
-        let summary = sustained_breadth(&rows, "sample", schedule).unwrap();
+        let (summary, _) = sustained_breadth(&rows, "sample", schedule).unwrap();
         assert_eq!(summary["arrivals"]["response"]["count"], 24_576);
+        assert_eq!(summary["snapshot_acquisition"]["count"], 24_576);
+        assert_eq!(summary["revision_transition_acquisition"]["count"], 512);
+        assert_eq!(summary["intermediate_revisions"], 120);
+        assert_eq!(summary["writer_arrivals"]["service"]["count"], 384);
         assert_eq!(
             summary["writer_arrivals"]["queue_wait"]["p99_ns"],
             135_000_000
@@ -1536,6 +1796,9 @@ mod tests {
         );
 
         let mut bad = rows.clone();
+        bad[0].as_object_mut().unwrap().remove("acquisition_origin");
+        assert!(sustained_breadth(&bad, "sample", schedule).is_err());
+        bad = rows.clone();
         bad[0]["writer_period_us"] = json!(9_000);
         assert!(sustained_breadth(&bad, "sample", schedule).is_err());
         bad = rows.clone();
@@ -1696,9 +1959,11 @@ mod tests {
             }
         }
         rows.push(completion("cycles", "fixture"));
-        compound_cycles(&rows, "fixture", false).unwrap();
-        assert!(compound_cycles(&rows[1..], "fixture", false).is_err());
-        assert!(compound_cycles(&rows, "fixture", true).is_err());
+        compound_cycles(&rows, "fixture", false, 61 * MIB).unwrap();
+        assert!(compound_cycles(&[], "fixture", false, 61 * MIB).is_err());
+        assert!(compound_cycles(&rows, "fixture", false, 62 * MIB).is_err());
+        assert!(compound_cycles(&rows[1..], "fixture", false, 61 * MIB).is_err());
+        assert!(compound_cycles(&rows, "fixture", true, 61 * MIB).is_err());
         for (index, field, value) in [
             (
                 1,
@@ -1708,12 +1973,19 @@ mod tests {
             (2, "file_bytes", json!(62 * MIB)),
             (3, "revision", json!(212)),
             (4, "digests", json!(digests(4, false))),
+            (5, "file_bytes", json!(62 * MIB)),
             (7, "file_bytes", json!(62 * MIB)),
+            (167, "file_bytes", json!(62 * MIB)),
+            (167, "roots", json!(63)),
+            (3, "file_bytes", json!(62 * MIB)),
+            (0, "detail", json!({"cycle":2})),
+            (1, "file_bytes", json!(61 * MIB)),
+            (6, "detail", json!({"copy_budget":CORE})),
         ] {
             let mut bad = rows.clone();
             bad[index][field] = value;
             assert!(
-                compound_cycles(&bad, "fixture", false).is_err(),
+                compound_cycles(&bad, "fixture", false, 61 * MIB).is_err(),
                 "{index}/{field}"
             );
         }
@@ -1723,10 +1995,76 @@ mod tests {
         }) {
             row["detail"]["maintenance_peak_rss_bytes"] = json!(1);
         }
-        compound_cycles(&rows, "fixture", true).unwrap();
-        assert!(compound_cycles(&rows, "fixture", false).is_err());
+        compound_cycles(&rows, "fixture", true, 61 * MIB).unwrap();
+        assert!(compound_cycles(&rows, "fixture", false, 61 * MIB).is_err());
+        rows[3]["detail"]["maintenance_peak_rss_bytes"] = Value::Null;
+        assert!(compound_cycles(&rows, "fixture", true, 61 * MIB).is_err());
         rows[3]["detail"]["maintenance_peak_rss_bytes"] = json!(0);
-        assert!(compound_cycles(&rows, "fixture", true).is_err());
+        assert!(compound_cycles(&rows, "fixture", true, 61 * MIB).is_err());
+    }
+
+    #[test]
+    fn compound_requires_each_counter_and_the_reported_image_history() {
+        let fixture = fixtures();
+        let source = fixture["source"].as_str().unwrap();
+        let native = fixture["compound"]["native"].as_array().unwrap();
+        let faults = fixture["compound"]["faults"].as_array().unwrap();
+        assert_eq!(
+            compound(native, "unknown", source).unwrap_err().to_string(),
+            "unknown compound profile"
+        );
+        for field in [
+            "live_bytes",
+            "peak_bytes",
+            "cap_bytes",
+            "file_bytes",
+            "elapsed_ns",
+        ] {
+            let mut bad = native.clone();
+            bad[10][field] = Value::Null;
+            assert_eq!(
+                compound(&bad, "native", source).unwrap_err().to_string(),
+                format!("non-integer or missing {field}")
+            );
+        }
+        for index in 1..11 {
+            let mut bad = native.clone();
+            bad[index]["file_bytes"] = json!(62 * MIB);
+            assert!(compound(&bad, "native", source).is_err(), "image {index}");
+        }
+        for (start, end, donor) in [(0, 4, 4), (8, 11, 4)] {
+            let mut bad = native.clone();
+            for row in &mut bad[start..end] {
+                row["file_bytes"] = native[donor]["file_bytes"].clone();
+            }
+            assert!(compound(&bad, "native", source).is_err());
+        }
+        let mut bad = native.clone();
+        bad[4]["detail"]["reader_ns"][255] = json!(false);
+        assert!(compound(&bad, "native", source).is_err());
+        for i in 0..11 {
+            let mut bad = native.clone();
+            bad[i]["detail"] = Value::Null;
+            assert!(compound(&bad, "native", source).is_err(), "detail {i}");
+        }
+        let mut bad = faults.clone();
+        bad[7]["detail"]["pressure_live_bytes"] = Value::Null;
+        assert_eq!(
+            compound(&bad, "faults", source).unwrap_err().to_string(),
+            "non-integer or missing pressure_live_bytes"
+        );
+        for (i, row) in faults[..8].iter().enumerate() {
+            let mut bad = faults.clone();
+            bad[i]["detail"]["error"] = json!("wrong");
+            assert!(
+                compound(&bad, "faults", source).is_err(),
+                "{}",
+                row["phase"]
+            );
+        }
+        let mut first = native[4].clone();
+        first["roots"] = json!(63);
+        assert!(state(&first, "contended_commits", 212, false, None).is_err());
     }
 
     #[test]
@@ -1787,8 +2125,7 @@ mod tests {
             }
         }
     }
-    #[test]
-    fn namespace_oracle_requires_the_native_error_and_both_fresh_checks() {
+    pub(crate) fn namespace_rows() -> Vec<Value> {
         let fixture = fixtures();
         let source = fixture["source"].as_str().unwrap();
         let status = &fixture["resilience"]["maintenance-publish"][0];
@@ -1829,9 +2166,26 @@ mod tests {
         }
         rows.push(json!({"cleanup":true,"cases":9,"source_unchanged":true}));
         rows.push(completion("namespace-failures", source));
+        rows
+    }
+
+    #[test]
+    fn namespace_oracle_requires_the_native_error_and_both_fresh_checks() {
+        let fixture = fixtures();
+        let source = fixture["source"].as_str().unwrap();
+        let rows = namespace_rows();
         namespace_failures(&rows, source, true).unwrap();
         assert!(namespace_failures(&rows, source, false).is_err());
+        let mut linux = rows.clone();
+        for index in [5, 14] {
+            linux[index]["raw"] = json!(122);
+        }
+        namespace_failures(&linux, source, false).unwrap();
+        assert!(namespace_failures(&linux, source, true).is_err());
         for (row, field, value) in [
+            (0, "revision", json!(211)),
+            (27, "roots", json!(63)),
+            (28, "revision", json!(211)),
             (1, "disabled_injection_rejected", json!(false)),
             (2, "error", json!("Io")),
             (2, "exchanged", json!(true)),
@@ -1850,6 +2204,72 @@ mod tests {
                 namespace_failures(&broken, source, true).is_err(),
                 "{field}"
             );
+        }
+    }
+
+    #[test]
+    fn maintenance_requires_one_publication_and_exact_scratch_lifetime() {
+        let fixture = fixtures();
+        let source = fixture["source"].as_str().unwrap();
+        for profile in ["maintenance-copy", "maintenance-publish"] {
+            let rows = fixture["resilience"][profile].as_array().unwrap();
+            resilience(rows, profile, source).unwrap();
+            for i in (1..rows.len() - 2).step_by(3) {
+                let mut bad = rows.clone();
+                bad[i]["orphans"] = json!(1 - rows[i]["orphans"].as_u64().unwrap());
+                assert!(
+                    resilience(&bad, profile, source).is_err(),
+                    "{}",
+                    rows[i]["boundary"]
+                );
+            }
+            // A repeated single-shot operation can have consistent counts on
+            // both edges. Checking only for agreement would miss it.
+            for step in if profile == "maintenance-copy" {
+                8..9
+            } else {
+                9..17
+            } {
+                let mut bad = rows.clone();
+                for row in bad.iter_mut().filter(|r| r["step"] == step) {
+                    row["count"] = json!(2);
+                }
+                assert!(resilience(&bad, profile, source).is_err(), "step {step}");
+            }
+        }
+    }
+
+    #[test]
+    fn resilience_rejects_invalid_controls_and_final_retries() {
+        let fixture = fixtures();
+        let source = fixture["source"].as_str().unwrap();
+        let cases = &fixture["resilience"];
+        for label in ["maintenance-copy", "maintenance-publish", "recovery-2"] {
+            let rows = cases[label].as_array().unwrap();
+            let n = rows.len();
+            for i in [0, n - 4, n - 3] {
+                let mut bad = rows.clone();
+                bad[i]["digests"][3] = json!(0);
+                assert!(resilience(&bad, label, source).is_err(), "{label}/{i}");
+            }
+            if label.starts_with("maintenance-") {
+                for field in ["count", "orphans"] {
+                    let mut bad = rows.clone();
+                    bad[n - 5][field] = Value::Null;
+                    assert!(resilience(&bad, label, source).is_err(), "{label}/{field}");
+                }
+            }
+        }
+        for (profile, error) in [
+            ("2", "unknown resilience profile"),
+            ("recovery-x", "invalid digit"),
+            ("recovery-02", "unknown recovery profile"),
+            ("recovery-6", "unknown recovery profile"),
+        ] {
+            let mut rows = cases["recovery-2"].as_array().unwrap().clone();
+            *rows.last_mut().unwrap() = completion(profile, source);
+            let result = resilience(&rows, profile, source).unwrap_err();
+            assert!(result.to_string().contains(error), "{profile}: {result}");
         }
     }
 
@@ -1946,6 +2366,122 @@ mod tests {
         assert_eq!(
             fixture["resilience"]["maintenance-publish"][16]["exchanged"],
             true
+        );
+    }
+
+    #[test]
+    fn schedule_errors_precede_trace_decoding() {
+        let mut schedule = BreadthSchedule::default();
+        assert_eq!(schedule.validate().unwrap(), None);
+        schedule.writer_period_us = Some(8_000);
+        assert!(schedule.validate().is_err());
+        schedule.reader_period_us = Some(251);
+        assert!(schedule.validate().is_err());
+        schedule.reader_period_us = Some(1_000);
+        assert_eq!(schedule.validate().unwrap(), Some(768));
+        schedule.cycles = Some(7);
+        assert!(
+            sustained_breadth(&[], "sample", schedule)
+                .unwrap_err()
+                .to_string()
+                .contains("8 to 32 cycles")
+        );
+        schedule.cycles = Some(32);
+        assert_eq!(schedule.validate().unwrap(), Some(768));
+    }
+
+    #[test]
+    fn arrival_and_paced_samples_cannot_be_interchanged() {
+        let paced = json!({"writers":[[[134,9]]],"readers":[[[134,2,1,0,0]]]});
+        let fixed = json!({"writers":[[[134,1,2,11]]],"readers":[[[134,2,1,0,0,3,12]]]});
+        assert_eq!(
+            sustained_writers(&paced, false).unwrap(),
+            [vec![[134, 0, 0, 9]]]
+        );
+        assert_eq!(
+            sustained_writers(&fixed, true).unwrap(),
+            [vec![[134, 1, 2, 11]]]
+        );
+        assert_eq!(
+            sustained_readers(&paced, false).unwrap(),
+            [vec![[134, 2, 1, 0, 0, 0, 0]]]
+        );
+        assert_eq!(
+            sustained_readers(&fixed, true).unwrap(),
+            [vec![[134, 2, 1, 0, 0, 3, 12]]]
+        );
+        for (row, scheduled) in [(&fixed, false), (&paced, true)] {
+            assert!(sustained_writers(row, scheduled).is_err());
+            assert!(sustained_readers(row, scheduled).is_err());
+        }
+    }
+
+    #[test]
+    fn cycle_receipt_errors_are_reported_at_the_missing_field() {
+        let mut rows = sustained_fixture();
+        let check = |rows: &[Value]| sustained_breadth(rows, "sample", BreadthSchedule::default());
+        check(&rows).unwrap();
+        for field in [
+            "file_bytes",
+            "compact_bytes",
+            "workload_ns",
+            "maintenance_ns",
+            "reopen_ns",
+        ] {
+            let saved = rows[1][field].take();
+            assert_eq!(
+                check(&rows).unwrap_err().to_string(),
+                format!("non-integer or missing {field}")
+            );
+            rows[1][field] = saved;
+        }
+        for field in ["writers", "readers"] {
+            let saved = rows[1][field].take();
+            assert!(check(&rows).unwrap_err().is::<serde_json::Error>());
+            rows[1][field] = saved;
+        }
+    }
+
+    #[test]
+    fn final_revision_still_has_an_acquisition_deadline() {
+        let (mut rows, schedule) = scheduled_fixture();
+        // The last publication has a reader deadline even though there
+        // is no subsequent writer to constrain it.
+        rows[1]["readers"][0][271] = json!([181, 50, 16, 16, 16, 271_000_000, 271_000_100]);
+        rows[1]["writers"][2][15][2] = json!(271_000_050);
+        sustained_breadth(&rows, "sample", schedule).unwrap();
+        rows[1]["writers"][2][15][2] = json!(271_000_051);
+        assert!(
+            sustained_breadth(&rows, "sample", schedule)
+                .unwrap_err()
+                .to_string()
+                .contains("reader timing disagrees")
+        );
+    }
+
+    #[test]
+    fn fixed_reader_clock_checks_service_even_without_scheduled_writers() {
+        let (mut rows, mut schedule) = scheduled_fixture();
+        schedule.writer_period_us = None;
+        let seed = rows[0].as_object_mut().unwrap();
+        seed.remove("writer_period_us");
+        seed.remove("writes_per_lane");
+        for row in &mut rows[1..9] {
+            for lane in row["writers"].as_array_mut().unwrap() {
+                for sample in lane.as_array_mut().unwrap() {
+                    *sample = json!([sample[0], 10]);
+                }
+            }
+        }
+        let (summary, _) = sustained_breadth(&rows, "sample", schedule).unwrap();
+        assert!(summary.get("writer_arrivals").is_none());
+        assert_eq!(summary["arrivals"]["service"]["count"], 24_576);
+        rows[1]["readers"][0][0][1] = json!(101);
+        assert_eq!(
+            sustained_breadth(&rows, "sample", schedule)
+                .unwrap_err()
+                .to_string(),
+            "timed stage exceeds request service time"
         );
     }
 }

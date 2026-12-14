@@ -1,12 +1,16 @@
 //! Call the production expansion functions in this process so their diagnostic
 //! branches have attributable coverage; downstream rustc controls remain in
 //! compile_fail.rs. Source modules are imported unchanged, including their tests.
-#[path = "../src/model.rs"]
-mod model;
-#[path = "../src/record.rs"]
-mod record;
-#[path = "../src/resolution.rs"]
-mod resolution;
+// Keep LLVM paths rooted at src. Relative paths through tests/ match the test exclusion.
+mod model {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/model.rs"));
+}
+mod record {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/record.rs"));
+}
+mod resolution {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/resolution.rs"));
+}
 
 fn valid(expand: fn(syn::DeriveInput) -> syn::Result<proc_macro2::TokenStream>, input: &str) {
     let output = expand(syn::parse_str(input).unwrap()).unwrap();

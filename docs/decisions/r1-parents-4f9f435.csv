@@ -1,0 +1,4 @@
+label,status,passed,ignored,parent_profiles,child_profiles,covered_branches,branches,object_sha256
+weekend-db-typed::weekend_db_typed,measured-parent-object,2,0,1,0,36,1553,fb63c1fb59a734d02c85f5805ff3939948ecee73d5d0f9388d76aa242b2e5dcf
+weekend-tasks::weekend-tasks,measured-parent-object,1,0,1,0,379,1697,3cbd55cf66d1c0a0b2723d20aa453c7a53c3285c0b0009852b40adf5e0a0b7f9
+weekend-tasks::weekend_tasks,measured-parent-object,1,0,1,0,184,1679,64947dd09a7a6764a7e4967fadf0061bf335fbef87a3bd50359146a974127d60

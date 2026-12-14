@@ -795,7 +795,46 @@ struct InteractiveObservation {
     minutes: u64,
 }
 
+// Create a durable baseline once per actor in each scenario matrix. Copy only
+// closed files, so every run gets a private writable database and fresh lease.
+fn enrolled_image(actor: &str) -> Vec<u8> {
+    let directory = Directory::new();
+    let path = directory.0.join("seed.wdb");
+    initialize(&path, Enrollment::new(actor, COLLECTION).unwrap()).unwrap();
+    fs::read(path).unwrap()
+}
+
+#[test]
+fn copied_enrollment_is_independent_after_commit_and_reopen() {
+    let image = enrolled_image("a");
+    let directory = Directory::new();
+    let first = directory.0.join("first.wdb");
+    let second = directory.0.join("second.wdb");
+    fs::write(&first, &image).unwrap();
+    fs::write(&second, &image).unwrap();
+    let enrollment = Enrollment::new("a", COLLECTION).unwrap();
+    for (path, minutes, edit) in [(&first, 0, true), (&first, 7, false), (&second, 0, false)] {
+        let db = Database::open_file(path, Limits::default()).unwrap();
+        let replica = StudyReplica::open(
+            &db,
+            db.collection_id(COLLECTION_ROW),
+            enrollment.policy,
+            enrollment.actor,
+        )
+        .unwrap();
+        assert_eq!(replica.read().unwrap().practice_minutes.total(), minutes);
+        if edit {
+            assert_eq!(
+                command(&["practice", "7"], &db, &replica).unwrap(),
+                "local 3"
+            );
+        }
+    }
+    assert_eq!(fs::read(second).unwrap(), image);
+}
+
 fn interactive_case(
+    image: &[u8],
     input: &[u8],
     sync_only: bool,
     structured: bool,
@@ -804,7 +843,7 @@ fn interactive_case(
     let directory = Directory::new();
     let path = directory.0.join("study.wdb");
     let enrollment = Enrollment::new("a", COLLECTION).unwrap();
-    initialize(&path, enrollment).unwrap();
+    fs::write(&path, image).unwrap();
     let db = Database::open_file(&path, Limits::default()).unwrap();
     let peer = directory.0.join("peer");
     Credentials::generate().unwrap().write_fixture(&peer);
@@ -1047,7 +1086,8 @@ fn shutdown_joins_both_service_workers_before_reporting_errors() {
 #[test]
 fn interactive_io_errors_stop_workers_and_preserve_commits() {
     with_interactive_deadline(|| {
-        let invalid = interactive_case(b"peer\n\xff\n", false, true, false);
+        let image = enrolled_image("a");
+        let invalid = interactive_case(&image, b"peer\n\xff\n", false, true, false);
         assert_eq!(
             invalid
                 .result
@@ -1074,7 +1114,7 @@ fn interactive_io_errors_stop_workers_and_preserve_commits() {
             (&b"unknown\n"[..], false, true, 2, 0),
             (&b"unknown\n"[..], false, false, 2, 0),
         ] {
-            let observed = interactive_case(input, sync_only, structured, true);
+            let observed = interactive_case(&image, input, sync_only, structured, true);
             assert_eq!(
                 observed
                     .result
@@ -1099,7 +1139,8 @@ fn interactive_io_errors_stop_workers_and_preserve_commits() {
 #[test]
 fn interactive_modes_report_selected_replies_and_stop_at_quit() {
     with_interactive_deadline(|| {
-        let eof = interactive_case(b"", false, true, false);
+        let image = enrolled_image("a");
+        let eof = interactive_case(&image, b"", false, true, false);
         eof.result.unwrap();
         assert!(eof.diagnostic.is_none());
         assert!(eof.replies.is_empty());
@@ -1108,6 +1149,7 @@ fn interactive_modes_report_selected_replies_and_stop_at_quit() {
         for structured in [false, true] {
             for sync_only in [false, true] {
                 let observed = interactive_case(
+                    &image,
                     b"\npeer\nincoming\npush off\npractice 3\nunknown\nquit\npractice 99\n",
                     sync_only,
                     structured,
@@ -1437,47 +1479,58 @@ fn paused_peer_reports_idle_errors_and_quits_cleanly() {
     worker.quit();
 }
 
+// The replica maps channel and storage failures to the same public error.
+struct Observed<T> {
+    channel: T,
+    read: usize,
+    written: usize,
+    eof: bool,
+    error: Option<(&'static str, io::ErrorKind, Option<i32>)>,
+}
+impl<T> Observed<T> {
+    fn new(channel: T) -> Self {
+        Self {
+            channel,
+            read: 0,
+            written: 0,
+            eof: false,
+            error: None,
+        }
+    }
+}
+impl<T: Read> Read for Observed<T> {
+    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        let result = self.channel.read(bytes);
+        match &result {
+            Ok(count) => {
+                self.read += count;
+                self.eof |= *count == 0 && !bytes.is_empty();
+            }
+            Err(error) => self.error = Some(("read", error.kind(), error.raw_os_error())),
+        }
+        result
+    }
+}
+impl<T: Write> Write for Observed<T> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        let result = self.channel.write(bytes);
+        match &result {
+            Ok(count) => self.written += count,
+            Err(error) => self.error = Some(("write", error.kind(), error.raw_os_error())),
+        }
+        result
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        let result = self.channel.flush();
+        if let Err(error) = &result {
+            self.error = Some(("flush", error.kind(), error.raw_os_error()));
+        }
+        result
+    }
+}
+
 #[test]
 fn peer_reports_connect_failure_then_acknowledges_retry() {
-    // The replica maps channel and storage failures to the same public error.
-    struct Observed<T> {
-        channel: T,
-        read: usize,
-        written: usize,
-        eof: bool,
-        error: Option<(&'static str, io::ErrorKind, Option<i32>)>,
-    }
-    impl<T: Read> Read for Observed<T> {
-        fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
-            let result = self.channel.read(bytes);
-            match &result {
-                Ok(count) => {
-                    self.read += count;
-                    self.eof |= *count == 0 && !bytes.is_empty();
-                }
-                Err(error) => self.error = Some(("read", error.kind(), error.raw_os_error())),
-            }
-            result
-        }
-    }
-    impl<T: Write> Write for Observed<T> {
-        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-            let result = self.channel.write(bytes);
-            match &result {
-                Ok(count) => self.written += count,
-                Err(error) => self.error = Some(("write", error.kind(), error.raw_os_error())),
-            }
-            result
-        }
-        fn flush(&mut self) -> io::Result<()> {
-            let result = self.channel.flush();
-            if let Err(error) = &result {
-                self.error = Some(("flush", error.kind(), error.raw_os_error()));
-            }
-            result
-        }
-    }
-
     for structured in [false, true] {
         let dir = Directory::new();
         for actor in ["a", "b"] {
@@ -1554,13 +1607,7 @@ fn peer_reports_connect_failure_then_acknowledges_retry() {
             .unwrap();
             let serve = |attempt| {
                 let channel = server.accept(accept()).unwrap();
-                let mut observed = Observed {
-                    channel,
-                    read: 0,
-                    written: 0,
-                    eof: false,
-                    error: None,
-                };
+                let mut observed = Observed::new(channel);
                 let result = weekend_db::storage::with_storage_diagnostics(|| {
                     replica.serve_authenticated(&mut observed)
                 });
@@ -1609,12 +1656,14 @@ fn peer_reports_connect_failure_then_acknowledges_retry() {
 
 #[test]
 fn incoming_peer_disconnect_preserves_the_error_and_allows_a_retry() {
+    let sender_image = enrolled_image("a");
+    let receiver_image = enrolled_image("b");
     for (structured, retry) in [(false, false), (true, false), (false, true), (true, true)] {
         let dir = Directory::new();
-        for actor in ["a", "b"] {
-            let (path, identity, _, enrollment) = config(&dir.0, actor);
+        for (actor, image) in [("a", &sender_image), ("b", &receiver_image)] {
+            let (path, identity, _, _) = config(&dir.0, actor);
             Credentials::generate().unwrap().write_fixture(&identity);
-            initialize(&path, enrollment).unwrap();
+            fs::write(&path, image).unwrap();
         }
         let (sender, identity, pin, sender_enrollment) = config(&dir.0, "a");
         let (receiver, _, _, receiver_enrollment) = config(&dir.0, "b");
@@ -1669,9 +1718,14 @@ fn incoming_peer_disconnect_preserves_the_error_and_allows_a_retry() {
             command(&["practice", "7"], &db, &replica).unwrap(),
             "local 3"
         );
-        let ack = replica
-            .push_authenticated(client.connect(address).unwrap())
-            .unwrap();
+        let mut observed = Observed::new(client.connect(address).unwrap());
+        let started = Instant::now();
+        let ack = weekend_db::storage::with_storage_diagnostics(|| {
+            replica.push_authenticated(&mut observed)
+        }).unwrap_or_else(|error| panic!(
+            "incoming retry, structured={structured}: {error:?}, elapsed={:?}, read={}, written={}, eof={}, transport={:?}",
+            started.elapsed(), observed.read, observed.written, observed.eof, observed.error
+        ));
         assert_eq!(ack.actor, receiver_enrollment.actor);
         assert_eq!(ack.policy, receiver_enrollment.policy);
         assert_eq!(ack.state.practice_minutes.total(), 7);
