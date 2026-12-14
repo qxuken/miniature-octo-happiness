@@ -189,7 +189,6 @@ fn complete(verified: usize, missing: usize, rejected: usize) -> bool {
 
 /// Capture after checking ZIP hashes. Only replay can certify the receipt contents.
 pub fn pin_downloads(dir: &Path, bytes: &[u8], pin: &str) -> Result<String> {
-    use std::io::Write;
     ensure!(digest(bytes) == pin, "download plan pin mismatch");
     let plan = delivery::json(bytes)?;
     let jobs = plan["jobs"].as_object().context("missing download jobs")?;
@@ -219,8 +218,18 @@ pub fn pin_downloads(dir: &Path, bytes: &[u8], pin: &str) -> Result<String> {
     ensure!(pins.len() == expected, "missing downloaded receipts");
     let bytes = serde_json::to_vec_pretty(&pins)?;
     ensure!(bytes.len() <= 1024 * 1024, "oversized pins file");
-    fs::File::create_new(dir.join("pins.json"))?.write_all(&bytes)?;
+    publish_pins(dir, |path| fs::write(path, &bytes))?;
     Ok(digest(&bytes))
+}
+
+// Linking a finished file creates the final name only if it is still free.
+// A short write must leave no partial pins for the next capture to consume.
+fn publish_pins(dir: &Path, write: impl FnOnce(&Path) -> std::io::Result<()>) -> Result<()> {
+    let mut scratch = crate::support::Scratch::new(dir, "hosted-pins")?;
+    let staged = scratch.path().join("pins.json");
+    write(&staged)?;
+    fs::hard_link(&staged, dir.join("pins.json"))?;
+    scratch.close()
 }
 
 pub fn run(run: &Run, opts: Options, include_windows: bool) -> Result<()> {
@@ -244,6 +253,76 @@ pub fn run(run: &Run, opts: Options, include_windows: bool) -> Result<()> {
 mod tests {
     use super::*;
     use crate::support::Scratch;
+
+    #[test]
+    fn partial_write_and_late_collision_never_publish_partial_or_replace_existing_pins() {
+        let scratch = Scratch::new(&std::env::temp_dir(), "pin-write").unwrap();
+        let root = scratch.path();
+        let file = root.join("pins.json");
+        let failed = publish_pins(root, |staged| {
+            fs::write(staged, b"{")?;
+            assert!(!file.exists());
+            Err(std::io::Error::from_raw_os_error(libc::ENOSPC))
+        })
+        .unwrap_err();
+        assert_eq!(
+            failed
+                .downcast_ref::<std::io::Error>()
+                .unwrap()
+                .raw_os_error(),
+            Some(libc::ENOSPC)
+        );
+        assert_eq!(fs::read_dir(root).unwrap().count(), 0);
+        publish_pins(root, |staged| fs::write(staged, b"complete")).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), b"complete");
+        fs::remove_file(&file).unwrap();
+        let collision = publish_pins(root, |staged| {
+            fs::write(staged, b"late")?;
+            fs::write(&file, b"first")
+        })
+        .unwrap_err();
+        assert_eq!(
+            collision.downcast_ref::<std::io::Error>().unwrap().kind(),
+            std::io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(fs::read(&file).unwrap(), b"first");
+        let bad_parent =
+            publish_pins(&file, |_| panic!("staging under a regular file")).unwrap_err();
+        assert!(bad_parent.downcast_ref::<std::io::Error>().is_some());
+        assert_eq!(fs::read_dir(root).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn capture_preserves_plan_and_inventory_errors_before_publication() {
+        let scratch = Scratch::new(&std::env::temp_dir(), "pin-errors").unwrap();
+        let root = scratch.path();
+        let reject = |bytes: &[u8], message: &str| {
+            let error = pin_downloads(root, bytes, &digest(bytes)).unwrap_err();
+            assert!(error.to_string().contains(message), "{error}");
+            assert!(!root.join("pins.json").exists());
+        };
+        reject(b"{", "EOF");
+        reject(br#"{"jobs":[]}"#, "missing download jobs");
+        reject(br#"{"jobs":{}}"#, "no downloadable receipts");
+        let plan = br#"{"jobs":{"a":{"state":"download"}}}"#;
+        // APFS rejects this name at creation. Linux can deliver it via read_dir.
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            let invalid = root.join(std::ffi::OsStr::from_bytes(b"\xff"));
+            fs::create_dir(&invalid).unwrap();
+            reject(plan, "invalid artifact name");
+            fs::remove_dir(invalid).unwrap();
+        }
+        let artifact = root.join("a");
+        fs::create_dir(&artifact).unwrap();
+        reject(plan, "empty hosted receipt");
+        fs::write(artifact.join("bad name"), b"data").unwrap();
+        reject(plan, "unexpected receipt path");
+        fs::remove_file(artifact.join("bad name")).unwrap();
+        std::os::unix::fs::symlink(root, artifact.join("link")).unwrap();
+        reject(plan, "trace input alias");
+    }
 
     #[test]
     fn capture_requires_all_and_only_downloads_and_never_replaces_pins() {
@@ -312,7 +391,12 @@ mod tests {
         fs::rename(&log, &renamed).unwrap();
         assert!(inventory(dir, &checksum).is_err());
         std::os::unix::fs::symlink(&renamed, &log).unwrap();
-        assert!(inventory(dir, &checksum).is_err());
+        assert!(
+            inventory(dir, &checksum)
+                .unwrap_err()
+                .to_string()
+                .contains("trace input alias")
+        );
         fs::remove_file(log).unwrap();
         fs::rename(renamed, dir.join("mutations/a.stdout.log")).unwrap();
         fs::write(dir.join("extra"), []).unwrap();

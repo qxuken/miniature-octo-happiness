@@ -226,7 +226,7 @@
     "xtask/src/r1_plan/qualify/dispatch.rs": "a82765777a30f97159c2507d35c68137c4ae792541c93e9dfb59eb99b2526a4e",
     "xtask/src/r1_plan/qualify/dispatch/capture.rs": "ce77eafbe81ce2c8d0645a7ab25e9529bb738b4555ee15790d338041707cfcf0",
     "xtask/src/r1_plan/qualify/dispatch/retry.rs": "5be158cd825d55055773b07d6ba5a6c49452c5796bf2f32de1bb75cd56c8bab1",
-    "xtask/src/r1_plan/qualify/dispatch/unix.rs": "8198aff60e82b39660a2deaffab53653cad1b2256a74c28d2e4619ea19363725",
+    "xtask/src/r1_plan/qualify/dispatch/unix.rs": "a1944d5fd68e0f702c848470d397e65839d15dffb636f6f5ebfaa839eaa6a0d3",
     "xtask/src/r1_plan/qualify/windows.rs": "ede74d2edf20620cd990594b567bb2243eed16531501b748b61f33bde9c2f027",
     "xtask/src/r1_plan/qualify/worker.rs": "a6a638ab2a4fef64e4d855f0294d5e45a87efde0f8201757bea8a394cab04ecf",
     "xtask/src/r1_plan/qualify/worker/hosts.rs": "82d87aaa74ba5880da85da85ab5efa2ef1089ee5ed08309bfb023bdd5146b620",
@@ -526,7 +526,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "71b0d8ddaebbb9573575ad4f46a3eda70399bc18c3630593fb14b22cc8f690eb",
+    "xtask/tests/mutations.json": "47fd97be59220e69f12aeac7a4de64c7b3ae0e371fcbec0e2efc68a430ee4189",
     "xtask/tests/supervise.rs": "955720b31584d42599caa0b73c0f4a3e684455c591e9b72ed87f7777f312b474",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -638,7 +638,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 6357
+    "xtask::xtask": 6359
   },
   "groups": [
     {
@@ -115627,6 +115627,307 @@
       "arms": [
         "Kind :: Thread",
         "Kind :: Address"
+      ]
+    },
+    {
+      "name": "HOSTED-PINS-FILES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+        "owner": "inventory_pin",
+        "kind": "for_iteration",
+        "conditions": [
+          "hashes"
+        ],
+        "start_byte": 1081
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "pin_binds_every_file_name_and_byte_in_sorted_order"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-pins-files"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-PINS-REPLAY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+        "owner": "inventory",
+        "kind": "try_propagation",
+        "conditions": [
+          "qualification_inventory(dir, &[])"
+        ],
+        "start_byte": 1498
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "pin_binds_every_file_name_and_byte_in_sorted_order"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-pins-replay"
+      ]
+    },
+    {
+      "name": "HOSTED-PINS-DECODE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+        "owner": "pin_downloads",
+        "kind": "try_propagation",
+        "conditions": [
+          "delivery::json(bytes)"
+        ],
+        "start_byte": 6799
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "capture_preserves_plan_and_inventory_errors_before_publication"
+        },
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "capture_requires_all_and_only_downloads_and_never_replaces_pins"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-pins-decode"
+      ]
+    },
+    {
+      "name": "HOSTED-PINS-JOBS",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+        "owner": "pin_downloads",
+        "kind": "try_propagation",
+        "conditions": [
+          "plan[\"jobs\"].as_object().context(\"missing download jobs\")"
+        ],
+        "start_byte": 6874
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "capture_preserves_plan_and_inventory_errors_before_publication"
+        },
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "capture_requires_all_and_only_downloads_and_never_replaces_pins"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-pins-jobs"
+      ]
+    },
+    {
+      "name": "HOSTED-PINS-ENTRIES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+        "owner": "pin_downloads",
+        "kind": "for_iteration",
+        "conditions": [
+          "fs::read_dir(dir)?"
+        ],
+        "start_byte": 7154
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "capture_requires_all_and_only_downloads_and_never_replaces_pins"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-pins-entries"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-PINS-NAME",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+        "owner": "pin_downloads",
+        "kind": "try_propagation",
+        "conditions": [
+          "entry\n            .file_name()\n            .into_string()\n            .map_err(|_| anyhow::anyhow!(\"invalid artifact name\"))"
+        ],
+        "start_byte": 7359
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "capture_preserves_plan_and_inventory_errors_before_publication"
+        },
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "capture_requires_all_and_only_downloads_and_never_replaces_pins"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-pins-name"
+      ]
+    },
+    {
+      "name": "HOSTED-PINS-INVENTORY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+        "owner": "pin_downloads",
+        "kind": "try_propagation",
+        "conditions": [
+          "qualification_inventory(&entry.path(), &[])"
+        ],
+        "start_byte": 7659
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "capture_preserves_plan_and_inventory_errors_before_publication"
+        },
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "capture_requires_all_and_only_downloads_and_never_replaces_pins"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-pins-inventory"
+      ]
+    },
+    {
+      "name": "HOSTED-PINS-PIN",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+        "owner": "pin_downloads",
+        "kind": "try_propagation",
+        "conditions": [
+          "inventory_pin(&hashes)"
+        ],
+        "start_byte": 7710
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "capture_preserves_plan_and_inventory_errors_before_publication"
+        },
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "capture_requires_all_and_only_downloads_and_never_replaces_pins"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-pins-pin"
+      ]
+    },
+    {
+      "name": "HOSTED-PINS-STAGE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+        "owner": "publish_pins",
+        "kind": "try_propagation",
+        "conditions": [
+          "crate::support::Scratch::new(dir, \"hosted-pins\")"
+        ],
+        "start_byte": 8302
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "partial_write_and_late_collision_never_publish_partial_or_replace_existing_pins"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-pins-stage"
+      ]
+    },
+    {
+      "name": "HOSTED-PINS-WRITE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+        "owner": "publish_pins",
+        "kind": "try_propagation",
+        "conditions": [
+          "write(&staged)"
+        ],
+        "start_byte": 8374
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "partial_write_and_late_collision_never_publish_partial_or_replace_existing_pins"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-pins-write"
+      ]
+    },
+    {
+      "name": "HOSTED-PINS-LINK",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+        "owner": "publish_pins",
+        "kind": "try_propagation",
+        "conditions": [
+          "fs::hard_link(&staged, dir.join(\"pins.json\"))"
+        ],
+        "start_byte": 8426
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "partial_write_and_late_collision_never_publish_partial_or_replace_existing_pins"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-pins-link"
       ]
     }
   ],
