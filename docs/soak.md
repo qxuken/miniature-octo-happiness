@@ -38,19 +38,21 @@ paths. It makes no claim about object identity after reloading.
 
 For nested runs with 256 pairs per writer, round nine exercises the
 first eviction. After releasing the oldest bookmark, the driver opens
-and verifies the current and eight retained roots under 8 MiB. It
-copies the original to a new file, requires an 8 MiB compaction to
+and verifies the current and eight retained roots under 4,224 KiB. It
+copies the original to a new file, requires compaction at that cap to
 return `Limit`, compares the entire canonical file byte for byte and
-reopens all nine roots at 8 MiB. Normal 16 MiB compaction follows.
+reopens all nine roots at 4,224 KiB. Normal 16 MiB compaction follows.
 The additional work contributes to the full round time. The compact
 phase timer covers the normal attempt alone. The refusal is a measured
-boundary for this workload. Revisit the threshold if memory use changes.
+point for this workload. Revisit the threshold if memory use changes.
 A run ending before round nine provides no evidence for the refusal.
 
 Replay binds the nested setting to the command and checks
 `nested_bytes` on every row including completion. It requires
-`refused_compaction_bytes` equal to 8,388,608 only on that ninth
-round. Older scalar evidence omits these fields.
+`refused_compaction_bytes` equal to 4,325,376 only on that ninth
+round. The previous driver at b079946a expected 8,388,608 bytes.
+Replay selects that threshold from the verified source hash of the
+archived driver. Older scalar evidence omits these fields.
 
 Each round performs:
 

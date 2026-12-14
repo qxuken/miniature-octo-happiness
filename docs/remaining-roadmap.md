@@ -8316,3 +8316,21 @@ Fresh extraction reproduced both reports and the failed-copy retry.
   preserve staged backup and generic copy semantics, and qualify the
   changed interruption order and tighter refusal boundaries. The
   prototype has no production or Windows qualification.
+
+### Bounded private V2 scratch at ae98c7ad
+
+* [Native integration](compaction-headroom.md#native-integration-at-ae98c7ad)
+  reproduced both one-byte boundaries over 156 trials and retained the
+  empty-destination budget guarantee for staged V2 backups. Both hosts
+  completed the 32-round nested lifecycle drill and replayed the earlier
+  driver receipts. The simulator exercised failures at all 51 tail writes.
+* Debug and release each passed 940 tests on macOS (seven ignored) and
+  989 in Docker Linux (five ignored). Both profiles on both hosts caught
+  all five selected mutations. Three CLI tests, formatting and strict
+  Clippy passed on macOS. Fresh NAS extraction reproduced the review.
+* Source reconciliation found 13,268 decisions in 260 files, zero
+  individual runtime gaps, 7,959 tooling gaps and 5,925 blind spots.
+  These counts leave independent review, compiler coverage, broader
+  resource pressure and full candidate qualification open. Repeat the
+  near-cap interruption and space-exhaustion campaigns with the new
+  scratch write order.
