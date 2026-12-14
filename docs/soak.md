@@ -28,6 +28,30 @@ width. Earlier four-key evidence with two-byte keys can still be
 replayed. A new run binds its width to the command and requires
 `4 * N` records in every round and the completion line.
 
+Add `--nested` to store a map whose keys `a` and `b` reference one
+128-byte value. Both sides of the transaction receive the same map.
+The first eight bytes encode the counter in little-endian order.
+The rest encode a deterministic sequence ending with writer and slot.
+Every read checks the exact map size, both keys, every payload byte
+and agreement between the counters. This checks content across shared
+paths. It makes no claim about object identity after reloading.
+
+For nested runs with 256 pairs per writer, round nine exercises the
+first eviction. After releasing the oldest bookmark, the driver opens
+and verifies the current and eight retained roots under 8 MiB. It
+copies the original to a new file, requires an 8 MiB compaction to
+return `Limit`, compares the entire canonical file byte for byte and
+reopens all nine roots at 8 MiB. Normal 16 MiB compaction follows.
+The additional work contributes to the full round time. The compact
+phase timer covers the normal attempt alone. The refusal is a measured
+boundary for this workload. Revisit the threshold if memory use changes.
+A run ending before round nine provides no evidence for the refusal.
+
+Replay binds the nested setting to the command and checks
+`nested_bytes` on every row including completion. It requires
+`refused_compaction_bytes` equal to 8,388,608 only on that ninth
+round. Older scalar evidence omits these fields.
+
 Each round performs:
 
 1. Open with a 16 MiB live core allocation limit. Two synchronized writer threads
@@ -399,3 +423,77 @@ receipt at `d4e1c9b3` and four rejections. Changing the width to 257,
 changing the driver argument, and changing the recorded key count at
 round nine or completion all failed. Both log edits preserved byte
 length and updated the two recorded log hashes.
+
+## Nested workload at b079946a
+
+Both arm64 hosts used release drivers from
+`b079946a69339582a11f3ed4cc6b6e5891b38908`. Each ran a scalar control
+and two nested schedules with a 300-second ceiling. All reached their
+round counts. The 10-round runs ended at revision 654. The 32-round
+runs ended at revision 2,106 after 2,048 paired commits, 32 retentions
+and 24 releases. All six ended with eight retained roots.
+
+| Host | Shape | Keys | Rounds | Elapsed ms | Reader iterations | Peak writer bytes | Max pre-compaction bytes | Final bytes |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| macOS | Scalar | 4 | 10 | 6,196 | 15,552,712 | 74,384 | 917,504 | 122,880 |
+| macOS | Nested | 132 | 10 | 6,893 | 11,305,130 | 1,255,376 | 5,324,800 | 4,268,032 |
+| macOS | Nested | 1,024 | 32 | 27,069 | 39,993,161 | 4,611,188 | 10,747,904 | 8,118,272 |
+| Docker Linux | Scalar | 4 | 10 | 447 | 947,576 | 74,160 | 917,504 | 122,880 |
+| Docker Linux | Nested | 132 | 10 | 1,188 | 839,222 | 1,255,376 | 5,324,800 | 4,268,032 |
+| Docker Linux | Nested | 1,024 | 32 | 8,949 | 5,765,049 | 4,610,866 | 10,747,904 | 8,118,272 |
+
+At 1,024 keys, full-round p50/p99 was 860/932 ms on macOS and
+234/666 ms on Linux. The nearest-rank p99 is the maximum of 32 rounds.
+Process RSS samples peaked at 23,296 and 17,692 KiB respectively.
+Writer peaks exclude offline maintenance and harness buffers. At revision
+588 each host verified the 8 MiB refusal, unchanged bytes, all roots and
+successful retry at 16 MiB. Each retained an empty scratch file from
+the failed attempt. The retry used a fresh name.
+
+### Larger graphs and recovery
+
+Exploratory macOS probes at 1,024 keys found two larger layouts that
+exceeded the 16 MiB compaction budget. Adding a list between the map
+and byte value failed at round eight. Adding a separate unsigned counter
+to that list already hit `Limit` during the single seed commit. Splitting
+the seed into two commits reached round six before compaction failed.
+The archive preserves the two unmodified pre-retry database images,
+probe sources and logs. On copies of each image, both hosts reproduced
+`Limit` at 16 MiB, compared all original bytes, and verified the current
+and retained roots before and after refusal. A separate 32 MiB compaction
+then succeeded. Both hosts reopened and checked all roots again at 16 MiB.
+
+| Layout | Revision | Retained | Original bytes | After 32 MiB retry |
+|---|---:|---:|---:|---:|
+| Map → list → bytes | 522 | 8 | 14,123,008 | 12,050,432 |
+| Map → list → counter and bytes | 393 | 6 | 15,900,672 | 13,828,096 |
+
+These are observed pass and refusal points. The minimum budgets and
+the allocation responsible for each refusal remain unmeasured.
+
+### Reproduction
+
+Use a clean checkout at the tested revision with a new output path.
+
+```sh
+cargo +1.100.0 xtask soak --nested --pairs-per-writer 256 --seconds 300 --rounds 32 --output "$out"
+cargo +1.100.0 xtask soak-verify "$out"
+```
+
+Check the [archive digest](decisions/nested-soak-b079946a.sha256) in
+`qualification-b079946a` on the NAS and extract it to a new directory.
+From the same checkout on macOS with jq and the offline Cargo cache, run
+
+```sh
+cargo +1.100.0 build --offline --locked --release -p xtask
+bash "$extracted/verify" > "$extracted/repeated.log"
+cmp "$extracted/checked.log" "$extracted/repeated.log"
+bash "$extracted/retry" > "$extracted/recovered.log"
+cmp "$extracted/retry-mac.log" "$extracted/recovered.log"
+```
+
+Replay checked six runs and the previous scalar 1,024-key receipt.
+Five controls changed the setting type, command argument, round payload
+size, completion payload size and refusal budget. The three log edits
+preserved length and refreshed both stored log hashes. All five failed
+for the expected reasons.

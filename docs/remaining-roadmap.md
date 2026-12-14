@@ -8286,3 +8286,21 @@ Fresh extraction reproduced both reports and the failed-copy retry.
   and four negative controls. Formatting and strict Clippy passed on
   both changed targets on macOS. Source reconciliation counted 13,249
   decisions, 5,912 blind spots and 7,943 open tooling records.
+
+### Nested records and compaction headroom
+
+* [Nested lifecycle checks at b079946a](soak.md#nested-workload-at-b079946a)
+  reached revision 2,106 with 1,024 keys and eight retained roots on
+  macOS and Docker Linux arm64. Both checked every byte after compaction
+  refused an 8 MiB budget at revision 588, reopened all roots and retried
+  at 16 MiB. Two larger list layouts still hit the 16 MiB cap. Both
+  hosts verified the two preserved images after refusal and after a
+  32 MiB retry. Identify peak allocations and measure the crossover
+  before changing compaction.
+* Debug and release each passed three driver tests and the xtask
+  binary suite (408 passed and three ignored on macOS, 446 passed
+  and one ignored on Linux). Formatting and strict Clippy passed
+  locally. NAS readback reproduced six runs, one earlier receipt,
+  five negative controls and both larger-image recoveries. Source
+  reconciliation found 13,264 decisions across 260 files, 5,925
+  blind spots and 7,958 tooling gaps. Independent review remains open.
