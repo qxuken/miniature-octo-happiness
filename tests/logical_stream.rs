@@ -1232,6 +1232,49 @@ fn reject_admin(result: std::process::Output, error: weekend_db::Error) {
 }
 
 #[test]
+fn admin_profiles_gate_each_logical_command_before_reporting_success() {
+    use weekend_db::Error;
+    let dir = Trial::new("admin-logical-profile");
+    let wire = include_bytes!("fixtures/logical-v1.bin").as_slice();
+    let input = dir.0.join("input");
+    fs::write(&input, wire).unwrap();
+
+    for (import, export) in [("import", "export"), ("import-stream", "export-stream")] {
+        let db = dir.0.join(import);
+        let output = dir.0.join(export);
+        for (command, source, destination) in [(import, &input, &db), (export, &db, &output)] {
+            let run = |profile: &str| {
+                Command::new(env!("CARGO_BIN_EXE_weekend-admin"))
+                    .args(["--db-limits", profile, command])
+                    .arg(source)
+                    .arg(destination)
+                    .output()
+                    .unwrap()
+            };
+            let invalid = run("max_depth=65");
+            assert!(invalid.stdout.is_empty());
+            reject_admin(invalid, Error::Invalid);
+            assert!(!destination.try_exists().unwrap());
+
+            let limited = run("max_entries=0");
+            assert!(limited.stdout.is_empty());
+            reject_admin(limited, Error::Limit);
+            if command == "export-stream" {
+                // Streaming opens the output before checking the source.
+                assert_eq!(fs::metadata(destination).unwrap().len(), 0);
+                fs::remove_file(destination).unwrap();
+            } else {
+                assert!(!destination.try_exists().unwrap());
+            }
+
+            let retry = invoke_admin(command, source, destination, &[]);
+            assert!(retry.status.success(), "{command}: {retry:?}");
+        }
+        assert_eq!(fs::read(output).unwrap(), wire);
+    }
+}
+
+#[test]
 fn admin_stream_commands_preserve_error_statuses_and_round_trip_the_fixture() {
     let dir = Trial::new("admin-stream-commands");
     let wire = include_bytes!("fixtures/logical-v1.bin").as_slice();
