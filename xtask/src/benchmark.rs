@@ -75,6 +75,70 @@ fn parse(raw: &str) -> Result<Vec<Row>> {
     ensure!(!rows.is_empty(), "no benchmark cases");
     Ok(rows)
 }
+
+// Independent contract for tools/benchmark.rs. Agreement across runs alone
+// cannot detect a case dropped from every sample.
+const BASE: &[(&str, u64, bool)] = &[
+    ("memory_point_read", 100_000, false),
+    ("memory_nested_edit", 10_000, false),
+    ("memory_list_middle_pair", 1_000, false),
+    ("memory_batch16_commit", 500, false),
+    ("memory_conflict_pair", 2_000, false),
+    ("codec_memory_commit", 64, false),
+    ("codec_memory_image", 0, true),
+    ("file_fullsync_commit", 64, false),
+    ("file_fullsync_batch16_commit", 64, false),
+    ("file_retained_history_commit", 128, false),
+    ("file_head_read", 10_000, false),
+    ("file_retained_history_image", 0, true),
+    ("file_history_reopen", 3, false),
+];
+const COMPACT: &[(&str, u64, bool)] = &[
+    ("file_compaction", 1, true),
+    ("file_compacted_reopen", 3, false),
+    ("file_compacted_head_read", 10_000, false),
+    ("file_compaction_without_retention", 1, true),
+];
+
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+fn workload(rows: &[Row], compact: bool, dir: &Path, elapsed: f64) -> Result<()> {
+    let extra = if compact { COMPACT } else { &[] };
+    ensure!(
+        rows.len() == BASE.len() + extra.len(),
+        "benchmark workload length mismatch"
+    );
+    let mut ns = 0u128;
+    let mut bytes = 0;
+    for (row, &(name, count, image)) in rows.iter().zip(BASE.iter().chain(extra)) {
+        ensure!(
+            row.name == name && row.operations == count && (row.bytes > 0) == image,
+            "benchmark workload mismatch at {name}"
+        );
+        ns = ns
+            .checked_add(row.elapsed)
+            .context("benchmark time overflow")?;
+        if image {
+            bytes = row.bytes;
+        }
+    }
+    ensure!(
+        ns as f64 / 1e9 <= elapsed,
+        "benchmark timings exceed process duration"
+    );
+    // The last image size is the retained history, or its final compaction
+    // after releasing both bookmarks. No writes follow that measurement.
+    let folder = fs::symlink_metadata(dir)?;
+    ensure!(
+        folder.is_dir() && !reparse(&folder),
+        "invalid benchmark sample directory"
+    );
+    let history = fs::symlink_metadata(dir.join("history.db"))?;
+    ensure!(
+        history.is_file() && !reparse(&history) && history.len() == bytes,
+        "benchmark final history image size mismatch"
+    );
+    Ok(())
+}
 fn number(n: f64) -> String {
     // Match the historical human-readable CSV: two-place rounding, trim
     // redundant fractional zeros but keep .0 for whole nonzero measurements.
@@ -155,15 +219,31 @@ fn retained_text(root: &Path, name: &str) -> Result<(String, String)> {
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
-fn successful_command<'a>(commands: &'a [Value], name: &str) -> Result<&'a [Value]> {
-    let mut matching = commands.iter().filter(|row| row["name"] == name);
-    let command = matching
-        .next()
-        .with_context(|| format!("missing benchmark command {name}"))?;
+fn successful_command(root: &Path, command: &Value, name: &str) -> Result<f64> {
     let supervisor = &command["supervision"];
+    let process = crate::delivery::read_json(&root.join(format!("{name}.process.json")))?;
     ensure!(
-        matching.next().is_none()
-            && command["stdout"] == format!("{name}.stdout.log")
+        process == *supervisor && supervisor["pid"].as_u64().is_some_and(|n| n > 0),
+        "benchmark process receipt mismatch for {name}"
+    );
+    for stream in ["stdout", "stderr"] {
+        let log = format!("{name}.{stream}.log");
+        let meta = fs::symlink_metadata(root.join(&log))?;
+        ensure!(
+            command[stream] == log
+                && meta.is_file()
+                && !reparse(&meta)
+                && supervisor[format!("{stream}_bytes")] == meta.len()
+                && meta.len() <= 64 * 1024 * 1024,
+            "benchmark {name} {stream} transcript length mismatch"
+        );
+    }
+    ensure!(
+        command["name"] == name
+            && command["cwd"].is_string()
+            && command["maximum_bytes"] == 64 * 1024 * 1024
+            && command["timeout_seconds"].as_f64()
+                == Some(if name == "build" { 300. } else { 180. })
             && command["passed"] == true
             && command["exit_code"] == 0
             && command["invocation_error"].is_null()
@@ -172,13 +252,14 @@ fn successful_command<'a>(commands: &'a [Value], name: &str) -> Result<&'a [Valu
             && supervisor["failure"].is_null()
             && supervisor["cleanup_failure"].is_null()
             && supervisor["timed_out"] == false
+            && supervisor["stopped"] == false
             && supervisor["cancelled"] == false,
         "unsuccessful or ambiguous benchmark command {name}"
     );
-    command["argv"]
-        .as_array()
-        .map(Vec::as_slice)
-        .context("missing benchmark command arguments")
+    supervisor["elapsed_seconds"]
+        .as_f64()
+        .filter(|n| *n >= 0.)
+        .context("benchmark duration")
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
@@ -220,7 +301,18 @@ pub fn verify(root: &Path, source: &str, tree: &Path) -> Result<Value> {
     let commands = report["commands"]
         .as_array()
         .context("missing benchmark commands")?;
-    let build = successful_command(commands, "build")?;
+    ensure!(
+        commands.len() == runs + 3
+            && commands[0]["name"] == "source"
+            && commands[1]["name"] == "dirty",
+        "benchmark command inventory mismatch"
+    );
+    let build_command = &commands[2];
+    successful_command(root, build_command, "build")?;
+    let build = build_command["argv"]
+        .as_array()
+        .context("benchmark build arguments")?
+        .as_slice();
     let [prefix @ .., target] = build else {
         anyhow::bail!("missing benchmark build target")
     };
@@ -243,17 +335,27 @@ pub fn verify(root: &Path, source: &str, tree: &Path) -> Result<Value> {
         .filter(|path| !path.is_empty())
         .context("invalid benchmark build target")?;
     let binary = format!("{}/release/benchmark", target.trim_end_matches('/'));
+    let output_root = commands[3]["argv"][1]
+        .as_str()
+        .and_then(|p| p.strip_suffix("/files-1"))
+        .filter(|p| p.starts_with('/'))
+        .context("benchmark output root")?;
     let mut samples = Vec::with_capacity(runs);
     for (index, expected_hash) in hashes.iter().enumerate() {
         let sample = index + 1;
         let name = format!("sample-{sample}");
-        let args = successful_command(commands, &name)?;
+        let command = &commands[index + 3];
+        let elapsed = successful_command(root, command, &name)?;
+        let args = command["argv"]
+            .as_array()
+            .context("benchmark sample arguments")?
+            .as_slice();
         let compact_flag = if compact { &["--compact"][..] } else { &[][..] };
         ensure!(
-            matches!(args, [program, output, flags @ ..]
+            command["cwd"] == build_command["cwd"]
+                && matches!(args, [program, output, flags @ ..]
                 if program == &binary
-                    && output.as_str().and_then(|path| path.rsplit('/').next())
-                        == Some(&format!("files-{sample}"))
+                    && output == &format!("{output_root}/files-{sample}")
                     && flags.iter().eq(compact_flag.iter())),
             "benchmark sample {sample} used different arguments"
         );
@@ -264,10 +366,12 @@ pub fn verify(root: &Path, source: &str, tree: &Path) -> Result<Value> {
             "benchmark sample {sample} digest or transcript mismatch"
         );
         let rows = parse(&csv)?;
-        ensure!(
-            rows.iter().any(|row| row.name == "file_compaction") == compact,
-            "benchmark sample {sample} compaction case mismatch"
-        );
+        workload(
+            &rows,
+            compact,
+            &root.join(format!("files-{sample}")),
+            elapsed,
+        )?;
         samples.push(rows);
     }
     let (summary, summary_hash) = retained_text(root, "summary.csv")?;
@@ -323,10 +427,20 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
             let raw = c.output.join(format!("run-{i}.csv"));
             fs::copy(c.output.join(format!("{label}.stdout.log")), &raw)?;
             let rows = parse(&fs::read_to_string(&raw)?)?;
-            ensure!(
-                rows.iter().any(|r| r.name == "file_compaction") == opts.compact,
-                "requested compaction case missing or unexpected"
-            );
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            {
+                let command = c.evidence["commands"]
+                    .as_array()
+                    .and_then(|rows| rows.last())
+                    .context("missing benchmark sample")?;
+                let elapsed = successful_command(&c.output, command, &label)?;
+                workload(
+                    &rows,
+                    opts.compact,
+                    &c.output.join(format!("files-{i}")),
+                    elapsed,
+                )?;
+            }
             samples.push(rows);
             raw_hashes.push(sha(&raw)?);
         }
@@ -363,8 +477,23 @@ mod tests {
         fs::write(tree.join("Cargo.lock"), "workspace lock").unwrap();
         let evidence = scratch.path().join("proof");
         fs::create_dir(&evidence).unwrap();
-        let raw = format!("{HEADER}\npoint,2,8,0\n");
-        let summary = format!("{SUMMARY}point,2,4.0,4.0,4.0,0\n");
+        let mut raw = format!("{HEADER}\n");
+        for &(name, count, image) in BASE {
+            raw.push_str(&format!(
+                "{name},{count},{count},{}\n",
+                if image { 128 } else { 0 }
+            ));
+        }
+        let summary = summarize(&[parse(&raw).unwrap()]).unwrap();
+        fs::create_dir(evidence.join("files-1")).unwrap();
+        fs::write(evidence.join("files-1/history.db"), [0; 128]).unwrap();
+        for file in [
+            "build.stdout.log",
+            "build.stderr.log",
+            "sample-1.stderr.log",
+        ] {
+            fs::write(evidence.join(file), "").unwrap();
+        }
         for (name, contents) in [
             ("run-1.csv", &raw),
             ("sample-1.stdout.log", &raw),
@@ -373,11 +502,21 @@ mod tests {
             fs::write(evidence.join(name), contents).unwrap();
         }
         let hash = |name| retained_text(&evidence, name).unwrap().1;
-        let command = |name, args| {
+        let command = |name: &str, args: Value| {
+            let process = json!({
+                "returncode":0,"cleanup_verified":true,"timed_out":false,"cancelled":false,
+                "stopped":false,"elapsed_seconds":1.0,"pid":123,"stderr_bytes":0,
+                "stdout_bytes":if name=="build" {0} else {raw.len()}
+            });
+            fs::write(
+                evidence.join(format!("{name}.process.json")),
+                process.to_string(),
+            )
+            .unwrap();
             json!({"name":name,"argv":args,"stdout":format!("{name}.stdout.log"),
-            "passed":true,"exit_code":0,"supervision":{
-                "returncode":0,"cleanup_verified":true,"timed_out":false,"cancelled":false
-            }})
+            "stderr":format!("{name}.stderr.log"),"cwd":"/work","maximum_bytes":67108864,
+            "timeout_seconds":if name=="build" {300.0} else {180.0},
+            "passed":true,"exit_code":0,"supervision":process})
         };
         let inputs = json!(snapshot(&tree).unwrap());
         let mut report = json!({
@@ -386,6 +525,7 @@ mod tests {
             "benchmark_source_sha256":inputs["tools/benchmark.rs"],
             "requested_runs":1,"compact":false,"raw_csv_sha256":[hash("run-1.csv")],
             "summary_sha256":hash("summary.csv"),"commands":[
+                {"name":"source"},{"name":"dirty"},
                 command("build",json!(["cargo","build","--offline","--locked","--release","--bin","benchmark","--target-dir","/build"])),
                 command("sample-1",json!(["/build/release/benchmark","/output/files-1"]))
             ]
@@ -396,6 +536,26 @@ mod tests {
         let check = |source| verify(&evidence, source, &tree);
         write_report(&report);
         assert_eq!(check(SOURCE).unwrap()["runs"], 1);
+        for (pointer, value) in [
+            ("/commands/3/supervision/pid", json!(456)),
+            ("/commands/3/timeout_seconds", json!(10)),
+            ("/commands/3/maximum_bytes", json!(10)),
+            ("/commands/3/cwd", json!("/other")),
+            ("/commands/3/stderr", json!("other.log")),
+        ] {
+            let mut changed = report.clone();
+            *changed.pointer_mut(pointer).unwrap() = value;
+            write_report(&changed);
+            assert!(check(SOURCE).is_err(), "{pointer}");
+        }
+        let mut extra = report.clone();
+        extra["commands"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"name":"sample-2"}));
+        write_report(&extra);
+        assert!(check(SOURCE).is_err());
+        write_report(&report);
         assert!(
             check("different source")
                 .unwrap_err()
@@ -442,6 +602,44 @@ mod tests {
                 .contains("aggregation")
         );
         scratch.close().unwrap();
+    }
+
+    #[test]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
+    fn workload_requires_each_case_and_the_final_history_size_in_both_modes() {
+        let dir = crate::support::Scratch::new(&std::env::temp_dir(), "benchmark-rows").unwrap();
+        for compact in [false, true] {
+            let mut rows: Vec<_> = BASE
+                .iter()
+                .chain(if compact { COMPACT } else { &[] })
+                .enumerate()
+                .map(|(i, &(name, operations, image))| Row {
+                    name: name.into(),
+                    operations,
+                    elapsed: u128::from(operations),
+                    bytes: if image { i as u64 + 1 } else { 0 },
+                })
+                .collect();
+            let file = dir.path().join("history.db");
+            fs::write(&file, [0; 1]).unwrap();
+            assert!(workload(&rows, compact, dir.path(), 1.).is_err());
+            fs::write(&file, vec![0; if compact { 17 } else { 12 }]).unwrap();
+            workload(&rows, compact, dir.path(), 1.).unwrap();
+            assert!(workload(&rows, !compact, dir.path(), 1.).is_err());
+            assert!(workload(&rows, compact, dir.path(), 0.).is_err());
+            assert!(workload(&rows[1..], compact, dir.path(), 1.).is_err());
+            for i in 0..rows.len() {
+                rows[i].operations += 1;
+                assert!(workload(&rows, compact, dir.path(), 1.).is_err());
+                rows[i].operations -= 1;
+                let original = rows[i].bytes;
+                rows[i].bytes = u64::from(original == 0);
+                assert!(workload(&rows, compact, dir.path(), 1.).is_err());
+                rows[i].bytes = original;
+            }
+            rows.swap(0, 1);
+            assert!(workload(&rows, compact, dir.path(), 1.).is_err());
+        }
     }
 
     #[test]
