@@ -62,6 +62,13 @@ impl ReadOnlyDatabase {
     pub fn memory_usage(&self) -> crate::MemoryUsage {
         self.db.memory_usage()
     }
+
+    /// Return the persistent database identity captured at open, without I/O.
+    /// Backups and restores share it. Check revisions or receipts separately
+    /// when distinguishing different points in the same history.
+    pub fn storage_identity(&self) -> [u8; 16] {
+        self.identity
+    }
 }
 
 #[cfg(test)]
@@ -81,12 +88,14 @@ mod tests {
             ReadOnlyDatabase::open_on(disk, DatabaseOptions::default()).unwrap()
         }
         let mut view = reader([1; 16], false);
+        assert_eq!(view.storage_identity(), [1; 16]);
         for (identity, advance, expected) in [
             ([1; 16], false, Ok(())),
             ([2; 16], false, Err(crate::Error::Corrupt)),
             ([1; 16], true, Err(crate::Error::Corrupt)),
         ] {
             let replacement = reader(identity, advance);
+            assert_eq!(replacement.storage_identity(), identity);
             assert_eq!(replacement.identity != view.identity, identity != [1; 16]);
             assert_eq!(replacement.slot != view.slot, advance);
             view.source = replacement.source;

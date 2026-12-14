@@ -152,6 +152,10 @@ jobs:
               --revision $revision --artifact-source $sourceId --host $triple `
               --profile $buildMode --evidence-sha256 $pin
             if ($LASTEXITCODE -ne 0) { throw "Operator replay failed for $relative" }
+            # Use the observer built in this checkout, never the uploaded binary.
+            cargo run --offline --locked --manifest-path tools/incident-recovery/Cargo.toml `
+              --target-dir target/incident-recovery -- reopen "target/operator-delivered/$relative"
+            if ($LASTEXITCODE -ne 0) { throw "Operator image verification failed for $relative" }
           }
           Test-OperatorReceipt 'operator-recovery' 'debug' $env:R2_ENGINE_SOURCE
           Test-OperatorReceipt 'operator-recovery-release' 'release' $env:R2_ENGINE_SOURCE
