@@ -46,6 +46,35 @@ pub fn run(run: &Run, opts: Options, include_windows: bool) -> Result<()> {
     Ok(())
 }
 
+pub(super) struct Scheduled<'a> {
+    pub artifact: (String, u64, &'a Value),
+    /// Publication runs both profiles in one job outside the matrix.
+    pub row: Option<Value>,
+}
+
+pub(super) fn scheduled(dispatch: &Dispatch, include_windows: bool) -> Result<Vec<Scheduled<'_>>> {
+    let matrix: Value = serde_json::from_slice(&dispatch.files["matrix.json"])?;
+    let mut jobs = Vec::new();
+    for row in matrix["include"].as_array().context("matrix")? {
+        match row["os"].as_str() {
+            Some("windows-latest") if !include_windows => continue,
+            Some("ubuntu-latest" | "macos-latest" | "windows-latest") => (),
+            _ => anyhow::bail!("unsupported worker"),
+        }
+        jobs.push(Scheduled {
+            artifact: dispatch.worker(row)?,
+            row: Some(row.clone()),
+        });
+    }
+    if include_windows && let Some(&id) = dispatch.jobs.get(PUBLICATION) {
+        jobs.push(Scheduled {
+            artifact: dispatch.artifact(id, "r1-windows-logical-publication")?,
+            row: None,
+        });
+    }
+    Ok(jobs)
+}
+
 fn plan(
     dispatch: &Dispatch,
     artifacts: &[Value],
@@ -53,22 +82,13 @@ fn plan(
     run: u64,
     include_windows: bool,
 ) -> Result<Value> {
-    let matrix: Value = serde_json::from_slice(&dispatch.files["matrix.json"])?;
     let mut jobs = json!({});
     let mut ids = BTreeSet::new();
-    let mut scheduled = Vec::new();
-    for row in matrix["include"].as_array().context("matrix")? {
-        match row["os"].as_str() {
-            Some("windows-latest") if !include_windows => continue,
-            Some("ubuntu-latest" | "macos-latest" | "windows-latest") => (),
-            _ => anyhow::bail!("unsupported worker"),
-        }
-        scheduled.push(dispatch.worker(row)?);
-    }
-    if include_windows && let Some(&id) = dispatch.jobs.get(PUBLICATION) {
-        scheduled.push(dispatch.artifact(id, "r1-windows-logical-publication")?);
-    }
-    for (name, id, job) in scheduled {
+    for Scheduled {
+        artifact: (name, id, job),
+        ..
+    } in scheduled(dispatch, include_windows)?
+    {
         let entry = &mut jobs[&name];
         *entry = json!({"job_id":id,"status":job["status"],"conclusion":job["conclusion"]});
         if !dispatch.passed.contains(&id) {
@@ -222,6 +242,27 @@ mod tests {
         assert_eq!(workers[release]["state"], "unsuccessful");
         assert!(workers[release].get("zip").is_none());
         d.jobs.insert(PUBLICATION.into(), 8);
+        let rows = scheduled(&d, true).unwrap();
+        let order: Vec<_> = rows
+            .iter()
+            .map(|job| {
+                (
+                    job.artifact.0.as_str(),
+                    job.artifact.1,
+                    job.row.as_ref().map(|r| r["profile"].as_str().unwrap()),
+                )
+            })
+            .collect();
+        assert_eq!(
+            order,
+            [
+                (NAME, 5, Some("release")),
+                (debug, 6, Some("debug")),
+                (release, 7, Some("release")),
+                (publication, 8, None),
+            ]
+        );
+        assert_eq!(scheduled(&d, false).unwrap().len(), 1);
         let current = collect(&d, &inputs).unwrap();
         assert_eq!(current[publication]["zip"]["id"], 23);
         assert_eq!(current[publication]["job_id"], 8);

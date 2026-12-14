@@ -204,7 +204,7 @@
     "xtask/src/msrv.rs": "d876ce05f0186880ecaccad0127023f48c865fccdd936665f47f4995be3e7910",
     "xtask/src/mutations.rs": "0ea5f6268fb790f7495cf329bb0accd8972bf44209ef2f9c7beec6077c763087",
     "xtask/src/mutations/receipt.rs": "90d205e2a5b63fa25d149f7f2f1a4f65d5e0309d886f59bdf4e79f5ba65276ee",
-    "xtask/src/mutations/windows_receipt.rs": "efec082485932b59a4dce09a99f97760255d1b6df16bbbd4f976e069e08a8a4d",
+    "xtask/src/mutations/windows_receipt.rs": "63446c8e6801230d98b1502df2ae43b4f65223c42bb76e3036adaca215a07b9b",
     "xtask/src/mutations_windows.rs": "975752a2f4a406e8ad1909b2a72a13de5a208cce1c0324e8dbbd3d21fc14b3c8",
     "xtask/src/notices.rs": "2d6834d5a92a0a43df738e84df3ef501a04a4ba380ac71949324cf930335862a",
     "xtask/src/odin.rs": "55a8891d656441f220f7c4e0f4ff0221d6574d7411cda34ee73bf3b2c02369aa",
@@ -219,13 +219,13 @@
     "xtask/src/quota_oracle.rs": "2e2be7f19cfd404eabe99e716a53f5eb97558b68431da95f1ba29b4ecc5c9bf9",
     "xtask/src/quota_writeback.rs": "946fba589218567fc275f45e648b8fed8cb87a91ef1dcc3a3bbf071b0fe2d4b4",
     "xtask/src/r1_plan.rs": "e43b6da637f83e41fef26b35485a682afe4f7409e153e0e137dc4625bcc6c1d1",
-    "xtask/src/r1_plan/qualify.rs": "8c1dd4b7479e4d14972211b2cd40852a2f34319836b8d4a740847524150fd048",
+    "xtask/src/r1_plan/qualify.rs": "a3fed6ba46750ecaf613a96992a4a48dd97f4847581654ea8e194cc91f973abe",
     "xtask/src/r1_plan/qualify/bundle.rs": "f7776f7a844d9f08e26e6d088653278d590470643f2ec4bc4aa543687e716ba0",
     "xtask/src/r1_plan/qualify/comparison.rs": "45123a6542f5bde7e3c7dd897622aa474b66949cf70815d5a48b6353257b09f6",
     "xtask/src/r1_plan/qualify/dispatch.rs": "a82765777a30f97159c2507d35c68137c4ae792541c93e9dfb59eb99b2526a4e",
-    "xtask/src/r1_plan/qualify/dispatch/capture.rs": "8ed757308e3278c4853c6253e25f98baf4ed08cf0481df5b9055d32b7b874dae",
+    "xtask/src/r1_plan/qualify/dispatch/capture.rs": "424ad20514c8022ef37b4055b2c2d368a37c49ac5bd2c0fb2816735719aea299",
     "xtask/src/r1_plan/qualify/dispatch/retry.rs": "5be158cd825d55055773b07d6ba5a6c49452c5796bf2f32de1bb75cd56c8bab1",
-    "xtask/src/r1_plan/qualify/dispatch/unix.rs": "1ba02223975e7589547cd2238d2460586bbb65c057a855a1bb480f7cede90bba",
+    "xtask/src/r1_plan/qualify/dispatch/unix.rs": "8272cf1d4b9741304cc38c23544497643d2c23b1b5373a7e843d98c71c216a45",
     "xtask/src/r1_plan/qualify/windows.rs": "ede74d2edf20620cd990594b567bb2243eed16531501b748b61f33bde9c2f027",
     "xtask/src/r1_plan/qualify/worker.rs": "a6a638ab2a4fef64e4d855f0294d5e45a87efde0f8201757bea8a394cab04ecf",
     "xtask/src/r1_plan/qualify/worker/hosts.rs": "82d87aaa74ba5880da85da85ab5efa2ef1089ee5ed08309bfb023bdd5146b620",
@@ -636,7 +636,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 6293
+    "xtask::xtask": 6301
   },
   "groups": [
     {
@@ -114276,7 +114276,7 @@
           "verified > 0",
           "missing == 0"
         ],
-        "start_byte": 5088
+        "start_byte": 6323
       },
       "tests": [
         {
@@ -114325,7 +114325,7 @@
           "missing == 0",
           "rejected == 0"
         ],
-        "start_byte": 5088
+        "start_byte": 6323
       },
       "tests": [
         {

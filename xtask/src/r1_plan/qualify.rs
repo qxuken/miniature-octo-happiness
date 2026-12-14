@@ -57,6 +57,8 @@ pub enum Command {
     PlanHostedUnix(dispatch::capture::Options),
     /// List all scheduled worker ZIPs, including Windows and logical publication.
     PlanHosted(dispatch::capture::Options),
+    /// Replay all scheduled Unix, Windows coordinator and publication receipts.
+    VerifyHosted(dispatch::unix::Options),
     /// Replay hosted macOS and Linux workers. Missing shards keep the result incomplete.
     VerifyHostedUnix(dispatch::unix::Options),
     /// Recompute the expected schedule and compare every file and the saved pin.
@@ -268,7 +270,8 @@ impl Command {
             Self::VerifyDispatch(options) => dispatch::run(run, options),
             Self::PlanHostedUnix(options) => dispatch::capture::run(run, options, false),
             Self::PlanHosted(options) => dispatch::capture::run(run, options, true),
-            Self::VerifyHostedUnix(options) => dispatch::unix::run(run, options),
+            Self::VerifyHostedUnix(options) => dispatch::unix::run(run, options, false),
+            Self::VerifyHosted(options) => dispatch::unix::run(run, options, true),
             Self::VerifyWindows(options) => windows::run(run, options),
             Self::VerifyBundle(options) => bundle::run(run, options),
             Self::VerifyHosts(options) => worker::hosts::verify_hosts(run, options),

@@ -165,13 +165,36 @@ jq -r '.jobs | to_entries[] | select(.key | startswith("r1-windows")) |
   [.key,.value.job_id,.value.state] | @tsv' downloads.json
 ```
 
-Keep the extracted Windows files out of the Unix receipt directory.
-Use the [coordinator verifier](#replay-windows-coordinator-jobs-on-unix)
-with the debug and release ZIPs. Pass the logical publication ZIP
-contents separately using `--publication-sha256`. Attempt suffixes can
-differ across all three jobs. A previous attempt's successful upload
-cannot fill a gap after a rerun. Retain the complete download plan
-and raw ZIPs alongside the verifier inputs.
+### Replay the complete hosted schedule
+
+Use `qualify verify-hosted` for one report across all three hosts. Use
+the artifact names from `plan-hosted` as directory names under a single
+fresh input root. Verify the ZIP digests before extraction. Capture
+[sorted inventory pins](#replay-hosted-unix-mutation-jobs) for every
+extracted directory, including Windows, and store the resulting
+`pins.json` digest independently as `matrix_pin`. Keep the raw ZIPs
+and download plan outside that root. Windows publication has
+`evidence.json` at its root. Each coordinator profile has
+`selected.txt` and `mutations/evidence.json`.
+
+```bash
+cargo +1.100.0 xtask qualify verify-hosted \\
+  --revision "$sha" --base "$base" --plan "$plan" --plan-sha256 "$pin" \\
+  --hosted-plan "$hosted" --run-id "$run" --attempt "$attempt" \\
+  --jobs jobs.json --jobs-sha256 "$jobs_pin" \\
+  --input "$input" --pins-sha256 "$matrix_pin" --output "$output"
+```
+
+Use the same retry arguments for planning and replay. Each worker
+keeps its latest scheduled attempt. Missing jobs and rejected receipts
+appear separately and prevent success. The coordinator profiles must
+agree on compiler and Cargo versions. Publication covers both profiles
+in one receipt. The result covers scheduled R1 jobs only. Other CI
+checks and compiler coverage require separate evidence.
+
+For independent Windows replay, use the
+[coordinator verifier](#replay-windows-coordinator-jobs-on-unix) and
+pass publication separately with `--publication-sha256`.
 
 ## Replay hosted Unix mutation jobs
 

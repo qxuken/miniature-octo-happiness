@@ -179,6 +179,32 @@ pub(crate) fn verify(
     input: &Path,
     pins: [&str; 2],
 ) -> Result<Value> {
+    let mut summary = json!({});
+    let mut tools = None;
+    for (profile, pin) in PROFILES.into_iter().zip(pins) {
+        summary[profile] = coordinator(
+            src,
+            manifest,
+            list,
+            &input.join(profile),
+            pin,
+            profile,
+            &mut tools,
+        )?;
+    }
+    Ok(summary)
+}
+
+pub(crate) fn coordinator(
+    src: &Path,
+    manifest: &Value,
+    list: &[u8],
+    dir: &Path,
+    pin: &str,
+    profile: &str,
+    tools: &mut Option<Value>,
+) -> Result<Value> {
+    ensure!(PROFILES.contains(&profile), "unknown Windows profile");
     let registry = fs::read_to_string(src.join("xtask/tests/mutations.json"))?;
     let oracle = fs::read_to_string(src.join("xtask/tests/coordinator-windows-oracle.json"))?;
     ensure!(
@@ -213,32 +239,26 @@ pub(crate) fn verify(
     }
 
     let replay = Replay::new(src, manifest, &data, &selected, &registry)?;
-    let mut summary = json!({});
-    let mut tools = None;
-    for (profile, pin) in ["debug", "release"].into_iter().zip(pins) {
-        let dir = input.join(profile);
-        ensure!(
-            dir.symlink_metadata()?.is_dir()
-                && dir.join("selected.txt").symlink_metadata()?.is_file()
-                && dir.join("selected.txt").metadata()?.len() <= 2 * list.len() as u64
-                && fs::read_to_string(dir.join("selected.txt"))?
-                    .replace("\r\n", "\n")
-                    .as_bytes()
-                    == list,
-            "wrong Windows case list"
-        );
-        ensure!(
-            fs::read_dir(&dir)?.count() == 2,
-            "unexpected coordinator files"
-        );
-        let (report, versions) = replay.receipt(&dir.join("mutations"), pin, Some(profile))?;
-        ensure!(
-            tools.get_or_insert(versions.clone()) == &versions,
-            "toolchain changed across profiles"
-        );
-        summary[profile] = report;
-    }
-    Ok(summary)
+    ensure!(
+        dir.symlink_metadata()?.is_dir()
+            && dir.join("selected.txt").symlink_metadata()?.is_file()
+            && dir.join("selected.txt").metadata()?.len() <= 2 * list.len() as u64
+            && fs::read_to_string(dir.join("selected.txt"))?
+                .replace("\r\n", "\n")
+                .as_bytes()
+                == list,
+        "wrong Windows case list"
+    );
+    ensure!(
+        fs::read_dir(dir)?.count() == 2,
+        "unexpected coordinator files"
+    );
+    let (report, versions) = replay.receipt(&dir.join("mutations"), pin, Some(profile))?;
+    ensure!(
+        tools.get_or_insert(versions.clone()) == &versions,
+        "toolchain changed across profiles"
+    );
+    Ok(report)
 }
 
 const PROFILES: [&str; 2] = ["debug", "release"];

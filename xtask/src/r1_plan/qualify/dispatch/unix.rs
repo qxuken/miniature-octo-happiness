@@ -1,7 +1,12 @@
 //! Hosted workers omit the local runner and attempt seal. Use the pinned
 //! extracted inventory and GitHub job identity instead of fabricating either.
 use super::super::{digest, extract, worker::hosts::ReplaySet};
-use super::{Dispatch, load};
+use super::{
+    Dispatch, MANIFEST,
+    capture::{Scheduled, scheduled},
+    load,
+};
+use crate::mutations::windows_receipt;
 use crate::{
     assurance::Campaign,
     delivery,
@@ -29,7 +34,7 @@ pub struct Options {
     output: PathBuf,
 }
 
-fn inventory(dir: &Path, pin: &str) -> Result<usize> {
+fn inventory(dir: &Path, pin: &str) -> Result<BTreeMap<String, String>> {
     let hashes = qualification_inventory(dir, &[])?;
     let mut lines = String::new();
     for (file, hash) in &hashes {
@@ -44,7 +49,7 @@ fn inventory(dir: &Path, pin: &str) -> Result<usize> {
         digest(lines.as_bytes()) == pin,
         "artifact inventory mismatch"
     );
-    Ok(hashes.len())
+    Ok(hashes)
 }
 
 fn inputs(dir: &Path, pin: &str) -> Result<BTreeMap<String, String>> {
@@ -72,7 +77,13 @@ fn inputs(dir: &Path, pin: &str) -> Result<BTreeMap<String, String>> {
     Ok(pins)
 }
 
-fn replay(c: &mut Campaign<'_>, opts: &Options, dispatch: Dispatch) -> Result<()> {
+fn replay(
+    c: &mut Campaign<'_>,
+    opts: &Options,
+    dispatch: Dispatch,
+    include_windows: bool,
+    scope: &str,
+) -> Result<()> {
     let d = &opts.dispatch;
     let mut pins = inputs(&opts.input, &opts.pins_sha256)?;
     let src = extract(c, &d.candidate)?;
@@ -86,34 +97,66 @@ fn replay(c: &mut Campaign<'_>, opts: &Options, dispatch: Dispatch) -> Result<()
     let mut verified = BTreeMap::new();
     let mut rejected = BTreeMap::new();
     let mut missing = Vec::new();
-    let matrix: Value = serde_json::from_slice(&dispatch.files["matrix.json"])?;
-    for row in matrix["include"].as_array().context("matrix")? {
-        let label = row["os"].as_str().context("host")?;
-        let os = match label {
-            "ubuntu-latest" => "linux",
-            "macos-latest" => "macos",
-            "windows-latest" => continue,
-            _ => anyhow::bail!("unsupported worker"),
-        };
-        let profile = row["profile"].as_str().context("profile")?;
-        let (name, id, _) = dispatch.worker(row)?;
+    let manifest: Value = serde_json::from_slice(&dispatch.files[MANIFEST])?;
+    let mut tools = None;
+    for Scheduled {
+        artifact: (name, id, _),
+        row,
+    } in scheduled(&dispatch, include_windows)?
+    {
         let Some(pin) = pins.remove(&name) else {
             missing.push(name);
             continue;
         };
         let result = (|| -> Result<Value> {
             ensure!(dispatch.passed.contains(&id), "job did not pass");
-            let list = std::str::from_utf8(&dispatch.files[row["list"].as_str().context("list")?])?;
             let dir = opts.input.join(&name);
-            let count = inventory(&dir, &pin)?;
-            ensure!(
-                fs::read_to_string(dir.join("selected.txt"))? == list,
-                "wrong selected cases"
-            );
-            let report =
-                workers.hosted_worker(&dir.join("mutations"), os, list, profile == "release")?;
-            let commands = report["commands"].as_u64().context("commands")?;
-            ensure!(count as u64 == 2 + 3 * commands, "unexpected worker files");
+            let files = inventory(&dir, &pin)?;
+            let evidence = |path: &str| {
+                files
+                    .get(path)
+                    .context("missing Windows evidence")
+                    .map(String::as_str)
+            };
+            let report = if let Some(row) = row {
+                let list = &dispatch.files[row["list"].as_str().context("list")?];
+                let profile = row["profile"].as_str().context("profile")?;
+                if row["os"] == "windows-latest" {
+                    windows_receipt::coordinator(
+                        &src,
+                        &manifest,
+                        list,
+                        &dir,
+                        evidence("mutations/evidence.json")?,
+                        profile,
+                        &mut tools,
+                    )?
+                } else {
+                    let os = match row["os"].as_str() {
+                        Some("ubuntu-latest") => "linux",
+                        Some("macos-latest") => "macos",
+                        _ => anyhow::bail!("unsupported worker"),
+                    };
+                    ensure!(
+                        fs::read(dir.join("selected.txt"))? == *list,
+                        "wrong selected cases"
+                    );
+                    let report = workers.hosted_worker(
+                        &dir.join("mutations"),
+                        os,
+                        std::str::from_utf8(list)?,
+                        profile == "release",
+                    )?;
+                    let commands = report["commands"].as_u64().context("commands")?;
+                    ensure!(
+                        files.len() as u64 == 2 + 3 * commands,
+                        "unexpected worker files"
+                    );
+                    report
+                }
+            } else {
+                windows_receipt::publication(&src, &manifest, &dir, evidence("evidence.json")?)?
+            };
             Ok(json!({"job_id":id,"files_sha256":pin,"worker":report}))
         })();
         match result {
@@ -127,11 +170,11 @@ fn replay(c: &mut Campaign<'_>, opts: &Options, dispatch: Dispatch) -> Result<()
     }
     ensure!(pins.is_empty(), "unscheduled hosted receipts");
     let complete = complete(verified.len(), missing.len(), rejected.len());
-    c.evidence["replay"] = json!({"scope":"Hosted Unix R1 jobs only","revision":d.candidate.revision,
+    c.evidence["replay"] = json!({"scope":scope,"revision":d.candidate.revision,
         "run_id":d.run_id,"attempt":d.attempt,"jobs_sha256":d.jobs_sha256,"plan_sha256":d.plan_sha256,
         "pins_sha256":opts.pins_sha256,"verified":verified,"missing":missing,"rejected":rejected,"complete":complete});
     d.bind_retries(&mut c.evidence["replay"]);
-    ensure!(complete, "incomplete hosted Unix campaign");
+    ensure!(complete, "incomplete hosted campaign");
     Ok(())
 }
 
@@ -139,10 +182,15 @@ fn complete(verified: usize, missing: usize, rejected: usize) -> bool {
     verified > 0 && missing == 0 && rejected == 0
 }
 
-pub fn run(run: &Run, opts: Options) -> Result<()> {
+pub fn run(run: &Run, opts: Options, include_windows: bool) -> Result<()> {
     let dispatch = load(run, &opts.dispatch)?;
-    let mut c = Campaign::new_private(run, &opts.output, "Hosted Unix R1 jobs only")?;
-    let result = replay(&mut c, &opts, dispatch);
+    let scope = if include_windows {
+        "Hosted R1 jobs only"
+    } else {
+        "Hosted Unix R1 jobs only"
+    };
+    let mut c = Campaign::new_private(run, &opts.output, scope)?;
+    let result = replay(&mut c, &opts, dispatch, include_windows, scope);
     let report = c.evidence["replay"].clone();
     let finished = c.finish(result);
     if !report.is_null() {
@@ -181,7 +229,7 @@ mod tests {
             )
             .as_bytes(),
         );
-        assert_eq!(inventory(dir, &checksum).unwrap(), 2);
+        assert_eq!(inventory(dir, &checksum).unwrap().len(), 2);
         fs::write(&log, b"dcba").unwrap();
         assert!(inventory(dir, &checksum).is_err());
         fs::write(&log, b"abcd").unwrap();
