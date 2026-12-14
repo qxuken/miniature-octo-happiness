@@ -1,5 +1,44 @@
 # Work remaining after the first review checkpoints
 
+## R1 publication and typed restore on 14 December 2026
+
+Individual runtime gaps fell from 656 to **132 of 4,143**. The
+[unchanged-function ledger](decisions/architecture-revalidation.md)
+revalidated 391 earlier decisions. The [edited-function ledger](decisions/publication-restore-current.md)
+accounts for another 110. The manifest adds 22 named controls and one
+overlapping syntax record. No previously reviewed runtime disposition
+changed. Delegated errors, execution witnesses and invariants retain
+their narrower meanings. Compiler-wide MC/DC remains unmeasured.
+
+On macOS arm64 with Rust 1.100.0, the two incremental previews caught
+21 and 7 mutations. The final packed BLOB test also requires a visible
+over-budget row to refuse a scan before it gets deleted or replaced.
+The clean runs at `e10e4bda` used identical copied sources, 10 baseline
+commands and all 28 `r1-publish-restore-` cases. Both profiles matched
+the exact failed test names, exits, cleanup and process reports.
+
+| Local check | Debug | Release |
+| --- | ---: | ---: |
+| Workspace with all features at `e10e4bda` | 1,608 passed, 21 ignored | 1,608 passed, 21 ignored |
+| Clean mutation runs at that commit | 28/28 in 131.31 s | 28/28 in 447.25 s |
+| Updated xtask suite | 423 passed, 3 ignored | 423 passed, 3 ignored |
+| Fixed-width CRDT encoding regression | 1 passed | 1 passed |
+| Decision inventory suite | 60 passed | 60 passed |
+
+The standalone Unix runner at `a849875f` removes copied sources and
+Cargo outputs after success. Two selected controls passed again in each
+profile, leaving the reports and logs and neither scratch directory.
+The local worker still seals evidence before cleanup. The original pair
+of 28-case runs occupied about 151 MiB with scratch and 2.6 MiB for
+the retained receipts. No historical archive was retired.
+
+Next review the task CLI and library (56), Study (29), replication CLI
+(29), coordinator (10) and derive macros (8). The [generated summary](qualification.md)
+also counts 20 driver gaps, 8,122 tooling gaps and 5,971 AST blind spots.
+The plan against the PR merge base schedules 80 profile jobs. Local
+results do not replace hosted or native Windows verification. Continue
+R2–R7 after reconciliation and keep follower durability separate.
+
 ## Repeated R1 previews on 14 December 2026
 
 Repeat the [same preview command](mutations.md#local-feedback) while
@@ -104,7 +143,7 @@ correction qualified the salvage error type and targeted the first parent
 lookup in the moved-directory scenario. The corrected group passed with
 genuine test failures. This subset does not replace the full R1 campaign.
 
-### Next work
+### Next work at the architecture checkpoint
 
 1. Review the 656 runtime records awaiting individual disposition. The typed
    runtime has 264, core 174, task packages 99, Study 51, replication CLI 35,
