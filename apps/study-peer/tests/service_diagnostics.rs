@@ -1,6 +1,9 @@
 #![cfg(any(target_os = "macos", target_os = "linux", windows))]
 #[path = "../../../tests/support/service_diagnostics.rs"]
 mod diagnostics;
+#[allow(dead_code)]
+#[path = "../../../examples/support/study.rs"]
+mod study;
 use diagnostics::coverage_child::Capture;
 use diagnostics::{BUDGET, CREDENTIAL_CANARY, ID, PATH_CANARY, Process, RECORD_CANARY, Root, safe};
 use std::{
@@ -95,6 +98,12 @@ fn both_service_startup_commands_reach_the_same_reopened_state() {
 
 #[test]
 fn closed_ready_pipe_is_a_local_command_error() {
+    use study::StudyProgress;
+    use weekend_db::{
+        Database, Limits,
+        crdt::{Policy, Replica},
+    };
+
     let root = Root::new("study-ready");
     let database = root.0.join("study.wdb");
     let init = command(true)
@@ -104,6 +113,26 @@ fn closed_ready_pipe_is_a_local_command_error() {
         .captured()
         .unwrap();
     assert!(init.status.success());
+    fn open(db: &Database) -> Replica<'_, StudyProgress> {
+        let policy = Policy {
+            collection: [0x11; 16],
+            generation: 7,
+            actors: [[1; 16], [2; 16]],
+        };
+        Replica::<StudyProgress>::open(db, db.collection_id(1), policy, [1; 16]).unwrap()
+    }
+    let retained = {
+        let db = Database::open_file(&database, Limits::default()).unwrap();
+        let retained = db.retain_snapshot(&db.snapshot()).unwrap();
+        let revision = open(&db)
+            .update(|progress, actor| {
+                progress.completed.insert(7)?;
+                progress.practice_minutes.increment(actor, 25)
+            })
+            .unwrap();
+        assert_eq!(revision, 4);
+        retained
+    };
     let original = fs::read(&database).unwrap();
     let local = root.credentials("local");
     let pin = root.credentials("peer").join("cert.der");
@@ -127,6 +156,15 @@ fn closed_ready_pipe_is_a_local_command_error() {
         "broken_pipe",
     );
     assert_eq!(fs::read(&database).unwrap(), original);
+    let db = Database::open_file(&database, Limits::default()).unwrap();
+    let replica = open(&db);
+    let current = replica.read().unwrap();
+    assert_eq!(db.snapshot().revision(), 4);
+    assert_eq!(current.practice_minutes.total(), 25);
+    assert!(current.completed.contains(7));
+    let before = db.retained_snapshot(retained).unwrap();
+    assert_eq!(before.revision(), 2);
+    assert_eq!(replica.read_at(&before).unwrap(), StudyProgress::default());
 }
 
 #[test]
