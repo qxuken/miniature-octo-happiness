@@ -14,6 +14,10 @@ on:
         description: 'Run only Windows minimum Rust and Odin verification at the selected branch head'
         type: boolean
         default: false
+      tsan_only:
+        description: 'Run only workspace ThreadSanitizer on macOS at the branch head. Windows options take precedence.'
+        type: boolean
+        default: false
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -21,7 +25,7 @@ permissions:
   contents: read
 jobs:
   operator-recovery:
-    if: github.ref_type == 'tag' || inputs.windows_candidate != '' || !inputs.windows_msrv_only
+    if: github.ref_type == 'tag' || inputs.windows_candidate != '' || (!inputs.windows_msrv_only && !inputs.tsan_only)
     permissions:
       actions: read
       contents: read
@@ -164,7 +168,7 @@ jobs:
             Test-OperatorReceipt 'candidate-operator/release' 'release' $revision
           }
   coordinator-package-recovery:
-    if: &full_matrix github.ref_type == 'tag' || (!inputs.windows_candidate && !inputs.windows_msrv_only)
+    if: &full_matrix github.ref_type == 'tag' || (!inputs.windows_candidate && !inputs.windows_msrv_only && !inputs.tsan_only)
     name: Packaged coordinator recovery (${{ matrix.os }})
     permissions:
       actions: read
@@ -620,7 +624,7 @@ jobs:
         run: exit 1
   candidate-compatibility:
     name: Candidate compatibility (${{ matrix.os }})
-    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && (inputs.windows_candidate != '' || !inputs.windows_msrv_only))
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && (inputs.windows_candidate != '' || (!inputs.windows_msrv_only && !inputs.tsan_only)))
     strategy:
       fail-fast: false
       matrix:
@@ -720,7 +724,7 @@ jobs:
           if-no-files-found: warn
           path: target/windows-maintenance-quota/
   windows-msrv:
-    if: github.ref_type == 'tag' || !inputs.windows_candidate
+    if: github.ref_type == 'tag' || (!inputs.windows_candidate && (inputs.windows_msrv_only || !inputs.tsan_only))
     name: Windows MSVC minimum Rust
     runs-on: windows-latest
     # Leave time for the separately bounded release build, tests and Odin
@@ -1024,18 +1028,14 @@ jobs:
             target/maintenance-quota-build/release/weekend-compound-resource
             target/quota-build/release/examples/native_quota
   sanitizers:
-    if: *full_matrix
+    if: github.ref_type == 'tag' || (!inputs.windows_candidate && !inputs.windows_msrv_only)
     name: sanitizers (${{ matrix.kind }})
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ (matrix.kind == 'thread' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && 'macos-latest' || 'ubuntu-latest' }}
     timeout-minutes: ${{ matrix.kind == 'thread' && 55 || 20 }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - kind: address
-            os: ${{ (github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && 'macos-latest' || 'ubuntu-latest' }}
-          - kind: thread
-            os: macos-latest
+        kind: ${{ fromJSON((github.ref_type != 'tag' && inputs.tsan_only) && '["thread"]' || '["address","thread"]') }}
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install 1.100.0 --profile minimal
