@@ -22,7 +22,7 @@ pub struct Expected {
 impl Work {
     pub fn validate(self) -> Result<()> {
         // Validate dimensions before any multiplication or division.
-        if !(1..=512).contains(&self.commits)
+        if !(1..=1024).contains(&self.commits)
             || !(1..=256).contains(&self.keys)
             || !(1..=self.keys).contains(&self.batch)
         {
@@ -109,7 +109,7 @@ mod tests {
         SMALL.validate().unwrap();
         for work in [
             Work {
-                commits: 513,
+                commits: 1025,
                 ..SMALL
             },
             Work { keys: 257, ..SMALL },
@@ -215,10 +215,10 @@ mod tests {
     #[test]
     fn retained_payload_bound_counts_the_partial_final_interval() {
         let mut work = Work {
-            commits: 512,
+            commits: 1024,
             keys: 256,
             batch: 1,
-            payload: 512,
+            payload: 256,
             retain_every: 1,
             reopens: 1,
         };

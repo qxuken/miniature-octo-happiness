@@ -29,10 +29,12 @@ impl Work {
         bytes
     }
     fn last(self, key: u64, epoch: u64) -> u64 {
-        (1..=epoch)
-            .rev()
-            .find(|n| (0..self.batch).any(|j| (n * self.batch + j) % self.keys == key))
-            .unwrap_or(0)
+        // Epoch n writes positions n*batch through (n+1)*batch-1 modulo
+        // keys. Step back from the final position to the requested key.
+        // Positions before batch (including underflow) mean the seed.
+        let end = (epoch + 1) * self.batch - 1;
+        let back = (end + self.keys - key) % self.keys;
+        end.saturating_sub(back) / self.batch
     }
 }
 fn feed(hash: &mut u64, bytes: &[u8]) {
@@ -121,7 +123,7 @@ fn main() {
         retain_every: args[6].parse().unwrap(),
         reopens: args[7].parse().unwrap(),
     };
-    assert!((1..=512).contains(&work.commits));
+    assert!((1..=1024).contains(&work.commits));
     assert!((1..=256).contains(&work.keys));
     assert!(work.batch > 0 && work.batch <= work.keys);
     assert!((16..=8192).contains(&work.payload));
@@ -225,4 +227,38 @@ fn main() {
         size(&backup),
         size(&restored)
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn latest_epoch_matches_backward_search_for_seed_wrap_and_partial_edits() {
+        for keys in (1..=16).chain([31, 64, 255, 256]) {
+            for batch in 1..=keys {
+                let work = Work {
+                    commits: 1024,
+                    keys,
+                    batch,
+                    payload: 16,
+                    retain_every: 1,
+                    reopens: 1,
+                };
+                for epoch in [0, 1, 2, 3, 7, 511, 512, 513, 1023, 1024] {
+                    for key in 0..keys {
+                        let expected = (1..=epoch)
+                            .rev()
+                            .find(|n| (0..batch).any(|j| (n * batch + j) % keys == key))
+                            .unwrap_or(0);
+                        assert_eq!(
+                            work.last(key, epoch),
+                            expected,
+                            "keys={keys} batch={batch} epoch={epoch} key={key}"
+                        );
+                    }
+                }
+            }
+        }
+    }
 }

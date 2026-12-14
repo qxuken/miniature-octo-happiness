@@ -166,9 +166,9 @@
     "tools/snapshot-test-keygen.rs": "65ba364c6b8eecdb7a2449531002d2c7d61638ce34efc5807b9f68bcdd6d9456",
     "tools/soak/src/main.rs": "ceb9f10dcadcfef69d552a722cedef808364e2779e67f4a40c045b470dd12e14",
     "tools/sqlite-baseline/src/arrivals.rs": "6f2e1c637f0e7cf35619bfec81263f204916c94f72311347accc8f5642d72f23",
-    "tools/sqlite-baseline/src/main.rs": "442139b5dfcf0c4460e0658c978c4a28db2c6462fbb3c1f894646c49f534190e",
+    "tools/sqlite-baseline/src/main.rs": "c23d589cd3c1833cde4b1d10a7afd41af5664919de3cdbcbaae7a1d11d6cbe2f",
     "tools/sqlite-baseline/src/sqlite.rs": "895ce1949577b7f732eefae4ee771ac916cd32f353520710dee4dfbee629d236",
-    "tools/sqlite-baseline/src/workload.rs": "ba4d62f7e9ca6142add7ee0f227da4daa451374d8d7d15133c2c5d917b108b82",
+    "tools/sqlite-baseline/src/workload.rs": "bb225f63aac6d6fe49a0f35f9ff00cecd160a4104a084c2d005e167cddfc4c40",
     "xtask/src/abi.rs": "f7f089dfd602962861fe05505d6e0938c64cbc85098ef1677f555fb118a7df7a",
     "xtask/src/apfs_exhaustion.rs": "12ef784c0759564a5798981e461077ac58052af67d22ba3ff6f0e0ed0419c3b4",
     "xtask/src/artifact_trace.rs": "899305af29cb96b63e6bc848afb8dccbe742c6ba6a18be8d11ae67d904f48006",
@@ -526,7 +526,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "c32075c6c25c6339071006f403e9cb4ba2f142b9af6ef47535840ead4a0900c5",
+    "xtask/tests/mutations.json": "f22ce985c66ebe3eba3bc4e4a081b2fd8c3d8e52510b49261f559c01b9d13872",
     "xtask/tests/supervise.rs": "955720b31584d42599caa0b73c0f4a3e684455c591e9b72ed87f7777f312b474",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -96508,7 +96508,7 @@
         "owner": "validate",
         "kind": "if",
         "conditions": [
-          "!(1..=512).contains(&self.commits)",
+          "!(1..=1024).contains(&self.commits)",
           "!(1..=256).contains(&self.keys)",
           "!(1..=self.keys).contains(&self.batch)"
         ]
@@ -96568,7 +96568,7 @@
         "owner": "validate",
         "kind": "short_circuit_or",
         "conditions": [
-          "!(1..=512).contains(&self.commits)",
+          "!(1..=1024).contains(&self.commits)",
           "!(1..=256).contains(&self.keys)"
         ]
       },
@@ -96615,7 +96615,7 @@
         "owner": "validate",
         "kind": "short_circuit_or",
         "conditions": [
-          "!(1..=512).contains(&self.commits)",
+          "!(1..=1024).contains(&self.commits)",
           "!(1..=256).contains(&self.keys)",
           "!(1..=self.keys).contains(&self.batch)"
         ]
@@ -97103,7 +97103,7 @@
         "owner": "validate",
         "kind": "if",
         "conditions": [
-          "!(1..=512).contains(&self.commits)",
+          "!(1..=1024).contains(&self.commits)",
           "!(1..=256).contains(&self.keys)",
           "!(1..=self.keys).contains(&self.batch)"
         ]
@@ -97163,7 +97163,7 @@
         "owner": "validate",
         "kind": "short_circuit_or",
         "conditions": [
-          "!(1..=512).contains(&self.commits)",
+          "!(1..=1024).contains(&self.commits)",
           "!(1..=256).contains(&self.keys)"
         ]
       },
@@ -97210,7 +97210,7 @@
         "owner": "validate",
         "kind": "short_circuit_or",
         "conditions": [
-          "!(1..=512).contains(&self.commits)",
+          "!(1..=1024).contains(&self.commits)",
           "!(1..=256).contains(&self.keys)",
           "!(1..=self.keys).contains(&self.batch)"
         ]

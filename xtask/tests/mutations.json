@@ -44379,7 +44379,7 @@
     {
       "name": "r1-sqlite-work-worker-commits",
       "file": "tools/sqlite-baseline/src/workload.rs",
-      "old": "!(1..=512).contains(&self.commits)",
+      "old": "!(1..=1024).contains(&self.commits)",
       "new": "false",
       "package": "weekend-sqlite-baseline",
       "target": "--bin",
@@ -44517,7 +44517,7 @@
     {
       "name": "r1-sqlite-work-controller-commits",
       "file": "tools/sqlite-baseline/src/workload.rs",
-      "old": "!(1..=512).contains(&self.commits)",
+      "old": "!(1..=1024).contains(&self.commits)",
       "new": "false",
       "package": "xtask",
       "target": "--bin",
