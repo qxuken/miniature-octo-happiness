@@ -110,10 +110,28 @@ fn replay(
     scope: &str,
 ) -> Result<()> {
     let d = &opts.dispatch;
-    let mut pins = inputs(&opts.input, &opts.pins_sha256)?;
     let src = extract(c, &d.candidate)?;
+    let report = collect(&src, opts, dispatch, include_windows, scope, None)?;
+    c.evidence["replay"] = report;
+    ensure!(
+        c.evidence["replay"]["complete"] == true,
+        "incomplete hosted campaign"
+    );
+    Ok(())
+}
+
+fn collect(
+    src: &Path,
+    opts: &Options,
+    dispatch: Dispatch,
+    include_windows: bool,
+    scope: &str,
+    label: Option<&str>,
+) -> Result<Value> {
+    let d = &opts.dispatch;
+    let mut pins = inputs(&opts.input, &opts.pins_sha256)?;
     let workers = ReplaySet::new(
-        &src,
+        src,
         &opts.input,
         &d.candidate.revision,
         &d.plan_sha256,
@@ -129,6 +147,11 @@ fn replay(
         row,
     } in scheduled(&dispatch, include_windows)?
     {
+        if let Some(host) = label
+            && row.as_ref().context("missing Unix row")?["os"] != host
+        {
+            continue;
+        }
         let Some(pin) = pins.remove(&name) else {
             missing.push(name);
             continue;
@@ -148,7 +171,7 @@ fn replay(
                 let profile = row["profile"].as_str().context("profile")?;
                 if row["os"] == "windows-latest" {
                     windows_receipt::coordinator(
-                        &src,
+                        src,
                         &manifest,
                         list,
                         &dir,
@@ -180,7 +203,7 @@ fn replay(
                     report
                 }
             } else {
-                windows_receipt::publication(&src, &manifest, &dir, evidence("evidence.json")?)?
+                windows_receipt::publication(src, &manifest, &dir, evidence("evidence.json")?)?
             };
             Ok(json!({"job_id":id,"files_sha256":pin,"worker":report}))
         })();
@@ -195,12 +218,11 @@ fn replay(
     }
     ensure!(pins.is_empty(), "unscheduled hosted receipts");
     let complete = complete(verified.len(), missing.len(), rejected.len());
-    c.evidence["replay"] = json!({"scope":scope,"revision":d.candidate.revision,
+    let mut report = json!({"scope":scope,"revision":d.candidate.revision,
         "run_id":d.run_id,"attempt":d.attempt,"jobs_sha256":d.jobs_sha256,"plan_sha256":d.plan_sha256,
         "pins_sha256":opts.pins_sha256,"verified":verified,"missing":missing,"rejected":rejected,"complete":complete});
-    d.bind_retries(&mut c.evidence["replay"]);
-    ensure!(complete, "incomplete hosted campaign");
-    Ok(())
+    d.bind_retries(&mut report);
+    Ok(report)
 }
 
 fn complete(verified: usize, missing: usize, rejected: usize) -> bool {
@@ -269,10 +291,117 @@ pub fn run(run: &Run, opts: Options, include_windows: bool) -> Result<()> {
     finished
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Hosted {
+    base: Option<String>,
+    run_id: u64,
+    attempt: u64,
+    plan_sha256: String,
+    jobs_sha256: String,
+    retries_sha256: Option<String>,
+    pins_sha256: String,
+}
+
+// An affected plan can cover an entire host even when the other host is reduced.
+fn host_schedule(files: &super::Files, label: &str) -> Result<Vec<(Value, String)>> {
+    let matrix: Value = serde_json::from_slice(&files["matrix.json"])?;
+    matrix["include"]
+        .as_array()
+        .context("matrix")?
+        .iter()
+        .filter(|row| row["os"] == label)
+        .map(|row| {
+            let list = row["list"].as_str().context("list")?;
+            Ok((
+                row.clone(),
+                digest(files.get(list).context("missing case list")?),
+            ))
+        })
+        .collect()
+}
+
+pub(in crate::r1_plan::qualify) fn bundle(
+    run: &Run,
+    src: &Path,
+    revision: &str,
+    files: &super::Files,
+    label: &str,
+    root: &Path,
+    pin: &str,
+) -> Result<Value> {
+    ensure!(
+        root.symlink_metadata()?.is_dir(),
+        "invalid hosted directory"
+    );
+    let (value, hash) = delivery::read_json_hashed(&root.join("hosted.json"))?;
+    ensure!(hash == pin, "hosted descriptor pin mismatch");
+    let h: Hosted = serde_json::from_value(value)?;
+    let opts = Options {
+        dispatch: super::Options {
+            candidate: super::Candidate {
+                revision: revision.into(),
+                base: h.base,
+            },
+            plan: root.join("plan"),
+            hosted_plan: root.join("hosted-plan"),
+            plan_sha256: h.plan_sha256,
+            jobs: root.join("jobs.json"),
+            jobs_sha256: h.jobs_sha256,
+            run_id: h.run_id,
+            attempt: h.attempt,
+            retries: h.retries_sha256.as_ref().map(|_| root.join("retries.json")),
+            retries_sha256: h.retries_sha256,
+        },
+        input: root.join("receipts"),
+        pins_sha256: h.pins_sha256,
+        output: root.to_owned(),
+    };
+    let dispatch = load(run, &opts.dispatch)?;
+    ensure!(
+        host_schedule(files, label)? == host_schedule(&dispatch.files, label)?,
+        "hosted schedule differs for {label}"
+    );
+    collect(src, &opts, dispatch, false, label, Some(label))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::support::Scratch;
+
+    #[test]
+    fn host_schedule_binds_profiles_shards_and_case_bytes_independently() {
+        let linux = json!({"os":"ubuntu-latest","profile":"debug","list":"l","shard":0});
+        let mac = json!({"os":"macos-latest","profile":"release","list":"m","shard":0});
+        let plan = |rows: Value| {
+            super::super::Files::from([
+                (
+                    "matrix.json".into(),
+                    json!({"include":rows}).to_string().into_bytes(),
+                ),
+                ("l".into(), b"a\nb\n".to_vec()),
+                ("m".into(), b"c\n".to_vec()),
+            ])
+        };
+        let full = plan(json!([linux, mac]));
+        let mut part = plan(json!([linux]));
+        let schedule = |files: &super::super::Files| host_schedule(files, "ubuntu-latest").unwrap();
+        assert_eq!(schedule(&full), schedule(&part));
+        assert_ne!(
+            host_schedule(&full, "macos-latest").unwrap(),
+            host_schedule(&part, "macos-latest").unwrap()
+        );
+        for (key, value) in [("profile", json!("release")), ("shard", json!(1))] {
+            let mut changed = linux.clone();
+            changed[key] = value;
+            assert_ne!(schedule(&full), schedule(&plan(json!([changed]))));
+        }
+        part.insert("l".into(), b"b\na\n".to_vec());
+        assert_ne!(schedule(&full), schedule(&part));
+        part.remove("l");
+        assert!(host_schedule(&part, "ubuntu-latest").is_err());
+    }
 
     #[test]
     fn partial_write_and_late_collision_never_publish_partial_or_replace_existing_pins() {

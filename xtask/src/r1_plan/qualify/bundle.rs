@@ -116,13 +116,29 @@ fn replay(c: &mut Campaign<'_>, opts: &Options, files: &Files) -> Result<()> {
     let unix = root.join("unix");
     let set = ReplaySet::new(&src, &unix, rev, &opts.plan_sha256, files)?;
     let mut index = Index::default();
-    for (name, os, label) in [
-        ("mac", "macos", "macos-latest"),
-        ("linux", "linux", "ubuntu-latest"),
+    for (name, os, label, hosted) in [
+        ("mac", "macos", "macos-latest", "hosted_mac"),
+        ("linux", "linux", "ubuntu-latest", "hosted_linux"),
     ] {
         if jobs.iter().any(|job| job["os"] == label) {
-            index.check(&mut pins, name, [name], |[pin]| {
+            let key = if pins.receipts.contains_key(hosted) {
+                hosted
+            } else {
+                name
+            };
+            index.check(&mut pins, name, [key], |[pin]| {
                 ensure!(unix.symlink_metadata()?.is_dir(), "invalid Unix inputs");
+                if key == hosted {
+                    return super::dispatch::unix::bundle(
+                        c.run,
+                        &src,
+                        rev,
+                        files,
+                        label,
+                        &unix.join(name),
+                        pin,
+                    );
+                }
                 set.host(name, os, label, pin)
             });
         }
