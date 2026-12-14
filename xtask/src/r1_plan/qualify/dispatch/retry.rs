@@ -64,7 +64,7 @@ pub(super) fn apply(
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Dispatch, check, successful_jobs, tests::fixture, unix};
+    use super::super::{Dispatch, check, successful_jobs, tests::fixture};
     use super::*;
     use serde_json::json;
 
@@ -102,7 +102,7 @@ mod tests {
         failed["id"] = json!(5);
         failed["conclusion"] = json!("cancelled");
         apply(&mut dispatch.pages, &mut dispatch.jobs, 1, vec![one(retry)]).unwrap();
-        let (name, id, _) = unix::identity(&row, &dispatch).unwrap();
+        let (name, id, _) = dispatch.worker(&row).unwrap();
         assert_eq!((name.as_str(), id), ("r1-ubuntu-latest-debug-0-2", 4));
         assert!(successful_jobs(&dispatch.pages).contains(&id));
         apply(
@@ -112,7 +112,7 @@ mod tests {
             vec![one(failed)],
         )
         .unwrap();
-        let (name, id, _) = unix::identity(&row, &dispatch).unwrap();
+        let (name, id, _) = dispatch.worker(&row).unwrap();
         assert_eq!((name.as_str(), id), ("r1-ubuntu-latest-debug-0-3", 5));
         assert!(!successful_jobs(&dispatch.pages).contains(&id));
         assert_eq!(dispatch.jobs["Windows logical publication controls"], 3);

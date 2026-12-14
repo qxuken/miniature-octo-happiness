@@ -55,6 +55,8 @@ pub enum Command {
     VerifyDispatch(dispatch::Options),
     /// List downloadable Unix worker ZIPs and unfinished jobs for a pinned attempt.
     PlanHostedUnix(dispatch::capture::Options),
+    /// List all scheduled worker ZIPs, including Windows and logical publication.
+    PlanHosted(dispatch::capture::Options),
     /// Replay hosted macOS and Linux workers. Missing shards keep the result incomplete.
     VerifyHostedUnix(dispatch::unix::Options),
     /// Recompute the expected schedule and compare every file and the saved pin.
@@ -264,7 +266,8 @@ impl Command {
     pub fn run(self, run: &Run) -> Result<()> {
         match self {
             Self::VerifyDispatch(options) => dispatch::run(run, options),
-            Self::PlanHostedUnix(options) => dispatch::capture::run(run, options),
+            Self::PlanHostedUnix(options) => dispatch::capture::run(run, options, false),
+            Self::PlanHosted(options) => dispatch::capture::run(run, options, true),
             Self::VerifyHostedUnix(options) => dispatch::unix::run(run, options),
             Self::VerifyWindows(options) => windows::run(run, options),
             Self::VerifyBundle(options) => bundle::run(run, options),

@@ -15,6 +15,8 @@ pub mod capture;
 mod retry;
 pub mod unix;
 
+const PUBLICATION: &str = "Windows logical publication controls";
+
 #[derive(Debug, Args)]
 #[group(id = "hosted-dispatch", multiple = true)]
 pub struct Options {
@@ -48,6 +50,27 @@ struct Dispatch {
     files: Files,
     passed: BTreeSet<u64>,
     jobs: BTreeMap<String, u64>,
+}
+
+impl Dispatch {
+    fn artifact(&self, id: u64, stem: &str) -> Result<(String, u64, &Value)> {
+        let job = all_jobs(&self.pages)
+            .find(|j| j["id"] == id)
+            .context("missing job")?;
+        let attempt = job["run_attempt"].as_u64().context("missing attempt")?;
+        Ok((format!("{stem}-{attempt}"), id, job))
+    }
+
+    fn worker(&self, row: &Value) -> Result<(String, u64, &Value)> {
+        let label = row["os"].as_str().context("host")?;
+        let profile = row["profile"].as_str().context("profile")?;
+        let shard = &row["shard"];
+        let id = self
+            .jobs
+            .get(&format!("R1 {label} {profile} shard {shard}"))
+            .context("missing dispatch")?;
+        self.artifact(*id, &format!("r1-{label}-{profile}-{shard}"))
+    }
 }
 
 fn load(run: &Run, opts: &Options) -> Result<Dispatch> {
@@ -123,7 +146,7 @@ fn check(
     let matrix: Value = serde_json::from_slice(&files["matrix.json"])?;
     let mut required = BTreeMap::new();
     let planner = "Reconcile and select R1 cases";
-    let publication = "Windows logical publication controls";
+    let publication = PUBLICATION;
     let placeholder = "R1 ${{ matrix.os }} ${{ matrix.profile }} shard ${{ matrix.shard }}";
     required.insert(planner.to_owned(), "ubuntu-latest");
     let rows = matrix["include"].as_array().context("invalid matrix")?;

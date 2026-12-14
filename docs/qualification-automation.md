@@ -150,6 +150,29 @@ capture. Repeat the capture in a fresh directory if needed. The command
 rejects ambiguous matches, wrong revisions and wrong runs. A successful
 plan can have zero downloads and makes no claim of worker acceptance.
 
+### Include Windows in the same download plan
+
+Use `qualify plan-hosted` in place of `qualify plan-hosted-unix` in
+the capture command. The inputs, pin requirements, retry options and
+download loop are identical. This command also lists the scheduled
+Windows coordinator profiles and, when selected, the separate logical
+publication job. The planner, review report and unrelated CI jobs stay
+outside the download set. Run the following to see the assigned Windows
+artifact names, latest job IDs and collection states.
+
+```bash
+jq -r '.jobs | to_entries[] | select(.key | startswith("r1-windows")) |
+  [.key,.value.job_id,.value.state] | @tsv' downloads.json
+```
+
+Keep the extracted Windows files out of the Unix receipt directory.
+Use the [coordinator verifier](#replay-windows-coordinator-jobs-on-unix)
+with the debug and release ZIPs. Pass the logical publication ZIP
+contents separately using `--publication-sha256`. Attempt suffixes can
+differ across all three jobs. A previous attempt's successful upload
+cannot fill a gap after a rerun. Retain the complete download plan
+and raw ZIPs alongside the verifier inputs.
+
 ## Replay hosted Unix mutation jobs
 
 Use the same frozen inputs as [dispatch verification](#check-hosted-r1-dispatch).

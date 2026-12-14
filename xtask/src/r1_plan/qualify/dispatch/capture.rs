@@ -1,5 +1,5 @@
 //! Offline capture plan. A matching ZIP still needs digest verification and worker replay.
-use super::{Dispatch, digest, load, unix};
+use super::{Dispatch, PUBLICATION, digest, load};
 use crate::support::Run;
 use anyhow::{Context, Result, ensure};
 use clap::Args;
@@ -17,7 +17,7 @@ pub struct Options {
     artifacts_sha256: String,
 }
 
-pub fn run(run: &Run, opts: Options) -> Result<()> {
+pub fn run(run: &Run, opts: Options, include_windows: bool) -> Result<()> {
     let d = &opts.dispatch;
     let dispatch = load(run, d)?;
     let bytes = fs::read(opts.artifacts)?;
@@ -31,8 +31,14 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
         artifacts.as_array().context("expected artifact array")?,
         &d.candidate.revision,
         d.run_id,
+        include_windows,
     )?;
-    let mut report = json!({"scope":"Hosted Unix artifact collection only","revision":d.candidate.revision,
+    let scope = if include_windows {
+        "Hosted R1 artifact collection only"
+    } else {
+        "Hosted Unix artifact collection only"
+    };
+    let mut report = json!({"scope":scope,"revision":d.candidate.revision,
         "run_id":d.run_id,"attempt":d.attempt,"jobs_sha256":d.jobs_sha256,
         "plan_sha256":d.plan_sha256,"artifacts_sha256":opts.artifacts_sha256,"jobs":jobs});
     d.bind_retries(&mut report);
@@ -40,17 +46,29 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
     Ok(())
 }
 
-fn plan(dispatch: &Dispatch, artifacts: &[Value], revision: &str, run: u64) -> Result<Value> {
+fn plan(
+    dispatch: &Dispatch,
+    artifacts: &[Value],
+    revision: &str,
+    run: u64,
+    include_windows: bool,
+) -> Result<Value> {
     let matrix: Value = serde_json::from_slice(&dispatch.files["matrix.json"])?;
     let mut jobs = json!({});
     let mut ids = BTreeSet::new();
+    let mut scheduled = Vec::new();
     for row in matrix["include"].as_array().context("matrix")? {
         match row["os"].as_str() {
-            Some("windows-latest") => continue,
-            Some("ubuntu-latest" | "macos-latest") => (),
+            Some("windows-latest") if !include_windows => continue,
+            Some("ubuntu-latest" | "macos-latest" | "windows-latest") => (),
             _ => anyhow::bail!("unsupported worker"),
         }
-        let (name, id, job) = unix::identity(row, dispatch)?;
+        scheduled.push(dispatch.worker(row)?);
+    }
+    if include_windows && let Some(&id) = dispatch.jobs.get(PUBLICATION) {
+        scheduled.push(dispatch.artifact(id, "r1-windows-logical-publication")?);
+    }
+    for (name, id, job) in scheduled {
         let entry = &mut jobs[&name];
         *entry = json!({"job_id":id,"status":job["status"],"conclusion":job["conclusion"]});
         if !dispatch.passed.contains(&id) {
@@ -131,7 +149,7 @@ mod tests {
     fn only_successful_jobs_offer_the_exact_attempt_for_download() {
         let (mut dispatch, mut a) = fixture();
         let get = |d: &Dispatch, a: &Value| {
-            let result = plan(d, std::slice::from_ref(a), "head", 8).unwrap();
+            let result = plan(d, std::slice::from_ref(a), "head", 8, false).unwrap();
             assert_eq!(result.as_object().unwrap().len(), 1);
             result[NAME].clone()
         };
@@ -164,9 +182,70 @@ mod tests {
     }
 
     #[test]
+    fn windows_uses_each_jobs_attempt_and_only_scheduled_publication() {
+        let (mut d, mac) = fixture();
+        let debug = "r1-windows-latest-debug-0-1";
+        let release = "r1-windows-latest-release-0-2";
+        let publication = "r1-windows-logical-publication-3";
+        let mut matrix: Value = serde_json::from_slice(&d.files["matrix.json"]).unwrap();
+        matrix["include"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"os":"windows-latest","profile":"release","shard":0}));
+        d.files
+            .insert("matrix.json".into(), matrix.to_string().into_bytes());
+        d.jobs.insert("R1 windows-latest debug shard 0".into(), 6);
+        d.jobs.insert("R1 windows-latest release shard 0".into(), 7);
+        d.pages.push(json!({"jobs":[
+            {"id":6,"run_attempt":1,"status":"completed","conclusion":"success"},
+            {"id":7,"run_attempt":2,"status":"completed","conclusion":"failure"},
+            {"id":8,"run_attempt":3,"status":"completed","conclusion":"success"}
+        ]}));
+        d.passed = super::super::successful_jobs(&d.pages);
+        let artifact = |name: &str, id: u64| {
+            let mut a = mac.clone();
+            a["name"] = json!(name);
+            a["id"] = json!(id);
+            a
+        };
+        let mut inputs = vec![
+            mac.clone(),
+            artifact(debug, 21),
+            artifact(release, 22),
+            artifact(publication, 23),
+        ];
+        let collect = |d: &Dispatch, a: &[Value]| plan(d, a, "head", 8, true);
+        let workers = collect(&d, &inputs).unwrap();
+        assert_eq!(workers.as_object().unwrap().len(), 3);
+        assert!(workers.get(publication).is_none());
+        assert_eq!(workers[debug]["zip"]["id"], 21);
+        assert_eq!(workers[release]["state"], "unsuccessful");
+        assert!(workers[release].get("zip").is_none());
+        d.jobs.insert(PUBLICATION.into(), 8);
+        let current = collect(&d, &inputs).unwrap();
+        assert_eq!(current[publication]["zip"]["id"], 23);
+        assert_eq!(current[publication]["job_id"], 8);
+        assert_eq!(
+            plan(&d, &inputs, "head", 8, false)
+                .unwrap()
+                .as_object()
+                .unwrap()
+                .len(),
+            1
+        );
+        inputs[3] = artifact("r1-windows-logical-publication-1", 23);
+        assert_eq!(
+            collect(&d, &inputs).unwrap()[publication]["state"],
+            "missing"
+        );
+        inputs[3] = artifact(publication, 20);
+        assert!(collect(&d, &inputs).is_err());
+    }
+
+    #[test]
     fn ambiguous_or_mismatched_artifacts_abort_collection() {
         let (dispatch, a) = fixture();
-        let check = |items: &[Value]| plan(&dispatch, items, "head", 8);
+        let check = |items: &[Value]| plan(&dispatch, items, "head", 8, false);
         assert!(check(&[a.clone(), a.clone()]).is_err());
         for (path, bad) in [
             ("/workflow_run/id", json!(9)),
