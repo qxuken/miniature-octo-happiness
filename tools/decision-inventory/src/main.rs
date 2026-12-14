@@ -16,6 +16,7 @@ use syn::{
 mod discovery;
 mod relocate;
 mod review;
+mod tooling;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 fn hash(bytes: &[u8]) -> String {
@@ -663,6 +664,7 @@ fn main() -> Result<()> {
         "src/review.rs":hash(include_bytes!("review.rs")),
         "src/relocate.rs":hash(include_bytes!("relocate.rs")),
         "src/discovery.rs":hash(include_bytes!("discovery.rs")),
+        "src/tooling.rs":hash(include_bytes!("tooling.rs")),
         "Cargo.toml":hash(include_bytes!("../Cargo.toml")),
         "Cargo.lock":hash(include_bytes!("../Cargo.lock")),
     });
@@ -684,6 +686,7 @@ fn main() -> Result<()> {
             review::reconcile(&root, &report, &serde_json::from_slice(&bytes)?)?;
         reconciliation["manifest_sha256"] = json!(hash(&bytes));
         reconciliation["review_tool_sha256"] = json!(hash(include_bytes!("review.rs")));
+        let plan = tooling::annotate(&mut reconciliation, &audit.decisions)?;
         fs::create_dir_all(&output)?;
         fs::write(
             output.join("review.json"),
@@ -706,6 +709,7 @@ fn main() -> Result<()> {
                 .unwrap_or(0);
             summary.push_str(&format!("| {scope} | {total} | {gaps} |\n"));
         }
+        summary.push_str(&plan);
         summary.push_str(&format!("\n{} AST blind spots. Source reconciliation tracks reviewed references. It does not measure compiler MC/DC or certify a release. See [current support](current-support.md) for reproduction and outstanding gates.\n",audit.blind_spots.len()));
         fs::write(output.join("qualification.md"), summary)?;
         report["reconciliation_sha256"] = json!(hash(&serde_json::to_vec(&reconciliation)?));

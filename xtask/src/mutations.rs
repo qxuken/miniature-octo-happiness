@@ -294,7 +294,7 @@ fn expected_test_outcome(case: &Case, stdout: &[u8], outcome: &str) -> bool {
 }
 #[cfg(unix)]
 fn baseline(report: &crate::supervise::Report, log: &str) -> bool {
-    report.success()
+    assurance::qualifies(report, log, None)
         && regex::Regex::new(r"(?m)^test result: ok\. ([1-9]\d*) passed; 0 failed;")
             .unwrap()
             .is_match(log)
@@ -1203,6 +1203,50 @@ mod tests {
             }
         }
     }
+    #[cfg(unix)]
+    #[test]
+    fn suite_verdict_requires_consistent_completion_and_nonempty_selection() {
+        use crate::supervise::Report;
+        const OK: &str = "test result: ok. 1 passed; 0 failed;";
+        const FAILED: &str = "test result: FAILED. 0 passed; 1 failed;";
+        let clean = |code| Report {
+            returncode: Some(code),
+            cleanup_verified: true,
+            ..Default::default()
+        };
+        assert!(baseline(&clean(0), OK));
+        assert!(!baseline(&clean(1), OK));
+        assert!(!baseline(&clean(0), "test result: ok. 0 passed; 0 failed;"));
+        assert!(!baseline(&clean(0), &format!("running 0 tests\n{OK}")));
+        assert!(caught(&clean(101), FAILED));
+        assert!(!caught(&clean(1), FAILED));
+        assert!(!caught(
+            &clean(101),
+            "test result: FAILED. 0 passed; 0 failed;"
+        ));
+        assert!(!caught(&clean(101), &format!("running 0 tests\n{FAILED}")));
+        // The supervisor normally sets a failure string too. Each flag must
+        // independently veto an otherwise plausible report.
+        for (timed_out, cancelled) in [(true, false), (false, true)] {
+            assert!(!baseline(
+                &Report {
+                    timed_out,
+                    cancelled,
+                    ..clean(0)
+                },
+                OK
+            ));
+            assert!(!caught(
+                &Report {
+                    timed_out,
+                    cancelled,
+                    ..clean(101)
+                },
+                FAILED
+            ));
+        }
+    }
+
     #[cfg(unix)]
     #[test]
     fn compiler_failure_empty_selection_timeout_and_cleanup_failure_are_not_detection() {
