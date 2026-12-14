@@ -718,3 +718,53 @@ platform and run `bash evidence/restore mac` or `bash evidence/restore linux`
 with the same LLVM tools, nightly and cache paths described above.
 The replay builds the verifier from source and compares the parent
 summary, CSV and child report byte for byte.
+
+## Separate xtask reports at 85036e2
+
+Use `verify-coverage --xtask-report` to measure the three xtask test
+executables from an existing parent campaign. The option requires all
+three harnesses, the original raw profiles, binary objects and the rest
+of the normal replay evidence. Each extra export uses the parent profile
+rebuilt during verification. The verifier checks the binary and profile
+digests after export. It resolves shared source paths within the recorded
+checkout and rejects duplicate mappings, unexpected project files and
+counts inconsistent with LLVM's uncovered totals. External dependencies
+are excluded. Unmapped xtask source files are listed separately.
+
+The following command replays a restored `31d9322` campaign with the
+verifier built from `85036e2`. Both commits must be present locally.
+Use the same platform, locked dependencies and LLVM tools as the original
+collection. Set `archive` to the extracted directory and use a fresh
+absolute output path. Supply the collector digest from the corresponding
+[paired report](decisions/r1-coverage-31d9322.json).
+
+```sh
+cargo +1.100.0 build --locked --offline -p xtask --release
+target/release/xtask verify-coverage --xtask-report \
+  --revision 31d9322d8e96bda8ebf1a99cef0085c574139d06 \
+  --input "$archive/full" --evidence-sha256 "$pin" --output "$out"
+cmp "$archive/controller/summary.json" "$out/summary.json"
+cmp "$archive/controller/reports.csv" "$out/reports.csv"
+```
+
+The separate `xtask.json` records per-file regions and branch outcomes.
+The binary includes inline tests and two shared SQLite workload modules.
+The commands and supervise rows cover only their integration test sources.
+No subprocess data enters these counts. Zero mapped branches remain
+explicitly unmeasured even when LLVM reports covered regions.
+
+| arm64 host | Harness | Files mapped | Covered / mapped branch outcomes | Covered / mapped regions |
+|---|---|---:|---:|---:|
+| [macOS](decisions/r1-tooling-mac-85036e2.json) | xtask | 73 | 3,019 / 4,425 | 28,100 / 49,631 |
+| [Docker Linux](decisions/r1-tooling-linux-85036e2.json) | xtask | 75 | 3,212 / 5,089 | 30,356 / 53,563 |
+| Each host | commands | 1 | No mapped branches | 111 / 113 |
+| Each host | supervise | 1 | 11 / 14 | 284 / 291 |
+
+Both replays matched the original production CSV and summary byte for
+byte. Their three parent scopes remain empty under production exclusions.
+Tooling results provide test leads and do not establish compiler MC/DC.
+The shared largest gap was `replica_progress.rs` at 176 of 298 outcomes.
+On Linux, `quota_host.rs` measured 56 of 312 and `quota_writeback.rs`
+measured 49 of 286. These test binaries do not exercise an entire native
+quota campaign. All four Windows-specific files remained unmapped on
+both hosts. Each report lists its additional platform-specific omissions.

@@ -6339,3 +6339,32 @@ count is 7,570 including 5,542 in the xtask binary. Runtime and driver
 queues remain clear. This was a targeted run and did not replace the
 full parent campaign. Compiler and tooling attribution, a combined
 candidate gate, Windows receipts and independent custody remain open.
+
+## Separate tooling replay at 85036e2
+
+The [xtask parent report](coverage-executables.md#separate-xtask-reports-at-85036e2)
+reuses both full collections at `31d9322`. Native replays from clean
+`85036e2` reproduced the original production summaries and CSVs. The
+separate reports include compiler-mapped inline test code. The commands
+harness had no mapped branch outcomes. Tooling child attribution and
+compiler subprocess evidence remain open.
+
+Strict Clippy passed. All 35 filtered coverage tests passed in debug and
+release test runs on macOS and Docker Linux arm64. The two new fixtures
+initially omitted the LLVM totals object. Correcting the fixtures kept
+the export checks intact. Both hosts caught `r1-cov-replay-prefix` and
+`r1-cov-replay-parent` in debug and release after extracting the shared
+checkout path resolver. All 26 existing verifier selectors were rebound.
+Reconciliation recorded 12,638 decisions in 248 files, 5,517 scanner
+blind spots and zero failures. The tooling queue grew by 34 to 7,604
+including 5,576 in the xtask binary. Driver and runtime queues remain
+clear. Compiler-wide MC/DC remains unmeasured.
+
+Verify the [archive checksum](decisions/r1-tooling-85036e2.sha256)
+under `target/archived-proof`, extract into an empty directory and run
+`sh restore.sh` with Git, shasum, tar, jq and Node.js. Fresh restoration
+checked 185 entries and independently recalculated all six file tables
+and their totals from raw LLVM summaries. The underlying objects and
+profiles remain in the earlier two platform archives. Independent NAS
+custody is pending. The next shared tooling target is replica progress
+reporting. Linux quota orchestration warrants its own native checks.
