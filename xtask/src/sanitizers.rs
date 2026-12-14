@@ -199,25 +199,27 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
                 .retain(|key, _| !key.to_string_lossy().starts_with("DYLD_"));
             calibrate_runtime(&mut c, &toolchain, target, &build, file)?;
         }
-        c.command(
-            cmd([
-                "cargo",
-                &toolchain,
-                "test",
-                "--locked",
-                "-Zbuild-std",
-                "--workspace",
-                "--all-features",
-                "--target",
-                target,
-            ]),
-            "workspace",
-            None,
-            match options.kind {
-                Kind::Thread => 45. * 60.,
-                Kind::Address => 1200.,
-            },
-        )?;
+        let mut args = cmd([
+            "cargo",
+            &toolchain,
+            "test",
+            "--locked",
+            "-Zbuild-std",
+            "--workspace",
+            "--all-features",
+            "--target",
+            target,
+        ]);
+        let timeout = match options.kind {
+            Kind::Thread => {
+                // Proof replay repeatedly hashes large fixtures and the runner itself.
+                // Keep TSan on sha2 and leave all workspace crates in debug mode.
+                args.extend(cmd(["--config", "profile.test.package.sha2.opt-level=3"]));
+                45. * 60.
+            }
+            Kind::Address => 1200.,
+        };
+        c.command(args, "workspace", None, timeout)?;
         if let Some((file, pin)) = runtime {
             ensure!(
                 sha(&file)? == pin,
