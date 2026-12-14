@@ -1,0 +1,71 @@
+{
+  "complete": false,
+  "gaps": {
+    "study-peer::cli": {
+      "linux": "unqualified-empty-production-scope",
+      "mac": "unqualified-empty-production-scope"
+    },
+    "study-peer::service_diagnostics": {
+      "linux": "unqualified-empty-production-scope",
+      "mac": "unqualified-empty-production-scope"
+    },
+    "weekend-db-macros::compile_fail": {
+      "linux": "unqualified-empty-production-scope",
+      "mac": "unqualified-empty-production-scope"
+    },
+    "weekend-db-macros::expansion_guards": {
+      "linux": "unqualified-empty-production-scope",
+      "mac": "unqualified-empty-production-scope"
+    },
+    "weekend-db-macros::generated": {
+      "linux": "unqualified-empty-production-scope",
+      "mac": "unqualified-empty-production-scope"
+    },
+    "weekend-db::linux_architecture": {
+      "linux": "measured-parent-object",
+      "mac": "unqualified-empty-tests"
+    },
+    "weekend-replicate::audit_cli": {
+      "linux": "unqualified-empty-production-scope",
+      "mac": "unqualified-empty-production-scope"
+    },
+    "xtask::commands": {
+      "linux": "unqualified-empty-production-scope",
+      "mac": "unqualified-empty-production-scope"
+    },
+    "xtask::supervise": {
+      "linux": "unqualified-empty-production-scope",
+      "mac": "unqualified-empty-production-scope"
+    },
+    "xtask::xtask": {
+      "linux": "unqualified-empty-production-scope",
+      "mac": "unqualified-empty-production-scope"
+    }
+  },
+  "labels": 68,
+  "linux": {
+    "collector_commit": "31d9322d8e96bda8ebf1a99cef0085c574139d06",
+    "collector_sha256": "4e1a7e8ba52cf10f8c9ba826a746127156d420cc7e08e3c5ebaef778a4fa2635",
+    "host": "aarch64-unknown-linux-gnu",
+    "measured": 59,
+    "replay_commit": "31d9322d8e96bda8ebf1a99cef0085c574139d06",
+    "replay_dirty": false,
+    "replay_sha256": "bc57e73d05afee32d221ee79559a2866de4987c6fcf6d691bab7452649ff0fe5",
+    "same_clean_revision": true,
+    "unqualified": 9
+  },
+  "mac": {
+    "collector_commit": "31d9322d8e96bda8ebf1a99cef0085c574139d06",
+    "collector_sha256": "eb8c0b7c20aaa53373273addfc58d21eeb311d3d4296278b7e6547b2f7f77004",
+    "host": "aarch64-apple-darwin",
+    "measured": 58,
+    "replay_commit": "31d9322d8e96bda8ebf1a99cef0085c574139d06",
+    "replay_dirty": false,
+    "replay_sha256": "5bab266c3876939896a6ae0df48f57f6e739c36a6f86b549508ec1861ac72cff",
+    "same_clean_revision": true,
+    "unqualified": 10
+  },
+  "revision": "31d9322d8e96bda8ebf1a99cef0085c574139d06",
+  "scope": "separate parent condition reports only",
+  "unqualified_on_both": 9
+}

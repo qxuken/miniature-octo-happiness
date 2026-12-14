@@ -588,3 +588,69 @@ a dirty checkout. Linux recorded a clean candidate for both stages.
 Nine empty scopes and two empty tests overlap. The macOS parent for
 `weekend-db::linux_architecture` adds one more empty test. Both the
 identity differences and the missing parent measurements remain visible.
+### Benchmark and file-worker parents at 31d9322
+
+Two previously empty test harnesses now exercise the database directly.
+The benchmark seeds 32 keys, retains the original root, commits a
+16-key batch and rejects a competing writer. After reopen it compares
+every key in both revisions, including the untouched half of the batch.
+A separate test checks that timing stops at the first failed operation.
+The file worker arms its native tracing store after seed and retention.
+It requires writes followed by a flush in each of three publication
+phases. Writable recovery must read the image, stabilize the root and
+write and sync its witness. The test checks both keys on the current
+root and the original value and absent second key on the retained root.
+
+The first draft of the test incorrectly assumed a write-free reopen.
+The implementation already requires witness stabilization. The test
+now checks the two recovery syncs with witness writes between them.
+Production code and the exclusion expression are unchanged. The counts
+below are for the production sources linked into each executable.
+They do not measure the excluded tools themselves.
+
+Use separate clean checkouts of `31d9322d8e96bda8ebf1a99cef0085c574139d06`.
+Use an absolute, new output path outside the checkout for each campaign.
+
+```sh
+export RUSTUP_TOOLCHAIN=1.100.0 CARGO_PROFILE_DEV_DEBUG=0
+export CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=3
+unset CARGO_TARGET_DIR
+cargo +1.100.0 build --offline --locked --release -p xtask
+target/release/xtask coverage-executables --mode condition \
+  --toolchain nightly-2026-10-09 --timeout 1200 --output "$scratch/full"
+```
+
+The default 180-second per-executable deadline expired in the instrumented
+xtask suite on both hosts. Both supervisors verified cleanup.
+The first macOS runs also failed the downstream macro diagnostic check
+because its nested Cargo process selected Rust 1.99.1 outside the project
+directory. Pinning Rust 1.100.0 in the environment fixed both standalone
+macro tests. The explicit nightly argument still selects the instrumented
+workspace compiler. The final runs started fresh on the same revision.
+
+All 68 parent processes exited successfully per host. The collector
+returned 1 for both hosts because the remaining empty scopes prevent
+qualification. The [comparison](decisions/r1-coverage-31d9322.json)
+reports clean matching collector and verifier revisions. Relative to
+`4f9f435`, the same 68 labels appear and only the benchmark and file
+worker changed classification. These are independent object counts.
+
+| arm64 host | Passed | Ignored | Measured parents | Benchmark outcomes | Worker outcomes | xtask elapsed |
+|---|---:|---:|---:|---:|---:|---:|
+| [macOS](decisions/r1-mac-31d9322.csv) | 1,467 | 20 | 58 | 256/1,545 | 260/1,545 | 492.76 s |
+| [Docker Linux](decisions/r1-linux-31d9322.csv) | 1,514 | 27 | 59 | 256/1,578 | 257/1,578 | 480.28 s |
+
+Check the [macOS](decisions/r1-mac-31d9322.sha256) and
+[Linux](decisions/r1-linux-31d9322.sha256) archive digests under
+`target/archived-proof`. Extract each archive into an empty directory
+on the corresponding platform. From that directory, run
+`bash evidence/restore`, then `RUSTUP_TOOLCHAIN=1.100.0 bash evidence/replay mac`
+or `bash evidence/replay linux`. The Linux replay uses Cargo home
+`/bench/cargo` with registry linked to `/q/cargo/registry`, rustup home
+`/bench/rustup` and proxies under `/q/cargo/bin`. Both hosts need the
+locked dependencies cached and nightly-2026-10-09 with LLVM tools.
+The archives retain prior rejected attempt logs separately. The macOS
+archive includes the paired inputs for `qualify compare-coverage`.
+Use the recorded replay digests from the comparison. Expect exit 1
+with nine shared empty production scopes and one additional empty
+Linux architecture harness on macOS.

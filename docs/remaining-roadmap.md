@@ -6285,3 +6285,30 @@ with cached locked dependencies, run `bash "$PWD/check" mac` on macOS.
 The Docker script records the local Linux cache volume and image.
 Independent storage, resolving the missing parent measurements, Windows
 receipt verification and a combined candidate gate remain open.
+
+## Benchmark and worker parents at 31d9322
+
+The [two new parent suites](coverage-executables.md#benchmark-and-file-worker-parents-at-31d9322)
+ran three tests under Rust 1.100.0 in each profile on macOS and Docker
+Linux arm64. Strict Clippy passed on both hosts. All 126 driver decision
+records for these files matched the previous inventory exactly. The
+[updated source pins](decisions/command-line.md#additional-test-only-source-pins)
+retain the prior classifications. Reconciliation still has zero runtime
+or driver gaps and 7,514 open tooling records.
+
+Both complete instrumented workspace runs used clean commit `31d9322d`.
+The [paired comparison](decisions/r1-coverage-31d9322.json) verified the
+same 68 labels as before. Only benchmark and file-worker moved from empty
+tests to measured parents. No test executable failed in the final runs.
+Linux measured 59 and macOS measured 58. Fresh extraction checked 6,779
+Linux and 6,730 macOS manifest entries. Native replays reproduced all
+68 Linux and 67 macOS exports, both CSVs and both summaries. A rebuilt
+verifier reproduced the paired JSON. Copies remain local pending NAS
+custody.
+
+The nine shared empty production scopes involve subprocess, macro and
+tooling work. Next, track the executed children and compiler processes
+separately and keep the excluded tooling scope explicit. The Linux
+architecture harness is still empty on macOS. Neither host has a
+complete parent set. Compiler MC/DC, Windows receipts and combined
+release acceptance remain open.
