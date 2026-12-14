@@ -64,8 +64,9 @@ impl<const ID: u8> api::crdt::Record for Byte<ID> {
         call("merge", ID);
         self.0 = self.0.max(other.0);
     }
-    fn check_peer(self, incoming: Self, _: u8) -> api::Result<()> {
+    fn check_peer(self, incoming: Self, actor: u8) -> api::Result<()> {
         call("check", ID);
+        assert_eq!(actor, 7);
         if incoming.0 == 252 {
             Err(api::Error::Conflict)
         } else {
@@ -124,46 +125,74 @@ fn emitted_codec_has_explicit_wire_order_and_exact_length_guards() {
     merged.merge(value);
     assert_eq!(merged, value);
     assert_eq!(calls(), [("merge", 2), ("merge", 1), ("merge", 3)]);
-    merged.check_peer(value, 0).unwrap();
+    merged.check_peer(value, 7).unwrap();
     assert_eq!(calls(), [("check", 2), ("check", 1), ("check", 3)]);
     Empty {}.encode(&mut []).unwrap();
     assert_eq!(Empty::decode(&[]), Ok(Empty {}));
+    let mut excess = [99];
+    assert_eq!(Empty {}.encode(&mut excess), Err(api::Error::Buffer));
+    assert_eq!(excess, [99]);
+    assert_eq!(Empty::decode(&excess), Err(api::Error::Corrupt));
     assert!(calls().is_empty());
 }
 #[test]
 fn emitted_calls_stop_at_the_first_field_error() {
-    let value = Composite::<true> {
-        first: Byte(250),
-        second: Byte(2),
-        ignored: Byte(3),
+    let record = |[second, first, ignored]: [u8; 3]| Composite::<true> {
+        first: Byte(first),
+        second: Byte(second),
+        ignored: Byte(ignored),
     };
-    let mut bytes = [99; 3];
-    assert_eq!(value.encode(&mut bytes), Err(api::Error::Conflict));
-    assert_eq!(bytes, [2, 99, 99]);
-    assert_eq!(calls(), [("encode", 2), ("encode", 1)]);
-    assert_eq!(
-        Composite::<true>::decode(&[2, 251, 3]),
-        Err(api::Error::Corrupt)
-    );
-    assert_eq!(calls(), [("decode", 2), ("decode", 1)]);
-    let incoming = Composite::<true> {
-        first: Byte(252),
-        second: Byte(2),
-        ignored: Byte(3),
-    };
-    assert_eq!(value.check_peer(incoming, 0), Err(api::Error::Conflict));
-    assert_eq!(calls(), [("check", 2), ("check", 1)]);
-    let mut value = Composite::<true> {
-        first: Byte(1),
-        second: Byte(253),
-        ignored: Byte(3),
-    };
-    assert_eq!(value.resolve_fields(7), Err(api::Error::Conflict));
-    assert_eq!(value.first.0, 7);
-    assert_eq!(value.ignored.0, 3);
-    assert_eq!(calls(), [("resolve", 1), ("resolve", 2)]);
-    assert_eq!(value.resolve_conflicts(7), Err(api::Error::Conflict));
-    assert_eq!(calls(), [("resolve", 1), ("resolve", 2)]);
+    let good = [2, 1, 3];
+    for failed in 0..3 {
+        let mut input = good;
+        let mut bytes = [99; 3];
+        let expected = |op| {
+            [2, 1, 3][..=failed]
+                .iter()
+                .map(|&id| (op, id))
+                .collect::<Vec<_>>()
+        };
+
+        input[failed] = 250;
+        assert_eq!(record(input).encode(&mut bytes), Err(api::Error::Conflict));
+        assert_eq!(&bytes[..failed], &good[..failed]);
+        assert_eq!(&bytes[failed..], &[99; 3][failed..]);
+        assert_eq!(calls(), expected("encode"));
+
+        input[failed] = 251;
+        assert_eq!(Composite::<true>::decode(&input), Err(api::Error::Corrupt));
+        assert_eq!(calls(), expected("decode"));
+
+        input[failed] = 252;
+        assert_eq!(
+            record(good).check_peer(record(input), 7),
+            Err(api::Error::Conflict)
+        );
+        assert_eq!(calls(), expected("check"));
+    }
+}
+
+#[test]
+fn resolution_stops_at_each_selected_field_and_preserves_the_suffix() {
+    for automatic in [false, true] {
+        for failed in [1, 2] {
+            let mut value = Composite::<true> {
+                first: Byte(if failed == 1 { 253 } else { 1 }),
+                second: Byte(253),
+                ignored: Byte(253),
+            };
+            let result = if automatic {
+                value.resolve_conflicts(7)
+            } else {
+                value.resolve_fields(7)
+            };
+            assert_eq!(result, Err(api::Error::Conflict));
+            assert_eq!(value.first.0, if failed == 1 { 253 } else { 7 });
+            assert_eq!(value.second.0, 253);
+            assert_eq!(value.ignored.0, 253);
+            assert_eq!(calls(), &[("resolve", 1), ("resolve", 2)][..failed]);
+        }
+    }
 }
 #[test]
 fn automatic_resolution_flag_and_field_selection_are_independent() {
