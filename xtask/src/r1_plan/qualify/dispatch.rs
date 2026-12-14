@@ -12,6 +12,7 @@ use std::{
 };
 
 pub mod capture;
+mod retry;
 pub mod unix;
 
 #[derive(Debug, Args)]
@@ -34,6 +35,11 @@ pub struct Options {
     run_id: u64,
     #[arg(long)]
     attempt: u64,
+    /// JSON array of subsequent partial attempts, each containing all jobs pages.
+    #[arg(long, requires = "retries_sha256")]
+    retries: Option<PathBuf>,
+    #[arg(long, requires = "retries")]
+    retries_sha256: Option<String>,
 }
 
 struct Dispatch {
@@ -52,8 +58,17 @@ fn load(run: &Run, opts: &Options) -> Result<Dispatch> {
     let manifest: Value = serde_json::from_slice(&saved)?;
     verify_files(&opts.hosted_plan, &files)?;
     files.insert(MANIFEST.into(), saved);
-    let pages: Vec<Value> = serde_json::from_value(crate::delivery::json(&bytes)?)?;
-    let jobs = check(&files, &manifest, &pages, opts.run_id, opts.attempt)?;
+    let mut pages: Vec<Value> = serde_json::from_value(crate::delivery::json(&bytes)?)?;
+    let mut jobs = check(&files, &manifest, &pages, opts.run_id, opts.attempt)?;
+    if let Some(path) = &opts.retries {
+        let bytes = fs::read(path)?;
+        ensure!(
+            Some(digest(&bytes)) == opts.retries_sha256,
+            "retries pin mismatch"
+        );
+        let retries = serde_json::from_value(crate::delivery::json(&bytes)?)?;
+        retry::apply(&mut pages, &mut jobs, opts.attempt, retries)?;
+    }
     let passed = successful_jobs(&pages);
     Ok(Dispatch {
         pages,
@@ -78,15 +93,22 @@ fn successful_jobs(pages: &[Value]) -> BTreeSet<u64> {
 
 pub fn run(run: &Run, opts: Options) -> Result<()> {
     let jobs = load(run, &opts)?.jobs;
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&json!({
-            "scope":"GitHub R1 dispatch only. Execution and receipt verification remain separate.",
-            "revision":opts.candidate.revision,"run_id":opts.run_id,"attempt":opts.attempt,
-            "plan_sha256":opts.plan_sha256,"jobs_sha256":opts.jobs_sha256,"jobs":jobs
-        }))?
-    );
+    let mut report = json!({
+        "scope":"GitHub R1 dispatch only. Execution and receipt verification remain separate.",
+        "revision":opts.candidate.revision,"run_id":opts.run_id,"attempt":opts.attempt,
+        "plan_sha256":opts.plan_sha256,"jobs_sha256":opts.jobs_sha256,"jobs":jobs
+    });
+    opts.bind_retries(&mut report);
+    println!("{}", serde_json::to_string_pretty(&report)?);
     Ok(())
+}
+
+impl Options {
+    fn bind_retries(&self, report: &mut Value) {
+        if let Some(pin) = &self.retries_sha256 {
+            report["retries_sha256"] = json!(pin);
+        }
+    }
 }
 
 fn check(
@@ -180,7 +202,7 @@ fn check(
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn fixture() -> (Files, Value, Vec<Value>) {
+    pub(super) fn fixture() -> (Files, Value, Vec<Value>) {
         let matrix = json!({"include":[{"os":"ubuntu-latest","profile":"debug","shard":0}]});
         let manifest = json!({"revision":"head","r1":{"windows_publication":{"required":true}}});
         let job = |id: u64, name: &str, host: &str| {

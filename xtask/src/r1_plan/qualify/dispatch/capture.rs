@@ -1,5 +1,5 @@
 //! Offline capture plan. A matching ZIP still needs digest verification and worker replay.
-use super::{Dispatch, all_jobs, digest, load, unix};
+use super::{Dispatch, digest, load, unix};
 use crate::support::Run;
 use anyhow::{Context, Result, ensure};
 use clap::Args;
@@ -31,22 +31,16 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
         artifacts.as_array().context("expected artifact array")?,
         &d.candidate.revision,
         d.run_id,
-        d.attempt,
     )?;
-    let report = json!({"scope":"Hosted Unix artifact collection only","revision":d.candidate.revision,
+    let mut report = json!({"scope":"Hosted Unix artifact collection only","revision":d.candidate.revision,
         "run_id":d.run_id,"attempt":d.attempt,"jobs_sha256":d.jobs_sha256,
         "plan_sha256":d.plan_sha256,"artifacts_sha256":opts.artifacts_sha256,"jobs":jobs});
+    d.bind_retries(&mut report);
     println!("{}", serde_json::to_string_pretty(&report)?);
     Ok(())
 }
 
-fn plan(
-    dispatch: &Dispatch,
-    artifacts: &[Value],
-    revision: &str,
-    run: u64,
-    attempt: u64,
-) -> Result<Value> {
+fn plan(dispatch: &Dispatch, artifacts: &[Value], revision: &str, run: u64) -> Result<Value> {
     let matrix: Value = serde_json::from_slice(&dispatch.files["matrix.json"])?;
     let mut jobs = json!({});
     let mut ids = BTreeSet::new();
@@ -56,10 +50,7 @@ fn plan(
             Some("ubuntu-latest" | "macos-latest") => (),
             _ => anyhow::bail!("unsupported worker"),
         }
-        let (name, id) = unix::identity(row, dispatch, attempt)?;
-        let job = all_jobs(&dispatch.pages)
-            .find(|j| j["id"] == id)
-            .context("missing job")?;
+        let (name, id, job) = unix::identity(row, dispatch)?;
         let entry = &mut jobs[&name];
         *entry = json!({"job_id":id,"status":job["status"],"conclusion":job["conclusion"]});
         if !dispatch.passed.contains(&id) {
@@ -120,7 +111,9 @@ mod tests {
             {"os":"macos-latest","profile":"release","shard":3},
             {"os":"windows-latest","profile":"debug","shard":0}
         ]});
-        let pages = vec![json!({"jobs":[{"id":5,"status":"completed","conclusion":"success"}]})];
+        let pages = vec![
+            json!({"jobs":[{"id":5,"run_attempt":2,"status":"completed","conclusion":"success"}]}),
+        ];
         let dispatch = Dispatch {
             files: Files::from([("matrix.json".into(), matrix.to_string().into_bytes())]),
             jobs: [("R1 macos-latest release shard 3".into(), 5)].into(),
@@ -138,7 +131,7 @@ mod tests {
     fn only_successful_jobs_offer_the_exact_attempt_for_download() {
         let (mut dispatch, mut a) = fixture();
         let get = |d: &Dispatch, a: &Value| {
-            let result = plan(d, std::slice::from_ref(a), "head", 8, 2).unwrap();
+            let result = plan(d, std::slice::from_ref(a), "head", 8).unwrap();
             assert_eq!(result.as_object().unwrap().len(), 1);
             result[NAME].clone()
         };
@@ -173,7 +166,7 @@ mod tests {
     #[test]
     fn ambiguous_or_mismatched_artifacts_abort_collection() {
         let (dispatch, a) = fixture();
-        let check = |items: &[Value]| plan(&dispatch, items, "head", 8, 2);
+        let check = |items: &[Value]| plan(&dispatch, items, "head", 8);
         assert!(check(&[a.clone(), a.clone()]).is_err());
         for (path, bad) in [
             ("/workflow_run/id", json!(9)),

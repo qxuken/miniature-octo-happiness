@@ -72,13 +72,20 @@ fn inputs(dir: &Path, pin: &str) -> Result<BTreeMap<String, String>> {
     Ok(pins)
 }
 
-pub(super) fn identity(row: &Value, dispatch: &Dispatch, attempt: u64) -> Result<(String, u64)> {
+pub(super) fn identity<'a>(
+    row: &Value,
+    dispatch: &'a Dispatch,
+) -> Result<(String, u64, &'a Value)> {
     let label = row["os"].as_str().context("host")?;
     let profile = row["profile"].as_str().context("profile")?;
     let shard = &row["shard"];
-    let name = format!("r1-{label}-{profile}-{shard}-{attempt}");
     let id = dispatch.jobs[&format!("R1 {label} {profile} shard {shard}")];
-    Ok((name, id))
+    let job = super::all_jobs(&dispatch.pages)
+        .find(|j| j["id"] == id)
+        .context("missing job")?;
+    let attempt = job["run_attempt"].as_u64().context("missing attempt")?;
+    let name = format!("r1-{label}-{profile}-{shard}-{attempt}");
+    Ok((name, id, job))
 }
 
 fn replay(c: &mut Campaign<'_>, opts: &Options, dispatch: Dispatch) -> Result<()> {
@@ -105,7 +112,7 @@ fn replay(c: &mut Campaign<'_>, opts: &Options, dispatch: Dispatch) -> Result<()
             _ => anyhow::bail!("unsupported worker"),
         };
         let profile = row["profile"].as_str().context("profile")?;
-        let (name, id) = identity(row, &dispatch, d.attempt)?;
+        let (name, id, _) = identity(row, &dispatch)?;
         let Some(pin) = pins.remove(&name) else {
             missing.push(name);
             continue;
@@ -139,6 +146,7 @@ fn replay(c: &mut Campaign<'_>, opts: &Options, dispatch: Dispatch) -> Result<()
     c.evidence["replay"] = json!({"scope":"Hosted Unix R1 jobs only","revision":d.candidate.revision,
         "run_id":d.run_id,"attempt":d.attempt,"jobs_sha256":d.jobs_sha256,"plan_sha256":d.plan_sha256,
         "pins_sha256":opts.pins_sha256,"verified":verified,"missing":missing,"rejected":rejected,"complete":complete});
+    d.bind_retries(&mut c.evidence["replay"]);
     ensure!(complete, "incomplete hosted Unix campaign");
     Ok(())
 }

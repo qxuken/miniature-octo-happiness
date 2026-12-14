@@ -80,6 +80,42 @@ success, expected job names and runner labels. It returns a map of
 scheduled names to job IDs. A job may still be queued or have failed.
 Use the job conclusions and raw receipt checks below to verify execution.
 
+## Replay partial job retries
+
+Start with the last attempt that ran the planner and its complete jobs
+pages. Keep that attempt number in `--attempt` and its ZIP in
+`--hosted-plan`. For each later partial rerun, save all jobs pages
+from the same run, including attempts that retried unrelated jobs.
+Each prior attempt must have reached a terminal state before capture.
+Use a fresh directory and set `last` to the last attempt under review.
+
+```bash
+set -eo pipefail
+parts=()
+for ((n=attempt+1; n<=last; ++n)); do
+  gh api --paginate --slurp \
+    "repos/$repo/actions/runs/$run/attempts/$n/jobs?per_page=100" >"attempt-$n.json"
+  parts+=("attempt-$n.json")
+done
+test "${#parts[@]}" -gt 0
+jq -s . "${parts[@]}" >retries.json
+retry_pin=$(shasum -a 256 retries.json | cut -d' ' -f1)
+retry_args=(--retries retries.json --retries-sha256 "$retry_pin")
+```
+
+Append `"${retry_args[@]}"` to each of `verify-dispatch`,
+`plan-hosted-unix` and `verify-hosted-unix` before output redirection.
+Keep the pin with the original job and plan pins. The report binds the
+supplied history. Independently check the last attempt number against
+the run because a saved history cannot detect a later omitted rerun.
+
+Each retried job replaces its previous ID, outcome and artifact suffix.
+Queued, failed and cancelled replacements invalidate earlier successes.
+Keep superseded receipts outside the replay input. Jobs omitted from a
+partial retry keep their earlier identities. A planner rerun requires
+starting over with its own plan and full dispatch. Keep the original
+evidence and reason for each retry.
+
 ## Plan hosted Unix downloads
 
 Capture all artifact pages after the jobs snapshot. Keep both inputs and
