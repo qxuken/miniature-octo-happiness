@@ -7872,3 +7872,38 @@ release xtask and Rust 1.100.0 dependencies available, run
 `bash "$extracted/restore"` with the absolute extraction path. Fresh
 extraction passed and the NAS copy under `qualification-817fb5ec/dispatch`
 matched on immediate readback. Final worker receipt verification remains open.
+
+### Coordinator package replay at d828fee1
+
+The [offline verifier](qualification-automation.md#replay-the-coordinator-before-and-after-package-download)
+reuses the recovery oracle and operator process checks. The coordinator
+job now downloads the second upload by ID, checks its digest and replays
+both extracted runs against the producer's two evidence pins.
+
+PR #116 run 49248407464 produced the Linux and Windows x64 pairs at
+test merge `ca76a308`. On macOS arm64 a fresh private package build
+at `d828fee1` exercised both profiles and the actual PowerShell replay
+step with local ZIPs. macOS and Docker Linux arm64 independently replayed
+all three pairs with identical summaries. The six receipts cover 60
+commands and 48 recovery schedules. No Windows executable ran locally.
+Hosted execution of the new workflow step remains open.
+
+Thirteen negative checks per hosted pair rejected mismatched pins,
+reused first receipts, failed, late, missing, reordered and renamed
+commands, wrong package or compiler identity, changed executable hashes,
+missing build retirement, a changed recovery value with updated hashes,
+and changed log bytes. All four earlier operator receipts and their 92
+images passed again after extracting shared verification code.
+
+The debug and release selections passed 20 tests each on macOS and
+Docker Linux arm64. Both hosts passed strict xtask Clippy and caught
+all seven binding mutations in each profile. The inventory reconciled
+13,096 decisions in 258 files, 5,846 blind spots and 7,915 open tooling
+decisions. The new verifier adds tooling decisions outside these pairs.
+
+Verify the [archive digest](decisions/coordinator-pair-d828fee1.sha256),
+extract into a fresh directory, then run `bash "$extracted/restore"`
+from the repository at `d828fee1` with its release xtask. Fresh extraction
+verified 28 detections, 104 supervised commands, all three receipt pairs
+and 26 altered inputs. The NAS copy under
+`qualification-d828fee1/coordinator` matched on immediate readback.
