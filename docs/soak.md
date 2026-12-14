@@ -21,22 +21,38 @@ the engine commit, archived files, fixture, executable, OS, architecture,
 filesystem, toolchain and commands. The archive and build stay in the output.
 The controller checks source and binary hashes again after execution.
 
+Use `--pairs-per-writer N` to vary the working set from 1 to 256 pairs
+per writer. The default remains one pair per writer, or four records.
+The new driver uses a three-byte key (writer, side, slot) at every
+width. Earlier four-key evidence with two-byte keys can still be
+replayed. A new run binds its width to the command and requires
+`4 * N` records in every round and the completion line.
+
 Each round performs:
 
 1. Open with a 16 MiB live core allocation limit. Two synchronized writer threads
-   each commit 32 changes to their own two keys. Two concurrent readers repeatedly
-   use one snapshot to assert each pair has the same counter; each counter remains
-   within the independently known old/new range. The ending oracle is exactly 32
-   increments per writer, with exactly four primary keys.
+   each commit 32 paired changes. Write number `n` starts at one and stores
+   `n` on both sides of slot `(n - 1) % N`. Rotation continues across rounds.
+   Two concurrent readers cycle through slots, checking both writers on
+   one snapshot per iteration. Each pair must agree, be within that slot's
+   old and new bounds, and contain zero or a write number for that slot.
 2. Verify a snapshot pinned before writes still has the old counters. Retain the
    new root, keep the newest eight roots, and release the oldest while a reader
-   still holds it; that reader must continue to observe its original values.
+   still holds it. That reader must continue to observe its original values.
 3. Verify every current/retained counter, revision and retained ID, then drop all
    database handles and snapshots. Compact, reopen, and repeat the complete oracle.
 4. Create a verified backup and restore it to another new file. Open both and
    repeat the same full oracle, then remove only those two harness-owned files.
 
-The process survives across rounds; database handles deliberately close for
+The full check counts the keys and reads both sides of every slot for
+each writer. After `w` writes, slot `s` must still be zero if `w <= s`.
+Otherwise its latest write is `w - ((w - s - 1) % N)`. A unit test
+compares this calculation with a sequential update model across seven
+widths. Another repairs the current head after retaining an incorrect
+pair and checks that the retained snapshot still fails verification
+for both a torn update and two matching stale values.
+
+The process survives across rounds. Database handles deliberately close for
 maintenance. Fixed keys and eight retained roots bound logical history. Each round
 compacts rather than letting append history grow for the full run. The driver
 asserts that compaction does not grow the file and pre-compaction length remains
@@ -50,9 +66,9 @@ and preserves `verified: false` with terminal status and failure context. A lowe
 wall duration. When the child finishes below that round bound, the controller
 requires both the final child clock and its own observed runtime to reach the
 requested duration. Round duration may overshoot the deadline; the runner enforces a
-120-second grace and kills a stuck child. Defaults allow at most 100,000 rounds;
-accepted wall duration is 1–86,400 seconds. At four tiny records this is a bounded
-small-state lifecycle/concurrency workload, not a throughput benchmark.
+120-second grace and kills a stuck child. Defaults allow at most 100,000 rounds.
+Accepted wall duration is 1–86,400 seconds. The workload measures a
+bounded lifecycle with concurrent access.
 
 The driver now records durations per round for the concurrent writer/reader
 group, compaction, reopening and verifying the compacted file, backup and
@@ -332,3 +348,54 @@ Fresh NAS extraction reproduced all four new summaries, the earlier
 summary and all 13 rejections. The archive includes the original Linux
 runner failure log. The complete earlier candidate index remains in
 its own [pinned archive](decisions/candidate-index-ab15359e.sha256).
+
+## Rotating workload at e49628c5
+
+The two arm64 runs at `e49628c574172591ae796423ddf22798ebed31f0`
+used the same release driver and a 300-second ceiling per width. Each
+stopped at its requested round count. The 33-pair schedule crosses a
+rotation boundary within a round. At 256 pairs the initial transaction
+uses all 1,024 default writes. Each writer visits every slot four times
+over 32 rounds. Each host performed 2,048 paired commits, retained 32
+roots and released 24 with a snapshot still pinned at that width.
+The final revision was 2,106 with eight retained roots.
+
+| Host | Keys | Rounds | Driver elapsed ms | Reader iterations | Peak engine bytes | Largest pre-compaction file bytes | Final file bytes |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| macOS | 4 | 10 | 6,215 | 15,804,555 | 74,496 | 917,504 | 122,880 |
+| macOS | 132 | 10 | 6,567 | 23,937,623 | 580,764 | 2,965,504 | 2,162,688 |
+| macOS | 1,024 | 32 | 24,403 | 91,741,362 | 3,665,172 | 8,388,608 | 4,186,112 |
+| Docker Linux | 4 | 10 | 436 | 1,020,048 | 74,384 | 917,504 | 122,880 |
+| Docker Linux | 132 | 10 | 702 | 1,700,438 | 580,764 | 2,965,504 | 2,162,688 |
+| Docker Linux | 1,024 | 32 | 8,383 | 21,639,492 | 3,663,084 | 8,388,608 | 4,186,112 |
+
+Peak engine bytes are the maximum reported by the active writer database
+across rounds. At 1,024 keys the separate sampled process peaks were
+21,808 KiB on macOS and 14,196 KiB on Linux. Full-round p50/p99
+durations were 761/794 ms and 307/449 ms respectively. With 32 rounds
+nearest-rank p99 is the maximum. These short, host-specific measurements
+leave long-running and deployment workload validation open.
+
+To reproduce the widest schedule in a clean checkout, use a fresh output
+directory and Rust 1.100.0.
+
+```sh
+cargo +1.100.0 xtask soak --output "$out" --seconds 300 --rounds 32 --pairs-per-writer 256
+cargo +1.100.0 xtask soak-verify "$out"
+```
+
+Verify the [archive digest](decisions/rotating-soak-e49628c5.sha256) in
+`qualification-e49628c5` on the NAS. Extract to an empty directory and
+run these commands on macOS with jq from the tested checkout.
+
+```sh
+cargo +1.100.0 build --offline --locked --release -p xtask
+bash "$extracted/verify" > "$extracted/repeated.log"
+cmp "$extracted/checked.log" "$extracted/repeated.log"
+```
+
+Fresh extraction reproduced the six summaries, the earlier four-key
+receipt at `d4e1c9b3` and four rejections. Changing the width to 257,
+changing the driver argument, and changing the recorded key count at
+round nine or completion all failed. Both log edits preserved byte
+length and updated the two recorded log hashes.
