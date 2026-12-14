@@ -222,14 +222,15 @@
     "xtask/src/quota_oracle.rs": "2e2be7f19cfd404eabe99e716a53f5eb97558b68431da95f1ba29b4ecc5c9bf9",
     "xtask/src/quota_writeback.rs": "946fba589218567fc275f45e648b8fed8cb87a91ef1dcc3a3bbf071b0fe2d4b4",
     "xtask/src/r1_plan.rs": "dc0e440a1089e4648441f38fa6888090b1e25f07358c737f9e572d5a67fd661b",
-    "xtask/src/r1_plan/qualify.rs": "f913e6977543bdcb4a31110db666112168abee51afd4f73f008e77bd1a12e1d6",
+    "xtask/src/r1_plan/qualify.rs": "f990f8e5692180f61d8f4fb28b21513b5335ef1f53ab30b30283a1e7a0ec1e96",
     "xtask/src/r1_plan/qualify/bundle.rs": "84293b3abe6373f0423264440d848c38a7059c0bab09166ef956bc5e58ae4249",
     "xtask/src/r1_plan/qualify/bundle/candidate.rs": "d609688bb080b05c9688bdb2fd0d32eb1a7b2625cc971a019074e0de72f1f90c",
     "xtask/src/r1_plan/qualify/comparison.rs": "45123a6542f5bde7e3c7dd897622aa474b66949cf70815d5a48b6353257b09f6",
     "xtask/src/r1_plan/qualify/dispatch.rs": "a82765777a30f97159c2507d35c68137c4ae792541c93e9dfb59eb99b2526a4e",
     "xtask/src/r1_plan/qualify/dispatch/capture.rs": "ce77eafbe81ce2c8d0645a7ab25e9529bb738b4555ee15790d338041707cfcf0",
     "xtask/src/r1_plan/qualify/dispatch/retry.rs": "effaa47a37a8758cf2976a9cf2e1c8be079673142113275f84e22143dca85e63",
-    "xtask/src/r1_plan/qualify/dispatch/unix.rs": "bb78580928347019ab6c7778e0ba4e8789df00f361ed2ff6160c8e3d66fb76bd",
+    "xtask/src/r1_plan/qualify/dispatch/unix.rs": "52fb4930781ba67ea34c2e9aca307607391f52b30d8cc2ab9264513eb4ba04d2",
+    "xtask/src/r1_plan/qualify/dispatch/unix/stage.rs": "26b629a985b79c39cb86de70590cb497fbf22d128ec3b2bb93e1b4919884da49",
     "xtask/src/r1_plan/qualify/windows.rs": "ede74d2edf20620cd990594b567bb2243eed16531501b748b61f33bde9c2f027",
     "xtask/src/r1_plan/qualify/worker.rs": "a6a638ab2a4fef64e4d855f0294d5e45a87efde0f8201757bea8a394cab04ecf",
     "xtask/src/r1_plan/qualify/worker/hosts.rs": "82d87aaa74ba5880da85da85ab5efa2ef1089ee5ed08309bfb023bdd5146b620",
@@ -641,7 +642,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 6472
+    "xtask::xtask": 6520
   },
   "groups": [
     {

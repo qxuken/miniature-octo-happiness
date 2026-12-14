@@ -8063,3 +8063,37 @@ decisions in 259 files, 5,864 blind spots and 7,950 open tooling records.
 The four `r1-bundle-` controls and nine `r1-hosted-guard-` controls
 were caught in each macOS profile. Fresh NAS extraction reproduced both
 the partial Linux report and the complete historical report byte for byte.
+
+### Automated staging of hosted R1 receipts
+
+[Stage hosted downloads](qualification-automation.md#include-github-workers-in-a-bundle)
+with `xtask qualify stage-hosted`. The command uses the dispatch plan,
+original attempt, retry history and extracted inventory pins. It checks
+every supplied platform before copying worker files and prints the
+digest of the finished bundle index. Run `verify-bundle` separately.
+
+* The four-attempt PR #116 capture at `817fb5ec` produced the same 77
+  verified worker results as manual assembly. The earlier 15-worker
+  Linux capture at `ab15359e` still reported 55 missing Linux jobs.
+  Automatic staging produced identical pins and replay reports on
+  macOS and Docker Linux arm64. The full candidate still lacks complete
+  Unix evidence and has degraded parent coverage.
+* Reusing a destination preserved its original index. Requesting the
+  full schedule for the reduced macOS selection failed before creating
+  output. A changed Linux case list failed inventory verification and
+  left no bundle index. Restoring the original bytes and retrying in
+  a new directory succeeded.
+* macOS passed 398 xtask binary tests with three ignored, strict xtask
+  Clippy and workspace formatting. All 32 selected release tests passed
+  there and all 32 passed in both Docker Linux profiles. Reconciliation
+  counted 13,179 decisions in 260 files, 5,875 blind spots and 7,998
+  open tooling decisions. These checks do not prove compiler MC/DC.
+
+Verify the [archive digest](decisions/stage-hosted-arm64.sha256) under
+`qualification-ab15359e/staging` on the NAS. Extract into a fresh
+directory and run `bash "$extracted/restore"` from the repository with
+release xtask. It loads the two earlier captures from the NAS, verifies
+their archive digests, stages both bundles and compares their pins
+and reports. The separate `bash "$extracted/docker"` check uses the
+local offline Rust volume and image recorded in the script.
+Fresh extraction reproduced both reports and the failed-copy retry.
