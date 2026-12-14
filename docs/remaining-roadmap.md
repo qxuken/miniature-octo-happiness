@@ -7129,3 +7129,52 @@ On macOS all 67 focused tests passed per profile and strict Clippy
 passed. Reconciliation counted 12,938 records across 256 files and
 5,722 blind spots. Individual tooling gaps fell from 7,885 to 7,873.
 Runtime and driver had no individual gaps in this inventory.
+
+### One hosted replay at 05536dc0
+
+[Combined replay](qualification-automation.md#replay-the-complete-hosted-schedule)
+uses the same worker selection as the download planner. For PR #116
+head `1426e0d6` and base `70e3c832`, [attempt 1](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916)
+scheduled 138 profile jobs and one Windows publication job. At capture,
+seven Linux debug shards and Windows publication verified together
+(891 cases and 3,571 commands). The verifier returned exit 1 with
+131 missing and zero rejected. This is a partial run. Changing Windows
+publication to report failure rejected that job on inventory mismatch.
+Recalculating the inventory pin still rejected the failed provenance.
+The other seven receipts remained verified.
+
+A fresh extraction of the [local archive](decisions/hosted-combined-05536dc.sha256)
+reproduced the report and both negative checks. Use a release xtask
+built from `05536dc0` and run `bash "$extracted/check"` from the repository
+with an absolute extraction path. macOS and Docker Linux arm64 passed
+32 focused tests per profile and strict Clippy. Reconciliation found
+12,946 decisions in 256 files, 5,723 blind spots and 7,881 individual
+tooling gaps. The eight added tooling decisions still need individual
+controls.
+
+The standalone [historical Windows coordinator replay](#windows-coordinator-replay-at-fcfa926)
+also passed with the shared profile verifier, using the original ZIP
+and evidence pins for `20d26b0` and reconstructed plan
+`69a384491edcfd14fdc9d678ffaf1f54ca8e3d3aaba68f2fb07b08de020d1a07`.
+Each profile verified 32 cases, 137 commands and 404 files. These older
+receipts do not fill the two outstanding coordinator jobs on #116.
+
+### Hosted APFS exhaustion at 1426e0d6
+
+The [native macOS job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916/job/151406520211)
+passed at merge `16055d09`, with the same Git tree as PR head
+`1426e0d6`. The [uploaded artifact](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916/artifacts/16720605196)
+and fresh [local extraction](decisions/hosted-apfs-1426e0d.sha256)
+verified the ZIP, 103 file hashes, archived database and relocated
+dylib SHA-256 `51e69505e7f6797d7a47a15844814709c0c03a0a2e137efd0bc86696434dade3`.
+Run `bash "$extracted/check"` on a fresh absolute extraction path.
+
+The controller released 16 MiB and the consumer refilled 16 MiB
+before committing. The engine encountered native ENOSPC (28) with
+zero syncs, root writes or witness writes. Visible and reopened
+revision stayed at 3 while full. Retry after freeing space opened
+at 3 and reached 4. Retained revision 2 survived both opens and
+volume cleanup passed. In modes 0 through 5 the observed reopen
+revisions were 4, 3, 4, 4, 3 and 3. All six finished at 4 with
+retained revision 2. This covers hosted filesystem exhaustion.
+Off-machine archive custody and release qualification remain open.
