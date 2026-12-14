@@ -94,12 +94,20 @@ fn sizes(path: &Path) -> Result<Value> {
     Ok(Value::Object(sizes))
 }
 
+// Refresh from the actual rows once per verification or GC pass. Deriving
+// these keys from the oracle would hide unexpected keys in the database.
+const LOAD_KEYS: &str = "DROP TABLE IF EXISTS temp.observed_keys;
+    CREATE TEMP TABLE observed_keys AS SELECT DISTINCT k FROM versions;";
+// Keep the small key set in the outer loop and seek the (k,epoch) primary
+// key for each bookmark. An edit before the bookmark can still be visible.
+const AS_OF: &str = "SELECT v.k,v.payload,v.epoch
+    FROM temp.observed_keys q CROSS JOIN versions v
+    WHERE v.k=q.k AND v.epoch=(
+        SELECT MAX(h.epoch) FROM versions h WHERE h.k=q.k AND h.epoch<=?1
+    )";
+
 fn read_state(db: &Connection, epoch: u64) -> Result<State> {
-    let mut statement = db.prepare(
-        "SELECT v.k,v.payload,v.epoch FROM versions v JOIN
-        (SELECT k,MAX(epoch) AS epoch FROM versions WHERE epoch<=? GROUP BY k) x
-        USING(k,epoch)",
-    )?;
+    let mut statement = db.prepare(AS_OF)?;
     let mut rows = statement.query([epoch])?;
     let mut state = State::new();
     while let Some(row) = rows.next()? {
@@ -135,6 +143,7 @@ fn verify(db: &Connection, work: Work, expected: &Expected) -> Result<()> {
             .eq((1..).zip(expected.retained.keys().copied())),
         "retained catalog mismatch"
     );
+    db.execute_batch(LOAD_KEYS)?;
     ensure!(
         read_state(db, work.commits)? == expected.current,
         "current state mismatch"
@@ -342,8 +351,10 @@ fn sqlite_run(
     let started = Instant::now();
     let db = connect(&path, false)?;
     db.execute_batch("CREATE TEMP TABLE keep(k BLOB,epoch INTEGER,PRIMARY KEY(k,epoch)) WITHOUT ROWID; BEGIN IMMEDIATE;")?;
+    db.execute_batch(LOAD_KEYS)?;
+    let keep = format!("INSERT OR IGNORE INTO keep SELECT k,epoch FROM ({AS_OF})");
     for epoch in expected.retained.keys() {
-        db.execute("INSERT OR IGNORE INTO keep SELECT k,MAX(epoch) FROM versions WHERE epoch<=? GROUP BY k", [epoch])?;
+        db.execute(&keep, [epoch])?;
     }
     db.execute_batch("DELETE FROM versions WHERE NOT EXISTS(SELECT 1 FROM keep WHERE keep.k=versions.k AND keep.epoch=versions.epoch); COMMIT;")?;
     let after_gc = version_rows(&db)?;
@@ -497,6 +508,41 @@ mod tests {
     }
 
     #[test]
+    fn indexed_history_matches_grouped_scan_across_gaps_and_late_keys() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE versions(k BLOB NOT NULL,epoch INTEGER NOT NULL,payload BLOB NOT NULL,
+             PRIMARY KEY(k,epoch)) WITHOUT ROWID;",
+        )
+        .unwrap();
+        for (key, epoch) in [(1_u64, 6), (0, 0), (1, 2), (0, 4), (9, 5)] {
+            db.execute(
+                "INSERT INTO versions VALUES(?,?,?)",
+                params![key.to_le_bytes(), epoch, WORK.payload(key, epoch)],
+            )
+            .unwrap();
+        }
+        db.execute_batch(LOAD_KEYS).unwrap();
+        let mut grouped = db
+            .prepare(
+                "SELECT v.k,v.payload FROM versions v JOIN
+             (SELECT k,MAX(epoch) AS epoch FROM versions WHERE epoch<=? GROUP BY k) x
+             USING(k,epoch)",
+            )
+            .unwrap();
+        for epoch in 0..=7 {
+            let expected = grouped
+                .query_map([epoch], |row| {
+                    Ok((u64::from_le_bytes(row.get(0)?), row.get(1)?))
+                })
+                .unwrap()
+                .collect::<rusqlite::Result<State>>()
+                .unwrap();
+            assert_eq!(read_state(&db, epoch).unwrap(), expected, "epoch {epoch}");
+        }
+    }
+
+    #[test]
     fn retained_partial_edits_require_the_original_version_epoch() {
         let tmp = Scratch::new();
         let directory = tmp.0.join("sqlite");
@@ -512,6 +558,7 @@ mod tests {
                 .unwrap(),
             1
         );
+        db.execute_batch(LOAD_KEYS).unwrap();
         assert_eq!(read_state(&db, WORK.commits).unwrap(), expected.current);
         assert_eq!(
             verify(&db, WORK, &expected).unwrap_err().to_string(),
