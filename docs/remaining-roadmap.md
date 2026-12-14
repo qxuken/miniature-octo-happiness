@@ -6176,3 +6176,41 @@ verified all four fixture plans plus the full plan for the actual commit
 SHA-256 `7904b13af7b8df81e639a9573a8a81455f484fa25735cd8af01be82c56d29cfe`.
 The plans establish work selection only. Execution, receipt audit and
 off-machine restoration remain open.
+
+### Local R1 execution at 23711fa
+
+The [local run and audit commands](qualification-automation.md#run-and-audit-local-r1-jobs)
+recheck the plan and saved mutation evidence before reusing an attempt.
+This checkpoint exercised two real file replacement controls on macOS
+and Docker Linux arm64. To isolate a small comparison, the test used
+a synthetic base with one extra comment in `src/storage/replacement.rs`.
+The candidate fixture `4830f5a62a5fac3a49d8de7dc2c5bfff554bd5cf` shared
+the exact tree of `23711fa`. Both hosts produced the same four-job plan.
+
+Each host ran debug, reused the verified result, then rejected a missing
+release job, changed list, altered failure verdict, damaged completion
+record and a simulated interruption. The latter was a partial second
+attempt directory without a completion record. A reasoned retry preserved
+both previous attempts and ran debug again. Resuming all local jobs ran
+only release. Final audit and repeat resume returned identical reports.
+The six successful campaigns recorded twelve mutation detections. Nine
+additional macOS tests changed evidence and updated its local checksum.
+All failed replay for the expected identity, selection, result or command
+mismatch. The original evidence passed again after restoration.
+
+Rust 1.100.0 strict Clippy passed on both hosts. Each profile passed
+333 xtask binary tests on macOS with three ignored and 365 on Linux
+with one ignored. The inventory recorded 12,483 decisions in 244 files,
+5,429 scanner blind spots and zero failures. All 3,520 existing control
+names remain bound. The new tooling adds 84 open records for a total of
+7,449 including 5,421 in the xtask binary. Runtime and driver queues are
+clear. Compiler-wide MC/DC remains unmeasured.
+
+Check the [archive digest](decisions/r1-resume-23711fa.sha256) against
+`target/archived-proof/r1-resume-23711fa.tar.zst`. Extract into an empty
+directory and run `sh restore.sh` with Git, tar, shasum and Node.js 26.
+Fresh local extraction checked both trees, runner hashes, plans, attempt
+records, copied source hashes, command counts, exit codes, streams,
+cleanup and test failures. This archive check does not execute saved
+binaries. Independent storage, cross-host audit, Windows workers and
+coverage integration remain open. No hosted workflow was changed.

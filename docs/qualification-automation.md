@@ -49,23 +49,77 @@ verify its own source, toolchain, platform, filesystem, features, actual
 execution and cleanup before its results can satisfy a planned job.
 The full release also needs the other [roadmap gates](remaining-roadmap.md#follow-up-implementation-and-qualification).
 
+## Run and audit local R1 jobs
+
+On macOS or Linux, build the private xtask in a clean checkout at the
+planned revision. Use the same compiled binary for every step. The worker
+checks its embedded mutation registry against the checkout. Keep generated
+output in an ignored directory such as `target`. Fetch locked dependencies
+for the selected packages and standalone manifests before running offline.
+The SQLite cases also require the SQLite development library.
+
+For a full plan, the following Bash example selects one explicit local
+shard. Supply the independently saved plan digest and the same revision
+and comparison arguments used for planning. To use an affected plan,
+include `--base "$base"` in the common arguments and pick a job that is
+present in that plan's `matrix.json`.
+
+```bash
+cargo +1.100.0 build --locked --offline -p xtask
+runner=target/debug/xtask
+common=(--revision "$sha" --plan "$plan" --plan-sha256 "$pin" \
+        --runs target/local-r1)
+case "$(uname -s)" in
+  Darwin) job=macos-latest-0-debug ;;
+  Linux) job=ubuntu-latest-0-debug ;;
+esac
+"$runner" qualify run "${common[@]}" --job "$job" >target/first.json
+"$runner" qualify run "${common[@]}" --job "$job" --resume >target/reused.json
+"$runner" qualify audit "${common[@]}" --job "$job" >target/audited.json
+cmp target/first.json target/reused.json
+cmp target/first.json target/audited.json
+```
+
+Omit `--job` to run or audit **all R1 matrix jobs on this host**, which
+can take hours. Use `--resume` when the runs directory exists. An empty
+selection or a requested job for another host fails. A fresh run requires
+a new directory. Only one local worker or auditor can hold its lock.
+
+Each job gets numbered attempts. A successful attempt retains the exact
+case list, worker evidence, process reports, both log streams and a
+completion record with file digests. The worker removes its regenerable
+build and source copies after verification. A resume always checks the
+latest attempt. Missing jobs start automatically. A failed or interrupted
+attempt requires `--resume --retry-reason "reason for retry"` and remains
+on disk. Investigate any rejected result before retrying. Older successes
+cannot hide a newer incomplete attempt. Execution stops at the first
+error. Audit reports all selected missing or invalid jobs without
+executing tests.
+
+The worker rechecks the plan and local source, runner digest, Rust
+version, OS, output device, profile and ordered case list. It reconstructs
+baseline, cleanup and mutation commands, rechecks process completion and
+log lengths, and applies the original test verdict rules. Keep a trusted
+copy of the successful JSON report separately and compare to a new audit
+to detect replacement of an entire receipt and its local checksums.
+Rebuilding xtask, changing source, switching devices or changing plans
+can invalidate local reuse. This is a local resume mechanism. A portable
+archive verifier and combined cross-host audit remain separate work.
+
+The JSON field `complete` applies only to the selection reported by that
+invocation. These commands do not execute Windows workers, Windows logical
+publication, coverage or the other release gates. A complete result for a
+filtered job says nothing about the other planned jobs.
+
 ## Reuse existing commands
 
 Keep `coverage-executables` for collection, `r1-plan` for mutation case
 selection, `mutations --cases-file` for exact execution and `proof-set`
 for copying and validating archives. Keep each existing verifier for
-fuzzing, delivery, soak and resource evidence. The missing pieces are a
-common receipt index and a scheduler
-that knows which receipts are still missing for one candidate.
-
-See the [verified replay commands](coverage-executables.md#rust-replay-at-736fd9c)
-for the required independent evidence digest and exact selection. The
-following scheduling and audit commands remain proposals.
-
-```sh
-cargo xtask qualify run --plan "$plan" --output "$runs" --resume
-cargo xtask qualify audit --plan "$plan" --input "$runs" --output "$summary"
-```
+fuzzing, delivery, soak and resource evidence. The remaining work is to bind these
+separate verifiers into a cross-host receipt index. See the
+[verified replay commands](coverage-executables.md#rust-replay-at-736fd9c)
+for the coverage digest and exact selection requirements.
 
 ## Verify before scheduling more work
 
