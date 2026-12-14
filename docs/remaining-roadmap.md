@@ -7178,3 +7178,31 @@ volume cleanup passed. In modes 0 through 5 the observed reopen
 revisions were 4, 3, 4, 4, 3 and 3. All six finished at 4 with
 retained revision 2. This covers hosted filesystem exhaustion.
 Off-machine archive custody and release qualification remain open.
+
+### Windows minimum-Rust job deadline on #116
+
+GitHub [cancelled the Windows job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916/job/151406520617)
+at its 35-minute ceiling. The [partial archive](decisions/hosted-msrv-timeout-1426e0d.sha256)
+preserves GitHub's timeout annotation and the incomplete receipt.
+Run `bash "$extracted/check"` after fresh extraction. All 26 recorded
+commands through debug native consumers succeeded, with verified
+cleanup and 52 matching stream hashes. Release compilation had started.
+The receipt explicitly records `passed=false` and `verified=false`.
+Release tests and the subsequent Odin fault steps remain unqualified.
+
+| Completed command | Previous pass at 0a2f85f | Timed out run at 1426e0d6 |
+|---|---:|---:|
+| Native package | 48.7 s | 249.1 s |
+| Debug compile | 101.3 s | 445.2 s |
+| Debug workspace tests | 273.4 s | 421.5 s |
+
+The [previous job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49207232102/job/151378504020)
+finished in 21 min 25 s. The slowdowns span packaging, compilation and
+test execution. The underlying host cause is unknown. The follow-up
+allows 65 minutes for this job, reserving 10 minutes each for release
+compilation and workspace tests plus 10 minutes for other checks and
+cleanup after a 35-minute debug phase. Per-command limits, assertions
+and the artifact requirements remain unchanged. Workflow lint passed
+with `mise exec actionlint@1.7.12 -- actionlint .github/workflows/check.yml`.
+This change requires a hosted rerun on the new workflow revision.
+The existing PR run retains the original timeout.

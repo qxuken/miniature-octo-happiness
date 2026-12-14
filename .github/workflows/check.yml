@@ -675,7 +675,9 @@ jobs:
     if: *full_matrix
     name: Windows MSVC minimum Rust
     runs-on: windows-latest
-    timeout-minutes: 35
+    # Leave time for the separately bounded release build, tests and Odin
+    # checks when a cold runner spends 35 minutes through debug.
+    timeout-minutes: 65
     steps:
       - name: Preserve committed file bytes
         run: |
