@@ -1,6 +1,6 @@
 {
-  "source_commit": "c8de61e3b865288181b85bc6ef20a63b80f79030",
-  "source_sha256": "7e2680a06dcf44dc08eb00b208a3e9a68f9f82077b5bbf26bbe2840671f973e8",
+  "source_commit": "9108c185bcca905753c944e69d883ae8d31da823",
+  "source_sha256": "a455b69e5d9baa7d38bb58fe53fd49e0e770d758b8800045a902f3970d1a1cc0",
   "cases": [
     {
       "file": "src/storage/logical/stream.rs",
