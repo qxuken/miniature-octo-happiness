@@ -182,7 +182,15 @@ matrix_pin=$(cargo +1.100.0 xtask qualify pin-hosted \
 Keep the printed digest and the download plan pin independently of the
 receipt directory. This command requires exactly the directories marked
 `download`, rejects an empty selection and creates `$input/pins.json`
-without overwriting an existing file. Each entry hashes the sorted list of
+without overwriting an existing file. Use a local filesystem that supports
+hard links. The command writes a complete file in a temporary directory
+under the input root before linking it to the final name. A failed write
+leaves the final name free for retry. If the process is interrupted,
+retain any existing pins and use a fresh extraction for another capture.
+The index is reproducible from the verified ZIPs and carries no power-loss
+durability guarantee.
+
+Each entry hashes the sorted list of
 relative paths and file digests described below. Capture can succeed while
 other jobs are pending. Only replay checks worker results against the
 frozen schedule. Use the saved digest for replay, even after copying files.

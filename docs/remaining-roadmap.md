@@ -7484,3 +7484,33 @@ Strict macOS xtask Clippy and inventory reconciliation passed. The inventory
 has 13,010 decisions, 257 files, 5,785 blind spots and 7,919 individual
 tooling gaps. The 13 added tooling decisions still require individual
 evidence. This partial run covers the original PR revision only.
+
+### Hosted pin publication and error propagation at ce04c8ac
+
+A failed write to the final filename could leave a partial index and
+prevent a retry. [Capture](qualification-automation.md#pin-extracted-hosted-receipts)
+now stages the complete file on the same filesystem and creates the final
+name with a hard link. A test writes a prefix and returns ENOSPC, checks
+that the original error survives and retries successfully. A second test
+case creates a competing final file during staging. Its bytes survive
+and the losing publisher reports AlreadyExists. Both paths retire their
+temporary directory. This tests ordinary errors on hard-link-capable
+local storage. It provides no power-cut guarantee.
+
+The [ledger](decisions/current-scope.json) binds two iteration controls
+over files and receipts, plus nine error propagation controls for replay
+inventory, JSON decoding, job shape, filename conversion, capture
+inventory, per-receipt digest creation, staging, writing and linking.
+APFS rejected the invalid filename at creation with errno 92. The
+corresponding directory-entry test and mutation run on Linux only.
+
+The [restored evidence](decisions/hosted-pins-ce04c8ac.sha256) verified
+10 mutations per profile on macOS arm64 and 11 per profile on Docker
+Linux arm64. All 42 expected test failures and 158 command records passed
+the archive audit in debug and release. Run `bash audit` in the extraction.
+The macOS planner suite passed 37 tests per profile and strict Clippy
+passed. Replaying the [44 original receipts](decisions/hosted-44-3f120995.sha256)
+with the new release binary reproduced the exact pins and incomplete
+result. Reconciliation found 13,012 decisions, 257 files, 5,785 blind
+spots and 7,910 individual tooling gaps. The checks do not establish
+compiler MC/DC or complete the hosted campaign.
