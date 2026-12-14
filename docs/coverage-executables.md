@@ -768,3 +768,52 @@ On Linux, `quota_host.rs` measured 56 of 312 and `quota_writeback.rs`
 measured 49 of 286. These test binaries do not exercise an entire native
 quota campaign. All four Windows-specific files remained unmapped on
 both hosts. Each report lists its additional platform-specific omissions.
+
+## Commands harness children at c09c523
+
+The Unix `xtask::commands` integration harness records each direct child
+using the same test helper as the application CLIs. Seven calls list
+mutations, three reject invalid shard arguments and two exercise failing
+Cargo commands. Each record contains the PID and executable path only.
+The fixture's shell script has no Rust coverage mapping.
+
+For this harness, `verify-coverage --require-children` requires exactly
+12 distinct non-parent profiles, the same set of launch records and
+one matching non-test Cargo binary in the parent package. The verifier
+checks the binary digest, merges only those profiles and requires covered
+regions in `xtask/src/main.rs`. It checks the tooling file allowlist and
+source inventory and returns per-file counts under
+`direct_children[0].tooling` in `children.json`. The application CLI
+reports retain their production filters. Full replays of earlier campaigns
+without xtask launch records can still verify the parent objects. For
+the old direct-child comparison use the original three selections.
+
+Use a clean checkout of `c09c5239`, the pinned nightly with LLVM tools
+and a fresh absolute scratch directory outside the checkout. Build with
+the same Rust 1.100.0 environment as the preceding direct CLI replay.
+
+```sh
+runner=target/release/xtask
+"$runner" coverage-executables --mode condition --timeout 1200 \
+  --select xtask::commands --output "$scratch/full"
+# Expect exit 1 and degraded-separated-reports for the parent.
+# Supply the independently saved digest of full/evidence.json.
+"$runner" verify-coverage --require-children --select xtask::commands \
+  --revision "$(git rev-parse HEAD)" --evidence-sha256 "$pin" \
+  --input "$scratch/full" --output "$scratch/controller"
+```
+
+All three tests passed on each host. The numbers below apply to the
+non-test CLI binary for these 12 launches alone.
+
+| arm64 host | Profiles | Branch outcomes | Regions |
+|---|---:|---:|---:|
+| [macOS](decisions/r1-toolcli-mac-c09c523.json) | 12 | 44 / 5,527 | 228 / 33,879 |
+| [Docker Linux](decisions/r1-toolcli-linux-c09c523.json) | 12 | 45 / 6,027 | 231 / 36,298 |
+
+Verify the [macOS](decisions/r1-toolcli-mac-c09c523.sha256) or
+[Linux](decisions/r1-toolcli-linux-c09c523.sha256) archive under
+`target/archived-proof`. Extract on the corresponding host and run
+`bash evidence/restore mac` or `bash evidence/restore linux` from the
+extraction root with the same toolchains and cache paths as the
+[earlier CLI campaign](#direct-cli-replay-at-79aab53).

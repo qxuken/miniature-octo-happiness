@@ -6589,3 +6589,31 @@ the archived reports. Fresh restoration verified 622 entries and all 16 mutation
 across both profiles and hosts. Replaying the extracted inputs with the
 macOS verifier reproduced both reports byte for byte. The archive remains
 local pending NAS transfer.
+
+### Commands harness children at c09c523
+
+The [separate CLI reports](coverage-executables.md#commands-harness-children-at-c09c523)
+bind all 12 direct xtask children on macOS and Docker Linux arm64.
+Three commands tests and 36 coverage tests passed per host in each of
+debug and release. Strict Clippy passed. Six macOS probes rejected
+missing, symlinked, extra and replaced records, a substituted test
+executable and a changed PID. The last two changed both inventories
+and recomputed the campaign digest. Restoring the originals reproduced
+the original child report.
+
+The first macOS collection stopped before recording any object results
+when the shared shell exited after Docker could not copy from a temporary
+mount. Reading the Linux evidence inside the container recovered its
+completed run. macOS collected again from the same clean source.
+
+Inventory reconciliation found 12,752 decisions in 251 files, 5,592
+blind spots and no failures. Seven new tooling records bring the open
+queue to 7,706 including 5,678 in the xtask binary. The runtime and
+driver queues remain clear. The parent production scope remains empty.
+Compiler subprocesses, supervision children and compiler-wide MC/DC
+remain open.
+
+Fresh extraction checked 1,817 manifest entries on macOS and 1,818 on
+Linux. Rebuilt verifiers reproduced both native summaries, CSVs and
+child reports byte for byte. Both archives remain local pending NAS
+transfer.
