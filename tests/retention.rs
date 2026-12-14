@@ -321,7 +321,13 @@ fn retention_preparation_allocation_failures_are_atomic() {
 }
 
 fn check_allocation_failures(image: Vec<u8>) {
-    for releasing in [false, true] {
+    #[derive(Clone, Copy, Debug)]
+    enum Action {
+        Retain,
+        Release,
+        CommitWithRedo,
+    }
+    for action in [Action::Retain, Action::Release, Action::CommitWithRedo] {
         let mut succeeded = false;
         for allowance in 0..512 {
             let disk = SimulatedDisk::from_image(&image).unwrap();
@@ -333,12 +339,13 @@ fn check_allocation_failures(image: Vec<u8>) {
             let data_revision = snap.data_revision();
             let live = db.memory_usage().live_bytes;
             let allocated = allocator.live_bytes();
-            let result = allocator.with_refusal(allowance, || {
-                if releasing {
-                    db.release_retained(1)
-                } else {
-                    db.retain_snapshot(&snap).map(|_| ())
-                }
+            let result = allocator.with_refusal(allowance, || match action {
+                Action::Release => db.release_retained(1),
+                Action::Retain => db.retain_snapshot(&snap).map(|id| assert_eq!(id, 2)),
+                Action::CommitWithRedo => db
+                    .begin()
+                    .commit_retaining_previous()
+                    .map(|pair| assert_eq!(pair, (rev + 1, 2))),
             });
             match result {
                 Ok(()) => assert!(allowance > 0),
@@ -356,9 +363,9 @@ fn check_allocation_failures(image: Vec<u8>) {
             drop(db);
             assert_eq!(allocator.live(), 0);
             let reopened = open(&disk);
-            let expected: &[u64] = match (result, releasing) {
-                (Ok(()), true) => &[],
-                (Ok(()), false) => &[1, 2],
+            let expected: &[u64] = match (result, action) {
+                (Ok(()), Action::Release) => &[],
+                (Ok(()), _) => &[1, 2],
                 (Err(_), _) => &[1],
             };
             assert_eq!(reopened.retained_ids().unwrap(), expected);
@@ -384,7 +391,7 @@ fn check_allocation_failures(image: Vec<u8>) {
                 break;
             }
         }
-        assert!(succeeded, "release={releasing}");
+        assert!(succeeded, "{action:?}");
     }
 }
 

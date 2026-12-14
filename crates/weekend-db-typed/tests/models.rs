@@ -1313,6 +1313,198 @@ fn corrupt_index_key(records: u64, slug: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn registration_checks_write_capacity_before_creating_records() -> Result<()> {
+    for max_writes in [1, 2] {
+        let limits = engine::Limits {
+            max_writes,
+            ..Default::default()
+        };
+        let mut store = Store::create_on(MemoryStore::new()?, [27; 16], limits)?;
+        let revision = store.database().snapshot().revision();
+        let result = store.table::<OldTask>("tasks");
+        if max_writes == 1 {
+            assert_eq!(result.err(), Some(Error::Engine(engine::Error::Limit)));
+            assert_eq!(store.database().snapshot().revision(), revision);
+            assert_eq!(store.database().create_collection()?.as_u64(), 4);
+        } else {
+            let table = result?;
+            assert_eq!(table.collection().as_u64(), 4);
+            assert_eq!(store.read(|r| r.count(&table))?, 0);
+            store.write(|w| {
+                w.insert(&table, 1, &old("first"))?;
+                assert_eq!(w.count(&table)?, 1);
+                Ok(())
+            })?;
+            assert_eq!(store.read(|r| r.count(&table))?, 1);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn restore_merges_both_tails_exchanges_claims_and_preserves_redo() -> Result<()> {
+    let backend = MemoryStore::new()?;
+    let limits = engine::Limits::default();
+    let mut store = Store::create_on(backend.clone(), [25; 16], limits)?;
+    let table = store.table::<OldTask>("tasks")?;
+    store.write(|w| {
+        for (id, slug) in [(1, "a"), (2, "b"), (4, "same"), (5, "stable"), (7, "tail")] {
+            w.insert(&table, id, &old(slug))?;
+        }
+        Ok(())
+    })?;
+    let wanted = store.checkpoint()?;
+    store.write(|w| {
+        for id in [1, 2, 7] {
+            w.delete(&table, id)?;
+        }
+        w.insert(&table, 1, &old("b"))?;
+        w.insert(&table, 2, &old("a"))?;
+        w.insert(&table, 3, &old("extra"))?;
+        w.update(&table, 5, |row| {
+            row.done = true;
+            Ok(())
+        })
+    })?;
+    let image = |s: &engine::Snapshot| -> Result<_> {
+        Ok((
+            s.scan(table.collection())?,
+            s.scan(store.database().collection_id(3))?,
+        ))
+    };
+    let before = store.database().snapshot();
+    let current = image(&before)?;
+    let desired = image(&store.database().retained_snapshot(wanted)?)?;
+    let redo = store.restore_with_redo(&table, wanted)?;
+    assert_eq!(
+        store.database().snapshot().revision(),
+        before.revision() + 1
+    );
+    assert_eq!(store.history()?, [wanted, redo]);
+    assert_eq!(image(&store.database().snapshot())?, desired);
+    assert_eq!(image(&store.database().retained_snapshot(redo)?)?, current);
+    assert_eq!(image(&before)?, current);
+    drop(before);
+    drop(store);
+    let mut reopened = Store::open_on(backend, limits)?;
+    let tasks = reopened.table::<OldTask>("tasks")?;
+    reopened.read(|r| {
+        assert_eq!(r.find(&tasks, OldTask::SLUG, "a")?.unwrap().id(), 1);
+        assert!(r.find(&tasks, OldTask::SLUG, "extra")?.is_none());
+        assert!(r.check_indexes(&tasks)?.is_consistent());
+        Ok(())
+    })?;
+    reopened.restore_table(&tasks, redo)?;
+    assert_eq!(reopened.history()?, [wanted, redo]);
+    let snapshot = reopened.database().snapshot();
+    assert_eq!(snapshot.scan(tasks.collection())?, current.0);
+    assert_eq!(
+        snapshot.scan(reopened.database().collection_id(3))?,
+        current.1
+    );
+    reopened.read(|r| {
+        assert_eq!(r.find(&tasks, OldTask::SLUG, "a")?.unwrap().id(), 2);
+        assert!(r.get(&tasks, 5)?.unwrap().done);
+        assert!(r.check_indexes(&tasks)?.is_consistent());
+        Ok(())
+    })
+}
+
+#[test]
+fn restore_spends_writes_only_on_the_difference() -> Result<()> {
+    let limits = engine::Limits {
+        max_writes: 4,
+        ..Default::default()
+    };
+    let mut store = Store::create_on(MemoryStore::new()?, [26; 16], limits)?;
+    let table = store.table::<OldTask>("tasks")?;
+    for id in 1..=6 {
+        store.write(|w| w.insert(&table, id, &old(&id.to_string())))?;
+    }
+    let checkpoint = store.checkpoint()?;
+    store.write(|w| {
+        w.update(&table, 2, |row| {
+            row.done = true;
+            Ok(())
+        })
+    })?;
+    let db = store.database();
+    let before = db.snapshot();
+    assert_eq!(
+        store.restore_with_redo(&table, checkpoint + 1),
+        Err(Error::Engine(engine::Error::NotFound))
+    );
+    assert_eq!(db.snapshot().revision(), before.revision());
+    let redo = store.restore_with_redo(&table, checkpoint)?;
+    assert_eq!(
+        db.snapshot().scan(table.collection())?,
+        db.retained_snapshot(checkpoint)?.scan(table.collection())?
+    );
+    assert_eq!(
+        db.retained_snapshot(redo)?.scan(table.collection())?,
+        before.scan(table.collection())?
+    );
+    assert_eq!(
+        db.snapshot().scan(db.collection_id(3))?,
+        before.scan(db.collection_id(3))?
+    );
+    Ok(())
+}
+
+#[test]
+fn restore_rejects_stale_malformed_and_conflicting_claims_without_publishing() -> Result<()> {
+    for (slug, owner, expected) in [
+        ("same", Some(99), Error::IndexInconsistent),
+        ("now", None, Error::IndexInconsistent),
+        ("wanted", None, Error::IndexInconsistent),
+        ("wanted", Some(1), Error::IndexInconsistent),
+        ("wanted", Some(99), Error::UniqueViolation(1)),
+    ] {
+        let mut store = Store::memory()?;
+        let table = store.table::<OldTask>("tasks")?;
+        store.write(|w| {
+            w.insert(&table, 1, &old("wanted"))?;
+            w.insert(&table, 2, &old("same"))
+        })?;
+        let checkpoint = store.checkpoint()?;
+        store.write(|w| {
+            w.update(&table, 1, |row| {
+                row.slug = "now".into();
+                Ok(())
+            })
+        })?;
+        let db = store.database();
+        let indexes = db.collection_id(3);
+        let mut tx = db.begin();
+        let key = corrupt_index_key(table.collection().as_u64(), slug.as_bytes());
+        let value = match owner {
+            Some(id) => db.unsigned(id)?,
+            None => db.boolean(true)?,
+        };
+        tx.put(indexes, &key, &value)?;
+        tx.commit()?;
+        let before = db.snapshot();
+        assert_eq!(
+            store.restore_with_redo(&table, checkpoint),
+            Err(expected.clone())
+        );
+        assert_eq!(store.restore_table(&table, checkpoint), Err(expected));
+        let after = db.snapshot();
+        assert_eq!(after.revision(), before.revision());
+        for id in [table.collection(), indexes] {
+            assert_eq!(after.scan(id)?, before.scan(id)?);
+        }
+        assert_eq!(store.history()?, [checkpoint]);
+        store.read_retained(checkpoint, |r| {
+            assert_eq!(r.find(&table, OldTask::SLUG, "wanted")?.unwrap().id(), 1);
+            assert!(r.check_indexes(&table)?.is_consistent());
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
+#[test]
 fn replacing_unique_claim_rejects_conflicting_malformed_and_stale_owners() -> Result<()> {
     for (candidate, injected, expected) in [
         ("taken", None, Error::UniqueViolation(1)),

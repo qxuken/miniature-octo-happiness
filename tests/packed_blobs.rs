@@ -953,6 +953,7 @@ fn metadata_and_shadowed_rows_never_materialize_an_oversized_blob() {
     assert_eq!(tx.contains(c, b"a"), Ok(true));
     assert_eq!(tx.count(c), Ok(1));
     assert_eq!(tx.get(c, b"a").err(), Some(Error::Limit));
+    assert_eq!(tx.scan(c).err(), Some(Error::Limit));
     tx.delete(c, b"a").unwrap();
     assert_eq!(tx.contains(c, b"a"), Ok(false));
     assert_eq!(tx.count(c), Ok(0));

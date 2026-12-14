@@ -359,10 +359,15 @@ mod compact_tests {
         let disk = SimulatedDisk::new().unwrap();
         let source = Source::acquire(disk.clone(), &mem).unwrap();
         assert_eq!(source.access(|io| io.length()), Ok(0));
+        assert!(!source.append_failed());
+        source.append(0, &[1]).unwrap();
+        assert!(!source.append_failed());
         let interrupted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let _: Result<()> = source.access(|_| panic!("interrupt backend operation"));
         }));
         assert!(interrupted.is_err());
+        assert!(source.append_failed());
+        assert_eq!(source.append(1, &[2]), Err(Error::RecoveryRequired));
         assert_eq!(
             source.access(|_| -> Result<()> { panic!("poisoned backend was accessed") }),
             Err(Error::RecoveryRequired)
