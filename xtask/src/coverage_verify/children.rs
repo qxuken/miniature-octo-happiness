@@ -18,9 +18,9 @@ pub const ENV: &str = "WDB_TEST_COVERAGE_LAUNCHES";
 
 pub fn policy(label: &str) -> Option<(&'static str, usize)> {
     match label {
-        "study-peer::cli" => Some(("study-peer", 9)),
+        "study-peer::cli" => Some(("study-peer", 11)),
         "study-peer::service_diagnostics" => Some(("study-peer", 23)),
-        "weekend-replicate::audit_cli" => Some(("weekend-replicate", 9)),
+        "weekend-replicate::audit_cli" => Some(("weekend-replicate", 12)),
         // Seven list runs, three invalid shards and two failing Cargo commands.
         "xtask::commands" => Some(("xtask", 12)),
         // Four supervision and table calls, ten admission or setup failures and one cancellation.
@@ -225,19 +225,19 @@ mod tests {
         let binary = json!({"label":"study-peer::study-peer","profile_test":false,"kind":["bin"],"package_id":"study","object":"/out/study-peer","object_sha256":"hash"});
         let artifacts = [binary.clone()];
         let records = json!(
-            (1..=9)
+            (1..=11)
                 .map(|pid| (pid, "/out/study-peer"))
                 .collect::<BTreeMap<_, _>>()
         );
-        let row = json!({"label":"study-peer::cli","pid":10,"package_id":"study","direct_launches":records,
-        "child_profiles_unqualified":(1..=9).map(|pid|json!({"pid":pid})).collect::<Vec<_>>()});
+        let row = json!({"label":"study-peer::cli","pid":12,"package_id":"study","direct_launches":records,
+        "child_profiles_unqualified":(1..=11).map(|pid|json!({"pid":pid})).collect::<Vec<_>>()});
         assert_eq!(
             bind(&row, &artifacts, &records).unwrap().0,
             Path::new("/out/study-peer")
         );
         assert!(bind(&row, &[], &records).is_err());
         assert!(bind(&row, &[binary.clone(), binary], &records).is_err());
-        for pid in [2, 10, 11] {
+        for pid in [2, 12, 13] {
             let mut r = row.clone();
             r["child_profiles_unqualified"][0]["pid"] = json!(pid);
             assert!(bind(&r, &artifacts, &records).is_err());
