@@ -978,6 +978,34 @@ mod tests {
     }
 
     #[test]
+    fn process_receipt_preserves_exact_elapsed_time_before_and_after_reload() {
+        let temp = temp();
+        let dir = temp.path();
+        // A macOS coverage-macros build produced this exact duration.
+        let elapsed = std::time::Duration::new(2, 567_910_959).as_secs_f64();
+        let supervision = json!({"elapsed_seconds":elapsed,"cleanup_verified":true,
+            "cancelled":false,"stopped":false,"timed_out":false,"returncode":0,
+            "stdout_bytes":0,"stderr_bytes":0});
+        let mut evidence = json!({"commands":[{"name":"build","argv":["cargo","build"],"passed":true,
+            "exit_code":0,"supervision":supervision,"stdout":"build.stdout.log",
+            "stderr":"build.stderr.log"}],"llvm_diagnostics":[]});
+        fs::write(dir.join("build.stdout.log"), "").unwrap();
+        fs::write(dir.join("build.stderr.log"), "").unwrap();
+        let file = dir.join("build.process.json");
+        fs::write(&file, serde_json::to_vec_pretty(&supervision).unwrap()).unwrap();
+        let saved = read(&file).unwrap();
+        assert_eq!(
+            saved["elapsed_seconds"].as_f64().unwrap().to_bits(),
+            elapsed.to_bits()
+        );
+        commands(dir, &evidence).unwrap();
+        let bytes = serde_json::to_vec_pretty(&evidence).unwrap();
+        commands(dir, &serde_json::from_slice(&bytes).unwrap()).unwrap();
+        evidence["commands"][0]["supervision"]["elapsed_seconds"] = json!(elapsed.next_up());
+        assert!(commands(dir, &evidence).is_err());
+    }
+
+    #[test]
     fn process_receipts_require_complete_logs_cleanup_and_unique_stages() {
         let temp = temp();
         let dir = temp.path();
