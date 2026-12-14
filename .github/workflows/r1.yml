@@ -56,6 +56,7 @@ jobs:
           cargo +1.100.0 clippy --offline --locked --manifest-path tools/decision-inventory/Cargo.toml --all-targets -- -D warnings
           cargo +1.100.0 r1-review
           cmp target/r1/review/qualification.md docs/qualification.md
+          cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml --test plan -- --include-ignored --nocapture
       - id: plan
         name: Plan exact cases and profiles
         env:

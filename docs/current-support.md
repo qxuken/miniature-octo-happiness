@@ -47,6 +47,8 @@ cargo +1.100.0 r1-review
 cmp target/r1/review/qualification.md docs/qualification.md
 ```
 
+For the tooling queues, suggested decision pairs and independent replay, see the [tooling review guide](tooling-review.md).
+
 To regenerate the defaults, set `WDB_REGENERATE_GUIDE=1` for the first command. After a reviewed manifest refresh, copy the generated `qualification.md` into `docs/`. The summary binds source and manifest digests. It carries no execution credit.
 
 For a source change, save the earlier production `inventory.json` and its matching manifest before editing. To propose selector moves, run
