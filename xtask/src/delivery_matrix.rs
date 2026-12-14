@@ -131,20 +131,82 @@ fn compare_inventory(
     Ok(())
 }
 
-fn verify_workspace(controller: &Value, files: &Hashes, windows: bool) -> Result<()> {
+fn verify_command(
+    root: &Path,
+    files: &Hashes,
+    label: &str,
+    row: &Value,
+    windows: bool,
+) -> Result<()> {
+    let report = &row[if windows { "report" } else { "supervision" }];
+    ensure!(
+        row["passed"] == true
+            && row["exit_code"] == 0
+            && report["cleanup_verified"] == true
+            && report["timed_out"] == false
+            && report["stopped"] == false
+            && report["failure"].is_null(),
+        "{label} failed or cleanup missing"
+    );
+    let recorded = |name: &str| files.get(name).with_context(|| format!("missing {name}"));
+    if windows {
+        ensure!(
+            row["cleanup_verified"] == true
+                && row["expected_exit_code"] == 0
+                && report["exit"] == 0
+                && report["output_exceeded"] == false
+                && report["pid"].as_u64().is_some()
+                && row["pid"] == report["pid"],
+            "{label} Windows process mismatch"
+        );
+        for stream in ["stdout", "stderr"] {
+            let name = format!("{label}.{stream}");
+            ensure!(
+                row[format!("{stream}_sha256")] == *recorded(&name)?,
+                "{name} digest mismatch"
+            );
+        }
+    } else {
+        ensure!(
+            row["invocation_error"].is_null()
+                && report["returncode"] == 0
+                && report["cancelled"] == false
+                && report["cleanup_failure"].is_null(),
+            "{label} Unix process mismatch"
+        );
+        let process = format!("{label}.process.json");
+        let pin = recorded(&process)?;
+        let (actual, hash) = read_json_hashed(&root.join(&process))?;
+        ensure!(
+            &hash == pin && &actual == report,
+            "{label} process receipt mismatch"
+        );
+        for stream in ["stdout", "stderr"] {
+            let name = format!("{label}.{stream}.log");
+            recorded(&name)?;
+            ensure!(
+                row[stream] == name
+                    && report[format!("{stream}_bytes")] == root.join(&name).metadata()?.len(),
+                "{name} transcript mismatch"
+            );
+        }
+    }
+    Ok(())
+}
+
+fn verify_workspace(root: &Path, controller: &Value, files: &Hashes, windows: bool) -> Result<()> {
     let commands = controller["commands"]
         .as_array()
         .context("missing workspace commands")?;
+    let key = if windows { "label" } else { "name" };
+    let mut labels = BTreeMap::new();
     for command in commands {
-        let passed = if windows {
-            command["passed"] == true
-                && command["cleanup_verified"] == true
-                && command["exit_code"] == 0
-        } else {
-            command["supervision"]["cleanup_verified"] == true
-                && command["supervision"]["returncode"] == 0
-        };
-        ensure!(passed, "workspace command failed or cleanup missing");
+        let label = text(&command[key])?;
+        ensure!(
+            labels.insert(label, &command["argv"]).is_none(),
+            "duplicate command {label}"
+        );
+        verify_command(root, files, label, command, windows)?;
     }
     for (label, release) in [("debug-1", false), ("release-1", true)] {
         let mut argv = vec![
@@ -158,20 +220,9 @@ fn verify_workspace(controller: &Value, files: &Hashes, windows: bool) -> Result
         if release {
             argv.push("--release");
         }
-        let key = if windows { "label" } else { "name" };
-        let mut matching = commands
-            .iter()
-            .filter(|row| row[key] == label && row["argv"] == json!(argv));
-        let command = matching
-            .next()
-            .with_context(|| format!("missing {label} workspace test run"))?;
-        let log = format!("{label}.stdout{}", if windows { "" } else { ".log" });
-        let hash = files
-            .get(&log)
-            .with_context(|| format!("missing {label} workspace transcript"))?;
         ensure!(
-            matching.next().is_none() && (!windows || command["stdout_sha256"] == *hash),
-            "missing or ambiguous {label} workspace test run"
+            labels.get(label).copied() == Some(&json!(argv)),
+            "missing {label} workspace test run"
         );
     }
     Ok(())
@@ -438,7 +489,7 @@ fn verify_lane(
             && manifest["toolchain"] == rustc,
         "native host, filesystem or minimum compiler mismatch"
     );
-    verify_workspace(&controller, &files, windows)?;
+    verify_workspace(root, &controller, &files, windows)?;
     let locks = &controller["lockfiles_sha256"];
     let sources = &manifest["source_files_sha256"];
     ensure!(
@@ -794,9 +845,12 @@ mod tests {
     #[test]
     fn delivery_requires_both_clean_workspace_executions() {
         for windows in [false, true] {
-            let mut rows = Vec::new();
+            let scratch = Scratch::new(&std::env::temp_dir(), "delivery-workspace").unwrap();
+            let root = scratch.path();
             let mut files = Hashes::new();
-            for (label, release) in [("debug-1", false), ("release-1", true)] {
+            let mut rows = Vec::new();
+            let key = if windows { "report" } else { "supervision" };
+            for label in ["debug-1", "release-1"] {
                 let mut argv = vec![
                     "cargo",
                     "test",
@@ -805,36 +859,141 @@ mod tests {
                     "--workspace",
                     "--all-features",
                 ];
-                if release {
+                if label == "release-1" {
                     argv.push("--release");
                 }
-                let filename = format!("{label}.stdout{}", if windows { "" } else { ".log" });
-                files.insert(filename, "digest".into());
-                rows.push(if windows {
-                    json!({"label":label,"argv":argv,"exit_code":0,"passed":true,
-                        "cleanup_verified":true,"stdout_sha256":"digest"})
+                let mut row = json!({"argv":argv,"passed":true,"exit_code":0});
+                let mut report = json!({"pid":1,"cleanup_verified":true,"timed_out":false,"stopped":false,"failure":null});
+                for stream in ["stdout", "stderr"] {
+                    let name = format!("{label}.{stream}{}", if windows { "" } else { ".log" });
+                    let file = root.join(&name);
+                    std::fs::write(&file, stream).unwrap();
+                    let hash = sha(&file).unwrap();
+                    files.insert(name.clone(), hash.clone());
+                    if windows {
+                        row[format!("{stream}_sha256")] = json!(hash);
+                    } else {
+                        row[stream] = json!(name);
+                        report[format!("{stream}_bytes")] = json!(stream.len());
+                    }
+                }
+                if windows {
+                    row["label"] = json!(label);
+                    row["pid"] = json!(1);
+                    row["expected_exit_code"] = json!(0);
+                    row["cleanup_verified"] = json!(true);
+                    report["exit"] = json!(0);
+                    report["output_exceeded"] = json!(false);
                 } else {
-                    json!({"name":label,"argv":argv,"supervision":{"returncode":0,"cleanup_verified":true}})
-                });
+                    row["name"] = json!(label);
+                    report["returncode"] = json!(0);
+                    report["cancelled"] = json!(false);
+                    let name = format!("{label}.process.json");
+                    let file = root.join(&name);
+                    std::fs::write(&file, serde_json::to_vec(&report).unwrap()).unwrap();
+                    files.insert(name, sha(&file).unwrap());
+                }
+                row[key] = report;
+                rows.push(row);
             }
             let controller = json!({"commands":rows});
-            verify_workspace(&controller, &files, windows).unwrap();
+            let verify = |c: &Value| verify_workspace(root, c, &files, windows);
+            verify(&controller).unwrap();
+            assert_eq!(
+                verify(&json!({})).unwrap_err().to_string(),
+                "missing workspace commands"
+            );
+            let mut unnamed = controller.clone();
+            unnamed["commands"][0][if windows { "label" } else { "name" }] = Value::Null;
+            assert_eq!(
+                verify(&unnamed).unwrap_err().to_string(),
+                "expected JSON string"
+            );
             let mut missing = controller.clone();
             missing["commands"].as_array_mut().unwrap().pop();
-            assert!(verify_workspace(&missing, &files, windows).is_err());
-            let mut compile_only = controller.clone();
-            compile_only["commands"][1]["argv"]
+            assert!(verify(&missing).is_err());
+            let mut compile = controller.clone();
+            compile["commands"][1]["argv"]
                 .as_array_mut()
                 .unwrap()
                 .push(json!("--no-run"));
-            assert!(verify_workspace(&compile_only, &files, windows).is_err());
-            let mut unclean = controller;
-            if windows {
-                unclean["commands"][0]["cleanup_verified"] = json!(false);
-            } else {
-                unclean["commands"][0]["supervision"]["cleanup_verified"] = json!(false);
+            assert!(verify(&compile).is_err());
+            let mut duplicate = controller.clone();
+            duplicate["commands"]
+                .as_array_mut()
+                .unwrap()
+                .push(compile["commands"][1].clone());
+            assert!(
+                verify(&duplicate)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("duplicate command")
+            );
+            let reject = |path: &str, value: Value| {
+                let mut bad = controller.clone();
+                *bad["commands"][0].pointer_mut(path).unwrap() = value;
+                assert!(verify(&bad).is_err(), "{path}");
+            };
+            reject("/passed", json!(false));
+            reject("/exit_code", json!(1));
+            for (field, value) in [
+                ("stopped", json!(true)),
+                ("timed_out", json!(true)),
+                ("cleanup_verified", json!(false)),
+                ("failure", json!("read")),
+            ] {
+                reject(&format!("/{key}/{field}"), value);
             }
-            assert!(verify_workspace(&unclean, &files, windows).is_err());
+            if windows {
+                reject("/pid", json!(2));
+                reject("/cleanup_verified", json!(false));
+                reject("/expected_exit_code", json!(1));
+                reject("/report/exit", json!(5));
+                reject("/report/output_exceeded", json!(true));
+                reject("/stderr_sha256", json!("wrong"));
+                reject("/stdout_sha256", json!("wrong"));
+            } else {
+                reject("/supervision/returncode", json!(1));
+                reject("/supervision/cancelled", json!(true));
+                reject("/supervision/pid", json!(2));
+                reject("/stdout", json!("other.stdout.log"));
+                for name in ["debug-1.process.json", "debug-1.stderr.log"] {
+                    let mut incomplete = files.clone();
+                    incomplete.remove(name);
+                    assert_eq!(
+                        verify_workspace(root, &controller, &incomplete, windows)
+                            .unwrap_err()
+                            .to_string(),
+                        format!("missing {name}")
+                    );
+                }
+                let process = root.join("debug-1.process.json");
+                let original = std::fs::read(&process).unwrap();
+                std::fs::remove_file(&process).unwrap();
+                assert_eq!(
+                    verify(&controller)
+                        .unwrap_err()
+                        .downcast_ref::<std::io::Error>()
+                        .unwrap()
+                        .kind(),
+                    std::io::ErrorKind::NotFound
+                );
+                std::fs::write(&process, original).unwrap();
+                std::fs::write(root.join("debug-1.stderr.log"), b"short").unwrap();
+                assert!(
+                    verify(&controller)
+                        .unwrap_err()
+                        .to_string()
+                        .contains("transcript mismatch")
+                );
+                std::fs::write(root.join("debug-1.process.json"), b"{}").unwrap();
+                assert!(
+                    verify(&controller)
+                        .unwrap_err()
+                        .to_string()
+                        .contains("process receipt mismatch")
+                );
+            }
         }
     }
 

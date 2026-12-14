@@ -188,7 +188,7 @@
     "xtask/src/coverage_verify/tooling.rs": "bfa464384f076f5081b857f3049108ce8ce3ebf204d270dedbce2e7f07d2c8dc",
     "xtask/src/delivered_faults.rs": "adb0c3f9e44844324ba67e6550123424b4b6fd2231605c3c39dd23d01c795861",
     "xtask/src/delivery.rs": "6fd257af131db1925e24b1ed44752d824be5e615f5f59e8361b184fb372f0d63",
-    "xtask/src/delivery_matrix.rs": "1f2dba64aceeb3c5e917bfed9a99a760cf6f2927dec3c81a9dac4d79c97895c0",
+    "xtask/src/delivery_matrix.rs": "f529be199f495c211a3ad7e02be2741318df52a3b01c4c9947aca307d68623f2",
     "xtask/src/faults.rs": "0c9fa8a9b335557b4ed3605a16fcf90a96cd891ba845d03a0f4c60adc47c5b9c",
     "xtask/src/follower_backup.rs": "27635ce94ecaebc27c6ba86dc3ec6d7ef63761bcaa260300522b734c4dfbc713",
     "xtask/src/fuzz.rs": "c49a25a0031ab3cbeaa6b4d303e0c396e2f7c2df8bf2825646403dcd41988680",
@@ -526,7 +526,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "f21f87eb8e7d7652a6d9e110e00c807ace197e89d84f2d7a6faf94d78c48b432",
+    "xtask/tests/mutations.json": "5f2927ec651bc90840a1d8e33255590c68e5864fc31386ad517cc152040b3445",
     "xtask/tests/supervise.rs": "955720b31584d42599caa0b73c0f4a3e684455c591e9b72ed87f7777f312b474",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -638,7 +638,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 6368
+    "xtask::xtask": 6370
   },
   "groups": [
     {
@@ -116734,6 +116734,440 @@
       ],
       "mutations": [
         "r1-hosted-input-name"
+      ]
+    },
+    {
+      "name": "DELIVERY-WORKSPACE-REPORT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/delivery_matrix.rs",
+        "owner": "verify_command",
+        "kind": "if",
+        "conditions": [
+          "windows"
+        ],
+        "start_byte": 3779
+      },
+      "tests": [
+        {
+          "file": "xtask/src/delivery_matrix.rs",
+          "name": "delivery_requires_both_clean_workspace_executions"
+        }
+      ],
+      "mutations": [
+        "r1-delivery-workspace-report"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "DELIVERY-WORKSPACE-PLATFORM",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/delivery_matrix.rs",
+        "owner": "verify_command",
+        "kind": "if",
+        "conditions": [
+          "windows"
+        ],
+        "start_byte": 4235
+      },
+      "tests": [
+        {
+          "file": "xtask/src/delivery_matrix.rs",
+          "name": "delivery_requires_both_clean_workspace_executions"
+        }
+      ],
+      "mutations": [
+        "r1-delivery-workspace-platform"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "DELIVERY-WORKSPACE-WINDOWS-STREAMS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/delivery_matrix.rs",
+        "owner": "verify_command",
+        "kind": "for_iteration",
+        "conditions": [
+          "[\"stdout\", \"stderr\"]"
+        ],
+        "start_byte": 4618
+      },
+      "tests": [
+        {
+          "file": "xtask/src/delivery_matrix.rs",
+          "name": "delivery_requires_both_clean_workspace_executions"
+        }
+      ],
+      "mutations": [
+        "r1-delivery-workspace-windows-streams"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "DELIVERY-WORKSPACE-PROCESS-PIN",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/delivery_matrix.rs",
+        "owner": "verify_command",
+        "kind": "try_propagation",
+        "conditions": [
+          "recorded(&process)"
+        ],
+        "start_byte": 5235
+      },
+      "tests": [
+        {
+          "file": "xtask/src/delivery_matrix.rs",
+          "name": "delivery_requires_both_clean_workspace_executions"
+        }
+      ],
+      "mutations": [
+        "r1-delivery-workspace-process-pin"
+      ]
+    },
+    {
+      "name": "DELIVERY-WORKSPACE-READ",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/delivery_matrix.rs",
+        "owner": "verify_command",
+        "kind": "try_propagation",
+        "conditions": [
+          "read_json_hashed(&root.join(&process))"
+        ],
+        "start_byte": 5305
+      },
+      "tests": [
+        {
+          "file": "xtask/src/delivery_matrix.rs",
+          "name": "delivery_requires_both_clean_workspace_executions"
+        }
+      ],
+      "mutations": [
+        "r1-delivery-workspace-read"
+      ]
+    },
+    {
+      "name": "DELIVERY-WORKSPACE-UNIX-STREAMS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/delivery_matrix.rs",
+        "owner": "verify_command",
+        "kind": "for_iteration",
+        "conditions": [
+          "[\"stdout\", \"stderr\"]"
+        ],
+        "start_byte": 5438
+      },
+      "tests": [
+        {
+          "file": "xtask/src/delivery_matrix.rs",
+          "name": "delivery_requires_both_clean_workspace_executions"
+        }
+      ],
+      "mutations": [
+        "r1-delivery-workspace-unix-streams"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "DELIVERY-WORKSPACE-LOG",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/delivery_matrix.rs",
+        "owner": "verify_command",
+        "kind": "try_propagation",
+        "conditions": [
+          "recorded(&name)"
+        ],
+        "start_byte": 5558
+      },
+      "tests": [
+        {
+          "file": "xtask/src/delivery_matrix.rs",
+          "name": "delivery_requires_both_clean_workspace_executions"
+        }
+      ],
+      "mutations": [
+        "r1-delivery-workspace-log"
+      ]
+    },
+    {
+      "name": "DELIVERY-WORKSPACE-COMMANDS",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/delivery_matrix.rs",
+        "owner": "verify_workspace",
+        "kind": "try_propagation",
+        "conditions": [
+          "controller[\"commands\"]\n        .as_array()\n        .context(\"missing workspace commands\")"
+        ],
+        "start_byte": 6012
+      },
+      "tests": [
+        {
+          "file": "xtask/src/delivery_matrix.rs",
+          "name": "delivery_requires_both_clean_workspace_executions"
+        }
+      ],
+      "mutations": [
+        "r1-delivery-workspace-commands"
+      ]
+    },
+    {
+      "name": "DELIVERY-WORKSPACE-LABEL",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/delivery_matrix.rs",
+        "owner": "verify_workspace",
+        "kind": "if",
+        "conditions": [
+          "windows"
+        ],
+        "start_byte": 6029
+      },
+      "tests": [
+        {
+          "file": "xtask/src/delivery_matrix.rs",
+          "name": "delivery_requires_both_clean_workspace_executions"
+        }
+      ],
+      "mutations": [
+        "r1-delivery-workspace-label"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "DELIVERY-WORKSPACE-ROWS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/delivery_matrix.rs",
+        "owner": "verify_workspace",
+        "kind": "for_iteration",
+        "conditions": [
+          "commands"
+        ],
+        "start_byte": 6111
+      },
+      "tests": [
+        {
+          "file": "xtask/src/delivery_matrix.rs",
+          "name": "delivery_requires_both_clean_workspace_executions"
+        }
+      ],
+      "mutations": [
+        "r1-delivery-workspace-rows"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "DELIVERY-WORKSPACE-NAME",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/delivery_matrix.rs",
+        "owner": "verify_workspace",
+        "kind": "try_propagation",
+        "conditions": [
+          "text(&command[key])"
+        ],
+        "start_byte": 6176
+      },
+      "tests": [
+        {
+          "file": "xtask/src/delivery_matrix.rs",
+          "name": "delivery_requires_both_clean_workspace_executions"
+        }
+      ],
+      "mutations": [
+        "r1-delivery-workspace-name"
+      ]
+    },
+    {
+      "name": "DELIVERY-WORKSPACE-CHECK",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/delivery_matrix.rs",
+        "owner": "verify_workspace",
+        "kind": "try_propagation",
+        "conditions": [
+          "verify_command(root, files, label, command, windows)"
+        ],
+        "start_byte": 6369
+      },
+      "tests": [
+        {
+          "file": "xtask/src/delivery_matrix.rs",
+          "name": "delivery_requires_both_clean_workspace_executions"
+        }
+      ],
+      "mutations": [
+        "r1-delivery-workspace-check"
+      ]
+    },
+    {
+      "name": "DELIVERY-WORKSPACE-PROFILES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/delivery_matrix.rs",
+        "owner": "verify_workspace",
+        "kind": "for_iteration",
+        "conditions": [
+          "[(\"debug-1\", false), (\"release-1\", true)]"
+        ],
+        "start_byte": 6382
+      },
+      "tests": [
+        {
+          "file": "xtask/src/delivery_matrix.rs",
+          "name": "delivery_requires_both_clean_workspace_executions"
+        }
+      ],
+      "mutations": [
+        "r1-delivery-workspace-profiles"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "DELIVERY-WORKSPACE-RELEASE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/delivery_matrix.rs",
+        "owner": "verify_workspace",
+        "kind": "if",
+        "conditions": [
+          "release"
+        ],
+        "start_byte": 6645
+      },
+      "tests": [
+        {
+          "file": "xtask/src/delivery_matrix.rs",
+          "name": "delivery_requires_both_clean_workspace_executions"
+        }
+      ],
+      "mutations": [
+        "r1-delivery-workspace-release"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],
