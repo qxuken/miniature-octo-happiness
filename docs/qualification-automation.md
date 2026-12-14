@@ -557,7 +557,7 @@ extracted evidence alongside each controller.
 |---|---|
 | `macos-arm64`, `linux-arm64`, `linux-x64`, `windows-x64` | Minimum-Rust workspace and consumer results, combined package and three isolated packages per lane |
 | `fuzz` | Complete bounded ASan campaign, archived inputs, target counts, process results and retained logs |
-| `benchmark` | Raw release samples, source pins and recomputed summary |
+| `benchmark` | [Release workloads](private-delivery.md#benchmark-workload-replay-at-bc73677b), process receipts, final history sizes, source pins and recomputed summary |
 | `soak` | Bounded lifecycle rounds, executable, process cleanup, log hashes and timing summary |
 | `resource` | Resource envelope controller, source archive, worker receipt, reconstructed observations and images |
 

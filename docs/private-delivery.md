@@ -569,3 +569,52 @@ interrupted import child does not start another suite. Long-running test
 notices do not count as completions. The check establishes internal
 consistency of the recorded run. It cannot establish exhaustive discovery
 of source tests or prove execution of ignored cases.
+
+## Benchmark workload replay at bc73677b
+
+The [benchmark verifier](../xtask/src/benchmark.rs) now checks each
+sample against the [driver](../tools/benchmark.rs) independently of
+agreement between runs. It requires the 13 ordered base cases and,
+when requested, four compaction cases. Each case binds its operation
+count and whether it reports an image size. The final image size must
+match the regular file `files-N/history.db` after the last operation.
+This checks length only. Database contents require separate storage tests.
+
+Keep the entire benchmark output. Replay checks the order and number of
+commands, the release build and sample arguments, the shared sample
+output root, process records, output lengths, timeouts and log limits.
+The sum of the separately timed cases must fit the observed sample
+process duration. The producer checks the case and image contract before
+summarizing. External pins remain necessary to establish provenance.
+
+At `601085cb`, six independently altered and re-pinned copies of the
+`ab15359e` benchmark passed the benchmark slot. At `bc73677b` all six
+were rejected on macOS. The changes renamed the first workload in
+every sample and the summary, added a sample command, changed a process
+ID, extended the final history image, shortened the recorded process
+duration below the case times, or reported a stopped process. The last
+two edits changed both supervision records. The original eight-group
+candidate report and its earlier negative control report replayed
+byte for byte.
+
+Both arm64 hosts ran three release samples in each mode at
+`bc73677be067504d0f3486b0ffdf787aab3e6976`. The history image was
+3,190,784 bytes before compaction, 86,016 with two bookmarks and
+45,056 after their release. The macOS and Docker Linux verifiers each
+replayed all four collections, producing identical reports for each
+input. Each report accepted only the benchmark slot and listed the
+other 14 inputs as missing. No performance threshold was applied.
+
+Check the [archive digest](decisions/benchmark-pair-bc73677b.sha256)
+in `qualification-bc73677b` on the NAS. Extract into an empty directory
+and set `extracted` to its absolute path. From a clean checkout of
+`bc73677b` with `ab15359e` in local history, run on macOS with jq.
+
+```sh
+cargo +1.100.0 build --offline --locked --release -p xtask
+bash "$extracted/readback"
+```
+
+Fresh NAS readback reproduced the four reports and six rejections.
+The script expects incomplete candidate reports and checks the
+benchmark result within each report.
