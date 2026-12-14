@@ -220,13 +220,13 @@
     "xtask/src/quota_oracle.rs": "2e2be7f19cfd404eabe99e716a53f5eb97558b68431da95f1ba29b4ecc5c9bf9",
     "xtask/src/quota_writeback.rs": "946fba589218567fc275f45e648b8fed8cb87a91ef1dcc3a3bbf071b0fe2d4b4",
     "xtask/src/r1_plan.rs": "e43b6da637f83e41fef26b35485a682afe4f7409e153e0e137dc4625bcc6c1d1",
-    "xtask/src/r1_plan/qualify.rs": "a3fed6ba46750ecaf613a96992a4a48dd97f4847581654ea8e194cc91f973abe",
+    "xtask/src/r1_plan/qualify.rs": "f913e6977543bdcb4a31110db666112168abee51afd4f73f008e77bd1a12e1d6",
     "xtask/src/r1_plan/qualify/bundle.rs": "f7776f7a844d9f08e26e6d088653278d590470643f2ec4bc4aa543687e716ba0",
     "xtask/src/r1_plan/qualify/comparison.rs": "45123a6542f5bde7e3c7dd897622aa474b66949cf70815d5a48b6353257b09f6",
     "xtask/src/r1_plan/qualify/dispatch.rs": "a82765777a30f97159c2507d35c68137c4ae792541c93e9dfb59eb99b2526a4e",
     "xtask/src/r1_plan/qualify/dispatch/capture.rs": "ce77eafbe81ce2c8d0645a7ab25e9529bb738b4555ee15790d338041707cfcf0",
     "xtask/src/r1_plan/qualify/dispatch/retry.rs": "5be158cd825d55055773b07d6ba5a6c49452c5796bf2f32de1bb75cd56c8bab1",
-    "xtask/src/r1_plan/qualify/dispatch/unix.rs": "8272cf1d4b9741304cc38c23544497643d2c23b1b5373a7e843d98c71c216a45",
+    "xtask/src/r1_plan/qualify/dispatch/unix.rs": "8198aff60e82b39660a2deaffab53653cad1b2256a74c28d2e4619ea19363725",
     "xtask/src/r1_plan/qualify/windows.rs": "ede74d2edf20620cd990594b567bb2243eed16531501b748b61f33bde9c2f027",
     "xtask/src/r1_plan/qualify/worker.rs": "a6a638ab2a4fef64e4d855f0294d5e45a87efde0f8201757bea8a394cab04ecf",
     "xtask/src/r1_plan/qualify/worker/hosts.rs": "82d87aaa74ba5880da85da85ab5efa2ef1089ee5ed08309bfb023bdd5146b620",
@@ -638,7 +638,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 6344
+    "xtask::xtask": 6357
   },
   "groups": [
     {
@@ -114279,7 +114279,7 @@
           "verified > 0",
           "missing == 0"
         ],
-        "start_byte": 6323
+        "start_byte": 6486
       },
       "tests": [
         {
@@ -114328,7 +114328,7 @@
           "missing == 0",
           "rejected == 0"
         ],
-        "start_byte": 6323
+        "start_byte": 6486
       },
       "tests": [
         {

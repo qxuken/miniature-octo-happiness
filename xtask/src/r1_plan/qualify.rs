@@ -57,6 +57,15 @@ pub enum Command {
     PlanHostedUnix(dispatch::capture::Options),
     /// List all scheduled worker ZIPs, including Windows and logical publication.
     PlanHosted(dispatch::capture::Options),
+    /// Record the sorted inventories of all extracted downloads and print the pins.json digest.
+    PinHosted {
+        #[arg(long)]
+        downloads: PathBuf,
+        #[arg(long)]
+        downloads_sha256: String,
+        #[arg(long)]
+        input: PathBuf,
+    },
     /// Replay all scheduled Unix, Windows coordinator and publication receipts.
     VerifyHosted(dispatch::unix::Options),
     /// Replay hosted macOS and Linux workers. Missing shards keep the result incomplete.
@@ -270,6 +279,19 @@ impl Command {
             Self::VerifyDispatch(options) => dispatch::run(run, options),
             Self::PlanHostedUnix(options) => dispatch::capture::run(run, options, false),
             Self::PlanHosted(options) => dispatch::capture::run(run, options, true),
+            Self::PinHosted {
+                downloads,
+                downloads_sha256,
+                input,
+            } => {
+                let pin = dispatch::unix::pin_downloads(
+                    &input,
+                    &std::fs::read(downloads)?,
+                    &downloads_sha256,
+                )?;
+                println!("{pin}");
+                Ok(())
+            }
             Self::VerifyHostedUnix(options) => dispatch::unix::run(run, options, false),
             Self::VerifyHosted(options) => dispatch::unix::run(run, options, true),
             Self::VerifyWindows(options) => windows::run(run, options),

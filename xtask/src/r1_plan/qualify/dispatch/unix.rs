@@ -34,10 +34,10 @@ pub struct Options {
     output: PathBuf,
 }
 
-fn inventory(dir: &Path, pin: &str) -> Result<BTreeMap<String, String>> {
-    let hashes = qualification_inventory(dir, &[])?;
+fn inventory_pin(hashes: &BTreeMap<String, String>) -> Result<String> {
+    ensure!(!hashes.is_empty(), "empty hosted receipt");
     let mut lines = String::new();
-    for (file, hash) in &hashes {
+    for (file, hash) in hashes {
         ensure!(
             file.bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"._-/".contains(&b)),
@@ -45,8 +45,13 @@ fn inventory(dir: &Path, pin: &str) -> Result<BTreeMap<String, String>> {
         );
         lines.push_str(&format!("{hash}  {file}\n"));
     }
+    Ok(digest(lines.as_bytes()))
+}
+
+fn inventory(dir: &Path, pin: &str) -> Result<BTreeMap<String, String>> {
+    let hashes = qualification_inventory(dir, &[])?;
     ensure!(
-        digest(lines.as_bytes()) == pin,
+        inventory_pin(&hashes)? == pin,
         "artifact inventory mismatch"
     );
     Ok(hashes)
@@ -182,6 +187,42 @@ fn complete(verified: usize, missing: usize, rejected: usize) -> bool {
     verified > 0 && missing == 0 && rejected == 0
 }
 
+/// Capture after checking ZIP hashes. Only replay can certify the receipt contents.
+pub fn pin_downloads(dir: &Path, bytes: &[u8], pin: &str) -> Result<String> {
+    use std::io::Write;
+    ensure!(digest(bytes) == pin, "download plan pin mismatch");
+    let plan = delivery::json(bytes)?;
+    let jobs = plan["jobs"].as_object().context("missing download jobs")?;
+    let expected = jobs
+        .values()
+        .filter(|job| job["state"] == "download")
+        .count();
+    ensure!(expected > 0, "no downloadable receipts");
+    ensure!(dir.symlink_metadata()?.is_dir(), "invalid hosted inputs");
+    let mut pins = BTreeMap::new();
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry
+            .file_name()
+            .into_string()
+            .map_err(|_| anyhow::anyhow!("invalid artifact name"))?;
+        ensure!(
+            entry.file_type()?.is_dir()
+                && jobs
+                    .get(&name)
+                    .is_some_and(|job| job["state"] == "download"),
+            "unexpected artifact {name}"
+        );
+        let hashes = qualification_inventory(&entry.path(), &[])?;
+        pins.insert(name, inventory_pin(&hashes)?);
+    }
+    ensure!(pins.len() == expected, "missing downloaded receipts");
+    let bytes = serde_json::to_vec_pretty(&pins)?;
+    ensure!(bytes.len() <= 1024 * 1024, "oversized pins file");
+    fs::File::create_new(dir.join("pins.json"))?.write_all(&bytes)?;
+    Ok(digest(&bytes))
+}
+
 pub fn run(run: &Run, opts: Options, include_windows: bool) -> Result<()> {
     let dispatch = load(run, &opts.dispatch)?;
     let scope = if include_windows {
@@ -203,6 +244,40 @@ pub fn run(run: &Run, opts: Options, include_windows: bool) -> Result<()> {
 mod tests {
     use super::*;
     use crate::support::Scratch;
+
+    #[test]
+    fn capture_requires_all_and_only_downloads_and_never_replaces_pins() {
+        let scratch = Scratch::new(&std::env::temp_dir(), "hosted-pin").unwrap();
+        let root = scratch.path();
+        let plan = br#"{"jobs":{"a":{"state":"download"},"b":{"state":"download"},"c":{"state":"pending"}}}"#;
+        let capture = || pin_downloads(root, plan, &digest(plan));
+        let file = root.join("pins.json");
+        let write = |name: &str| {
+            fs::create_dir(root.join(name)).unwrap();
+            fs::write(root.join(name).join("log"), name).unwrap();
+        };
+        write("b");
+        assert!(capture().is_err());
+        write("a");
+        write("c");
+        assert!(capture().is_err());
+        fs::remove_dir_all(root.join("c")).unwrap();
+        assert!(pin_downloads(root, plan, &digest(b"other")).is_err());
+        assert!(!file.exists());
+        let pin = capture().unwrap();
+        let pins = inputs(root, &pin).unwrap();
+        assert_eq!(pins.len(), 2);
+        for name in ["a", "b"] {
+            assert_eq!(
+                pins[name],
+                digest(format!("{}  log\n", digest(name.as_bytes())).as_bytes())
+            );
+        }
+        fs::write(root.join("a/log"), "changed").unwrap();
+        assert!(capture().is_err());
+        assert_eq!(inputs(root, &pin).unwrap(), pins);
+        assert!(inventory(&root.join("a"), &pins["a"]).is_err());
+    }
 
     #[test]
     fn completion_requires_a_verified_worker_and_no_missing_or_rejected_jobs() {
