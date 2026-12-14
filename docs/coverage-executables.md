@@ -1210,3 +1210,66 @@ mutation result sets. The script expects an incomplete comparison.
 Fresh extraction from the NAS reproduced all four reports byte for byte
 on both arm64 hosts. This immediate readback leaves independent custody
 and the remaining production gates open.
+
+## Macro and Unix contract replay at cae0b1c7
+
+The clean revision `cae0b1c716e455f7e0ed678a3bd3a5f9e565e5a2` ran all
+68 parents on both arm64 hosts using condition instrumentation with
+nightly-2026-10-09. Each host measured 65 parents. Compared with
+`f2e1aa8a`, the two macro integration parents gained in-process evidence
+and macOS now exercises the Unix file contract.
+
+| Parent | Tests per host | macOS branches | Docker Linux branches |
+|---|---:|---:|---:|
+| Macro compile failures | 9 | 100/100 | 100/100 |
+| Generated records | 7 | 24/24 | 24/24 |
+| Unix architecture | 3 | 251/1,545 | 257/1,578 |
+
+The [diagnostic test](../crates/weekend-db-macros/tests/compile_fail.rs)
+requires exactly one expansion error matching the message in each of the
+24 UI cases. The downstream compiler check still verifies the exact source
+position, output and exit status. The [wire-order test](../crates/weekend-db-macros/tests/generated.rs)
+parses the real composite fixture and compares Record expansions across all
+six declaration permutations. Changing the explicit wire order must change
+the expansion. The independent byte and call-order assertions still test
+compiled output.
+
+Each macro harness includes production expansion modules and their inline
+tests. The two branch totals overlap and include those tests. Neither
+measures compiler subprocesses or establishes MC/DC. The [architecture
+target](../tests/linux_architecture.rs) keeps its original Cargo name.
+It checks native entropy, file error classification and reopen on macOS,
+while Linux still distinguishes supported and unsupported architectures.
+Both measurements here exercised supported arm64 adapters.
+
+Both profiles on each host passed 62 test executions across the macro
+package and architecture target. The repeated inline tests make this an
+execution count. All 17 emitted-code mutation controls were caught per
+profile on each host. Docker Linux also caught both architecture guards.
+The archive records the distinct case lists and baseline results.
+
+### Remaining instrumentation scope
+
+Both replays verified all 73 direct launches and all three tooling parents.
+The production comparison exited 1 with three shared empty scopes and
+no host-specific gap. The separate tooling reports include inline tests.
+
+| Tooling parent | macOS branches | Docker Linux branches |
+|---|---:|---:|
+| xtask commands | 1/2 | 1/2 |
+| xtask supervision | 12/16 | 12/16 |
+| xtask binary | 3,534/5,195 | 3,734/5,857 |
+
+Verify the [archive digest](decisions/coverage-unix-macros-cae0b1c7.sha256)
+in `qualification-cae0b1c7/unix-macros` on the NAS. Extract into an empty
+directory and set `extracted` to its absolute path. From the clean measured
+revision with the pinned Rust and LLVM tools and cached dependencies, run
+`bash "$extracted/replay-host" mac` or `bash "$extracted/replay-host" linux`
+on the corresponding host. With a release xtask built, run
+`bash "$extracted/pair"` to check both pinned replays, exact gap labels
+and mutation selections. It expects the incomplete comparison.
+
+Fresh NAS extraction reproduced the CSV, summary, tooling and direct
+child reports byte for byte on each host. Linux retried the pinned
+toolchain download after a connection closed during setup. Independent
+custody and compiler MC/DC remain open.
