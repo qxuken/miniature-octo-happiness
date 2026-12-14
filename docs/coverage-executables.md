@@ -1319,3 +1319,53 @@ The negative script creates a new input directory for its five controls.
 Fresh NAS extraction on macOS reproduced both hosts' JSON and the five
 failure messages. This archive contains receipts and check logs. Raw
 profiles remain in the original `cae0b1c7` archive.
+
+## Paired child receipt checks at 312996d8
+
+When either native replay includes direct child results, the [pair
+verifier](../xtask/src/r1_plan/qualify/comparison.rs) requires both.
+It checks the revision and collector pin, then checks all five reviewed
+groups using the [same binding rules](../xtask/src/coverage_verify/children.rs)
+as native replay. Pairs without either attachment retain parent comparison.
+Use a verifier with the collection's launch policy. The older nine-launch
+Study and audit runs require their original verifier.
+
+Each group binds a single non-test binary from the parent's package to
+the recorded PID-to-executable map. The comparison reconstructs the
+parent and child partitions from the raw profile inventory, checks the
+executable digest and profile count and validates the merged digest's
+format. Application files must be ordered, unique, present in the source
+inventory and include the relevant application. Application branch hits
+must fit the reported count. For xtask children the verifier recomputes
+the separate tooling totals from per-file counts and requires execution
+of the main entry. Recomputing the merged profile digest or measuring
+application branches from raw profiles still requires native replay.
+
+Both arm64 hosts produced identical JSON for the pinned `cae0b1c7`
+receipts. Each host reported 73 launches in five groups. Removing
+`mac.children` and `linux.children` reproduced the prior comparison.
+Production measurement remains 65/68 per host with exit 1.
+
+Eleven modified inputs with fresh outer pins failed before comparison.
+They covered a missing attachment, missing and duplicated groups, a
+wrong launch count, swapped binary, impossible branch count, unmapped
+source, changed tooling total, mixed scopes, reassigned raw profile
+and altered launch paths. The final two also updated the collector pin
+in all three replay sections. The five prior tooling controls still failed.
+
+Check the [archive digest](decisions/child-pair-312996d8.sha256) in
+`qualification-312996d8` on the NAS. Extract to a fresh directory, set
+`extracted` to its absolute path and run from verifier commit `312996d8`.
+
+```sh
+cargo +1.100.0 build --offline --locked --release -p xtask
+bash "$extracted/compare" "$extracted" target/release/xtask "$extracted/repeated.json"
+cmp "$extracted/repeated.json" "$extracted/mac.json"
+cmp "$extracted/repeated.json" "$extracted/linux.json"
+bash "$extracted/negative-children"
+bash "$extracted/negative"
+```
+
+The wrapper checks for the incomplete production result. Fresh extraction
+on macOS reproduced both saved reports and the 16 rejection messages.
+The native raw profiles remain in the original `cae0b1c7` archive.
