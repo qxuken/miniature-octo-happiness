@@ -486,6 +486,39 @@ schedule cannot pass.
 
 ### Include GitHub workers in a bundle
 
+After [pinning the extracted downloads](#pin-extracted-hosted-receipts),
+use `stage-hosted` to prepare the directory. It takes the same dispatch
+and input arguments as `verify-hosted`. For example, for a push with a
+base commit and no retries, use the following commands.
+
+```sh
+set -eo pipefail
+bundle_pin=$(cargo +1.100.0 xtask qualify stage-hosted \
+  --revision "$sha" --base "$base" --plan "$plan" --plan-sha256 "$pin" \
+  --hosted-plan "$hosted" --run-id "$run" --attempt "$attempt" \
+  --jobs jobs.json --jobs-sha256 "$jobs_pin" \
+  --input "$input" --pins-sha256 "$matrix_pin" --output "$bundle")
+cargo +1.100.0 xtask qualify verify-bundle \
+  --revision "$sha" --base "$base" --plan "$plan" --plan-sha256 "$pin" \
+  --input "$bundle" --pins-sha256 "$bundle_pin" --output "$replay"
+```
+
+Pass the original retry file and its digest to `stage-hosted` if the
+capture spans attempts. Supply a fresh destination under an existing
+parent outside the downloads. The command checks the job identities,
+compares the copied inventories with their pins and writes `pins.json`
+last. A failed copy can leave an incomplete directory. Use a fresh path
+for retry. Keep the returned digest independently.
+
+For a full candidate, add `--full` to staging while retaining the
+dispatch's original base. The command first checks every supplied
+platform against the full Git schedule, including the exact case lists.
+Use the full plan and omit `--base` for subsequent bundle verification.
+Staging accepts partial captures so operators can see missing jobs
+during replay. It never supplies coverage or private delivery receipts.
+When adding those entries, preserve the staged pins and independently
+record the digest of the resulting index.
+
 Choose one source per host. For example, use `hosted_linux` with
 local `mac`. Supplying both keys for a single host fails the check.
 Use `unix/linux` or `unix/mac` as the host directory. Place these files there.

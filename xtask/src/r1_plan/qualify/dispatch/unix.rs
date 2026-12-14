@@ -291,7 +291,10 @@ pub fn run(run: &Run, opts: Options, include_windows: bool) -> Result<()> {
     finished
 }
 
-#[derive(serde::Deserialize)]
+mod stage;
+pub use stage::stage;
+
+#[derive(serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 struct Hosted {
     base: Option<String>,
