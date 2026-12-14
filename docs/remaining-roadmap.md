@@ -7089,3 +7089,43 @@ Docker Linux and macOS arm64 passed 64 focused tests per profile and
 strict Clippy. The source ledger reconciled 12,938 records across 256
 files with 5,722 blind spots and 7,885 individual tooling gaps. These
 checks do not certify the outstanding matrix workers.
+
+### Hosted retry decisions at e7f7486a
+
+The [ledger](decisions/current-scope.json) binds every current AST
+decision in [partial retries](../xtask/src/r1_plan/qualify/dispatch/retry.rs)
+to a named test and one mutation. Run the commands below under
+Rust 1.100.0 from a clean checkout with cached dependencies.
+
+```bash
+cargo +1.100.0 build --locked --offline -p xtask
+target/debug/xtask mutations --case r1-retry- --toolchain 1.100.0 --output target/retry-debug
+target/debug/xtask mutations --case r1-retry- --toolchain 1.100.0 --release --output target/retry-release
+```
+
+| Control suffix | Positive and negative observations |
+|---|---|
+| attempts, pages, jobs | Two attempts include a two-page retry and two jobs on its first page. Each loop must process the last item and terminate. A third attempt supersedes only its retried worker. |
+| identity | All four identity fields match in the valid case. Changing any individual field rejects the attempt. Omitting the final workflow check admits a mismatch. |
+| workflow, prefix | Standalone names need no prefix. Engine checks use the reusable workflow prefix and ignore unrelated native jobs. |
+| overflow | A valid next attempt advances once. At the maximum attempt number a wrapped zero cannot replace the overflow error. |
+| array, id, name | Complete pages replay. An additional malformed page, a null ID and a null name each return their own error. |
+| planned, prior | A scheduled worker replaces its prior ID. An unknown worker or an absent prior ID fails before accepting a replacement. |
+
+The missing prior ID case directly exercises inconsistent internal state.
+A validated original dispatch supplies those IDs. These tests establish
+directed source pairs and residual behavior. They do not measure compiler
+MC/DC or expand conditions inside macros.
+
+macOS and Docker Linux arm64 each caught 12/12 mutations in debug and
+12/12 in release. All 16 pristine test runs passed. A fresh extraction
+of the local [archive](decisions/hosted-retry-guards-e7f7486.sha256)
+rechecked 176 commands, including log sizes, process reports, exit
+codes, cleanup and the exact failed test for each of the 48 detections.
+Run `bash "$extracted/audit"` with an absolute extraction path.
+Off-machine archival remains pending.
+
+On macOS all 67 focused tests passed per profile and strict Clippy
+passed. Reconciliation counted 12,938 records across 256 files and
+5,722 blind spots. Individual tooling gaps fell from 7,885 to 7,873.
+Runtime and driver had no individual gaps in this inventory.
