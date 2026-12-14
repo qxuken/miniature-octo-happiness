@@ -6896,3 +6896,61 @@ and strict xtask Clippy on Rust 1.100.0. The source review reconciled
 12,901 decisions across 255 files with 5,706 blind spots. The tooling
 queue grew by 22 to 7,855 individual gaps. The inventory measures source
 scope only.
+
+### Hosted decision controls at 1d1b6a6
+
+The [source ledger](decisions/current-scope.json) adds seven records
+covering six short-circuit expressions and the enclosing skip decision.
+The rows below use 1 for true and 0 for false. Each pair changes only
+the indicated input. The full tables also account for the nested
+expressions.
+
+| Decision | Inputs in order | Independent pairs in input order |
+|---|---|---|
+| Count a completed success | completed, success | 01/11, 10/11 |
+| Recognize a skipped optional job | skipped, publication name, empty matrix, literal matrix placeholder | 0100/1100, 1000/1100, 1001/1011, 1010/1011 |
+| Accept Unix replay | verified count positive, missing count zero, rejected count zero | 011/111, 101/111, 110/111 |
+
+The skip decision still rejects a required publication job that was
+skipped. A literal matrix placeholder is valid only for an empty
+schedule. The seven-shard partial capture reproduced its original
+download plan and replay report with the new verifier. The reconciled
+inventory retains 12,901 decisions and 5,706 blind spots. Individual
+tooling gaps fell from 7,855 to 7,848. Compiler MC/DC remains separate.
+
+Run the following on a clean checkout with locked dependencies cached.
+Use separate fresh output directories for each host.
+
+```bash
+cargo +1.100.0 build --offline --locked -p xtask
+target/debug/xtask mutations --toolchain 1.100.0 --case r1-hosted-guard- --output target/controls/debug
+target/debug/xtask mutations --toolchain 1.100.0 --case r1-hosted-guard- --release --output target/controls/release
+```
+
+### Windows delivery trace at 9241d49
+
+The [native Windows job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49209851774/job/151386953416)
+ran the PR test merge `ab92502f`. Its tree matches `9241d49e`. Offline
+replay checked the GitHub ZIP digest, 24 input hashes against Git and
+170 artifact hashes. Both C and C++ DLL copies matched the relocated
+package byte for byte with SHA-256
+`ab001978047128ff2e8c3d8dae77e15378320306377c6c050e4aee499c83d92d`.
+All 20 recorded cases matched their expected outputs and exit codes.
+Both languages agreed on the 134-cell trace and the legacy trace, which
+also matched the committed expected bytes. This evidence applies to the
+PR test merge only.
+
+### Evidence for the hosted controls and Windows trace
+
+All nine controls were caught in debug and release on both macOS and
+Docker Linux arm64. The [local archive](decisions/hosted-guards-1d1b6a6.sha256)
+contains four clean mutation reports and the Windows trace ZIP from the
+separate PR revision above. Fresh extraction checked all 136 process
+records, stream lengths and cleanup verdicts. The 12 pristine tests
+passed and all 36 mutations failed the intended named test. macOS also
+passed 60 focused tests per profile and strict xtask Clippy.
+
+From the repository root, use `bash "$extracted/audit"` and
+`bash "$extracted/native/verify"` with an absolute path to a fresh
+extraction. The latter checks Git objects and recorded bytes without
+executing the Windows binaries. Off-machine restore remains pending.
