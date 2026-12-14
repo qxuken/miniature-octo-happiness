@@ -7248,3 +7248,41 @@ roots, with matching revision 212 digests, a subsequent revision 213
 and the final backup still at 212. These are the maintenance fixture's
 own limits and digests. This checkpoint does not cover Windows MSRV
 completion, release device qualification or off-machine custody.
+
+### Shared hosted schedule and artifact decisions at e9560406
+
+The [ledger](decisions/current-scope.json) now names controls for all
+20 source decisions in `scheduled` and `plan` in
+[the capture module](../xtask/src/r1_plan/qualify/dispatch/capture.rs).
+The download and replay paths consume the same schedule. The following
+pairs apply to both paths at the point of selection.
+
+| Selection | Observations |
+|---|---|
+| Windows publication | With Windows enabled and publication scheduled, one publication receipt is required. Disabling Windows alone excludes it. Removing the publication job alone excludes it. Unix-only selection skips the lookup even when the referenced publication job is absent. |
+| Host and attempt | The Unix-only planner skips Windows. Mixed selection includes both coordinator profiles, with the correct attempt per job. Unsupported and missing hosts fail. The matrix and result loops must include the last row and terminate. |
+| Input errors | Invalid JSON, non-array rows, a missing worker binding and a missing publication job each propagate their own error. The caller cannot turn a schedule error into an empty plan. |
+| Eligibility | Successful completion permits selection. Completed failure or cancellation reports unsuccessful. Queued or running jobs remain pending. A prior upload cannot satisfy the current attempt. |
+| ZIP metadata | A complete current row permits download. An expired row has no download. Removing the ID, byte count, expiry flag or digest produces a field-specific error. |
+
+Run from a clean offline checkout with Rust 1.100.0 and cached inputs.
+
+```bash
+cargo +1.100.0 build --offline --locked -p xtask
+target/debug/xtask mutations --case r1-hosted-capture- --toolchain 1.100.0 --output target/capture-debug
+target/debug/xtask mutations --case r1-hosted-capture- --toolchain 1.100.0 --release --output target/capture-release
+```
+
+macOS and Docker Linux arm64 each caught all 20 mutations in debug
+and release. A fresh extraction of the [local proof](decisions/hosted-capture-guards-e956040.sha256)
+verified 272 commands, 16 successful pristine runs and 80 exact named
+test failures with exit 101. Run `bash "$extracted/audit"` with an
+absolute extraction path. The macOS follow-up at `045b9283` passed
+39 focused tests per profile and strict Clippy. Its comparison plan
+against `1426e0d6` lists each new control once per Unix host across
+the shard lists shared by both profiles.
+
+Reconciliation recorded 20 named source controls across these two
+functions, 12,946 decisions in 256 files, 5,723 blind spots and 7,861
+remaining individual tooling gaps. Compiler MC/DC, macro expansions
+and the outer capture command retain separate obligations.
