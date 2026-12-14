@@ -1,10 +1,10 @@
 {
-  "source_commit": "9108c185bcca905753c944e69d883ae8d31da823",
+  "source_commit": "97c07cdf33aaca11d0e8797f77af48cc5643b22c",
   "source_sha256": {
     "apps/write-coordinator/src/native/journal.rs": "76aa147ef70e8f423870bded014438c2d8ad683e0a13c67c238c421fce96d35c",
     "apps/write-coordinator/src/native/protocol.rs": "3eae2be3c756df906a9d947efdb5d1a1a5214accaa6f5e6d9136b0d31c2ec105",
     "apps/write-coordinator/src/native/sequenced.rs": "05b48dac35ba15d3dd70ccb32c39cfec7913f3ae81d25e8792af52738cfa7ad2",
-    "apps/write-coordinator/src/native/service.rs": "ac7fc242b53f7ae1b91d6e80870cde629b3e7de20e2fbf0e6726e968e02f023d"
+    "apps/write-coordinator/src/native/service.rs": "bb18e7d1163ff13a533ca632d2fbcd881c7b42d1126c1abd06ed0d16ef6d198a"
   },
   "assertions": {
     "r1-coordinator-auth-length": "assertion `left == right` failed",

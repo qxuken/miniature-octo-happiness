@@ -4,7 +4,7 @@
   "baseline": "c57c12362b58655fca0ce536617ed76528ea1e91",
   "source_files": {
     "apps/study-peer/src/main.rs": "784a39bdfdd83760cc707a2e6b3b87e083f37e648bc7e086988b34fec0ca0d6b",
-    "apps/study-peer/src/native.rs": "4bd9e5c5a124a4dda66b37c6741ba418a4457b3d1ef57d62682d744d604e6883",
+    "apps/study-peer/src/native.rs": "89e3100c4d654285f2859e3960653620f506454e6bad91c473160efd3c247d75",
     "apps/study-peer/src/native/admission.rs": "2f2b97dc88445965bcc9a5ab9eea47676f5f76b620e0f23c0f03c50f85438a2f",
     "apps/study-peer/src/native/protocol.rs": "78dbf484dab58555b5a066b5c1cfef3df5b8f3970d651d656c8a4579a4fc11e9",
     "apps/study-peer/src/native/roster.rs": "2e832210576c1b352b20613ec3fadf7a6f9a018a7fb552c97dd198ac4ed2417e",
@@ -18,7 +18,7 @@
     "apps/weekend-replicate/examples/live_month/native.rs": "841d7a9611dc2232437056acbcd227d78e791d49a6885d0cbaa33629bb558b5e",
     "apps/weekend-replicate/src/main.rs": "6abd661cdad7ac8bb8c0f87bca0ee4688bd5aa689cc70add5873820bfc650357",
     "apps/weekend-replicate/src/native.rs": "0d2ee121cf7f10526789ec5ac1d21c5ae59928c0bac4a5ebeb4a86b9efa3447a",
-    "apps/weekend-replicate/src/native/admission.rs": "439b7b713ae19b052e981a0c2bc3f1b4fed16a897c8de46ec8b97da15f0aff70",
+    "apps/weekend-replicate/src/native/admission.rs": "777534742805fad1940ab3a5b964a448c98a311270cf753be44d1a8320445c98",
     "apps/weekend-replicate/src/native/capture_record.rs": "223a36ac490ec4448b301f3f4a777e4ba3d198b62b9b0da9abfbe19da5656954",
     "apps/weekend-replicate/src/tls.rs": "bd0e599e22191a68b19f4ff6ec552d90c177b64b48722d063e2f97fae60c959c",
     "apps/weekend-tasks/src/lib.rs": "e0a0b09e77adf33e6f66d37cbf09890a1199575dcc17d47ce0ffc8eac126acfe",
@@ -28,7 +28,7 @@
     "apps/write-coordinator/src/native/journal.rs": "76aa147ef70e8f423870bded014438c2d8ad683e0a13c67c238c421fce96d35c",
     "apps/write-coordinator/src/native/protocol.rs": "3eae2be3c756df906a9d947efdb5d1a1a5214accaa6f5e6d9136b0d31c2ec105",
     "apps/write-coordinator/src/native/sequenced.rs": "05b48dac35ba15d3dd70ccb32c39cfec7913f3ae81d25e8792af52738cfa7ad2",
-    "apps/write-coordinator/src/native/service.rs": "ac7fc242b53f7ae1b91d6e80870cde629b3e7de20e2fbf0e6726e968e02f023d",
+    "apps/write-coordinator/src/native/service.rs": "bb18e7d1163ff13a533ca632d2fbcd881c7b42d1126c1abd06ed0d16ef6d198a",
     "apps/write-coordinator/src/native/stop.rs": "ceb965a764f6bb90386fff7d031918c390e66fa1d72919e860836da0ee54cfc5",
     "crates/weekend-db-macros/src/lib.rs": "5d0708c15d60b2cdd679fbc0a08a6504caf6f136b90bb32be1c271a63753b9f4",
     "crates/weekend-db-macros/src/model.rs": "eda445d9f33ed95e5fa60ff06d2a4029242a927119bedda2c337aaa02f2b1447",
@@ -269,13 +269,13 @@
     "xtask/src/windows_volume.rs": "e91ca49b9494f2f0085b5301d14a8d9f7b1453374f177220a0e678f14ade7627"
   },
   "reference_files": {
-    "apps/study-peer/src/native/tests.rs": "ed6f960a9cc0fcad866013f211277dd438802c62b3e040546550b7e8fa40a966",
+    "apps/study-peer/src/native/tests.rs": "42a7caf525f9926b8cd0bd90e8954e38232675a0a155b9ca917e9d3fcd8d5859",
     "apps/study-peer/tests/cli.rs": "b27a62323d4b55b09eb3e674752485998c7d781b16dea624202e52133f2d858f",
     "apps/study-peer/tests/service_diagnostics.rs": "41da43bc229667ab92d436ccd0f6170bd880c0e92c358ea2d976541206c20c89",
     "apps/support/pinned_tls.rs": "056b374b234ba260a66cfe1916300838d5861594a61a53bc9c1b8cc0ac889e3c",
-    "apps/weekend-replicate/src/native/admission.rs": "439b7b713ae19b052e981a0c2bc3f1b4fed16a897c8de46ec8b97da15f0aff70",
+    "apps/weekend-replicate/src/native/admission.rs": "777534742805fad1940ab3a5b964a448c98a311270cf753be44d1a8320445c98",
     "apps/weekend-replicate/src/native/pin_tests.rs": "484f940471ce9fb7ca997cc111722e734a5578e522390a020452efa56e88254b",
-    "apps/weekend-replicate/src/native/tests.rs": "41a6091b700537c55c201a241ac6c9734c306d31aec626f54ed0c5557694d391",
+    "apps/weekend-replicate/src/native/tests.rs": "8023b9ef16dd793c6b75c2c12932efa509bdd94f668139ec1ef8efcbd4d45a45",
     "apps/weekend-replicate/tests/audit_cli.rs": "5756dde8b646d644e13e70620c86d66b8dc0160d9ae39cb8bc27847e9ee2ba8f",
     "apps/weekend-replicate/tests/cli.rs": "968fabc08bd5cccb928b4be189983cfb9e03ce68208327325a0baf76cabae201",
     "apps/weekend-tasks/tests/decisions.rs": "8cc159231ceac29523801a644661de31b96137d40e60304ec53dc16dc8fe6f23",
@@ -283,7 +283,7 @@
     "apps/write-coordinator/tests/writers/pending_restore.rs": "b9a179859ddfba8d705604f36b6a2cccb5449e0a35e2453fa6d6217a21460c4b",
     "crates/weekend-db-macros/tests/compile_fail.rs": "fdffafcfa68b89fa0e1c9a913fd1bdafb3ce694c9f48b095f18fdf0101d5436d",
     "crates/weekend-db-macros/tests/generated.rs": "cc139188912a1d04139bb834f8ff28e78d530e6ac7a70af194a6bd98fb58ead5",
-    "crates/weekend-db-macros/tests/expansion_guards.rs": "9c624cb5b48ccea21f21c4b7b459597a2273d2223e3326a08e6b3f9a61d90ab6",
+    "crates/weekend-db-macros/tests/expansion_guards.rs": "b773214521ef71f27d1fea60ca4592a9361d5e3d562e2e9a51a6271de4086672",
     "crates/weekend-db-typed/tests/migration_allocator.rs": "970fba9fe1555a04d807a069cd56e6e3315f636361584042f60c3ccbe37eba0c",
     "crates/weekend-db-typed/tests/models.rs": "cbd6c074ae64249f76c9af09b1befce70a27eeb33029bf915da47b5029878ec2",
     "crates/weekend-db-typed/tests/runtime_decisions.rs": "b3a132cb4768c0623aef71bbd1acb28136222da49660cde318e8def85c7d8a6d",
@@ -531,10 +531,10 @@
     "xtask/src/windows_compatibility.rs": "addca6fc20d300c52b5dcd956e1fadc0e6e38dc6795799d0849a2367b5935f46",
     "xtask/tests/commands.rs": "5e2eaf63ee8cb1363e987508b7ddceff2f7983fab24f0816da93cd2cd8f8366b",
     "xtask/tests/incident-steps.tsv": "ec2a59ca91cd4258b55577b9b139f0a3a0552a09587d20c2f41e63aec0e3d0da",
-    "xtask/tests/coordinator-windows-oracle.json": "c539f77fb53b8bdc2747f1e8713378b67b0a0bb026325be5891e5534623f2790",
+    "xtask/tests/coordinator-windows-oracle.json": "94d4e8b011ad2e4403081a32c29b370ea2cc47af000d74d875d28fb6ae121044",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "51bd3907d4ef87b1505390d87eb8f2044ac38ffe00bfb14c5352cc1fe96e94d8",
+    "xtask/tests/mutations.json": "fc997368f8238609a1424bf0c7718fffaedd2db90d0fa35791a634997a26e790",
     "xtask/tests/supervise.rs": "955720b31584d42599caa0b73c0f4a3e684455c591e9b72ed87f7777f312b474",
     "tests/logical_stream.rs": "053173f06529a44027bf5b0cbb3e39586d354f57bd121e89e58c3c1dc76f6081",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -584,7 +584,8 @@
     "apps/support/db_limits.rs": "67d552df555109a4fcafa85c389dab42f8719ba25de5170526c21bdff6b1cf25",
     "apps/support/notices.rs": "85027cfbec5baf293cb90dbd530c9bf040dcb3776bd450e23c5e914473320c31",
     "docs/decisions/task-admission-current.md": "4ca3a796a507a3a4420eccdb58fcf22175899df0eb63c436597be170b7b7e7e2",
-    "apps/weekend-tasks/tests/lifecycle.rs": "b6822c4f1c80093ae12d5398d9b27a14912762969671982947c2bce9a6010dcd"
+    "apps/weekend-tasks/tests/lifecycle.rs": "b6822c4f1c80093ae12d5398d9b27a14912762969671982947c2bce9a6010dcd",
+    "docs/decisions/service-runtime-current.md": "2b874c80344ba1a06975861810f2439c29d2147cae6575f1fd86295a57173133"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 15,
@@ -1057,7 +1058,8 @@
         "crates/weekend-db-macros/tests/ui/cases.rs",
         "docs/decisions/resolution-derive-current.md",
         "docs/decisions/record-derive-current.md",
-        "docs/decisions/model-derive-current.md"
+        "docs/decisions/model-derive-current.md",
+        "docs/decisions/service-runtime-current.md"
       ],
       "residual": "Quote bodies and every possible generated compilation/instantiation are outside the pre-expansion denominator."
     },
@@ -1140,7 +1142,8 @@
         "docs/decisions/study-listener-retirement-current.md",
         "docs/decisions/study-listener-current.md",
         "docs/decisions/study-protocol-current.md",
-        "docs/decisions/architecture-revalidation.md"
+        "docs/decisions/architecture-revalidation.md",
+        "docs/decisions/service-runtime-current.md"
       ],
       "residual": "Fixed-roster deployment, raw reserved rows and native stream errors remain explicit application obligations."
     },
@@ -1168,7 +1171,8 @@
         "docs/decisions/snapshot-admission-retirement-current.md",
         "docs/decisions/snapshot-reaper-fixture-current.md",
         "docs/decisions/logical-format-and-replication-admission.md",
-        "docs/decisions/architecture-revalidation.md"
+        "docs/decisions/architecture-revalidation.md",
+        "docs/decisions/service-runtime-current.md"
       ],
       "residual": "Native/socket/dependency errors and operator/device profiles retain their separate scoped evidence."
     },
@@ -1202,7 +1206,8 @@
         "docs/decisions/coordinator-client-io-current.md",
         "docs/decisions/coordinator-service-errors-current.md",
         "docs/decisions/coordinator-platform-signals-current.md",
-        "docs/decisions/architecture-revalidation.md"
+        "docs/decisions/architecture-revalidation.md",
+        "docs/decisions/service-runtime-current.md"
       ],
       "residual": "Slot/receipt retirement, stale restore, I/O and deployment policies retain explicit acceptance gates."
     },
@@ -30573,7 +30578,7 @@
         "target": "study-peer::study-peer",
         "owner": "parse",
         "kind": "if",
-        "start_byte": 1990,
+        "start_byte": 2017,
         "conditions": [
           "option == \"--no-push\"",
           "options.pushing"
@@ -30621,7 +30626,7 @@
         "target": "study-peer::study-peer",
         "owner": "parse",
         "kind": "if",
-        "start_byte": 2096,
+        "start_byte": 2123,
         "conditions": [
           "option == \"--sync-only\"",
           "!options.sync_only"
@@ -30669,7 +30674,7 @@
         "target": "study-peer::study-peer",
         "owner": "expected_receipt",
         "kind": "match_guard",
-        "start_byte": 2455,
+        "start_byte": 2482,
         "conditions": [
           "option == flag"
         ]
@@ -30706,7 +30711,7 @@
         "target": "study-peer::study-peer",
         "owner": "expected_receipt",
         "kind": "try_propagation",
-        "start_byte": 2607,
+        "start_byte": 2634,
         "conditions": [
           "diagnostics::at(Phase::ConfigurationLoad, || {\n                bounded_file(Path::new(path), 128)\n            })"
         ]
@@ -30729,7 +30734,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "match_guard",
-        "start_byte": 2763,
+        "start_byte": 2790,
         "conditions": [
           "command == \"--help\"",
           "command == \"-h\""
@@ -30777,7 +30782,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "match_guard",
-        "start_byte": 2895,
+        "start_byte": 2922,
         "conditions": [
           "command == \"keygen\""
         ]
@@ -30814,7 +30819,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "match_guard",
-        "start_byte": 3061,
+        "start_byte": 3088,
         "conditions": [
           "command == \"init\""
         ]
@@ -30851,7 +30856,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 3152,
+        "start_byte": 3179,
         "conditions": [
           "Enrollment::parse(actor, id)"
         ]
@@ -30874,7 +30879,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "match_guard",
-        "start_byte": 3200,
+        "start_byte": 3227,
         "conditions": [
           "command == \"checkpoint-roster\""
         ]
@@ -30911,7 +30916,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 3424,
+        "start_byte": 3451,
         "conditions": [
           "diagnostics::at(Phase::ConfigurationLoad, || {\n                roster::policy_file(Path::new(policy))\n            })"
         ]
@@ -30934,7 +30939,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "match_guard",
-        "start_byte": 3559,
+        "start_byte": 3586,
         "conditions": [
           "command == \"stage-roster\""
         ]
@@ -30971,7 +30976,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 3808,
+        "start_byte": 3835,
         "conditions": [
           "diagnostics::at(Phase::ConfigurationLoad, || {\n                    roster::policy_file(Path::new(old))\n                })"
         ]
@@ -30994,7 +30999,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 4008,
+        "start_byte": 4035,
         "conditions": [
           "diagnostics::at(Phase::ConfigurationLoad, || {\n                    roster::policy_file(Path::new(new))\n                })"
         ]
@@ -31017,7 +31022,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 4068,
+        "start_byte": 4095,
         "conditions": [
           "expected_receipt(options, \"--expect-old\")"
         ]
@@ -31040,7 +31045,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "match_guard",
-        "start_byte": 4197,
+        "start_byte": 4224,
         "conditions": [
           "command == \"verify-roster\""
         ]
@@ -31077,7 +31082,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 4413,
+        "start_byte": 4440,
         "conditions": [
           "diagnostics::at(Phase::ConfigurationLoad, || {\n                roster::policy_file(Path::new(policy))\n            })"
         ]
@@ -31100,7 +31105,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 4472,
+        "start_byte": 4499,
         "conditions": [
           "expected_receipt(options, \"--expect-staged\")"
         ]
@@ -31123,7 +31128,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 5224,
+        "start_byte": 5251,
         "conditions": [
           "RunOptions::parse(options)"
         ]
@@ -31146,7 +31151,7 @@
         "target": "study-peer::study-peer",
         "owner": "initialize",
         "kind": "try_propagation",
-        "start_byte": 6389,
+        "start_byte": 6454,
         "conditions": [
           "diagnostics::storage(Phase::StorageCreate, || {\n        Database::create_file(path, Limits::default())\n    })"
         ]
@@ -31169,7 +31174,7 @@
         "target": "study-peer::study-peer",
         "owner": "enroll",
         "kind": "try_propagation",
-        "start_byte": 6617,
+        "start_byte": 6682,
         "conditions": [
           "db.create_collection()"
         ]
@@ -31192,7 +31197,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "try_propagation",
-        "start_byte": 9732,
+        "start_byte": 9762,
         "conditions": [
           "writeln!(output, \"ready {address}\")"
         ]
@@ -31216,7 +31221,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "try_propagation",
-        "start_byte": 11861,
+        "start_byte": 11891,
         "conditions": [
           "line"
         ]
@@ -31239,7 +31244,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "try_propagation",
-        "start_byte": 12631,
+        "start_byte": 12608,
         "conditions": [
           "writeln!(output, \"push {value}\")"
         ]
@@ -31262,7 +31267,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "try_propagation",
-        "start_byte": 13740,
+        "start_byte": 13717,
         "conditions": [
           "writeln!(output, \"{reply}\")"
         ]
@@ -31285,7 +31290,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "try_propagation",
-        "start_byte": 14276,
+        "start_byte": 14253,
         "conditions": [
           "writeln!(output, \"{report}\")"
         ]
@@ -31308,7 +31313,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "try_propagation",
-        "start_byte": 14654,
+        "start_byte": 14631,
         "conditions": [
           "writeln!(output, \"{}\", diagnostic.json(settings))"
         ]
@@ -31331,7 +31336,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "try_propagation",
-        "start_byte": 14791,
+        "start_byte": 14768,
         "conditions": [
           "writeln!(output, \"error local edits are disabled during staging\")"
         ]
@@ -31354,7 +31359,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "try_propagation",
-        "start_byte": 15202,
+        "start_byte": 15179,
         "conditions": [
           "writeln!(output, \"{reply}\")"
         ]
@@ -31377,7 +31382,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "try_propagation",
-        "start_byte": 15491,
+        "start_byte": 15468,
         "conditions": [
           "writeln!(output, \"{}\", diagnostic.json(settings))"
         ]
@@ -31400,7 +31405,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "try_propagation",
-        "start_byte": 15599,
+        "start_byte": 15576,
         "conditions": [
           "writeln!(output, \"error {error}\")"
         ]
@@ -31423,7 +31428,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "if",
-        "start_byte": 13964,
+        "start_byte": 13941,
         "conditions": [
           "settings.enabled"
         ]
@@ -31460,7 +31465,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "match_guard",
-        "start_byte": 14358,
+        "start_byte": 14335,
         "conditions": [
           "options.sync_only"
         ]
@@ -31497,7 +31502,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "if",
-        "start_byte": 14409,
+        "start_byte": 14386,
         "conditions": [
           "settings.enabled"
         ]
@@ -31534,7 +31539,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "match_guard",
-        "start_byte": 15247,
+        "start_byte": 15224,
         "conditions": [
           "settings.enabled"
         ]
@@ -31571,7 +31576,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "match_guard",
-        "start_byte": 4742,
+        "start_byte": 4769,
         "conditions": [
           "command == \"run\"",
           "command == \"run-policy\""
@@ -31619,7 +31624,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "if",
-        "start_byte": 4820,
+        "start_byte": 4847,
         "conditions": [
           "command == \"run\""
         ]
@@ -31656,7 +31661,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 4890,
+        "start_byte": 4917,
         "conditions": [
           "Enrollment::parse(actor, config)"
         ]
@@ -31679,7 +31684,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 4980,
+        "start_byte": 5007,
         "conditions": [
           "utf8(actor)"
         ]
@@ -31702,7 +31707,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 5135,
+        "start_byte": 5162,
         "conditions": [
           "diagnostics::at(Phase::ConfigurationLoad, || {\n                        roster::policy_file(Path::new(config))\n                    })"
         ]
@@ -31725,7 +31730,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 5155,
+        "start_byte": 5182,
         "conditions": [
           "roster::enrollment(\n                    utf8(actor)?,\n                    diagnostics::at(Phase::ConfigurationLoad, || {\n                        roster::policy_file(Path::new(config))\n                    })?,\n                )"
         ]
@@ -31748,7 +31753,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 5374,
+        "start_byte": 5401,
         "conditions": [
           "diagnostics::at(Phase::CredentialsLoad, || {\n                Credentials::load(Path::new(credentials))\n            })"
         ]
@@ -31771,7 +31776,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 5510,
+        "start_byte": 5537,
         "conditions": [
           "diagnostics::at(Phase::CredentialsLoad, || {\n                bounded_file(Path::new(pin), 65536)\n            })"
         ]
@@ -31794,7 +31799,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 5607,
+        "start_byte": 5634,
         "conditions": [
           "diagnostics::at(Phase::TlsConfig, || Tls::new(&credentials, pin.into()))"
         ]
@@ -31817,7 +31822,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 5752,
+        "start_byte": 5779,
         "conditions": [
           "diagnostics::storage(Phase::StorageOpen, || {\n                Database::open_file(path, Limits::default())\n            })"
         ]
@@ -31840,7 +31845,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 5865,
+        "start_byte": 5930,
         "conditions": [
           "utf8(listen)"
         ]
@@ -31863,7 +31868,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 5888,
+        "start_byte": 5953,
         "conditions": [
           "utf8(listen)?.parse::<SocketAddr>()"
         ]
@@ -31886,7 +31891,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 5974,
+        "start_byte": 6039,
         "conditions": [
           "TcpListener::bind(address)"
         ]
@@ -31909,7 +31914,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 5977,
+        "start_byte": 6042,
         "conditions": [
           "diagnostics::at(Phase::Listen, || Ok(TcpListener::bind(address)?))"
         ]
@@ -31932,7 +31937,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 6030,
+        "start_byte": 6095,
         "conditions": [
           "utf8(peer)"
         ]
@@ -31955,7 +31960,7 @@
         "target": "study-peer::study-peer",
         "owner": "main",
         "kind": "try_propagation",
-        "start_byte": 6039,
+        "start_byte": 6104,
         "conditions": [
           "utf8(peer)?.parse()"
         ]
@@ -31978,7 +31983,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "try_propagation",
-        "start_byte": 9205,
+        "start_byte": 9270,
         "conditions": [
           "diagnostics::storage(Phase::StorageOpen, || {\n        StudyReplica::open(\n            db,\n            db.collection_id(COLLECTION_ROW),\n            enrollment.policy,\n            enrollment.actor,\n        )\n    })"
         ]
@@ -32001,7 +32006,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "while",
-        "start_byte": 10454,
+        "start_byte": 10484,
         "conditions": [
           "!stop.load(Relaxed)"
         ]
@@ -32038,7 +32043,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "if",
-        "start_byte": 10498,
+        "start_byte": 10528,
         "conditions": [
           "!pushing.load(Relaxed)"
         ]
@@ -32075,7 +32080,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "if",
-        "start_byte": 11132,
+        "start_byte": 11162,
         "conditions": [
           "result.is_ok()"
         ]
@@ -32113,7 +32118,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "match_guard",
-        "start_byte": 13072,
+        "start_byte": 13049,
         "conditions": [
           "settings.enabled"
         ]
@@ -32150,7 +32155,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "try_propagation",
-        "start_byte": 10791,
+        "start_byte": 10821,
         "conditions": [
           "diagnostics::at(Phase::Connect, || tls.connect(peer))"
         ]
@@ -32173,7 +32178,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "try_propagation",
-        "start_byte": 10951,
+        "start_byte": 10981,
         "conditions": [
           "diagnostics::storage(Phase::Replication, || {\n                        replica.push_authenticated(stream)\n                    })"
         ]
@@ -32476,7 +32481,7 @@
         "target": "study-peer::study-peer",
         "owner": "launch_workers",
         "kind": "try_propagation",
-        "start_byte": 17470,
+        "start_byte": 17679,
         "conditions": [
           "diagnostics::at(Phase::Incoming, || {\n        new_worker()\n            .and_then(|builder| builder.spawn_scoped(scope, receive))\n            .map_err(Into::into)\n    })"
         ]
@@ -32500,7 +32505,7 @@
         "target": "study-peer::study-peer",
         "owner": "finish_workers",
         "kind": "try_propagation",
-        "start_byte": 16709,
+        "start_byte": 16918,
         "conditions": [
           "diagnostics::at(Phase::Shutdown, || {\n        received.map_err(|_| Error::Panic.into())\n    })"
         ]
@@ -32524,7 +32529,7 @@
         "target": "study-peer::study-peer",
         "owner": "finish_workers",
         "kind": "try_propagation",
-        "start_byte": 16760,
+        "start_byte": 16969,
         "conditions": [
           "diagnostics::propagate(received, diagnostic)"
         ]
@@ -32548,7 +32553,7 @@
         "target": "study-peer::study-peer",
         "owner": "finish_workers",
         "kind": "try_propagation",
-        "start_byte": 16841,
+        "start_byte": 17050,
         "conditions": [
           "diagnostics::at(Phase::Shutdown, || sent.map_err(|_| Error::Panic.into()))"
         ]
@@ -32571,7 +32576,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "try_propagation",
-        "start_byte": 10336,
+        "start_byte": 10366,
         "conditions": [
           "diagnostics::storage(Phase::Replication, || {\n                        receiving_replica.serve_authenticated(incoming(stream))\n                    })"
         ]
@@ -32595,7 +32600,7 @@
         "target": "write-coordinator::write-coordinator",
         "owner": "serve_connection_with",
         "kind": "try_propagation",
-        "start_byte": 8432,
+        "start_byte": 8463,
         "conditions": [
           "start\n        .recv_timeout(time_remaining(deadline)?)\n        .map_err(|error| match error {\n            mpsc::RecvTimeoutError::Timeout => io::ErrorKind::TimedOut,\n            mpsc::RecvTimeoutError::Disconnected => io::ErrorKind::ConnectionAborted,\n        })"
         ]
@@ -32619,7 +32624,7 @@
         "target": "write-coordinator::write-coordinator",
         "owner": "serve_connection_with",
         "kind": "try_propagation",
-        "start_byte": 8612,
+        "start_byte": 8643,
         "conditions": [
           "response\n        .recv()\n        .map_err(|_| io::ErrorKind::ConnectionAborted)"
         ]
@@ -33355,7 +33360,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "try_propagation",
-        "start_byte": 9372,
+        "start_byte": 9451,
         "conditions": [
           "nonblocking(&listener)"
         ]
@@ -33378,7 +33383,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "try_propagation",
-        "start_byte": 9410,
+        "start_byte": 9489,
         "conditions": [
           "bound_address(&listener)"
         ]
@@ -33401,7 +33406,7 @@
         "target": "study-peer::study-peer",
         "owner": "run_with_listener_ops",
         "kind": "try_propagation",
-        "start_byte": 9419,
+        "start_byte": 9498,
         "conditions": [
           "diagnostics::at(Phase::Listen, || {\n        nonblocking(&listener)?;\n        Ok(bound_address(&listener)?)\n    })"
         ]
@@ -36650,7 +36655,7 @@
         "target": "weekend-replicate::weekend-replicate",
         "owner": "reap",
         "kind": "while",
-        "start_byte": 727,
+        "start_byte": 745,
         "conditions": [
           "let Some(done) = handshakes.iter().position(ScopedJoinHandle::is_finished)"
         ]
@@ -36687,7 +36692,7 @@
         "target": "weekend-replicate::weekend-replicate",
         "owner": "reap",
         "kind": "try_propagation",
-        "start_byte": 954,
+        "start_byte": 972,
         "conditions": [
           "handshakes\n            .swap_remove(done)\n            .join()\n            .map_err(|_| io::Error::other(\"snapshot TLS worker panicked\"))"
         ]
@@ -36710,7 +36715,7 @@
         "target": "weekend-replicate::weekend-replicate",
         "owner": "admit_with",
         "kind": "try_propagation",
-        "start_byte": 4965,
+        "start_byte": 5739,
         "conditions": [
           "(operations.worker)(\"snapshot-follower\").and_then(|worker| {\n            worker.spawn_scoped(scope, move || {\n                diagnostics::capture(settings, Phase::Replication, || consume(pending))\n            })\n        })"
         ]
@@ -36733,7 +36738,7 @@
         "target": "weekend-replicate::weekend-replicate",
         "owner": "admit_with",
         "kind": "try_propagation",
-        "start_byte": 6908,
+        "start_byte": 7682,
         "conditions": [
           "(operations.worker)(\"snapshot-tls\").and_then(|worker| {\n                    worker.spawn_scoped(scope, move || {\n                        if let Ok(channel) = handshake(tls, socket, started, Some(cancel)) {\n                            // An overloaded connection closes without a protocol reply.\n                            let _ = ready.try_send(channel);\n                        }\n                    })\n                })"
         ]
@@ -36756,7 +36761,7 @@
         "target": "weekend-replicate::weekend-replicate",
         "owner": "admit_with",
         "kind": "match_guard",
-        "start_byte": 5469,
+        "start_byte": 6243,
         "conditions": [
           "error.kind() == io::ErrorKind::Interrupted"
         ]
@@ -36793,7 +36798,7 @@
         "target": "weekend-replicate::weekend-replicate",
         "owner": "admit_with",
         "kind": "match_guard",
-        "start_byte": 5866,
+        "start_byte": 6640,
         "conditions": [
           "matches!(\n                            error.kind(),\n                            io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted\n                        )"
         ]
@@ -36831,7 +36836,7 @@
         "target": "weekend-replicate::weekend-replicate",
         "owner": "admit_with",
         "kind": "if",
-        "start_byte": 6273,
+        "start_byte": 7047,
         "conditions": [
           "handshakes.len() == handshake_limit"
         ]
@@ -36868,7 +36873,7 @@
         "target": "weekend-replicate::weekend-replicate",
         "owner": "admit_with",
         "kind": "if",
-        "start_byte": 6622,
+        "start_byte": 7396,
         "conditions": [
           "let Ok(channel) = handshake(tls, socket, started, Some(cancel))"
         ]
@@ -36910,7 +36915,7 @@
         "target": "weekend-replicate::weekend-replicate",
         "owner": "join_handshakes",
         "kind": "if",
-        "start_byte": 8111,
+        "start_byte": 8885,
         "conditions": [
           "handshake.join().is_err()",
           "result.is_ok()"
@@ -36958,7 +36963,7 @@
         "target": "weekend-replicate::weekend-replicate",
         "owner": "finish",
         "kind": "try_propagation",
-        "start_byte": 8625,
+        "start_byte": 9399,
         "conditions": [
           "worker.map_err(|_| io::Error::other(\"snapshot follower worker panicked\"))"
         ]
@@ -36981,7 +36986,7 @@
         "target": "weekend-replicate::weekend-replicate",
         "owner": "finish",
         "kind": "try_propagation",
-        "start_byte": 8641,
+        "start_byte": 9415,
         "conditions": [
           "admission"
         ]
@@ -37004,7 +37009,7 @@
         "target": "weekend-replicate::weekend-replicate",
         "owner": "admit_with",
         "kind": "while",
-        "start_byte": 5190,
+        "start_byte": 5964,
         "conditions": [
           "accepted < maximum",
           "!follower.is_finished()"
@@ -37056,7 +37061,7 @@
         "target": "weekend-replicate::weekend-replicate",
         "owner": "admit_with",
         "kind": "if",
-        "start_byte": 5612,
+        "start_byte": 6386,
         "conditions": [
           "follower.is_finished()"
         ]
@@ -37093,7 +37098,7 @@
         "target": "weekend-replicate::weekend-replicate",
         "owner": "admit_with",
         "kind": "try_propagation",
-        "start_byte": 5281,
+        "start_byte": 6055,
         "conditions": [
           "reap(&mut handshakes)"
         ]
@@ -37116,7 +37121,7 @@
         "target": "weekend-replicate::weekend-replicate",
         "owner": "drain_handshakes",
         "kind": "while",
-        "start_byte": 7580,
+        "start_byte": 8354,
         "conditions": [
           "!handshakes.is_empty()",
           "!follower.is_finished()"
@@ -37164,7 +37169,7 @@
         "target": "weekend-replicate::weekend-replicate",
         "owner": "drain_handshakes",
         "kind": "try_propagation",
-        "start_byte": 7662,
+        "start_byte": 8436,
         "conditions": [
           "reap(handshakes)"
         ]
@@ -37187,7 +37192,7 @@
         "target": "weekend-replicate::weekend-replicate",
         "owner": "drain_handshakes",
         "kind": "if",
-        "start_byte": 7673,
+        "start_byte": 8447,
         "conditions": [
           "!handshakes.is_empty()"
         ]
@@ -37225,7 +37230,7 @@
         "target": "weekend-replicate::weekend-replicate",
         "owner": "cancel_handshakes",
         "kind": "if",
-        "start_byte": 7877,
+        "start_byte": 8651,
         "conditions": [
           "result.is_err()",
           "follower.is_finished()"
@@ -41040,7 +41045,7 @@
         "target": "write-coordinator::write-coordinator",
         "owner": "serve_connections",
         "kind": "if",
-        "start_byte": 6102,
+        "start_byte": 5898,
         "conditions": [
           "connections.len() == MAX_CONNECTIONS"
         ]
@@ -41077,7 +41082,7 @@
         "target": "write-coordinator::write-coordinator",
         "owner": "serve_connection_with",
         "kind": "try_propagation",
-        "start_byte": 7515,
+        "start_byte": 7546,
         "conditions": [
           "read_request(&stream, deadline)"
         ]
@@ -41100,7 +41105,7 @@
         "target": "write-coordinator::write-coordinator",
         "owner": "serve_connection_with",
         "kind": "let_else",
-        "start_byte": 7654,
+        "start_byte": 7685,
         "conditions": [
           "command"
         ]
@@ -41141,7 +41146,7 @@
         "target": "write-coordinator::write-coordinator",
         "owner": "next_connection",
         "kind": "while",
-        "start_byte": 8850,
+        "start_byte": 8881,
         "conditions": [
           "!stopping.load(Relaxed)"
         ]
@@ -41178,7 +41183,7 @@
         "target": "write-coordinator::write-coordinator",
         "owner": "next_connection",
         "kind": "match_guard",
-        "start_byte": 8993,
+        "start_byte": 9024,
         "conditions": [
           "error.kind() == io::ErrorKind::Interrupted"
         ]
@@ -41215,7 +41220,7 @@
         "target": "write-coordinator::write-coordinator",
         "owner": "next_connection",
         "kind": "if",
-        "start_byte": 9112,
+        "start_byte": 9143,
         "conditions": [
           "stopping.load(Relaxed)"
         ]
@@ -41252,7 +41257,7 @@
         "target": "write-coordinator::write-coordinator",
         "owner": "next_connection",
         "kind": "match_guard",
-        "start_byte": 9295,
+        "start_byte": 9326,
         "conditions": [
           "matches!(\n                    error.kind(),\n                    io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted\n                )"
         ]
@@ -41290,7 +41295,7 @@
         "target": "write-coordinator::write-coordinator",
         "owner": "join_workers",
         "kind": "if",
-        "start_byte": 9689,
+        "start_byte": 9720,
         "conditions": [
           "worker.join().is_err()",
           "result.is_ok()"
@@ -42585,7 +42590,7 @@
         "target": "write-coordinator::write-coordinator",
         "owner": "serve_workers",
         "kind": "try_propagation",
-        "start_byte": 5400,
+        "start_byte": 5196,
         "conditions": [
           "start_database(pending)"
         ]
@@ -42608,7 +42613,7 @@
         "target": "write-coordinator::write-coordinator",
         "owner": "serve_connections",
         "kind": "try_propagation",
-        "start_byte": 6001,
+        "start_byte": 5797,
         "conditions": [
           "next()"
         ]
@@ -42631,7 +42636,7 @@
         "target": "write-coordinator::write-coordinator",
         "owner": "serve_connections",
         "kind": "try_propagation",
-        "start_byte": 6091,
+        "start_byte": 5887,
         "conditions": [
           "reap_connections(connections)"
         ]
@@ -42654,7 +42659,7 @@
         "target": "write-coordinator::write-coordinator",
         "owner": "serve_connections",
         "kind": "try_propagation",
-        "start_byte": 6263,
+        "start_byte": 6059,
         "conditions": [
           "start_connection(stream, deadline)"
         ]
@@ -42677,7 +42682,7 @@
         "target": "write-coordinator::write-coordinator",
         "owner": "refuse_busy",
         "kind": "if",
-        "start_byte": 6450,
+        "start_byte": 6246,
         "conditions": [
           "set_nonblocking(&stream).is_ok()"
         ]
@@ -42714,7 +42719,7 @@
         "target": "write-coordinator::write-coordinator",
         "owner": "report_connection",
         "kind": "if",
-        "start_byte": 6631,
+        "start_byte": 6662,
         "conditions": [
           "let Err(error) = result"
         ]
@@ -42755,7 +42760,7 @@
         "target": "write-coordinator::write-coordinator",
         "owner": "serve_connection_with",
         "kind": "try_propagation",
-        "start_byte": 7436,
+        "start_byte": 7467,
         "conditions": [
           "set_blocking(&stream)"
         ]
@@ -42778,7 +42783,7 @@
         "target": "write-coordinator::write-coordinator",
         "owner": "serve_connection_with",
         "kind": "try_propagation",
-        "start_byte": 7463,
+        "start_byte": 7494,
         "conditions": [
           "set_timeout(&stream)"
         ]
@@ -42801,7 +42806,7 @@
         "target": "write-coordinator::write-coordinator",
         "owner": "serve_connection_with",
         "kind": "try_propagation",
-        "start_byte": 8222,
+        "start_byte": 8253,
         "conditions": [
           "time_remaining(deadline)"
         ]
@@ -123584,6 +123589,840 @@
       ],
       "mutations": [
         "r1-tasks-admission-priority"
+      ]
+    },
+    {
+      "name": "RUNTIME-STUDY-STOP",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "study-peer::study-peer",
+        "file": "apps/study-peer/src/native.rs",
+        "owner": "sync_stopped",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "stop.load(Relaxed)",
+          "receiving.is_finished()",
+          "outgoing.is_finished()"
+        ],
+        "start_byte": 15931
+      },
+      "tests": [
+        {
+          "file": "apps/study-peer/src/native/tests.rs",
+          "name": "stop_request_and_each_finished_worker_independently_stop_sync"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-study-stop-requested",
+        "r1-service-review-study-stop-receive",
+        "r1-service-review-study-stop-send"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-STUDY-NOTICE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "study-peer::study-peer",
+        "file": "apps/study-peer/src/native.rs",
+        "owner": "run_with_listener_ops",
+        "kind": "if",
+        "conditions": [
+          "let Some(message) = offline_status(stopped(), &words)"
+        ],
+        "start_byte": 12070
+      },
+      "tests": [
+        {
+          "file": "apps/study-peer/src/native/tests.rs",
+          "name": "stopped_sync_labels_only_local_commits_and_preserves_output_errors"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-study-notice"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-STUDY-OFFLINE-WRITE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "study-peer::study-peer",
+        "file": "apps/study-peer/src/native.rs",
+        "owner": "run_with_listener_ops",
+        "kind": "try_propagation",
+        "conditions": [
+          "writeln!(output, \"{message}\")"
+        ],
+        "start_byte": 12182
+      },
+      "tests": [
+        {
+          "file": "apps/study-peer/src/native/tests.rs",
+          "name": "stopped_sync_labels_only_local_commits_and_preserves_output_errors"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-study-offline-write"
+      ]
+    },
+    {
+      "name": "RUNTIME-STUDY-LOCAL-WRITE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "study-peer::study-peer",
+        "file": "apps/study-peer/src/native.rs",
+        "owner": "run_with_listener_ops",
+        "kind": "try_propagation",
+        "conditions": [
+          "writeln!(output, \"{reply} sync=stopped\")"
+        ],
+        "start_byte": 15079
+      },
+      "tests": [
+        {
+          "file": "apps/study-peer/src/native/tests.rs",
+          "name": "stopped_sync_labels_only_local_commits_and_preserves_output_errors"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-study-local-write"
+      ]
+    },
+    {
+      "name": "RUNTIME-STUDY-LABEL",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "study-peer::study-peer",
+        "file": "apps/study-peer/src/native.rs",
+        "owner": "run_with_listener_ops",
+        "kind": "match_guard",
+        "conditions": [
+          "stopped()",
+          "reply.starts_with(\"local \")"
+        ],
+        "start_byte": 14961
+      },
+      "tests": [
+        {
+          "file": "apps/study-peer/src/native/tests.rs",
+          "name": "stopped_sync_labels_only_local_commits_and_preserves_output_errors"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-study-label-stop",
+        "r1-service-review-study-label-local"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-STUDY-OFFLINE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "study-peer::study-peer",
+        "file": "apps/study-peer/src/native.rs",
+        "owner": "offline_status",
+        "kind": "match_guard",
+        "conditions": [
+          "stopped"
+        ],
+        "start_byte": 16159
+      },
+      "tests": [
+        {
+          "file": "apps/study-peer/src/native/tests.rs",
+          "name": "failed_worker_status_precedes_stale_progress_but_preserves_local_commands"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-study-offline"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-COMPONENTS",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "study-peer::study-peer",
+        "file": "apps/study-peer/src/native/protocol.rs",
+        "owner": "command",
+        "kind": "try_propagation",
+        "conditions": [
+          "replica.read_at(&snapshot)"
+        ],
+        "start_byte": 1714
+      },
+      "tests": [
+        {
+          "file": "apps/study-peer/src/native/tests.rs",
+          "name": "command_reads_and_exhausted_registers_preserve_the_selected_revision"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-components"
+      ]
+    },
+    {
+      "name": "RUNTIME-STUDY-SHOW-READ",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "study-peer::study-peer",
+        "file": "apps/study-peer/src/native/protocol.rs",
+        "owner": "command",
+        "kind": "try_propagation",
+        "conditions": [
+          "replica.read_at(&snapshot)"
+        ],
+        "start_byte": 1953
+      },
+      "tests": [
+        {
+          "file": "apps/study-peer/src/native/protocol.rs",
+          "name": "commands_preserve_parse_errors_and_missing_rows"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-study-show-read"
+      ]
+    },
+    {
+      "name": "RUNTIME-STUDY-PRACTICE-MINUTES",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "study-peer::study-peer",
+        "file": "apps/study-peer/src/native/protocol.rs",
+        "owner": "command",
+        "kind": "try_propagation",
+        "conditions": [
+          "minutes.parse()"
+        ],
+        "start_byte": 2410
+      },
+      "tests": [
+        {
+          "file": "apps/study-peer/src/native/protocol.rs",
+          "name": "commands_preserve_parse_errors_and_missing_rows"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-study-practice-minutes"
+      ]
+    },
+    {
+      "name": "RUNTIME-STUDY-PRACTICE-RESULT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "study-peer::study-peer",
+        "file": "apps/study-peer/src/native/protocol.rs",
+        "owner": "command",
+        "kind": "try_propagation",
+        "conditions": [
+          "edit(replica, |state, actor| {\n                state.practice_minutes.increment(actor, minutes)\n            })"
+        ],
+        "start_byte": 2535
+      },
+      "tests": [
+        {
+          "file": "apps/study-peer/src/native/protocol.rs",
+          "name": "failed_field_updates_discard_the_whole_command"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-study-practice-result"
+      ]
+    },
+    {
+      "name": "RUNTIME-STUDY-EDIT-LESSON",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "study-peer::study-peer",
+        "file": "apps/study-peer/src/native/protocol.rs",
+        "owner": "command",
+        "kind": "try_propagation",
+        "conditions": [
+          "lesson.parse()"
+        ],
+        "start_byte": 2680
+      },
+      "tests": [
+        {
+          "file": "apps/study-peer/src/native/protocol.rs",
+          "name": "commands_preserve_parse_errors_and_missing_rows"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-study-edit-lesson"
+      ]
+    },
+    {
+      "name": "RUNTIME-STUDY-EDIT-MINUTES",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "study-peer::study-peer",
+        "file": "apps/study-peer/src/native/protocol.rs",
+        "owner": "command",
+        "kind": "try_propagation",
+        "conditions": [
+          "minutes.parse()"
+        ],
+        "start_byte": 2714
+      },
+      "tests": [
+        {
+          "file": "apps/study-peer/src/native/protocol.rs",
+          "name": "commands_preserve_parse_errors_and_missing_rows"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-study-edit-minutes"
+      ]
+    },
+    {
+      "name": "RUNTIME-STUDY-EDIT-GOAL",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "study-peer::study-peer",
+        "file": "apps/study-peer/src/native/protocol.rs",
+        "owner": "command",
+        "kind": "try_propagation",
+        "conditions": [
+          "goal.parse()"
+        ],
+        "start_byte": 2745
+      },
+      "tests": [
+        {
+          "file": "apps/study-peer/src/native/protocol.rs",
+          "name": "commands_preserve_parse_errors_and_missing_rows"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-study-edit-goal"
+      ]
+    },
+    {
+      "name": "RUNTIME-STUDY-EDIT-LIMIT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "study-peer::study-peer",
+        "file": "apps/study-peer/src/native/protocol.rs",
+        "owner": "command",
+        "kind": "try_propagation",
+        "conditions": [
+          "limit.parse()"
+        ],
+        "start_byte": 2777
+      },
+      "tests": [
+        {
+          "file": "apps/study-peer/src/native/protocol.rs",
+          "name": "commands_preserve_parse_errors_and_missing_rows"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-study-edit-limit"
+      ]
+    },
+    {
+      "name": "RUNTIME-STUDY-EDIT-LESSON-UPDATE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "study-peer::study-peer",
+        "file": "apps/study-peer/src/native/protocol.rs",
+        "owner": "command",
+        "kind": "try_propagation",
+        "conditions": [
+          "state.completed.insert(lesson)"
+        ],
+        "start_byte": 2884
+      },
+      "tests": [
+        {
+          "file": "apps/study-peer/src/native/protocol.rs",
+          "name": "failed_field_updates_discard_the_whole_command"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-study-edit-lesson-update"
+      ]
+    },
+    {
+      "name": "RUNTIME-STUDY-EDIT-PRACTICE-UPDATE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "study-peer::study-peer",
+        "file": "apps/study-peer/src/native/protocol.rs",
+        "owner": "command",
+        "kind": "try_propagation",
+        "conditions": [
+          "state.practice_minutes.increment(actor, minutes)"
+        ],
+        "start_byte": 2951
+      },
+      "tests": [
+        {
+          "file": "apps/study-peer/src/native/protocol.rs",
+          "name": "failed_field_updates_discard_the_whole_command"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-study-edit-practice-update"
+      ]
+    },
+    {
+      "name": "RUNTIME-STUDY-EDIT-GOAL-UPDATE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "study-peer::study-peer",
+        "file": "apps/study-peer/src/native/protocol.rs",
+        "owner": "command",
+        "kind": "try_propagation",
+        "conditions": [
+          "state.weekly_goal.assign(actor, goal)"
+        ],
+        "start_byte": 3007
+      },
+      "tests": [
+        {
+          "file": "apps/study-peer/src/native/tests.rs",
+          "name": "command_reads_and_exhausted_registers_preserve_the_selected_revision"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-study-edit-goal-update"
+      ]
+    },
+    {
+      "name": "RUNTIME-STUDY-EDIT-RESULT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "study-peer::study-peer",
+        "file": "apps/study-peer/src/native/protocol.rs",
+        "owner": "command",
+        "kind": "try_propagation",
+        "conditions": [
+          "edit(replica, |state, actor| {\n                state.completed.insert(lesson)?;\n                state.practice_minutes.increment(actor, minutes)?;\n                state.weekly_goal.assign(actor, goal)?;\n                state.session_limit.assign(actor, limit)\n            })"
+        ],
+        "start_byte": 3081
+      },
+      "tests": [
+        {
+          "file": "apps/study-peer/src/native/protocol.rs",
+          "name": "failed_field_updates_discard_the_whole_command"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-study-edit-result"
+      ]
+    },
+    {
+      "name": "RUNTIME-SNAPSHOT-PROFILE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "main",
+        "kind": "try_propagation",
+        "conditions": [
+          "db_limits::parse(&args)"
+        ],
+        "start_byte": 4939
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "profile_and_status_flag_errors_precede_network_setup"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-snapshot-profile"
+      ]
+    },
+    {
+      "name": "RUNTIME-SNAPSHOT-FLAG",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native.rs",
+        "owner": "main",
+        "kind": "match_guard",
+        "conditions": [
+          "flag == \"--report-status\""
+        ],
+        "start_byte": 7996
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/tests.rs",
+          "name": "profile_and_status_flag_errors_precede_network_setup"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-snapshot-flag"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-SNAPSHOT-LAST-ERROR",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native/admission.rs",
+        "owner": "sample",
+        "kind": "if",
+        "conditions": [
+          "let Some(e) = error"
+        ],
+        "start_byte": 1393
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/admission.rs",
+          "name": "health_distinguishes_stale_progress_errors_and_unavailable_status"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-snapshot-last-error"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-SNAPSHOT-STATUS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native/admission.rs",
+        "owner": "sample",
+        "kind": "let_else",
+        "conditions": [
+          "status"
+        ],
+        "start_byte": 1475
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/admission.rs",
+          "name": "health_distinguishes_stale_progress_errors_and_unavailable_status"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-snapshot-status"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-SNAPSHOT-ADVANCE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native/admission.rs",
+        "owner": "sample",
+        "kind": "if",
+        "conditions": [
+          "revision > self.revision"
+        ],
+        "start_byte": 1651
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/admission.rs",
+          "name": "health_distinguishes_stale_progress_errors_and_unavailable_status"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-snapshot-advance-equal",
+        "r1-service-review-snapshot-advance-new"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-SNAPSHOT-STARTUP",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native/admission.rs",
+        "owner": "process_channels",
+        "kind": "if",
+        "conditions": [
+          "let Some(sample) = &mut report"
+        ],
+        "start_byte": 3669
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/admission.rs",
+          "name": "optional_notices_never_mask_lost_progress_or_stop_a_retry"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-snapshot-startup"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-SNAPSHOT-EXCHANGE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native/admission.rs",
+        "owner": "process_channels",
+        "kind": "if",
+        "conditions": [
+          "let Some(sample) = &mut report"
+        ],
+        "start_byte": 3835
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/admission.rs",
+          "name": "optional_notices_never_mask_lost_progress_or_stop_a_retry"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-snapshot-exchange"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "RUNTIME-SNAPSHOT-PROGRESS",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/weekend-replicate/src/native/admission.rs",
+        "owner": "process_channels",
+        "kind": "try_propagation",
+        "conditions": [
+          "progress"
+        ],
+        "start_byte": 3931
+      },
+      "tests": [
+        {
+          "file": "apps/weekend-replicate/src/native/admission.rs",
+          "name": "optional_notices_never_mask_lost_progress_or_stop_a_retry"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-snapshot-progress"
+      ]
+    },
+    {
+      "name": "RUNTIME-RECEIPT-CAPACITY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "write-coordinator::write-coordinator",
+        "file": "apps/write-coordinator/src/native/protocol.rs",
+        "owner": "submit_identified",
+        "kind": "try_propagation",
+        "conditions": [
+          "check_receipt_capacity(&mut tx, collection)"
+        ],
+        "start_byte": 5069
+      },
+      "tests": [
+        {
+          "file": "apps/write-coordinator/src/native/protocol.rs",
+          "name": "receipts_replay_original_ack_and_never_expire_at_capacity"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-receipt-capacity"
+      ]
+    },
+    {
+      "name": "RUNTIME-NOTICE-DROPPED",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "write-coordinator::write-coordinator",
+        "file": "apps/write-coordinator/src/native/service.rs",
+        "owner": "connection_notice",
+        "kind": "if",
+        "conditions": [
+          "dropped == 0"
+        ],
+        "start_byte": 6415
+      },
+      "tests": [
+        {
+          "file": "apps/write-coordinator/src/native/service.rs",
+          "name": "connection_reporting_preserves_failure_and_stays_quiet_on_success"
+        }
+      ],
+      "mutations": [
+        "r1-service-review-notice-dropped"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],
