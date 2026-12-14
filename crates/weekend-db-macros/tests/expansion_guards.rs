@@ -26,6 +26,22 @@ fn rejected(
 }
 
 #[test]
+fn explicit_default_requires_an_expression_and_preserves_its_value() {
+    let parse = |option: &str| {
+        let source = format!(
+            "#[weekend(type_id=1,version=1)] struct A {{ #[weekend(id=1)] first:u64, #[weekend(id=2,{option})] value:u64 }}"
+        );
+        model::expand(syn::parse_str(&source).unwrap())
+    };
+    assert!(parse("default=").is_err());
+    let implicit = parse("default").unwrap().to_string();
+    let explicit = parse("default=73421").unwrap().to_string();
+    // Schema metadata and the absent-field decoder must agree.
+    assert_eq!(implicit.matches("Default :: default").count(), 2);
+    assert_eq!(explicit.matches("73421").count(), 2);
+}
+
+#[test]
 fn duplicate_model_type_id_has_single_declaration_control() {
     valid(model::expand, "#[weekend(type_id=1,version=1)] struct A {}");
     rejected(

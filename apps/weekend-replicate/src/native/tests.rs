@@ -1463,6 +1463,46 @@ fn invalid_native_argument() -> std::ffi::OsString {
 }
 
 #[test]
+fn profile_and_status_flag_errors_precede_network_setup() {
+    use std::ffi::OsString;
+    let bad_profile = main(vec![
+        "--db-limits".into(),
+        "max_depth=0".into(),
+        "--help".into(),
+    ])
+    .unwrap_err();
+    assert_eq!(bad_profile.downcast_ref::<Error>(), Some(&Error::Invalid));
+    let mut args: Vec<_> = [
+        "serve",
+        "unused",
+        "11111111111111111111111111111111",
+        "22222222222222222222222222222222",
+        "127.0.0.1:0",
+        "unused",
+        "unused",
+        "--max-exchanges",
+        "0",
+    ]
+    .into_iter()
+    .map(OsString::from)
+    .collect();
+    for (tail, expected) in [
+        (&[][..], "option outside bounds"),
+        (&["--report-status"][..], "option outside bounds"),
+        (&["--unknown"][..], USAGE),
+        (&["--report-status", "--report-status"][..], USAGE),
+    ] {
+        args.truncate(9);
+        args.extend(tail.iter().map(OsString::from));
+        assert_eq!(
+            main(args.clone()).unwrap_err().to_string(),
+            expected,
+            "{tail:?}"
+        );
+    }
+}
+
+#[test]
 fn network_commands_preserve_admission_errors() {
     use std::ffi::OsString;
 

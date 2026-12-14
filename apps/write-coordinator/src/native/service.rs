@@ -129,9 +129,7 @@ fn serve_with(
                                 report_connection(
                                     serve_connection(stream, deadline, secret, &requests),
                                     |error| {
-                                    let dropped=notices.dropped();
-                                    if dropped==0 {notices.report(format!("client connection: {error}\n"));}
-                                    else {notices.report(format!("client connection: {error} (notices dropped={dropped})\n"));}
+                                        notices.report(connection_notice(error, notices.dropped()))
                                     },
                                 );
                             })
@@ -184,6 +182,14 @@ fn refuse_busy<W: Write>(mut stream: W, set_nonblocking: impl FnOnce(&W) -> io::
     // Saturation must never make the listener wait on the peer.
     if set_nonblocking(&stream).is_ok() {
         let _ = stream.write_all(b"error Busy\n");
+    }
+}
+
+fn connection_notice(error: io::Error, dropped: usize) -> String {
+    if dropped == 0 {
+        format!("client connection: {error}\n")
+    } else {
+        format!("client connection: {error} (notices dropped={dropped})\n")
     }
 }
 
@@ -520,6 +526,14 @@ mod tests {
 
     #[test]
     fn connection_reporting_preserves_failure_and_stays_quiet_on_success() {
+        assert_eq!(
+            connection_notice(io::Error::other("closed"), 0),
+            "client connection: closed\n"
+        );
+        assert_eq!(
+            connection_notice(io::Error::other("closed"), 1),
+            "client connection: closed (notices dropped=1)\n"
+        );
         report_connection(Ok(()), |_| {
             panic!("successful connection produced a diagnostic")
         });

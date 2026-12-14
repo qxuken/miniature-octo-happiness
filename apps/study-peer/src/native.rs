@@ -41,6 +41,7 @@ const POLL: Duration = Duration::from_millis(250);
 const MAX_BACKOFF: Duration = Duration::from_secs(2);
 
 struct Network {
+    stop: Arc<AtomicBool>,
     listener: TcpListener,
     peer: SocketAddr,
     tls: Tls,
@@ -158,6 +159,7 @@ pub fn main(args: Vec<OsString>) -> AppResult<()> {
                 Database::open_file(path, Limits::default())
             })?;
             let network = Network {
+                stop: Arc::default(),
                 listener: {
                     let address = utf8(listen)?.parse::<SocketAddr>()?;
                     diagnostics::at(Phase::Listen, || Ok(TcpListener::bind(address)?))?
@@ -273,6 +275,7 @@ fn run_with_listener_ops<S: io::Read + Write>(
         )
     })?;
     let Network {
+        stop,
         listener,
         peer,
         tls,
@@ -282,7 +285,6 @@ fn run_with_listener_ops<S: io::Read + Write>(
         Ok(bound_address(&listener)?)
     })?;
     let pushing = AtomicBool::new(options.pushing);
-    let stop = Arc::new(AtomicBool::new(false));
     let status = Mutex::new(PeerStatus::default());
     let incoming_status = Mutex::new(admission::Status::default());
     diagnostics::at(Phase::LocalCommand, || {
@@ -341,8 +343,7 @@ fn run_with_listener_ops<S: io::Read + Write>(
                 for line in input.lines() {
                     let line = line?;
                     let words: Vec<_> = line.split_whitespace().collect();
-                    let stopped =
-                        || stop.load(Relaxed) || receiving.is_finished() || outgoing.is_finished();
+                    let stopped = || sync_stopped(&stop, &receiving, &outgoing);
                     if let Some(message) = offline_status(stopped(), &words) {
                         writeln!(output, "{message}")?;
                         continue;
@@ -412,6 +413,14 @@ fn run_with_listener_ops<S: io::Read + Write>(
             });
         finish_workers(&stop, receiving, outgoing, (result, local_diagnostic))
     })
+}
+
+fn sync_stopped<T>(
+    stop: &AtomicBool,
+    receiving: &thread::ScopedJoinHandle<'_, T>,
+    outgoing: &thread::ScopedJoinHandle<'_, ()>,
+) -> bool {
+    stop.load(Relaxed) || receiving.is_finished() || outgoing.is_finished()
 }
 
 fn offline_status(stopped: bool, words: &[&str]) -> Option<&'static str> {
