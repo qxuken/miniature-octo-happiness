@@ -236,7 +236,7 @@
     "xtask/src/resource_oracle.rs": "cdee33bacf2c3b1c19d5a3376bd5fbd1e3904a8721287573412f43cb5ae52b61",
     "xtask/src/resource_probe.rs": "4b65da88f64119524ce2fe0257917214b1993625c022e07b131287eea1d2594d",
     "xtask/src/rust_source.rs": "5b2e70c6ca96494204ea94d1adf8be2205135815724c321aa9739a2100434e17",
-    "xtask/src/sanitizers.rs": "2a8cf21c2d41a3cf75110d34c26c54a3d52c24d4b10d9607c6af475e624ddc7e",
+    "xtask/src/sanitizers.rs": "c64ed9907a04dc0798ef4fd3809d1e336f2ab02a388b885b30eb72e8a7542591",
     "xtask/src/serialization_scale.rs": "396f0888a76395d2878c189d3a5a922206b0d055fa3b673cdaa84b88e36a78be",
     "xtask/src/snapshot_month.rs": "86bde06a13cae25ff0fd2ec05acef8cefb0988e08b14fde6ef7617f269be434a",
     "xtask/src/snapshot_proof.rs": "3a6f37f065f74bab278f2f6136cad970b979512f8daac485dabf77bc09811d0c",
@@ -526,7 +526,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "f5ca08bc15d12086896fda595cdb5f56f8953bfbaf21a91d0a819f32cb076b5f",
+    "xtask/tests/mutations.json": "71b0d8ddaebbb9573575ad4f46a3eda70399bc18c3630593fb14b22cc8f690eb",
     "xtask/tests/supervise.rs": "955720b31584d42599caa0b73c0f4a3e684455c591e9b72ed87f7777f312b474",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -638,7 +638,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 6340
+    "xtask::xtask": 6344
   },
   "groups": [
     {
@@ -115399,6 +115399,234 @@
       ],
       "mutations": [
         "r1-hosted-capture-size"
+      ]
+    },
+    {
+      "name": "SANITIZER-NAMES",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/sanitizers.rs",
+        "owner": "name",
+        "kind": "match",
+        "conditions": [
+          "self"
+        ],
+        "start_byte": 398
+      },
+      "tests": [
+        {
+          "file": "xtask/src/sanitizers.rs",
+          "name": "workspace_profiles_keep_scope_flags_and_deadlines"
+        }
+      ],
+      "mutations": [
+        "r1-sanitizer-names-1",
+        "r1-sanitizer-names-2"
+      ],
+      "arms": [
+        "Self :: Address",
+        "Self :: Thread"
+      ]
+    },
+    {
+      "name": "SANITIZER-LOADER",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/sanitizers.rs",
+        "owner": "calibration_matches",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "line.starts_with(\"dyld[\")",
+          "line\n                .split_once(\"> \")\n                .is_some_and(|(_, path)| path == runtime)"
+        ],
+        "start_byte": 4020
+      },
+      "tests": [
+        {
+          "file": "xtask/src/sanitizers.rs",
+          "name": "calibration_binds_the_loader_and_expected_diagnostic"
+        }
+      ],
+      "mutations": [
+        "r1-sanitizer-loader-1",
+        "r1-sanitizer-loader-2"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SANITIZER-MARKER",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/sanitizers.rs",
+        "owner": "calibration_matches",
+        "kind": "match",
+        "conditions": [
+          "marker"
+        ],
+        "start_byte": 4187
+      },
+      "tests": [
+        {
+          "file": "xtask/src/sanitizers.rs",
+          "name": "calibration_binds_the_loader_and_expected_diagnostic"
+        }
+      ],
+      "mutations": [
+        "r1-sanitizer-marker-1",
+        "r1-sanitizer-marker-2"
+      ],
+      "arms": [
+        "Some (expected)",
+        "None"
+      ]
+    },
+    {
+      "name": "SANITIZER-TRACE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/sanitizers.rs",
+        "owner": "calibration_matches",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "stderr.contains(expected)",
+          "stderr.contains(\"write_volatile\")"
+        ],
+        "start_byte": 4228
+      },
+      "tests": [
+        {
+          "file": "xtask/src/sanitizers.rs",
+          "name": "calibration_binds_the_loader_and_expected_diagnostic"
+        }
+      ],
+      "mutations": [
+        "r1-sanitizer-trace-1",
+        "r1-sanitizer-trace-2"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SANITIZER-BIND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/sanitizers.rs",
+        "owner": "calibration_matches",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "loaded",
+          "diagnostic"
+        ],
+        "start_byte": 4367
+      },
+      "tests": [
+        {
+          "file": "xtask/src/sanitizers.rs",
+          "name": "calibration_binds_the_loader_and_expected_diagnostic"
+        }
+      ],
+      "mutations": [
+        "r1-sanitizer-bind-1",
+        "r1-sanitizer-bind-2"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SANITIZER-COMMAND",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/sanitizers.rs",
+        "owner": "workspace_command",
+        "kind": "match",
+        "conditions": [
+          "kind"
+        ],
+        "start_byte": 4722
+      },
+      "tests": [
+        {
+          "file": "xtask/src/sanitizers.rs",
+          "name": "workspace_profiles_keep_scope_flags_and_deadlines"
+        }
+      ],
+      "mutations": [
+        "r1-sanitizer-command-2",
+        "r1-sanitizer-command-1"
+      ],
+      "arms": [
+        "Kind :: Thread",
+        "Kind :: Address"
       ]
     }
   ],
