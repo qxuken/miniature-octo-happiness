@@ -57,8 +57,6 @@ mod windows_rng;
 pub use file::FileStore as MacFileStore;
 #[cfg(target_os = "linux")]
 pub use file::FileStore as LinuxFileStore;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-pub(crate) use file::compact_file;
 #[cfg(all(
     any(target_os = "macos", target_os = "linux"),
     any(test, feature = "fault-injection")
@@ -66,6 +64,8 @@ pub(crate) use file::compact_file;
 pub use file::{CompactionEvent, CompactionStep, compact_file_with_hook, migrate_file_with_hook};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub use file::{FileStore, migrate_file};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) use file::{compact_file, compact_file_with_options};
 #[cfg(target_os = "linux")]
 pub(crate) use linux::identity as file_identity;
 #[cfg(target_os = "macos")]

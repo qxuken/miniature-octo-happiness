@@ -130,6 +130,14 @@ unsafe fn renameat2(
 }
 
 pub(super) fn exchange(from_dir: &File, from: &[u8], to_dir: &File, to: &[u8]) -> Result<()> {
+    rename(from_dir, from, to_dir, to, libc::RENAME_EXCHANGE)
+}
+
+pub(super) fn install_new(from_dir: &File, from: &[u8], to_dir: &File, to: &[u8]) -> Result<()> {
+    rename(from_dir, from, to_dir, to, libc::RENAME_NOREPLACE)
+}
+
+fn rename(from_dir: &File, from: &[u8], to_dir: &File, to: &[u8], flags: u32) -> Result<()> {
     // Both names are NUL-terminated. The glibc wrapper also lets the writeback
     // qualification gate observe the inode pair before and after the exchange.
     if unsafe {
@@ -138,7 +146,7 @@ pub(super) fn exchange(from_dir: &File, from: &[u8], to_dir: &File, to: &[u8]) -
             from.as_ptr().cast(),
             to_dir.as_raw_fd(),
             to.as_ptr().cast(),
-            libc::RENAME_EXCHANGE,
+            flags,
         )
     } == 0
     {

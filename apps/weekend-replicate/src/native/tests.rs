@@ -102,7 +102,8 @@ fn check(f: &Follower, ack: DurableAck, value: u64) {
 fn authorized_install_reopen_poll_and_retry_release_primary_lease() {
     let dir = Directory::new();
     let path = source(&dir);
-    let mut prepared = prepare(&path, [1; 16], &dir.0.join("export.wdb")).unwrap();
+    let mut prepared =
+        prepare(&path, [1; 16], &dir.0.join("export.wdb"), Limits::default()).unwrap();
     let e = enrollment_of(&prepared);
     assert_eq!(prepared.export.revision(), 4);
     // The network may run while a new writer holds and advances the primary.
@@ -198,7 +199,7 @@ fn stalled_authenticated_upload_preserves_the_previous_receipt() {
     let dir = Directory::new();
     let path = source(&dir);
     let initial = dir.0.join("initial");
-    let mut prepared = prepare(&path, [1; 16], &initial).unwrap();
+    let mut prepared = prepare(&path, [1; 16], &initial, Limits::default()).unwrap();
     let e = enrollment_of(&prepared);
     let (mut f, (client, server)) = (follower(&dir, e), pair());
     let (sent, served) = exchange(&mut f, &server, |address| {
@@ -228,7 +229,7 @@ fn stalled_authenticated_upload_preserves_the_previous_receipt() {
     drop(tx);
     drop(db);
     let image = dir.0.join("next");
-    let mut prepared = prepare(&path, e.stream_id, &image).unwrap();
+    let mut prepared = prepare(&path, e.stream_id, &image, Limits::default()).unwrap();
     let descriptor = prepared.export.descriptor();
     let mut f = Follower::open(&folder, e, Limits::default()).unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -308,7 +309,8 @@ fn untrusted_leaf_and_wrong_or_absent_alpn_never_reach_core() {
     for mode in 0..4 {
         let dir = Directory::new();
         let path = source(&dir);
-        let mut prepared = prepare(&path, [1; 16], &dir.0.join("export")).unwrap();
+        let mut prepared =
+            prepare(&path, [1; 16], &dir.0.join("export"), Limits::default()).unwrap();
         let e = enrollment_of(&prepared);
         let f = follower(&dir, e);
         let mut client = match mode {
@@ -347,7 +349,8 @@ fn authenticated_enrollment_mismatch_preserves_follower() {
     for wrong_stream in [true, false] {
         let dir = Directory::new();
         let path = source(&dir);
-        let mut prepared = prepare(&path, [1; 16], &dir.0.join("export")).unwrap();
+        let mut prepared =
+            prepare(&path, [1; 16], &dir.0.join("export"), Limits::default()).unwrap();
         let mut e = enrollment_of(&prepared);
         if wrong_stream {
             e.stream_id[0] ^= 1;
@@ -414,7 +417,7 @@ fn lost_terminal_reply_reopens_exact_receipt_and_retries_same_export() {
     let path = source(&dir);
     let image = dir.0.join("export");
     let record = dir.0.join("descriptor");
-    let mut prepared = prepare(&path, [1; 16], &image).unwrap();
+    let mut prepared = prepare(&path, [1; 16], &image, Limits::default()).unwrap();
     let descriptor = prepared.export.descriptor();
     capture_record::store(&record, descriptor).unwrap();
     let e = enrollment_of(&prepared);
@@ -447,7 +450,8 @@ fn lost_terminal_reply_reopens_exact_receipt_and_retries_same_export() {
         let db = Database::open_file(&path, Limits::default()).unwrap();
         assert_eq!(db.begin().commit(), Ok(5));
         drop(db);
-        let mut restarted = prepare_saved(&path, e.stream_id, &image, &record).unwrap();
+        let mut restarted =
+            prepare_saved(&path, e.stream_id, &image, &record, Limits::default()).unwrap();
         assert_eq!(restarted.export.descriptor(), descriptor);
         (
             ship(&mut restarted, &client, address, 1),
@@ -464,7 +468,7 @@ fn structured_connect_refusal_after_lost_reply_does_not_deny_a_durable_install()
     let dir = Directory::new();
     let path = source(&dir);
     let image = dir.0.join("export");
-    let mut prepared = prepare(&path, [1; 16], &image).unwrap();
+    let mut prepared = prepare(&path, [1; 16], &image, Limits::default()).unwrap();
     let descriptor = prepared.export.descriptor();
     let enrollment = enrollment_of(&prepared);
     let record = dir.0.join("descriptor");
@@ -529,7 +533,14 @@ fn structured_connect_refusal_after_lost_reply_does_not_deny_a_durable_install()
             arguments.insert(0, "--diagnostics=json".into());
         }
         let settings = diagnostics::settings_from_args(diagnostics::App::Snapshot, &mut arguments);
-        let prepared = prepare_saved(&path, enrollment.stream_id, &image, &record).unwrap();
+        let prepared = prepare_saved(
+            &path,
+            enrollment.stream_id,
+            &image,
+            &record,
+            Limits::default(),
+        )
+        .unwrap();
         let mut output = Vec::new();
         let (sent, detail) = diagnostics::capture(settings, Phase::Arguments, || {
             deliver(prepared, &client, address, 1, &mut output, context)
@@ -567,7 +578,14 @@ fn structured_connect_refusal_after_lost_reply_does_not_deny_a_durable_install()
         assert_eq!(capture_record::load(&record).unwrap(), descriptor);
     }
     let mut receiver = Follower::open(&folder, enrollment, Limits::default()).unwrap();
-    let mut prepared = prepare_saved(&path, enrollment.stream_id, &image, &record).unwrap();
+    let mut prepared = prepare_saved(
+        &path,
+        enrollment.stream_id,
+        &image,
+        &record,
+        Limits::default(),
+    )
+    .unwrap();
     let manifest_bytes = receiver.status().unwrap().manifest_bytes;
     let (polled, served) = exchange(&mut receiver, &server, |address| {
         Ok(prepared.primary.poll(client.connect(address)?)?.unwrap())
@@ -735,7 +753,7 @@ fn saved_capture_checks_lineage_revision_length_and_digest_before_delivery() {
     let path = source(&dir);
     let image = dir.0.join("export");
     let stream = [1; 16];
-    let prepared = prepare(&path, stream, &image).unwrap();
+    let prepared = prepare(&path, stream, &image, Limits::default()).unwrap();
     let original = prepared.export.descriptor();
     drop(prepared);
     let image_bytes = fs::read(&image).unwrap();
@@ -778,7 +796,7 @@ fn saved_capture_checks_lineage_revision_length_and_digest_before_delivery() {
         let record = dir.0.join(name);
         capture_record::store(&record, descriptor).unwrap();
         let before = fs::read(&record).unwrap();
-        let error = prepare_saved(&path, stream, &image, &record)
+        let error = prepare_saved(&path, stream, &image, &record, Limits::default())
             .err()
             .expect(name);
         assert_eq!(error.downcast_ref::<Error>(), Some(&expected), "{name}");
@@ -786,7 +804,7 @@ fn saved_capture_checks_lineage_revision_length_and_digest_before_delivery() {
     }
     let record = dir.0.join("valid");
     capture_record::store(&record, original).unwrap();
-    let reopened = prepare_saved(&path, stream, &image, &record).unwrap();
+    let reopened = prepare_saved(&path, stream, &image, &record, Limits::default()).unwrap();
     assert_eq!(reopened.export.descriptor(), original);
     drop(reopened);
     assert_eq!(fs::read(&image).unwrap(), image_bytes);
@@ -817,7 +835,7 @@ fn capture_output_and_durable_acknowledgment_fail_independently() {
     let path = source(&dir);
     let image = dir.0.join("export");
     let stream = [1; 16];
-    let prepared = prepare(&path, stream, &image).unwrap();
+    let prepared = prepare(&path, stream, &image, Limits::default()).unwrap();
     let descriptor = prepared.export.descriptor();
     let enrollment = descriptor.enrollment;
     let local = format!(
@@ -854,7 +872,7 @@ fn capture_output_and_durable_acknowledgment_fail_independently() {
 
     let record = dir.0.join("descriptor");
     capture_record::store(&record, descriptor).unwrap();
-    let prepared = prepare_saved(&path, stream, &image, &record).unwrap();
+    let prepared = prepare_saved(&path, stream, &image, &record, Limits::default()).unwrap();
     let mut receiver = follower(&dir, enrollment);
     let mut output = vec![0; local.len()];
     let settings = diagnostics::settings_from_args(
@@ -899,7 +917,7 @@ fn capture_output_and_durable_acknowledgment_fail_independently() {
     let mut reopened =
         Follower::open(dir.0.join("follower"), enrollment, Limits::default()).unwrap();
     check(&reopened, ack, 2);
-    let prepared = prepare_saved(&path, stream, &image, &record).unwrap();
+    let prepared = prepare_saved(&path, stream, &image, &record, Limits::default()).unwrap();
     let mut output = FailingFlush {
         bytes: Vec::new(),
         remaining_flushes: 1,
@@ -921,7 +939,7 @@ fn capture_output_and_durable_acknowledgment_fail_independently() {
         format!("{local}{}\n", ack_line(Some(ack))).as_bytes()
     );
 
-    let mut prepared = prepare_saved(&path, stream, &image, &record).unwrap();
+    let mut prepared = prepare_saved(&path, stream, &image, &record, Limits::default()).unwrap();
     let (polled, served) = exchange(&mut reopened, &server, |address| {
         Ok(prepared.primary.poll(client.connect(address)?)?)
     });
@@ -935,7 +953,7 @@ fn poll_output_preserves_local_revision_and_follower_receipt() {
     let dir = Directory::new();
     let path = source(&dir);
     let stream = [1; 16];
-    let mut prepared = prepare(&path, stream, &dir.0.join("export")).unwrap();
+    let mut prepared = prepare(&path, stream, &dir.0.join("export"), Limits::default()).unwrap();
     let enrollment = prepared.primary.enrollment();
     let (client, server) = pair();
     let mut receiver = follower(&dir, enrollment);
@@ -1107,14 +1125,14 @@ fn export_preparation_reports_the_first_error_and_preserves_existing_files() {
         (&primary, stream, &existing, Error::AlreadyExists, "export"),
     ] {
         let (result, detail) = diagnostics::capture(settings, Phase::Arguments, || {
-            prepare(source, stream, output)
+            prepare(source, stream, output, Limits::default())
         });
         observe(result, detail, expected, phase);
         assert!(!image.exists());
     }
     assert_eq!(fs::read(&existing).unwrap(), b"preserve this file");
 
-    let prepared = prepare(&primary, stream, &image).unwrap();
+    let prepared = prepare(&primary, stream, &image, Limits::default()).unwrap();
     let descriptor = prepared.export.descriptor();
     capture_record::store(&record, descriptor).unwrap();
     drop(prepared);
@@ -1156,7 +1174,7 @@ fn export_preparation_reports_the_first_error_and_preserves_existing_files() {
         ),
     ] {
         let (result, detail) = diagnostics::capture(settings, Phase::Arguments, || {
-            prepare_saved(source, stream, export, descriptor_path)
+            prepare_saved(source, stream, export, descriptor_path, Limits::default())
         });
         observe(result, detail, expected, phase);
         assert_eq!(
@@ -1165,7 +1183,7 @@ fn export_preparation_reports_the_first_error_and_preserves_existing_files() {
         );
     }
     assert_eq!(
-        prepare_saved(&primary, stream, &image, &record)
+        prepare_saved(&primary, stream, &image, &record, Limits::default())
             .unwrap()
             .export
             .descriptor(),
@@ -1252,7 +1270,7 @@ fn interrupted_authenticated_exchange_retries_the_same_export() {
     let dir = Directory::new();
     let source = source(&dir);
     let image = dir.0.join("retry-export.wdb");
-    let mut prepared = prepare(&source, [1; 16], &image).unwrap();
+    let mut prepared = prepare(&source, [1; 16], &image, Limits::default()).unwrap();
     let descriptor = prepared.export.descriptor();
     let mut follower = follower(&dir, descriptor.enrollment);
     let (client, server) = pair();
@@ -1329,7 +1347,7 @@ fn listener_setup_failure_preserves_the_receipt_and_closes_queued_clients() {
         let dir = Directory::new();
         let path = source(&dir);
         let image = dir.0.join("export.wdb");
-        let mut prepared = prepare(&path, [1; 16], &image).unwrap();
+        let mut prepared = prepare(&path, [1; 16], &image, Limits::default()).unwrap();
         let enrollment = prepared.export.descriptor().enrollment;
         let mut follower = follower(&dir, enrollment);
         let (client, tls) = pair();
@@ -1410,7 +1428,13 @@ fn listener_setup_failure_preserves_the_receipt_and_closes_queued_clients() {
 }
 
 fn installed_follower(dir: &Directory) -> (Follower, Enrollment, DurableAck) {
-    let mut prepared = prepare(&source(dir), [1; 16], &dir.0.join("export.wdb")).unwrap();
+    let mut prepared = prepare(
+        &source(dir),
+        [1; 16],
+        &dir.0.join("export.wdb"),
+        Limits::default(),
+    )
+    .unwrap();
     let enrollment = enrollment_of(&prepared);
     let (mut follower, (client, server)) = (follower(dir, enrollment), pair());
     let (sent, served) = exchange(&mut follower, &server, |address| {
@@ -1691,7 +1715,13 @@ fn capture_command_refusals_preserve_the_source_and_existing_descriptor() {
 #[test]
 fn capture_report_preserves_the_first_output_failure() {
     let dir = Directory::new();
-    let prepared = prepare(&source(&dir), [1; 16], &dir.0.join("export")).unwrap();
+    let prepared = prepare(
+        &source(&dir),
+        [1; 16],
+        &dir.0.join("export"),
+        Limits::default(),
+    )
+    .unwrap();
     let descriptor = prepared.export.descriptor();
     let enrollment = descriptor.enrollment;
     let local = format!(
@@ -2101,7 +2131,13 @@ fn receipt_lines_and_first_write_errors_preserve_the_local_follower_distinction(
         )
     );
     let dir = Directory::new();
-    let prepared = prepare(&source(&dir), [1; 16], &dir.0.join("export")).unwrap();
+    let prepared = prepare(
+        &source(&dir),
+        [1; 16],
+        &dir.0.join("export"),
+        Limits::default(),
+    )
+    .unwrap();
     for error in [
         announce(&prepared, &mut [].as_mut_slice()).unwrap_err(),
         write_report(&mut [].as_mut_slice(), format_args!("status")).unwrap_err(),

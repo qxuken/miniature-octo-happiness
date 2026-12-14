@@ -361,6 +361,19 @@ export!(wdb_file_compact(bytes: *const u8, len: usize, before: *mut u64, after: 
     #[cfg(not(any(target_os="macos",target_os="linux")))]
     {let _ = (bytes,len); Err(Error::UnsupportedPlatform)}
 });
+export!(wdb_file_compact_with_options(bytes: *const u8, len: usize, options:*const CDatabaseOptions, max_collection_keys:usize, before: *mut u64, after: *mut u64) {
+    if before.is_null() || after.is_null() {return Err(Error::Invalid);}
+    *before = 0; *after = 0;
+    #[cfg(any(target_os="macos",target_os="linux"))]
+    {
+        let mut opts = database_options(options)?;
+        opts.limits.max_collection_keys=max_collection_keys;
+        let stats = Database::compact_file_with_options(path(bytes,len)?,opts)?;
+        *before = stats.before_bytes; *after = stats.after_bytes; Ok(())
+    }
+    #[cfg(not(any(target_os="macos",target_os="linux")))]
+    {let _ = (bytes,len,options,max_collection_keys); Err(Error::UnsupportedPlatform)}
+});
 export!(wdb_snapshot_retain(database:*mut CDatabase,snapshot:*const CSnapshot,out:*mut u64) {
     if out.is_null() {return Err(Error::Invalid);}*out=0;
     let snapshot=handle(snapshot)?;same(database,snapshot.owner)?;

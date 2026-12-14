@@ -138,6 +138,9 @@ wdb_status wdb_database_get_key_limit(const wdb_database *db, size_t *out);
  * Unsupported platforms return UNSUPPORTED_PLATFORM. Outputs cannot alias.
  */
 wdb_status wdb_file_compact(const uint8_t *path, size_t len, uint64_t *before, uint64_t *after);
+/* As above, with explicit resource limits and allocator. NULL selects
+ * defaults for options. The separate key limit overrides max_entries. */
+wdb_status wdb_file_compact_with_options(const uint8_t *path, size_t len, const wdb_database_options *options, size_t max_collection_keys, uint64_t *before, uint64_t *after);
 wdb_status wdb_close(wdb_database *db);
 /* IDs are local, monotonic, and persist on file stores. Releasing retention
  * does not release/invalidate live snapshot handles or immediately reclaim space.

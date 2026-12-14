@@ -267,7 +267,8 @@ impl Default for Limits {
     }
 }
 impl Limits {
-    pub(crate) fn validate(self) -> Result<Self> {
+    /// Validate policy bounds without allocating a database or opening a file.
+    pub fn validate(self) -> Result<Self> {
         if self.max_depth == 0
             || self.max_depth > 64
             || self.max_entries > 1_000_000

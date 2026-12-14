@@ -68,6 +68,14 @@ pub(super) fn acquire_open_lock(_file: &File) -> Result<()> {
     Ok(())
 }
 pub(super) fn exchange(from_dir: &File, from: &[u8], to_dir: &File, to: &[u8]) -> Result<()> {
+    rename(from_dir, from, to_dir, to, 2)
+}
+
+pub(super) fn install_new(from_dir: &File, from: &[u8], to_dir: &File, to: &[u8]) -> Result<()> {
+    rename(from_dir, from, to_dir, to, 4) // RENAME_EXCL
+}
+
+fn rename(from_dir: &File, from: &[u8], to_dir: &File, to: &[u8], flags: u32) -> Result<()> {
     // RENAME_SWAP = 2. Never retry an ambiguous namespace operation.
     if unsafe {
         renameatx_np(
@@ -75,7 +83,7 @@ pub(super) fn exchange(from_dir: &File, from: &[u8], to_dir: &File, to: &[u8]) -
             from.as_ptr().cast(),
             to_dir.as_raw_fd(),
             to.as_ptr().cast(),
-            2,
+            flags,
         )
     } == 0
     {

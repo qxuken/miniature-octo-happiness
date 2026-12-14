@@ -39,7 +39,8 @@ fn signed_alternate_leaf_is_rejected_after_chain_trust_on_both_endpoints() {
         tx.commit().unwrap();
         drop(tx);
         drop(db);
-        let mut prepared = prepare(&source, [1; 16], &dir.0.join("export")).unwrap();
+        let mut prepared =
+            prepare(&source, [1; 16], &dir.0.join("export"), Limits::default()).unwrap();
         let enrollment = prepared.primary.enrollment();
         let folder = dir.0.join("follower");
         fs::create_dir(&folder).unwrap();
@@ -154,7 +155,7 @@ fn cli_identity_option_and_permanent_retry_controls() {
     let dir = Directory::new();
     let source = dir.0.join("source");
     drop(Database::create_file(&source, Limits::default()).unwrap());
-    let mut prepared = prepare(&source, [1; 16], &dir.0.join("export")).unwrap();
+    let mut prepared = prepare(&source, [1; 16], &dir.0.join("export"), Limits::default()).unwrap();
     let a = Credentials::generate().unwrap();
     let b = Credentials::generate().unwrap();
     let client = Tls::new(&a, b.certificate()).unwrap();

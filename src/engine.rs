@@ -377,6 +377,15 @@ impl Database {
     ) -> Result<crate::storage::CompactionStats> {
         crate::storage::compact_file(path.as_ref(), limits)
     }
+    /// Offline compaction using the given allocator and resource limits.
+    /// The source image determines the format and capacity.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    pub fn compact_file_with_options(
+        path: impl AsRef<std::path::Path>,
+        options: DatabaseOptions,
+    ) -> Result<crate::storage::CompactionStats> {
+        crate::storage::compact_file_with_options(path.as_ref(), options)
+    }
     fn read_state(&self) -> RwLockReadGuard<'_, State> {
         self.state.read().unwrap_or_else(|e| e.into_inner())
     }

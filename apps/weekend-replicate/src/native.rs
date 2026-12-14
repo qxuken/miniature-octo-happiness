@@ -1,6 +1,8 @@
 use crate::diagnostics::{self, Phase};
 mod admission;
 mod capture_record;
+#[path = "../../support/db_limits.rs"]
+mod db_limits;
 #[cfg(test)]
 mod tests;
 #[path = "tls.rs"]
@@ -21,7 +23,8 @@ use weekend_db::{
     replication::{DurableAck, Enrollment, Export, Follower, Primary},
 };
 pub(crate) type AppResult<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
-const USAGE:&str="weekend-replicate keygen <new-credentials-dir>
+const USAGE:&str="Optional prefix for any command: --db-limits max_bytes=N,max_collection_keys=N,...
+weekend-replicate keygen <new-credentials-dir>
 weekend-replicate describe <source-db> <stream-hex>
 weekend-replicate follower-init <empty-dir> <stream-hex> <file-identity-hex>
 weekend-replicate cleanup-inactive <follower-dir> <stream-hex> <file-identity-hex>
@@ -119,7 +122,9 @@ fn transfer_option(args: &[std::ffi::OsString]) -> AppResult<(&[std::ffi::OsStri
     Ok((rest, n))
 }
 pub(crate) fn main(args: Vec<std::ffi::OsString>) -> AppResult<()> {
-    match args.as_slice() {
+    let (profile, args) = db_limits::parse(&args)?;
+    let limits = profile.unwrap_or_default();
+    match args {
         [c] if c == "--help" || c == "-h" => print_report(format_args!("{USAGE}")),
         [c, dir] if c == "keygen" => diagnostics::at(Phase::CredentialsLoad, || {
             Credentials::create(Path::new(dir))
@@ -127,7 +132,7 @@ pub(crate) fn main(args: Vec<std::ffi::OsString>) -> AppResult<()> {
         [c, source, stream] if c == "describe" => {
             let stream = identity(stream)?;
             let info = diagnostics::storage(Phase::StorageVerify, || {
-                weekend_db::storage::inspect_file(source, Limits::default())
+                weekend_db::storage::inspect_file(source, limits)
             })?;
             print_report(format_args!(
                 "local verified_revision={} stream={} file_identity={}\nweekend-replicate follower-init EMPTY_DIR {} {}",
@@ -140,23 +145,19 @@ pub(crate) fn main(args: Vec<std::ffi::OsString>) -> AppResult<()> {
         }
         [c, dir, stream, file] if c == "follower-init" => {
             let e = enrollment(stream, file)?;
-            let f = diagnostics::storage(Phase::StorageCreate, || {
-                Follower::create(dir, e, Limits::default())
-            })?;
+            let f =
+                diagnostics::storage(Phase::StorageCreate, || Follower::create(dir, e, limits))?;
             print_report(format_args!("{}", ack_line(f.progress()?)))
         }
         [c, dir, stream, file] if c == "status" => {
             let e = enrollment(stream, file)?;
-            let f = diagnostics::storage(Phase::StorageOpen, || {
-                Follower::open(dir, e, Limits::default())
-            })?;
+            let f = diagnostics::storage(Phase::StorageOpen, || Follower::open(dir, e, limits))?;
             report_follower_status(&f, &mut io::stdout().lock())
         }
         [c, dir, stream, file] if c == "cleanup-inactive" => {
             let e = enrollment(stream, file)?;
-            let mut f = diagnostics::storage(Phase::StorageOpen, || {
-                Follower::open(dir, e, Limits::default())
-            })?;
+            let mut f =
+                diagnostics::storage(Phase::StorageOpen, || Follower::open(dir, e, limits))?;
             let removed = diagnostics::storage(Phase::Maintenance, || f.cleanup_inactive())?;
             print_report(format_args!(
                 "maintenance removed_inactive={removed}\n{}",
@@ -167,9 +168,8 @@ pub(crate) fn main(args: Vec<std::ffi::OsString>) -> AppResult<()> {
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             {
                 let e = enrollment(stream, file)?;
-                let f = diagnostics::storage(Phase::StorageOpen, || {
-                    Follower::open(dir, e, Limits::default())
-                })?;
+                let f =
+                    diagnostics::storage(Phase::StorageOpen, || Follower::open(dir, e, limits))?;
                 compact_follower_with(f, Follower::compact_manifest, &mut io::stdout().lock())
             }
             #[cfg(windows)]
@@ -196,15 +196,14 @@ pub(crate) fn main(args: Vec<std::ffi::OsString>) -> AppResult<()> {
             let (options, bytes) = transfer_option(options)?;
             let max = option(options, "--max-exchanges", usize::MAX, usize::MAX)?;
             let tls = transport(credentials, pin)?;
-            let mut follower = diagnostics::storage(Phase::StorageOpen, || {
-                Follower::open(dir, e, Limits::default())
-            })?;
+            let mut follower =
+                diagnostics::storage(Phase::StorageOpen, || Follower::open(dir, e, limits))?;
             follower.set_max_transfer_bytes(bytes)?;
             serve(follower, address, &tls, max)
         }
         [c, source, stream, export, descriptor] if c == "capture" => {
             let stream = identity(stream)?;
-            let prepared = prepare(source.as_ref(), stream, export.as_ref())?;
+            let prepared = prepare(source.as_ref(), stream, export.as_ref(), limits)?;
             let capture = prepared.export.descriptor();
             capture_record::store(Path::new(descriptor), capture)?;
             report_capture(&prepared, &mut io::stdout().lock())
@@ -223,7 +222,7 @@ pub(crate) fn main(args: Vec<std::ffi::OsString>) -> AppResult<()> {
             let address = text(address)?.parse()?;
             let attempts = option(options, "--attempts", 3, 3)?;
             let tls = transport(credentials, pin)?;
-            let prepared = prepare(source.as_ref(), stream, export.as_ref())?;
+            let prepared = prepare(source.as_ref(), stream, export.as_ref(), limits)?;
             deliver(
                 prepared,
                 &tls,
@@ -253,6 +252,7 @@ pub(crate) fn main(args: Vec<std::ffi::OsString>) -> AppResult<()> {
                 stream,
                 export.as_ref(),
                 descriptor.as_ref(),
+                limits,
             )?;
             deliver(
                 prepared,
@@ -267,9 +267,8 @@ pub(crate) fn main(args: Vec<std::ffi::OsString>) -> AppResult<()> {
             let stream = identity(stream)?;
             let address = text(address)?.parse()?;
             let tls = transport(credentials, pin)?;
-            let db = diagnostics::storage(Phase::StorageOpen, || {
-                Database::open_file(source, Limits::default())
-            })?;
+            let db =
+                diagnostics::storage(Phase::StorageOpen, || Database::open_file(source, limits))?;
             let revision = db.snapshot().revision();
             let mut primary =
                 diagnostics::storage(Phase::Replication, || Primary::new(&db, stream))?;
@@ -355,10 +354,13 @@ fn report_capture(prepared: &Prepared, output: &mut impl Write) -> AppResult<()>
         ),
     )
 }
-fn prepare(source: &Path, stream: [u8; 16], destination: &Path) -> AppResult<Prepared> {
-    let mut db = diagnostics::storage(Phase::StorageOpen, || {
-        Database::open_file(source, Limits::default())
-    })?;
+fn prepare(
+    source: &Path,
+    stream: [u8; 16],
+    destination: &Path,
+    limits: Limits,
+) -> AppResult<Prepared> {
+    let mut db = diagnostics::storage(Phase::StorageOpen, || Database::open_file(source, limits))?;
     let mut primary = diagnostics::storage(Phase::Replication, || Primary::new(&db, stream))?;
     let export = diagnostics::storage(Phase::Export, || primary.export_file(&mut db, destination))?;
     drop(db);
@@ -369,15 +371,14 @@ fn prepare_saved(
     stream: [u8; 16],
     image: &Path,
     record: &Path,
+    limits: Limits,
 ) -> AppResult<Prepared> {
     let descriptor = diagnostics::at(Phase::StorageVerify, || Ok(capture_record::load(record)?))?;
-    let db = diagnostics::storage(Phase::StorageOpen, || {
-        Database::open_file(source, Limits::default())
-    })?;
+    let db = diagnostics::storage(Phase::StorageOpen, || Database::open_file(source, limits))?;
     let primary = diagnostics::storage(Phase::Replication, || Primary::new(&db, stream))?;
     drop(db);
     let export = diagnostics::storage(Phase::StorageVerify, || {
-        primary.reopen_export_file(image, descriptor, Limits::default())
+        primary.reopen_export_file(image, descriptor, limits)
     })?;
     Ok(Prepared { primary, export })
 }

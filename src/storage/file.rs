@@ -480,6 +480,28 @@ impl ByteStore for Observed {
         )
     }
 }
+// Transfer the only name of a verified staging file without replacing a
+// competing destination. Both directories must be durable before success.
+pub(super) fn install_new(source: &Path, destination: &Path) -> Result<()> {
+    let from = Location::new(source)?;
+    let to = Location::new(destination)?;
+    sys::install_new(&from.directory, &from.name, &to.directory, &to.name)?;
+    to.sync()
+        .and_then(|_| from.sync())
+        .map_err(|_| Error::RecoveryRequired)
+}
+
+pub(crate) fn compact_file_with_options(
+    path: &Path,
+    options: crate::DatabaseOptions,
+) -> Result<CompactionStats> {
+    compact_file_impl(
+        path,
+        &Memory::with_allocator(options.limits, options.allocator)?,
+        Observer::default(),
+    )
+}
+
 pub(crate) fn compact_file(path: &Path, limits: Limits) -> Result<CompactionStats> {
     compact_file_impl(path, &Memory::new(limits)?, Observer::default())
 }
@@ -542,7 +564,7 @@ fn replace_file_impl(
     observer: Observer,
     format: Option<super::FileFormat>,
 ) -> Result<CompactionStats> {
-    let original = Location::new(path)?;
+    let original = Location::new_in(path, mem.allocator())?;
     let source = original.duplicate()?.open_mode(false, true)?;
     let old_file = duplicate_file(&source.file)?;
     // Replacing one name cannot preserve a hard-link alias's writer authority.

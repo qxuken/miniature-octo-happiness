@@ -27,6 +27,7 @@ int main(int argc,char **argv) {
     assert(wdb_snapshot_release(old)==WDB_OK);assert(wdb_value_release(one)==WDB_OK);assert(wdb_value_release(two)==WDB_OK);
     assert(wdb_close(db)==WDB_OK);
     assert(wdb_file_compact(path,len,&before,&after)==WDB_OK && after<=before);
+    assert(wdb_file_compact_with_options(path,len,NULL,4097,&before,&after)==WDB_OK && after<=before);
     assert(wdb_file_open(path,len,&db)==WDB_OK);
     assert(wdb_retained_ids(db,NULL,0,&required)==WDB_BUFFER && required==1);
     assert(wdb_retained_ids(db,ids,2,&required)==WDB_OK && required==1 && ids[0]==id);
