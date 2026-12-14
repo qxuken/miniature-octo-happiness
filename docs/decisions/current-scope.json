@@ -199,7 +199,8 @@
     "xtask/src/migration.rs": "59a95a3f58847ed13b95e2c416d4cdbf630ea5b138462b3be71b7e3bc1a11895",
     "xtask/src/monthly_workload.rs": "908c0003f5d40873e75f5f2a573826f9abe91818f21370fd4ec1765910ce90fe",
     "xtask/src/msrv.rs": "d876ce05f0186880ecaccad0127023f48c865fccdd936665f47f4995be3e7910",
-    "xtask/src/mutations.rs": "6691f840e3e5bb60a54eef06c4057e12e75573f6f9cad1516515467ba68cae9a",
+    "xtask/src/mutations.rs": "57f1ad90f43e9bc50a82561f5cab92d7ca5272cc86b2e1eaa76d4044e0a435a5",
+    "xtask/src/mutations/receipt.rs": "f1505f97f3f7f4e1db0fed95feea49ab76151ad9b76780c71d6c7682a77c5b07",
     "xtask/src/mutations_windows.rs": "45b4d3b81004c59903fd36c27b30c4c039b3cca29243b4e34b5ecafceb2c0b0a",
     "xtask/src/notices.rs": "2d6834d5a92a0a43df738e84df3ef501a04a4ba380ac71949324cf930335862a",
     "xtask/src/odin.rs": "55a8891d656441f220f7c4e0f4ff0221d6574d7411cda34ee73bf3b2c02369aa",
@@ -214,7 +215,8 @@
     "xtask/src/quota_oracle.rs": "b7140f47ab10e3c96237a22f76cd995103a884e0375fc4843e3d27e56cc36756",
     "xtask/src/quota_writeback.rs": "946fba589218567fc275f45e648b8fed8cb87a91ef1dcc3a3bbf071b0fe2d4b4",
     "xtask/src/r1_plan.rs": "e43b6da637f83e41fef26b35485a682afe4f7409e153e0e137dc4625bcc6c1d1",
-    "xtask/src/r1_plan/qualify.rs": "80692b9450673e0f29bb2cde76e2b5b72388da128b575a8f32f2f582f55dee23",
+    "xtask/src/r1_plan/qualify.rs": "0d09551a3e16fcf53a8ffd2424aa90eee7baa2a6a6d2a5427c94c1ec81a3f2a2",
+    "xtask/src/r1_plan/qualify/worker.rs": "06181001c771e2971e44138c9bdd64ad1b071f32c2e012e57e0a714296b504f8",
     "xtask/src/replica_progress.rs": "b563f10ff6b6f51620ca67ad861f4fc0bfaa036127d14b19bd7a05e4d570d7f6",
     "xtask/src/replica_progress/monitor.rs": "53081b155fe4a54391d4cee507f711013dcbac79cfb2c181963f05b26066061c",
     "xtask/src/resource_campaign.rs": "eb06d4a102edb476b24da4b26492c6fee147c078fbf1475b55b5f1174bf49aa7",
@@ -503,7 +505,7 @@
     "xtask/src/assurance.rs": "a905e07220d815c4655344f95e88ff9db10d0ff69e4b0e8309d9d19b0f082dee",
     "xtask/src/coordinator_recovery.rs": "d29dfd88d57a1cd5d964a2358a2615b37b783f2268fc84791592fa07ce20f32d",
     "xtask/src/incident_recovery.rs": "1fca4d04dda6d71e8bb4b11326e7f15bb2f3d6ef6f3b6cf351c2280b23ddf074",
-    "xtask/src/mutations.rs": "6691f840e3e5bb60a54eef06c4057e12e75573f6f9cad1516515467ba68cae9a",
+    "xtask/src/mutations.rs": "57f1ad90f43e9bc50a82561f5cab92d7ca5272cc86b2e1eaa76d4044e0a435a5",
     "xtask/src/windows_compatibility.rs": "addca6fc20d300c52b5dcd956e1fadc0e6e38dc6795799d0849a2367b5935f46",
     "xtask/tests/commands.rs": "192aed27288f2fcc9a0a3a39af85bbfef668680f5e5a8c15066858e0ff6d40c1",
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
@@ -620,7 +622,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 5754
+    "xtask::xtask": 5838
   },
   "groups": [
     {

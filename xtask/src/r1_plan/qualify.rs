@@ -11,6 +11,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod worker;
+
 const MANIFEST: &str = "plan.json";
 const LOGICAL: &str = "xtask/tests/mutations-windows-logical.json";
 
@@ -26,6 +28,10 @@ pub struct Candidate {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Execute one or all scheduled local Unix R1 jobs.
+    Run(worker::Execute),
+    /// Recheck saved local Unix R1 receipts without launching tests.
+    Audit(worker::Options),
     /// Write a fresh plan and print its SHA-256.
     Plan {
         #[command(flatten)]
@@ -207,6 +213,8 @@ fn verify(dir: &Path, files: &Files, pin: &str) -> Result<()> {
 impl Command {
     pub fn run(self, run: &Run) -> Result<()> {
         match self {
+            Self::Run(options) => worker::execute(run, options),
+            Self::Audit(options) => worker::audit(run, options),
             Self::Plan { candidate, output } => {
                 let files = schedule(&run.root, &candidate)?;
                 save(&output, &files)?;

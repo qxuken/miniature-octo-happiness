@@ -573,6 +573,9 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
     })();
     c.finish(result)
 }
+#[cfg(unix)]
+pub(crate) mod receipt;
+
 #[cfg(test)]
 mod tests {
     use super::*;
