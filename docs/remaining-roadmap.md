@@ -7422,3 +7422,40 @@ push, tag and every combination of manual switches on branches and tags.
 The restored check and actionlint 1.7.12 passed. This verifies selection
 only. Use the [dispatch instructions](qualification-automation.md#run-one-hosted-workspace-threadsanitizer-check)
 to collect execution evidence separately.
+
+### Sanitizer calibration and command selection at 85d3a3d3
+
+The [sanitizer runner](../xtask/src/sanitizers.rs) now checks the expected
+race marker and the volatile write frame together when examining stderr,
+in addition to the bounded command's marker check. The quiet control
+rejects race output. All cases require a dyld record for the selected
+runtime. The existing [hosted ZIP](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916/job/151406520448)
+passed all three calibration log replays. Wrong paths, missing markers,
+missing frames and a race on the quiet path failed as expected. The ZIP's
+original workspace timeout still stands.
+
+| Decision | Independent inputs or alternatives |
+|---|---|
+| Loader line | A dyld prefix with an exact runtime path succeeds. An unrelated prefix with the same path fails. A dyld prefix with a changed suffix or missing delimiter fails. |
+| Race trace | The marker and frame together pass. Removing either one fails. |
+| Calibration result | Valid load and expected output pass. An invalid load with expected output fails. A valid load with unexpected output fails. |
+| Diagnostic branch | Both the quiet and intentional-race arms are exercised. |
+| Sanitizer name and command | Both address and thread arms have exact names, arguments and deadlines. Only thread sets the SHA-256 package optimization. |
+
+Six [ledger controls](decisions/current-scope.json) cover three conditions
+of the form A AND B and three two-arm matches. Twelve named mutations
+bind to these controls. Three more check workspace scope, all features
+and the dependency optimization. The full and parent-comparison plans
+matched across 140 profile jobs. Both include all 15 cases once per Unix
+host per profile.
+
+On macOS arm64 and Docker Linux arm64, debug and release each caught
+15 of 15, with two passing baselines and 51 commands per run. The
+[local archive](decisions/calibration-85d3a3d3.sha256) restored cleanly.
+Run `bash audit` from its extracted directory to check all four receipts,
+process reports, expected failures, plans and calibration logs. Strict
+xtask Clippy passed on macOS. Reconciliation found 12,997 decisions,
+257 files, 5,776 blind spots and 7,906 individual tooling gaps. Four
+decisions are newly visible outside the assertion macro. This is source
+evidence only. The separate hosted TSan dispatch targets an earlier
+revision and cannot qualify this checkout.
