@@ -1273,3 +1273,49 @@ Fresh NAS extraction reproduced the CSV, summary, tooling and direct
 child reports byte for byte on each host. Linux retried the pinned
 toolchain download after a connection closed during setup. Independent
 custody and compiler MC/DC remain open.
+
+## Paired tooling receipt checks at f6c79305
+
+The [pair verifier](../xtask/src/r1_plan/qualify/comparison.rs) now
+checks attached tooling reports when comparing full native collections.
+Both hosts must supply the reports together. Historical pairs without
+either attachment still support parent comparison. The verifier checks
+the report scope, revision, collector pin, exact three target names, parent
+status, object and profile digests and test counts. The [shared aggregation
+code](../xtask/src/coverage_verify/tooling.rs) checks source membership,
+recomputes totals from per-file counts with checked addition and rebuilds
+the missing source list. Each host keeps separate per-target results under
+`tooling.targets`. The production verdict still uses only parent measurements.
+
+Running verifier `f6c79305` on the pinned `cae0b1c7` receipts produced
+byte-identical JSON on macOS and Docker Linux arm64. Removing the two
+tooling sections reproduces the previous comparison. The xtask binary
+lacks eight source mappings on macOS and six on Linux. Four Windows
+modules appear on both missing lists. The quota modules are missing
+on macOS and the APFS modules are missing on Linux. The three empty
+production scopes remain visible and the command still exits 1.
+
+Five modified macOS receipts were each given a fresh outer pin. The
+verifier rejected a missing attachment, a changed command branch count,
+an erased unmapped list, a substituted supervision binary digest and
+a changed main-file region count before printing any comparison.
+This checks receipt consistency. The original native replay is still
+needed to establish the underlying measurements.
+
+Verify the [archive digest](decisions/tooling-pair-f6c79305.sha256) in
+`qualification-f6c79305` on the NAS. Extract to an empty directory, set
+`extracted` to its absolute path and run from the verifier checkout.
+
+```sh
+cargo +1.100.0 build --offline --locked --release -p xtask
+bash "$extracted/compare" "$extracted" target/release/xtask "$extracted/repeated.json"
+cmp "$extracted/repeated.json" "$extracted/mac2.json"
+cmp "$extracted/repeated.json" "$extracted/linux2.json"
+bash "$extracted/negative"
+```
+
+The comparison script requires the incomplete exit and nonempty output.
+The negative script creates a new input directory for its five controls.
+Fresh NAS extraction on macOS reproduced both hosts' JSON and the five
+failure messages. This archive contains receipts and check logs. Raw
+profiles remain in the original `cae0b1c7` archive.

@@ -8151,3 +8151,17 @@ Fresh extraction reproduced both reports and the failed-copy retry.
   reports cover tooling. Keep the incomplete production comparison,
   compiler MC/DC, 5,875 inventory blind spots and final same-source
   qualification open.
+
+### Paired tooling receipt verification
+
+* [Verifier f6c79305](coverage-executables.md#paired-tooling-receipt-checks-at-f6c79305)
+  reconciled all three tooling attachments per host from `cae0b1c7`.
+  Both hosts produced identical comparisons. Five independently repinned
+  inconsistencies failed as expected. The original three production gaps
+  remain open. This did not rerun coverage at the verifier commit.
+* The xtask binary suite passed 400 tests with three ignored on macOS
+  and 438 with one ignored on Docker Linux in each of debug and release.
+  Formatting, strict xtask Clippy and source reconciliation passed on macOS.
+  The inventory now records 13,196 decisions across 260 files with
+  5,883 blind spots. The 17 additional tooling records retain their
+  independent review obligations.
