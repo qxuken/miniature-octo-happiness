@@ -22,6 +22,9 @@ permissions:
 jobs:
   operator-recovery:
     if: github.ref_type == 'tag' || inputs.windows_candidate != '' || !inputs.windows_msrv_only
+    permissions:
+      actions: read
+      contents: read
     name: Operator recovery (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -90,6 +93,7 @@ jobs:
               --output "target/candidate-operator/$profile"
           done
       - name: Retain operator recovery evidence
+        id: operator-upload
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -106,6 +110,55 @@ jobs:
             target/candidate-operator-build/*/write-coordinator
             target/candidate-operator-build/*/weekend-admin.exe
             target/candidate-operator-build/*/write-coordinator.exe
+      # Explicit historical candidates may predate the receipt verifier.
+      - name: Download the uploaded operator drills by ID
+        if: &replay_operator github.ref_type == 'tag' || !inputs.windows_candidate || hashFiles('xtask/tests/incident-steps.tsv') != ''
+        shell: pwsh
+        env:
+          ARTIFACT_ID: ${{ steps.operator-upload.outputs.artifact-id }}
+          ARTIFACT_SHA256: ${{ steps.operator-upload.outputs.artifact-digest }}
+          ARTIFACT_TOKEN: ${{ github.token }}
+          DELIVERED: target/operator-delivered
+        run: &download_verified |
+          if ($env:ARTIFACT_ID -notmatch '^[0-9]+$' -or $env:ARTIFACT_SHA256 -notmatch '^[0-9a-f]{64}$') {
+            throw 'The upload did not report an artifact ID and SHA-256 digest.'
+          }
+          $archive = "$env:DELIVERED.zip"
+          # Download by exact ID without waiting for the run's artifact listing.
+          $uri = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$env:ARTIFACT_ID/zip"
+          Invoke-WebRequest -Uri $uri -Headers @{ Authorization = "Bearer $env:ARTIFACT_TOKEN" } `
+            -ConnectionTimeoutSeconds 10 -OperationTimeoutSeconds 45 -MaximumRetryCount 4 -RetryIntervalSec 2 `
+            -OutFile $archive
+          $digest = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+          if ($digest -ne $env:ARTIFACT_SHA256) {
+            throw "Artifact $env:ARTIFACT_ID SHA-256 mismatch: $digest."
+          }
+          Write-Host "Verified artifact $env:ARTIFACT_ID SHA-256 $digest"
+          Expand-Archive -LiteralPath $archive -DestinationPath $env:DELIVERED
+      - name: Replay downloaded operator drills against the original pins
+        if: *replay_operator
+        shell: pwsh
+        env:
+          INCLUDE_CANDIDATE: ${{ github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' }}
+        run: |
+          $revision = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $triple = (rustc -Vv | Select-String '^host: (.+)$').Matches.Groups[1].Value
+          if (!$triple) { throw 'Missing compiler host' }
+          function Test-OperatorReceipt([string]$relative, [string]$buildMode, [string]$sourceId) {
+            $pin = (Get-FileHash -Algorithm SHA256 "target/$relative/evidence.json").Hash.ToLowerInvariant()
+            Write-Host "Operator receipt $relative SHA-256 $pin"
+            cargo xtask verify-incident --input "target/operator-delivered/$relative" `
+              --revision $revision --artifact-source $sourceId --host $triple `
+              --profile $buildMode --evidence-sha256 $pin
+            if ($LASTEXITCODE -ne 0) { throw "Operator replay failed for $relative" }
+          }
+          Test-OperatorReceipt 'operator-recovery' 'debug' $env:R2_ENGINE_SOURCE
+          Test-OperatorReceipt 'operator-recovery-release' 'release' $env:R2_ENGINE_SOURCE
+          if ($env:INCLUDE_CANDIDATE -eq 'true') {
+            Test-OperatorReceipt 'candidate-operator/debug' 'debug' $revision
+            Test-OperatorReceipt 'candidate-operator/release' 'release' $revision
+          }
   coordinator-package-recovery:
     if: &full_matrix github.ref_type == 'tag' || (!inputs.windows_candidate && !inputs.windows_msrv_only)
     name: Packaged coordinator recovery (${{ matrix.os }})
@@ -152,22 +205,8 @@ jobs:
           ARTIFACT_ID: ${{ steps.coordinator-package-upload.outputs.artifact-id }}
           ARTIFACT_SHA256: ${{ steps.coordinator-package-upload.outputs.artifact-digest }}
           ARTIFACT_TOKEN: ${{ github.token }}
-        run: |
-          if ($env:ARTIFACT_ID -notmatch '^[0-9]+$' -or $env:ARTIFACT_SHA256 -notmatch '^[0-9a-f]{64}$') {
-            throw 'The package upload did not report an artifact ID and SHA-256 digest.'
-          }
-          $archive = 'target/coordinator-delivered.zip'
-          # Download by exact ID without waiting for the run's artifact listing.
-          $uri = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$env:ARTIFACT_ID/zip"
-          Invoke-WebRequest -Uri $uri -Headers @{ Authorization = "Bearer $env:ARTIFACT_TOKEN" } `
-            -ConnectionTimeoutSeconds 10 -OperationTimeoutSeconds 45 -MaximumRetryCount 4 -RetryIntervalSec 2 `
-            -OutFile $archive
-          $digest = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
-          if ($digest -ne $env:ARTIFACT_SHA256) {
-            throw "Artifact $env:ARTIFACT_ID SHA-256 mismatch: $digest."
-          }
-          Write-Host "Verified artifact $env:ARTIFACT_ID SHA-256 $digest"
-          Expand-Archive -LiteralPath $archive -DestinationPath target/coordinator-delivered
+          DELIVERED: target/coordinator-delivered
+        run: *download_verified
       - name: Verify and exercise the delivered package after extraction
         run: cargo xtask coordinator-recovery --package target/coordinator-delivered/coordinator-private-package --expected-source ${{ github.sha }} --output target/coordinator-package-roundtrip
       - name: Retain the post-download recovery evidence

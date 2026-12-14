@@ -498,3 +498,44 @@ discarding the last local proof. If storage is unavailable, mark custody
 pending. Do not silently create a local directory at the mount point.
 Deployment budgets, legal approval, support ownership and actual operator
 acceptance remain explicit human gates.
+
+## Replay operator recovery after download
+
+Use `verify-incident` on a single extracted 85-command drill. Keep
+the original SHA-256 of its `evidence.json` separately. Obtain the
+controller revision, CLI build revision, profile and rustc host triple
+from the build record. Verify the enclosing archive against its saved
+digest before unpacking. Do not derive the expected pin from the copy
+being checked.
+
+```bash
+cargo +1.100.0 xtask verify-incident \
+  --input "$extracted/operator-recovery-release" \
+  --evidence-sha256 "$original_pin" \
+  --revision "$controller" --artifact-source "$cli_source" \
+  --profile release --host x86_64-pc-windows-msvc
+```
+
+The historical pair uses `operator-recovery` for debug and
+`operator-recovery-release` for release. Its CLI revision is
+`2bc8e795934af30d108dae7bc6c7b0cbd5c4715b`. Candidate runs use
+`candidate-operator/debug` and `candidate-operator/release` with both
+SHA arguments set to the checked-out candidate. The independent
+observer builds in debug for both profiles.
+
+The [step list](../xtask/tests/incident-steps.tsv) fixes the command
+order, exit or intentional stop, and program role. Replay checks the
+complete file inventory, retained binaries, process results and selected
+output assertions. These cover the logical fixture, current and retained
+values, journal identities and slots, backup hashes, stale and mixed
+rejections, continued receipts and offline local acknowledgments.
+The verifier reads the saved files without starting any archived program.
+The CLI source revision remains an operator declaration. Keep build logs
+and binary hashes for provenance. Replay does not establish deployment
+authority, external fencing, or a follower durability acknowledgment.
+
+The operator job checks the download against its upload digest and
+replays the extracted receipts with pins from the original output.
+This runs within the existing job. Explicit historical Windows checkouts
+predating the step list skip that replay. Record this as a qualification
+gap when using such a checkout.

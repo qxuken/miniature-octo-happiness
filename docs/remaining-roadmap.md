@@ -7286,3 +7286,47 @@ Reconciliation recorded 20 named source controls across these two
 functions, 12,946 decisions in 256 files, 5,723 blind spots and 7,861
 remaining individual tooling gaps. Compiler MC/DC, macro expansions
 and the outer capture command retain separate obligations.
+
+### Operator replay at 4fd0e45c
+
+The [offline verifier](qualification-automation.md#replay-operator-recovery-after-download)
+replayed eight archived operator drills. All 680 command results and
+2,118 recorded files matched. Counts include repeated files.
+
+| Controller | Declared CLI source | Profiles | Hosts |
+|---|---|---|---|
+| `c33eab88` | `c33eab88` | debug and release | macOS arm64 and Docker Linux arm64 |
+| `16055d09` | `2bc8e795` | debug and release | [hosted Linux and Windows x64](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916) |
+
+The first row used a clean checkout, Rust 1.100.0, offline locked
+builds with all engine features and an unprivileged account on each
+host. Linux used ext4 with external networking disabled. The second
+row reuses the historical controls on #116. Every observer reported
+current revision 4 with value 21 and retained revision 2 with value
+11. The coordinated checkpoint at revision 5 had value 77 and slots
+0 and 1023. After the stale precondition conflict at 6 the final
+observer reported revision 7 and value 111. Both offline local
+acknowledgments remained at 6 and 7 respectively.
+
+Verify the [archive checksum](decisions/incident-replay-4fd0e45.sha256),
+extract into an empty directory, build with
+`cargo +1.100.0 build --offline --locked -p xtask` at `4fd0e45c` and run
+`bash "$extracted/audit"` from the repository with an absolute
+extraction path. Fresh extraction reproduced all eight reports and
+rejected nine altered cases. A changed local acknowledgment failed
+both before and after recalculating the file and report hashes.
+
+Both arm64 hosts passed 39 focused tests per profile and strict Clippy.
+Source reconciliation counted 12,985 decisions in 257 files, 5,759
+blind spots and 7,900 individual tooling gaps, including the new
+verifier. The operator job now replays downloaded drills. Local
+PowerShell 7.6.10 checks used a simulated download of the actual Windows
+ZIP and a four-directory fixture using the macOS results. They rejected
+a changed original pin. Actionlint 1.7.12 and 11 local job-selection
+checks passed. Hosted execution of the new replay steps remains open.
+
+The [focused MSRV run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49221450503)
+and [candidate operator and compatibility run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49221637647)
+target `c33eab88`, before the replay integration. Neither can replace
+a PR check or prove release acceptance. Off-machine proof custody and
+deployment acceptance remain outstanding.
