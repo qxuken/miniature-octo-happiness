@@ -1369,3 +1369,50 @@ bash "$extracted/negative"
 The wrapper checks for the incomplete production result. Fresh extraction
 on macOS reproduced both saved reports and the 16 rejection messages.
 The native raw profiles remain in the original `cae0b1c7` archive.
+
+## Parent receipt checks at 14c12c9d
+
+Two regression tests initially failed against the comparison at
+`8e89e1c0`. An ordinary parent could lack its executable digest or
+report a branch remainder inconsistent with the covered and total
+counts. Both cases reached the comparison.
+
+At `14c12c9d856309bd3ada69ea165d582ff0b6ff6d`, the
+[pair verifier](../xtask/src/r1_plan/qualify/comparison.rs) checks
+each parent even when there is no direct child or tooling attachment.
+It checks the executable digest format, a positive 32-bit process ID,
+unique raw profile basenames, their embedded process IDs and raw digest
+formats. The [native verifier](../xtask/src/coverage_verify.rs) uses
+the same filename checks and also hashes the files on disk.
+
+For a passing test run the comparison requires a merged profile digest
+and a nonempty parent partition. Filtering the raw inventory by process
+ID must reproduce both saved lists in order. Covered plus uncovered
+branches must equal the total. Zero branches still leave the production
+scope unqualified. Empty tests may have raw files but cannot report
+partitions, merged profile or totals. Only native replay verifies the
+actual files, merge and export.
+
+The arm64 macOS and Docker Linux release binaries reproduced the earlier
+`cae0b1c7` comparison byte for byte, including the incomplete verdict
+and 65/68 measured parents on each host. The two new tests passed in
+both profiles. On macOS, twelve altered inputs failed before comparison.
+They change the merged or executable digest, either process ID bound,
+either partition, raw profile uniqueness, name flag, embedded process ID,
+raw digest, or the value or presence of the uncovered count. Each input
+has new collector and replay pins. The prior eleven child and five
+tooling controls still failed as intended.
+
+Check the [digest](decisions/parent-pair-14c12c9d.sha256) in
+`qualification-14c12c9d` on the NAS and extract into a fresh directory.
+From verifier checkout `14c12c9d`, set `extracted` to its absolute path.
+
+```sh
+cargo +1.100.0 build --offline --locked --release -p xtask
+bash "$extracted/readback"
+```
+
+The wrapper expects the incomplete exit with nonempty comparison JSON,
+compares all three saved outputs and checks each rejection message.
+Fresh NAS extraction reproduced these checks. This is receipt replay
+against an earlier collector, with no new compiler measurements.
