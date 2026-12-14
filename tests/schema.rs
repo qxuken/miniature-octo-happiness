@@ -521,6 +521,206 @@ fn raw_writes_bypass_layer_guarantees_and_inconsistent_lookups_are_reported() {
 }
 
 type State = Vec<Vec<(Vec<u8>, Model)>>;
+
+fn assert_rejected(
+    db: &Database,
+    users: Users,
+    before: &weekend_db::Snapshot<'_>,
+    tx: &mut weekend_db::Transaction<'_>,
+) {
+    assert_eq!(tx.state(), TransactionState::Aborted);
+    assert_eq!(tx.commit(), Err(EngineError::Closed));
+    assert_eq!(db.snapshot().revision(), before.revision());
+    assert_eq!(state(&db.snapshot(), users), state(before, users));
+}
+
+#[test]
+fn user_insert_admission_rolls_back_the_entire_draft() {
+    let db = Database::new().unwrap();
+    let users = setup(&db);
+    let before = db.snapshot();
+    for (id, name, email, error) in [
+        (0, "Ann", "ann", Error::InvalidValue),
+        (7, "", "ann", Error::InvalidValue),
+        (7, "Ann", "", Error::InvalidValue),
+        (42, "Ann", "ann", Error::Engine(EngineError::AlreadyExists)),
+        (7, "Ann", "alice@example.test", Error::UniqueViolation),
+    ] {
+        let mut tx = db.begin();
+        users
+            .insert_v1(&db, &mut tx, 8, "Prior", "prior", 21)
+            .unwrap();
+        assert_eq!(
+            users.insert_v1(&db, &mut tx, id, name, email, 20),
+            Err(error)
+        );
+        assert_rejected(&db, users, &before, &mut tx);
+    }
+    let mut tx = db.begin();
+    users.insert_v1(&db, &mut tx, 7, "Ann", "ann", 20).unwrap();
+    assert_eq!(
+        users
+            .find_by_email(&mut tx, "ann")
+            .unwrap()
+            .unwrap()
+            .display_name(),
+        "Ann"
+    );
+    tx.commit().unwrap();
+    assert_eq!(load(&db, users, 7).age(), Age::Years(20));
+}
+
+#[test]
+fn user_lookup_rejects_foreign_envelopes_and_broken_index_targets() {
+    let db = Database::new().unwrap();
+    let users = setup(&db);
+    let mut tx = db.begin();
+    assert!(users.load(&mut tx, 7).unwrap().is_none());
+    assert!(users.find_by_email(&mut tx, "missing").unwrap().is_none());
+    assert_eq!(
+        users
+            .find_by_email(&mut tx, "alice@example.test")
+            .unwrap()
+            .unwrap()
+            .id,
+        42
+    );
+    for (kind, version) in [(USER_TYPE + 1, 1), (USER_TYPE, 4)] {
+        let schema =
+            Schema::build(&db, kind, version, &[spec(NAME, "name", Kind::Bytes)], &[]).unwrap();
+        let foreign = Record::new(&db, &schema).unwrap();
+        tx.put(users.records, &7u64.to_le_bytes(), foreign.as_value())
+            .unwrap();
+        assert_eq!(
+            users.load(&mut tx, 7).err(),
+            Some(Error::UnsupportedVersion)
+        );
+    }
+    for target in [
+        db.none().unwrap(),
+        db.unsigned(0).unwrap(),
+        db.unsigned(8).unwrap(),
+        db.unsigned(42).unwrap(),
+    ] {
+        tx.put(users.emails, b"other", &target).unwrap();
+        assert_eq!(
+            users.find_by_email(&mut tx, "other").err(),
+            Some(Error::IndexInconsistent)
+        );
+    }
+}
+
+#[test]
+fn user_email_reassignment_checks_both_sides_of_the_index() {
+    let db = Database::new().unwrap();
+    let users = setup(&db);
+    let before = db.snapshot();
+    let old = "alice@example.test";
+    for (email, error) in [
+        ("", Error::InvalidValue),
+        ("bob@example.test", Error::UniqueViolation),
+    ] {
+        let mut tx = db.begin();
+        assert_eq!(users.set_email(&db, &mut tx, 42, email), Err(error));
+        assert_rejected(&db, users, &before, &mut tx);
+    }
+    for key in [old, "new"] {
+        let mut tx = db.begin();
+        tx.put(users.emails, key.as_bytes(), &db.none().unwrap())
+            .unwrap();
+        assert_eq!(
+            users.set_email(&db, &mut tx, 42, "new"),
+            Err(Error::IndexInconsistent)
+        );
+        assert_rejected(&db, users, &before, &mut tx);
+    }
+    let mut tx = db.begin();
+    tx.delete(users.emails, old.as_bytes()).unwrap();
+    assert_eq!(users.delete(&mut tx, 42), Err(Error::IndexInconsistent));
+    assert_rejected(&db, users, &before, &mut tx);
+    let mut tx = db.begin();
+    users.set_email(&db, &mut tx, 42, old).unwrap();
+    users.set_email(&db, &mut tx, 42, "new").unwrap();
+    assert!(users.find_by_email(&mut tx, old).unwrap().is_none());
+    assert_eq!(users.find_by_email(&mut tx, "new").unwrap().unwrap().id, 42);
+    tx.commit().unwrap();
+    assert_eq!(load(&db, users, 42).email(), "new");
+    let mut tx = db.begin();
+    users.delete(&mut tx, 42).unwrap();
+    assert!(users.load(&mut tx, 42).unwrap().is_none());
+    assert!(users.find_by_email(&mut tx, "new").unwrap().is_none());
+}
+
+#[test]
+fn user_migration_checks_each_version_and_preserves_the_original_index() {
+    let db = Database::new().unwrap();
+    let users = setup(&db);
+    let mut original = db.snapshot();
+    for version in [1, 2, 3] {
+        let schema = users::descriptor(&db, version).unwrap();
+        assert_eq!(
+            schema.field(NAME).unwrap().unwrap().name(),
+            if version == 1 { "name" } else { "display_name" }
+        );
+        let (id, unit) = if version == 3 {
+            (AGE_MONTHS, "age_months")
+        } else {
+            (AGE_YEARS, "age_years")
+        };
+        assert_eq!(schema.field(id).unwrap().unwrap().name(), unit);
+    }
+    let mut tx = db.begin();
+    assert_eq!(
+        users.set_nickname(&db, &mut tx, 42, NicknameUpdate::None),
+        Err(Error::UnsupportedVersion)
+    );
+    assert_rejected(&db, users, &original, &mut tx);
+    migrate2(&db, users);
+    let mut tx = db.begin();
+    users.set_name_v1(&db, &mut tx, 42, "Legacy").unwrap();
+    users
+        .set_nickname(&db, &mut tx, 42, NicknameUpdate::Text("Al"))
+        .unwrap();
+    assert_eq!(users.migrate_to_v2(&db, &mut tx), Ok(0));
+    assert_eq!(users.migrate_to_v3(&db, &mut tx), Ok(2));
+    users.set_display_name(&db, &mut tx, 42, "Modern").unwrap();
+    tx.commit().unwrap();
+    let current = db.snapshot();
+    let mut tx = db.begin();
+    assert_eq!(
+        users.migrate_to_v2(&db, &mut tx),
+        Err(Error::UnsupportedVersion)
+    );
+    assert_rejected(&db, users, &current, &mut tx);
+    let mut tx = db.begin();
+    assert_eq!(
+        users.set_name_v1(&db, &mut tx, 42, "Legacy"),
+        Err(Error::UnsupportedVersion)
+    );
+    assert_rejected(&db, users, &current, &mut tx);
+    let mut tx = db.begin();
+    assert_eq!(
+        users.set_display_name(&db, &mut tx, 42, ""),
+        Err(Error::InvalidValue)
+    );
+    assert_rejected(&db, users, &current, &mut tx);
+    let user = users
+        .find_by_email(&mut db.snapshot(), "alice@example.test")
+        .unwrap()
+        .unwrap();
+    assert_eq!(user.display_name(), "Modern");
+    assert_eq!(user.nickname(), Nickname::Text("Al"));
+    assert_eq!(user.age(), Age::Months(300));
+    assert_eq!(
+        users
+            .find_by_email(&mut original, "alice@example.test")
+            .unwrap()
+            .unwrap()
+            .age(),
+        Age::Years(25)
+    );
+}
+
 fn state(snapshot: &weekend_db::Snapshot<'_>, users: Users) -> State {
     [users.schemas, users.records, users.emails]
         .iter()
