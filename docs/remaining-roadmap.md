@@ -6700,3 +6700,18 @@ xtask. Runtime and driver queues remain clear.
 This addresses direct diagnostic subprocesses. Full workspace build
 profiles, a same-candidate rerun, emitted-method branch attribution and
 compiler-wide MC/DC remain open.
+
+### Full workspace replay at dbd69a2
+
+The [same-source campaign](coverage-executables.md#full-workspace-replay-at-dbd69a2)
+ran all 68 executables on each host, including the expansion guards.
+The [bundle index](decisions/r1-bundle-dbd69a2.json) preserved the eight
+shared parent gaps while accepting both native coverage receipts.
+The full plan selected 138 mutation jobs. Running that matrix and the
+separate Windows publication checks on one frozen release candidate
+remains outstanding.
+
+Track emitted-method attribution, workspace build profiles and compiler
+MC/DC independently. Direct children and tooling reports remain separate
+from production parent measurements. Local archives await NAS transfer
+and independent custody.

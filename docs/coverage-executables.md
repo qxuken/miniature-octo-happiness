@@ -1015,3 +1015,49 @@ platform and run `bash proof/restore mac` or `bash proof/restore linux`
 using the cache layout of the [parent campaign](#benchmark-and-file-worker-parents-at-31d9322).
 Compare `.report` in the original collection, replay and fresh
 `recheck/evidence.json`.
+
+## Full workspace replay at dbd69a2
+
+Both arm64 hosts collected the same 68 executable labels from clean
+`dbd69a265a8f325c40158949c97a4503fd50e0e5`. All 136 test processes
+returned zero. The [paired report](decisions/r1-coverage-dbd69a2.json)
+still records eight shared empty production scopes. The Linux architecture
+harness also has no tests on macOS. Compared with `31d9322`, the only
+classification change on either host was `expansion_guards`, now measured
+with 100 of 100 branch outcomes.
+
+| Host | Tests passed | Ignored | Measured parents | xtask process | xtask unit branch outcomes in separate tooling report |
+|---|---:|---:|---:|---:|---:|
+| [macOS](decisions/r1-workspace-mac-dbd69a2.csv) | 1,486 | 20 | 59/68 | 401.19 s | 3,186/4,675 |
+| [Docker Linux](decisions/r1-workspace-linux-dbd69a2.csv) | 1,539 | 27 | 60/68 | 610.70 s | 3,390/5,337 |
+
+The collection used the [earlier workspace command](#benchmark-and-file-worker-parents-at-31d9322)
+with the 1,200-second per-process timeout. Each native verifier ran with
+`--require-children --xtask-report`. It checked 68 direct launch profiles
+across five parents per host. Study CLI contributed 9, service diagnostics
+23, audit CLI 9, commands 12 and supervision 15. All three xtask parents
+have separate tooling reports. A separate `coverage-macros` run on each
+host reproduced the 24 compiler diagnostics. These scopes overlap.
+Adding their counts would overstate production coverage.
+
+The [scheduled bundle](decisions/r1-bundle-dbd69a2.json) reproduced the
+paired result under the 138-job plan. Collection, comparison and bundle
+verification each returned 1 as expected. The verifier rejected no
+submitted receipts. It marked coverage degraded and listed five missing
+inputs for this revision, covering the two Unix audits, both Windows
+coordinator profiles and Windows publication. No historical receipts
+were substituted.
+
+Verify the [macOS](decisions/r1-workspace-mac-dbd69a2.sha256) and
+[Linux](decisions/r1-workspace-linux-dbd69a2.sha256) archives in
+`target/archived-proof`. Follow the extraction and toolchain instructions
+for `31d9322` above. Each archive includes both comparison inputs and
+the schedule. Fresh extraction verified 7,428 macOS and 7,498 Linux
+manifest entries. The first macOS rebuild ran out of space after manifest
+verification. Removing redundant working copies freed enough space
+to complete the rebuild from the same extraction.
+
+Both rebuilt verifiers reproduced the parent CSV, summary, direct children,
+tooling and paired reports byte for byte. All 24 compiler case reports
+matched their originals on each host. The archived macOS planner also
+reproduced the bundle index byte for byte.

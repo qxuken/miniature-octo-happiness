@@ -1,0 +1,67 @@
+{
+  "complete": false,
+  "gaps": {
+    "study-peer::cli": {
+      "linux": "unqualified-empty-production-scope",
+      "mac": "unqualified-empty-production-scope"
+    },
+    "study-peer::service_diagnostics": {
+      "linux": "unqualified-empty-production-scope",
+      "mac": "unqualified-empty-production-scope"
+    },
+    "weekend-db-macros::compile_fail": {
+      "linux": "unqualified-empty-production-scope",
+      "mac": "unqualified-empty-production-scope"
+    },
+    "weekend-db-macros::generated": {
+      "linux": "unqualified-empty-production-scope",
+      "mac": "unqualified-empty-production-scope"
+    },
+    "weekend-db::linux_architecture": {
+      "linux": "measured-parent-object",
+      "mac": "unqualified-empty-tests"
+    },
+    "weekend-replicate::audit_cli": {
+      "linux": "unqualified-empty-production-scope",
+      "mac": "unqualified-empty-production-scope"
+    },
+    "xtask::commands": {
+      "linux": "unqualified-empty-production-scope",
+      "mac": "unqualified-empty-production-scope"
+    },
+    "xtask::supervise": {
+      "linux": "unqualified-empty-production-scope",
+      "mac": "unqualified-empty-production-scope"
+    },
+    "xtask::xtask": {
+      "linux": "unqualified-empty-production-scope",
+      "mac": "unqualified-empty-production-scope"
+    }
+  },
+  "labels": 68,
+  "linux": {
+    "collector_commit": "dbd69a265a8f325c40158949c97a4503fd50e0e5",
+    "collector_sha256": "8b00c2519841d9c6d004717ebea6f54dd72a8d84cda3859a23e3cce4c36756ad",
+    "host": "aarch64-unknown-linux-gnu",
+    "measured": 60,
+    "replay_commit": "dbd69a265a8f325c40158949c97a4503fd50e0e5",
+    "replay_dirty": false,
+    "replay_sha256": "c2a5f147a76193f4813b79a51602b93e925580285a70e48d4984587d7f1db4b6",
+    "same_clean_revision": true,
+    "unqualified": 8
+  },
+  "mac": {
+    "collector_commit": "dbd69a265a8f325c40158949c97a4503fd50e0e5",
+    "collector_sha256": "ba269ab5fa9bd46b474161b69472192b9b14658c95a616327dd2d03cef3162eb",
+    "host": "aarch64-apple-darwin",
+    "measured": 59,
+    "replay_commit": "dbd69a265a8f325c40158949c97a4503fd50e0e5",
+    "replay_dirty": false,
+    "replay_sha256": "44cfca4b6b58a2aa26c78ad07b8ff947ec33f2bddf40e602e2ab8ec326ea3f3b",
+    "same_clean_revision": true,
+    "unqualified": 9
+  },
+  "revision": "dbd69a265a8f325c40158949c97a4503fd50e0e5",
+  "scope": "separate parent condition reports only",
+  "unqualified_on_both": 8
+}
