@@ -284,9 +284,55 @@ mod tests {
     }
 
     #[test]
+    fn invalid_schedules_never_turn_into_empty_or_partial_download_plans() {
+        let (mut d, a) = fixture();
+        let collect = |d: &Dispatch, windows| plan(d, std::slice::from_ref(&a), "head", 8, windows);
+        assert_eq!(collect(&d, false).unwrap()[NAME]["state"], "download");
+        assert_eq!(
+            collect(&d, true).unwrap_err().to_string(),
+            "missing dispatch"
+        );
+        d.jobs.insert(PUBLICATION.into(), 99);
+        // A Unix-only capture must ignore the unsupplied publication job.
+        assert_eq!(collect(&d, false).unwrap()[NAME]["state"], "download");
+        let matrix = |rows: Value| json!({"include":rows}).to_string().into_bytes();
+        let mut rows: Value = serde_json::from_slice(&d.files["matrix.json"]).unwrap();
+        rows["include"].as_array_mut().unwrap().pop();
+        d.files
+            .insert("matrix.json".into(), matrix(rows["include"].clone()));
+        assert_eq!(collect(&d, true).unwrap_err().to_string(), "missing job");
+        d.jobs.remove(PUBLICATION);
+        assert_eq!(collect(&d, true).unwrap()[NAME]["state"], "download");
+        for (bytes, expected) in [
+            (matrix(json!([{"os":"unknown"}])), "unsupported worker"),
+            (matrix(json!([{}])), "unsupported worker"),
+            (matrix(Value::Null), "matrix"),
+        ] {
+            d.files.insert("matrix.json".into(), bytes);
+            assert_eq!(collect(&d, false).unwrap_err().to_string(), expected);
+        }
+        d.files.insert("matrix.json".into(), b"{".to_vec());
+        assert!(collect(&d, false).unwrap_err().is::<serde_json::Error>());
+    }
+
+    #[test]
     fn ambiguous_or_mismatched_artifacts_abort_collection() {
         let (dispatch, a) = fixture();
         let check = |items: &[Value]| plan(&dispatch, items, "head", 8, false);
+        assert_eq!(
+            check(std::slice::from_ref(&a)).unwrap()[NAME]["state"],
+            "download"
+        );
+        for (field, message) in [
+            ("id", "artifact ID"),
+            ("size_in_bytes", "artifact size"),
+            ("expired", "expiration status"),
+            ("digest", "artifact digest"),
+        ] {
+            let mut absent = a.clone();
+            absent.as_object_mut().unwrap().remove(field);
+            assert_eq!(check(&[absent]).unwrap_err().to_string(), message);
+        }
         assert!(check(&[a.clone(), a.clone()]).is_err());
         for (path, bad) in [
             ("/workflow_run/id", json!(9)),

@@ -223,7 +223,7 @@
     "xtask/src/r1_plan/qualify/bundle.rs": "f7776f7a844d9f08e26e6d088653278d590470643f2ec4bc4aa543687e716ba0",
     "xtask/src/r1_plan/qualify/comparison.rs": "45123a6542f5bde7e3c7dd897622aa474b66949cf70815d5a48b6353257b09f6",
     "xtask/src/r1_plan/qualify/dispatch.rs": "a82765777a30f97159c2507d35c68137c4ae792541c93e9dfb59eb99b2526a4e",
-    "xtask/src/r1_plan/qualify/dispatch/capture.rs": "424ad20514c8022ef37b4055b2c2d368a37c49ac5bd2c0fb2816735719aea299",
+    "xtask/src/r1_plan/qualify/dispatch/capture.rs": "ce77eafbe81ce2c8d0645a7ab25e9529bb738b4555ee15790d338041707cfcf0",
     "xtask/src/r1_plan/qualify/dispatch/retry.rs": "5be158cd825d55055773b07d6ba5a6c49452c5796bf2f32de1bb75cd56c8bab1",
     "xtask/src/r1_plan/qualify/dispatch/unix.rs": "8272cf1d4b9741304cc38c23544497643d2c23b1b5373a7e843d98c71c216a45",
     "xtask/src/r1_plan/qualify/windows.rs": "ede74d2edf20620cd990594b567bb2243eed16531501b748b61f33bde9c2f027",
@@ -524,7 +524,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "981506b603960144380b5330f4044cf4f44c38ea102cc3411b5ad014a6f604ba",
+    "xtask/tests/mutations.json": "f5ca08bc15d12086896fda595cdb5f56f8953bfbaf21a91d0a819f32cb076b5f",
     "xtask/tests/supervise.rs": "955720b31584d42599caa0b73c0f4a3e684455c591e9b72ed87f7777f312b474",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -114759,6 +114759,643 @@
           ],
           "outcome": true
         }
+      ]
+    },
+    {
+      "name": "HOSTED-CAPTURE-JSON",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+        "owner": "scheduled",
+        "kind": "try_propagation",
+        "conditions": [
+          "serde_json::from_slice(&dispatch.files[\"matrix.json\"])"
+        ],
+        "start_byte": 1945
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+          "name": "invalid_schedules_never_turn_into_empty_or_partial_download_plans"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-capture-json"
+      ]
+    },
+    {
+      "name": "HOSTED-CAPTURE-ROWS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+        "owner": "scheduled",
+        "kind": "for_iteration",
+        "conditions": [
+          "matrix[\"include\"].as_array().context(\"matrix\")?"
+        ],
+        "start_byte": 1983
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+          "name": "windows_uses_each_jobs_attempt_and_only_scheduled_publication"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-capture-rows"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-CAPTURE-INCLUDE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+        "owner": "scheduled",
+        "kind": "try_propagation",
+        "conditions": [
+          "matrix[\"include\"].as_array().context(\"matrix\")"
+        ],
+        "start_byte": 2040
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+          "name": "invalid_schedules_never_turn_into_empty_or_partial_download_plans"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-capture-include"
+      ]
+    },
+    {
+      "name": "HOSTED-CAPTURE-PLATFORM",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+        "owner": "scheduled",
+        "kind": "match",
+        "conditions": [
+          "row[\"os\"].as_str()"
+        ],
+        "start_byte": 2052
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+          "name": "windows_uses_each_jobs_attempt_and_only_scheduled_publication"
+        },
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+          "name": "invalid_schedules_never_turn_into_empty_or_partial_download_plans"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-capture-unix",
+        "r1-hosted-capture-accepted",
+        "r1-hosted-capture-unknown"
+      ],
+      "arms": [
+        "Some (\"windows-latest\")",
+        "Some (\"ubuntu-latest\" | \"macos-latest\" | \"windows-latest\")",
+        "_"
+      ]
+    },
+    {
+      "name": "HOSTED-CAPTURE-UNIX",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+        "owner": "scheduled",
+        "kind": "match_guard",
+        "conditions": [
+          "!include_windows"
+        ],
+        "start_byte": 2117
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+          "name": "windows_uses_each_jobs_attempt_and_only_scheduled_publication"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-capture-unix"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-CAPTURE-WORKER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+        "owner": "scheduled",
+        "kind": "try_propagation",
+        "conditions": [
+          "dispatch.worker(row)"
+        ],
+        "start_byte": 2360
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+          "name": "invalid_schedules_never_turn_into_empty_or_partial_download_plans"
+        },
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+          "name": "windows_uses_each_jobs_attempt_and_only_scheduled_publication"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-capture-worker"
+      ]
+    },
+    {
+      "name": "HOSTED-CAPTURE-ALL",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+        "owner": "scheduled",
+        "kind": "if",
+        "conditions": [
+          "include_windows",
+          "let Some(&id) = dispatch.jobs.get(PUBLICATION)"
+        ],
+        "start_byte": 2421
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+          "name": "windows_uses_each_jobs_attempt_and_only_scheduled_publication"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-capture-all",
+        "r1-hosted-capture-publication"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-CAPTURE-BOTH",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+        "owner": "scheduled",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "include_windows",
+          "let Some(&id) = dispatch.jobs.get(PUBLICATION)"
+        ],
+        "start_byte": 2424
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+          "name": "windows_uses_each_jobs_attempt_and_only_scheduled_publication"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-capture-all",
+        "r1-hosted-capture-publication"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-CAPTURE-PUBLICATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+        "owner": "scheduled",
+        "kind": "pattern_test",
+        "conditions": [
+          "dispatch.jobs.get(PUBLICATION)"
+        ],
+        "start_byte": 2443
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+          "name": "windows_uses_each_jobs_attempt_and_only_scheduled_publication"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-capture-publication"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-CAPTURE-REFERENCE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+        "owner": "scheduled",
+        "kind": "try_propagation",
+        "conditions": [
+          "dispatch.artifact(id, \"r1-windows-logical-publication\")"
+        ],
+        "start_byte": 2599
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+          "name": "invalid_schedules_never_turn_into_empty_or_partial_download_plans"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-capture-reference"
+      ]
+    },
+    {
+      "name": "HOSTED-CAPTURE-OUTPUTS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+        "owner": "plan",
+        "kind": "for_iteration",
+        "conditions": [
+          "scheduled(dispatch, include_windows)?"
+        ],
+        "start_byte": 2869
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+          "name": "windows_uses_each_jobs_attempt_and_only_scheduled_publication"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-capture-outputs"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-CAPTURE-SCHEDULE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+        "owner": "plan",
+        "kind": "try_propagation",
+        "conditions": [
+          "scheduled(dispatch, include_windows)"
+        ],
+        "start_byte": 2976
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+          "name": "invalid_schedules_never_turn_into_empty_or_partial_download_plans"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-capture-schedule"
+      ]
+    },
+    {
+      "name": "HOSTED-CAPTURE-SUCCESS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+        "owner": "plan",
+        "kind": "if",
+        "conditions": [
+          "!dispatch.passed.contains(&id)"
+        ],
+        "start_byte": 3123
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+          "name": "only_successful_jobs_offer_the_exact_attempt_for_download"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-capture-success"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-CAPTURE-FINISHED",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+        "owner": "plan",
+        "kind": "if",
+        "conditions": [
+          "job[\"status\"] == \"completed\""
+        ],
+        "start_byte": 3188
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+          "name": "only_successful_jobs_offer_the_exact_attempt_for_download"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-capture-finished"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-CAPTURE-ABSENCE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+        "owner": "plan",
+        "kind": "let_else",
+        "conditions": [
+          "matches.next()"
+        ],
+        "start_byte": 3443
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+          "name": "only_successful_jobs_offer_the_exact_attempt_for_download"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-capture-absence"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-CAPTURE-IDENTITY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+        "owner": "plan",
+        "kind": "try_propagation",
+        "conditions": [
+          "a[\"id\"].as_u64().context(\"artifact ID\")"
+        ],
+        "start_byte": 3693
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+          "name": "ambiguous_or_mismatched_artifacts_abort_collection"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-capture-identity"
+      ]
+    },
+    {
+      "name": "HOSTED-CAPTURE-EXPIRED",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+        "owner": "plan",
+        "kind": "if",
+        "conditions": [
+          "a[\"expired\"].as_bool().context(\"expiration status\")?"
+        ],
+        "start_byte": 3988
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+          "name": "only_successful_jobs_offer_the_exact_attempt_for_download"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-capture-expired"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-CAPTURE-EXPIRY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+        "owner": "plan",
+        "kind": "try_propagation",
+        "conditions": [
+          "a[\"expired\"].as_bool().context(\"expiration status\")"
+        ],
+        "start_byte": 4042
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+          "name": "ambiguous_or_mismatched_artifacts_abort_collection"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-capture-expiry"
+      ]
+    },
+    {
+      "name": "HOSTED-CAPTURE-DIGEST",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+        "owner": "plan",
+        "kind": "try_propagation",
+        "conditions": [
+          "a[\"digest\"]\n            .as_str()\n            .and_then(|s| s.strip_prefix(\"sha256:\"))\n            .context(\"artifact digest\")"
+        ],
+        "start_byte": 4270
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+          "name": "ambiguous_or_mismatched_artifacts_abort_collection"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-capture-digest"
+      ]
+    },
+    {
+      "name": "HOSTED-CAPTURE-SIZE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+        "owner": "plan",
+        "kind": "try_propagation",
+        "conditions": [
+          "a[\"size_in_bytes\"].as_u64().context(\"artifact size\")"
+        ],
+        "start_byte": 4574
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+          "name": "ambiguous_or_mismatched_artifacts_abort_collection"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-capture-size"
       ]
     }
   ],
