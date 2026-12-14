@@ -7529,3 +7529,15 @@ both hosts. The source review reconciled 13,014 decisions in 257 files
 with 5,786 blind spots and 7,912 open tooling decisions. Two new error
 propagation decisions remain. Deployment measurements and owner acceptance
 of workload and service budgets remain open.
+
+### SQLite indexed history rollback at 3e0239f0
+
+The [failure table](sqlite-baseline.md#indexed-history-failure-controls-at-3e0239f0)
+covers both key refresh calls, indexed reads, catalog traversal and
+rollback before a successful retry. Both macOS and Docker Linux arm64
+passed all 15 SQLite worker tests in debug and release and strict Clippy.
+The restored archive verified 84 mutation outcomes across 296 commands
+and independently reproduced three full-width SQLite images. The source
+inventory reconciled 13,018 decisions in 257 files, 5,786 blind spots
+and 7,895 individual tooling gaps. These checks cover the comparison
+fixture. Compiler MC/DC and deployment acceptance remain open.

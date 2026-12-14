@@ -552,3 +552,30 @@ head, catalog and every ordered key, epoch and payload matched an
 independent generator in all 12 SQLite files. The compacted files start
 at epoch 1 and the backup and restored images include seed epoch 0.
 All recorded artifact hashes matched before and after replay.
+
+### Indexed history failure controls at 3e0239f0
+
+The SQLite fixture now starts an immediate transaction before constructing
+the keep set. It checks the independent required version count before
+commit. Previously a count mismatch could fail the benchmark after the
+deletion had committed. The fixture now rolls back on an early return,
+including a failed deferred constraint at commit. The earlier timing
+table remains specific to its original revision.
+
+| Operation | Successful observation | Failure observation |
+|---|---|---|
+| Key refresh in verification and reclamation | A new temporary key table reflects all stored keys | A preexisting view supplies the right keys but cannot be dropped as a table. Both paths propagate the refresh error. |
+| Read visible versions | Empty, single-row and multi-row views match the grouped query | Missing key table, invalid key type or width, text payload and negative epoch fail before acceptance. |
+| Read bookmarks | All catalog entries and retained states match | Invalid ID and epoch preserve the column error. Damage to the last expected view fails even after earlier views pass. A misdated stored row preserves the epoch error. |
+| Start reclamation | The worker obtains its own transaction and builds the keep set for every bookmark | An existing transaction remains active. A conflicting temporary table or incomplete version schema fails before deletion. |
+| Delete and count | Surviving versions match the required count | An AFTER DELETE trigger fails after a deletion or reinserts discarded seed rows. Both restore the original count. |
+| Commit | A fresh connection retries and verifies the surviving history | A deferred foreign-key failure rolls back. All pre-GC versions remain after reopen. |
+
+The [ledger](decisions/current-scope.json) binds 21 decisions to seven
+tests. The [archive](decisions/sqlite-errors-3e0239f0.sha256) contains
+the four mutation campaigns and a separate unpaced macOS run. After
+extraction on macOS arm64, run `bash audit` and `bash check-images`.
+The independent generator compares SQLite integrity, head, ordered
+bookmarks and every key, epoch and payload. It expects 131,328 versions
+in backup and restore and 131,072 after compaction for 512 bookmarks
+with all 256 keys replaced at each epoch.
