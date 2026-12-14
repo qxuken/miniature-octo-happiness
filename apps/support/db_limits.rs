@@ -35,6 +35,46 @@ pub fn parse(args: &[OsString]) -> Result<(Option<Limits>, &[OsString])> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_limit_has_a_distinct_slot_and_duplicate_bit() {
+        assert_eq!(parse(&[]), Ok((None, &[][..])));
+        assert_eq!(parse(&["--db-limits".into()]), Err(Error::Invalid));
+        let fields = [
+            "max_bytes=11",
+            "max_value_bytes=12",
+            "max_collection_keys=13",
+            "max_entries=14",
+            "max_live_bytes=15",
+            "max_depth=16",
+            "max_writes=17",
+            "max_observations=18",
+            "max_transaction_bytes=19",
+        ];
+        let profile = fields.join(",");
+        let args = ["--db-limits".into(), profile.clone().into(), "check".into()];
+        let expected = Limits {
+            max_bytes: 11,
+            max_value_bytes: 12,
+            max_collection_keys: 13,
+            max_entries: 14,
+            max_live_bytes: 15,
+            max_depth: 16,
+            max_writes: 17,
+            max_observations: 18,
+            max_transaction_bytes: 19,
+        };
+        assert_eq!(parse(&args), Ok((Some(expected), &args[2..])));
+        for field in fields {
+            let repeated = format!("{profile},{field}");
+            assert_eq!(
+                parse(&["--db-limits".into(), repeated.into()]),
+                Err(Error::Invalid),
+                "{field}"
+            );
+        }
+    }
+
     #[test]
     fn profile_is_explicit_and_unambiguous() {
         assert!(parse(&["check".into()]).unwrap().0.is_none());

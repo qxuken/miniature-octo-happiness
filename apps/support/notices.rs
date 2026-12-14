@@ -106,6 +106,35 @@ impl Drop for Notices {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn byte_limit_and_failed_sink_account_for_drops_independently() {
+        let (observed, lines) = mpsc::channel();
+        let mut notices = Notices::new(move |line| {
+            observed.send(line.to_owned()).unwrap();
+            line != "stop"
+        });
+        let limit = "é".repeat(2048);
+        notices.report(format!("{limit}!"));
+        assert_eq!(notices.dropped(), 1);
+        notices.report(limit.clone());
+        assert_eq!(notices.dropped(), 1);
+        let timeout = Duration::from_secs(5);
+        assert_eq!(lines.recv_timeout(timeout).unwrap(), limit);
+
+        notices.report("stop".into());
+        assert_eq!(lines.recv_timeout(timeout).unwrap(), "stop");
+        notices
+            .done
+            .get_mut()
+            .unwrap()
+            .recv_timeout(timeout)
+            .unwrap();
+        assert_eq!(notices.dropped(), 1);
+        notices.report("after shutdown".into());
+        assert_eq!(notices.dropped(), 2);
+    }
+
     #[test]
     fn stalled_sink_has_bounded_queue_and_shutdown() {
         let (entered, started) = mpsc::channel();
