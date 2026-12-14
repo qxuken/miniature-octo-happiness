@@ -7514,3 +7514,18 @@ with the new release binary reproduced the exact pins and incomplete
 result. Reconciliation found 13,012 decisions, 257 files, 5,785 blind
 spots and 7,910 individual tooling gaps. The checks do not establish
 compiler MC/DC or complete the hosted campaign.
+
+### R3 indexed SQLite history comparison at 9a2584e5
+
+The [updated comparison](sqlite-baseline.md#indexed-sqlite-history-at-9a2584e5)
+replaces a repeated history scan with indexed version lookups. The large
+verified restore advantage in the previous comparison disappeared.
+The macOS and Docker Linux arm64 runs preserved digest
+`6057635051539765093` across all eight workers and independently checked
+24 restored archive images. Ten SQLite worker tests passed per host per
+profile, plus strict worker Clippy on each host. The two existing version
+epoch and retained-state mutations were caught in debug and release on
+both hosts. The source review reconciled 13,014 decisions in 257 files
+with 5,786 blind spots and 7,912 open tooling decisions. Two new error
+propagation decisions remain. Deployment measurements and owner acceptance
+of workload and service budgets remain open.
