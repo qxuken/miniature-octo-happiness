@@ -53436,6 +53436,30 @@
       "exact_test": "delivery_matrix::tests::workspace_transcript_requires_each_verdict_and_matching_test_counts",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-libtest-notice-position",
+      "file": "xtask/src/mutations.rs",
+      "old": "*index != 1",
+      "new": "false",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "mutations::tests::exact_verdict_allows_one_matching_progress_notice_before_the_result",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-libtest-notice-identity",
+      "file": "xtask/src/mutations.rs",
+      "old": "*line != progress",
+      "new": "false",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "mutations::tests::exact_verdict_allows_one_matching_progress_notice_before_the_result",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

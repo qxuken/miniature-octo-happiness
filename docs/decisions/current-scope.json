@@ -203,7 +203,7 @@
     "xtask/src/migration.rs": "59a95a3f58847ed13b95e2c416d4cdbf630ea5b138462b3be71b7e3bc1a11895",
     "xtask/src/monthly_workload.rs": "908c0003f5d40873e75f5f2a573826f9abe91818f21370fd4ec1765910ce90fe",
     "xtask/src/msrv.rs": "d876ce05f0186880ecaccad0127023f48c865fccdd936665f47f4995be3e7910",
-    "xtask/src/mutations.rs": "0ea5f6268fb790f7495cf329bb0accd8972bf44209ef2f9c7beec6077c763087",
+    "xtask/src/mutations.rs": "0fa14d91620d8f6ab8b5d11bfad1065dddfca9c6fac449cc82e1480d04c5a95c",
     "xtask/src/mutations/receipt.rs": "90d205e2a5b63fa25d149f7f2f1a4f65d5e0309d886f59bdf4e79f5ba65276ee",
     "xtask/src/mutations/windows_receipt.rs": "63446c8e6801230d98b1502df2ae43b4f65223c42bb76e3036adaca215a07b9b",
     "xtask/src/mutations_windows.rs": "975752a2f4a406e8ad1909b2a72a13de5a208cce1c0324e8dbbd3d21fc14b3c8",
@@ -519,14 +519,14 @@
     "xtask/src/assurance.rs": "a905e07220d815c4655344f95e88ff9db10d0ff69e4b0e8309d9d19b0f082dee",
     "xtask/src/coordinator_recovery.rs": "d29dfd88d57a1cd5d964a2358a2615b37b783f2268fc84791592fa07ce20f32d",
     "xtask/src/incident_recovery.rs": "31caed485012a32064b678a8813c2536b8af550f3396bab2cc9acde893397cdb",
-    "xtask/src/mutations.rs": "0ea5f6268fb790f7495cf329bb0accd8972bf44209ef2f9c7beec6077c763087",
+    "xtask/src/mutations.rs": "0fa14d91620d8f6ab8b5d11bfad1065dddfca9c6fac449cc82e1480d04c5a95c",
     "xtask/src/windows_compatibility.rs": "addca6fc20d300c52b5dcd956e1fadc0e6e38dc6795799d0849a2367b5935f46",
     "xtask/tests/commands.rs": "5e2eaf63ee8cb1363e987508b7ddceff2f7983fab24f0816da93cd2cd8f8366b",
     "xtask/tests/incident-steps.tsv": "ec2a59ca91cd4258b55577b9b139f0a3a0552a09587d20c2f41e63aec0e3d0da",
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "40581deb753c75c102e448c85b21ea7800dc9021e0413a1419226fac65b12b0a",
+    "xtask/tests/mutations.json": "3fcf578e45056cadc27af127b4896cd9408892bbd5800c6629c2fbfcd433865f",
     "xtask/tests/supervise.rs": "955720b31584d42599caa0b73c0f4a3e684455c591e9b72ed87f7777f312b474",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -638,7 +638,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 6394
+    "xtask::xtask": 6395
   },
   "groups": [
     {
@@ -95864,7 +95864,7 @@
         "conditions": [
           "fs::read(output.join(format!(\"{label}.stdout.log\")))"
         ],
-        "start_byte": 10247
+        "start_byte": 10530
       },
       "tests": [
         {
@@ -95887,7 +95887,7 @@
         "conditions": [
           "fs::read(output.join(format!(\"{label}.stderr.log\")))"
         ],
-        "start_byte": 10319
+        "start_byte": 10602
       },
       "tests": [
         {
@@ -95910,7 +95910,7 @@
         "conditions": [
           "String::from_utf8_lossy(&stderr).contains(\"running 0 tests\")"
         ],
-        "start_byte": 10326
+        "start_byte": 10609
       },
       "tests": [
         {
@@ -95947,7 +95947,7 @@
         "conditions": [
           "mutant"
         ],
-        "start_byte": 10479
+        "start_byte": 10762
       },
       "tests": [
         {
@@ -95985,7 +95985,7 @@
           "expected_test_outcome(case, &stdout, \"FAILED\")",
           "caught(report, &log)"
         ],
-        "start_byte": 10499
+        "start_byte": 10782
       },
       "tests": [
         {
@@ -96033,7 +96033,7 @@
           "expected_test_outcome(case, &stdout, \"ok\")",
           "baseline(report, &log)"
         ],
-        "start_byte": 10591
+        "start_byte": 10874
       },
       "tests": [
         {
@@ -102637,7 +102637,7 @@
         "conditions": [
           "host"
         ],
-        "start_byte": 12823
+        "start_byte": 13106
       },
       "tests": [
         {
@@ -102668,7 +102668,7 @@
           "prefixes.is_empty()",
           "prefixes.iter().any(|p| c.name.starts_with(p))"
         ],
-        "start_byte": 13052
+        "start_byte": 13335
       },
       "tests": [
         {
@@ -103280,7 +103280,7 @@
           "line.starts_with(\"running \")",
           "line.starts_with(\"test \")"
         ],
-        "start_byte": 8353
+        "start_byte": 8433
       },
       "tests": [
         {
@@ -103328,7 +103328,7 @@
           "results.next() != Some(\"running 1 test\")",
           "results.next() != Some(expected.as_str())"
         ],
-        "start_byte": 8474
+        "start_byte": 8757
       },
       "tests": [
         {
@@ -103376,7 +103376,7 @@
           "results.next() != Some(\"running 1 test\")",
           "results.next() != Some(expected.as_str())"
         ],
-        "start_byte": 8477
+        "start_byte": 8760
       },
       "tests": [
         {
@@ -103423,7 +103423,7 @@
         "conditions": [
           "results.next()"
         ],
-        "start_byte": 8597
+        "start_byte": 8880
       },
       "tests": [
         {
@@ -103460,7 +103460,7 @@
         "conditions": [
           "outcome"
         ],
-        "start_byte": 8685
+        "start_byte": 8968
       },
       "tests": [
         {
@@ -103491,7 +103491,7 @@
           "results.next().is_none()",
           "summary\n            .strip_prefix(prefix)\n            .is_some_and(|s| suffix.is_match(s))"
         ],
-        "start_byte": 9009
+        "start_byte": 9292
       },
       "tests": [
         {
@@ -117690,6 +117690,54 @@
         },
         {
           "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "WORKER-LIBTEST-NOTICE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/mutations.rs",
+        "owner": "exact_test_result",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "*index != 1",
+          "*line != progress"
+        ],
+        "start_byte": 8630
+      },
+      "tests": [
+        {
+          "file": "xtask/src/mutations.rs",
+          "name": "exact_verdict_allows_one_matching_progress_notice_before_the_result"
+        }
+      ],
+      "mutations": [
+        "r1-libtest-notice-position",
+        "r1-libtest-notice-identity"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
             true
           ],
           "outcome": true

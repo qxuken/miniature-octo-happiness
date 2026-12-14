@@ -251,9 +251,14 @@ fn command(case: &Case, toolchain: Option<&str>, release: bool) -> Vec<String> {
     args
 }
 fn exact_test_result(log: &str, test: &str, outcome: &str) -> bool {
+    let progress = format!("test {test} has been running for over 60 seconds");
     let mut results = log
         .lines()
-        .filter(|line| line.starts_with("running ") || line.starts_with("test "));
+        .filter(|line| line.starts_with("running ") || line.starts_with("test "))
+        .enumerate()
+        // Only the slot between the single-test heading and its result is optional.
+        .filter(|(index, line)| *index != 1 || *line != progress)
+        .map(|(_, line)| line);
     let expected = format!("test {test} ... {outcome}");
     if results.next() != Some("running 1 test") || results.next() != Some(expected.as_str()) {
         return false;
@@ -1117,6 +1122,35 @@ mod tests {
                 apply(&case, &format!("{source}{tests}")).unwrap(),
                 format!("{expected}{tests}")
             );
+        }
+    }
+
+    #[test]
+    fn exact_verdict_allows_one_matching_progress_notice_before_the_result() {
+        let test = "resource_campaign::tests::restored_resource_evidence_requires_separate_controller_pin_and_worker_identity";
+        let notice = format!("test {test} has been running for over 60 seconds");
+        let pass = format!(
+            "\nrunning 1 test\n{notice}\ntest {test} ... ok\n\n\
+             test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 366 filtered out; finished in 62.99s\n\n"
+        );
+        assert!(exact_test_result(&pass, test, "ok"));
+        let fail = pass
+            .replace("ok", "FAILED")
+            .replace("1 passed; 0 failed", "0 passed; 1 failed")
+            .replace('\n', "\r\n");
+        assert!(exact_test_result(&fail, test, "FAILED"));
+        assert!(!exact_test_result(&fail, test, "ok"));
+        for invalid in [
+            pass.replace(&notice, &format!("{notice}\n{notice}")),
+            pass.replace(&notice, "test other has been running for over 60 seconds"),
+            pass.replace("60 seconds", "60 seconds extra"),
+            pass.replace(&format!("test {test} ... ok"), ""),
+            pass.replace(&format!("{notice}\n"), "")
+                .replace("... ok", &format!("... ok\n{notice}")),
+            pass.replace("running 1 test", &format!("{notice}\nrunning 1 test")),
+            pass.replace("0 failed", "1 failed"),
+        ] {
+            assert!(!exact_test_result(&invalid, test, "ok"));
         }
     }
 
