@@ -1,5 +1,62 @@
 # Work remaining after the first review checkpoints
 
+## Architecture follow-up on 14 December 2026
+
+The [review](architecture-review.md) used `822c4c5f`. The six implementation
+batches through `c7ead9f3` are local checkpoints. See [current support](current-support.md)
+for the caller contract and [source qualification](qualification.md) for the
+reconciled denominator. No crate was published.
+
+| Batch | Observed result | Remaining boundary |
+|---|---|---|
+| 1. Failure semantics | The external client saw recovery required after every injected destination write and first-sync error. A failed typed marker read returned the underlying I/O error. C and Odin can query recovery state. | Reconcile unknown outcomes before retry. Native Windows execution remains separate. |
+| 2. Operations | A common admission profile covered streaming import, check, backup, compaction and capture. Salvage copied a retained 64 MiB BLOB. TLS transfer and reopen preserved 4,097 keys and both 2 MiB BLOB versions. Unix installation uses a no-replace rename. | Physical capacity, logical envelope and transfer limits remain independent. No in-place exchange on Windows. |
+| 3. Read cost and lifetime | With a 512 KiB budget the client counted, found and deleted a 2 MiB BLOB, scanned zero remaining rows and committed. Holding the closed draft and dropping it both measured 392 live core bytes in this run. | Membership does not validate payload contents. Live snapshots retain their pins. |
+| 4. Typed workflows | 512 and 513 task restores succeeded. The CLI restored 513 rows twice, with redo IDs 2 and 3. The fault sweep recovered the row and bookmark together. A 129-row upgrade committed twice, then did no work on rerun. Two refused registrations stayed at revision 4. | Registration preflight only covers predictable refusals. A later failure can leave an empty collection. Restore still scans both versions. Shared-index absence can cause a cross-table conflict, tested with a fresh retry. |
+| 5. Services | Tested stopped-worker command routing, actor components, a stalled diagnostics sink and a live authenticated poll returning revision 4 with zero manifest headroom. | Samples are best effort. Worker status is observed on commands. Reconnect and uncertain edit reconciliation remain explicit. A poll is no assurance of future install capacity. |
+| 6. Developer evidence | Three storage guide snippets executed. The generated matrix checked 9 limits and 64 native names. The relocation report proposed 702 byte moves, all matching the reviewed manifest, and flagged 238 controls for manual treatment. | Proposals confer no execution credit. Historical results stay bound to their original inputs. |
+
+### Local verification
+
+Rust 1.100.0, offline and locked, all workspace features. These runs span the
+implementation and the final test and documentation refresh. They are not
+one immutable release-candidate campaign.
+
+| Host | Debug passed / ignored | Release passed / ignored |
+|---|---:|---:|
+| macOS arm64 | 1,598 / 21 | 1,597 / 21 |
+| Linux arm64 in Docker | 1,648 / 28 | 1,648 / 28 |
+
+The macOS release build began before the final cross-table test was added.
+A separate optimized rerun passed that case and the two service cases.
+The standalone inventory passed all 60 tests in each profile on macOS.
+Workspace formatting, Clippy with warnings denied, strict reconciliation,
+generated summary comparison and Odin signature checks passed. The memory
+and file C consumers passed on both hosts. The Odin consumer passed on macOS.
+
+In debug, 67 selected controls on macOS and one Linux rename control
+caught their intended changes. The initial macOS run rejected two groups
+after the working sources changed. Both passed from a fixed copy. A second
+correction qualified the salvage error type and targeted the first parent
+lookup in the moved-directory scenario. The corrected group passed with
+genuine test failures. This subset does not replace the full R1 campaign.
+
+### Next work
+
+1. Review the 656 runtime records awaiting individual disposition. The typed
+   runtime has 264, core 174, task packages 99, Study 51, replication CLI 35,
+   coordinator 25 and derives 8. New decisions and invalidated full-file pins
+   both contribute. Start with publication and recovery, then typed restore.
+2. Revisit the 20 driver and 8,016 tooling records and 5,943 AST blind spots
+   as separate evidence classes. The 13,442 inventoried decisions are source
+   records. Compiler-wide MC/DC remains unmeasured.
+3. The comparison against `822c4c5f` plans a full R1 campaign across 78
+   profile jobs. Run the complete campaign, Windows native paths and delivered
+   artifact checks on the candidate, then continue the R2–R7 gates below.
+   Keep local commit and follower durability evidence separate.
+
+## Earlier checkpoints
+
 The [private production PR roadmap](production-pr-roadmap.md) turns the
 remaining release gates into reviewable batches and defines their stack order.
 
