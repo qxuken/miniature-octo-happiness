@@ -958,7 +958,17 @@ mod tests {
         assert!(workspace_results(PASS, &docs, false).is_err());
         assert!(workspace_results(&format!("{both}\n{both}"), &docs, false).is_err());
         assert!(verify(&both).is_err());
-        let mixed=PASS.replace("1 test\n","3 tests\nrunning 1 test\ntest a has been running for over 60 seconds\ntest b ... ignored\ntest c ... ignored, slow\n").replace("0 ignored","2 ignored");
+        let mixed = PASS
+            .replace(
+                "1 test\n",
+                concat!(
+                    "3 tests\nrunning 1 test\n",
+                    "test a has been running for over 60 seconds\n",
+                    "test b ... ignored\ntest c ... ignored, slow\n",
+                ),
+            )
+            .replace("0 ignored", "2 ignored");
+
         verify(&mixed.replace('\n', "\r\n")).unwrap();
         assert!(verify(&mixed.replace("running 1 test", "running 2 tests")).is_err());
         for (old, new) in [
@@ -977,7 +987,10 @@ mod tests {
             ("0 ignored", "1 ignored"),
             ("0 filtered", "1 filtered"),
         ] {
-            assert!(verify(&PASS.replace(old, new)).is_err(), "{old} -> {new}");
+            assert!(
+                verify(&PASS.replace(old, new)).is_err(),
+                "accepted substitution {old:?} -> {new:?}"
+            );
         }
         assert!(verify("").is_err());
         assert!(verify("running 1 test\ntest a ... ok").is_err());

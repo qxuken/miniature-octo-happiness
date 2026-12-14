@@ -188,7 +188,7 @@
     "xtask/src/coverage_verify/tooling.rs": "bfa464384f076f5081b857f3049108ce8ce3ebf204d270dedbce2e7f07d2c8dc",
     "xtask/src/delivered_faults.rs": "adb0c3f9e44844324ba67e6550123424b4b6fd2231605c3c39dd23d01c795861",
     "xtask/src/delivery.rs": "6fd257af131db1925e24b1ed44752d824be5e615f5f59e8361b184fb372f0d63",
-    "xtask/src/delivery_matrix.rs": "b2363e3c3fa3e87d33c46e4f39d18389cb9784a79f252231ad3035c9e534ed96",
+    "xtask/src/delivery_matrix.rs": "25885d4fcabc9c919fc26581c5e2772de8f6c902d4e2e72159895f82a8db594b",
     "xtask/src/faults.rs": "0c9fa8a9b335557b4ed3605a16fcf90a96cd891ba845d03a0f4c60adc47c5b9c",
     "xtask/src/follower_backup.rs": "27635ce94ecaebc27c6ba86dc3ec6d7ef63761bcaa260300522b734c4dfbc713",
     "xtask/src/fuzz.rs": "c49a25a0031ab3cbeaa6b4d303e0c396e2f7c2df8bf2825646403dcd41988680",
