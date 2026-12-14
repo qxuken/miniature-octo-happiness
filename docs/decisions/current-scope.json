@@ -200,7 +200,7 @@
     "xtask/src/monthly_workload.rs": "908c0003f5d40873e75f5f2a573826f9abe91818f21370fd4ec1765910ce90fe",
     "xtask/src/msrv.rs": "d876ce05f0186880ecaccad0127023f48c865fccdd936665f47f4995be3e7910",
     "xtask/src/mutations.rs": "57f1ad90f43e9bc50a82561f5cab92d7ca5272cc86b2e1eaa76d4044e0a435a5",
-    "xtask/src/mutations/receipt.rs": "f1505f97f3f7f4e1db0fed95feea49ab76151ad9b76780c71d6c7682a77c5b07",
+    "xtask/src/mutations/receipt.rs": "8a67d8d934b7c262bed871a894210de2781ea6c2e944555412406f568d329df3",
     "xtask/src/mutations_windows.rs": "45b4d3b81004c59903fd36c27b30c4c039b3cca29243b4e34b5ecafceb2c0b0a",
     "xtask/src/notices.rs": "2d6834d5a92a0a43df738e84df3ef501a04a4ba380ac71949324cf930335862a",
     "xtask/src/odin.rs": "55a8891d656441f220f7c4e0f4ff0221d6574d7411cda34ee73bf3b2c02369aa",
@@ -215,8 +215,9 @@
     "xtask/src/quota_oracle.rs": "b7140f47ab10e3c96237a22f76cd995103a884e0375fc4843e3d27e56cc36756",
     "xtask/src/quota_writeback.rs": "946fba589218567fc275f45e648b8fed8cb87a91ef1dcc3a3bbf071b0fe2d4b4",
     "xtask/src/r1_plan.rs": "e43b6da637f83e41fef26b35485a682afe4f7409e153e0e137dc4625bcc6c1d1",
-    "xtask/src/r1_plan/qualify.rs": "0d09551a3e16fcf53a8ffd2424aa90eee7baa2a6a6d2a5427c94c1ec81a3f2a2",
-    "xtask/src/r1_plan/qualify/worker.rs": "06181001c771e2971e44138c9bdd64ad1b071f32c2e012e57e0a714296b504f8",
+    "xtask/src/r1_plan/qualify.rs": "2f7691c14c16441ec233b2fafb65595084a6a5c79afb3c0df542e8405f2a6242",
+    "xtask/src/r1_plan/qualify/worker.rs": "a6a638ab2a4fef64e4d855f0294d5e45a87efde0f8201757bea8a394cab04ecf",
+    "xtask/src/r1_plan/qualify/worker/hosts.rs": "bd8bfec7ff5540d5e9bee97926a5b745c2ac0f4f893d869b1f71521dac7b2943",
     "xtask/src/replica_progress.rs": "b563f10ff6b6f51620ca67ad861f4fc0bfaa036127d14b19bd7a05e4d570d7f6",
     "xtask/src/replica_progress/monitor.rs": "53081b155fe4a54391d4cee507f711013dcbac79cfb2c181963f05b26066061c",
     "xtask/src/resource_campaign.rs": "eb06d4a102edb476b24da4b26492c6fee147c078fbf1475b55b5f1174bf49aa7",
@@ -622,7 +623,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 5838
+    "xtask::xtask": 5870
   },
   "groups": [
     {

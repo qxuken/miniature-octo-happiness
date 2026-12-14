@@ -1,5 +1,5 @@
 //! Recheck a Unix worker from its saved process reports and both streams.
-use super::{Case, FIXTURE, command, inventory, select_cases, test_verdict};
+use super::{Case, FIXTURE, command, parse_inventory, select_cases, test_verdict};
 use crate::{
     assurance,
     supervise::Report,
@@ -122,7 +122,23 @@ impl Logs<'_> {
     }
 }
 
-pub(crate) fn replay(dir: &Path, source: &Value, list: &str, release: bool) -> Result<()> {
+pub(crate) struct Replay<'a> {
+    pub source: Value,
+    pub host: &'a str,
+    pub registry: &'a str,
+}
+impl Replay<'static> {
+    pub fn local(source: Value) -> Self {
+        Self {
+            source,
+            host: std::env::consts::OS,
+            registry: FIXTURE,
+        }
+    }
+}
+
+pub(crate) fn replay(dir: &Path, input: &Replay<'_>, list: &str, release: bool) -> Result<()> {
+    let source = &input.source;
     let evidence: Value = serde_json::from_slice(&fs::read(dir.join("evidence.json"))?)?;
     ensure!(
         evidence["passed"] == true
@@ -136,10 +152,10 @@ pub(crate) fn replay(dir: &Path, source: &Value, list: &str, release: bool) -> R
     for (key, value) in source.as_object().context("worker identity")? {
         ensure!(evidence[key] == *value, "worker identity changed at {key}");
     }
-    let host = std::env::consts::OS;
+    let host = input.host;
     let names: Vec<_> = list.lines().collect();
     let wanted: BTreeSet<_> = names.iter().copied().collect();
-    let cases: Vec<_> = select_cases(&inventory()?.cases, &[], host)
+    let cases: Vec<_> = select_cases(&parse_inventory(input.registry)?.cases, &[], host)
         .into_iter()
         .filter(|c| wanted.contains(c.name.as_str()))
         .collect();

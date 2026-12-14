@@ -1,5 +1,6 @@
 //! Local R1 execution. Every attempt gets its own directory. A completion
 //! record is written only after the saved worker evidence has replayed.
+pub mod hosts;
 use super::{Candidate, Files, digest, schedule, verify};
 use crate::{
     mutations::{self, receipt},
@@ -93,7 +94,12 @@ fn attempts(parent: &Path) -> Result<usize> {
     Ok(count)
 }
 
-fn seal(dir: &Path, identity: &Value, job: &Job<'_>, source: &Value) -> Result<Vec<u8>> {
+fn seal(
+    dir: &Path,
+    identity: &Value,
+    job: &Job<'_>,
+    source: &receipt::Replay<'_>,
+) -> Result<Vec<u8>> {
     let cases = dir.join("cases.txt");
     ensure!(
         cases.symlink_metadata()?.is_file() && fs::read_to_string(cases)? == job.list,
@@ -116,7 +122,12 @@ fn seal(dir: &Path, identity: &Value, job: &Job<'_>, source: &Value) -> Result<V
     Ok(serde_json::to_vec_pretty(&record)?)
 }
 
-fn checked(dir: &Path, identity: &Value, job: &Job<'_>, source: &Value) -> Result<String> {
+fn checked(
+    dir: &Path,
+    identity: &Value,
+    job: &Job<'_>,
+    source: &receipt::Replay<'_>,
+) -> Result<String> {
     let path = dir.join("complete.json");
     ensure!(
         path.symlink_metadata()?.is_file(),
@@ -133,7 +144,7 @@ fn checked(dir: &Path, identity: &Value, job: &Job<'_>, source: &Value) -> Resul
 struct Session<'a> {
     run: &'a Run,
     root: PathBuf,
-    source: Value,
+    source: receipt::Replay<'a>,
     pin: &'a str,
     retry: Option<&'a str>,
     audit: bool,
@@ -248,7 +259,7 @@ fn dispatch(
     let session = Session {
         run,
         root,
-        source: receipt::source(run, &options.candidate.revision)?,
+        source: receipt::Replay::local(receipt::source(run, &options.candidate.revision)?),
         pin: &options.plan_sha256,
         retry: retry.as_deref(),
         audit,
@@ -321,7 +332,7 @@ mod tests {
         let session = Session {
             run: &run,
             root: scratch.path().to_owned(),
-            source: json!({}),
+            source: receipt::Replay::local(json!({})),
             pin: "pin",
             retry: None,
             audit: true,

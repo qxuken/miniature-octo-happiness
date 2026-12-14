@@ -32,6 +32,8 @@ pub enum Command {
     Run(worker::Execute),
     /// Recheck saved local Unix R1 receipts without launching tests.
     Audit(worker::Options),
+    /// Replay archived Linux and macOS R1 receipts against the candidate tree.
+    VerifyHosts(worker::hosts::Options),
     /// Write a fresh plan and print its SHA-256.
     Plan {
         #[command(flatten)]
@@ -100,6 +102,10 @@ fn validate(registry: &Registry, ledger: &Ledger) -> Result<()> {
 }
 
 fn schedule(root: &Path, candidate: &Candidate) -> Result<Files> {
+    plan_for(root, candidate, false)
+}
+
+fn plan_for(root: &Path, candidate: &Candidate, archived: bool) -> Result<Files> {
     let rev = &candidate.revision;
     commit(root, rev)?;
     let base = candidate.base.as_deref();
@@ -160,10 +166,17 @@ fn schedule(root: &Path, candidate: &Candidate) -> Result<Files> {
         "invalid Windows publication cases"
     );
     let policies: BTreeMap<_, _> = files.iter().map(|(k, v)| (k, digest(v))).collect();
+    let policy = |name: &str, local: &[u8]| -> Result<String> {
+        Ok(if archived {
+            digest(blob(name)?.as_bytes())
+        } else {
+            digest(local)
+        })
+    };
     let manifest = json!({
         "schema":1, "revision":rev, "tree":tree.trim(), "base":base, "merge_base":ancestor,
-        "planner_sha256":digest(include_bytes!("qualify.rs")),
-        "selection_sha256":digest(include_bytes!("../r1_plan.rs")),
+        "planner_sha256":policy("xtask/src/r1_plan/qualify.rs",include_bytes!("qualify.rs"))?,
+        "selection_sha256":policy("xtask/src/r1_plan.rs",include_bytes!("../r1_plan.rs"))?,
         "lockfiles":locks, "r1":{
             "full":sel.full, "registry_sha256":digest(registry_text.as_bytes()),
             "ledger_sha256":digest(ledger_text.as_bytes()), "files":policies,
@@ -213,6 +226,7 @@ fn verify(dir: &Path, files: &Files, pin: &str) -> Result<()> {
 impl Command {
     pub fn run(self, run: &Run) -> Result<()> {
         match self {
+            Self::VerifyHosts(options) => worker::hosts::verify_hosts(run, options),
             Self::Run(options) => worker::execute(run, options),
             Self::Audit(options) => worker::audit(run, options),
             Self::Plan { candidate, output } => {
