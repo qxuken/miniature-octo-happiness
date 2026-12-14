@@ -53604,6 +53604,90 @@
       "exact_test": "r1_plan::tests::shared_changes_select_all_cases_without_duplicating_portable_workers",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-paired-source",
+      "file": "xtask/src/coordinator_recovery/verify.rs",
+      "old": "e[\"source\"] == manifest[\"source\"]",
+      "new": "true",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "coordinator_recovery::verify::tests::receipt_needs_the_same_clean_verified_build_and_unchanged_package",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-paired-declared",
+      "file": "xtask/src/coordinator_recovery/verify.rs",
+      "old": "e[\"package\"][\"source\"] == manifest[\"source\"]",
+      "new": "true",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "coordinator_recovery::verify::tests::receipt_needs_the_same_clean_verified_build_and_unchanged_package",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-paired-digest",
+      "file": "xtask/src/coordinator_recovery/verify.rs",
+      "old": "e[\"package\"][\"manifest_sha256\"] == hash",
+      "new": "true",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "coordinator_recovery::verify::tests::receipt_needs_the_same_clean_verified_build_and_unchanged_package",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-paired-compiler",
+      "file": "xtask/src/coordinator_recovery/verify.rs",
+      "old": "e[\"rustc\"] == manifest[\"toolchain\"]",
+      "new": "true",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "coordinator_recovery::verify::tests::receipt_needs_the_same_clean_verified_build_and_unchanged_package",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-paired-dirty",
+      "file": "xtask/src/coordinator_recovery/verify.rs",
+      "old": "e[\"dirty\"] == false",
+      "new": "true",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "coordinator_recovery::verify::tests::receipt_needs_the_same_clean_verified_build_and_unchanged_package",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-paired-passed",
+      "file": "xtask/src/coordinator_recovery/verify.rs",
+      "old": "e[\"passed\"] == true",
+      "new": "true",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "coordinator_recovery::verify::tests::receipt_needs_the_same_clean_verified_build_and_unchanged_package",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-paired-unchanged",
+      "file": "xtask/src/coordinator_recovery/verify.rs",
+      "old": "e[\"package_unchanged\"] == true",
+      "new": "true",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "coordinator_recovery::verify::tests::receipt_needs_the_same_clean_verified_build_and_unchanged_package",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

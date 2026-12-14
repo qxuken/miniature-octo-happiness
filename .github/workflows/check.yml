@@ -218,6 +218,7 @@ jobs:
       - name: Verify and exercise the delivered package after extraction
         run: cargo xtask coordinator-recovery --package target/coordinator-delivered/coordinator-private-package --expected-source ${{ github.sha }} --output target/coordinator-package-roundtrip
       - name: Retain the post-download recovery evidence
+        id: coordinator-roundtrip-upload
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -227,6 +228,25 @@ jobs:
           path: |
             target/coordinator-package-roundtrip/**
             !target/coordinator-package-roundtrip/cargo-target/**
+      - name: Download the post-download receipt by ID
+        shell: pwsh
+        env:
+          ARTIFACT_ID: ${{ steps.coordinator-roundtrip-upload.outputs.artifact-id }}
+          ARTIFACT_SHA256: ${{ steps.coordinator-roundtrip-upload.outputs.artifact-digest }}
+          ARTIFACT_TOKEN: ${{ github.token }}
+          DELIVERED: target/coordinator-roundtrip-delivered
+        run: *download_verified
+      - name: Replay both downloaded coordinator receipts against local pins
+        shell: pwsh
+        run: |
+          $original = (Get-FileHash -Algorithm SHA256 target/coordinator-package-recovery/evidence.json).Hash.ToLowerInvariant()
+          $roundtrip = (Get-FileHash -Algorithm SHA256 target/coordinator-package-roundtrip/evidence.json).Hash.ToLowerInvariant()
+          $triple = (rustc -Vv | Select-String '^host: (.+)$').Matches.Groups[1].Value
+          if (!$triple) { throw 'Missing compiler host' }
+          cargo xtask verify-coordinator --revision $env:GITHUB_SHA --host $triple `
+            --original target/coordinator-delivered --original-sha256 $original `
+            --roundtrip target/coordinator-roundtrip-delivered --roundtrip-sha256 $roundtrip
+          if ($LASTEXITCODE -ne 0) { throw 'Coordinator replay failed' }
   decision-inventory:
     if: *full_matrix
     uses: ./.github/workflows/r1.yml

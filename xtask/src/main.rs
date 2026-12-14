@@ -298,6 +298,9 @@ enum Task {
     /// Run pending-journal recovery against a verified private Rust-source package.
     #[cfg(any(unix, windows))]
     CoordinatorRecovery(coordinator_recovery::Options),
+    /// Replay pinned coordinator recovery before and after package download.
+    #[cfg(any(target_os = "macos", target_os = "linux", windows))]
+    VerifyCoordinator(coordinator_recovery::verify::Options),
     /// Dynamically load the exact shared library and verify its C ABI.
     AbiSmoke(abi::Options),
     /// Generate raw Odin bindings, or verify them against the C header.
@@ -479,6 +482,8 @@ fn execute(cli: Cli) -> Result<()> {
         Task::VerifyIncident(options) => incident_recovery::verify::run(options),
         #[cfg(any(unix, windows))]
         Task::CoordinatorRecovery(options) => coordinator_recovery::run(&run, options),
+        #[cfg(any(target_os = "macos", target_os = "linux", windows))]
+        Task::VerifyCoordinator(options) => coordinator_recovery::verify::run(options),
         Task::AbiSmoke(options) => abi::run(options),
         Task::OdinBindings { check } => odin::run(&root, check),
         Task::WindowsConsumers(options) => toolchain::windows_consumers(&mut run, options),
