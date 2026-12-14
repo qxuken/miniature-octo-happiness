@@ -51,6 +51,9 @@ pub struct Options {
     /// Rotate each writer through this many pairs (four records per slot).
     #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u64).range(1..=256))]
     pairs_per_writer: u64,
+    /// Store a map with two references to a shared 128-byte counter payload.
+    #[arg(long)]
+    nested: bool,
 }
 
 fn integer(row: &Value, name: &str) -> Result<u64> {
@@ -61,12 +64,26 @@ fn integer(row: &Value, name: &str) -> Result<u64> {
 
 // Earlier four-key receipts have neither the optional driver argument nor
 // record counts. Never interpret an invalid explicit count as that profile.
-fn pairs(evidence: &Value) -> Result<Option<u64>> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Workload {
+    pairs: u64,
+    nested: bool,
+}
+fn workload(evidence: &Value) -> Result<Option<Workload>> {
+    let nested = match evidence.get("nested") {
+        None => false,
+        Some(v) => v.as_bool().context("invalid soak nested setting")?,
+    };
+    ensure!(
+        !nested || evidence.get("pairs_per_writer").is_some(),
+        "nested soak requires pair count"
+    );
     evidence
         .get("pairs_per_writer")
         .map(|n| {
             n.as_u64()
                 .filter(|v| (1..=256).contains(v))
+                .map(|pairs| Workload { pairs, nested })
                 .context("invalid soak pair count")
         })
         .transpose()
@@ -75,9 +92,10 @@ fn pairs(evidence: &Value) -> Result<Option<u64>> {
 fn summary(
     mut reader: impl BufRead,
     round_limit: u64,
-    pairs: Option<u64>,
+    profile: Option<Workload>,
 ) -> Result<(Value, Value)> {
-    let expected_records = pairs.map(|n| json!(4 * n));
+    let expected_records = profile.map(|p| json!(4 * p.pairs));
+    let payload = profile.filter(|p| p.nested).map(|_| json!(128));
     let (mut rounds, mut reads, mut elapsed) = (0_u64, 0, 0);
     let mut cumulative_ns = 0_u128;
     let mut timing_samples: [Vec<u64>; TIMING_FIELDS.len()] = Default::default();
@@ -93,6 +111,17 @@ fn summary(
         ensure!(
             row.get("records") == expected_records.as_ref(),
             "soak record count differs from workload"
+        );
+        ensure!(
+            row.get("nested_bytes") == payload.as_ref(),
+            "soak payload differs from workload"
+        );
+        let refusal = profile
+            .filter(|p| p.nested && p.pairs == 256 && rounds == 8 && row["complete"] != true)
+            .map(|_| json!(8 * 1024 * 1024));
+        ensure!(
+            row.get("refused_compaction_bytes") == refusal.as_ref(),
+            "soak compaction refusal differs from workload"
         );
         if row["complete"] == true {
             ensure!(
@@ -204,7 +233,7 @@ fn observe(
     let (last, timings) = summary(
         BufReader::new(File::open(&request.stdout)?),
         round_limit,
-        pairs(&c.evidence)?,
+        workload(&c.evidence)?,
     )?;
     verify_duration(&last, round_limit, seconds, result.elapsed_seconds)?;
     c.evidence["last_record"] = last;
@@ -249,15 +278,23 @@ fn build_command(output: &Path) -> Vec<OsString> {
     build
 }
 
-fn driver_command(output: &Path, seconds: u64, rounds: u64, pairs: Option<u64>) -> Vec<OsString> {
+fn driver_command(
+    output: &Path,
+    seconds: u64,
+    rounds: u64,
+    profile: Option<Workload>,
+) -> Vec<OsString> {
     let mut args = vec![
         path(output.join(BINARY)),
         path(output.join("data")),
         seconds.to_string().into(),
         rounds.to_string().into(),
     ];
-    if let Some(n) = pairs {
-        args.push(n.to_string().into());
+    if let Some(p) = profile {
+        args.push(p.pairs.to_string().into());
+        if p.nested {
+            args.push("--nested".into());
+        }
     }
     args
 }
@@ -292,7 +329,7 @@ fn verify_invocation(evidence: &Value, seconds: u64, rounds: u64) -> Result<()> 
     ensure!(
         matches(
             &evidence["command"],
-            driver_command(output, seconds, rounds, pairs(evidence)?)
+            driver_command(output, seconds, rounds, workload(evidence)?)
         ) && evidence["timeout_seconds"].as_f64() == Some((seconds + GRACE) as f64)
             && evidence["maximum_bytes"] == LOG_LIMIT,
         "soak invocation differs from declared limits or build"
@@ -394,7 +431,7 @@ pub(crate) fn replay(root: &Path, pin: Option<&str>) -> Result<(Value, Value)> {
     let (last, timings) = summary(
         BufReader::new(File::open(root.join("rounds.jsonl"))?),
         limit,
-        pairs(&evidence)?,
+        workload(&evidence)?,
     )?;
     verify_duration(&last, limit, seconds, report.elapsed_seconds)?;
     ensure!(
@@ -443,6 +480,7 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
     c.evidence["verified"] = json!(false);
     c.evidence["seconds"] = json!(opts.seconds);
     c.evidence["round_limit"] = json!(opts.rounds);
+    c.evidence["nested"] = json!(opts.nested);
     c.evidence["pairs_per_writer"] = json!(opts.pairs_per_writer);
     c.evidence["rss_scope"] = json!("main child sampled about every 200 ms; workload observation");
     c.limits(8 * 1024 * 1024, None)?;
@@ -487,7 +525,10 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
                 &output,
                 opts.seconds,
                 opts.rounds,
-                Some(opts.pairs_per_writer),
+                Some(Workload {
+                    pairs: opts.pairs_per_writer,
+                    nested: opts.nested,
+                }),
             ),
             "observe",
             (opts.seconds + GRACE) as f64,
@@ -537,13 +578,60 @@ mod tests {
         rows.iter().map(|row| format!("{row}\n")).collect()
     }
     #[test]
+    fn nested_payload_binds_every_round_and_completion() {
+        assert!(workload(&json!({"nested":true})).is_err());
+        for bad in [Value::Null, json!("true"), json!(1)] {
+            assert!(workload(&json!({"pairs_per_writer":1,"nested":bad})).is_err());
+        }
+        let profile = workload(&json!({"pairs_per_writer":1,"nested":true})).unwrap();
+        let scalar = workload(&json!({"pairs_per_writer":1})).unwrap();
+        let mut rows = records(9);
+        for row in &mut rows {
+            row["records"] = json!(4);
+            row["nested_bytes"] = json!(128);
+        }
+        summary(jsonl(&rows).as_bytes(), 9, profile).unwrap();
+        assert!(summary(jsonl(&rows).as_bytes(), 9, scalar).is_err());
+        for index in 0..rows.len() {
+            let mut bad = rows.clone();
+            bad[index]["nested_bytes"] = json!(127);
+            assert!(summary(jsonl(&bad).as_bytes(), 9, profile).is_err());
+            bad[index].as_object_mut().unwrap().remove("nested_bytes");
+            assert!(summary(jsonl(&bad).as_bytes(), 9, profile).is_err());
+        }
+    }
+    #[test]
+    fn wide_nested_requires_exactly_one_refusal_at_first_eviction() {
+        let profile = Some(Workload {
+            pairs: 256,
+            nested: true,
+        });
+        for count in [8, 9, 10] {
+            let mut rows = records(count);
+            for row in &mut rows {
+                row["records"] = json!(1024);
+                row["nested_bytes"] = json!(128);
+            }
+            if count >= 9 {
+                assert!(summary(jsonl(&rows).as_bytes(), count, profile).is_err());
+                rows[8]["refused_compaction_bytes"] = json!(8388608);
+            }
+            summary(jsonl(&rows).as_bytes(), count, profile).unwrap();
+            for i in 0..rows.len() {
+                let mut bad = rows.clone();
+                bad[i]["refused_compaction_bytes"] = json!(8388607);
+                assert!(summary(jsonl(&bad).as_bytes(), count, profile).is_err());
+            }
+        }
+    }
+    #[test]
     fn workload_width_binds_every_round_and_completion() {
-        assert_eq!(pairs(&json!({})).unwrap(), None);
+        assert_eq!(workload(&json!({})).unwrap(), None);
         for bad in [json!(0), json!(257), json!("1"), Value::Null] {
-            assert!(pairs(&json!({"pairs_per_writer":bad})).is_err());
+            assert!(workload(&json!({"pairs_per_writer":bad})).is_err());
         }
         for width in [1, 33, 256] {
-            let requested = pairs(&json!({"pairs_per_writer":width})).unwrap();
+            let requested = workload(&json!({"pairs_per_writer":width})).unwrap();
             let mut rows = records(10);
             assert!(summary(jsonl(&rows).as_bytes(), 10, requested).is_err());
             for row in &mut rows {
@@ -698,6 +786,14 @@ mod tests {
         assert!(verify_invocation(&wide, 1, 9).is_err());
         wide["command"].as_array_mut().unwrap().push(json!("256"));
         verify_invocation(&wide, 1, 9).unwrap();
+        let mut nested = wide.clone();
+        nested["nested"] = json!(true);
+        assert!(verify_invocation(&nested, 1, 9).is_err());
+        nested["command"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!("--nested"));
+        verify_invocation(&nested, 1, 9).unwrap();
         write_evidence(&wide);
         assert!(
             verify_evidence(root)
@@ -770,6 +866,7 @@ mod tests {
     fn options(output: PathBuf) -> Options {
         Options {
             pairs_per_writer: 1,
+            nested: false,
             revision: "unused".into(),
             output,
             seconds: 1,
