@@ -15,6 +15,7 @@ pub mod capture;
 pub mod unix;
 
 #[derive(Debug, Args)]
+#[group(id = "hosted-dispatch", multiple = true)]
 pub struct Options {
     #[command(flatten)]
     candidate: Candidate,
