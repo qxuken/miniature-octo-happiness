@@ -213,8 +213,8 @@
     "xtask/src/quota_append.rs": "d5990604414837b4892388b794167d8dc3d34e07073782d88d6ed022643b8c55",
     "xtask/src/quota_enospc.rs": "43bd939ce215ae97035dfed92fb610e0e2dd7c88ef18caa7255bdcc9bd4ccd34",
     "xtask/src/quota_guest.rs": "a15e694e3f81434700930dc4d5c893725515fd8c855d1ee7f097a8f1f37600db",
-    "xtask/src/quota_host.rs": "b16a0959de3c526c80cb671d9d851da35f7414a23371da9fa229dbd23fb377fa",
-    "xtask/src/quota_oracle.rs": "b7140f47ab10e3c96237a22f76cd995103a884e0375fc4843e3d27e56cc36756",
+    "xtask/src/quota_host.rs": "a73dbe33aef3c3fb96319d73ef2c59118db4419aabe66435ebd5fdfa202e7b8e",
+    "xtask/src/quota_oracle.rs": "2e2be7f19cfd404eabe99e716a53f5eb97558b68431da95f1ba29b4ecc5c9bf9",
     "xtask/src/quota_writeback.rs": "946fba589218567fc275f45e648b8fed8cb87a91ef1dcc3a3bbf071b0fe2d4b4",
     "xtask/src/r1_plan.rs": "e43b6da637f83e41fef26b35485a682afe4f7409e153e0e137dc4625bcc6c1d1",
     "xtask/src/r1_plan/qualify.rs": "71ae55280acbc101b12da32dc1644fa750c5ee601f3d600d96ac8df9385290f7",
@@ -515,7 +515,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "9d31922a4ad135db95baffc26846d68e33377c4f0b5c7c9fc88024dbed87614c",
+    "xtask/tests/mutations.json": "544ff7dddf911192754e0500393f8c93001a6de0672cd257e462c8316b4348c7",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -113443,6 +113443,254 @@
       ],
       "mutations": [
         "r1-progress-operation"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "QUOTA-ABSENCE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/quota_host.rs",
+        "owner": "cleanup_with",
+        "kind": "if",
+        "conditions": [
+          "mount_absent",
+          "loops_absent"
+        ],
+        "start_byte": 20076
+      },
+      "tests": [
+        {
+          "file": "xtask/src/quota_host.rs",
+          "name": "cleanup_requires_both_absences_in_one_observation"
+        }
+      ],
+      "mutations": [
+        "r1-quota-absence-mount",
+        "r1-quota-absence-loop"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "QUOTA-ABSENCE-AND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/quota_host.rs",
+        "owner": "cleanup_with",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "mount_absent",
+          "loops_absent"
+        ],
+        "start_byte": 20079
+      },
+      "tests": [
+        {
+          "file": "xtask/src/quota_host.rs",
+          "name": "cleanup_requires_both_absences_in_one_observation"
+        }
+      ],
+      "mutations": [
+        "r1-quota-absence-mount",
+        "r1-quota-absence-loop"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "QUOTA-REMOVE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/quota_host.rs",
+        "owner": "cleanup_with",
+        "kind": "if",
+        "conditions": [
+          "verified"
+        ],
+        "start_byte": 20375
+      },
+      "tests": [
+        {
+          "file": "xtask/src/quota_host.rs",
+          "name": "cleanup_requires_both_absences_in_one_observation"
+        }
+      ],
+      "mutations": [
+        "r1-quota-remove"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "QUOTA-EXIT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/quota_host.rs",
+        "owner": "mount_state",
+        "kind": "if",
+        "conditions": [
+          "o.exit == 1"
+        ],
+        "start_byte": 17226
+      },
+      "tests": [
+        {
+          "file": "xtask/src/quota_host.rs",
+          "name": "mount_status_requires_unambiguous_output"
+        }
+      ],
+      "mutations": [
+        "r1-quota-exit"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "QUOTA-BACKING",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/quota_oracle.rs",
+        "owner": "owned_loops",
+        "kind": "if",
+        "conditions": [
+          "backing == image"
+        ],
+        "start_byte": 12859
+      },
+      "tests": [
+        {
+          "file": "xtask/src/quota_oracle.rs",
+          "name": "incomplete_or_conflicting_loop_rows_are_not_absence"
+        }
+      ],
+      "mutations": [
+        "r1-quota-backing"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "QUOTA-CHANGED",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/quota_host.rs",
+        "owner": "cleanup_with",
+        "kind": "if",
+        "conditions": [
+          "!remaining.iter().all(|dev| devices.contains(dev))"
+        ],
+        "start_byte": 19365
+      },
+      "tests": [
+        {
+          "file": "xtask/src/quota_host.rs",
+          "name": "cleanup_does_not_detach_a_new_device_after_unmount"
+        },
+        {
+          "file": "xtask/src/quota_host.rs",
+          "name": "cleanup_requires_both_absences_in_one_observation"
+        }
+      ],
+      "mutations": [
+        "r1-quota-changed"
       ],
       "table": [
         {

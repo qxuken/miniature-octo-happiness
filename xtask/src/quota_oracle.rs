@@ -299,22 +299,24 @@ pub fn one_json(s: &str) -> Result<Value> {
 }
 pub fn owned_loops(output: &str, image: &Path) -> Result<Vec<String>> {
     let value = one_json(output)?;
+    let image = image.to_str().context("UTF-8 image path")?;
+    let mut names = std::collections::BTreeSet::new();
     let mut owned = vec![];
     for row in value["loopdevices"]
         .as_array()
         .context("invalid loop inventory")?
     {
-        if row["back-file"] == image.to_str().context("UTF-8 image path")? {
-            let name = row["name"].as_str().context("loop name")?;
-            ensure!(
-                name.strip_prefix("/dev/loop")
-                    .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())),
-                "invalid owned loop name"
-            );
-            ensure!(
-                !owned.iter().any(|n| n == name),
-                "duplicate owned loop identity"
-            );
+        // Validate the entire snapshot before treating a missing match as absence.
+        let name = row["name"].as_str().context("loop name")?;
+        ensure!(
+            name.strip_prefix("/dev/loop")
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())),
+            "invalid loop name"
+        );
+        ensure!(names.insert(name), "duplicate loop identity");
+        let backing = row["back-file"].as_str().context("loop backing path")?;
+        ensure!(!backing.is_empty(), "empty loop backing path");
+        if backing == image {
             owned.push(name.to_owned());
         }
     }
@@ -400,6 +402,40 @@ mod tests {
             ])
         );
     }
+    #[test]
+    fn incomplete_or_conflicting_loop_rows_are_not_absence() {
+        let image = Path::new("/private/image.ext4");
+        let other = json!({"name":"/dev/loop7","back-file":"/unrelated"});
+        let owned = json!({"name":"/dev/loop7","back-file":image});
+        for rows in [
+            json!([owned, other]),
+            json!([other, owned]),
+            json!([owned, owned]),
+            json!([other, other]),
+            json!([{"name":"/dev/loop7"}]),
+            json!([{"name":"/dev/loop7","back-file":null}]),
+            json!([{"name":"/dev/loop7","back-file":false}]),
+            json!([{"name":"/dev/loop7","back-file":""}]),
+            json!([{"back-file":"/unrelated"}]),
+            json!([null]),
+        ] {
+            assert!(
+                owned_loops(&json!({"loopdevices":rows}).to_string(), image).is_err(),
+                "{rows}"
+            );
+        }
+        let rows = json!({"loopdevices":[other,{"name":"/dev/loop8","back-file":image}]});
+        assert_eq!(
+            owned_loops(&rows.to_string(), image).unwrap(),
+            ["/dev/loop8"]
+        );
+        assert!(
+            owned_loops(r#"{"loopdevices":[]}"#, image)
+                .unwrap()
+                .is_empty()
+        );
+    }
+
     #[test]
     fn mount_and_loop_require_exact_owned_paths() {
         let image = Path::new("/private/image.ext4");

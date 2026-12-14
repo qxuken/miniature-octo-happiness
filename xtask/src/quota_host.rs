@@ -454,7 +454,7 @@ impl Calls<'_, '_> {
     ) -> Result<Output> {
         self.command(args, seconds, allowed, Some(env), false)
     }
-    fn loops(&mut self, s: &Scratch, cleanup: bool) -> Result<Vec<String>> {
+    fn loop_inventory(&mut self, cleanup: bool) -> Result<String> {
         let o = self.command(
             cmd(["losetup", "--json", "--list", "--output", "NAME,BACK-FILE"]),
             if cleanup { 10. } else { 30. },
@@ -462,7 +462,11 @@ impl Calls<'_, '_> {
             None,
             cleanup,
         )?;
-        quota_oracle::owned_loops(&o.stdout, &s.image)
+        ensure!(o.stderr.trim().is_empty(), "loop inventory query errored");
+        Ok(o.stdout)
+    }
+    fn loops(&mut self, s: &Scratch, cleanup: bool) -> Result<Vec<String>> {
+        quota_oracle::owned_loops(&self.loop_inventory(cleanup)?, &s.image)
     }
     fn mount(&mut self, s: &Scratch, cleanup: bool) -> Result<Option<String>> {
         let mut args = vec!["findmnt".into()];
@@ -517,11 +521,9 @@ impl Calls<'_, '_> {
     }
 }
 fn mount_state(o: Output) -> Result<Option<String>> {
+    ensure!(o.stderr.trim().is_empty(), "mount query errored");
     if o.exit == 1 {
-        ensure!(
-            o.stdout.trim().is_empty() && o.stderr.trim().is_empty(),
-            "mount absence query errored"
-        );
+        ensure!(o.stdout.trim().is_empty(), "mount absence query errored");
         Ok(None)
     } else {
         ensure!(
@@ -543,16 +545,7 @@ fn cleanup(c: &mut Calls<'_, '_>, s: &Scratch) -> Result<Value> {
         s,
         |op| match op {
             CleanupOp::Mount => c.mount(s, true),
-            CleanupOp::LoopInventory => Ok(Some(
-                c.command(
-                    cmd(["losetup", "--json", "--list", "--output", "NAME,BACK-FILE"]),
-                    10.,
-                    &[0],
-                    None,
-                    true,
-                )?
-                .stdout,
-            )),
+            CleanupOp::LoopInventory => Ok(Some(c.loop_inventory(true)?)),
             CleanupOp::Unmount => {
                 c.command(vec!["umount".into(), path(&s.mount)], 10., &[0], None, true)?;
                 Ok(None)
@@ -581,35 +574,31 @@ fn cleanup_with(
     }
     s.ownership()?;
     let mut errors = vec![];
-    let mut drift = false;
-    let unmount = (|| -> Result<()> {
+    let retire = (|| -> Result<()> {
         let devices = loops(s, &mut call)?;
         if let Some(mount) = call(CleanupOp::Mount)? {
-            if devices.len() != 1
-                || quota_oracle::exact_mount(&mount, &s.mount, &devices[0]).is_err()
-            {
-                drift = true;
-                anyhow::bail!("mount identity drift");
+            ensure!(devices.len() == 1, "expected one mounted loop device");
+            quota_oracle::exact_mount(&mount, &s.mount, &devices[0])?;
+            // A timed-out unmount may have completed. Only an established
+            // identity permits an independent detach attempt.
+            if let Err(e) = call(CleanupOp::Unmount) {
+                errors.push(format!("{e:#}"));
             }
-            call(CleanupOp::Unmount)?;
         }
-        Ok(())
-    })();
-    if let Err(e) = unmount {
-        errors.push(format!("{e:#}"));
-    }
-    let detach = (|| -> Result<()> {
-        let devices = loops(s, &mut call)?;
-        ensure!(!drift, "mount identity drift prevents detach");
-        for dev in devices {
+        let remaining = loops(s, &mut call)?;
+        if !remaining.iter().all(|dev| devices.contains(dev)) {
+            anyhow::bail!("loop identity changed during cleanup");
+        }
+        for dev in remaining {
             call(CleanupOp::Detach(dev))?;
         }
         Ok(())
     })();
-    if let Err(e) = detach {
+    if let Err(e) = retire {
         errors.push(format!("{e:#}"));
     }
     let (mut mount_absent, mut loops_absent) = (false, false);
+    let mut verified = false;
     for _ in 0..10 {
         let mount = call(CleanupOp::Mount);
         let loop_devices = loops(s, &mut call);
@@ -618,6 +607,7 @@ fn cleanup_with(
                 mount_absent = mount.is_none();
                 loops_absent = devs.is_empty();
                 if mount_absent && loops_absent {
+                    verified = true;
                     break;
                 }
             }
@@ -628,7 +618,6 @@ fn cleanup_with(
         }
         pause();
     }
-    let verified = mount_absent && loops_absent;
     if verified {
         s.ownership()?;
         fs::remove_dir_all(&s.directory)?;
@@ -1700,6 +1689,109 @@ mod tests {
         json!({"filesystems":[{"source":device,"target":s.mount,"fstype":"ext4"}]}).to_string()
     }
     #[test]
+    fn cleanup_requires_both_absences_in_one_observation() {
+        for (mount_absent, loops_absent, verified, expected_queries) in [
+            (true, true, true, 1),
+            (true, false, false, 10),
+            (false, true, false, 10),
+            (false, false, false, 10),
+        ] {
+            let temp = Temp::new(&std::env::temp_dir(), "quota-clean-pair").unwrap();
+            let s = scratch(temp.path());
+            let mut queries = 0;
+            let mut detached = false;
+            let proof = cleanup_with(
+                &s,
+                |op| match op {
+                    CleanupOp::LoopInventory => Ok(Some(loop_list(&s, !detached || !loops_absent))),
+                    CleanupOp::Mount if !detached => Ok(None),
+                    CleanupOp::Mount => {
+                        queries += 1;
+                        Ok((!mount_absent).then(|| mounted(&s, "/dev/loop7")))
+                    }
+                    CleanupOp::Detach(name) => {
+                        assert_eq!(name, "/dev/loop7");
+                        detached = true;
+                        Ok(None)
+                    }
+                    CleanupOp::Unmount => panic!("initial mount was absent"),
+                },
+                || {},
+            )
+            .unwrap();
+            assert!(detached);
+            assert_eq!(queries, expected_queries);
+            assert_eq!(proof["verified"], verified);
+            assert_eq!(s.directory.exists(), !verified);
+        }
+    }
+
+    #[test]
+    fn cleanup_does_not_detach_a_new_device_after_unmount() {
+        let temp = Temp::new(&std::env::temp_dir(), "quota-loop-change").unwrap();
+        let s = scratch(temp.path());
+        let mut unmounted = false;
+        let proof = cleanup_with(
+            &s,
+            |op| match op {
+                CleanupOp::LoopInventory if unmounted => {
+                    Ok(Some(loop_list(&s, true).replace("loop7", "loop8")))
+                }
+                CleanupOp::LoopInventory => Ok(Some(loop_list(&s, true))),
+                CleanupOp::Mount => Ok((!unmounted).then(|| mounted(&s, "/dev/loop7"))),
+                CleanupOp::Unmount => {
+                    unmounted = true;
+                    Ok(None)
+                }
+                CleanupOp::Detach(_) => panic!("device changed"),
+            },
+            || {},
+        )
+        .unwrap();
+        assert!(unmounted);
+        assert_eq!(proof["verified"], false);
+        assert!(s.image.exists());
+    }
+
+    #[test]
+    fn partial_loop_inventory_cannot_prove_cleanup() {
+        let temp = Temp::new(&std::env::temp_dir(), "quota-incomplete").unwrap();
+        let s = scratch(temp.path());
+        let result = cleanup_with(
+            &s,
+            |op| match op {
+                CleanupOp::LoopInventory => Ok(Some(
+                    json!({"loopdevices":[{"name":"/dev/loop7"}]}).to_string(),
+                )),
+                CleanupOp::Mount => Ok(None),
+                _ => panic!("incomplete inventory must not authorize cleanup"),
+            },
+            || {},
+        )
+        .unwrap();
+        assert_eq!(result["verified"], false);
+        assert!(s.image.exists());
+    }
+
+    #[test]
+    fn mount_query_failure_with_a_loop_does_not_authorize_detach() {
+        let temp = Temp::new(&std::env::temp_dir(), "quota-unknown-mount").unwrap();
+        let s = scratch(temp.path());
+        let result = cleanup_with(
+            &s,
+            |op| match op {
+                CleanupOp::LoopInventory => Ok(Some(loop_list(&s, true))),
+                CleanupOp::Mount => anyhow::bail!("mount query timed out"),
+                _ => panic!("unknown mount identity must not authorize detach"),
+            },
+            || {},
+        )
+        .unwrap();
+        assert_eq!(result["verified"], false);
+        assert!(s.image.exists());
+    }
+
+    #[test]
     fn cleanup_continues_after_unmount_timeout_and_proves_both_absences() {
         let t = Temp::new(&std::env::temp_dir(), "quota-clean-retire").unwrap();
         let s = scratch(t.path());
@@ -1747,6 +1839,30 @@ mod tests {
         assert_eq!(result["verified"], false);
         assert!(s.image.exists());
     }
+    #[test]
+    fn mount_status_requires_unambiguous_output() {
+        for (exit, stdout, stderr, expected) in [
+            (0, "mounted", "", Ok(Some("mounted"))),
+            (0, "", "", Err(())),
+            (0, "mounted", "warning", Err(())),
+            (1, "", "", Ok(None)),
+            (1, "mounted", "", Err(())),
+            (1, "", "warning", Err(())),
+            (2, "mounted", "", Err(())),
+        ] {
+            let result = mount_state(Output {
+                stdout: stdout.into(),
+                stderr: stderr.into(),
+                pid: 1,
+                exit,
+            });
+            assert_eq!(
+                result.map_err(|_| ()),
+                expected.map(|s| s.map(str::to_owned))
+            );
+        }
+    }
+
     #[test]
     fn findmnt_query_error_is_not_absence_and_never_removes_scratch() {
         let t = Temp::new(&std::env::temp_dir(), "quota-clean-query").unwrap();

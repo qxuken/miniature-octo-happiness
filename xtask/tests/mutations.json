@@ -51535,6 +51535,84 @@
       "exact_test": "replica_progress::tests::later_recovery_cannot_mask_a_regressing_operation_revision",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-quota-absence-mount",
+      "file": "xtask/src/quota_host.rs",
+      "old": "if mount_absent && loops_absent {",
+      "new": "if loops_absent {",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "os": "linux",
+      "exact_test": "quota_host::tests::cleanup_requires_both_absences_in_one_observation",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-quota-absence-loop",
+      "file": "xtask/src/quota_host.rs",
+      "old": "if mount_absent && loops_absent {",
+      "new": "if mount_absent {",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "os": "linux",
+      "exact_test": "quota_host::tests::cleanup_requires_both_absences_in_one_observation",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-quota-remove",
+      "file": "xtask/src/quota_host.rs",
+      "old": "if verified {",
+      "new": "if false {",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "os": "linux",
+      "exact_test": "quota_host::tests::cleanup_requires_both_absences_in_one_observation",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-quota-exit",
+      "file": "xtask/src/quota_host.rs",
+      "old": "if o.exit == 1 {",
+      "new": "if o.exit == 2 {",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "os": "linux",
+      "exact_test": "quota_host::tests::mount_status_requires_unambiguous_output",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-quota-backing",
+      "file": "xtask/src/quota_oracle.rs",
+      "old": "if backing == image {",
+      "new": "if backing != image {",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "os": "linux",
+      "exact_test": "quota_oracle::tests::incomplete_or_conflicting_loop_rows_are_not_absence",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-quota-changed",
+      "file": "xtask/src/quota_host.rs",
+      "old": "if !remaining.iter().all(|dev| devices.contains(dev)) {",
+      "new": "if false {",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "os": "linux",
+      "exact_test": "quota_host::tests::cleanup_does_not_detach_a_new_device_after_unmount",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }
