@@ -951,3 +951,67 @@ under `target/archived-proof`, extract into a fresh directory and run
 nightly-2026-10-09 and LLVM tools the restore also merges the raw profile
 and reproduces the unfiltered generated-test export. The archive contains
 no compiler MC/DC result.
+
+## Downstream compiler diagnostics at e67d738
+
+The normal macro integration test and `coverage-macros` share 24
+[reviewed cases](../crates/weekend-db-macros/tests/ui/cases.rs).
+The test asks Cargo for short, uncolored diagnostics. It requires
+exit 101 with the exact error text, file, line, column and single-error
+summary. An echoed identifier such as `unknown` cannot satisfy this
+check. The uninstrumented nested Cargo check still isolates host
+proc macros from parent sanitizer flags.
+
+The separate Unix command builds the locked proc-macro library with
+condition instrumentation. Each invalid input runs under its own
+nightly-2026-10-09 rustc process with an explicit library path. Exit 1
+is required for these invocations only. Each must have one primary
+error, the expected JSON summary and one nonempty raw profile named
+for the observed PID. The export must show one executed derive entry
+and regions in the intended expansion module alone among the three.
+The command records both region and branch counts. It keeps the
+compiler and library digests, command arguments, source inventory,
+process logs and individual profiles.
+
+Run from a clean checkout of `e67d738` on either native arm64 platform.
+Use a fresh absolute scratch path outside the checkout, locked
+dependencies in the Cargo cache and the pinned nightly with LLVM tools.
+
+```sh
+export RUSTUP_TOOLCHAIN=1.100.0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0
+unset CARGO_TARGET_DIR
+cargo build --release --offline --locked -p xtask
+runner=target/release/xtask
+"$runner" coverage-macros --output "$scratch/collection"
+# Retain the SHA-256 of collection/evidence.json separately as pin.
+"$runner" coverage-macros --input "$scratch/collection" \
+  --evidence-sha256 "$pin" --output "$scratch/replay"
+```
+
+Use the independently retained digest on replay. The verifier checks
+the same clean source and installed tools, revalidates the diagnostic
+against the fixture, merges each raw profile again and compares the
+merged bytes, LLVM summary and per-case report. It never runs a saved
+compiler, command or macro. Require exit zero and `passed` for both
+campaigns. The [paired results](decisions/r1-proc-e67d738.json) agree
+on all inputs, locations, messages and counts. Each range below gives
+the smallest and largest hit counts in a single compiler invocation.
+
+| Derive | Cases | Branch hits | Region hits |
+|---|---:|---:|---:|
+| Model | 10 | 1–18 | 5–92 |
+| Record | 7 | 9–12 | 43–58 |
+| Resolution | 7 | 0–5 | 9–22 |
+
+Resolution shape errors in cases 20–23 returned before a conditional
+branch. The reports retain those zeros. These runs measure the loaded
+proc-macro code. They establish neither compiler internals coverage
+nor workspace MC/DC. Keep the original compile-fail parent classification.
+
+Verify the [macOS](decisions/r1-proc-mac-e67d738.sha256) or
+[Docker Linux](decisions/r1-proc-linux-e67d738.sha256) archive under
+`target/archived-proof`. Extract into an empty directory on the same
+platform and run `bash proof/restore mac` or `bash proof/restore linux`
+using the cache layout of the [parent campaign](#benchmark-and-file-worker-parents-at-31d9322).
+Compare `.report` in the original collection, replay and fresh
+`recheck/evidence.json`.

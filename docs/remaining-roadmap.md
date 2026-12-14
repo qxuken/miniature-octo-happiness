@@ -6672,3 +6672,31 @@ LLVM still did not expose branch regions for the emitted Composite or
 Empty implementations. Keep this evidence separate from production
 branch totals. Compiler subprocess attribution, compiler-wide MC/DC and
 the next full workspace collection remain open.
+
+### Downstream compiler diagnostics at e67d738
+
+[Compiler replay](coverage-executables.md#downstream-compiler-diagnostics-at-e67d738)
+bound each of 24 malformed inputs to the exact diagnostic, compiler
+process and instrumented library on macOS and Docker Linux arm64.
+The two hosts agreed on the diagnostic locations and per-module counts.
+The ordinary Cargo integration test now rejects matches in echoed
+source and incidental secondary errors.
+
+Rust 1.100.0 strict Clippy passed. Each host passed 50 macro tests and
+89 focused qualification tests in both debug and release. Twelve altered
+macOS collections failed replay. The controls changed the digest,
+revision, compiler identity, library argument, cleanup record, library
+bytes, stderr length, message, PID, profile inventory, active module
+and merged bytes. Restoring the originals reproduced the report.
+
+Fresh extraction checked 502 macOS and 500 Linux entries. Both rebuilt
+verifiers reproduced all 24 case reports. Local archives await NAS
+transfer. The inventory reconciled 12,806 decisions in 252 files and
+5,644 blind spots with zero failures. All 26 existing parent verifier
+selectors were refreshed, including seven in the shared process checker.
+The tooling queue increased by 55 to 7,760 records, including 5,732 in
+xtask. Runtime and driver queues remain clear.
+
+This addresses direct diagnostic subprocesses. Full workspace build
+profiles, a same-candidate rerun, emitted-method branch attribution and
+compiler-wide MC/DC remain open.
