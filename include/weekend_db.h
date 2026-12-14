@@ -96,6 +96,8 @@ typedef struct wdb_database_options {
 wdb_status wdb_database_options_init(wdb_database_options *out);
 wdb_status wdb_open_with_options(const wdb_database_options *options, wdb_database **out);
 wdb_status wdb_database_get_limits(const wdb_database *db, wdb_limits *out);
+/* Returns 1 when publication is blocked pending reopen, otherwise 0. */
+wdb_status wdb_database_requires_recovery(const wdb_database *db, int32_t *out);
 wdb_status wdb_database_get_memory_usage(const wdb_database *db, wdb_memory_usage *out);
 /* Explicit-length native path bytes on macOS and Linux x86_64/aarch64, UTF-8
  * on Windows (local fixed NTFS). Embedded NULs are invalid. Creation is
@@ -178,9 +180,11 @@ wdb_status wdb_tx_get(wdb_tx *tx, uint64_t id, const uint8_t *key, size_t len, w
 wdb_status wdb_tx_put(wdb_tx *tx, uint64_t id, const uint8_t *key, size_t len, const wdb_value *value);
 wdb_status wdb_tx_delete(wdb_tx *tx, uint64_t id, const uint8_t *key, size_t len);
 wdb_status wdb_tx_scan(wdb_tx *tx, uint64_t id, wdb_scan **out);
-/* Commit errors are terminal: CONFLICT/IO abort; preparation errors fail.
- * OUTCOME_UNKNOWN requires reopening to determine publication; IO and
- * OUTCOME_UNKNOWN both block further writes. Release terminal handles as usual. */
+/* Invalid output arguments are rejected before commit. Once attempted, commit
+ * ends the draft. CONFLICT and validation-read IO permit a new draft.
+ * Append/first-sync IO blocks writes. Query wdb_database_requires_recovery
+ * after IO or reopen conservatively. OUTCOME_UNKNOWN requires reopening and
+ * reconciliation before retry. Release terminal handles as usual. */
 wdb_status wdb_tx_commit(wdb_tx *tx, uint64_t *revision);
 wdb_status wdb_tx_abort(wdb_tx *tx);
 /* Materialized scans own their keys and values and remain valid independently

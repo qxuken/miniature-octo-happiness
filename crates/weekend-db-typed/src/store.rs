@@ -260,13 +260,11 @@ impl Store {
     pub fn from_database(db: Database) -> Result<Self> {
         {
             let s = db.snapshot();
-            if s.get(db.collection_id(1), FORMAT)
-                .ok()
-                .flatten()
-                .and_then(|v| v.as_u64().ok())
-                != Some(1)
-            {
-                return Err(Error::NotInitialized);
+            match s.get(db.collection_id(1), FORMAT) {
+                Err(engine::Error::NotFound) | Ok(None) => return Err(Error::NotInitialized),
+                Err(error) => return Err(error.into()),
+                Ok(Some(value)) if value.as_u64() != Ok(1) => return Err(Error::InvalidCatalog),
+                Ok(Some(_)) => {}
             }
             for id in 1..=3 {
                 s.count(db.collection_id(id))?;

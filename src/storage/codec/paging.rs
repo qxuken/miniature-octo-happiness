@@ -11,6 +11,7 @@ use std::sync::{
 struct Lease {
     backend: Box<dyn ByteStore, AllocatorHandle>,
     locked: bool,
+    append_failed: bool,
 }
 impl Drop for Lease {
     fn drop(&mut self) {
@@ -51,6 +52,7 @@ impl Source {
         let mut lease = Lease {
             backend: mem.boxed(backend)?,
             locked: false,
+            append_failed: false,
         };
         lease.backend.lock()?;
         lease.locked = true;
@@ -71,6 +73,18 @@ impl Source {
     }
     pub(crate) fn id(&self) -> usize {
         self.2
+    }
+    // A streamed append writes through the same lease before ordinary
+    // publication. Only destination I/O poisons it, never input or page reads.
+    pub(super) fn append(&self, offset: u64, bytes: &[u8]) -> Result<()> {
+        let mut lease = self.0.lock().map_err(|_| Error::RecoveryRequired)?;
+        write_all(&mut *lease.backend, offset, bytes).map_err(|_| {
+            lease.append_failed = true;
+            Error::Io
+        })
+    }
+    pub(in crate::storage) fn append_failed(&self) -> bool {
+        self.0.lock().map_or(true, |lease| lease.append_failed)
     }
     pub(super) fn access<T>(&self, f: impl FnOnce(&mut dyn ByteStore) -> Result<T>) -> Result<T> {
         let mut lease = self.0.lock().map_err(|_| Error::RecoveryRequired)?;

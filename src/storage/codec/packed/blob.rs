@@ -169,16 +169,14 @@ impl Blob {
             let n = (payload_end - pos).min(room.min(bytes.len()) as u64) as usize;
             fill(&mut bytes[..n])?;
             digest = update_crc(digest, &bytes[..n]);
-            dst.access(|io| write_all(io, pos, &bytes[..n]))?;
+            dst.append(pos, &bytes[..n])?;
             pos += n as u64;
         }
         let padding = &[0; REGION][..(end - pos) as usize];
         digest = update_crc(digest, padding);
         put64(&mut header, 48, digest);
-        dst.access(|io| {
-            write_all(io, pos, padding)?;
-            write_all(io, offset, &header)
-        })?;
+        dst.append(pos, padding)?;
+        dst.append(offset, &header)?;
         Ok((
             Blob {
                 offset,

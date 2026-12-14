@@ -505,7 +505,7 @@ impl FreshAppend {
     }
     fn flush(&mut self) -> Result<()> {
         if !self.pending.is_empty() {
-            write_all(&mut self.destination, self.offset, &self.pending)?;
+            self.destination.append(self.offset, &self.pending)?;
             self.offset = self
                 .offset
                 .checked_add(self.pending.len() as u64)
@@ -536,7 +536,7 @@ impl FreshAppend {
         }
         for part in parts {
             if !part.is_empty() {
-                write_all(&mut self.destination, self.offset, part)?;
+                self.destination.append(self.offset, part)?;
                 self.offset = self
                     .offset
                     .checked_add(part.len() as u64)

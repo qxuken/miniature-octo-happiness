@@ -213,6 +213,11 @@ export!(wdb_database_get_limits(database: *const CDatabase, out: *mut CLimits) {
     *out = db(database)?.db.limits().into();
     Ok(())
 });
+export!(wdb_database_requires_recovery(database: *const CDatabase, out: *mut i32) {
+    if out.is_null() { return Err(Error::Invalid); }
+    *out = i32::from(db(database)?.db.requires_recovery());
+    Ok(())
+});
 export!(wdb_database_get_memory_usage(database: *const CDatabase, out: *mut MemoryUsage) {
     if out.is_null() { return Err(Error::Invalid); }
     *out = db(database)?.db.memory_usage();
@@ -600,9 +605,18 @@ mod tests {
         unsafe {
             let mut tx = ptr::null_mut();
             assert_eq!(wdb_tx_begin(owner, 0, &mut tx), 0);
+            let mut recovery = 9;
+            assert_eq!(
+                wdb_database_requires_recovery(owner, ptr::null_mut()),
+                Error::Invalid as i32
+            );
+            assert_eq!(wdb_database_requires_recovery(owner, &mut recovery), 0);
+            assert_eq!(recovery, 0);
             armed.store(true, Ordering::Relaxed);
             let mut revision = u64::MAX;
             assert_eq!(wdb_tx_commit(tx, &mut revision), Error::Panic as i32);
+            assert_eq!(wdb_database_requires_recovery(owner, &mut recovery), 0);
+            assert_eq!(recovery, 1);
             assert_eq!(revision, 0);
             assert_eq!(
                 wdb_tx_commit(tx, &mut revision),

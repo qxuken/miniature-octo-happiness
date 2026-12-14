@@ -157,6 +157,7 @@ fn streamed_replacement_preserves_prior_revision_on_short_input() {
     stale.delete(id, b"a").unwrap();
 
     assert_eq!(db.put_blob(id, b"a", 8000, &[0; 7999][..]), Err(Error::Io));
+    assert!(!db.requires_recovery());
     assert_eq!(db.snapshot().revision(), rev);
     for size in [0, 4032, 4033, 8000] {
         // A caller can keep reading the same source after the declared prefix.
@@ -726,6 +727,28 @@ fn streamed_replacement_stops_at_each_io_before_the_first_flush() {
         );
         assert_eq!(disk.trace().unwrap(), trace[..=step]);
         assert_eq!(disk.durable_image().unwrap(), stable);
+        let failed_write = trace[step].kind == IoKind::Write
+            || (step > first_write && trace[step].kind == IoKind::Length);
+        assert_eq!(db.requires_recovery(), failed_write, "step {step}");
+        if failed_write {
+            assert_eq!(db.snapshot().revision(), rev);
+            assert_eq!(
+                db.retained_snapshot(retained)
+                    .unwrap()
+                    .get(db.collection_id(1), b"a")
+                    .unwrap()
+                    .unwrap()
+                    .as_bytes()
+                    .unwrap(),
+                &[23; 8000]
+            );
+            assert_eq!(db.begin().commit(), Err(Error::RecoveryRequired));
+            assert_eq!(
+                db.retain_snapshot(&db.snapshot()),
+                Err(Error::RecoveryRequired)
+            );
+            assert_eq!(db.release_retained(retained), Err(Error::RecoveryRequired));
+        }
         drop(db);
         disk.crash(Crash::DropAll).unwrap();
         let db = open(&disk);

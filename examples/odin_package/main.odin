@@ -27,6 +27,8 @@ check :: proc(snapshot: db.Snapshot, collection, expected: u64) {
 memory :: proc() {
     database: db.Database
     assert(db.wdb_open(&database) == db.WDB_OK)
+    recovery: i32 = 99
+    assert(db.wdb_database_requires_recovery(database, &recovery) == db.WDB_OK && recovery == 0)
     defer assert(db.wdb_close(database) == db.WDB_OK)
     bytes := [3]u8{65, 0, 66}
     value: db.Value

@@ -546,9 +546,13 @@ impl Storage {
     }
     pub(crate) fn requires_recovery(&self) -> bool {
         self.poisoned
+            || self
+                .packed
+                .as_ref()
+                .is_some_and(codec::paging::Source::append_failed)
     }
     pub(crate) fn guard(&self) -> Result<()> {
-        if self.poisoned {
+        if self.requires_recovery() {
             Err(Error::RecoveryRequired)
         } else {
             Ok(())
