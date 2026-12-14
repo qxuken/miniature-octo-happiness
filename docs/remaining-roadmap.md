@@ -7721,3 +7721,30 @@ debug xtask at `39afc738` and run `bash "$extracted/reproduce"` from
 the repository root using the absolute extraction path. The inventory
 reconciled 13,053 decisions across 257 files with 5,809 blind spots
 and 7,889 tooling decisions open. Compiler MC/DC remains open.
+
+### Exact libtest progress notices at 1b5787b2
+
+[PR #116 macOS debug shard 10](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916/job/151407114098)
+stopped before mutation because the `r1-run-bind-sources` baseline printed
+a 60-second notice. The supervisor recorded exit 0, verified cleanup,
+no timeout and 63.31 seconds elapsed. Libtest reported one passing test
+in 62.99 seconds. The original parser treated the notice as a verdict.
+
+Replay now permits one exact notice for the named test in the slot after
+the single-test heading and before its result. A different name, extra
+text, misplaced or repeated notice, absent verdict, wrong outcome or
+contradictory summary fails. Timeouts, cleanup checks and test selection
+are unchanged. Replaying the original 381-byte stdout against the two
+Git revisions reproduced rejection at `1426e0d6` and acceptance at
+`1b5787b2`. Both rejected a changed test identity and outcome.
+
+On macOS and Docker Linux arm64, 19 mutation-runner tests passed in each
+profile. The resource source-binding mutation and both notice controls
+were caught in all four runs. Strict Clippy passed. The [archive](decisions/libtest-notice-1b5787b2.sha256)
+verified 12 detections and 60 commands after extraction. Run `bash audit`
+inside the extracted directory. From the repository root with a debug
+xtask build for Rust 1.100.0 and both Git commits available, run
+`bash "$extracted/replay"` using the absolute extraction path.
+The inventory reconciled 13,054 decisions in 257 files, 5,810 blind
+spots and 7,889 open tooling decisions. The original hosted shard is
+still failed and needs a fresh run with the fix.
