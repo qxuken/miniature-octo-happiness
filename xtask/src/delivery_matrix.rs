@@ -224,7 +224,106 @@ fn verify_workspace(root: &Path, controller: &Value, files: &Hashes, windows: bo
             labels.get(label).copied() == Some(&json!(argv)),
             "missing {label} workspace test run"
         );
+        let suffix = if windows { "" } else { ".log" };
+        let read = |stream| workspace_log(root, files, &format!("{label}.{stream}{suffix}"));
+        workspace_results(&read("stdout")?, &read("stderr")?, release)
+            .with_context(|| format!("{label} workspace transcript"))?;
     }
+    Ok(())
+}
+
+fn workspace_log(root: &Path, files: &Hashes, name: &str) -> Result<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    const LIMIT: u64 = 64 * 1024 * 1024;
+    let mut bytes = Vec::new();
+    std::fs::File::open(root.join(name))?
+        .take(LIMIT + 1)
+        .read_to_end(&mut bytes)?;
+    ensure!(
+        bytes.len() as u64 <= LIMIT,
+        "{name} exceeds workspace output limit"
+    );
+    ensure!(
+        files.get(name) == Some(&format!("{:x}", Sha256::digest(&bytes))),
+        "{name} changed during verification"
+    );
+    Ok(String::from_utf8(bytes)?)
+}
+
+fn workspace_results(stdout: &str, stderr: &str, release: bool) -> Result<()> {
+    let profile = if release { "release" } else { "test" };
+    let finished = format!("Finished `{profile}` profile ");
+    let cargo = || stderr.lines().map(str::trim_start);
+    ensure!(
+        cargo().any(|line| line.starts_with(&finished)),
+        "wrong Cargo test profile"
+    );
+    let runs = cargo().filter(|line| line.starts_with("Running ")).count();
+    let docs = cargo()
+        .filter(|line| line.starts_with("Doc-tests "))
+        .count();
+    ensure!(runs > 0, "no Cargo test binaries");
+    let summary = regex::Regex::new(
+        r"^test result: ok\. ([0-9]+) passed; 0 failed; ([0-9]+) ignored; 0 measured; 0 filtered out; finished in [0-9]+(?:\.[0-9]+)?s$",
+    )?;
+    let mut expected = None;
+    let mut names = std::collections::BTreeSet::new();
+    let mut passed = 0usize;
+    let mut total = 0usize;
+    let mut suites = 0;
+    for line in stdout.lines() {
+        if let Some(header) = line.strip_prefix("running ") {
+            // The interrupted import child prints its own heading inside the parent suite.
+            if expected.is_some() && header == "1 test" {
+                continue;
+            }
+            let (count, unit) = header.split_once(' ').context("invalid libtest heading")?;
+            let n = count.parse::<usize>()?;
+            ensure!(
+                expected.is_none() && unit == if n == 1 { "test" } else { "tests" },
+                "invalid suite boundary"
+            );
+            expected = Some(n);
+        } else if line.starts_with("test result:") {
+            let verdict = summary
+                .captures(line)
+                .context("invalid workspace verdict")?;
+            ensure!(
+                expected.take() == Some(names.len())
+                    && verdict[1].parse::<usize>()? == passed
+                    && verdict[2].parse::<usize>()? == names.len() - passed,
+                "workspace test counts differ"
+            );
+            total += passed;
+            suites += 1;
+            names.clear();
+            passed = 0;
+        } else if let Some(row) = line.strip_prefix("test ") {
+            ensure!(expected.is_some(), "workspace test outside suite");
+            if row.ends_with(" has been running for over 60 seconds") {
+                continue;
+            }
+            let (name, status) = row
+                .split_once(" ... ")
+                .context("invalid workspace test row")?;
+            ensure!(
+                !name.is_empty() && names.insert(name),
+                "duplicate or empty workspace test"
+            );
+            match status {
+                "ok" => passed += 1,
+                "ignored" => (),
+                reason if reason.starts_with("ignored, ") => (),
+                _ => anyhow::bail!("unsuccessful workspace test {name}"),
+            }
+        }
+    }
+    // Rustdoc can split one package into normal and compile-fail suites.
+    ensure!(
+        expected.is_none() && total > 0 && (runs + docs..=runs + 2 * docs).contains(&suites),
+        "incomplete workspace results"
+    );
     Ok(())
 }
 
@@ -843,6 +942,80 @@ mod tests {
     }
 
     #[test]
+    fn workspace_transcript_requires_each_verdict_and_matching_test_counts() {
+        let cargo =
+            "    Finished `test` profile [unoptimized]\r\n     Running unittests src/lib.rs\r\n";
+        let verify = |log: &str| workspace_results(log, cargo, false);
+        verify(PASS).unwrap();
+        assert!(workspace_results(PASS, cargo, true).is_err());
+        assert!(workspace_results(PASS, "Finished `test` profile [test]", false).is_err());
+        let release = cargo.replace("`test`", "`release`");
+        workspace_results(PASS, &release, true).unwrap();
+        let both = format!("{PASS}\n{PASS}");
+        let docs = format!("{cargo} Doc-tests lib\n");
+        workspace_results(&both, &docs, false).unwrap();
+        workspace_results(&format!("{both}\n{PASS}"), &docs, false).unwrap();
+        assert!(workspace_results(PASS, &docs, false).is_err());
+        assert!(workspace_results(&format!("{both}\n{both}"), &docs, false).is_err());
+        assert!(verify(&both).is_err());
+        let mixed=PASS.replace("1 test\n","3 tests\nrunning 1 test\ntest a has been running for over 60 seconds\ntest b ... ignored\ntest c ... ignored, slow\n").replace("0 ignored","2 ignored");
+        verify(&mixed.replace('\n', "\r\n")).unwrap();
+        assert!(verify(&mixed.replace("running 1 test", "running 2 tests")).is_err());
+        for (old, new) in [
+            ("1 test\n", "2 tests\n"),
+            ("1 test\n", "bad tests\n"),
+            ("1 test\n", "1 tests\n"),
+            ("1 test\n", "1\n"),
+            ("running 1 test\n", ""),
+            ("test a ... ok", "test a ... FAILED"),
+            ("test a ... ok", "test a ... ok\ntest a ... ok"),
+            ("test a ... ok", "test a"),
+            ("test a ... ok", ""),
+            ("test result: ok", "test result: FAILED"),
+            ("1 passed", "2 passed"),
+            ("0 failed", "1 failed"),
+            ("0 ignored", "1 ignored"),
+            ("0 filtered", "1 filtered"),
+        ] {
+            assert!(verify(&PASS.replace(old, new)).is_err(), "{old} -> {new}");
+        }
+        assert!(verify("").is_err());
+        assert!(verify("running 1 test\ntest a ... ok").is_err());
+        let empty = PASS
+            .replace("1 test\ntest a ... ok", "0 tests")
+            .replace("1 passed", "0 passed");
+        assert!(verify(&empty).is_err());
+    }
+
+    #[test]
+    fn workspace_log_reads_the_inventoried_bytes_only() {
+        let dir = Scratch::new(&std::env::temp_dir(), "workspace-log").unwrap();
+        let name = "debug-1.stdout";
+        let file = dir.path().join(name);
+        std::fs::write(&file, PASS).unwrap();
+        let mut files = Hashes::from([(name.to_owned(), sha(&file).unwrap())]);
+        let read = |files: &Hashes| workspace_log(dir.path(), files, name);
+        assert_eq!(read(&files).unwrap(), PASS);
+        std::fs::write(&file, [0xff]).unwrap();
+        assert!(
+            read(&files)
+                .unwrap_err()
+                .to_string()
+                .contains("changed during verification")
+        );
+        files.insert(name.to_owned(), sha(&file).unwrap());
+        assert!(read(&files).unwrap_err().is::<std::string::FromUtf8Error>());
+        std::fs::remove_file(&file).unwrap();
+        assert!(read(&files).unwrap_err().is::<std::io::Error>());
+        #[cfg(unix)]
+        {
+            std::fs::create_dir(file).unwrap();
+            assert!(read(&files).unwrap_err().is::<std::io::Error>());
+        }
+    }
+
+    const PASS: &str = "running 1 test\ntest a ... ok\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s";
+    #[test]
     fn delivery_requires_both_clean_workspace_executions() {
         for windows in [false, true] {
             let scratch = Scratch::new(&std::env::temp_dir(), "delivery-workspace").unwrap();
@@ -867,14 +1040,27 @@ mod tests {
                 for stream in ["stdout", "stderr"] {
                     let name = format!("{label}.{stream}{}", if windows { "" } else { ".log" });
                     let file = root.join(&name);
-                    std::fs::write(&file, stream).unwrap();
+                    let contents = if stream == "stdout" {
+                        PASS.to_owned()
+                    } else {
+                        let profile = if label == "release-1" {
+                            "release"
+                        } else {
+                            "test"
+                        };
+                        format!(
+                            "Finished `{profile}` profile [fixture]\nRunning unittests src/lib.rs"
+                        )
+                    };
+                    std::fs::write(&file, &contents).unwrap();
+
                     let hash = sha(&file).unwrap();
                     files.insert(name.clone(), hash.clone());
                     if windows {
                         row[format!("{stream}_sha256")] = json!(hash);
                     } else {
                         row[stream] = json!(name);
-                        report[format!("{stream}_bytes")] = json!(stream.len());
+                        report[format!("{stream}_bytes")] = json!(contents.len());
                     }
                 }
                 if windows {
@@ -899,6 +1085,30 @@ mod tests {
             let controller = json!({"commands":rows});
             let verify = |c: &Value| verify_workspace(root, c, &files, windows);
             verify(&controller).unwrap();
+            if windows {
+                for stream in ["stdout", "stderr"] {
+                    let name = format!("debug-1.{stream}");
+                    let path = root.join(&name);
+                    let saved = std::fs::read(&path).unwrap();
+                    std::fs::remove_file(&path).unwrap();
+                    assert!(verify(&controller).unwrap_err().is::<std::io::Error>());
+                    std::fs::write(&path, &saved).unwrap();
+                }
+                let file = root.join("debug-1.stdout");
+                let mut changed = controller.clone();
+                let mut hashes = files.clone();
+                std::fs::write(&file, []).unwrap();
+                let empty = sha(&file).unwrap();
+                hashes.insert("debug-1.stdout".into(), empty.clone());
+                changed["commands"][0]["stdout_sha256"] = json!(empty);
+                assert!(
+                    verify_workspace(root, &changed, &hashes, true)
+                        .unwrap_err()
+                        .to_string()
+                        .contains("workspace transcript")
+                );
+                std::fs::write(file, PASS).unwrap();
+            }
             assert_eq!(
                 verify(&json!({})).unwrap_err().to_string(),
                 "missing workspace commands"
