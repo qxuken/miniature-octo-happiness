@@ -36,7 +36,7 @@ pub enum Command {
     Audit(worker::Options),
     /// Replay archived Linux and macOS R1 receipts against the candidate tree.
     VerifyHosts(worker::hosts::Options),
-    /// Replay both hosted Windows coordinator profiles against a pinned plan.
+    /// Replay Windows coordinator or logical publication profiles against a pinned plan.
     VerifyWindows(windows::Options),
     /// Compare two pinned full native coverage replays. Incomplete pairs exit nonzero.
     CompareCoverage(comparison::Options),

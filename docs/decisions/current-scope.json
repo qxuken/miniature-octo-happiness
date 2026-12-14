@@ -203,8 +203,8 @@
     "xtask/src/msrv.rs": "d876ce05f0186880ecaccad0127023f48c865fccdd936665f47f4995be3e7910",
     "xtask/src/mutations.rs": "0ea5f6268fb790f7495cf329bb0accd8972bf44209ef2f9c7beec6077c763087",
     "xtask/src/mutations/receipt.rs": "8a67d8d934b7c262bed871a894210de2781ea6c2e944555412406f568d329df3",
-    "xtask/src/mutations/windows_receipt.rs": "a90ca22e0a93d6a32017a5eebfdab49553d630cbf6d9f29263bf8920ae5b18cc",
-    "xtask/src/mutations_windows.rs": "a3b29aabc8581cef0324d6d66ccf67a702243258d80050de6e1cec5f84abebaa",
+    "xtask/src/mutations/windows_receipt.rs": "efec082485932b59a4dce09a99f97760255d1b6df16bbbd4f976e069e08a8a4d",
+    "xtask/src/mutations_windows.rs": "975752a2f4a406e8ad1909b2a72a13de5a208cce1c0324e8dbbd3d21fc14b3c8",
     "xtask/src/notices.rs": "2d6834d5a92a0a43df738e84df3ef501a04a4ba380ac71949324cf930335862a",
     "xtask/src/odin.rs": "55a8891d656441f220f7c4e0f4ff0221d6574d7411cda34ee73bf3b2c02369aa",
     "xtask/src/package.rs": "65309e72a5da3f064ed25708030061da881239d19f4e85e5b77d35b7d1531427",
@@ -218,9 +218,9 @@
     "xtask/src/quota_oracle.rs": "2e2be7f19cfd404eabe99e716a53f5eb97558b68431da95f1ba29b4ecc5c9bf9",
     "xtask/src/quota_writeback.rs": "946fba589218567fc275f45e648b8fed8cb87a91ef1dcc3a3bbf071b0fe2d4b4",
     "xtask/src/r1_plan.rs": "e43b6da637f83e41fef26b35485a682afe4f7409e153e0e137dc4625bcc6c1d1",
-    "xtask/src/r1_plan/qualify.rs": "5af8aeeef96179eea6d215492d1364562a7534149cc48df277cc3b877e1855bd",
+    "xtask/src/r1_plan/qualify.rs": "4d3a7cc45d4b9985bc9f76a0b023a9b9ff41348666dcd81a62f3828b2fbac655",
     "xtask/src/r1_plan/qualify/comparison.rs": "3e60a9fa97449b49f1b7957514e144512b59fc605ed0f7c4aa1cb440e6307730",
-    "xtask/src/r1_plan/qualify/windows.rs": "ca79e0843448a8ac912d9ff60f1519810e74cd8b48aa2cb8a2d18bc39748b43d",
+    "xtask/src/r1_plan/qualify/windows.rs": "ede74d2edf20620cd990594b567bb2243eed16531501b748b61f33bde9c2f027",
     "xtask/src/r1_plan/qualify/worker.rs": "a6a638ab2a4fef64e4d855f0294d5e45a87efde0f8201757bea8a394cab04ecf",
     "xtask/src/r1_plan/qualify/worker/hosts.rs": "9dac42e9b8c9ac761df96054566c622d34a32c6980f598d7106cc85c6ba93556",
     "xtask/src/replica_progress.rs": "5b72a1aa368303d3c43ea004a95e9de59e87f78df2f45614ad56a548601d2830",
@@ -628,7 +628,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 6052
+    "xtask::xtask": 6071
   },
   "groups": [
     {

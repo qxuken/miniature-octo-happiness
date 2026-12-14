@@ -1,5 +1,5 @@
 //! Replay captured MSVC jobs without running the archived executables.
-use super::{Case, parse_inventory, windows};
+use super::{Case, Inventory, parse_inventory, windows};
 use crate::{delivery, support::qualification_inventory};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
@@ -110,26 +110,27 @@ fn binary_path(executable: &str, target: &str, profile: &str) -> Result<()> {
 
 struct Job<'a> {
     logs: Logs<'a>,
-    profile: &'a str,
+    coordinator: bool,
     output: String,
     entries: &'a std::collections::BTreeMap<String, String>,
     results: std::slice::Iter<'a, Value>,
 }
 
 impl Job<'_> {
-    fn check(&mut self, case: &Case, mutant: bool, source: &str) -> Result<()> {
-        let profile = self.profile;
+    fn check(&mut self, case: &Case, profile: &str, mutant: bool, source: &str) -> Result<()> {
         let label = format!(
             "{}-{profile}-{}",
             case.name,
             if mutant { "mutant" } else { "baseline" }
         );
         let cwd = format!("{}\\source", self.output);
-        self.logs.metadata(
-            &format!("{label}-clean"),
-            "cargo +1.100.0 clean --offline --locked -p write-coordinator",
-            &cwd,
-        )?;
+        if self.coordinator {
+            self.logs.metadata(
+                &format!("{label}-clean"),
+                "cargo +1.100.0 clean --offline --locked -p write-coordinator",
+                &cwd,
+            )?;
+        }
         let argv = windows::test_command(case, Some("1.100.0"), profile == "release");
         let (stdout, stderr) = self.logs.command(&label, &argv, &cwd, mutant)?;
         ensure!(
@@ -137,11 +138,15 @@ impl Job<'_> {
             "invalid verdict {label}"
         );
         let exe = windows::artifact_path(&stdout, case)?;
-        let target = format!("{}\\build\\{profile}", self.output);
+        let target = if self.coordinator {
+            format!("{}\\build\\{profile}", self.output)
+        } else {
+            format!("{}\\build-{label}", self.output)
+        };
         binary_path(exe.to_str().context("executable path")?, &target, profile)?;
         let binary = self
             .entries
-            .get(&format!("mutations/binaries/{label}.exe"))
+            .get(&format!("binaries/{label}.exe"))
             .context("missing archived executable")?;
         let row = self.results.next().context("missing result")?;
         let expected = if mutant {
@@ -206,36 +211,127 @@ pub(crate) fn verify(
             "unreviewed Windows case"
         );
     }
-    let inventory = qualification_inventory(src, &[])?;
-    let mut files = String::new();
-    for path in inventory.keys() {
-        files.push_str(path);
-        files.push('\0');
-    }
+
+    let replay = Replay::new(src, manifest, &data, &selected, &registry)?;
     let mut summary = json!({});
     let mut tools = None;
     for (profile, pin) in ["debug", "release"].into_iter().zip(pins) {
         let dir = input.join(profile);
-        let entries = qualification_inventory(&dir, &[])?;
         ensure!(
-            entries.len() == 2 + 9 * 2 + selected.len() * 12,
-            "unexpected receipt file count"
-        );
-        ensure!(
-            fs::read_to_string(dir.join("selected.txt"))?
-                .replace("\r\n", "\n")
-                .as_bytes()
-                == list,
+            dir.symlink_metadata()?.is_dir()
+                && dir.join("selected.txt").symlink_metadata()?.is_file()
+                && dir.join("selected.txt").metadata()?.len() <= 2 * list.len() as u64
+                && fs::read_to_string(dir.join("selected.txt"))?
+                    .replace("\r\n", "\n")
+                    .as_bytes()
+                    == list,
             "wrong Windows case list"
         );
-        let dir = dir.join("mutations");
+        ensure!(
+            fs::read_dir(&dir)?.count() == 2,
+            "unexpected coordinator files"
+        );
+        let (report, versions) = replay.receipt(&dir.join("mutations"), pin, Some(profile))?;
+        ensure!(
+            tools.get_or_insert(versions.clone()) == &versions,
+            "toolchain changed across profiles"
+        );
+        summary[profile] = report;
+    }
+    Ok(summary)
+}
+
+const PROFILES: [&str; 2] = ["debug", "release"];
+
+pub(crate) fn publication(src: &Path, manifest: &Value, input: &Path, pin: &str) -> Result<Value> {
+    let registry = fs::read_to_string(src.join("xtask/tests/mutations-windows-logical.json"))?;
+    ensure!(
+        registry == windows::PUBLICATION_CASES,
+        "unreviewed publication fixture"
+    );
+    let data = parse_inventory(&registry)?;
+    let selected = data.cases.iter().collect::<Vec<_>>();
+    let plan = &manifest["r1"]["windows_publication"];
+    let names = selected.iter().map(|case| &case.name).collect::<Vec<_>>();
+    ensure!(
+        plan["required"] == true
+            && plan["cases"] == json!(names)
+            && plan["profiles"] == json!(PROFILES),
+        "publication job absent or selection differs"
+    );
+    let replay = Replay::new(src, manifest, &data, &selected, &registry)?;
+    let (mut report, _) = replay.receipt(input, pin, None)?;
+    report["profiles"] = json!(PROFILES);
+    Ok(report)
+}
+
+struct Replay<'a> {
+    src: &'a Path,
+    manifest: &'a Value,
+    data: &'a Inventory,
+    selected: &'a [&'a Case],
+    registry_hash: String,
+    inventory: Value,
+    files: String,
+}
+impl<'a> Replay<'a> {
+    fn new(
+        src: &'a Path,
+        manifest: &'a Value,
+        data: &'a Inventory,
+        selected: &'a [&'a Case],
+        registry: &str,
+    ) -> Result<Self> {
+        let inventory = qualification_inventory(src, &[])?;
+        let mut files = String::new();
+        for path in inventory.keys() {
+            files.push_str(path);
+            files.push('\0');
+        }
+        Ok(Self {
+            src,
+            manifest,
+            data,
+            selected,
+            registry_hash: digest(registry.as_bytes()),
+            inventory: json!(inventory),
+            files,
+        })
+    }
+    fn receipt(
+        &self,
+        dir: &Path,
+        pin: &str,
+        coordinator_profile: Option<&str>,
+    ) -> Result<(Value, Value)> {
+        let coordinator = coordinator_profile.is_some();
+        let profiles = match &coordinator_profile {
+            Some(profile) => std::slice::from_ref(profile),
+            None => &PROFILES[..],
+        };
+        let data = self.data;
+        let manifest = self.manifest;
+        let names = self
+            .selected
+            .iter()
+            .map(|case| &case.name)
+            .collect::<Vec<_>>();
+        let entries = qualification_inventory(dir, &[])?;
+        // Nine metadata commands, two streams per command, two patches per case,
+        // one executable per test. Only coordinator runs clean before each test.
+        let tests = names.len() * profiles.len() * 2;
+        let commands = 9 + tests * if coordinator { 2 } else { 1 };
+        ensure!(
+            entries.len() == 1 + commands * 2 + names.len() * 2 + tests,
+            "unexpected receipt file count"
+        );
         let path = dir.join("evidence.json");
         ensure!(
             path.metadata()?.len() <= 2 * 1024 * 1024,
             "oversized evidence"
         );
         let evidence = fs::read(path)?;
-        ensure!(digest(&evidence) == pin, "{profile} evidence pin mismatch");
+        ensure!(digest(&evidence) == pin, "Windows evidence pin mismatch");
         let e = delivery::json(&evidence)?;
         ensure!(
             e["passed"] == true
@@ -245,19 +341,25 @@ pub(crate) fn verify(
                 && e.get("failure").is_none()
                 && e["source"] == manifest["revision"]
                 && e["tree"] == manifest["tree"]
-                && e["profiles"] == json!([profile])
+                && e["profiles"] == json!(profiles)
                 && e["selected"] == json!(names)
                 && e["dirty_status"] == ""
-                && e["copied_source_sha256"] == json!(inventory)
-                && e["fixture_sha256"] == manifest["r1"]["registry_sha256"]
-                && e["coordinator_oracle_sha256"] == digest(oracle.as_bytes())
-                && e["oracle_source_commit"] == delivery::json(oracle.as_bytes())?["source_commit"]
+                && e["copied_source_sha256"] == self.inventory
+                && e["fixture_sha256"] == self.registry_hash
                 && e["fixture_provenance"]
                     == json!({"source_commit":data.source_commit,"source_sha256":data.source_sha256})
                 && e["controlled_environment"]
                     == json!({"CARGO_BUILD_TARGET":"removed for test commands","CARGO_ENCODED_RUSTDOCFLAGS":"","CARGO_ENCODED_RUSTFLAGS":"","CARGO_INCREMENTAL":"0","CARGO_TERM_COLOR":"never"}),
-            "invalid {profile} provenance"
+            "invalid Windows provenance"
         );
+        if coordinator {
+            let oracle = windows::COORDINATOR_ORACLE.as_bytes();
+            ensure!(
+                e["coordinator_oracle_sha256"] == digest(oracle)
+                    && e["oracle_source_commit"] == delivery::json(oracle)?["source_commit"],
+                "wrong coordinator oracle"
+            );
+        }
         let runner = e["runner_sha256"].as_str().context("missing runner")?;
         ensure!(
             runner.len() == 64
@@ -270,7 +372,7 @@ pub(crate) fn verify(
             .as_str()
             .context("Windows checkout")?;
         let mut logs = Logs {
-            dir: &dir,
+            dir,
             commands: e["commands"].as_array().context("commands")?.iter(),
         };
         for (label, args, key) in [
@@ -289,50 +391,53 @@ pub(crate) fn verify(
             compiler(&version, tool)?;
             ensure!(e[tool] == version, "{tool} version mismatch");
         }
-        let versions = json!([e["rustc"], e["cargo"]]);
         ensure!(
-            tools.get_or_insert(versions.clone()) == &versions,
-            "toolchain changed across profiles"
-        );
-        ensure!(
-            logs.metadata("git-files", FILES, root)? == files,
+            logs.metadata("git-files", FILES, root)? == self.files,
             "wrong source listing"
         );
         let mut job = Job {
             logs,
             entries: &entries,
-            profile,
-            output: format!("{root}\\target\\r1\\mutations"),
+            coordinator,
+            output: if coordinator {
+                format!("{root}\\target\\r1\\mutations")
+            } else {
+                format!("{root}\\target\\windows-publication")
+            },
             results: e["results"].as_array().context("missing results")?.iter(),
         };
-        for case in &selected {
-            let original = fs::read_to_string(src.join(&case.file))?;
-            windows::pinned_source(&data, case, &original)?;
+        for case in self.selected {
+            let original = fs::read_to_string(self.src.join(&case.file))?;
+            windows::pinned_source(data, case, &original)?;
             let changed = windows::apply_native(case, &original)?;
-            for (mutant, suffix, text) in
-                [(false, "original", &original), (true, "mutant", &changed)]
-            {
-                let patch = dir
-                    .join("patches")
-                    .join(format!("{}.{suffix}.rs", case.name));
+            for (suffix, text) in [("original", &original), ("mutant", &changed)] {
+                let patch = format!("patches/{}.{suffix}.rs", case.name);
                 ensure!(
-                    fs::read_to_string(patch)? == *text,
+                    entries.get(&patch) == Some(&digest(text.as_bytes())),
                     "wrong patch {}",
                     case.name
                 );
-                job.check(case, mutant, text)?;
+            }
+            for profile in profiles {
+                job.check(case, profile, false, &original)?;
+                job.check(case, profile, true, &changed)?;
             }
         }
         ensure!(
             job.results.next().is_none()
-                && job.logs.metadata("git-files-after", FILES, root)? == files
+                && job.logs.metadata("git-files-after", FILES, root)? == self.files
                 && job.logs.metadata("git-head-after", HEAD, root)?.trim() == e["source"]
                 && job.logs.commands.next().is_none(),
             "incomplete source retirement or excess rows"
         );
-        summary[profile] = json!({"evidence_sha256":pin,"runner_sha256":runner,"rustc":e["rustc"],"cases":names.len(),"commands":e["commands"].as_array().unwrap().len(),"files":entries.len()});
+
+        // The coordinator also supplies selected.txt outside mutations/.
+        let report = json!({
+            "evidence_sha256":pin,"runner_sha256":runner,"rustc":e["rustc"],
+            "cases":names.len(),"commands":commands,"files":entries.len()+usize::from(coordinator)
+        });
+        Ok((report, json!([e["rustc"], e["cargo"]])))
     }
-    Ok(summary)
 }
 
 #[cfg(test)]
@@ -345,6 +450,79 @@ mod tests {
             "report":{"exit":101,"cleanup_verified":true,"failure":null,
                 "timed_out":false,"stopped":false,"output_exceeded":false,
                 "pid":7,"creation_time_100ns":1,"seconds":0.2}})
+    }
+
+    #[test]
+    fn publication_rejects_unscheduled_or_partial_plans() {
+        let tmp = Scratch::new(&std::env::temp_dir(), "win-publication-plan").unwrap();
+        let dir = tmp.path().join("xtask/tests");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("mutations-windows-logical.json"),
+            windows::PUBLICATION_CASES,
+        )
+        .unwrap();
+        let plan = json!({"required":true,"profiles":PROFILES,"cases":["windows-logical-canonical-source","windows-logical-staging-parent"]});
+        for (field, value) in [
+            ("required", json!(false)),
+            ("cases", json!(["windows-logical-canonical-source"])),
+            ("profiles", json!(["debug"])),
+        ] {
+            let mut manifest = json!({"r1":{"windows_publication":plan}});
+            manifest["r1"]["windows_publication"][field] = value;
+            let err = publication(tmp.path(), &manifest, tmp.path(), "pin").unwrap_err();
+            assert!(err.to_string().contains("publication job absent"), "{err}");
+        }
+    }
+
+    #[test]
+    fn publication_requires_the_mutants_own_target_and_assertion() {
+        let tmp = Scratch::new(&std::env::temp_dir(), "win-publication-test").unwrap();
+        let case = &parse_inventory(windows::PUBLICATION_CASES).unwrap().cases[0];
+        let label = format!("{}-release-mutant", case.name);
+        let target = format!(r"out\build-{label}");
+        let exe = format!(r"{target}\release\test.exe");
+        let entries =
+            std::collections::BTreeMap::from([(format!("binaries/{label}.exe"), digest(b"exe"))]);
+        let check = |exe: &str, assertion: &str| {
+            let artifact = json!({"reason":"compiler-artifact","profile":{"test":true},"target":{"name":"weekend_db","kind":["rlib","cdylib"]},"executable":exe});
+            let log = format!(
+                "{artifact}\nrunning 1 test\ntest {} ... FAILED\n{assertion}\ntest result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.01s\n",
+                case.test
+            );
+            let mut cmd = row();
+            cmd["argv"] = Value::Array(
+                windows::test_command(case, Some("1.100.0"), true)
+                    .iter()
+                    .map(|a| json!({"Windows":a.encode_utf16().collect::<Vec<_>>()}))
+                    .collect(),
+            );
+            cmd["cwd"] = json!(r"out\source");
+            for (suffix, bytes) in [("stdout", log.as_bytes()), ("stderr", &[][..])] {
+                fs::write(tmp.path().join(format!("{label}.{suffix}")), bytes).unwrap();
+                cmd[format!("{suffix}_sha256")] = json!(digest(bytes));
+            }
+            let result = json!({"case":case,"profile":"release","mutant":true,"passed":true,
+                "executable":exe,"binary":format!(r"out\binaries\{label}.exe"),"binary_sha256":digest(b"exe"),
+                "source_sha256":digest(b"patch"),"expected_assertion":assertion,"target":target});
+            let logs = Logs {
+                dir: tmp.path(),
+                commands: std::slice::from_ref(&cmd).iter(),
+            };
+            Job {
+                logs,
+                entries: &entries,
+                coordinator: false,
+                output: "out".into(),
+                results: std::slice::from_ref(&result).iter(),
+            }
+            .check(case, "release", true, "patch")
+        };
+        let assertion = windows::assertion(case).unwrap();
+        check(&exe, &assertion).unwrap();
+        assert!(check(&exe, "another failure").is_err());
+        assert!(check(&exe.replace("mutant", "baseline"), &assertion).is_err());
+        assert!(check(&exe.replace(r"\release\", r"\debug\"), &assertion).is_err());
     }
 
     #[test]

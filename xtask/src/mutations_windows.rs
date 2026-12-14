@@ -6,8 +6,7 @@ use sha2::Digest;
 #[cfg(any(windows, test))]
 const TEST: &str =
     "storage::windows_rng::tests::identity_rejects_every_nonzero_status_before_accepting_bytes";
-#[cfg(any(windows, test))]
-const PUBLICATION_CASES: &str = include_str!("../tests/mutations-windows-logical.json");
+pub(super) const PUBLICATION_CASES: &str = include_str!("../tests/mutations-windows-logical.json");
 const COORDINATOR_CASES: &str = include_str!("../tests/mutations.json");
 pub(super) const COORDINATOR_ORACLE: &str =
     include_str!("../tests/coordinator-windows-oracle.json");
