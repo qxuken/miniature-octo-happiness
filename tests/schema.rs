@@ -1182,6 +1182,112 @@ fn storage_faults_never_publish_a_partial_schema_primary_index_batch() {
 }
 
 #[test]
+fn user_collection_creation_reports_each_partial_prefix_on_refusal() {
+    let mut prefixes = [false; 3];
+    for allowed in 0..1024 {
+        let allocator = Arc::new(TestAllocator::default());
+        let db = Database::with_options(allocator.options()).unwrap();
+        let start = db.snapshot().revision();
+        let (result, requests) = allocator.count_with_refusal(allowed, || Users::create(&db));
+        let created = db.snapshot().revision() - start;
+        // Collection creation publishes immediately, one collection at a time.
+        if requests > allowed {
+            assert_eq!(result.err(), Some(Error::Engine(EngineError::OutOfMemory)));
+            prefixes[created as usize] = true;
+            let retry = Users::create(&db).unwrap();
+            assert_eq!(db.snapshot().revision(), start + created + 3);
+            assert!(retry.ids().windows(2).all(|pair| pair[0] + 1 == pair[1]));
+        } else {
+            let users = result.unwrap();
+            assert_eq!(created, 3);
+            assert_eq!(prefixes, [true; 3]);
+            let mut tx = db.begin();
+            users.install_v1(&db, &mut tx).unwrap();
+            tx.commit().unwrap();
+            return;
+        }
+    }
+    panic!("collection creation never succeeded");
+}
+
+#[test]
+fn user_descriptor_rejects_out_of_range_versions_before_allocating() {
+    let allocator = Arc::new(TestAllocator::default());
+    let db = Database::with_options(allocator.options()).unwrap();
+    for version in [0, 4, u64::MAX] {
+        let (result, requests) =
+            allocator.count_with_refusal(0, || users::descriptor(&db, version));
+        assert_eq!(result.err(), Some(Error::UnsupportedVersion));
+        assert_eq!(requests, 0);
+    }
+    for version in 1..=3 {
+        assert_eq!(users::descriptor(&db, version).unwrap().version(), version);
+    }
+}
+
+#[test]
+fn user_insert_and_patch_refusals_abort_the_entire_draft() {
+    let allocator = Arc::new(TestAllocator::default());
+    let db = Database::with_options(allocator.options()).unwrap();
+    let users = setup(&db);
+    migrate2(&db, users);
+    let mut seed = db.begin();
+    users
+        .set_nickname(&db, &mut seed, 42, NicknameUpdate::Text("Al"))
+        .unwrap();
+    seed.commit().unwrap();
+    drop(seed);
+    let before = db.snapshot();
+    for operation in ["install", "insert", "rename", "missing", "none", "text"] {
+        let mut succeeded = false;
+        for allowed in 0..1024 {
+            let mut tx = db.begin();
+            users
+                .set_display_name(&db, &mut tx, 99, "Earlier edit")
+                .unwrap();
+            let (result, requests) = allocator.count_with_refusal(allowed, || match operation {
+                "install" => users.install_v1(&db, &mut tx),
+                "insert" => users.insert_v1(&db, &mut tx, 7, "Ann", "ann", 20),
+                "rename" => users.set_display_name(&db, &mut tx, 42, "Alicia"),
+                "missing" => users.set_nickname(&db, &mut tx, 42, NicknameUpdate::Missing),
+                "none" => users.set_nickname(&db, &mut tx, 42, NicknameUpdate::None),
+                "text" => users.set_nickname(&db, &mut tx, 42, NicknameUpdate::Text("Ali")),
+                _ => unreachable!(),
+            });
+            if requests > allowed {
+                assert_eq!(
+                    result,
+                    Err(Error::Engine(EngineError::OutOfMemory)),
+                    "{operation} {allowed}"
+                );
+                assert_rejected(&db, users, &before, &mut tx);
+                continue;
+            }
+            result.unwrap();
+            assert!(allowed > 0);
+            assert_eq!(
+                users.load(&mut tx, 99).unwrap().unwrap().display_name(),
+                "Earlier edit"
+            );
+            let alice = users.load(&mut tx, 42).unwrap().unwrap();
+            match operation {
+                "install" => assert_eq!(alice.version(), 2),
+                "insert" => assert_eq!(users.find_by_email(&mut tx, "ann").unwrap().unwrap().id, 7),
+                "rename" => assert_eq!(alice.display_name(), "Alicia"),
+                "missing" => assert_eq!(alice.nickname(), Nickname::Missing),
+                "none" => assert_eq!(alice.nickname(), Nickname::None),
+                "text" => assert_eq!(alice.nickname(), Nickname::Text("Ali")),
+                _ => unreachable!(),
+            }
+            tx.abort().unwrap();
+            succeeded = true;
+            break;
+        }
+        assert!(succeeded, "{operation}");
+    }
+}
+
+#[test]
 fn wrapper_allocation_failures_abort_drafts_before_primary_index_or_migration_can_diverge() {
     let (image, ids) = fixture();
     for operation in 0..3 {
