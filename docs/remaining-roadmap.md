@@ -7068,3 +7068,24 @@ and cleanup flags, plus the exact case lines. Run
 `bash "$extracted/check"` with an absolute path to a fresh extraction.
 This checks saved evidence without executing the binaries. Native
 macOS package recovery and final release qualification remain separate.
+
+### Combined hosted capture at e0ede59
+
+The [combined download planner](qualification-automation.md#include-windows-in-the-same-download-plan)
+matched 139 scheduled artifacts for PR head `1426e0d6`. The 136 Unix
+entries matched the Unix-only plan. The two Windows coordinator profiles
+and all Unix jobs were pending at capture. The [Windows publication job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916/job/151407106113)
+had passed. The plan identified its exact job, ZIP size and SHA-256.
+Publication replay verified two cases in both profiles, 17 commands
+and 47 files. The replay report matched the separate Windows verifier.
+
+Fresh local [archive](decisions/hosted-matrix-e0ede59.sha256) extraction
+reproduced both collection plans and the publication receipt. Run
+`bash "$extracted/check"` with an absolute path to a fresh extraction
+and a release xtask built from this revision. Unit controls cover
+different attempt suffixes per worker, failed jobs with uploaded ZIPs,
+unplanned publication, old uploads and artifact ID reuse across hosts.
+Docker Linux and macOS arm64 passed 64 focused tests per profile and
+strict Clippy. The source ledger reconciled 12,938 records across 256
+files with 5,722 blind spots and 7,885 individual tooling gaps. These
+checks do not certify the outstanding matrix workers.
