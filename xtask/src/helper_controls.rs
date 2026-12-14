@@ -222,6 +222,7 @@ fn validate_with_filtered(
     filtered: usize,
 ) -> Result<Value> {
     let mut observed = BTreeMap::new();
+    let mut progress = BTreeSet::new();
     let mut summary = None;
     let mut size = None;
     for line in output.lines().filter(|line| !line.is_empty()) {
@@ -238,6 +239,18 @@ fn validate_with_filtered(
             summary = Some(text);
         } else if let Some(test) = line.strip_prefix("test ") {
             ensure!(size.is_some(), "helper result before libtest start");
+            // The 90-second suite deadline permits one libtest notice per test.
+            // Only a later terminal row can account for that test.
+            if let Some(name) = test.strip_suffix(" has been running for over 60 seconds") {
+                ensure!(
+                    expected.contains(name)
+                        && !ignored.contains(&name)
+                        && !observed.contains_key(name)
+                        && progress.insert(name),
+                    "invalid helper progress notice"
+                );
+                continue;
+            }
             let (name, status) = test.split_once(" ... ").context("invalid libtest row")?;
             let skipped = status == "ignored"
                 || status
@@ -401,7 +414,14 @@ fn test_package(
     } else {
         // Each nested campaign hashes its running binary. Omit symbol tables
         // from this test build while keeping every identity check and deadline.
-        arguments.extend(cmd(["--config", "profile.test.debug=0"]));
+        // Repeated proof checks hash full-size images even in debug tests.
+        // Optimize only the third-party digest implementation.
+        arguments.extend(cmd([
+            "--config",
+            "profile.test.debug=0",
+            "--config",
+            "profile.test.package.sha2.opt-level=3",
+        ]));
     }
     arguments.extend([
         "--manifest-path".into(),
@@ -496,6 +516,31 @@ mod tests {
             assert!(check_debug_profile(&altered).is_err(), "{field}");
             altered.as_object_mut().unwrap().remove(field);
             assert!(check_debug_profile(&altered).is_err(), "missing {field}");
+        }
+    }
+
+    #[test]
+    fn progress_notice_requires_one_known_pending_test_and_a_terminal_result() {
+        let expected = BTreeSet::from(["slow".to_owned()]);
+        let notice = "test slow has been running for over 60 seconds\n";
+        let result = "test slow ... ok\n";
+        let check = |rows: &str| {
+            let output = format!(
+                "running 1 test\n{rows}test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 61.00s\n"
+            );
+            validate(&output, &expected, &[])
+        };
+        let good = format!("{notice}{result}");
+        check(&good).unwrap();
+        for rows in [
+            notice.to_owned(),
+            format!("{notice}{good}"),
+            format!("{result}{notice}"),
+            good.replacen("slow", "other", 1),
+            good.replace("60 seconds", "59 seconds"),
+            good.replace("... ok", "... FAILED"),
+        ] {
+            assert!(check(&rows).is_err(), "{rows}");
         }
     }
 
