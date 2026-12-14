@@ -34,20 +34,64 @@ fn reap(handshakes: &mut Vec<ScopedJoinHandle<'_, ()>>) -> io::Result<()> {
     Ok(())
 }
 
+// This is a sample of the current owner, never a durable receipt.
+#[derive(Default)]
+struct Health {
+    revision: Option<u64>,
+    advanced: Option<Instant>,
+    last_error: Option<weekend_db::Error>,
+}
+
+impl Health {
+    fn sample(
+        &mut self,
+        follower: &Follower,
+        error: Option<weekend_db::Error>,
+        notices: &super::notices::Notices,
+    ) {
+        if let Some(e) = error {
+            self.last_error = Some(e);
+        }
+        let Ok(status) = follower.status() else {
+            notices.report("follower-status unavailable\n".into());
+            return;
+        };
+        let revision = status.durable_ack.map(|ack| ack.revision);
+        if revision > self.revision {
+            self.advanced = Some(Instant::now());
+        }
+        self.revision = revision;
+        let remaining = status
+            .manifest_limit_bytes
+            .saturating_sub(status.manifest_bytes);
+        notices.report(format!("follower-status revision={revision:?} manifest_bytes={} remaining_bytes={remaining} maintenance_required={} requires_recovery={} last_error={:?} since_progress_ms={:?} dropped={}\n",
+            status.manifest_bytes,status.maintenance_required,status.requires_recovery,self.last_error,
+            self.advanced.map(|t|t.elapsed().as_millis()),notices.dropped()));
+    }
+}
+
 pub(super) fn serve(
     listener: TcpListener,
     mut follower: Follower,
     tls: &Tls,
-    maximum: usize,
+    options: super::ServeOptions,
 ) -> AppResult<()> {
-    admit(listener, tls, maximum, MAX_HANDSHAKES, |pending| {
+    admit(listener, tls, options.maximum, MAX_HANDSHAKES, |pending| {
+        let notices = options.report_status.then(super::notices::Notices::stderr);
+        let mut health = Health::default();
+        if let Some(n) = &notices {
+            health.sample(&follower, None, n);
+        }
         for channel in pending {
-            diagnostics::storage(Phase::Replication, || {
-                // Peer errors remain suppressed. The pure progress gate retains
-                // any context from this same exchange only when recovery is needed.
-                let _ = follower.serve_authenticated(channel);
+            let mut error = None;
+            let progress = diagnostics::storage(Phase::Replication, || {
+                error = follower.serve_authenticated(channel).err();
                 follower.progress().map(|_| ())
-            })?;
+            });
+            if let Some(n) = &notices {
+                health.sample(&follower, error, n);
+            }
+            progress?;
         }
         Ok(())
     })

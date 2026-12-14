@@ -78,6 +78,11 @@ pub struct GrowCounter([u64; 2]);
 impl GrowCounter {
     pub const SIZE: usize = 16;
 
+    /// Individual actor watermarks in the policy's stable roster order.
+    pub fn components(self) -> [u64; 2] {
+        self.0
+    }
+
     pub fn total(self) -> u64 {
         self.0[0] + self.0[1]
     }

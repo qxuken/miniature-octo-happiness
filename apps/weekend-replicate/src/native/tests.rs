@@ -1373,7 +1373,10 @@ fn listener_setup_failure_preserves_the_receipt_and_closes_queued_clients() {
                 follower,
                 "127.0.0.1:0".parse().unwrap(),
                 &tls,
-                1,
+                ServeOptions {
+                    maximum: 1,
+                    report_status: false,
+                },
                 |listener| {
                     let peer = TcpStream::connect(listener.local_addr()?)?;
                     peer.set_read_timeout(Some(Duration::from_secs(2)))?;

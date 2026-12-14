@@ -1,4 +1,6 @@
 mod journal;
+#[path = "../../support/notices.rs"]
+mod notices;
 mod protocol;
 mod service;
 mod stop;

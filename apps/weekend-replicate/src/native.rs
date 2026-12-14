@@ -3,6 +3,8 @@ mod admission;
 mod capture_record;
 #[path = "../../support/db_limits.rs"]
 mod db_limits;
+#[path = "../../support/notices.rs"]
+mod notices;
 #[cfg(test)]
 mod tests;
 #[path = "tls.rs"]
@@ -23,14 +25,14 @@ use weekend_db::{
     replication::{DurableAck, Enrollment, Export, Follower, Primary},
 };
 pub(crate) type AppResult<T> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
-const USAGE:&str="Optional prefix for any command: --db-limits max_bytes=N,max_collection_keys=N,...
-weekend-replicate keygen <new-credentials-dir>
+const USAGE:&str="weekend-replicate keygen <new-credentials-dir>
+Optional prefix for any command: --db-limits max_bytes=N,max_collection_keys=N,...
 weekend-replicate describe <source-db> <stream-hex>
 weekend-replicate follower-init <empty-dir> <stream-hex> <file-identity-hex>
 weekend-replicate cleanup-inactive <follower-dir> <stream-hex> <file-identity-hex>
 weekend-replicate compact-manifest <follower-dir> <stream-hex> <file-identity-hex>
 weekend-replicate status <follower-dir> <stream-hex> <file-identity-hex>
-weekend-replicate serve <follower-dir> <stream-hex> <file-identity-hex> <listen-ip:port> <credentials-dir> <peer-cert.der> [--max-exchanges N] [--max-transfer-bytes N]
+weekend-replicate serve <follower-dir> <stream-hex> <file-identity-hex> <listen-ip:port> <credentials-dir> <peer-cert.der> [--max-exchanges N] [--max-transfer-bytes N] [--report-status]
 weekend-replicate ship <source-db> <stream-hex> <new-export-file> <peer-ip:port> <credentials-dir> <peer-cert.der> [--attempts N]
 weekend-replicate capture <source-db> <stream-hex> <new-export-file> <new-descriptor-db>
 weekend-replicate ship-captured <source-db> <stream-hex> <export-file> <descriptor-db> <peer-ip:port> <credentials-dir> <peer-cert.der> [--attempts N]
@@ -193,13 +195,25 @@ pub(crate) fn main(args: Vec<std::ffi::OsString>) -> AppResult<()> {
         ] if c == "serve" => {
             let e = enrollment(stream, file)?;
             let address = text(address)?.parse()?;
+            let (options, report_status) = match options {
+                [rest @ .., flag] if flag == "--report-status" => (rest, true),
+                _ => (options, false),
+            };
             let (options, bytes) = transfer_option(options)?;
             let max = option(options, "--max-exchanges", usize::MAX, usize::MAX)?;
             let tls = transport(credentials, pin)?;
             let mut follower =
                 diagnostics::storage(Phase::StorageOpen, || Follower::open(dir, e, limits))?;
             follower.set_max_transfer_bytes(bytes)?;
-            serve(follower, address, &tls, max)
+            serve(
+                follower,
+                address,
+                &tls,
+                ServeOptions {
+                    maximum: max,
+                    report_status,
+                },
+            )
         }
         [c, source, stream, export, descriptor] if c == "capture" => {
             let stream = identity(stream)?;
@@ -408,7 +422,8 @@ fn ship(
     address: SocketAddr,
     attempts: usize,
 ) -> AppResult<DurableAck> {
-    retry_ship(attempts, &mut io::stderr(), || {
+    let notices = notices::Notices::stderr();
+    retry_ship(attempts, &mut &notices, || {
         diagnostics::at(Phase::Connect, || tls.connect(address)).and_then(|channel| {
             Ok(diagnostics::storage(Phase::Replication, || {
                 prepared.primary.ship(&mut prepared.export, channel)
@@ -475,12 +490,21 @@ fn serve_one(follower: &mut Follower, tls: &Tls, socket: TcpStream) -> Result<()
         .serve_authenticated(channel)
         .map_err(SessionError::Replication)
 }
-fn serve(follower: Follower, address: SocketAddr, tls: &Tls, maximum: usize) -> AppResult<()> {
+struct ServeOptions {
+    maximum: usize,
+    report_status: bool,
+}
+fn serve(
+    follower: Follower,
+    address: SocketAddr,
+    tls: &Tls,
+    options: ServeOptions,
+) -> AppResult<()> {
     serve_with(
         follower,
         address,
         tls,
-        maximum,
+        options,
         |listener| listener.set_nonblocking(true),
         TcpListener::local_addr,
         &mut io::stdout(),
@@ -490,7 +514,7 @@ fn serve_with(
     follower: Follower,
     address: SocketAddr,
     tls: &Tls,
-    maximum: usize,
+    options: ServeOptions,
     nonblocking: impl FnOnce(&TcpListener) -> io::Result<()>,
     bound_address: impl FnOnce(&TcpListener) -> io::Result<SocketAddr>,
     output: &mut impl Write,
@@ -503,7 +527,7 @@ fn serve_with(
     })?;
     write_report(output, format_args!("ready {address}"))?;
     diagnostics::at(Phase::Replication, || {
-        admission::serve(listener, follower, tls, maximum)
+        admission::serve(listener, follower, tls, options)
     })
 }
 

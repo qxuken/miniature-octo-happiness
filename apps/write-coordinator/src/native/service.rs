@@ -95,6 +95,7 @@ fn serve_with(
     let listener = TcpListener::bind(address)?;
     configure_listener(&listener)?;
     let secret = secret.as_ref();
+    let notices = super::notices::Notices::stderr();
     thread::scope(|scope| {
         serve_workers(
             listener,
@@ -121,12 +122,17 @@ fn serve_with(
                     |stream| refuse_busy(stream, |stream| stream.set_nonblocking(true)),
                     |stream, deadline| {
                         let requests = requests.clone();
+                        let notices = &notices;
                         thread::Builder::new()
                             .name("coordinator-connection".into())
                             .spawn_scoped(scope, move || {
                                 report_connection(
                                     serve_connection(stream, deadline, secret, &requests),
-                                    |error| eprintln!("client connection: {error}"),
+                                    |error| {
+                                    let dropped=notices.dropped();
+                                    if dropped==0 {notices.report(format!("client connection: {error}\n"));}
+                                    else {notices.report(format!("client connection: {error} (notices dropped={dropped})\n"));}
+                                    },
                                 );
                             })
                     },

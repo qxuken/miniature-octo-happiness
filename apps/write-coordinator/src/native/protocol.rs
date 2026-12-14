@@ -93,6 +93,17 @@ pub(crate) fn handle(db: &mut Database, line: &str) -> DbResult<String> {
     }
 }
 
+// Never evict a recorded reply. The collection includes the counter itself.
+fn check_receipt_capacity(
+    tx: &mut weekend_db::Transaction<'_>,
+    collection: weekend_db::CollectionId,
+) -> DbResult<()> {
+    if tx.count(collection)? > MAX_RECEIPTS {
+        return Err(Error::Limit);
+    }
+    Ok(())
+}
+
 fn submit_identified(db: &Database, id: &str, expected: u64, value: u64) -> DbResult<String> {
     if id.is_empty()
         || id.len() > 32
@@ -127,11 +138,7 @@ fn submit_identified(db: &Database, id: &str, expected: u64, value: u64) -> DbRe
     if revision != expected {
         return Ok(format!("conflict {revision} {current}"));
     }
-    // Receipts never expire or get evicted. Exhaustion rejects new IDs while
-    // retaining every existing retry result.
-    if tx.count(collection)? > MAX_RECEIPTS {
-        return Err(Error::Limit);
-    }
+    check_receipt_capacity(&mut tx, collection)?;
     let acknowledged = revision.checked_add(1).ok_or(Error::Exhausted)?;
     let mut receipt = [0u8; 25];
     receipt[0] = 1;
@@ -331,15 +338,23 @@ mod decisions {
         assert_eq!(probe.count(collection), Ok(2));
         let before_unsigned = allocator.requests() - start;
         assert!(before_count > 0);
-        assert!(before_unsigned > before_count);
+        // A missing receipt has already observed this collection. Counting
+        // now uses metadata only, without allocating a copy of every receipt.
+        assert_eq!(before_unsigned, before_count);
         drop(probe);
+        let mut fresh = db.begin();
+        let (result, requests) =
+            allocator.count_with_refusal(0, || check_receipt_capacity(&mut fresh, collection));
+        assert_eq!(requests, 1);
+        assert_eq!(result, Err(Error::OutOfMemory));
+        drop(fresh);
 
         let image = disk.durable_image().unwrap();
         let live_bytes = allocator.live_bytes();
         let next = "set-id next 3 30";
         for (stage, request, allowance) in [
             ("plain counter value", "set 3 30", 0),
-            ("receipt capacity count", next, before_count),
+            ("receipt observation", next, 0),
             ("identified counter value", next, before_unsigned),
         ] {
             let (result, requests) =

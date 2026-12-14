@@ -1082,7 +1082,8 @@ fn operator_limits_follow_capture_install_and_restart() {
     ]);
     credentials(Path::new(&path("a")));
     credentials(Path::new(&path("b")));
-    let (mut server, address) = Server::start(
+    let health_path = dir.0.join("health");
+    let (mut server, address) = Server::start_with_stderr(
         &dir.0,
         &[
             "--db-limits",
@@ -1096,7 +1097,9 @@ fn operator_limits_follow_capture_install_and_restart() {
             &path("a/cert.der"),
             "--max-exchanges",
             "1",
+            "--report-status",
         ],
+        Stdio::from(fs::File::create(&health_path).unwrap()),
     );
     let sent = run(&[
         "--db-limits",
@@ -1112,6 +1115,11 @@ fn operator_limits_follow_capture_install_and_restart() {
         "1",
     ]);
     server.finished();
+    let reports = fs::read_to_string(health_path).unwrap();
+    assert!(reports.contains("follower-status revision=None"));
+    assert!(reports.contains(&format!("follower-status revision=Some({revision})")));
+    assert!(reports.contains("remaining_bytes="));
+    assert!(reports.contains("maintenance_required=false"));
     assert!(sent.contains(&format!("local captured_revision={revision}")));
     assert!(sent.contains(&format!("follower durable_revision={revision} ")));
     let reopened = Follower::open(

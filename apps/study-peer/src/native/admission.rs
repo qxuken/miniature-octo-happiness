@@ -226,6 +226,11 @@ mod tests {
             Some(io::ErrorKind::PermissionDenied)
         );
         assert!(errors.next().is_none());
+        for words in [&["peer"][..], &["incoming"], &["push", "on"]] {
+            assert!(super::super::offline_status(stop.load(Relaxed), words).is_some());
+            assert!(super::super::offline_status(false, words).is_none());
+        }
+        assert!(super::super::offline_status(true, &["practice", "5"]).is_none());
         assert!(stop.load(Relaxed));
         assert_eq!(
             status.lock().unwrap().report(),
