@@ -268,7 +268,7 @@
     "apps/write-coordinator/tests/writers.rs": "e9bae27cf58c83c4e71e7d9d8705349b696b59e953b33ba58e85e1febcaef4fe",
     "apps/write-coordinator/tests/writers/pending_restore.rs": "b9a179859ddfba8d705604f36b6a2cccb5449e0a35e2453fa6d6217a21460c4b",
     "crates/weekend-db-macros/tests/compile_fail.rs": "f4ca6defd9fd6d02223e0862df2ccae6e0a3905a26db17dfd772e7568e6562c5",
-    "crates/weekend-db-macros/tests/expansion_guards.rs": "99faf75170cda407b4a88a86fddd9db025e70a48790ed7b3cb9167f1f72d2eec",
+    "crates/weekend-db-macros/tests/expansion_guards.rs": "9c624cb5b48ccea21f21c4b7b459597a2273d2223e3326a08e6b3f9a61d90ab6",
     "crates/weekend-db-typed/tests/migration_allocator.rs": "970fba9fe1555a04d807a069cd56e6e3315f636361584042f60c3ccbe37eba0c",
     "crates/weekend-db-typed/tests/models.rs": "f080864d86f8e5fc63a18c282d3910bd706f23a191b9ee870fcb6647bcefc703",
     "crates/weekend-db-typed/tests/runtime_decisions.rs": "b3a132cb4768c0623aef71bbd1acb28136222da49660cde318e8def85c7d8a6d",
