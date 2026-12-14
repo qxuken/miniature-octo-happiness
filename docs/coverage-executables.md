@@ -501,3 +501,36 @@ cmp "$scratch/controller/summary.json" "$scratch/replay/summary.json"
 Expect successful verification with `all_selected_qualified=false`.
 The benchmark and file worker have empty test runs. The same nine
 integration and tooling parents have empty production scopes on both hosts.
+
+### Coverage replay controls at 4438380
+
+The verifier gained two tests and extended four existing fixtures. The
+[ledger](decisions/current-scope.json) records 12 directed pairs, two
+matches with all arms and 12 propagation controls. The 28 named mutations
+use the prefix `r1-cov-replay-`. Repeated AST nodes such as a guard and
+its inner short-circuit expression share the same inputs. Conditions
+listed for a skipped operand describe the input, not an observed evaluation.
+
+| Decision | Positive and negative witnesses |
+|---|---|
+| Digest width AND ASCII hex | Six hex bytes pass. Five and seven hex bytes fail. A non-hex final byte fails at width six. |
+| Parent path guard | In-tree parent components remove one part. An extra parent at the root fails. A different checkout propagates the prefix error. |
+| Verdict iteration and prefix | Empty output and trailing text fail. A final summary with CRLF passes. Malformed earlier summaries and separate overflows in each counter fail. |
+| Binary OR integration test | One binary and one test select their respective sections. A single library selects neither. |
+| All library kinds | A library plus cdylib uses the library section. A mixed library and test falls through. A bench also falls through. |
+| Manifest entry | Missing sections, a disabled library and named lists exercise the three arms. A scalar in place of a list fails. |
+| Cargo test flag AND enabled harness | An ordinary enabled test passes. The same target with its test flag clear fails. A named disabled harness fails even when Cargo requests testing. |
+| Profile discovery | A raw profile participates in the exact set. An unrelated text file stays outside it. |
+| LLVM tool AND non-version stage | Export and merge require matching diagnostics. The version query and Cargo build do not. Missing, duplicate, unknown and malformed references fail. |
+
+The propagation controls also cover missing target names, malformed kind
+arrays, absent command and diagnostic arrays, and invalid stage names.
+An unknown diagnostic must fail at the command lookup. A later generic
+failure would miss a skipped lookup.
+
+Run the following on macOS and Linux against the clean revision.
+
+```sh
+cargo +1.100.0 xtask mutations --case r1-cov-replay- --toolchain 1.100.0
+cargo +1.100.0 xtask mutations --case r1-cov-replay- --toolchain 1.100.0 --release
+```

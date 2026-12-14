@@ -6112,3 +6112,32 @@ worker plus nine parents with no mapped production scope. Keep child
 processes, compile-time macros and excluded tool code separate. All 66
 nonempty Linux exports replayed after local restoration. This adds no
 compiler-wide MC/DC claim or new architecture support.
+
+### Verifier decision controls at 4438380
+
+The [decision table and rerun commands](coverage-executables.md#coverage-replay-controls-at-4438380)
+bind 12 directed pairs, two complete matches and 12 error propagation
+records to six tests. Rust 1.100.0 strict Clippy passed for all xtask
+targets with all features. Each profile passed 326 xtask binary tests
+on macOS arm64 (three ignored) and 358 on Docker Linux arm64 (one
+ignored). Each of the four runs passed all six exact baselines and caught
+all 28 mutations by failure of the expected test. Full plans matched
+across 136 jobs with 4,217 macOS, 4,278 Linux and 32 Windows cases per
+profile. These job counts describe selection. Only the new Unix controls
+ran in this batch.
+
+Check the [archive checksum](decisions/r1-verifier-4438380.sha256) for
+`target/archived-proof/r1-verifier-4438380.tar.zst`. Extract into a fresh
+directory and run `sh restore.sh` with Git, tar, shasum and Node.js 26.
+Local restoration checked the source tree, copied files, plans, process
+records, output lengths, baselines, all 112 mutation verdicts and
+cleanup. The two temporary Git fixtures have independent commit IDs
+and the same tree as the committed revision. Custody remains local.
+
+The inventory found 12,357 decisions in 241 files, 5,341 scanner blind
+spots and zero failures. Exactly 26 open tooling records gained controls.
+The remaining 12,331 decision IDs, dispositions, control bindings and
+historical rows match the prior inventory. The open tooling queue is
+7,323 including 5,295 in the xtask binary and 141 in its coverage
+verifier. Runtime and driver queues remain clear. Compiler-wide MC/DC
+is still unmeasured.
