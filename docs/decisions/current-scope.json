@@ -9,9 +9,9 @@
     "apps/study-peer/src/native/protocol.rs": "78dbf484dab58555b5a066b5c1cfef3df5b8f3970d651d656c8a4579a4fc11e9",
     "apps/study-peer/src/native/roster.rs": "2e832210576c1b352b20613ec3fadf7a6f9a018a7fb552c97dd198ac4ed2417e",
     "apps/study-peer/src/native/tls.rs": "e16a32ddc4eea72c0497b2706a9640ea6959d02d8d60a374dcbb4f9c7be7bf05",
-    "apps/support/db_limits.rs": "8f4a8d2c6919cdfe3acfa67cd51579cd7acc53eee760c3ab48030559aaf847e0",
+    "apps/support/db_limits.rs": "67d552df555109a4fcafa85c389dab42f8719ba25de5170526c21bdff6b1cf25",
     "apps/support/listener_ready.rs": "0ea50472dbdbf0a26d98252bf93909e4b090fb675024d12ccc206f9de79c8dd9",
-    "apps/support/notices.rs": "dbf1f7b1b680f9a8796dc343221b49bedc98f6e545089e4f6610eb0557405b56",
+    "apps/support/notices.rs": "85027cfbec5baf293cb90dbd530c9bf040dcb3776bd450e23c5e914473320c31",
     "apps/support/pinned_tls.rs": "056b374b234ba260a66cfe1916300838d5861594a61a53bc9c1b8cc0ac889e3c",
     "apps/support/service_diagnostics.rs": "fb80728e4368315a21775a33e08081f321717c05066f9a06f49107c84c6bf4a9",
     "apps/weekend-replicate/examples/live_month.rs": "452ca13b7f1c02bfe3cbb31bd3634d259bc46e413732a5fbf1b1f401e3d5a358",
@@ -534,7 +534,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "c539f77fb53b8bdc2747f1e8713378b67b0a0bb026325be5891e5534623f2790",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "efb5098739e6ccab56920433198fc7a3a38ac510a853b5249954212fec7adeb8",
+    "xtask/tests/mutations.json": "8056bdf900c0c33306694cd78df06ff530a949ca8dd543817e395826e0c40e0c",
     "xtask/tests/supervise.rs": "955720b31584d42599caa0b73c0f4a3e684455c591e9b72ed87f7777f312b474",
     "tests/logical_stream.rs": "053173f06529a44027bf5b0cbb3e39586d354f57bd121e89e58c3c1dc76f6081",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -579,7 +579,10 @@
     "docs/decisions/v2-scratch-current.md": "fd5f25b85c847efc526059f0a1174a23d74ae788da58ddb0342b7c847c69aca7",
     "docs/decisions/architecture-revalidation.md": "af512081eff05f52f255da13e3f82252c57b290b18df786f0b4e9b843ca5b656",
     "docs/decisions/publication-restore-current.md": "96628f4a46f5a9ab2724d20001562e5aee248124300f6b1aebb31da5f35cbe61",
-    "crates/weekend-db-typed/tests/catalog_admission.rs": "802ca0f9895f75c6916830a7eca958977b25302147b47f4ac0e2563a7d94948c"
+    "crates/weekend-db-typed/tests/catalog_admission.rs": "802ca0f9895f75c6916830a7eca958977b25302147b47f4ac0e2563a7d94948c",
+    "docs/decisions/app-support-current.md": "6da479a365c31021104315e885a6a81a20ba734b2b71a70217ed3754b844ff4e",
+    "apps/support/db_limits.rs": "67d552df555109a4fcafa85c389dab42f8719ba25de5170526c21bdff6b1cf25",
+    "apps/support/notices.rs": "85027cfbec5baf293cb90dbd530c9bf040dcb3776bd450e23c5e914473320c31"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 15,
@@ -1219,7 +1222,10 @@
         "docs/decisions/shared-tls-credential-io-current.md",
         "docs/decisions/shared-tls-handshake-current.md",
         "docs/decisions/shared-tls-transport-current.md",
-        "docs/decisions/tls-connect-refusal-current.md"
+        "docs/decisions/tls-connect-refusal-current.md",
+        "docs/decisions/app-support-current.md",
+        "apps/support/db_limits.rs",
+        "apps/support/notices.rs"
       ],
       "residual": "TLS dependency/native outcomes and generated logging/error branches are not inferred covered for every binary."
     },
@@ -122857,6 +122863,392 @@
         {
           "conditions": [
             true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "APP-SUPPORT-PREFIX",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/support/db_limits.rs",
+        "owner": "parse",
+        "kind": "if",
+        "conditions": [
+          "!args.first().is_some_and(|flag| flag == \"--db-limits\")"
+        ],
+        "start_byte": 229
+      },
+      "tests": [
+        {
+          "file": "apps/support/db_limits.rs",
+          "name": "profile_is_explicit_and_unambiguous"
+        }
+      ],
+      "mutations": [
+        "r1-app-support-prefix"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "APP-SUPPORT-MISSING",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/support/db_limits.rs",
+        "owner": "parse",
+        "kind": "try_propagation",
+        "conditions": [
+          "args.get(1).and_then(|v| v.to_str()).ok_or(Error::Invalid)"
+        ],
+        "start_byte": 401
+      },
+      "tests": [
+        {
+          "file": "apps/support/db_limits.rs",
+          "name": "each_limit_has_a_distinct_slot_and_duplicate_bit"
+        }
+      ],
+      "mutations": [
+        "r1-app-support-missing"
+      ]
+    },
+    {
+      "name": "APP-SUPPORT-SEPARATOR",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/support/db_limits.rs",
+        "owner": "parse",
+        "kind": "try_propagation",
+        "conditions": [
+          "pair.split_once('=').ok_or(Error::Invalid)"
+        ],
+        "start_byte": 571
+      },
+      "tests": [
+        {
+          "file": "apps/support/db_limits.rs",
+          "name": "profile_is_explicit_and_unambiguous"
+        }
+      ],
+      "mutations": [
+        "r1-app-support-separator"
+      ]
+    },
+    {
+      "name": "APP-SUPPORT-FIELD",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/support/db_limits.rs",
+        "owner": "parse",
+        "kind": "match",
+        "conditions": [
+          "key"
+        ],
+        "start_byte": 601
+      },
+      "tests": [
+        {
+          "file": "apps/support/db_limits.rs",
+          "name": "each_limit_has_a_distinct_slot_and_duplicate_bit"
+        },
+        {
+          "file": "apps/support/db_limits.rs",
+          "name": "profile_is_explicit_and_unambiguous"
+        }
+      ],
+      "mutations": [
+        "r1-app-support-field-max-bytes",
+        "r1-app-support-field-max-value-bytes",
+        "r1-app-support-field-max-collection-keys",
+        "r1-app-support-field-max-entries",
+        "r1-app-support-field-max-live-bytes",
+        "r1-app-support-field-max-depth",
+        "r1-app-support-field-max-writes",
+        "r1-app-support-field-max-observations",
+        "r1-app-support-field-slot",
+        "r1-app-support-field-unknown"
+      ],
+      "arms": [
+        "\"max_bytes\"",
+        "\"max_value_bytes\"",
+        "\"max_collection_keys\"",
+        "\"max_entries\"",
+        "\"max_live_bytes\"",
+        "\"max_depth\"",
+        "\"max_writes\"",
+        "\"max_observations\"",
+        "\"max_transaction_bytes\"",
+        "_"
+      ]
+    },
+    {
+      "name": "APP-SUPPORT-DUPLICATE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/support/db_limits.rs",
+        "owner": "parse",
+        "kind": "if",
+        "conditions": [
+          "seen & bit != 0"
+        ],
+        "start_byte": 1265
+      },
+      "tests": [
+        {
+          "file": "apps/support/db_limits.rs",
+          "name": "each_limit_has_a_distinct_slot_and_duplicate_bit"
+        }
+      ],
+      "mutations": [
+        "r1-app-support-duplicate"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "APP-SUPPORT-INTEGER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/support/db_limits.rs",
+        "owner": "parse",
+        "kind": "try_propagation",
+        "conditions": [
+          "value.parse().map_err(|_| Error::Invalid)"
+        ],
+        "start_byte": 1415
+      },
+      "tests": [
+        {
+          "file": "apps/support/db_limits.rs",
+          "name": "profile_is_explicit_and_unambiguous"
+        }
+      ],
+      "mutations": [
+        "r1-app-support-integer"
+      ]
+    },
+    {
+      "name": "APP-SUPPORT-VALIDATE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/support/db_limits.rs",
+        "owner": "parse",
+        "kind": "try_propagation",
+        "conditions": [
+          "limits.validate()"
+        ],
+        "start_byte": 1454
+      },
+      "tests": [
+        {
+          "file": "apps/support/db_limits.rs",
+          "name": "profile_is_explicit_and_unambiguous"
+        }
+      ],
+      "mutations": [
+        "r1-app-support-validate"
+      ]
+    },
+    {
+      "name": "APP-SUPPORT-SNAPSHOT-EMIT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/support/notices.rs",
+        "owner": "new",
+        "kind": "if",
+        "conditions": [
+          "!emit(&line)"
+        ],
+        "start_byte": 1598
+      },
+      "tests": [
+        {
+          "file": "apps/support/notices.rs",
+          "name": "byte_limit_and_failed_sink_account_for_drops_independently"
+        }
+      ],
+      "mutations": [
+        "r1-app-support-snapshot-emit"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "APP-SUPPORT-SNAPSHOT-DROP",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-replicate::weekend-replicate",
+        "file": "apps/support/notices.rs",
+        "owner": "report",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "line.len() > 4096",
+          "self\n                .sender\n                .as_ref()\n                .is_none_or(|s| s.try_send(line).is_err())"
+        ],
+        "start_byte": 2026
+      },
+      "tests": [
+        {
+          "file": "apps/support/notices.rs",
+          "name": "byte_limit_and_failed_sink_account_for_drops_independently"
+        }
+      ],
+      "mutations": [
+        "r1-app-support-snapshot-drop-boundary",
+        "r1-app-support-snapshot-drop-bytes",
+        "r1-app-support-snapshot-drop-send"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "APP-SUPPORT-COORDINATOR-EMIT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "write-coordinator::write-coordinator",
+        "file": "apps/support/notices.rs",
+        "owner": "new",
+        "kind": "if",
+        "conditions": [
+          "!emit(&line)"
+        ],
+        "start_byte": 1598
+      },
+      "tests": [
+        {
+          "file": "apps/support/notices.rs",
+          "name": "byte_limit_and_failed_sink_account_for_drops_independently"
+        }
+      ],
+      "mutations": [
+        "r1-app-support-coordinator-emit"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "APP-SUPPORT-COORDINATOR-DROP",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "write-coordinator::write-coordinator",
+        "file": "apps/support/notices.rs",
+        "owner": "report",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "line.len() > 4096",
+          "self\n                .sender\n                .as_ref()\n                .is_none_or(|s| s.try_send(line).is_err())"
+        ],
+        "start_byte": 2026
+      },
+      "tests": [
+        {
+          "file": "apps/support/notices.rs",
+          "name": "byte_limit_and_failed_sink_account_for_drops_independently"
+        }
+      ],
+      "mutations": [
+        "r1-app-support-coordinator-drop-boundary",
+        "r1-app-support-coordinator-drop-bytes",
+        "r1-app-support-coordinator-drop-send"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false
           ],
           "outcome": true
         }
