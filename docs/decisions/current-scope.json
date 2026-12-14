@@ -227,7 +227,7 @@
     "xtask/src/r1_plan/qualify/comparison.rs": "45123a6542f5bde7e3c7dd897622aa474b66949cf70815d5a48b6353257b09f6",
     "xtask/src/r1_plan/qualify/dispatch.rs": "a82765777a30f97159c2507d35c68137c4ae792541c93e9dfb59eb99b2526a4e",
     "xtask/src/r1_plan/qualify/dispatch/capture.rs": "ce77eafbe81ce2c8d0645a7ab25e9529bb738b4555ee15790d338041707cfcf0",
-    "xtask/src/r1_plan/qualify/dispatch/retry.rs": "5be158cd825d55055773b07d6ba5a6c49452c5796bf2f32de1bb75cd56c8bab1",
+    "xtask/src/r1_plan/qualify/dispatch/retry.rs": "effaa47a37a8758cf2976a9cf2e1c8be079673142113275f84e22143dca85e63",
     "xtask/src/r1_plan/qualify/dispatch/unix.rs": "5d49e8ac2bf9de1929b8ec6660ada887acaba48ced508a5306969d3f145730a9",
     "xtask/src/r1_plan/qualify/windows.rs": "ede74d2edf20620cd990594b567bb2243eed16531501b748b61f33bde9c2f027",
     "xtask/src/r1_plan/qualify/worker.rs": "a6a638ab2a4fef64e4d855f0294d5e45a87efde0f8201757bea8a394cab04ecf",
@@ -528,7 +528,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "1d576cd3f5e3276820d8f2fd2cb8b451b9934db3717463f519786b6b246afedb",
+    "xtask/tests/mutations.json": "98c6185f66e070e593238eea7f542d8030a36a8d0a477efedc0df35696559470",
     "xtask/tests/supervise.rs": "955720b31584d42599caa0b73c0f4a3e684455c591e9b72ed87f7777f312b474",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -640,7 +640,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 6437
+    "xtask::xtask": 6443
   },
   "groups": [
     {
@@ -114618,7 +114618,7 @@
         "conditions": [
           "selected.get_mut(name).context(\"unplanned retry\")"
         ],
-        "start_byte": 2290
+        "start_byte": 2122
       },
       "tests": [
         {
@@ -114645,7 +114645,7 @@
         "conditions": [
           "all_jobs(pages)\n                    .find(|j| j[\"id\"] == *prior)\n                    .context(\"missing prior job\")"
         ],
-        "start_byte": 2433
+        "start_byte": 2265
       },
       "tests": [
         {

@@ -115,12 +115,19 @@ Keep the pin with the original job and plan pins. The report binds the
 supplied history. Independently check the last attempt number against
 the run because a saved history cannot detect a later omitted rerun.
 
-Each retried job replaces its previous ID, outcome and artifact suffix.
-Queued, failed and cancelled replacements invalidate earlier successes.
-Keep superseded receipts outside the replay input. Jobs omitted from a
-partial retry keep their earlier identities. A planner rerun requires
-starting over with its own plan and full dispatch. Keep the original
-evidence and reason for each retry.
+Each newly executed job replaces its previous ID, outcome and artifact
+suffix. Queued, failed and cancelled replacements invalidate earlier
+successes. Keep superseded receipts outside the replay input. A planner
+rerun requires starting over with its own plan and full dispatch.
+
+GitHub can omit unchanged jobs or copy their execution records into
+the next attempt with fresh check IDs. Save every page as returned.
+When an execution finished strictly before the new check was created,
+the verifier checks its UTC timestamps, runner, steps, outcome and
+branch against the selected execution. A matching copy keeps the
+original job ID and artifact suffix. A mismatch stops verification.
+Equal finish and creation times do not establish a copy. Keep the
+original evidence and reason for each retry.
 
 ## Plan hosted Unix downloads
 
