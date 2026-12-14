@@ -7907,3 +7907,42 @@ from the repository at `d828fee1` with its release xtask. Fresh extraction
 verified 28 detections, 104 supervised commands, all three receipt pairs
 and 26 altered inputs. The NAS copy under
 `qualification-d828fee1/coordinator` matched on immediate readback.
+
+### Complete hosted worker replay across the four attempts of PR #116
+
+[Engine checks 49248407464](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49248407464)
+finished successfully on attempt four at `817fb5ec`. GitHub cancelled
+the first three ThreadSanitizer jobs before runner acquisition. The
+fourth ran the workspace successfully. Each partial retry also listed
+the same 78 completed R1 executions under new check IDs. Their original
+execution times, runner IDs and steps were unchanged. Each execution
+finished before its copied check was created.
+
+The [retry verifier](qualification-automation.md) now retains the selected
+execution and artifact suffix for those copies. All 77 worker results
+matched the first attempt exactly after replaying the four attempts.
+This covers 9,340 case executions and 37,197 commands across the scheduled
+profiles, with zero missing or rejected receipts. Counts include repeats
+across hosts and profiles. This closes the worker replay for this dispatch.
+A complete release matrix and compiler MC/DC remain open.
+
+The NAS directory `qualification-817fb5ec/hosted-retries` contains the
+[replay archive](decisions/r1-retry-817fb5ec.sha256) and
+[mutation receipts](decisions/r1-retry-controls-817fb5ec.sha256).
+Verify both manifests from that directory. Extract the archive into a
+fresh directory and run `bash "$extracted/restore"` from the repository
+with the updated release xtask and original commits available. Fresh
+extraction verified the plan and worker ZIP digests, reproduced all
+results and rejected four separately re-pinned histories with changed
+steps, runner, conclusion or a simulated planner rerun. The NAS copy
+matched on immediate readback. Independent custody remains open.
+
+On both macOS and Docker Linux arm64 the 22 dispatch tests passed in
+debug and release. Run `cargo +1.100.0 test --locked -p xtask --bin xtask dispatch::`
+and repeat with `--release`. The five new `r1-carried-` mutations were
+caught in each profile on both platforms. The twelve existing
+`r1-retry-` controls were caught in both profiles on macOS, for 44
+detections overall. The macOS debug xtask binary suite passed 391 tests
+with three ignored. Strict xtask Clippy and workspace formatting passed.
+The inventory reconciled 13,102 decisions in 258 files, 5,849 blind
+spots and 7,921 open tooling decisions, including the new helper.

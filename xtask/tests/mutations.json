@@ -51975,6 +51975,66 @@
       "matches": 1
     },
     {
+      "name": "r1-carried-keep",
+      "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+      "old": "if carried_execution(old, job)? {",
+      "new": "if !carried_execution(old, job)? {",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::dispatch::retry::tests::carried_planner_and_worker_keep_their_original_receipt_ids",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-carried-boundary",
+      "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+      "old": "finished >= created",
+      "new": "finished > created",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::dispatch::retry::tests::carried_planner_and_worker_keep_their_original_receipt_ids",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-carried-evidence",
+      "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+      "old": "job[field] == old[field]",
+      "new": "job[field] == job[field]",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::dispatch::retry::tests::carried_planner_and_worker_keep_their_original_receipt_ids",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-carried-planner",
+      "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+      "old": "name != \"Reconcile and select R1 cases\"",
+      "new": "!name.is_empty()",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::dispatch::retry::tests::carried_planner_and_worker_keep_their_original_receipt_ids",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-carried-propagate",
+      "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+      "old": "if carried_execution(old, job)? {",
+      "new": "if carried_execution(old, job).unwrap_or(false) {",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::dispatch::retry::tests::carried_planner_and_worker_keep_their_original_receipt_ids",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
       "name": "r1-retry-pages",
       "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
       "old": "for page in &next {",
