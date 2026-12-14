@@ -8193,3 +8193,18 @@ Fresh extraction reproduced both reports and the failed-copy retry.
   gaps declined from 8,032 to 7,994. The handwritten users layer still
   has 121 open records. No compiler MC/DC or release qualification is
   inferred from these manual pairs.
+
+### Typed decoder, writer and migration errors
+
+* [Decoder contracts at cafa3054](decisions/typed-example-users.md#decoder-and-migration-contracts-at-cafa3054)
+  exercise engine-valid descriptor mismatches, stored and default text,
+  nickname updates, error propagation and whole-draft rollback.
+* Both arm64 hosts passed 25 schema tests and 82 mutation and planning
+  tests per profile. Each caught all 93 affected mutations in debug and
+  release, including 50 new cases. Restoring the NAS bundle reproduced
+  the evidence checks for all four runs.
+* The clean-source inventory still has 13,213 records in 260 files and
+  5,895 blind spots. The 41 named controls and two overlapping expressions
+  reduce individual tooling gaps from 7,994 to 7,951. Of 78 open records
+  in this example, 65 are propagation sites. Further work must distinguish
+  reachable failures from guards already enforced upstream.

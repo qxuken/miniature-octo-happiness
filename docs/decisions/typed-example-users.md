@@ -80,3 +80,82 @@ union of the two Linux selections against the planner. Fresh extraction
 reproduced the original misses and final results. This is a local
 readback of recorded evidence, separate from independent custody and
 qualification of a release candidate.
+
+## Decoder and migration contracts at cafa3054
+
+The five additional tests at `cafa3054a71a6edbfdbdc3e1784b8336888fd2a3`
+exercise the same handwritten implementation through the schema integration
+suite. The ledger adds 41 `USER-DECODE-` controls covering eight Boolean or
+iteration decisions, two matches and 31 error propagation sites. Two nested
+expressions share the evidence for their enclosing decisions. The two
+two-condition prefixes of the three-term expressions remain separate open records.
+
+### Descriptor and value pairs
+
+For each mandatory field (name, email and years), the accepted descriptor
+has the expected kind, disallows null and requires a stored value. For
+nickname, the accepted descriptor allows null and makes the field optional.
+The test changes one descriptor property per row. When the kind changes,
+it supplies a matching integer so that **engine validation succeeds** on
+every row. It also removes each field from the descriptor in turn while
+leaving the stored field present. The typed reader must reject all these
+variants as `Incompatible`.
+
+| Decision | Accepted input | Independently rejected inputs |
+|---|---|---|
+| Mandatory field shape | Expected kind, non-nullable, required | Wrong kind, nullable, optional |
+| Nickname shape | Bytes, nullable, optional | Wrong kind, non-nullable, required |
+| Empty strings | Both nonempty | Empty name alone, empty email alone |
+
+Each shape uses the all-false comparison row and three rows with one
+true rejection condition. Later conditions can be masked by an earlier
+true operand. The name and email checks use the analogous two-condition
+table. Separate invalid UTF-8 cases exercise each string conversion.
+
+A single draft updates a nickname from text to explicit null to missing.
+The reader must return the corresponding physical state and the effective
+value (`Al`, absent, then `guest`). A malformed default fails only when
+the physical field is missing. A v1 record carrying invalid bytes in the
+future nickname field must fail when migration decodes the v2 result.
+
+### Rollback and propagation
+
+The tests distinguish absent IDs from malformed values for rename,
+nickname update, email update and delete. Foreign collection handles,
+a short key, a missing mandatory field, a broken secondary index and
+missing or immutable descriptors exercise separate propagation sites.
+For failed writes the tests check draft termination and compare the
+published data with the pre-operation snapshot. The successful controls
+cover the same APIs with valid input. Changing one propagated error to
+`InvalidDescriptor` tests whether the caller observes the original cause.
+
+### Verification at cafa3054
+
+The affected plan against `2e216d4c` selected 93 mutations. These comprise
+50 new cases, the preceding 38 user cases and five schema scratch cases.
+macOS and Docker Linux arm64 each caught 93/93 in debug and release.
+All 25 schema tests and 82 mutation and planning tests passed per host
+and profile. Formatting, strict schema-test Clippy and clean-source
+inventory reconciliation passed on macOS.
+
+To repeat the selection from the tested checkout, set `out` to a fresh
+directory outside the checkout. Use the schema test commands above and
+the following commands for both profiles.
+
+```sh
+cargo +1.100.0 xtask r1-plan --base "$(git rev-parse 2e216d4c)" --output "$out/plan"
+for profile in debug release; do
+  flag=
+  if test "$profile" = release; then flag=--release; fi
+  cargo +1.100.0 test --offline --locked -p xtask --bin xtask $flag -- mutations:: r1_plan::
+  cargo +1.100.0 xtask mutations --cases-file "$out/plan/ubuntu-latest-0.txt" --output "$out/$profile" $flag
+done
+```
+
+The [archive digest](typed-decode-cafa3054.sha256) identifies the bundle
+in `qualification-cafa3054` on the NAS. After checking the digest and
+extracting the bundle, run `bash "$extracted/verify"`. Fresh readback
+matched the planner, the registered edits, the source revision, the
+successful baseline commands and all 372 exact-test failures. These
+manual controls leave 78 open records in the example, including 65
+propagation sites. They do not establish compiler MC/DC.
