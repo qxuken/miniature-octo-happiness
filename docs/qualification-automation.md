@@ -634,3 +634,36 @@ A Windows candidate SHA takes precedence over both switches. Windows MSRV
 takes precedence over TSan. Leave all three inputs unset for a full
 manual run. Tags always select the full matrix. A branch diagnostic
 cannot replace PR merge checks or qualify a release on another tree.
+
+## Replay the coordinator before and after package download
+
+Use `verify-coordinator` on the two extracted coordinator artifacts
+from one host and attempt. Keep the original package alongside its
+first recovery directory. The second artifact contains the recovery
+directory contents at its root. Verify each ZIP against the digest
+from the GitHub artifact service before extraction. Pin the two
+`evidence.json` files independently. In the hosted job these hashes
+come from the local producer outputs before reading the downloads.
+
+```bash
+cargo +1.100.0 xtask verify-coordinator \
+  --revision "$checkout" --host "$triple" \
+  --original "$first" --original-sha256 "$first_pin" \
+  --roundtrip "$second" --roundtrip-sha256 "$second_pin"
+```
+
+Use the full Git checkout ID recorded by the package job. On a pull
+request this can be the test merge. The host is the producer's rustc
+triple. The verifier compares the delivered files, package identity,
+both fixture sources, ten command records per run, retained binaries,
+discovery transcripts and ordered recovery results in both profiles.
+It checks the original and delivered package locations separately so
+repeating the first receipt cannot satisfy the second stage. The two
+builds may produce different executable hashes. Each must match its
+own retained bytes.
+
+This command reads the archives after extraction without running
+downloaded binaries. The [live recovery test](coordinator-artifact-recovery.md)
+still exercises the pending journals, repeated lost replies, retained
+roots and original files. Independent source-tree attribution, server
+durability and operator acceptance remain separate checks.
