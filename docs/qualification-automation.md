@@ -29,7 +29,13 @@ cargo +1.100.0 xtask qualify verify-plan --revision "$sha" \
 For a pull request pass the same `--base "$base"` to both commands,
 using a full commit ID with a common ancestor in local history. Omitting
 the base requests the complete matrix and both coverage runs. With a
-base, changes to shared tooling can still select the complete R1 matrix.
+base, changes to shared tooling still select every R1 case. The ledger
+flag `native_macos_on_diff` routes portable cases to Linux and keeps
+the native macOS selection on Darwin even for these shared edits.
+An older ledger without this flag retains the original duplication on
+shared changes. The plan's `r1.full` field describes case selection.
+Read the matrix for host assignments. Weekly, manual and release tag
+plans omit the base and retain full cross-platform execution.
 The separate Windows publication job follows its workflow path filter.
 An empty PR comparison schedules zero jobs.
 
@@ -522,8 +528,10 @@ Reuse a completed task only after replay verifies every input binding.
 Retry a failed shard in a new attempt directory. Preserve earlier failures,
 record the reason for retry and distinguish runner interruptions from test
 failures. Verify the complete planned set before producing a final report.
-A changed shared tool still requires full selection under the current R1
-policy. Optimizing that dependency graph requires its own negative tests.
+When changing platform routing, compare the union of cases in both
+profiles and verify that every omitted macOS repeat still runs on Linux.
+Keep explicit macOS cases, Darwin file and replacement paths, native
+tests and the selected FFI path checks in the macOS jobs.
 
 Store identical binaries once by digest. Exclude regenerable build caches
 and rendered HTML from long-term proofs. Keep raw profiles, logs, source,

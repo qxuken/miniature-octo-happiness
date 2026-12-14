@@ -7811,3 +7811,31 @@ Run `bash audit` in the extracted [receipt](decisions/proof-faults-9b312ce8.sha2
 to check all 28 detections, 108 supervised commands and the replay
 comparison. This covers transfer error handling and local byte equality.
 The off-machine restore gate remains open.
+
+### R1 platform routing at eefa2caa
+
+Shared tooling changes selected every case and previously scheduled
+70 macOS jobs on this branch. The [updated planner](qualification-automation.md#freeze-and-verify-a-plan)
+keeps both profiles and all 4,465 distinct cases on a comparison to
+`70e3c832`. Of 186 macOS cases per profile, 14 run only on macOS.
+Every one of the 4,196 omitted portable repeats is scheduled on Linux.
+The comparison keeps four macOS R1 jobs with 93 cases each. This count
+excludes native and sanitizer jobs outside R1.
+
+| Plan | Linux cases per profile | macOS cases per profile | Windows cases per profile | Total profile jobs |
+| --- | ---: | ---: | ---: | ---: |
+| Shared change with base | 4,451 | 186 | 32 | 76 |
+| Full qualification without base | 4,451 | 4,382 | 32 | 142 |
+
+Both direct plans matched the frozen case lists and matrices. Replaying
+the old policy for `1426e0d6` reproduced the GitHub plan artifact
+16718168772 from run 49215925916. These comparisons establish scheduling
+only. The new matrix still needs hosted execution.
+
+All 75 selected tests passed in debug and release on macOS and Docker
+Linux arm64. Both hosts passed strict xtask Clippy. The shared change,
+ledger policy, Linux exclusion, full macOS and native selection controls
+were caught in all four runs. The inventory reconciled 13,056 decisions
+and 5,811 blind spots with 7,881 open tooling decisions.
+Run `bash audit` inside the extracted [receipt](decisions/planner-hosts-eefa2caa.sha256)
+to verify 20 detections, 80 supervised commands and all three plan comparisons.
