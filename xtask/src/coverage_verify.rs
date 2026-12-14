@@ -371,19 +371,11 @@ fn profiles(dir: &Path, rows: &Value) -> Result<Vec<PathBuf>> {
     }
     let mut files = Vec::new();
     for q in array(rows)? {
-        let name = Path::new(text(&q["path"])?)
-            .file_name()
-            .and_then(|s| s.to_str())
-            .context("profile name")?;
-        let (pid, suffix) = name.split_once('-').context("profile PID")?;
+        let name = profile_name(q)?;
         let file = dir.join(name);
         regular(&file)?;
         ensure!(
-            suffix.len() > 8
-                && disk.remove(&file)
-                && q["name_valid"] == true
-                && pid.parse::<u32>()? == q["pid"]
-                && q["sha256"] == sha(&file)?,
+            disk.remove(&file) && q["sha256"] == sha(&file)?,
             "profile mismatch {name}"
         );
         files.push(file);
@@ -844,7 +836,25 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
 
 pub(crate) use tooling::receipt as tooling_receipt;
 
-fn receipt_hash(value: &Value) -> Result<&str> {
+pub(crate) fn profile_name(raw: &Value) -> Result<&str> {
+    let name = Path::new(text(&raw["path"])?)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .context("profile name")?;
+    let (pid, suffix) = name.split_once('-').context("profile PID")?;
+    let pid = pid.parse::<u32>()?;
+    ensure!(
+        pid > 0
+            && raw["pid"] == pid
+            && raw["name_valid"] == true
+            && suffix.len() > 8
+            && suffix.ends_with(".profraw"),
+        "profile mismatch {name}"
+    );
+    Ok(name)
+}
+
+pub(crate) fn receipt_hash(value: &Value) -> Result<&str> {
     let hash = text(value)?;
     ensure!(
         hex(hash, 64) && hash.bytes().all(|b| !b.is_ascii_uppercase()),
