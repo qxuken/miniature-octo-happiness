@@ -182,7 +182,7 @@
     "xtask/src/coordinator_recovery.rs": "d29dfd88d57a1cd5d964a2358a2615b37b783f2268fc84791592fa07ce20f32d",
     "xtask/src/coverage.rs": "3d07d03d270d14d16c4c9d960635c958dddb4e96a7ea17438da69a21e71fa5b6",
     "xtask/src/coverage_executables.rs": "d329d795af66b584723d81a6764e82ddaa20fa63688f31a8bf64861e27d726d2",
-    "xtask/src/coverage_verify.rs": "6cbe6eb43ec1d648125d0d3b6d9a227a88e25d33e3fc63cb591407dcf201d4c9",
+    "xtask/src/coverage_verify.rs": "f8dc4e7f376103d6a71323d6d3ab2562345ef82d18ebc551f54119b1045f8ee1",
     "xtask/src/delivered_faults.rs": "adb0c3f9e44844324ba67e6550123424b4b6fd2231605c3c39dd23d01c795861",
     "xtask/src/delivery.rs": "6fd257af131db1925e24b1ed44752d824be5e615f5f59e8361b184fb372f0d63",
     "xtask/src/delivery_matrix.rs": "0dc8cdb7bc1391df4da16436626f2912c5695ae701ea254debde705c6274ca6a",
@@ -508,7 +508,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "002c090f71c7e91f372123cf3419a12ded338a0b4d85a9bcd9136ce3b5ef49e7",
+    "xtask/tests/mutations.json": "1f2e00206b8f191190fd3a197a34093f3c8b1d4afe02aaa97ba24204aabd5300",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -112485,6 +112485,852 @@
         },
         {
           "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-REPLAY-WIDTH-SHORT-CIRCUIT-AND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "hex",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "s.len() == n",
+          "s.bytes().all(|b| b.is_ascii_hexdigit())"
+        ],
+        "start_byte": 2542
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "digest_checks_length_and_alphabet_independently"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-width",
+        "r1-cov-replay-digit"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-REPLAY-PREFIX-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "source_key",
+        "kind": "try_propagation",
+        "conditions": [
+          "file.strip_prefix(root)"
+        ],
+        "start_byte": 13707
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "shared_sources_resolve_only_inside_the_production_tree"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-prefix"
+      ]
+    },
+    {
+      "name": "COV-REPLAY-PARENT-MATCH-GUARD",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "source_key",
+        "kind": "match_guard",
+        "conditions": [
+          "key.pop()"
+        ],
+        "start_byte": 13878
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "shared_sources_resolve_only_inside_the_production_tree"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-parent"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-REPLAY-LINES-FOR-ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "verdict",
+        "kind": "for_iteration",
+        "conditions": [
+          "stdout.lines().filter(|l| !l.is_empty())"
+        ],
+        "start_byte": 13067
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "only_a_final_complete_stdout_summary_is_a_verdict"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-lines"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-REPLAY-SUMMARY-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "verdict",
+        "kind": "if",
+        "conditions": [
+          "line.starts_with(\"test result:\")"
+        ],
+        "start_byte": 13151
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "only_a_final_complete_stdout_summary_is_a_verdict"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-summary"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-REPLAY-PARSE-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "verdict",
+        "kind": "try_propagation",
+        "conditions": [
+          "re.captures(line).context(\"invalid libtest verdict\")"
+        ],
+        "start_byte": 13261
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "only_a_final_complete_stdout_summary_is_a_verdict"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-parse"
+      ]
+    },
+    {
+      "name": "COV-REPLAY-PASSED-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "verdict",
+        "kind": "try_propagation",
+        "conditions": [
+          "m[1].parse()"
+        ],
+        "start_byte": 13301
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "only_a_final_complete_stdout_summary_is_a_verdict"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-passed"
+      ]
+    },
+    {
+      "name": "COV-REPLAY-IGNORED-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "verdict",
+        "kind": "try_propagation",
+        "conditions": [
+          "m[2].parse()"
+        ],
+        "start_byte": 13316
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "only_a_final_complete_stdout_summary_is_a_verdict"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-ignored"
+      ]
+    },
+    {
+      "name": "COV-REPLAY-NAME-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "harness",
+        "kind": "try_propagation",
+        "conditions": [
+          "text(&t[\"name\"])"
+        ],
+        "start_byte": 5841
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "harness_reconstruction_respects_matching_manifest_sections"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-name"
+      ]
+    },
+    {
+      "name": "COV-REPLAY-KIND-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "harness",
+        "kind": "try_propagation",
+        "conditions": [
+          "array(&t[\"kind\"])"
+        ],
+        "start_byte": 5877
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "harness_reconstruction_respects_matching_manifest_sections"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-kind"
+      ]
+    },
+    {
+      "name": "COV-REPLAY-BIN-MATCH",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "harness",
+        "kind": "match",
+        "conditions": [
+          "kinds"
+        ],
+        "start_byte": 5954
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "harness_reconstruction_respects_matching_manifest_sections"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-bin",
+        "r1-cov-replay-library",
+        "r1-cov-replay-fallback"
+      ],
+      "arms": [
+        "[k]",
+        "ks",
+        "_"
+      ]
+    },
+    {
+      "name": "COV-REPLAY-BIN-MATCH-GUARD",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "harness",
+        "kind": "match_guard",
+        "conditions": [
+          "k == \"bin\"",
+          "k == \"test\""
+        ],
+        "start_byte": 5983
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "harness_reconstruction_respects_matching_manifest_sections"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-bin",
+        "r1-cov-replay-test"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-REPLAY-BIN-SHORT-CIRCUIT-OR",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "harness",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "k == \"bin\"",
+          "k == \"test\""
+        ],
+        "start_byte": 5983
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "harness_reconstruction_respects_matching_manifest_sections"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-bin",
+        "r1-cov-replay-test"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-REPLAY-LIBRARY-MATCH-GUARD",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "harness",
+        "kind": "match_guard",
+        "conditions": [
+          "ks.iter().all(|k| {\n            matches!(\n                k.as_str(),\n                Some(\"lib\" | \"proc-macro\" | \"staticlib\" | \"rlib\" | \"cdylib\" | \"dylib\")\n            )\n        })"
+        ],
+        "start_byte": 6036
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "harness_reconstruction_respects_matching_manifest_sections"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-library"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-REPLAY-ABSENT-MATCH",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "harness",
+        "kind": "match",
+        "conditions": [
+          "manifest.get(section)"
+        ],
+        "start_byte": 6313
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "harness_reconstruction_respects_matching_manifest_sections"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-absent",
+        "r1-cov-replay-section",
+        "r1-cov-replay-list"
+      ],
+      "arms": [
+        "None",
+        "Some (lib)",
+        "Some (list)"
+      ]
+    },
+    {
+      "name": "COV-REPLAY-SECTION-MATCH-GUARD",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "harness",
+        "kind": "match_guard",
+        "conditions": [
+          "section == \"lib\""
+        ],
+        "start_byte": 6386
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "harness_reconstruction_respects_matching_manifest_sections"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-section"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-REPLAY-LIST-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "harness",
+        "kind": "try_propagation",
+        "conditions": [
+          "list\n            .as_array()\n            .context(\"invalid target list\")"
+        ],
+        "start_byte": 6511
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "harness_reconstruction_respects_matching_manifest_sections"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-list"
+      ]
+    },
+    {
+      "name": "COV-REPLAY-ENABLED-SHORT-CIRCUIT-AND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "harness",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "t[\"test\"] == true",
+          "entry\n            .and_then(|v| v.get(\"harness\"))\n            .and_then(|v| v.as_bool())\n            != Some(false)"
+        ],
+        "start_byte": 6624
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "harness_reconstruction_respects_matching_manifest_sections"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-enabled",
+        "r1-cov-replay-disabled"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-REPLAY-RAW-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "profiles",
+        "kind": "if",
+        "conditions": [
+          "p.extension().is_some_and(|s| s == \"profraw\")"
+        ],
+        "start_byte": 11997
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "profiles_require_an_exact_set_of_regular_files_and_matching_pids"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-raw"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-REPLAY-COMMANDS-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "commands",
+        "kind": "try_propagation",
+        "conditions": [
+          "array(&e[\"commands\"])"
+        ],
+        "start_byte": 3321
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "llvm_execution_requires_a_matching_diagnostic_except_for_version"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-commands"
+      ]
+    },
+    {
+      "name": "COV-REPLAY-STAGE-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "commands",
+        "kind": "try_propagation",
+        "conditions": [
+          "text(&c[\"name\"])"
+        ],
+        "start_byte": 3360
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "llvm_execution_requires_a_matching_diagnostic_except_for_version"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-stage"
+      ]
+    },
+    {
+      "name": "COV-REPLAY-DIAGNOSTICS-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "commands",
+        "kind": "try_propagation",
+        "conditions": [
+          "array(&e[\"llvm_diagnostics\"])"
+        ],
+        "start_byte": 4741
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "llvm_execution_requires_a_matching_diagnostic_except_for_version"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-diagnostics"
+      ]
+    },
+    {
+      "name": "COV-REPLAY-REFERENCE-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "commands",
+        "kind": "try_propagation",
+        "conditions": [
+          "text(&diagnostic[\"stage\"])"
+        ],
+        "start_byte": 4790
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "llvm_execution_requires_a_matching_diagnostic_except_for_version"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-reference"
+      ]
+    },
+    {
+      "name": "COV-REPLAY-LOOKUP-TRY-PROPAGATION",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "commands",
+        "kind": "try_propagation",
+        "conditions": [
+          "commands.get(name).context(\"missing LLVM command\")"
+        ],
+        "start_byte": 4859
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "llvm_execution_requires_a_matching_diagnostic_except_for_version"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-lookup"
+      ]
+    },
+    {
+      "name": "COV-REPLAY-TOOL-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "commands",
+        "kind": "if",
+        "conditions": [
+          "matches!(\n            Path::new(text(&c[\"argv\"][0])?)\n                .file_name()\n                .and_then(|s| s.to_str()),\n            Some(\"llvm-cov\" | \"llvm-profdata\")\n        )",
+          "*name != \"llvm-version\""
+        ],
+        "start_byte": 5218
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "llvm_execution_requires_a_matching_diagnostic_except_for_version"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-tool",
+        "r1-cov-replay-version"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "COV-REPLAY-TOOL-SHORT-CIRCUIT-AND",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coverage_verify.rs",
+        "owner": "commands",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "matches!(\n            Path::new(text(&c[\"argv\"][0])?)\n                .file_name()\n                .and_then(|s| s.to_str()),\n            Some(\"llvm-cov\" | \"llvm-profdata\")\n        )",
+          "*name != \"llvm-version\""
+        ],
+        "start_byte": 5221
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coverage_verify.rs",
+          "name": "llvm_execution_requires_a_matching_diagnostic_except_for_version"
+        }
+      ],
+      "mutations": [
+        "r1-cov-replay-tool",
+        "r1-cov-replay-version"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
             true
           ],
           "outcome": true

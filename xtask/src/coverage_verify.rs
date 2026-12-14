@@ -794,6 +794,14 @@ mod tests {
     }
 
     #[test]
+    fn digest_checks_length_and_alphabet_independently() {
+        assert!(hex("019aFE", 6));
+        assert!(!hex("019aF", 6));
+        assert!(!hex("019aF0e", 6));
+        assert!(!hex("019aFg", 6));
+    }
+
+    #[test]
     fn shared_sources_resolve_only_inside_the_production_tree() {
         let root = Path::new("/old");
         assert_eq!(
@@ -808,6 +816,11 @@ mod tests {
         ] {
             assert!(source_key(root, Path::new(p)).is_err(), "{p}");
         }
+        assert!(
+            source_key(root, Path::new("/other/apps/a.rs"))
+                .unwrap_err()
+                .is::<std::path::StripPrefixError>()
+        );
     }
 
     #[test]
@@ -828,6 +841,7 @@ mod tests {
             format!("{valid}\npartial"),
             format!("test result: FAILED\n{valid}"),
             valid.replace("0 failed", "1 failed"),
+            valid.replace("3 passed", "18446744073709551616 passed"),
             valid.replace("1 ignored", "18446744073709551616 ignored"),
         ] {
             assert!(verdict(&log).is_err(), "{log:?}");
@@ -840,6 +854,8 @@ mod tests {
             toml::from_str("[lib]\nharness=false\n[[test]]\nname='custom'\nharness=false").unwrap();
         for (kind, name, test, expected) in [
             (json!(["lib", "cdylib"]), "p", true, false),
+            (json!(["lib"]), "p", true, false),
+            (json!(["lib", "test"]), "p", true, false),
             (json!(["test"]), "custom", true, false),
             (json!(["test"]), "ordinary", true, true),
             (json!(["bin"]), "custom", true, true),
@@ -852,6 +868,32 @@ mod tests {
             );
         }
         assert!(harness(&table, &json!({"kind":[],"name":"x"})).is_err());
+        assert!(harness(&table, &json!({"kind":["test"],"test":true})).is_err());
+        assert!(harness(&table, &json!({"kind":"test","name":"custom"})).is_err());
+        let invalid = toml::from_str("test = 1").unwrap();
+        assert!(
+            harness(
+                &invalid,
+                &json!({"kind":["test"],"name":"custom","test":true})
+            )
+            .is_err()
+        );
+        let bin = toml::from_str("[[bin]]\nname='custom'\nharness=false").unwrap();
+        assert!(!harness(&bin, &json!({"kind":["bin"],"name":"custom","test":true})).unwrap());
+        assert!(
+            !harness(
+                &bin,
+                &json!({"kind":["lib", "test"],"name":"custom","test":true})
+            )
+            .unwrap()
+        );
+        assert!(
+            harness(
+                &bin,
+                &json!({"kind":["proc-macro"],"name":"custom","test":true})
+            )
+            .unwrap()
+        );
     }
 
     #[test]
@@ -861,6 +903,7 @@ mod tests {
         let p = dir.join("12-x.profraw");
         fs::write(&p, b"raw").unwrap();
         let q = json!({"path":"/previous/12-x.profraw","pid":12,"sha256":sha(&p).unwrap(),"name_valid":true});
+        fs::write(dir.join("readme.txt"), "info").unwrap();
         let rows = json!([q]);
         assert_eq!(profiles(dir, &rows).unwrap(), std::slice::from_ref(&p));
         assert!(profiles(dir, &json!([])).is_err());
@@ -903,6 +946,56 @@ mod tests {
             e["commands"][0]["supervision"] = changed;
             assert!(commands(dir, &e).is_err());
             e["commands"][0]["supervision"] = v.clone();
+        }
+    }
+
+    #[test]
+    fn llvm_execution_requires_a_matching_diagnostic_except_for_version() {
+        let scratch = temp();
+        let dir = scratch.path();
+        let v = json!({"cleanup_verified":true,"cancelled":false,"stopped":false,"timed_out":false,"returncode":0,"stdout_bytes":0,"stderr_bytes":0});
+        for (stage, tool, required) in [
+            ("export", "/bin/llvm-cov", true),
+            ("merge", "/bin/llvm-profdata", true),
+            ("llvm-version", "/bin/llvm-cov", false),
+            ("build", "cargo", false),
+        ] {
+            let stdout = format!("{stage}.stdout.log");
+            let stderr = format!("{stage}.stderr.log");
+            fs::write(dir.join(&stdout), "").unwrap();
+            fs::write(dir.join(&stderr), "").unwrap();
+            fs::write(dir.join(format!("{stage}.process.json")), v.to_string()).unwrap();
+            let row = json!({"name":stage,"argv":[tool],"stdout":stdout,"stderr":stderr,"passed":true,"exit_code":0,"supervision":v});
+            let mut e = json!({"commands":[row],"llvm_diagnostics":[]});
+            assert_eq!(commands(dir, &e).is_err(), required, "{stage}");
+            if required {
+                let diagnostic = json!({"stage":stage,"command":[tool],"returncode":0,"stderr":""});
+                e["llvm_diagnostics"] = json!([diagnostic]);
+                assert!(commands(dir, &e).is_ok());
+                e["llvm_diagnostics"] = json!([diagnostic, diagnostic]);
+                assert!(commands(dir, &e).is_err());
+                e["llvm_diagnostics"] = json!([diagnostic]);
+                e["llvm_diagnostics"][0]["stage"] = json!("unknown");
+                assert_eq!(
+                    commands(dir, &e).unwrap_err().to_string(),
+                    "missing LLVM command"
+                );
+                e["llvm_diagnostics"][0]["stage"] = Value::Null;
+                assert_eq!(
+                    commands(dir, &e).unwrap_err().to_string(),
+                    text(&Value::Null).unwrap_err().to_string()
+                );
+            }
+            e["llvm_diagnostics"] = Value::Null;
+            assert!(commands(dir, &e).is_err());
+            e["llvm_diagnostics"] = json!([]);
+            e["commands"][0]["name"] = Value::Null;
+            assert_eq!(
+                commands(dir, &e).unwrap_err().to_string(),
+                text(&Value::Null).unwrap_err().to_string()
+            );
+            e["commands"] = Value::Null;
+            assert!(commands(dir, &e).is_err());
         }
     }
     #[test]
