@@ -8117,3 +8117,21 @@ Fresh extraction reproduced both reports and the failed-copy retry.
   each profile. Workspace formatting, strict xtask Clippy and source
   reconciliation passed. The ledger retains 13,179 decisions in 260
   files and 5,875 blind spots. Compiler MC/DC remains open.
+
+### CLI state verification at f2e1aa8a
+
+* [Independent CLI reads](coverage-executables.md#independent-cli-state-checks-at-f2e1aa8a)
+  verify Study enrollment, current and retained state after a broken ready
+  pipe, and local capture without a follower acknowledgment. Both arm64
+  hosts passed 12 targeted tests and caught all 13 selected mutations in
+  each of debug and release. Formatting, strict Clippy on the three
+  affected packages and source reconciliation passed on macOS.
+* Both full collections replayed from the NAS, including 73 direct child
+  profiles per host. Production parent measurement reached 62/68 on
+  macOS and 63/68 on Docker Linux. The comparison remains incomplete.
+  Both macro integration parents and three tooling parents lack production
+  measurements. The Linux architecture target also has no macOS tests.
+  Keep compiler diagnostics, tooling, children and parent evidence separate.
+* The decision inventory still has 13,179 decisions in 260 files and
+  5,875 blind spots. Compiler MC/DC and same-source release qualification
+  remain open. These reports do not replace any earlier revision's pins.

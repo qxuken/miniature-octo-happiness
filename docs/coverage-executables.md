@@ -1141,3 +1141,72 @@ keeps the raw profiles. The script compares the parent CSV, summary,
 child and tooling reports. Run `bash "$extracted/pair"` from the repository
 with a release xtask to check the recorded gaps in the paired report.
 Fresh NAS extraction reproduced all four report files byte for byte on each host.
+
+## Independent CLI state checks at f2e1aa8a
+
+Both arm64 hosts ran all 68 executable parents from clean
+`f2e1aa8a1961f7acb684c74463b322fa4c3eaef7` with condition instrumentation
+on nightly-2026-10-09. Three harnesses now check durable state through
+independent library reads after the CLI exits.
+
+* [Study enrollment](../apps/study-peer/tests/cli.rs) refuses replacement
+  and preserves the original bytes. Reopening checks actor, collection,
+  generation and the original revision 2 record.
+* [Study service diagnostics](../apps/study-peer/tests/service_diagnostics.rs)
+  breaks the ready pipe after seeding a real edit. The file stays byte
+  identical. Revision 4 retains lesson 7 and 25 minutes of practice, while
+  the bookmark still reads the initial record at revision 2.
+* [Snapshot capture](../apps/weekend-replicate/tests/audit_cli.rs) checks
+  the exported length and SHA-256, runs a full check on both databases
+  and reads values 42 and 41 at revisions 4 and 2 respectively. The CLI
+  reports an empty follower. Reopening it independently returns neither
+  a durable acknowledgment nor an installed replica.
+
+Each ratio counts covered branch outcomes in one object and scope.
+The launch count applies separately on each host.
+
+| Harness | macOS parent | Docker Linux parent | Launches | macOS children | Docker Linux children |
+|---|---:|---:|---:|---:|---:|
+| Study CLI | 184/1,545 | 184/1,578 | 11 | 174/1,737 | 180/1,770 |
+| Study diagnostics | 263/1,545 | 263/1,578 | 23 | 384/1,737 | 390/1,770 |
+| Replication audit | 298/1,545 | 308/1,578 | 12 | 290/1,749 | 296/1,782 |
+
+With 12 xtask command and 15 supervision launches, each host verified
+73 distinct direct child profiles across five groups. Parent and child
+counts overlap. Use the verifier from the collection revision because
+the required launch counts changed with the tests.
+
+Both native replays passed with `--require-children --xtask-report`.
+The collectors and paired comparison still exited 1. Parent measurement
+rose from 59 to 62 on macOS and 60 to 63 on Linux relative to
+`ab15359e`. The two macro integrations (`compile_fail`, `generated`) and
+all three xtask parents have empty production scopes on both hosts.
+`weekend-db::linux_architecture` has no tests on macOS. The separate
+tooling report does not close these gaps or establish compiler MC/DC.
+
+On both hosts, debug and release passed nine CLI integration tests
+and three targeted xtask tests per profile. Each profile caught all
+13 existing mutations selected by the three integration targets.
+These controls exercise existing CLI behavior. They do not independently
+mutate every new assertion.
+
+Verify the [archive digest](decisions/coverage-cli-f2e1aa8a.sha256) in
+`qualification-f2e1aa8a/cli` on the NAS. Extract into an empty directory.
+From a clean checkout of the measured commit, set `extracted` to the
+absolute extraction path. With Rust 1.100.0, the pinned nightly, LLVM
+tools and cached dependencies, run the matching host command.
+
+```sh
+bash "$extracted/replay-host" mac
+# On Docker Linux arm64
+bash "$extracted/replay-host" linux
+```
+
+Each replay compares the parent CSV, summary, child and tooling reports
+byte for byte. With a release xtask built, run `bash "$extracted/pair"`
+to check both replay pins, the exact remaining gaps and the four
+mutation result sets. The script expects an incomplete comparison.
+
+Fresh extraction from the NAS reproduced all four reports byte for byte
+on both arm64 hosts. This immediate readback leaves independent custody
+and the remaining production gates open.
