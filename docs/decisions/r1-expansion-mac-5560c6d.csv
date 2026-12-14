@@ -1,0 +1,3 @@
+label,status,passed,ignored,parent_profiles,child_profiles,covered_branches,branches,object_sha256
+weekend-db-macros::expansion_guards,measured-parent-object,38,0,1,0,100,100,186a144e7f3c92860ff603fe16882a398d517d6d86bc793386c32320eebc7fe6
+weekend-db-macros::weekend_db_macros,measured-parent-object,5,0,1,0,100,100,eb1a55313412717e0821b97830881575bef227088fe926bf1841477100ecf65d

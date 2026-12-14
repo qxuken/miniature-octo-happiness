@@ -6637,3 +6637,20 @@ clear. Compiler processes and compiler-wide MC/DC remain open.
 Fresh restoration checked 1,882 macOS and 1,883 Linux entries.
 Both rebuilt verifiers reproduced the native summaries, CSVs and child
 reports byte for byte. Archives remain local pending NAS transfer.
+
+### Macro expansion parents at 5560c6d
+
+[Native parent replay](coverage-executables.md#macro-expansion-parents-at-5560c6d)
+verified both macro expansion and library parents on macOS and Docker
+Linux arm64. The expansion parent now reports all 100 production branch
+outcomes with the original exclusions. On each host Rust 1.100.0
+Clippy passed and the macro package passed 48 tests per profile
+including downstream compiler diagnostics. The source inventory still
+has 12,751 decisions, 5,592 blind spots and zero reconciliation failures.
+
+Fresh restoration verified 1,834 macOS and 1,837 Linux entries. Rebuilt
+verifiers reproduced both native summaries and CSVs byte for byte.
+The archives await NAS transfer. Keep the full workspace totals at
+their measured revision until the next complete campaign. This targeted
+run does not qualify the generated-code harness, compiler subprocesses
+or compiler-wide MC/DC.

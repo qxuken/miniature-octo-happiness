@@ -844,3 +844,53 @@ parent production scopes are still empty by design.
 Verify the [macOS](decisions/r1-supervise-mac-c84c776.sha256) or
 [Linux](decisions/r1-supervise-linux-c84c776.sha256) archive checksum.
 Use the same native restore procedure as for the commands harness.
+
+## Macro expansion parents at 5560c6d
+
+On both hosts the archived `31d9322` expansion test ran 38 tests
+but the parent report was empty. Re-exporting the original binary
+and profile without exclusions showed that LLVM spelled each production
+path as `crates/weekend-db-macros/tests/../src/<module>.rs`. The tests
+directory matched the exclusion expression before normalization.
+The test driver itself had three of four branch outcomes covered.
+
+The integration harness now includes each unchanged module using its
+absolute Cargo manifest directory. Both new exports contain exactly the
+three expected source files. The test driver stays excluded. The
+production source and LLVM exclusions match the earlier revision.
+
+| Expansion source | macOS arm64 | Docker Linux arm64 |
+|---|---:|---:|
+| `model.rs` | 56 / 56 | 56 / 56 |
+| `record.rs` | 24 / 24 | 24 / 24 |
+| `resolution.rs` | 20 / 20 | 20 / 20 |
+
+The [macOS](decisions/r1-expansion-mac-5560c6d.csv) and
+[Linux](decisions/r1-expansion-linux-5560c6d.csv) results also include
+the five-test macro library parent. Each parent independently covered
+100 of 100 branch outcomes. Do not add the counts across executables.
+
+From a clean checkout of `5560c6d` with the pinned nightly and LLVM
+tools, use a new absolute scratch path outside the checkout.
+
+```sh
+export RUSTUP_TOOLCHAIN=1.100.0 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+unset CARGO_TARGET_DIR
+cargo build --release --locked --offline -p xtask
+runner=target/release/xtask
+set -- --select weekend-db-macros::expansion_guards \
+       --select weekend-db-macros::weekend_db_macros
+"$runner" coverage-executables --mode condition --timeout 1200 \
+  --output "$scratch/full" "$@"
+# Supply the SHA-256 of full/evidence.json retained at collection time.
+"$runner" verify-coverage --revision "$(git rev-parse HEAD)" \
+  --input "$scratch/full" --output "$scratch/controller" \
+  --evidence-sha256 "$pin" "$@"
+```
+
+Require both exits to be zero and `all_selected_qualified` to be true.
+Verify the [macOS](decisions/r1-expansion-mac-5560c6d.sha256) or
+[Linux](decisions/r1-expansion-linux-5560c6d.sha256) checksum, extract
+into a fresh directory and run `bash evidence/restore mac` or
+`bash evidence/restore linux` with the native toolchain and cache layout
+from the [full campaign](#benchmark-and-file-worker-parents-at-31d9322).
