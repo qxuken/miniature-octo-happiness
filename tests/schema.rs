@@ -543,6 +543,10 @@ fn user_insert_admission_rolls_back_the_entire_draft() {
         (0, "Ann", "ann", Error::InvalidValue),
         (7, "", "ann", Error::InvalidValue),
         (7, "Ann", "", Error::InvalidValue),
+        // Invalid input must win before duplicate-ID checks. A fresh ID alone
+        // would also get InvalidValue from the final record decoder.
+        (42, "", "ann", Error::InvalidValue),
+        (42, "Ann", "", Error::InvalidValue),
         (42, "Ann", "ann", Error::Engine(EngineError::AlreadyExists)),
         (7, "Ann", "alice@example.test", Error::UniqueViolation),
     ] {
@@ -585,6 +589,14 @@ fn user_lookup_rejects_foreign_envelopes_and_broken_index_targets() {
             .id,
         42
     );
+    // Distinguish early rejection from the decoder's later type check.
+    // A supported record now reaches the missing descriptor.
+    tx.delete(users.schemas, &descriptor_key(USER_TYPE, 1))
+        .unwrap();
+    assert_eq!(
+        users.load(&mut tx, 42).err(),
+        Some(Error::Engine(EngineError::NotFound))
+    );
     for (kind, version) in [(USER_TYPE + 1, 1), (USER_TYPE, 4)] {
         let schema =
             Schema::build(&db, kind, version, &[spec(NAME, "name", Kind::Bytes)], &[]).unwrap();
@@ -596,6 +608,8 @@ fn user_lookup_rejects_foreign_envelopes_and_broken_index_targets() {
             Some(Error::UnsupportedVersion)
         );
     }
+    tx.abort().unwrap();
+    let mut tx = db.begin();
     for target in [
         db.none().unwrap(),
         db.unsigned(0).unwrap(),

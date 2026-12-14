@@ -506,7 +506,7 @@
     "tests/replication.rs": "f63e0752a54dc5b2cf3618071fa1a050852f76065b776cd379db2eeb18e7df23",
     "tests/retention.rs": "8a690d6cf617e7677b0afca176cbab9f73c29af4e5a34700aff2c318b6319b53",
     "tests/salvage.rs": "1d9d7ce33fb29d6c9d5200752351db8b231f837f29b6db97f6a36781d1239773",
-    "tests/schema.rs": "a1026a0f8feab0836d8477f5d9000229a0baadb7581dc7ca350c4d56bedd3795",
+    "tests/schema.rs": "59b13c195c4275683f5c711b70348fff5f44c1a0ad6d704ab0de5b0db7e8a790",
     "tests/schema_decisions.rs": "ca5f9e7a26c635791848e70365c4f21be59bf38ab2d6117579ec69a954b8fb07",
     "tests/storage_capacity.rs": "443a48288e09e810a3d384163c7ddbb8671bfeeb4422ecb19c60d22005c342ef",
     "tests/storage_decisions.rs": "f428bc81d0ac80cdb43973486cd03de74598da3c12b6c84fd0b68cc265a8ccc8",
