@@ -7206,3 +7206,45 @@ and the artifact requirements remain unchanged. Workflow lint passed
 with `mise exec actionlint@1.7.12 -- actionlint .github/workflows/check.yml`.
 This change requires a hosted rerun on the new workflow revision.
 The existing PR run retains the original timeout.
+
+### Native artifact replay for #116 at 1426e0d6
+
+The [17-ZIP checkpoint](decisions/hosted-native-1426e0d.sha256) covers
+selected [attempt 1](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916)
+artifacts from the same merge tree as the APFS run. Verify the archive
+checksum, extract into an empty directory and run
+`bash "$extracted/check"` from a repository containing `1426e0d6`.
+Use an absolute extraction path. The check expands one large maintenance
+fixture at a time and removes its working copy after verification.
+The original ZIPs remain in the archive. No archived executable runs.
+
+Fresh replay matched 1,498 source files to Git, four combined package
+manifests (1,732 file entries) and 2,468 evidence file hashes across
+11 reports. Counts include repeated files. The three release headers
+matched their corresponding private packages. Only the exact library
+identified below receives credit for its trace or fault results.
+
+| Private package | Library SHA-256 | Replayed scope |
+|---|---|---|
+| Windows x64 | `b573b979bbc5e835fe67e4341066adcb3edc99d442bb0661beb2ab6ead46ce1b` | C/C++ trace, publication faults and disk full |
+| macOS arm64 | `51e69505e7f6797d7a47a15844814709c0c03a0a2e137efd0bc86696434dade3` | Publication faults and APFS exhaustion |
+| Linux x64 minimum Rust with Odin | `4d9a23171498f51007747fa95259ee93a48d3416c8b2ba5f6a47243e4657c9a5` | Odin publication faults and tmpfs exhaustion |
+| Linux x64 native | `74c03bc644f51cbad90feb73329c8646af8c20d207fb16232dcd22e72c419903` | Package manifest and header |
+
+All 20 Windows trace outcomes matched expected case names, exits and
+stream hashes. The 134-line C and C++ outputs matched each other and
+the saved oracle. The six publication modes reopened at 4, 3, 4, 4, 3
+and 3 across the three fault reports, with retained revision 2 and final
+revision 4. The separate fixed NTFS disk-full run returned error 112,
+reopened at 3 while full and retried to 4. The ordinary quota run
+recorded revisions 3, 3, 3, 4, 4 with retained revision 2 throughout.
+
+Backup, restore and compaction each failed after 8 MiB on APFS,
+full NTFS and quota-limited NTFS. All nine failures preserved source
+and backup. Retries rejected and preserved the partial copy and matched
+the backup. The two additional APFS runs covered exchange refusal
+(errno 28) and cleanup. All five maintenance reports preserved 64
+roots, with matching revision 212 digests, a subsequent revision 213
+and the final backup still at 212. These are the maintenance fixture's
+own limits and digests. This checkpoint does not cover Windows MSRV
+completion, release device qualification or off-machine custody.
