@@ -814,7 +814,7 @@ fn verify(c: &mut Campaign<'_>, opts: Options, dir: &Path) -> Result<()> {
             "expected all xtask harnesses"
         );
         let report = json!({"revision":revision,"evidence_sha256":opts.evidence_sha256,
-            "scope":"xtask parent code including inline tests, separate per executable","targets":tools});
+            "scope":tooling::SCOPE,"targets":tools});
         fs::write(
             output.join("xtask.json"),
             serde_json::to_vec_pretty(&report)?,
@@ -841,6 +841,8 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
     eprintln!("{}", fs::read_to_string(out.join("summary.json"))?);
     Ok(())
 }
+
+pub(crate) use tooling::receipt as tooling_receipt;
 
 #[cfg(test)]
 mod tests {
