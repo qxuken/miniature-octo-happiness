@@ -256,7 +256,7 @@
     "xtask/src/windows_volume.rs": "e91ca49b9494f2f0085b5301d14a8d9f7b1453374f177220a0e678f14ade7627"
   },
   "reference_files": {
-    "apps/study-peer/src/native/tests.rs": "c9176b2e22c85e2b6f121d98a970ad52908abc39d275c668e4d4c75880ce4d6e",
+    "apps/study-peer/src/native/tests.rs": "321f862719aeacc5ae25f81b48c2491358628ed10cc2710219726b20d43e3a1d",
     "apps/study-peer/tests/cli.rs": "aefdb50820fb9ffa27b22d057c05ea2fce3091e707bea292c3d3fd8ec58aecff",
     "apps/study-peer/tests/service_diagnostics.rs": "351b60172d1ea2df90f9ba1bd0a9256954b13ecb7db955ba7f6fb8ed1b4bf461",
     "apps/support/pinned_tls.rs": "056b374b234ba260a66cfe1916300838d5861594a61a53bc9c1b8cc0ac889e3c",
