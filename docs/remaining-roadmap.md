@@ -7384,3 +7384,29 @@ bash "$extracted/check"
 Use an absolute path for `extracted`. Fresh extraction reproduced
 the reports, read-only checks and substitutions on macOS. Final
 candidate and off-machine archive acceptance remain open.
+
+### ThreadSanitizer proof replay on macOS arm64
+
+[Hosted run 49215925916](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916/job/151406520448)
+on `1426e0d6` hit the workspace command deadline at 2700.54 seconds.
+Cleanup succeeded. The last xtask harness had 362 passes, three ignored
+and two unfinished tests. Its logs showed no reported race or failed assertion.
+CPU samples of both unfinished tests on the same source showed software
+SHA-256 compression during runner and fixture hashing.
+
+With nightly-2026-11-12 and the repository's external runtime, adding
+`--config profile.test.package.sha2.opt-level=3` to the TSan test command
+kept instrumentation, workspace debug builds, all proof reads and the
+45-minute deadline. The soak control took 258.01 seconds originally and
+5.28 seconds with the override. The copied-proof control passed in 23.69
+seconds with the override. The original copied-proof diagnostic was stopped
+after 54.46 seconds following sampling. Concurrent local work varied between
+runs, so these timings are diagnostic. The full local xtask binary on
+`1426e0d6` with that override passed 364 tests with three ignored in 266.05
+seconds. The [local archive pin](decisions/tsan-3bdb4db8.sha256) covers the
+hosted ZIP, samples, build recipe and logs. Its restored `bash check` passed.
+
+On `3bdb4db8`, xtask unit tests passed 374 with three ignored in both debug
+and release. Formatting, strict xtask Clippy and inventory reconciliation
+passed. The tooling backlog remains 7,908. Full hosted workspace TSan with
+the changed command remains open.
