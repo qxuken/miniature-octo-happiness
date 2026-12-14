@@ -103,13 +103,48 @@ log lengths, and applies the original test verdict rules. Keep a trusted
 copy of the successful JSON report separately and compare to a new audit
 to detect replacement of an entire receipt and its local checksums.
 Rebuilding xtask, changing source, switching devices or changing plans
-can invalidate local reuse. This is a local resume mechanism. A portable
-archive verifier and combined cross-host audit remain separate work.
+can invalidate local reuse.
 
 The JSON field `complete` applies only to the selection reported by that
 invocation. These commands do not execute Windows workers, Windows logical
 publication, coverage or the other release gates. A complete result for a
 filtered job says nothing about the other planned jobs.
+
+## Replay two archived Unix workers
+
+Use `qualify verify-hosts` for a plan with jobs on **both** Linux and macOS.
+Build the original planner from the candidate commit. Keep that commit
+and its comparison history available in Git. On each host run the
+unfiltered audit after all its jobs finish. Record the SHA-256 of each
+successful stdout report and the original plan digest independently.
+
+Copy the full attempt directories to `$bundle/mac/receipts` and
+`$bundle/linux/receipts`. Save the corresponding unmodified reports as
+`mac/audited.json` and `linux/audited.json` and the exact xtask executables
+as `mac-runner` and `linux-runner` at the bundle root. Use a fresh output
+path. Omit `--base` for a full plan.
+
+```bash
+cargo +1.100.0 xtask qualify verify-hosts \
+  --revision "$sha" --base "$base" --plan "$plan" --plan-sha256 "$pin" \
+  --input "$bundle" --mac-sha256 "$mac_pin" --linux-sha256 "$linux_pin" \
+  --output target/host-replay >target/host-report.json
+```
+
+The current verifier reconstructs the schedule with the candidate's
+planner and selection source digests. Any difference from the pinned
+plan fails replay. It extracts the Git tree, hashes both saved runners
+without executing them and checks the latest attempt of every Unix job
+against the candidate registry, source inventory and process logs.
+Earlier attempts must form a contiguous sequence. Their contents are
+outside the successful receipt and need separate archive checksums.
+Each host must use a consistent compiler, runner and recorded device.
+The replay machine can use a different device.
+
+A successful report lists the verified attempts and identifies other
+scheduled jobs, Windows publication and coverage under `outside_scope`.
+The pins protect against changes after capture. They cannot establish
+the trustworthiness of the original worker or its host.
 
 ## Reuse existing commands
 

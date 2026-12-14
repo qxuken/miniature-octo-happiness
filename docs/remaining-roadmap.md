@@ -6214,3 +6214,37 @@ records, copied source hashes, command counts, exit codes, streams,
 cleanup and test failures. This archive check does not execute saved
 binaries. Independent storage, cross-host audit, Windows workers and
 coverage integration remain open. No hosted workflow was changed.
+
+## Cross-host R1 replay at e9725c2
+
+The private [Unix receipt verifier](qualification-automation.md#replay-two-archived-unix-workers)
+reconstructed both debug and release jobs per host from the earlier
+[resume fixture](decisions/r1-resume-23711fa.sha256). The fixture uses a
+synthetic comparison commit. Both macOS arm64 and Docker Linux arm64
+produced byte-identical reports for the same four archived jobs, with
+debug attempt three and release attempt one on each host. This checks
+saved evidence without rerunning mutations. The fixture has no scheduled
+Windows or coverage jobs.
+
+On macOS, eight separate changes failed replay as expected. These were
+a changed report, missing job, extra job, missing intermediate attempt,
+swapped runner, same-length change to a baseline verdict, changed source
+hash and inconsistent device. Restoring the inputs reproduced the report.
+
+Rust 1.100.0 strict Clippy passed on both hosts. In each of debug and
+release, the xtask binary passed 334 tests on macOS with three ignored and
+366 on Linux with one ignored. Inventory reconciliation found 12,515
+decisions in 245 files, 5,453 scanner blind spots and zero failures.
+The 32 new tooling records bring the open tooling count to 7,481 including
+5,453 in the xtask binary. Runtime and driver queues remain clear.
+Compiler-wide MC/DC remains unmeasured.
+
+Verify the [archive checksum](decisions/r1-hosts-e9725c2.sha256) in
+`target/archived-proof`. Extract into an empty directory and run
+`sh restore.sh` with Git, tar, jq and shasum. Fresh local restoration
+checked the source tree, historical Git pack, logs and matching reports.
+To repeat the checks, extract the verified earlier resume archive into
+`proof/` alongside the scripts and run `bash "$PWD/check-both" mac` on
+macOS with the locked dependencies cached. The Docker script records the
+local image and cache volume used on Linux. Independent NAS custody,
+Windows receipt replay and combined coverage verification remain open.
