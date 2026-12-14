@@ -32,9 +32,6 @@ impl Backing {
     ) -> Result<()> {
         match self {
             Self::Legacy(d) => d.visit(mem, |k, revision, offset| {
-                if !visible(k) {
-                    return Ok(());
-                }
                 f(
                     k,
                     Row::Disk {
@@ -180,15 +177,21 @@ impl Collection {
         })?;
         edits.sort_unstable_by(|a, b| a.0.cmp(b.0));
         let mut edits = edits.as_slice().iter().copied().peekable();
-        // Filter superseded rows before loading external payloads. All
-        // remaining base keys are disjoint from the sorted edits.
+        // Only packed pages need a prefilter. Legacy rows carry a lazy offset
+        // and can be discarded by the ordered merge without a payload read.
         let visible = |key: &[u8]| b.deleted.get(key).is_none() && self.records.get(key).is_none();
         b.directory.visit(mem, visible, |key, row| {
             while edits.peek().is_some_and(|(k, _)| *k < key) {
                 let (k, v) = edits.next().unwrap();
                 visit(k, Row::Memory(v))?;
             }
-            visit(key, row)
+            if edits.peek().is_some_and(|(k, _)| *k == key) {
+                let (_, v) = edits.next().unwrap();
+                visit(key, Row::Memory(v))?;
+            } else if b.deleted.get(key).is_none() {
+                visit(key, row)?;
+            }
+            Ok(())
         })?;
         for (k, v) in edits {
             visit(k, Row::Memory(v))?;
