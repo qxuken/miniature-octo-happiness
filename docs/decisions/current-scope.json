@@ -534,9 +534,9 @@
     "xtask/tests/coordinator-windows-oracle.json": "94d4e8b011ad2e4403081a32c29b370ea2cc47af000d74d875d28fb6ae121044",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "fc997368f8238609a1424bf0c7718fffaedd2db90d0fa35791a634997a26e790",
+    "xtask/tests/mutations.json": "7e6bf062467952648655eb3d3cc8e3b6f1d5ec09d164abbef5bf8cd28154d1a7",
     "xtask/tests/supervise.rs": "955720b31584d42599caa0b73c0f4a3e684455c591e9b72ed87f7777f312b474",
-    "tests/logical_stream.rs": "053173f06529a44027bf5b0cbb3e39586d354f57bd121e89e58c3c1dc76f6081",
+    "tests/logical_stream.rs": "c372afd8113b89f3609e73945ea94aad42867e56cd8bffd1dd30f000ae5c456a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
     "src/storage/salvage/decisions.rs": "86dd9aaa3669c28fa2cd4098f6adc2caacf850a6ab8d13d02f151a567e21e009",
     "src/storage/codec.rs": "163e7404d72eb4ae8d4b2c3ab3fd50abedfebd9b1ed6b2192743563823a9d873",
@@ -585,7 +585,8 @@
     "apps/support/notices.rs": "85027cfbec5baf293cb90dbd530c9bf040dcb3776bd450e23c5e914473320c31",
     "docs/decisions/task-admission-current.md": "4ca3a796a507a3a4420eccdb58fcf22175899df0eb63c436597be170b7b7e7e2",
     "apps/weekend-tasks/tests/lifecycle.rs": "b6822c4f1c80093ae12d5398d9b27a14912762969671982947c2bce9a6010dcd",
-    "docs/decisions/service-runtime-current.md": "2b874c80344ba1a06975861810f2439c29d2147cae6575f1fd86295a57173133"
+    "docs/decisions/service-runtime-current.md": "2b874c80344ba1a06975861810f2439c29d2147cae6575f1fd86295a57173133",
+    "docs/decisions/admin-profile-current.md": "ef5a33a39ddcf0b3fd4c0d1a44b829a3b7af493c18e6d3ed257c12dcf3166986"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 15,
@@ -1234,7 +1235,8 @@
         "docs/decisions/tls-connect-refusal-current.md",
         "docs/decisions/app-support-current.md",
         "apps/support/db_limits.rs",
-        "apps/support/notices.rs"
+        "apps/support/notices.rs",
+        "docs/decisions/admin-profile-current.md"
       ],
       "residual": "TLS dependency/native outcomes and generated logging/error branches are not inferred covered for every binary."
     },
@@ -1255,7 +1257,8 @@
         "docs/windows-power-cut.md",
         "tests/power_cut.rs",
         "docs/decisions/power-ledger-io.md",
-        "docs/decisions/verifier-bookmarks.md"
+        "docs/decisions/verifier-bookmarks.md",
+        "docs/decisions/admin-profile-current.md"
       ],
       "residual": "Admin callback progress pairs are named separately; measurement/fault drivers keep delegated and private-invocation limits."
     },
@@ -124409,6 +124412,465 @@
       ],
       "mutations": [
         "r1-service-review-notice-dropped"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ADMIN-DRIVER-PREFIX",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "apps/support/db_limits.rs",
+        "owner": "parse",
+        "kind": "if",
+        "conditions": [
+          "!args.first().is_some_and(|flag| flag == \"--db-limits\")"
+        ],
+        "start_byte": 229
+      },
+      "tests": [
+        {
+          "file": "apps/support/db_limits.rs",
+          "name": "profile_is_explicit_and_unambiguous"
+        }
+      ],
+      "mutations": [
+        "r1-admin-driver-prefix"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ADMIN-DRIVER-MISSING",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "apps/support/db_limits.rs",
+        "owner": "parse",
+        "kind": "try_propagation",
+        "conditions": [
+          "args.get(1).and_then(|v| v.to_str()).ok_or(Error::Invalid)"
+        ],
+        "start_byte": 401
+      },
+      "tests": [
+        {
+          "file": "apps/support/db_limits.rs",
+          "name": "each_limit_has_a_distinct_slot_and_duplicate_bit"
+        }
+      ],
+      "mutations": [
+        "r1-admin-driver-missing"
+      ]
+    },
+    {
+      "name": "ADMIN-DRIVER-SEPARATOR",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "apps/support/db_limits.rs",
+        "owner": "parse",
+        "kind": "try_propagation",
+        "conditions": [
+          "pair.split_once('=').ok_or(Error::Invalid)"
+        ],
+        "start_byte": 571
+      },
+      "tests": [
+        {
+          "file": "apps/support/db_limits.rs",
+          "name": "profile_is_explicit_and_unambiguous"
+        }
+      ],
+      "mutations": [
+        "r1-admin-driver-separator"
+      ]
+    },
+    {
+      "name": "ADMIN-DRIVER-FIELD",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "apps/support/db_limits.rs",
+        "owner": "parse",
+        "kind": "match",
+        "conditions": [
+          "key"
+        ],
+        "start_byte": 601
+      },
+      "tests": [
+        {
+          "file": "apps/support/db_limits.rs",
+          "name": "each_limit_has_a_distinct_slot_and_duplicate_bit"
+        },
+        {
+          "file": "apps/support/db_limits.rs",
+          "name": "profile_is_explicit_and_unambiguous"
+        }
+      ],
+      "mutations": [
+        "r1-admin-driver-field-max-bytes",
+        "r1-admin-driver-field-max-value-bytes",
+        "r1-admin-driver-field-max-collection-keys",
+        "r1-admin-driver-field-max-entries",
+        "r1-admin-driver-field-max-live-bytes",
+        "r1-admin-driver-field-max-depth",
+        "r1-admin-driver-field-max-writes",
+        "r1-admin-driver-field-max-observations",
+        "r1-admin-driver-field-slot",
+        "r1-admin-driver-field-unknown"
+      ],
+      "arms": [
+        "\"max_bytes\"",
+        "\"max_value_bytes\"",
+        "\"max_collection_keys\"",
+        "\"max_entries\"",
+        "\"max_live_bytes\"",
+        "\"max_depth\"",
+        "\"max_writes\"",
+        "\"max_observations\"",
+        "\"max_transaction_bytes\"",
+        "_"
+      ]
+    },
+    {
+      "name": "ADMIN-DRIVER-DUPLICATE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "apps/support/db_limits.rs",
+        "owner": "parse",
+        "kind": "if",
+        "conditions": [
+          "seen & bit != 0"
+        ],
+        "start_byte": 1265
+      },
+      "tests": [
+        {
+          "file": "apps/support/db_limits.rs",
+          "name": "each_limit_has_a_distinct_slot_and_duplicate_bit"
+        }
+      ],
+      "mutations": [
+        "r1-admin-driver-duplicate"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ADMIN-DRIVER-INTEGER",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "apps/support/db_limits.rs",
+        "owner": "parse",
+        "kind": "try_propagation",
+        "conditions": [
+          "value.parse().map_err(|_| Error::Invalid)"
+        ],
+        "start_byte": 1415
+      },
+      "tests": [
+        {
+          "file": "apps/support/db_limits.rs",
+          "name": "profile_is_explicit_and_unambiguous"
+        }
+      ],
+      "mutations": [
+        "r1-admin-driver-integer"
+      ]
+    },
+    {
+      "name": "ADMIN-DRIVER-VALIDATE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "apps/support/db_limits.rs",
+        "owner": "parse",
+        "kind": "try_propagation",
+        "conditions": [
+          "limits.validate()"
+        ],
+        "start_byte": 1454
+      },
+      "tests": [
+        {
+          "file": "apps/support/db_limits.rs",
+          "name": "profile_is_explicit_and_unambiguous"
+        }
+      ],
+      "mutations": [
+        "r1-admin-driver-validate"
+      ]
+    },
+    {
+      "name": "ADMIN-DRIVER-PARSE-ERROR",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "try_propagation",
+        "conditions": [
+          "db_limits::parse(args)"
+        ],
+        "start_byte": 2696
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "admin_profiles_gate_each_logical_command_before_reporting_success"
+        }
+      ],
+      "mutations": [
+        "r1-admin-driver-parse-error"
+      ]
+    },
+    {
+      "name": "ADMIN-DRIVER-STREAM-SKIP",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "if",
+        "conditions": [
+          "let Some(limits) = profile"
+        ],
+        "start_byte": 6714
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "admin_profiles_gate_each_logical_command_before_reporting_success"
+        }
+      ],
+      "mutations": [
+        "r1-admin-driver-stream-skip"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ADMIN-DRIVER-STREAM-FORCE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "pattern_test",
+        "conditions": [
+          "profile"
+        ],
+        "start_byte": 6717
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "admin_profiles_gate_each_logical_command_before_reporting_success"
+        }
+      ],
+      "mutations": [
+        "r1-admin-driver-stream-force"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ADMIN-DRIVER-EXPORT-SKIP",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "if",
+        "conditions": [
+          "let Some(limits) = profile"
+        ],
+        "start_byte": 8239
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "admin_profiles_gate_each_logical_command_before_reporting_success"
+        }
+      ],
+      "mutations": [
+        "r1-admin-driver-export-skip"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ADMIN-DRIVER-EXPORT-FORCE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "pattern_test",
+        "conditions": [
+          "profile"
+        ],
+        "start_byte": 8242
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "admin_profiles_gate_each_logical_command_before_reporting_success"
+        }
+      ],
+      "mutations": [
+        "r1-admin-driver-export-force"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ADMIN-DRIVER-IMPORT-SKIP",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "if",
+        "conditions": [
+          "let Some(limits) = profile"
+        ],
+        "start_byte": 8750
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "admin_profiles_gate_each_logical_command_before_reporting_success"
+        }
+      ],
+      "mutations": [
+        "r1-admin-driver-import-skip"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "ADMIN-DRIVER-IMPORT-FORCE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::weekend-admin",
+        "file": "tools/admin.rs",
+        "owner": "run",
+        "kind": "pattern_test",
+        "conditions": [
+          "profile"
+        ],
+        "start_byte": 8753
+      },
+      "tests": [
+        {
+          "file": "tests/logical_stream.rs",
+          "name": "admin_profiles_gate_each_logical_command_before_reporting_success"
+        }
+      ],
+      "mutations": [
+        "r1-admin-driver-import-force"
       ],
       "table": [
         {

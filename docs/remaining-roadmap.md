@@ -1,5 +1,51 @@
 # Work remaining after the first review checkpoints
 
+## R1 driver reconciliation on 15 December 2026
+
+**All 348 driver records have an individual review.** The
+[admin review](decisions/admin-profile-current.md) covers the last
+20 records, eight in the shared parser and twelve in command dispatch
+and stream handling. Fourteen records have named source controls.
+The other six document execution or platform-specific evidence.
+Comparing the 13,559 records with `db34e0fb` found no other disposition
+changes. All 4,143 runtime records remain reviewed.
+
+The process test applies an invalid profile, a valid zero-entry limit
+and no override to both bounded and streaming import and export.
+Refused imports publish no database. Streaming export can leave an
+empty file after a budget refusal. The test removes it before retry
+and compares both successful exports with the golden stream.
+
+The clean macOS arm64 runs used Rust 1.100.0 at `1eae0fb0` and matched
+all 1,578 copied input hashes. Each of the 24 `r1-admin-driver-` cases
+failed in its expected test with exit code 101. All 79 commands per
+profile passed supervision and cleanup checks. The two runs kept
+about 2.2 MiB of receipts combined.
+
+| Check | Debug | Release |
+| --- | ---: | ---: |
+| macOS mutation baselines | 3/3 | 3/3 |
+| macOS mutations caught | 24/24 | 24/24 |
+| Docker Linux arm64 admin tests, including the explicit I/O replay | 16 passed | 16 passed |
+| i686 Linux musl length test under QEMU | 1 passed | 1 passed |
+| Linux native error and length mutations caught separately | 4/4 | 4/4 |
+| Decision inventory | 60 passed | 60 passed |
+| macOS workspace with all features | 1,624 passed, 21 ignored | 1,624 passed, 21 ignored |
+
+Input metadata and final output sync each returned an injected EIO
+on the intended file descriptor. Both retries succeeded. The 32-bit
+process refused a sparse 4 GiB input before publication. The manual
+Linux capacity job now runs both checks in debug and release. The
+Windows compact guard retains its [same-arity process evidence](#native-windows-compact-dispatch).
+Use the separate `windows-admin` job to verify the pushed revision.
+
+Formatting, Clippy with warnings denied, actionlint and strict
+reconciliation passed. The PR plan includes all 24 cases in both
+profiles. The [generated summary](qualification.md) still lists
+8,133 tooling records awaiting review and 5,971 AST blind spots.
+Compiler MC/DC, native qualification and delegated obligations
+remain separate release gates.
+
 ## R1 runtime reconciliation on 14 December 2026
 
 **All 4,143 runtime records have an individual review.** Comparing
@@ -42,8 +88,8 @@ passed. The PR plan selects all 67 cases in both profiles. Hosted
 platform results, including the Windows coordinator checks, remain
 separate from this local run.
 
-**R1 remains open.** The [generated summary](qualification.md) lists
-20 driver and 8,133 tooling decisions awaiting review and 5,971 AST
+At this checkpoint, 20 driver and 8,133 tooling decisions awaited
+review. The inventory also reported 5,971 AST
 blind spots. Runtime reconciliation alone cannot establish compiler
 MC/DC, fulfill native and delegated obligations or qualify a release.
 
@@ -278,7 +324,7 @@ source, platform, feature mask and workload scope.
 
 | ID | Unfinished step | Completion evidence |
 |---|---|---|
-| R1 | The [merged-main inventory refresh and named control batch](r1-qualification.md) records every source and an explicit per-record reconciliation result. Current engine TX-V1, admin export, typed, CRDT and snapshot controls are repeatable. PR #2's 16 checks pass, including native Windows. The [Cargo catalog](decision-inventory-catalog.md) expands discovery to all 21 manifests/fourteen workspaces and 66 non-test targets, preserving zero-record targets and binding per-target scope and historical eligibility. | **R1 remains open.** The [runtime review](#r1-runtime-reconciliation-on-14-december-2026) accounts for all 4,143 runtime records. Continue with the driver and tooling queues in the [current ledger](decisions/current.md), generated code, compiler coverage and delegated and native obligations. |
+| R1 | The [merged-main inventory refresh and named control batch](r1-qualification.md) records every source and an explicit per-record reconciliation result. Current engine TX-V1, admin export, typed, CRDT and snapshot controls are repeatable. PR #2's 16 checks pass, including native Windows. The [Cargo catalog](decision-inventory-catalog.md) expands discovery to all 21 manifests/fourteen workspaces and 66 non-test targets, preserving zero-record targets and binding per-target scope and historical eligibility. | **R1 remains open.** The [runtime review](#r1-runtime-reconciliation-on-14-december-2026) and [driver review](#r1-driver-reconciliation-on-15-december-2026) account for all 4,143 runtime and 348 driver records. Continue with the tooling queue in the [current ledger](decisions/current.md), generated code, compiler coverage and delegated and native obligations. |
 | R2 | The [operational refresh](r2-qualification.md) qualifies engine `6b657e5`: 39 operator outcomes on each Mac/Linux lane, 30 authenticated Study rounds/six paired restarts, and 31 snapshot installations/32 polls with four reconciled lost replies. PR #3's final head passes all 19 checks, including native Windows's 41 operator outcomes. The [pending-pair matrix](coordinator-pending-restore.md) adds unresolved intents, a second lost reply and fresh current/retained observers; PR #4 head `7df2dc2` passes all 19 checks. PR #5 head `2bc8e79` passes all 22 checks, including post-download private package recovery. The [two-writer handoff](coordinator-operator-handoff.md#hosted-native-follow-up-at-pr-6) passes both CLI profiles on native macOS, Linux and Windows: six independently audited 85-outcome runs at PR #6 head `3de695f`, whose full 22-check set is green. The frozen macOS/Docker Linux result retains controller `f5287e6` and selected CLIs `2bc8e79`. | **R2 remains open:** qualify other promised delivered-artifact/deployment profiles and obtain actual operator/deployment acceptance. Current/retained roots, exact receipts and repeat-sync stability remain required. Local commit and follower durable acknowledgment stay separate. Authority selection, external endpoint fencing and intended-account qualification remain explicit deployment duties. |
 | R3 | Qualify deployment workloads and resource budgets for the proposed Linux server/macOS client. The [near-cap cache checkpoint](serialization-cache-forks.md) measures fresh-open index construction and affected cache forks on shared and independent graphs with 64 data revisions. Extend this with broader full-width histories and longer contention and maintenance schedules on intended hardware. | Measure p50/p95/p99 response and queue latency, commit rate, RSS/stack, disk growth, maintenance pauses, restore time, recovery point and follower lag. Compare the matched SQLite durability/history profile. Agree on budgets before claiming service limits; accelerated logical months are not wall-clock soaks. |
 | R4 | The first deployment has no predecessor release. Verify the current private release endpoints, supported image formats, schema/index and policy migration, rejection and recovery. Qualify specific upgrade or rollback paths when a released predecessor exists. | Exact historical/candidate binaries and original locked inputs pass every promised direction, preserving original files, retained schemas and identities. Existing pinned version pairs do not imply arbitrary compatibility. Future format converters require their own qualification. |
