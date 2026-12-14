@@ -438,3 +438,38 @@ fn draft_get_and_scan_keep_their_base_catalog_across_drop_and_create() {
     assert_eq!(absent_write.commit(), Err(Error::Conflict));
     assert_eq!(db.snapshot().count(replacement), Ok(0));
 }
+
+#[test]
+fn terminal_drafts_drop_base_and_scratch_while_live_snapshots_keep_their_rows() {
+    for action in ["commit", "abort", "conflict"] {
+        let db = Database::new().unwrap();
+        let c = db.create_collection().unwrap();
+        let mut tx = db.begin();
+        tx.put(c, b"a", &db.bytes(&vec![1; 512 << 10]).unwrap())
+            .unwrap();
+        tx.commit().unwrap();
+        let pinned = db.snapshot();
+        let mut draft = db.begin();
+        draft.delete(c, b"a").unwrap();
+        if action == "commit" {
+            draft.commit().unwrap();
+        } else {
+            let mut other = db.begin();
+            other.delete(c, b"a").unwrap();
+            other.commit().unwrap();
+            if action == "abort" {
+                draft.abort().unwrap();
+            } else {
+                assert_eq!(draft.commit(), Err(Error::Conflict));
+            }
+        }
+        assert!(db.memory_usage().live_bytes > 512 << 10);
+        assert!(pinned.get(c, b"a").unwrap().is_some());
+        drop(pinned);
+        let charge = db.memory_usage().live_bytes;
+        assert!(charge < 4096);
+        assert_eq!(draft.count(c), Err(Error::Closed));
+        drop(draft);
+        assert_eq!(db.memory_usage().live_bytes, charge);
+    }
+}

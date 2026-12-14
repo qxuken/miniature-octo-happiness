@@ -937,3 +937,39 @@ fn compact_mixed_rows_relocates_every_blob_and_keeps_inline_neighbors() {
         }
     }
 }
+
+#[test]
+fn metadata_and_shadowed_rows_never_materialize_an_oversized_blob() {
+    let n = 2 << 20;
+    let (disk, _) = fixture(n, false);
+    let limits = Limits {
+        max_live_bytes: 512 << 10,
+        max_bytes: n,
+        ..Limits::default()
+    };
+    let db = Database::open_on(disk, limits).unwrap();
+    let c = db.collection_id(1);
+    let mut tx = db.begin();
+    assert_eq!(tx.contains(c, b"a"), Ok(true));
+    assert_eq!(tx.count(c), Ok(1));
+    assert_eq!(tx.get(c, b"a").err(), Some(Error::Limit));
+    tx.delete(c, b"a").unwrap();
+    assert_eq!(tx.contains(c, b"a"), Ok(false));
+    assert_eq!(tx.count(c), Ok(0));
+    assert!(tx.scan(c).unwrap().is_empty());
+    let value = db.unsigned(7).unwrap();
+    tx.put(c, b"a", &value).unwrap();
+    assert_eq!(tx.contains(c, b"a"), Ok(true));
+    assert_eq!(tx.count(c), Ok(1));
+    assert_eq!(tx.scan(c).unwrap(), [(b"a".to_vec(), value.clone())]);
+    let mut other = db.begin();
+    other.put(c, b"b", &value).unwrap();
+    other.commit().unwrap();
+    assert_eq!(tx.commit(), Err(Error::Conflict));
+    let mut point = db.begin();
+    assert!(point.contains(c, b"a").unwrap());
+    let mut edit = db.begin();
+    edit.put(c, b"a", &value).unwrap();
+    edit.commit().unwrap();
+    assert_eq!(point.commit(), Err(Error::Conflict));
+}

@@ -24,9 +24,17 @@ impl Backing {
             Self::Packed(t) => Ok(t.find(mem, key)?.map(Row::Packed)),
         }
     }
-    fn visit(&self, mem: &Memory, mut f: impl FnMut(&[u8], Row<'_>) -> Result<()>) -> Result<()> {
+    fn visit(
+        &self,
+        mem: &Memory,
+        visible: impl Fn(&[u8]) -> bool,
+        mut f: impl FnMut(&[u8], Row<'_>) -> Result<()>,
+    ) -> Result<()> {
         match self {
             Self::Legacy(d) => d.visit(mem, |k, revision, offset| {
+                if !visible(k) {
+                    return Ok(());
+                }
                 f(
                     k,
                     Row::Disk {
@@ -36,7 +44,7 @@ impl Backing {
                     },
                 )
             }),
-            Self::Packed(t) => t.visit(mem, |k, r| f(k, Row::Packed(r))),
+            Self::Packed(t) => t.visit_visible(mem, visible, |k, r| f(k, Row::Packed(r))),
         }
     }
 }
@@ -172,18 +180,15 @@ impl Collection {
         })?;
         edits.sort_unstable_by(|a, b| a.0.cmp(b.0));
         let mut edits = edits.as_slice().iter().copied().peekable();
-        b.directory.visit(mem, |key, row| {
+        // Filter superseded rows before loading external payloads. All
+        // remaining base keys are disjoint from the sorted edits.
+        let visible = |key: &[u8]| b.deleted.get(key).is_none() && self.records.get(key).is_none();
+        b.directory.visit(mem, visible, |key, row| {
             while edits.peek().is_some_and(|(k, _)| *k < key) {
                 let (k, v) = edits.next().unwrap();
                 visit(k, Row::Memory(v))?;
             }
-            if edits.peek().is_some_and(|(k, _)| *k == key) {
-                let (_, v) = edits.next().unwrap();
-                visit(key, Row::Memory(v))?;
-            } else if b.deleted.get(key).is_none() {
-                visit(key, row)?;
-            }
-            Ok(())
+            visit(key, row)
         })?;
         for (k, v) in edits {
             visit(k, Row::Memory(v))?;

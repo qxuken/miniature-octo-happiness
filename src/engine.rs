@@ -254,7 +254,7 @@ fn write_charge(key_bytes: usize, value_weight: usize) -> usize {
 /// ```
 pub struct Transaction<'db> {
     db: &'db Database,
-    base: Shared<Head>,
+    base: Option<Shared<Head>>,
     validation: Validation,
     points: ChargedVec<Point>,
     collections: ChargedVec<(CollectionId, u64)>,
@@ -679,7 +679,7 @@ impl Database {
     pub fn begin_with_validation(&self, validation: Validation) -> Transaction<'_> {
         Transaction {
             db: self,
-            base: self.read_state().head.clone(),
+            base: Some(self.read_state().head.clone()),
             validation,
             points: ChargedVec::new(),
             collections: ChargedVec::new(),
@@ -783,9 +783,12 @@ impl Transaction<'_> {
             Ok(next)
         }
     }
+    fn base(&self) -> Result<&Head> {
+        self.base.as_deref().ok_or(Error::Closed)
+    }
     fn observe_collection(&mut self, id: CollectionId) -> Result<()> {
         self.db.check_collection(id)?;
-        let base = collection(&self.base, id)?;
+        let revision = collection(self.base()?, id)?.revision;
         if self.collections.iter().any(|(c, _)| *c == id) {
             return Ok(());
         }
@@ -794,25 +797,26 @@ impl Transaction<'_> {
         }
         let bytes = self.charge(std::mem::size_of::<(CollectionId, u64)>())?;
         self.db.mem.reserve(&mut self.collections, 1)?;
-        self.collections.push((id, base.revision));
+        self.collections.push((id, revision));
         self.bytes = bytes;
         Ok(())
     }
     // All point reads and writes capture their dependency from BASE, even when
     // reading an overlay insertion/deletion. Absence becomes a collection read.
-    fn observe(&mut self, id: CollectionId, k: &[u8]) -> Result<()> {
+    fn observe(&mut self, id: CollectionId, k: &[u8]) -> Result<bool> {
         self.active()?;
         self.db.check_collection(id)?;
         key(self.db, k)?;
-        let Some(revision) = collection(&self.base, id)?.record_revision(&self.db.mem, k)? else {
-            return self.observe_collection(id);
+        let Some(revision) = collection(self.base()?, id)?.record_revision(&self.db.mem, k)? else {
+            self.observe_collection(id)?;
+            return Ok(false);
         };
         if self
             .points
             .iter()
             .any(|p| p.collection == id && p.key.as_slice() == k)
         {
-            return Ok(());
+            return Ok(true);
         }
         if self.collections.len() + self.points.len() >= self.db.limits().max_observations {
             return Err(Error::Limit);
@@ -830,7 +834,7 @@ impl Transaction<'_> {
             revision,
         });
         self.bytes = bytes;
-        Ok(())
+        Ok(true)
     }
     pub fn get(&mut self, id: CollectionId, k: &[u8]) -> Result<Option<Value>> {
         self.observe(id, k)?;
@@ -841,10 +845,15 @@ impl Transaction<'_> {
         {
             return Ok(w.value.clone());
         }
-        collection(&self.base, id)?.lookup(&self.db.mem, k)
+        collection(self.base()?, id)?.lookup(&self.db.mem, k)
     }
     pub fn contains(&mut self, id: CollectionId, k: &[u8]) -> Result<bool> {
-        Ok(self.get(id, k)?.is_some())
+        let present = self.observe(id, k)?;
+        Ok(self
+            .writes
+            .iter()
+            .find(|w| w.collection == id && w.key.as_slice() == k)
+            .map_or(present, |w| w.value.is_some()))
     }
     pub fn put(&mut self, id: CollectionId, k: &[u8], value: &Value) -> Result<()> {
         if !self.db.mem.same(&value.mem) {
@@ -909,7 +918,7 @@ impl Transaction<'_> {
     fn scan_records(&mut self, id: CollectionId) -> Result<Collection> {
         self.active()?;
         self.observe_collection(id)?;
-        let mut records = collection(&self.base, id)?.clone();
+        let mut records = collection(self.base()?, id)?.clone();
         for w in self
             .writes
             .iter()
@@ -925,10 +934,11 @@ impl Transaction<'_> {
         Ok(records)
     }
     pub fn count(&mut self, id: CollectionId) -> Result<usize> {
-        Ok(self.scan_owned(id)?.len())
+        Ok(self.scan_records(id)?.len())
     }
     fn validate(&self, current: &Head) -> Result<()> {
-        if self.validation == Validation::WholeDatabase && self.base.revision != current.revision {
+        if self.validation == Validation::WholeDatabase && self.base()?.revision != current.revision
+        {
             return Err(Error::Conflict);
         }
         for (id, expected) in &self.collections {
@@ -993,19 +1003,22 @@ impl Transaction<'_> {
             Err(Error::Conflict | Error::Io) => TransactionState::Aborted,
             Err(_) => TransactionState::Failed,
         };
-        self.writes.clear();
-        self.points.clear();
-        self.collections.clear();
-        self.bytes = 0;
+        self.release_draft();
         result
+    }
+    // Closed handles expose status only. Release the pinned root and all
+    // reserved capacity even if the caller holds the handle until much later.
+    fn release_draft(&mut self) {
+        self.base = None;
+        self.writes = ChargedVec::new();
+        self.points = ChargedVec::new();
+        self.collections = ChargedVec::new();
+        self.bytes = 0;
     }
     pub fn abort(&mut self) -> Result<()> {
         self.active()?;
         self.state = TransactionState::Aborted;
-        self.writes.clear();
-        self.points.clear();
-        self.collections.clear();
-        self.bytes = 0;
+        self.release_draft();
         Ok(())
     }
 }
