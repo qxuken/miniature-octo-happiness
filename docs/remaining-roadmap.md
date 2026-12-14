@@ -6853,3 +6853,25 @@ again after restoration. Both arm64 hosts passed 56 focused tests in
 each profile. Strict macOS Clippy passed. The inventory reconciled 12,879
 decisions in 254 files and 5,688 blind spots. The tooling queue grew by
 40 to 7,833 records. Whole-campaign acceptance remains open.
+
+### Partial hosted replay at 9241d49
+
+On [attempt 1](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49209851774),
+Linux debug shards 1, 3, 4 and 5 replayed 508 cases and 2,031 commands.
+At capture the verifier reported 132 missing Unix jobs, zero rejected
+jobs and exit status 1. The [Windows publication job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49209851774/job/151387466620)
+verified both cases across debug and release with 17 commands. The
+bundle still required the two local Unix receipts and both Windows
+mutation profiles. Neither report certifies the full campaign.
+
+The [Windows minimum Rust job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49209851774/job/151386953421)
+passed on clean test merge `ab92502f` with the same tree as the PR head.
+Both profiles passed the Study enrollment, interactive I/O, disconnect
+and quit tests.
+
+A fresh local [archive](decisions/hosted-partial-9241d49.sha256)
+restore verified the original ZIP digests, checked 6,101 Unix worker
+files and reproduced both partial reports byte for byte. From the
+repository root with the release xtask built, run
+`bash "$extracted/replay-head"` with the absolute path to a fresh
+extraction. Independent storage and restore remain pending.
