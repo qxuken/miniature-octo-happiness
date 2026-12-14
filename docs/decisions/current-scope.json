@@ -182,8 +182,9 @@
     "xtask/src/coordinator_recovery.rs": "d29dfd88d57a1cd5d964a2358a2615b37b783f2268fc84791592fa07ce20f32d",
     "xtask/src/coverage.rs": "3d07d03d270d14d16c4c9d960635c958dddb4e96a7ea17438da69a21e71fa5b6",
     "xtask/src/coverage_executables.rs": "b66a6ffd7f2dee9b2fa0f4ce4986eddf4c6f8451dc9389c0cafd50f4da9c8634",
-    "xtask/src/coverage_verify.rs": "8f1e2aa22d21227bfd082428e198481763503409fa5003712b4a5c92944b3cbd",
+    "xtask/src/coverage_verify.rs": "1b23cbe1541e2e75a3152394f6e3575f3fa9d9b894580200ba903b9306840603",
     "xtask/src/coverage_verify/children.rs": "60051d0205a430467c9591968f513bf8dce36d503e5bdd099ea657f68aa7db35",
+    "xtask/src/coverage_verify/macros.rs": "422aea797412ad07a56da62216dcc5a3b7b3ad9148d2b604d702042c031ece2e",
     "xtask/src/coverage_verify/tooling.rs": "bfa464384f076f5081b857f3049108ce8ce3ebf204d270dedbce2e7f07d2c8dc",
     "xtask/src/delivered_faults.rs": "adb0c3f9e44844324ba67e6550123424b4b6fd2231605c3c39dd23d01c795861",
     "xtask/src/delivery.rs": "6fd257af131db1925e24b1ed44752d824be5e615f5f59e8361b184fb372f0d63",
@@ -196,7 +197,7 @@
     "xtask/src/instrumentation.rs": "3854dbf5a03081fa56d57c1ca385054b5d6c2a4468e7cb26b87bd0d885d1632d",
     "xtask/src/interactive.rs": "a7f1b446652b9ee1f5acdaae4c6d3bc5294fbf03c26cfbc65ebf0c66d569975f",
     "xtask/src/macos_volume.rs": "560c40edb20337480643a256bbcf0f863bc4ad3e9f7e2309f4d23314a1212673",
-    "xtask/src/main.rs": "021cfcce283fcb789697fb2953a51d9f8df066aa4b9310befc2915a75745d604",
+    "xtask/src/main.rs": "976d76ba9479bceee8773f141984b93f5205d2c1c9c739582fe2b86ae4550f38",
     "xtask/src/maintenance_space.rs": "402ec5e967227f12fc6e901e393fdedb253bef1bb235b510a94f8948753b43a0",
     "xtask/src/migration.rs": "59a95a3f58847ed13b95e2c416d4cdbf630ea5b138462b3be71b7e3bc1a11895",
     "xtask/src/monthly_workload.rs": "908c0003f5d40873e75f5f2a573826f9abe91818f21370fd4ec1765910ce90fe",
@@ -267,7 +268,7 @@
     "apps/weekend-tasks/tests/decisions.rs": "b6ce664050684e7afa3183213909029b96576b23f3a6cd522c2641f74e81a303",
     "apps/write-coordinator/tests/writers.rs": "e9bae27cf58c83c4e71e7d9d8705349b696b59e953b33ba58e85e1febcaef4fe",
     "apps/write-coordinator/tests/writers/pending_restore.rs": "b9a179859ddfba8d705604f36b6a2cccb5449e0a35e2453fa6d6217a21460c4b",
-    "crates/weekend-db-macros/tests/compile_fail.rs": "f4ca6defd9fd6d02223e0862df2ccae6e0a3905a26db17dfd772e7568e6562c5",
+    "crates/weekend-db-macros/tests/compile_fail.rs": "b10e0432866a0ef32105e554243cc295b4fe33bb133ff2f415a278fd12434646",
     "crates/weekend-db-macros/tests/generated.rs": "38ac291604e196bdba5dadba82978e1fd5631c394c186984bb249127a9a2c675",
     "crates/weekend-db-macros/tests/expansion_guards.rs": "9c624cb5b48ccea21f21c4b7b459597a2273d2223e3326a08e6b3f9a61d90ab6",
     "crates/weekend-db-typed/tests/migration_allocator.rs": "970fba9fe1555a04d807a069cd56e6e3315f636361584042f60c3ccbe37eba0c",
@@ -559,7 +560,8 @@
     "xtask/tests/mutations-windows-logical.json": "43ab33770072d180b989f2f1ef980c42ff9045524d1bc1995680cd70556c4f19",
     "tools/power_cut/ledger_tests.rs": "57f20bba266cbe44911bcc77da3d5529c1761957a2ed6f10c74fb66d615e089d",
     "docs/decisions/power-ledger-io.md": "ae60163b49b27fcb6d1d46481eae50dbfb30dc9b30d44b9a39da3d85564efbae",
-    "docs/decisions/verifier-bookmarks.md": "2307f890b9897ac7ee6b54d2a4e064780d691e5bf9bf2f14412a006ed0016028"
+    "docs/decisions/verifier-bookmarks.md": "2307f890b9897ac7ee6b54d2a4e064780d691e5bf9bf2f14412a006ed0016028",
+    "crates/weekend-db-macros/tests/ui/cases.rs": "4d7f0f1c16eef72a5c4dfe84c24f2125409480e38be30f7c31b5d221f4e3b299"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 7,
@@ -630,7 +632,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 6106
+    "xtask::xtask": 6161
   },
   "groups": [
     {
@@ -1012,6 +1014,7 @@
         "crates/weekend-db-macros/tests/generated.rs",
         "crates/weekend-db-macros/tests/expansion_guards.rs",
         "crates/weekend-db-macros/tests/compile_fail.rs",
+        "crates/weekend-db-macros/tests/ui/cases.rs",
         "docs/decisions/resolution-derive-current.md",
         "docs/decisions/record-derive-current.md",
         "docs/decisions/model-derive-current.md"
@@ -112515,7 +112518,7 @@
           "s.len() == n",
           "s.bytes().all(|b| b.is_ascii_hexdigit())"
         ],
-        "start_byte": 2860
+        "start_byte": 2883
       },
       "tests": [
         {
@@ -112562,7 +112565,7 @@
         "conditions": [
           "file.strip_prefix(root)"
         ],
-        "start_byte": 14027
+        "start_byte": 14351
       },
       "tests": [
         {
@@ -112585,7 +112588,7 @@
         "conditions": [
           "key.pop()"
         ],
-        "start_byte": 14198
+        "start_byte": 14522
       },
       "tests": [
         {
@@ -112622,7 +112625,7 @@
         "conditions": [
           "stdout.lines().filter(|l| !l.is_empty())"
         ],
-        "start_byte": 13385
+        "start_byte": 13709
       },
       "tests": [
         {
@@ -112659,7 +112662,7 @@
         "conditions": [
           "line.starts_with(\"test result:\")"
         ],
-        "start_byte": 13469
+        "start_byte": 13793
       },
       "tests": [
         {
@@ -112696,7 +112699,7 @@
         "conditions": [
           "re.captures(line).context(\"invalid libtest verdict\")"
         ],
-        "start_byte": 13579
+        "start_byte": 13903
       },
       "tests": [
         {
@@ -112719,7 +112722,7 @@
         "conditions": [
           "m[1].parse()"
         ],
-        "start_byte": 13619
+        "start_byte": 13943
       },
       "tests": [
         {
@@ -112742,7 +112745,7 @@
         "conditions": [
           "m[2].parse()"
         ],
-        "start_byte": 13634
+        "start_byte": 13958
       },
       "tests": [
         {
@@ -112765,7 +112768,7 @@
         "conditions": [
           "text(&t[\"name\"])"
         ],
-        "start_byte": 6159
+        "start_byte": 6483
       },
       "tests": [
         {
@@ -112788,7 +112791,7 @@
         "conditions": [
           "array(&t[\"kind\"])"
         ],
-        "start_byte": 6195
+        "start_byte": 6519
       },
       "tests": [
         {
@@ -112811,7 +112814,7 @@
         "conditions": [
           "kinds"
         ],
-        "start_byte": 6272
+        "start_byte": 6596
       },
       "tests": [
         {
@@ -112842,7 +112845,7 @@
           "k == \"bin\"",
           "k == \"test\""
         ],
-        "start_byte": 6301
+        "start_byte": 6625
       },
       "tests": [
         {
@@ -112890,7 +112893,7 @@
           "k == \"bin\"",
           "k == \"test\""
         ],
-        "start_byte": 6301
+        "start_byte": 6625
       },
       "tests": [
         {
@@ -112937,7 +112940,7 @@
         "conditions": [
           "ks.iter().all(|k| {\n            matches!(\n                k.as_str(),\n                Some(\"lib\" | \"proc-macro\" | \"staticlib\" | \"rlib\" | \"cdylib\" | \"dylib\")\n            )\n        })"
         ],
-        "start_byte": 6354
+        "start_byte": 6678
       },
       "tests": [
         {
@@ -112974,7 +112977,7 @@
         "conditions": [
           "manifest.get(section)"
         ],
-        "start_byte": 6631
+        "start_byte": 6955
       },
       "tests": [
         {
@@ -113004,7 +113007,7 @@
         "conditions": [
           "section == \"lib\""
         ],
-        "start_byte": 6704
+        "start_byte": 7028
       },
       "tests": [
         {
@@ -113041,7 +113044,7 @@
         "conditions": [
           "list\n            .as_array()\n            .context(\"invalid target list\")"
         ],
-        "start_byte": 6829
+        "start_byte": 7153
       },
       "tests": [
         {
@@ -113065,7 +113068,7 @@
           "t[\"test\"] == true",
           "entry\n            .and_then(|v| v.get(\"harness\"))\n            .and_then(|v| v.as_bool())\n            != Some(false)"
         ],
-        "start_byte": 6942
+        "start_byte": 7266
       },
       "tests": [
         {
@@ -113112,7 +113115,7 @@
         "conditions": [
           "p.extension().is_some_and(|s| s == \"profraw\")"
         ],
-        "start_byte": 12315
+        "start_byte": 12639
       },
       "tests": [
         {
@@ -113144,12 +113147,12 @@
       "selector": {
         "target": "xtask::xtask",
         "file": "xtask/src/coverage_verify.rs",
-        "owner": "commands",
+        "owner": "commands_with_exit",
         "kind": "try_propagation",
         "conditions": [
           "array(&e[\"commands\"])"
         ],
-        "start_byte": 3639
+        "start_byte": 3839
       },
       "tests": [
         {
@@ -113167,12 +113170,12 @@
       "selector": {
         "target": "xtask::xtask",
         "file": "xtask/src/coverage_verify.rs",
-        "owner": "commands",
+        "owner": "commands_with_exit",
         "kind": "try_propagation",
         "conditions": [
           "text(&c[\"name\"])"
         ],
-        "start_byte": 3678
+        "start_byte": 3878
       },
       "tests": [
         {
@@ -113190,12 +113193,12 @@
       "selector": {
         "target": "xtask::xtask",
         "file": "xtask/src/coverage_verify.rs",
-        "owner": "commands",
+        "owner": "commands_with_exit",
         "kind": "try_propagation",
         "conditions": [
           "array(&e[\"llvm_diagnostics\"])"
         ],
-        "start_byte": 5059
+        "start_byte": 5383
       },
       "tests": [
         {
@@ -113213,12 +113216,12 @@
       "selector": {
         "target": "xtask::xtask",
         "file": "xtask/src/coverage_verify.rs",
-        "owner": "commands",
+        "owner": "commands_with_exit",
         "kind": "try_propagation",
         "conditions": [
           "text(&diagnostic[\"stage\"])"
         ],
-        "start_byte": 5108
+        "start_byte": 5432
       },
       "tests": [
         {
@@ -113236,12 +113239,12 @@
       "selector": {
         "target": "xtask::xtask",
         "file": "xtask/src/coverage_verify.rs",
-        "owner": "commands",
+        "owner": "commands_with_exit",
         "kind": "try_propagation",
         "conditions": [
           "commands.get(name).context(\"missing LLVM command\")"
         ],
-        "start_byte": 5177
+        "start_byte": 5501
       },
       "tests": [
         {
@@ -113259,13 +113262,13 @@
       "selector": {
         "target": "xtask::xtask",
         "file": "xtask/src/coverage_verify.rs",
-        "owner": "commands",
+        "owner": "commands_with_exit",
         "kind": "if",
         "conditions": [
           "matches!(\n            Path::new(text(&c[\"argv\"][0])?)\n                .file_name()\n                .and_then(|s| s.to_str()),\n            Some(\"llvm-cov\" | \"llvm-profdata\")\n        )",
           "*name != \"llvm-version\""
         ],
-        "start_byte": 5536
+        "start_byte": 5860
       },
       "tests": [
         {
@@ -113307,13 +113310,13 @@
       "selector": {
         "target": "xtask::xtask",
         "file": "xtask/src/coverage_verify.rs",
-        "owner": "commands",
+        "owner": "commands_with_exit",
         "kind": "short_circuit_and",
         "conditions": [
           "matches!(\n            Path::new(text(&c[\"argv\"][0])?)\n                .file_name()\n                .and_then(|s| s.to_str()),\n            Some(\"llvm-cov\" | \"llvm-profdata\")\n        )",
           "*name != \"llvm-version\""
         ],
-        "start_byte": 5539
+        "start_byte": 5863
       },
       "tests": [
         {

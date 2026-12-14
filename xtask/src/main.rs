@@ -260,6 +260,9 @@ enum Task {
     /// Replay pinned parent coverage reports without rerunning the tests.
     #[cfg(unix)]
     VerifyCoverage(coverage_verify::Options),
+    /// Measure direct compiler invocations or replay their pinned evidence.
+    #[cfg(unix)]
+    CoverageMacros(coverage_verify::macros::Options),
     /// Measure source coverage; reject unavailable metrics or LLVM warnings.
     #[cfg(unix)]
     Coverage(coverage::Options),
@@ -448,6 +451,8 @@ fn execute(cli: Cli) -> Result<()> {
         Task::CoverageExecutables(options) => coverage_executables::run(&run, options),
         #[cfg(unix)]
         Task::VerifyCoverage(options) => coverage_verify::run(&run, options),
+        #[cfg(unix)]
+        Task::CoverageMacros(options) => coverage_verify::macros::run(&run, options),
         #[cfg(unix)]
         Task::Coverage(options) => coverage::run(&run, options),
         #[cfg(unix)]

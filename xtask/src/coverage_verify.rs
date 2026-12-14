@@ -1,6 +1,7 @@
 //! Replay parent and optional direct child coverage from a pinned campaign. Only local toolchain
 //! programs run. Saved commands and test executables are data.
 pub(crate) mod children;
+pub(crate) mod macros;
 mod tooling;
 use crate::{
     assurance::{self, Campaign},
@@ -114,6 +115,13 @@ fn log(dir: &Path, name: &str) -> Result<String> {
 }
 
 fn commands<'a>(dir: &Path, e: &'a Value) -> Result<BTreeMap<&'a str, &'a Value>> {
+    commands_with_exit(dir, e, |_| 0)
+}
+fn commands_with_exit<'a>(
+    dir: &Path,
+    e: &'a Value,
+    exit: impl Fn(&str) -> i32,
+) -> Result<BTreeMap<&'a str, &'a Value>> {
     let mut commands = BTreeMap::new();
     for c in array(&e["commands"])? {
         let name = text(&c["name"])?;
@@ -126,15 +134,17 @@ fn commands<'a>(dir: &Path, e: &'a Value) -> Result<BTreeMap<&'a str, &'a Value>
         let file = dir.join(format!("{name}.process.json"));
         regular(&file)?;
         let v = read(&file)?;
+        let code = exit(name);
+        let failure = (code != 0).then(|| format!("child exit Some({code})"));
         ensure!(
             v == c["supervision"]
                 && c["passed"] == true
-                && c["exit_code"] == 0
+                && c["exit_code"] == code
                 && c["invocation_error"].is_null()
-                && v["returncode"] == 0
+                && v["returncode"] == code
                 && v["cleanup_verified"] == true
                 && v["cleanup_failure"].is_null()
-                && v["failure"].is_null()
+                && v["failure"] == json!(failure)
                 && v["cancelled"] == false
                 && v["timed_out"] == false
                 && v["stopped"] == false,
@@ -979,6 +989,18 @@ mod tests {
         fs::write(dir.join("run.stdout.log"), "ok").unwrap();
         fs::write(dir.join("run.stderr.log"), "").unwrap();
         assert!(commands(dir, &e).is_ok());
+        let mut rejected = e.clone();
+        let row = &mut rejected["commands"][0];
+        row["exit_code"] = json!(1);
+        row["supervision"]["returncode"] = json!(1);
+        row["supervision"]["failure"] = json!("child exit Some(1)");
+        fs::write(&report, row["supervision"].to_string()).unwrap();
+        assert!(commands_with_exit(dir, &rejected, |_| 1).is_ok());
+        assert!(commands(dir, &rejected).is_err());
+        rejected["commands"][0]["supervision"]["failure"] = json!("other failure");
+        fs::write(&report, rejected["commands"][0]["supervision"].to_string()).unwrap();
+        assert!(commands_with_exit(dir, &rejected, |_| 1).is_err());
+        fs::write(&report, v.to_string()).unwrap();
         assert!(commands(dir, &json!({"commands":[c,c],"llvm_diagnostics":[]})).is_err());
         for (field, bad) in [
             ("cleanup_verified", json!(false)),
