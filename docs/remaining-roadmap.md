@@ -6973,3 +6973,22 @@ Docker Linux compiled the shared C fixture with warnings as errors in
 syntax-only mode. Source review reconciled 12,909 decisions across 255
 files, 5,708 blind spots and 7,856 tooling gaps. Hosted confirmation and
 independent storage remain separate.
+
+### Hosted CLI regression at 6c7f792c
+
+Both the [Ubuntu helper job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215141328/job/151403914753)
+and [native Ubuntu job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215141328/job/151403914885)
+failed the whole-command Clap assertion. The shared dispatch arguments
+and enclosing options derived the same group ID. The original test
+reproduced this locally. Giving the flattened dispatch group a distinct
+ID restored debug parsing for both hosted commands.
+
+The full helper controller passed all eight suites on both clean arm64
+checkouts. Each profile passed 420 tests on Docker Linux with one
+registered skip and 382 tests on macOS with three registered skips.
+A fresh local [archive](decisions/hosted-cli-6c7f792.sha256) restore
+checked 70 recorded artifact hashes per host, process cleanup and
+the whole-command test in each profile with
+`bash "$extracted/audit-help"`. Source review reconciled all 12,909
+records. The control offsets changed and the decision tables stayed
+the same.
