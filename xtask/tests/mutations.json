@@ -51499,6 +51499,42 @@
       "exact_test": "coverage_verify::tests::llvm_execution_requires_a_matching_diagnostic_except_for_version",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-progress-identity",
+      "file": "xtask/src/replica_progress.rs",
+      "old": "if prior.enrollment != self.enrollment {",
+      "new": "if false {",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "replica_progress::tests::prior_source_requires_same_enrollment_and_monotonic_revision",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-progress-prior",
+      "file": "xtask/src/replica_progress.rs",
+      "old": "if prior.local.revision > self.local.revision {",
+      "new": "if false {",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "replica_progress::tests::rollback_against_prior_stops_before_shipping",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-progress-operation",
+      "file": "xtask/src/replica_progress.rs",
+      "old": "if operation < initial {",
+      "new": "if operation == initial {",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "replica_progress::tests::later_recovery_cannot_mask_a_regressing_operation_revision",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

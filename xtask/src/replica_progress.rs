@@ -305,6 +305,16 @@ impl Record {
         self.prior.state = PriorState::Rejected;
         Err(kind)
     }
+    fn check_prior_source(&mut self, prior: &Self) -> Observed<()> {
+        if prior.enrollment != self.enrollment {
+            return self.reject_prior(Rejection::IdentityMismatch);
+        }
+        if prior.local.revision > self.local.revision {
+            return self.reject_prior(Rejection::LocalRollback);
+        }
+        Ok(())
+    }
+
     fn reconcile(&mut self, prior: Option<&Self>) -> Observed<()> {
         if self.capture.revision > self.local.revision {
             return Err(Rejection::LocalRollback);
@@ -321,12 +331,7 @@ impl Record {
                 state: PriorState::HistoricalOnly,
                 observed_at: Some(prior.observed_at.clone()),
             };
-            if prior.enrollment != self.enrollment {
-                return self.reject_prior(Rejection::IdentityMismatch);
-            }
-            if prior.local.revision > self.local.revision {
-                return self.reject_prior(Rejection::LocalRollback);
-            }
+            self.check_prior_source(prior)?;
             if prior.follower.state == State::Durable
                 && matches!(self.follower.state, State::Durable | State::Empty)
             {
@@ -772,14 +777,14 @@ impl Probe<'_> {
                 observed_at: Some(prior.observed_at.clone()),
             };
         }
-        let (rev, identity) = self.describe(&options.source)?;
+        let (initial, identity) = self.describe(&options.source)?;
         record.enrollment.file_identity = Some(identity.clone());
         record.local = Local {
             state: State::Verified,
-            revision: Some(rev),
+            revision: Some(initial),
         };
-        if prior.is_some_and(|p| p.enrollment != record.enrollment) {
-            return record.reject_prior(Rejection::IdentityMismatch);
+        if let Some(prior) = prior {
+            record.check_prior_source(prior)?;
         }
         if let Some(path) = &options.capture {
             record.capture = self.capture(path, &identity)?;
@@ -807,7 +812,7 @@ impl Probe<'_> {
         }
         let (status, lines) = self.invoke(&call)?;
         if let Some(local) = lines.first() {
-            if let Some(export) = &options.ship {
+            let operation = if let Some(export) = &options.ship {
                 let (rev, stream, file) = local_identity(local, "local captured_revision=")?;
                 if stream != options.stream || file != identity {
                     return Err(Rejection::IdentityMismatch);
@@ -816,12 +821,16 @@ impl Probe<'_> {
                 if record.capture.revision != Some(rev) {
                     return Err(Rejection::CaptureInvalid);
                 }
-                record.local.revision = Some(rev);
+                rev
             } else {
                 let rev = local
                     .strip_prefix("local verified_revision=")
                     .ok_or(Rejection::ParseError)?;
-                record.local.revision = Some(revision(rev)?);
+                revision(rev)?
+            };
+            record.local.revision = Some(operation);
+            if operation < initial {
+                return Err(Rejection::LocalRollback);
             }
         }
         if status != 0 {
@@ -978,6 +987,34 @@ mod tests {
         record.follower = Progress::observed(State::Durable, 3, "33".repeat(32));
         record.relation = Relation::ExactCapture;
         record
+    }
+
+    #[test]
+    fn prior_source_requires_same_enrollment_and_monotonic_revision() {
+        let prior = sample();
+        for (identity, revision, expected) in [
+            (IDENTITY, 3, Err(Rejection::LocalRollback)),
+            (IDENTITY, 4, Ok(())),
+            (IDENTITY, 5, Ok(())),
+            (
+                "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                4,
+                Err(Rejection::IdentityMismatch),
+            ),
+        ] {
+            let mut current = sample();
+            current.enrollment.file_identity = Some(identity.to_owned());
+            current.local.revision = Some(revision);
+            assert_eq!(current.reconcile(Some(&prior)), expected);
+            assert_eq!(
+                current.prior.state,
+                if expected.is_err() {
+                    PriorState::Rejected
+                } else {
+                    PriorState::Consistent
+                }
+            );
+        }
     }
 
     #[test]
@@ -1162,6 +1199,94 @@ mod tests {
         format!(
             "local verified_revision={revision} stream={STREAM} file_identity={identity}\nweekend-replicate follower-init EMPTY_DIR {STREAM} {identity}\n"
         )
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rollback_against_prior_stops_before_shipping() {
+        let tmp = Scratch::new(&std::env::temp_dir(), "replica-prior-rollback").unwrap();
+        let mut opts = options(tmp.path());
+        opts.ship = Some(tmp.path().join("export"));
+        opts.poll = false;
+        let prior = tmp.path().join("previous");
+        fs::write(&prior, serde_json::to_vec(&sample()).unwrap()).unwrap();
+        opts.previous = Some(prior);
+        script(
+            &opts.binary,
+            &format!(
+                r#"
+if [ "$1" = describe ]; then printf '%s' '{}'; else printf sample > "$4"; exit 1; fi
+"#,
+                describe_rows("3", IDENTITY)
+            ),
+        );
+        let record = observe(&opts).unwrap();
+        assert!(!opts.ship.unwrap().exists(), "an older source reached ship");
+        assert_eq!(record.error, Some(Rejection::LocalRollback));
+        assert_eq!(record.prior.state, PriorState::Rejected);
+        assert_eq!(record.local.revision, Some(3));
+        assert_eq!(record.follower, Progress::empty(State::Unknown));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn later_recovery_cannot_mask_a_regressing_operation_revision() {
+        for ship in [false, true] {
+            for operation in [3, 4, 5] {
+                let tmp = Scratch::new(&std::env::temp_dir(), "replica-rollback").unwrap();
+                let mut opts = options(tmp.path());
+                opts.poll = !ship;
+                opts.ship = ship.then(|| tmp.path().join("export"));
+                script(
+                    &opts.binary,
+                    &format!(
+                        r#"
+case "$1" in
+describe)
+    case "$2" in
+    */export) printf '%s' '{capture}' ;;
+    *) if [ -f "$2" ]; then printf '%s' '{latest}'; else : > "$2"; printf '%s' '{initial}'; fi ;;
+    esac ;;
+ship)
+    printf sample > "$4"
+    printf '%s\n' 'local captured_revision={operation} stream={STREAM} file_identity={IDENTITY}'
+    printf '%s\n' 'follower durable_revision=2 stream={STREAM} digest={digest}' ;;
+poll)
+    printf '%s\n' 'local verified_revision={operation}' 'follower durable_revision=2 stream={STREAM} digest={digest}' ;;
+esac
+"#,
+                        capture = describe_rows(&operation.to_string(), IDENTITY),
+                        initial = describe_rows("4", IDENTITY),
+                        latest = describe_rows("5", IDENTITY),
+                        digest = "33".repeat(32)
+                    ),
+                );
+                let record = observe(&opts).unwrap();
+                if operation < 4 {
+                    assert_eq!(record.error, Some(Rejection::LocalRollback), "ship={ship}");
+                    assert_eq!(
+                        record.follower,
+                        Progress::empty(if ship {
+                            State::Unknown
+                        } else {
+                            State::Unavailable
+                        })
+                    );
+                } else {
+                    assert_eq!(record.error, None);
+                    assert_eq!(record.local.revision, Some(operation));
+                    assert_eq!(record.follower.revision, Some(2));
+                    assert_eq!(
+                        record.relation,
+                        if ship {
+                            Relation::BehindCapture
+                        } else {
+                            Relation::NoCapture
+                        }
+                    );
+                }
+            }
+        }
     }
 
     #[cfg(unix)]

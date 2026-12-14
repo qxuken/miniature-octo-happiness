@@ -221,7 +221,7 @@
     "xtask/src/r1_plan/qualify/comparison.rs": "3e60a9fa97449b49f1b7957514e144512b59fc605ed0f7c4aa1cb440e6307730",
     "xtask/src/r1_plan/qualify/worker.rs": "a6a638ab2a4fef64e4d855f0294d5e45a87efde0f8201757bea8a394cab04ecf",
     "xtask/src/r1_plan/qualify/worker/hosts.rs": "bd8bfec7ff5540d5e9bee97926a5b745c2ac0f4f893d869b1f71521dac7b2943",
-    "xtask/src/replica_progress.rs": "b563f10ff6b6f51620ca67ad861f4fc0bfaa036127d14b19bd7a05e4d570d7f6",
+    "xtask/src/replica_progress.rs": "5b72a1aa368303d3c43ea004a95e9de59e87f78df2f45614ad56a548601d2830",
     "xtask/src/replica_progress/monitor.rs": "53081b155fe4a54391d4cee507f711013dcbac79cfb2c181963f05b26066061c",
     "xtask/src/resource_campaign.rs": "eb06d4a102edb476b24da4b26492c6fee147c078fbf1475b55b5f1174bf49aa7",
     "xtask/src/resource_oracle.rs": "cdee33bacf2c3b1c19d5a3376bd5fbd1e3904a8721287573412f43cb5ae52b61",
@@ -515,7 +515,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "1f2e00206b8f191190fd3a197a34093f3c8b1d4afe02aaa97ba24204aabd5300",
+    "xtask/tests/mutations.json": "9d31922a4ad135db95baffc26846d68e33377c4f0b5c7c9fc88024dbed87614c",
     "xtask/tests/supervise.rs": "c246ea1294e470f8a32271209c961da00c116bbf8c6ad3811154a0d00e2067d8",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -626,7 +626,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 5993
+    "xtask::xtask": 5997
   },
   "groups": [
     {
@@ -113338,6 +113338,121 @@
         {
           "conditions": [
             true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PROGRESS-IDENTITY",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/replica_progress.rs",
+        "owner": "check_prior_source",
+        "kind": "if",
+        "conditions": [
+          "prior.enrollment != self.enrollment"
+        ],
+        "start_byte": 9439
+      },
+      "tests": [
+        {
+          "file": "xtask/src/replica_progress.rs",
+          "name": "prior_source_requires_same_enrollment_and_monotonic_revision"
+        }
+      ],
+      "mutations": [
+        "r1-progress-identity"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PROGRESS-PRIOR",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/replica_progress.rs",
+        "owner": "check_prior_source",
+        "kind": "if",
+        "conditions": [
+          "prior.local.revision > self.local.revision"
+        ],
+        "start_byte": 9565
+      },
+      "tests": [
+        {
+          "file": "xtask/src/replica_progress.rs",
+          "name": "rollback_against_prior_stops_before_shipping"
+        },
+        {
+          "file": "xtask/src/replica_progress.rs",
+          "name": "prior_source_requires_same_enrollment_and_monotonic_revision"
+        }
+      ],
+      "mutations": [
+        "r1-progress-prior"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PROGRESS-OPERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/replica_progress.rs",
+        "owner": "check",
+        "kind": "if",
+        "conditions": [
+          "operation < initial"
+        ],
+        "start_byte": 27235
+      },
+      "tests": [
+        {
+          "file": "xtask/src/replica_progress.rs",
+          "name": "later_recovery_cannot_mask_a_regressing_operation_revision"
+        }
+      ],
+      "mutations": [
+        "r1-progress-operation"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
             true
           ],
           "outcome": true
