@@ -6654,3 +6654,21 @@ The archives await NAS transfer. Keep the full workspace totals at
 their measured revision until the next complete campaign. This targeted
 run does not qualify the generated-code harness, compiler subprocesses
 or compiler-wide MC/DC.
+
+### Generated derive behavior at 2ce9573
+
+[Seventeen emitted-code controls](coverage-executables.md#generated-record-and-resolution-controls-at-2ce9573)
+checked wire order, invalid lengths, per-field error propagation, actor
+forwarding and automatic resolution. Each debug and release run on
+macOS and Docker Linux arm64 passed 49 macro tests, 14 CRDT integration
+tests and 51 xtask qualification tests. Strict macro Clippy passed.
+All 68 mutations failed in the named tests. The generated fixture now
+has a ledger pin. The inventory stayed at 12,751 decisions, 5,592 blind
+spots and no reconciliation failures.
+
+Fresh restoration verified 735 entries, the frozen source tree, all four
+campaigns and the macOS LLVM export. The archive awaits NAS transfer.
+LLVM still did not expose branch regions for the emitted Composite or
+Empty implementations. Keep this evidence separate from production
+branch totals. Compiler subprocess attribution, compiler-wide MC/DC and
+the next full workspace collection remain open.

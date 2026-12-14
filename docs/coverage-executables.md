@@ -894,3 +894,60 @@ Verify the [macOS](decisions/r1-expansion-mac-5560c6d.sha256) or
 into a fresh directory and run `bash evidence/restore mac` or
 `bash evidence/restore linux` with the native toolchain and cache layout
 from the [full campaign](#benchmark-and-file-worker-parents-at-31d9322).
+
+## Generated Record and Resolution controls at 2ce9573
+
+The generated-code integration test exercises the actual derives against
+an independent one-byte field implementation. Source branch accounting
+cannot distinguish all their decisions. On macOS arm64 the unfiltered
+nightly-2026-10-09 export mapped five functions named for Composite
+or Empty with zero branch regions. The reported branches belonged to
+the Byte test doubles and the resolution test. Removing the tests
+exclusion would count harness code. Keep the production filter and
+the empty parent classification.
+
+The four tests bind the following behavioral controls. The suffixes
+refer to `r1-emitted-` in the mutation registry.
+
+| Test | Cases exercised | Mutations |
+|---|---|---|
+| `emitted_codec_has_explicit_wire_order_and_exact_length_guards` | Lengths 0, 2, 3, 4 for three bytes and 0, 1 for Empty. Rejection leaves the output intact. Check wire bytes and reconstruction before merge | `encode-short`, `encode-long`, `decode-short`, `decode-long`, `wire-order`, `merge-input` |
+| `emitted_calls_stop_at_the_first_field_error` | Fail encode, decode and peer validation at each of three positions in wire order 2, 1, 3. Check exact error, actor, call prefix and output suffix | `encode-error`, `decode-error`, `peer-error`, `peer-direction`, `peer-actor` |
+| `resolution_stops_at_each_selected_field_and_preserves_the_suffix` | Fail field 1 or 2 through the direct and automatic paths. Keep prior changes and stop at the failing field in declaration order | `field-error`, `field-order`, `resolve-error` |
+| `automatic_resolution_flag_and_field_selection_are_independent` | Enable, disable and omit automatic resolution. Forward actor 7 and skip the unmarked field | `resolve-enabled`, `resolve-disabled`, `resolve-actor` |
+
+These controls address the emitted methods described in the
+[original macro audit](decisions/macros.md#m4-generated-recordresolution-behavior).
+A partial output prefix can survive a field error. The transaction
+provides database atomicity. The independent engine tests exercise
+convergence, retained state, retry and repeat-sync behavior.
+
+From a clean checkout of `2ce9573`, use fresh absolute output paths
+and the cached dependencies for Rust 1.100.0.
+
+```sh
+export RUSTUP_TOOLCHAIN=1.100.0 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+unset CARGO_TARGET_DIR
+cargo build --locked --offline -p xtask --release
+for mode in debug release; do
+  flag=
+  if test "$mode" = release; then flag=--release; fi
+  cargo test --locked --offline --all-features $flag -p weekend-db-macros
+  cargo test --locked --offline --all-features $flag -p weekend-db --test crdt
+  target/release/xtask mutations --case r1-emitted- --toolchain 1.100.0 \
+    --output "$scratch/$mode" $flag
+done
+```
+
+On macOS and Docker Linux arm64 each profile passed all four baselines
+and caught all 17 controls. Removing short-buffer rejection reached the
+field split with insufficient bytes. The original tests require a
+returned error before any field call. Compilation errors and empty
+selections cannot count as a detection.
+
+Verify the [archive checksum](decisions/r1-emitted-2ce9573.sha256)
+under `target/archived-proof`, extract into a fresh directory and run
+`sh restore.sh` with Git, tar, shasum and jq. On macOS arm64 with
+nightly-2026-10-09 and LLVM tools the restore also merges the raw profile
+and reproduces the unfiltered generated-test export. The archive contains
+no compiler MC/DC result.
