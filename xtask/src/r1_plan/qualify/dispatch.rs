@@ -16,6 +16,7 @@ mod retry;
 pub mod unix;
 
 #[derive(Debug, Args)]
+#[group(id = "hosted-dispatch", multiple = true)]
 pub struct Options {
     #[command(flatten)]
     candidate: Candidate,
