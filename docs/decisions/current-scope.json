@@ -224,7 +224,7 @@
     "xtask/src/r1_plan/qualify/comparison.rs": "45123a6542f5bde7e3c7dd897622aa474b66949cf70815d5a48b6353257b09f6",
     "xtask/src/r1_plan/qualify/dispatch.rs": "a82765777a30f97159c2507d35c68137c4ae792541c93e9dfb59eb99b2526a4e",
     "xtask/src/r1_plan/qualify/dispatch/capture.rs": "8ed757308e3278c4853c6253e25f98baf4ed08cf0481df5b9055d32b7b874dae",
-    "xtask/src/r1_plan/qualify/dispatch/retry.rs": "46186e5c8ebdcf75095158297c73e2fe70c7ea71b17eaf2741116e6d0255f04d",
+    "xtask/src/r1_plan/qualify/dispatch/retry.rs": "5be158cd825d55055773b07d6ba5a6c49452c5796bf2f32de1bb75cd56c8bab1",
     "xtask/src/r1_plan/qualify/dispatch/unix.rs": "1ba02223975e7589547cd2238d2460586bbb65c057a855a1bb480f7cede90bba",
     "xtask/src/r1_plan/qualify/windows.rs": "ede74d2edf20620cd990594b567bb2243eed16531501b748b61f33bde9c2f027",
     "xtask/src/r1_plan/qualify/worker.rs": "a6a638ab2a4fef64e4d855f0294d5e45a87efde0f8201757bea8a394cab04ecf",
@@ -524,7 +524,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "a01c9c0433dfd9936ec3c2722a7cb37cb18446bdf995dd9f8d86cd8792ab12f2",
+    "xtask/tests/mutations.json": "981506b603960144380b5330f4044cf4f44c38ea102cc3411b5ad014a6f604ba",
     "xtask/tests/supervise.rs": "955720b31584d42599caa0b73c0f4a3e684455c591e9b72ed87f7777f312b474",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -114370,6 +114370,394 @@
             false
           ],
           "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-RETRY-PAGES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+        "owner": "apply",
+        "kind": "for_iteration",
+        "conditions": [
+          "&next"
+        ],
+        "start_byte": 1184
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+          "name": "every_retry_page_and_job_updates_only_its_own_dispatch"
+        }
+      ],
+      "mutations": [
+        "r1-retry-pages"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-RETRY-JOBS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+        "owner": "apply",
+        "kind": "for_iteration",
+        "conditions": [
+          "page[\"jobs\"].as_array().context(\"missing retry jobs\")?"
+        ],
+        "start_byte": 1293
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+          "name": "every_retry_page_and_job_updates_only_its_own_dispatch"
+        }
+      ],
+      "mutations": [
+        "r1-retry-jobs"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-RETRY-ARRAY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+        "owner": "apply",
+        "kind": "try_propagation",
+        "conditions": [
+          "page[\"jobs\"].as_array().context(\"missing retry jobs\")"
+        ],
+        "start_byte": 1357
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+          "name": "retry_errors_cannot_be_silently_ignored_or_replaced_with_defaults"
+        },
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+          "name": "newest_attempt_alone_selects_the_artifact_and_verdict"
+        }
+      ],
+      "mutations": [
+        "r1-retry-array"
+      ]
+    },
+    {
+      "name": "HOSTED-RETRY-ID",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+        "owner": "apply",
+        "kind": "try_propagation",
+        "conditions": [
+          "job[\"id\"].as_u64().context(\"missing retry ID\")"
+        ],
+        "start_byte": 1432
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+          "name": "retry_errors_cannot_be_silently_ignored_or_replaced_with_defaults"
+        },
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+          "name": "newest_attempt_alone_selects_the_artifact_and_verdict"
+        }
+      ],
+      "mutations": [
+        "r1-retry-id"
+      ]
+    },
+    {
+      "name": "HOSTED-RETRY-IDENTITY",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+        "owner": "apply",
+        "kind": "for_iteration",
+        "conditions": [
+          "[\"run_url\", \"run_id\", \"head_sha\", \"workflow_name\"]"
+        ],
+        "start_byte": 1612
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+          "name": "retry_history_requires_consecutive_complete_unambiguous_attempts"
+        }
+      ],
+      "mutations": [
+        "r1-retry-identity"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-RETRY-NAME",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+        "owner": "apply",
+        "kind": "try_propagation",
+        "conditions": [
+          "job[\"name\"].as_str().context(\"missing retry name\")"
+        ],
+        "start_byte": 1857
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+          "name": "retry_errors_cannot_be_silently_ignored_or_replaced_with_defaults"
+        },
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+          "name": "newest_attempt_alone_selects_the_artifact_and_verdict"
+        }
+      ],
+      "mutations": [
+        "r1-retry-name"
+      ]
+    },
+    {
+      "name": "HOSTED-RETRY-PREFIX",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+        "owner": "apply",
+        "kind": "let_else",
+        "conditions": [
+          "name.strip_prefix(prefix)"
+        ],
+        "start_byte": 1876
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+          "name": "every_retry_page_and_job_updates_only_its_own_dispatch"
+        }
+      ],
+      "mutations": [
+        "r1-retry-prefix"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-RETRY-PLANNED",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+        "owner": "apply",
+        "kind": "try_propagation",
+        "conditions": [
+          "selected.get_mut(name).context(\"unplanned retry\")"
+        ],
+        "start_byte": 2290
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+          "name": "retry_errors_cannot_be_silently_ignored_or_replaced_with_defaults"
+        },
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+          "name": "newest_attempt_alone_selects_the_artifact_and_verdict"
+        }
+      ],
+      "mutations": [
+        "r1-retry-planned"
+      ]
+    },
+    {
+      "name": "HOSTED-RETRY-PRIOR",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+        "owner": "apply",
+        "kind": "try_propagation",
+        "conditions": [
+          "all_jobs(pages)\n                    .find(|j| j[\"id\"] == *prior)\n                    .context(\"missing prior job\")"
+        ],
+        "start_byte": 2433
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+          "name": "retry_errors_cannot_be_silently_ignored_or_replaced_with_defaults"
+        },
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+          "name": "newest_attempt_alone_selects_the_artifact_and_verdict"
+        }
+      ],
+      "mutations": [
+        "r1-retry-prior"
+      ]
+    },
+    {
+      "name": "HOSTED-RETRY-ATTEMPTS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+        "owner": "apply",
+        "kind": "for_iteration",
+        "conditions": [
+          "retries"
+        ],
+        "start_byte": 572
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+          "name": "every_retry_page_and_job_updates_only_its_own_dispatch"
+        }
+      ],
+      "mutations": [
+        "r1-retry-attempts"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-RETRY-OVERFLOW",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+        "owner": "apply",
+        "kind": "try_propagation",
+        "conditions": [
+          "attempt.checked_add(1).context(\"attempt overflow\")"
+        ],
+        "start_byte": 852
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+          "name": "retry_errors_cannot_be_silently_ignored_or_replaced_with_defaults"
+        },
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+          "name": "newest_attempt_alone_selects_the_artifact_and_verdict"
+        }
+      ],
+      "mutations": [
+        "r1-retry-overflow"
+      ]
+    },
+    {
+      "name": "HOSTED-RETRY-WORKFLOW",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+        "owner": "apply",
+        "kind": "if",
+        "conditions": [
+          "initial[\"workflow_name\"] == \"Engine checks\""
+        ],
+        "start_byte": 920
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+          "name": "standalone_retries_do_not_require_the_reusable_workflow_prefix"
+        },
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/retry.rs",
+          "name": "every_retry_page_and_job_updates_only_its_own_dispatch"
+        }
+      ],
+      "mutations": [
+        "r1-retry-workflow"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
         }
       ]
     }

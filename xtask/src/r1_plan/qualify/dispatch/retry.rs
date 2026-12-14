@@ -120,6 +120,83 @@ mod tests {
     }
 
     #[test]
+    fn every_retry_page_and_job_updates_only_its_own_dispatch() {
+        let (mut d, worker) = setup();
+        let mut unrelated = worker.clone();
+        unrelated["name"] = json!("native (ubuntu-latest)");
+        unrelated["id"] = json!(5);
+        let mut publication = d.pages[1]["jobs"][0].clone();
+        publication["id"] = json!(6);
+        publication["run_attempt"] = json!(2);
+        let mut last = worker.clone();
+        last["run_attempt"] = json!(3);
+        last["id"] = json!(7);
+        last["conclusion"] = json!("failure");
+        let second = vec![
+            json!({"total_count":3,"jobs":[unrelated,worker]}),
+            json!({"total_count":3,"jobs":[publication]}),
+        ];
+        let mut interim = d.jobs.clone();
+        apply(&mut d.pages.clone(), &mut interim, 1, vec![second.clone()]).unwrap();
+        assert_eq!(interim["R1 ubuntu-latest debug shard 0"], 4);
+        assert_eq!(interim["Windows logical publication controls"], 6);
+        apply(&mut d.pages, &mut d.jobs, 1, vec![second, one(last)]).unwrap();
+        assert_eq!(d.jobs["Reconcile and select R1 cases"], 1);
+        assert_eq!(d.jobs["R1 ubuntu-latest debug shard 0"], 7);
+        assert_eq!(d.jobs["Windows logical publication controls"], 6);
+        assert_eq!(d.jobs.len(), 3);
+        assert_eq!(all_jobs(&d.pages).count(), 7);
+        assert_eq!(successful_jobs(&d.pages), BTreeSet::from([1, 3, 4, 5, 6]));
+    }
+
+    #[test]
+    fn standalone_retries_do_not_require_the_reusable_workflow_prefix() {
+        let (mut d, mut worker) = setup();
+        for job in d
+            .pages
+            .iter_mut()
+            .flat_map(|p| p["jobs"].as_array_mut().unwrap())
+            .chain(std::iter::once(&mut worker))
+        {
+            job["workflow_name"] = json!("R1 qualification");
+            job["name"] = json!(job["name"].as_str().unwrap().split_once(" / ").unwrap().1);
+        }
+        apply(&mut d.pages, &mut d.jobs, 1, vec![one(worker)]).unwrap();
+        assert_eq!(d.jobs["R1 ubuntu-latest debug shard 0"], 4);
+    }
+
+    #[test]
+    fn retry_errors_cannot_be_silently_ignored_or_replaced_with_defaults() {
+        let (d, worker) = setup();
+        let reject = |mut jobs: BTreeMap<String, u64>, attempt, pages, reason: &str| {
+            let error = apply(&mut d.pages.clone(), &mut jobs, attempt, vec![pages]).unwrap_err();
+            assert_eq!(error.to_string(), reason);
+        };
+        let mut wrapped = worker.clone();
+        wrapped["run_attempt"] = json!(0);
+        reject(d.jobs.clone(), u64::MAX, one(wrapped), "attempt overflow");
+        let mut malformed = one(worker.clone());
+        malformed.push(json!({"total_count":1,"jobs":null}));
+        reject(d.jobs.clone(), 1, malformed, "missing retry jobs");
+        for (field, value, reason) in [
+            ("id", Value::Null, "missing retry ID"),
+            ("name", Value::Null, "missing retry name"),
+            (
+                "name",
+                json!("decision-inventory / unknown"),
+                "unplanned retry",
+            ),
+        ] {
+            let mut invalid = worker.clone();
+            invalid[field] = value;
+            reject(d.jobs.clone(), 1, one(invalid), reason);
+        }
+        let mut missing = d.jobs.clone();
+        missing.insert("R1 ubuntu-latest debug shard 0".into(), 99);
+        reject(missing, 1, one(worker), "missing prior job");
+    }
+
+    #[test]
     fn retry_history_requires_consecutive_complete_unambiguous_attempts() {
         let (dispatch, retry) = setup();
         let reject = |groups| {
