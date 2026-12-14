@@ -512,3 +512,26 @@ and tests. Native x86-64 Linux and Windows runs on other commits retain
 their recorded scope. The full candidate also needs the final platform
 matrix, feature profiles, sanitizer and fuzz evidence, deployment workload
 and recovery evidence, and owner approval.
+
+### Verify one delivered platform
+
+Use `verify-delivery-lane` when a single native job finishes. Check the
+downloaded ZIP against its GitHub digest before extraction and retain
+the digest of its top-level `evidence.json` separately. For the Windows
+x64 [minimum-Rust run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49221450503/job/151423790533),
+extract artifact 16725719441 into a fresh directory and run
+
+```bash
+cargo xtask verify-delivery-lane \
+  --source c33eab8805ced2738a8fffe29dd4107df71e5d17 \
+  --lane windows-x64 --input "$extracted" \
+  --evidence-sha256 6eb2b546f4fb5e3da8d0e6e9d0ab598e3bb97316370a36171dc75d16a79079d7
+```
+
+The command accepts `macos-arm64`, `linux-arm64`, `linux-x64` and
+`windows-x64`. Each requires the combined package and all three isolated
+packages. It checks the controller digest before processing its inventory,
+compares the recorded sources and lockfiles to the Git archive and runs
+the matrix verifier's package and trace checks without executing delivered
+binaries. The output names the lane and sets `lane_verified`. Only
+`verify-delivery --require-isolated` checks all 16 packages together.

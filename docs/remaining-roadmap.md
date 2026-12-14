@@ -7612,3 +7612,36 @@ report byte for byte, including the 73 missing receipts. Strict macOS
 xtask Clippy passed. The inventory reconciled 13,021 decisions in 257
 files with 5,787 blind spots and 7,889 remaining tooling decisions.
 File open and directory open failures still need individual controls.
+
+### Windows minimum Rust at c33eab88 and delivery replay at 26c9f1cf
+
+The [dedicated Windows job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49221450503/job/151423790533)
+completed all 11 steps in 21m44s. Both ZIPs matched their published
+sizes and digests. The [single-platform verifier](private-delivery.md#verify-one-delivered-platform)
+replayed 3,581 payloads, all four package masks, workspace checks and
+the 134-cell trace against the Git source. The combined DLL SHA-256 was
+`b829f0de1f44e1294969718e93d9581b4ee0310fb6c678f713aa845d5638b5d4`.
+
+The Odin reports bind the same DLL and manifest. Fault modes 0 through
+5 reopened at revisions 4, 3, 4, 4, 3 and 3 respectively. Each preserved
+retained revision 2 and finished at 4. The NTFS drill recorded Windows
+error 112 and reopened revision 3 with zero free bytes before and after
+read-only recovery. Removing 53,542,912 bytes of ballast allowed retry
+to reach 4 with retained revision 2. Private volume cleanup passed.
+
+The [archive](decisions/windows-msrv-c33eab88.sha256) includes the
+original ZIPs, job log, metadata, test logs and replay scripts. Build
+`cargo +1.100.0 build --locked -p xtask` at `26c9f1cf` with the Windows
+commit available, then run `bash "$extracted/audit"` from the repository
+root with an absolute extraction path. Fresh replay checked both Odin
+inventories and rejected a changed isolated DLL. macOS and Docker Linux
+arm64 produced matching reports apart from verifier identity, rejected
+wrong pin, source and lane choices, and passed seven delivery tests in
+debug and release plus strict Clippy.
+
+Separately, replaying the existing `afc92dc3` matrix with all 16 packages,
+benchmark and fuzz inputs reproduced the original report apart from
+verifier identity. The inventory reconciled 13,027 decisions in 257
+files with 5,790 blind spots and 7,895 open tooling decisions. These
+historical and single-platform checks leave same-source release
+qualification open. The original PR job remains cancelled.
