@@ -579,3 +579,34 @@ The independent generator compares SQLite integrity, head, ordered
 bookmarks and every key, epoch and payload. It expects 131,328 versions
 in backup and restore and 131,072 after compaction for 512 bookmarks
 with all 256 keys replaced at each epoch.
+
+### 1,024 retained revisions at b432755b
+
+Each transaction replaced all 256 keys with 64-byte values and booked a
+separate durable snapshot. The two rounds reversed engine order, with four
+reopens per round. The macOS arm64 and Docker Linux arm64 runs used the
+same machine sequentially. Worker arguments after the output path were
+`1024 256 256 64 1 4 25000` with packed pages and RSS sampling enabled.
+
+| Host | Engine | Response p50 / p95 / p99 (ms) | Queued of 2,048 | Restore (ms) | Compact (ms) | Peak sampled RSS (KiB) |
+|---|---|---:|---:|---:|---:|---:|
+| macOS | Packed | 23.295 / 26.602 / 29.285 | 352 | 727 / 792 | 598 / 578 | 7,952 |
+| macOS | SQLite | 16.405 / 25.089 / 26.669 | 111 | 679 / 677 | 862 / 861 | 95,520 |
+| Linux | Packed | 12.199 / 15.109 / 16.800 | 5 | 530 / 530 | 432 / 430 | 6,940 |
+| Linux | SQLite | 10.974 / 18.031 / 20.665 | 1 | 676 / 668 | 861 / 861 | 43,208 |
+
+Response starts at scheduled arrival and includes both durable operations.
+At 40 arrivals/s, the packed macOS worker queued 17.2% of arrivals. Both
+Linux p99s stayed below the 25 ms interval. RSS covers the entire worker.
+The 64 MiB oracle limit applies to copied retained payloads alone, with
+16 MiB in this schedule. These warm-cache measurements include the updated
+verifier, which computes the last edit directly from the cyclic key order.
+They do not isolate the effect of doubling history.
+
+All eight worker runs returned digest `15389756238986411757`. Extract the
+[archive](decisions/sqlite-history-b432755b.sha256) on macOS arm64 and run
+`bash restore`. It recomputes response ranks, checks artifact hashes and
+replays the main, backup and restored images. The packed reader checks the
+graph and every key in current and retained views. The SQLite observer
+checks integrity, head, ordered bookmarks and every version against an
+independent generator.

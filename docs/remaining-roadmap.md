@@ -7541,3 +7541,25 @@ and independently reproduced three full-width SQLite images. The source
 inventory reconciled 13,018 decisions in 257 files, 5,786 blind spots
 and 7,895 individual tooling gaps. These checks cover the comparison
 fixture. Compiler MC/DC and deployment acceptance remain open.
+
+### R3 matched history at b432755b
+
+The [1,024-bookmark comparison](sqlite-baseline.md#1024-retained-revisions-at-b432755b)
+replaced every key at each epoch. Fresh extraction of the
+[archive](decisions/sqlite-history-b432755b.sha256) reproduced the ranks
+and checked all 24 images on macOS arm64, including the Docker Linux arm64
+outputs. Both hosts passed 15 SQLite tests and the packed worker differential
+test in debug and release, plus strict worker Clippy. The two commit-limit
+mutations were caught in all four host/profile combinations. On macOS the
+controller and both workers rejected 1,025 commits before creating output.
+The inventory reconciled 13,018 decisions in 257 files with 5,786 blind
+spots and 7,895 open tooling decisions. Deployment and service budget
+acceptance remain open.
+
+### Windows follow-up at c33eab88
+
+[Run 49221637647](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49221637647)
+passed compatibility and operator recovery on Windows x64. Both downloaded
+ZIPs matched GitHub's SHA-256 digests and passed integrity checks. Six
+compatibility and four recovery evidence files reported passed and verified
+on this revision. The minimum Rust and thread sanitizer checks are separate.
