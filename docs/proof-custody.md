@@ -148,3 +148,37 @@ the reader open through EOF and checks both programs. All 16 repetitions
 passed. Removing the last compressed byte and supplying compressed
 non-tar data both caused rejection. Run `bash "$updated/pipe-test"`
 from the repository root with the original archive pool available.
+
+## SMB copy and immediate restoration through d9122921
+
+The [NAS receipt](decisions/nas-d9122921.sha256) covers 91 sets under
+`/Volumes/Media/wdb/qualification-d9122921/archives`. Each subdirectory
+uses the name of its Git checksum file without the extension. These
+sets cover the 89 earlier archives plus the local custody and fault
+receipts. The NAS receipt itself and the separate planner-hosts receipt
+are under the sibling `receipts` directory. Both additional copies also
+passed immediate restore and local verification.
+
+Direct staging on this macOS SMB mount failed with error 45 before
+the completion marker appeared. A separate probe reproduced unsupported
+`File::sync_all` on regular files and directories. The same calls passed
+locally. POSIX fsync returned success on both filesystems.
+
+The drill retained the strict local stage and verifier. A separate Rust
+transport copied the locally sealed files and manifest into fresh NAS
+directories and requested POSIX fsync. Each remote set passed independent
+manifest verification, restore into fresh local storage, local verification,
+SHA-256 and byte comparison with the original. All 4,841,286,297 bytes
+matched. This demonstrates immediate readback on the same mount. It
+does not establish server persistence, survival across a reconnect or
+independent custody. The original local archives remain available.
+
+After reconnecting, verify the receipt against Git, extract it locally
+and set `extracted` to the absolute extraction directory. From the repo
+root with a release xtask build and original pool, run the following.
+The final `restore` argument selects read-only access to the NAS.
+
+```sh
+bash "$extracted/audit"
+bash "$extracted/nas" /Volumes/Media/wdb/qualification-d9122921/archives restore
+```

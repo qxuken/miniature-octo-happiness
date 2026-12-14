@@ -7839,3 +7839,12 @@ were caught in all four runs. The inventory reconciled 13,056 decisions
 and 5,811 blind spots with 7,881 open tooling decisions.
 Run `bash audit` inside the extracted [receipt](decisions/planner-hosts-eefa2caa.sha256)
 to verify 20 detections, 80 supervised commands and all three plan comparisons.
+
+### R7 NAS readback through d9122921
+
+The [SMB drill](proof-custody.md#smb-copy-and-immediate-restoration-through-d9122921)
+restored 91 archives totaling 4,841,286,297 bytes. Two subsequent receipt
+copies also verified. Direct staging reported unsupported sync on SMB.
+The transport used local staging and POSIX fsync with immediate readback.
+The strict verifier and local originals remain intact. Restore after
+reconnect, independent custody and final candidate qualification remain open.
