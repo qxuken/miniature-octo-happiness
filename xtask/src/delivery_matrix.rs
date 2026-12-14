@@ -34,7 +34,24 @@ pub struct Options {
     require_isolated: bool,
 }
 
+#[derive(clap::Args)]
+pub struct LaneOptions {
+    /// Full Git commit used to build this lane.
+    #[arg(long)]
+    source: String,
+    /// One of macos-arm64, linux-arm64, linux-x64 or windows-x64.
+    #[arg(long)]
+    lane: String,
+    /// Extracted root containing evidence.json and the four packages.
+    #[arg(long)]
+    input: PathBuf,
+    /// Independently saved SHA-256 of the controller evidence.json.
+    #[arg(long)]
+    evidence_sha256: String,
+}
+
 #[derive(Clone, Copy)]
+
 struct Lane {
     name: &'static str,
     host: &'static str,
@@ -356,9 +373,13 @@ fn verify_lane(
     version: &str,
     lane: Lane,
     require_isolated: bool,
+    expected_pin: Option<&str>,
 ) -> Result<(Value, Value, Value)> {
     let controller_path = root.join("evidence.json");
     let (controller, controller_pin) = read_json_hashed(&controller_path)?;
+    if let Some(pin) = expected_pin {
+        ensure!(controller_pin == pin, "controller evidence pin mismatch");
+    }
     ensure!(
         controller["source"] == source
             && controller["dirty"] == false
@@ -537,31 +558,46 @@ fn verify_lane(
     Ok((report, sources.clone(), locks.clone()))
 }
 
-fn verify(
-    matrix: &Path,
-    source: &str,
-    version: &str,
-    expected_sources: &Value,
-    expected_locks: &Value,
-    require_isolated: bool,
-) -> Result<Value> {
-    let mut profiles = BTreeMap::new();
-    for lane in LANES {
+struct Candidate {
+    source: String,
+    version: String,
+    files: Value,
+    locks: Value,
+}
+
+impl Candidate {
+    fn lane(
+        &self,
+        root: &Path,
+        lane: Lane,
+        require_isolated: bool,
+        expected_pin: Option<&str>,
+    ) -> Result<Value> {
         let (report, sources, locks) = verify_lane(
-            &matrix.join(lane.name),
-            source,
-            version,
+            root,
+            &self.source,
+            &self.version,
             lane,
             require_isolated,
+            expected_pin,
         )
         .with_context(|| format!("{} delivery", lane.name))?;
         ensure!(
-            sources == *expected_sources && locks == *expected_locks,
+            sources == self.files && locks == self.locks,
             "{} recorded source or locks differ from the Git archive",
             lane.name
         );
+        Ok(report)
+    }
+}
+
+fn verify(matrix: &Path, candidate: &Candidate, require_isolated: bool) -> Result<Value> {
+    let mut profiles = BTreeMap::new();
+    for lane in LANES {
+        let report = candidate.lane(&matrix.join(lane.name), lane, require_isolated, None)?;
         profiles.insert(lane.name, report);
     }
+    let source = &candidate.source;
     let scope = if profiles
         .values()
         .all(|report| report["isolated"].is_object())
@@ -573,60 +609,102 @@ fn verify(
     Ok(json!({"source":source,"verified":true,"scope":scope,"profiles":profiles}))
 }
 
-pub fn run(run: &mut Run, options: Options) -> Result<()> {
+fn with_candidate(
+    run: &mut Run,
+    revision: &str,
+    check: impl FnOnce(&Candidate, &Path) -> Result<Value>,
+) -> Result<()> {
     ensure!(
-        options.source.len() == 40
-            && options
-                .source
+        revision.len() == 40
+            && revision
                 .bytes()
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
         "expected a full lowercase Git commit ID"
     );
     let mut scratch = Scratch::new(&std::env::temp_dir(), "delivery-source")?;
     let (source, tree, archive) =
-        source_archive::revision(scratch.path(), &options.source, None, |command, _, _| {
+        source_archive::revision(scratch.path(), revision, None, |command, _, _| {
             run.capture(&command)
         })?;
-    ensure!(source == options.source, "Git archive source mismatch");
+    ensure!(source == revision, "Git archive source mismatch");
     let files = qualification_inventory(&tree, &[])?;
     let locks: BTreeMap<_, _> = files
         .iter()
         .filter(|(name, _)| name.as_str() == "Cargo.lock" || name.ends_with("/Cargo.lock"))
         .collect();
-    let benchmark = options
-        .benchmark
-        .as_deref()
-        .map(|root| benchmark::verify(root, &source, &tree))
-        .transpose()?;
-    let fuzz = options
-        .fuzz
-        .as_deref()
-        .map(|root| fuzz::verify(root, &source, &tree))
-        .transpose()?;
-    let mut report = verify(
-        &options.matrix,
-        &source,
-        &minimum(&tree)?,
-        &json!(files),
-        &json!(locks),
-        options.require_isolated,
-    )?;
+    let candidate = Candidate {
+        source,
+        version: minimum(&tree)?,
+        files: json!(files),
+        locks: json!(locks),
+    };
+    let mut report = check(&candidate, &tree)?;
     report["source_archive_sha256"] = json!(archive);
     report["verifier_sha256"] = json!(sha(&std::env::current_exe()?)?);
-    if let Some(benchmark) = benchmark {
-        report["benchmark"] = benchmark;
-    }
-    if let Some(fuzz) = fuzz {
-        report["fuzz"] = fuzz;
-    }
     scratch.close()?;
     println!("{}", serde_json::to_string_pretty(&report)?);
     Ok(())
 }
 
+pub fn run_lane(run: &mut Run, options: LaneOptions) -> Result<()> {
+    let lane = LANES
+        .into_iter()
+        .find(|lane| lane.name == options.lane)
+        .context("unknown delivery lane")?;
+    with_candidate(run, &options.source, |candidate, _| {
+        let report = candidate.lane(&options.input, lane, true, Some(&options.evidence_sha256))?;
+        Ok(json!({
+            "scope":"single minimum-Rust combined and isolated private delivery",
+            "source":candidate.source, "lane":lane.name, "lane_verified":true,
+            "profile":report
+        }))
+    })
+}
+
+pub fn run(run: &mut Run, options: Options) -> Result<()> {
+    with_candidate(run, &options.source, |candidate, tree| {
+        let benchmark = options
+            .benchmark
+            .as_deref()
+            .map(|root| benchmark::verify(root, &candidate.source, tree))
+            .transpose()?;
+        let fuzz = options
+            .fuzz
+            .as_deref()
+            .map(|root| fuzz::verify(root, &candidate.source, tree))
+            .transpose()?;
+        let mut report = verify(&options.matrix, candidate, options.require_isolated)?;
+        if let Some(benchmark) = benchmark {
+            report["benchmark"] = benchmark;
+        }
+        if let Some(fuzz) = fuzz {
+            report["fuzz"] = fuzz;
+        }
+        Ok(report)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn single_lane_binds_the_controller_bytes_before_using_its_inventory() {
+        let dir = Scratch::new(&std::env::temp_dir(), "delivery-pin").unwrap();
+        let file = dir.path().join("evidence.json");
+        std::fs::write(&file, b"{}").unwrap();
+        let pin = sha(&file).unwrap();
+        let check = |expected| {
+            verify_lane(dir.path(), "revision", "version", LANES[3], true, expected)
+                .unwrap_err()
+                .to_string()
+        };
+        let source_error = "controller source or pass status mismatch";
+        assert_eq!(check(Some(&pin)), source_error);
+        std::fs::write(&file, b"{}\n").unwrap();
+        assert_eq!(check(Some(&pin)), "controller evidence pin mismatch");
+        assert_eq!(check(None), source_error);
+    }
 
     #[test]
     fn delivery_distinguishes_historical_and_required_isolated_profiles() {

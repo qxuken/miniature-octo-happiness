@@ -223,6 +223,9 @@ enum Task {
     /// Verify one exact-source minimum-Rust private delivery matrix.
     #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     VerifyDelivery(delivery_matrix::Options),
+    /// Verify one pinned combined and isolated delivery lane independently.
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
+    VerifyDeliveryLane(delivery_matrix::LaneOptions),
     /// Verify publication errors and fresh recovery using the exact Windows DLL.
     #[cfg(windows)]
     WindowsFaults(windows_trace::FaultOptions),
@@ -489,6 +492,8 @@ fn execute(cli: Cli) -> Result<()> {
         Task::MacosMsrv(options) => msrv::run(&run, options),
         #[cfg(any(target_os = "linux", target_os = "macos", windows))]
         Task::VerifyDelivery(options) => delivery_matrix::run(&mut run, options),
+        #[cfg(any(target_os = "linux", target_os = "macos", windows))]
+        Task::VerifyDeliveryLane(options) => delivery_matrix::run_lane(&mut run, options),
         #[cfg(windows)]
         Task::WindowsFaults(options) => windows_trace::run_faults(&mut run, options),
         #[cfg(windows)]
