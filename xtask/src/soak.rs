@@ -48,6 +48,9 @@ pub struct Options {
     seconds: u64,
     #[arg(long, default_value_t = MAX_ROUNDS, value_parser = clap::value_parser!(u64).range(1..=100000))]
     rounds: u64,
+    /// Rotate each writer through this many pairs (four records per slot).
+    #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u64).range(1..=256))]
+    pairs_per_writer: u64,
 }
 
 fn integer(row: &Value, name: &str) -> Result<u64> {
@@ -56,7 +59,25 @@ fn integer(row: &Value, name: &str) -> Result<u64> {
         .with_context(|| format!("invalid soak record {name}"))
 }
 
-fn summary(mut reader: impl BufRead, round_limit: u64) -> Result<(Value, Value)> {
+// Earlier four-key receipts have neither the optional driver argument nor
+// record counts. Never interpret an invalid explicit count as that profile.
+fn pairs(evidence: &Value) -> Result<Option<u64>> {
+    evidence
+        .get("pairs_per_writer")
+        .map(|n| {
+            n.as_u64()
+                .filter(|v| (1..=256).contains(v))
+                .context("invalid soak pair count")
+        })
+        .transpose()
+}
+
+fn summary(
+    mut reader: impl BufRead,
+    round_limit: u64,
+    pairs: Option<u64>,
+) -> Result<(Value, Value)> {
+    let expected_records = pairs.map(|n| json!(4 * n));
     let (mut rounds, mut reads, mut elapsed) = (0_u64, 0, 0);
     let mut cumulative_ns = 0_u128;
     let mut timing_samples: [Vec<u64>; TIMING_FIELDS.len()] = Default::default();
@@ -69,6 +90,10 @@ fn summary(mut reader: impl BufRead, round_limit: u64) -> Result<(Value, Value)>
         ensure!(size > 0, "missing soak completion");
         ensure!(size as u64 <= MAX_ROW, "oversized soak record");
         let row = delivery::json(&line)?;
+        ensure!(
+            row.get("records") == expected_records.as_ref(),
+            "soak record count differs from workload"
+        );
         if row["complete"] == true {
             ensure!(
                 rounds > 0 && integer(&row, "rounds")? == rounds,
@@ -176,7 +201,11 @@ fn observe(
         result.failure,
         result.cleanup_failure
     );
-    let (last, timings) = summary(BufReader::new(File::open(&request.stdout)?), round_limit)?;
+    let (last, timings) = summary(
+        BufReader::new(File::open(&request.stdout)?),
+        round_limit,
+        pairs(&c.evidence)?,
+    )?;
     verify_duration(&last, round_limit, seconds, result.elapsed_seconds)?;
     c.evidence["last_record"] = last;
     c.evidence["round_timing_ns"] = timings;
@@ -220,13 +249,17 @@ fn build_command(output: &Path) -> Vec<OsString> {
     build
 }
 
-fn driver_command(output: &Path, seconds: u64, rounds: u64) -> Vec<OsString> {
-    vec![
+fn driver_command(output: &Path, seconds: u64, rounds: u64, pairs: Option<u64>) -> Vec<OsString> {
+    let mut args = vec![
         path(output.join(BINARY)),
         path(output.join("data")),
         seconds.to_string().into(),
         rounds.to_string().into(),
-    ]
+    ];
+    if let Some(n) = pairs {
+        args.push(n.to_string().into());
+    }
+    args
 }
 
 fn verify_invocation(evidence: &Value, seconds: u64, rounds: u64) -> Result<()> {
@@ -259,7 +292,7 @@ fn verify_invocation(evidence: &Value, seconds: u64, rounds: u64) -> Result<()> 
     ensure!(
         matches(
             &evidence["command"],
-            driver_command(output, seconds, rounds)
+            driver_command(output, seconds, rounds, pairs(evidence)?)
         ) && evidence["timeout_seconds"].as_f64() == Some((seconds + GRACE) as f64)
             && evidence["maximum_bytes"] == LOG_LIMIT,
         "soak invocation differs from declared limits or build"
@@ -361,6 +394,7 @@ pub(crate) fn replay(root: &Path, pin: Option<&str>) -> Result<(Value, Value)> {
     let (last, timings) = summary(
         BufReader::new(File::open(root.join("rounds.jsonl"))?),
         limit,
+        pairs(&evidence)?,
     )?;
     verify_duration(&last, limit, seconds, report.elapsed_seconds)?;
     ensure!(
@@ -409,6 +443,7 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
     c.evidence["verified"] = json!(false);
     c.evidence["seconds"] = json!(opts.seconds);
     c.evidence["round_limit"] = json!(opts.rounds);
+    c.evidence["pairs_per_writer"] = json!(opts.pairs_per_writer);
     c.evidence["rss_scope"] = json!("main child sampled about every 200 ms; workload observation");
     c.limits(8 * 1024 * 1024, None)?;
     c.save()?;
@@ -448,7 +483,12 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
         c.limits(LOG_LIMIT, None)?;
         c.sample_rss = true;
         let mut request = c.request(
-            driver_command(&output, opts.seconds, opts.rounds),
+            driver_command(
+                &output,
+                opts.seconds,
+                opts.rounds,
+                Some(opts.pairs_per_writer),
+            ),
             "observe",
             (opts.seconds + GRACE) as f64,
             &source,
@@ -497,11 +537,34 @@ mod tests {
         rows.iter().map(|row| format!("{row}\n")).collect()
     }
     #[test]
+    fn workload_width_binds_every_round_and_completion() {
+        assert_eq!(pairs(&json!({})).unwrap(), None);
+        for bad in [json!(0), json!(257), json!("1"), Value::Null] {
+            assert!(pairs(&json!({"pairs_per_writer":bad})).is_err());
+        }
+        for width in [1, 33, 256] {
+            let requested = pairs(&json!({"pairs_per_writer":width})).unwrap();
+            let mut rows = records(10);
+            assert!(summary(jsonl(&rows).as_bytes(), 10, requested).is_err());
+            for row in &mut rows {
+                row["records"] = json!(width * 4);
+            }
+            summary(jsonl(&rows).as_bytes(), 10, requested).unwrap();
+            assert!(summary(jsonl(&rows).as_bytes(), 10, None).is_err());
+            for index in 0..rows.len() {
+                let mut bad = rows.clone();
+                bad[index]["records"] = json!(width * 4 - 1);
+                assert!(summary(jsonl(&bad).as_bytes(), 10, requested).is_err());
+            }
+        }
+    }
+
+    #[test]
     fn round_oracle_accepts_short_and_release_transition() {
         for count in [1, 8, 9] {
             let rows = records(count);
             assert_eq!(
-                summary(jsonl(&rows).as_bytes(), count).unwrap().0,
+                summary(jsonl(&rows).as_bytes(), count, None).unwrap().0,
                 *rows.last().unwrap()
             );
         }
@@ -510,7 +573,7 @@ mod tests {
     #[test]
     fn timing_summary_requires_measured_phases_and_checks_the_round_clock() {
         let rows = records(100);
-        let (_, timing) = summary(jsonl(&rows).as_bytes(), 100).unwrap();
+        let (_, timing) = summary(jsonl(&rows).as_bytes(), 100, None).unwrap();
         assert_eq!(
             timing["reopen"],
             json!({"count":100,"zero_ticks":0,"p50_ns":50,"p95_ns":95,"p99_ns":99,"max_ns":100})
@@ -524,7 +587,10 @@ mod tests {
         ] {
             let mut broken = rows.clone();
             broken[0]["timing_ns"][stage] = value;
-            assert!(summary(jsonl(&broken).as_bytes(), 100).is_err(), "{stage}");
+            assert!(
+                summary(jsonl(&broken).as_bytes(), 100, None).is_err(),
+                "{stage}"
+            );
         }
     }
 
@@ -532,13 +598,13 @@ mod tests {
     fn incomplete_inconsistent_and_forged_round_records_reject() {
         let complete = records(9);
         for slice in [&[][..], &complete[..9], &complete[1..]] {
-            assert!(summary(jsonl(slice).as_bytes(), 9).is_err());
+            assert!(summary(jsonl(slice).as_bytes(), 9, None).is_err());
         }
-        assert!(summary(jsonl(&complete).as_bytes(), 8).is_err());
+        assert!(summary(jsonl(&complete).as_bytes(), 8, None).is_err());
         let mut extra = complete.clone();
         extra.push(complete[0].clone());
-        assert!(summary(jsonl(&extra).as_bytes(), 9).is_err());
-        assert!(summary("a".repeat(MAX_ROW as usize + 1).as_bytes(), 9).is_err());
+        assert!(summary(jsonl(&extra).as_bytes(), 9, None).is_err());
+        assert!(summary("a".repeat(MAX_ROW as usize + 1).as_bytes(), 9, None).is_err());
         for (name, value) in [
             ("round", json!(3)),
             ("elapsed_ms", json!(-1)),
@@ -553,7 +619,7 @@ mod tests {
             for replacement in [value, json!(true), json!("1")] {
                 let mut bad = complete.clone();
                 bad[0][name] = replacement;
-                assert!(summary(jsonl(&bad).as_bytes(), 9).is_err(), "{name}");
+                assert!(summary(jsonl(&bad).as_bytes(), 9, None).is_err(), "{name}");
             }
         }
         for (name, value) in [
@@ -565,7 +631,7 @@ mod tests {
         ] {
             let mut bad = complete.clone();
             bad.last_mut().unwrap()[name] = value;
-            assert!(summary(jsonl(&bad).as_bytes(), 9).is_err(), "{name}");
+            assert!(summary(jsonl(&bad).as_bytes(), 9, None).is_err(), "{name}");
         }
     }
 
@@ -586,7 +652,7 @@ mod tests {
         ] {
             fs::write(root.join(file), body).unwrap();
         }
-        let (last, timings) = summary(log.as_bytes(), 9).unwrap();
+        let (last, timings) = summary(log.as_bytes(), 9, None).unwrap();
         let report = Report {
             pid: Some(42),
             returncode: Some(0),
@@ -627,6 +693,18 @@ mod tests {
         };
         write_evidence(&good);
         assert_eq!(verify_evidence(root).unwrap()["round_timing_ns"], timings);
+        let mut wide = good.clone();
+        wide["pairs_per_writer"] = json!(256);
+        assert!(verify_invocation(&wide, 1, 9).is_err());
+        wide["command"].as_array_mut().unwrap().push(json!("256"));
+        verify_invocation(&wide, 1, 9).unwrap();
+        write_evidence(&wide);
+        assert!(
+            verify_evidence(root)
+                .unwrap_err()
+                .to_string()
+                .contains("record count")
+        );
         for (field, value, message) in [
             ("round_limit", json!(10), "soak invocation"),
             ("seconds", json!(2), "soak invocation"),
@@ -691,6 +769,7 @@ mod tests {
 
     fn options(output: PathBuf) -> Options {
         Options {
+            pairs_per_writer: 1,
             revision: "unused".into(),
             output,
             seconds: 1,
