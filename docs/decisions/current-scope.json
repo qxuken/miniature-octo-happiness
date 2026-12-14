@@ -184,7 +184,7 @@
     "xtask/src/coordinator_recovery/verify.rs": "8dbf3a3f51369d9618e0fac4328bfe8d6d2e92013608bc686eea3946fa793f87",
     "xtask/src/coverage.rs": "3d07d03d270d14d16c4c9d960635c958dddb4e96a7ea17438da69a21e71fa5b6",
     "xtask/src/coverage_executables.rs": "b66a6ffd7f2dee9b2fa0f4ce4986eddf4c6f8451dc9389c0cafd50f4da9c8634",
-    "xtask/src/coverage_verify.rs": "1b23cbe1541e2e75a3152394f6e3575f3fa9d9b894580200ba903b9306840603",
+    "xtask/src/coverage_verify.rs": "fcb39523816fa783a0c079779f9f2287b30c96ea9f99a2038dbba88979e06f6b",
     "xtask/src/coverage_verify/children.rs": "60051d0205a430467c9591968f513bf8dce36d503e5bdd099ea657f68aa7db35",
     "xtask/src/coverage_verify/macros.rs": "422aea797412ad07a56da62216dcc5a3b7b3ad9148d2b604d702042c031ece2e",
     "xtask/src/coverage_verify/tooling.rs": "bfa464384f076f5081b857f3049108ce8ce3ebf204d270dedbce2e7f07d2c8dc",
@@ -119363,7 +119363,7 @@
       "tools/serialization-scale/Cargo.toml": "c9d08b2ba4c2c85eac5d1d403cebba05fb9d53b61cc77c8244a8a254d3711262",
       "tools/soak/Cargo.toml": "d1571aeb1f17d1e5504e320dacbd7e0eafdd70b9e2f3495f5edf31ba0d2d87a5",
       "tools/sqlite-baseline/Cargo.toml": "165a907e07443d0389078c8a5aafb919a07b4fc12b925a9711314320676640ce",
-      "xtask/Cargo.toml": "1749d1e3015ade7393897a9c215012f8e4bf5b45bf68cd6c4f153a1321d58118"
+      "xtask/Cargo.toml": "c550c2113f64305c34dc05a3b98ffc440b49997484db57d7b0b64a35c2748951"
     },
     "mode": "repository_catalog",
     "workspaces": [
