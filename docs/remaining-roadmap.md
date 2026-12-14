@@ -6416,3 +6416,46 @@ under `target/archived-proof`, extract into an empty directory and run
 identities and all mutant verdicts. Re-exporting both restored profiles
 with their matching objects reproduced the LLVM summaries byte for byte.
 Independent NAS custody remains pending.
+
+### Linux quota cleanup at f470c76
+
+Four failures reproduced in the [quota controller](native-quota.md).
+An incomplete loop row allowed scratch removal, conflicting rows identified
+one device with two backing paths, a failed mount query still allowed detach,
+and an association that appeared after unmount could become a detach target.
+Cleanup now validates every row, requires an unambiguous mount query and
+checks the remaining devices against the original ownership list. A timeout
+after an identity-checked unmount still permits independent retirement.
+
+| Linux control under `r1-quota-` | Evidence |
+|---|---|
+| `absence-mount`, `absence-loop` | Holding either resource absent, vary the other. Both absent stops after one observation. All three other combinations exhaust ten rounds and retain scratch. |
+| `remove` | Only verified absence removes the owned directory. |
+| `exit` | Quiet exit 1 reports absence. Exit 0 needs a mount report. Diagnostics, contradictory output and exit 2 reject. |
+| `backing` | Matching and unrelated rows select only the owned loop. Partial and duplicate rows reject. |
+| `changed` | A stable device can detach. Changing loop7 to loop8 stops detach. |
+
+Docker Linux arm64 on Rust 1.100.0 passed 58 focused tests per profile,
+all-target xtask Clippy with warnings denied and 12/12 mutation verdicts.
+Reproduce with `target/release/xtask mutations --case r1-quota- --toolchain 1.100.0`
+in a clean Linux checkout, then repeat with `--release`. macOS passed 33
+planner and mutation tests. Linux verified the macOS plan against parent
+`ddf8b4f`. Each new case appears in one Ubuntu list with both profiles.
+The shared xtask path rule selects all 136 Unix profile jobs for this diff.
+Plan verification does not establish execution of those jobs.
+
+Focused nightly-2026-11-01 parent profiles went from 30 to 36 passing tests.
+Mapped branch outcomes in `quota_host.rs` moved from 56/312 to 67/310.
+`quota_oracle.rs` stayed at 92/114. Source reconciliation counted 12,642
+decisions, 248 files, 5,520 scanner blind spots and zero failures. Six
+directed records leave 7,599 tooling gaps including 5,571 in the xtask
+binary. Runtime and driver queues remain clear. Compiler MC/DC is open.
+
+Verify the [archive checksum](decisions/r1-quota-f470c76.sha256) under
+`target/archived-proof`, extract into an empty directory and run
+`sh restore.sh` with Git, tar, shasum and jq. Fresh restoration checked
+264 entries, source trees, plan lists and both sets of verdicts. Re-export
+with the matching Linux LLVM tools reproduced both summaries byte for byte.
+These unprivileged tests use simulated device responses and real temporary
+directories. The privileged ext4 quota and writeback suite at this revision
+and independent NAS custody remain open.
