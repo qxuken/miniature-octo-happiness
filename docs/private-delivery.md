@@ -551,3 +551,21 @@ successful exit and cleanup with no stop, timeout or process failure.
 These checks detect inconsistent records even when the caller has a
 matching digest for the altered controller. Keep the original artifact
 and controller digests independently for provenance.
+
+### Workspace test results
+
+Both delivery commands read the debug and release workspace stdout and
+stderr transcripts again, with a 64 MiB limit per stream, and check their
+bytes against the inventory. Replay requires Cargo's matching build
+profile, at least one test binary and at least one passing test. It
+compares each libtest heading, the unique names and outcomes reported
+within that suite, and the final counts. Failed, measured and filtered
+counts must be zero. Ignored tests remain separate from passes.
+
+Rustdoc can split a package's normal and compile-fail tests. Replay
+therefore requires one summary per Cargo test binary and between one and
+two per documented package. A nested single-test heading from the
+interrupted import child does not start another suite. Long-running test
+notices do not count as completions. The check establishes internal
+consistency of the recorded run. It cannot establish exhaustive discovery
+of source tests or prove execution of ignored cases.

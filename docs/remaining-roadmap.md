@@ -7689,3 +7689,35 @@ saved positive and negative results. The inventory reconciled 13,029
 decisions in 257 files with 5,796 blind spots and 7,883 individual
 tooling gaps. Source controls cover the named decisions. Expressions
 inside unexpanded macros and compiler MC/DC remain open.
+
+### Delivery transcript replay at 39afc738
+
+The [workspace transcript checks](private-delivery.md#workspace-test-results)
+reject empty, failed, filtered, truncated and duplicate-row Windows output.
+All five passed the previous verifier after recomputing the transcript
+and controller digests. Fresh extraction reproduced all five rejections,
+the original Windows report and the historical 16-package matrix with
+its benchmark and fuzz reports, allowing for the changed verifier digest.
+
+Each profile produced 73 suite summaries. Counts below apply separately
+to debug and release.
+
+| Delivery | Passed | Ignored |
+|---|---:|---:|
+| afc92dc3 Linux arm64 and x64, each | 1,447 | 28 |
+| afc92dc3 macOS arm64 | 1,400 | 21 |
+| afc92dc3 Windows x64 | 1,189 | 18 |
+| c33eab88 Windows x64 | 1,202 | 18 |
+
+The first mutation run rejected two ambiguous assertion messages
+beginning with libtest prefixes. Quoting the fixture text kept the
+runner strict. All nine delivery tests and 18 mutations then passed in
+both profiles on macOS and Docker Linux arm64. Strict xtask Clippy
+passed on both hosts. The [archive](decisions/delivery-transcripts-39afc738.sha256)
+verified 72 detections across 244 commands. Run `bash audit` after
+extraction. To replay the original inputs, keep the afc92dc3 matrix
+and c33eab88 Windows archives in `target/archived-proof`, build the
+debug xtask at `39afc738` and run `bash "$extracted/reproduce"` from
+the repository root using the absolute extraction path. The inventory
+reconciled 13,053 decisions across 257 files with 5,809 blind spots
+and 7,889 tooling decisions open. Compiler MC/DC remains open.
