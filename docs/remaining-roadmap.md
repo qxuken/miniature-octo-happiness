@@ -7563,3 +7563,32 @@ passed compatibility and operator recovery on Windows x64. Both downloaded
 ZIPs matched GitHub's SHA-256 digests and passed integrity checks. Six
 compatibility and four recovery evidence files reported passed and verified
 on this revision. The minimum Rust and thread sanitizer checks are separate.
+
+### R1 hosted replay through all Windows workers at 73554923
+
+[Attempt 1](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916)
+on `1426e0d6` supplied 66 of 139 scheduled receipts at capture. All 44
+receipts from the previous capture retained identical verified entries.
+The expanded set covers 8,066 case executions across 32,278 commands.
+Counts include both profiles where available.
+
+| Worker | Receipts | Case executions | Commands |
+|---|---:|---:|---:|
+| Linux debug | 34 | 4,317 | 17,261 |
+| Linux release | 29 | 3,683 | 14,726 |
+| Windows coordinator debug | 1 | 32 | 137 |
+| Windows coordinator release | 1 | 32 | 137 |
+| Windows logical publication | 1 | 2 | 17 |
+
+The [archive](decisions/hosted-66-73554923.sha256) includes the ZIPs,
+job and artifact metadata, original plans, pins and replay report.
+With the candidate and base available in Git, build the release xtask
+at `73554923`, extract into a new directory, then run
+`bash "$extracted/audit"` from the repository root using an absolute path.
+Fresh extraction checked ZIP sizes and hashes, matched independent file
+inventories to the captured pins and reproduced the report byte for byte.
+The pins SHA-256 was
+`59f5647987a4182d4ab9d11a042f615e722fdd0bacbbf42b533bd8b642d0928a`.
+No receipt was rejected. Verification exited 1 as required for five
+missing Linux release and 68 missing macOS receipts. Windows minimum
+Rust and TSan are separate gates.
