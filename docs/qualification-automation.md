@@ -567,3 +567,26 @@ The operator job runs both checks on the downloaded package. The
 observer runs from the local Cargo target directory. Keep the downloaded
 executables as evidence only. Read-only open still requires an exclusive
 lease, so close any other handles to the extracted images first.
+
+## Run one hosted workspace ThreadSanitizer check
+
+Use a pushed branch that contains the focused dispatch option. Record
+the run URL and compare the run's head SHA with the intended commit.
+
+```sh
+branch=$(git branch --show-current)
+git rev-parse HEAD
+gh workflow run check.yml --ref "$branch" -f tsan_only=true
+```
+
+The macOS job builds the pinned runtime, checks the calibration cases and
+runs all workspace tests with all features and instrumented std. Inspect
+`workspace-sanitizer-thread` even on failure. Check the recorded source,
+command, timeout and cleanup report in `sanitizer-thread-evidence`. The
+two intentional calibration races must be detected. Any race during the
+workspace command is a failure.
+
+A Windows candidate SHA takes precedence over both switches. Windows MSRV
+takes precedence over TSan. Leave all three inputs unset for a full
+manual run. Tags always select the full matrix. A branch diagnostic
+cannot replace PR merge checks or qualify a release on another tree.

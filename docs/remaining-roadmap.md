@@ -7410,3 +7410,15 @@ On `3bdb4db8`, xtask unit tests passed 374 with three ignored in both debug
 and release. Formatting, strict xtask Clippy and inventory reconciliation
 passed. The tooling backlog remains 7,908. Full hosted workspace TSan with
 the changed command remains open.
+
+### Focused workspace sanitizer dispatch at 3d45c22a
+
+The [focused run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49225783048)
+selected one macOS thread sanitizer job. The initial API page listed only
+eight jobs. A subsequent response confirmed all 12 other jobs skipped.
+[Archived routing evidence](decisions/thread-dispatch-3d45c22a.sha256)
+includes both responses and 19 local job-selection cases spanning PR,
+push, tag and every combination of manual switches on branches and tags.
+The restored check and actionlint 1.7.12 passed. This verifies selection
+only. Use the [dispatch instructions](qualification-automation.md#run-one-hosted-workspace-threadsanitizer-check)
+to collect execution evidence separately.
