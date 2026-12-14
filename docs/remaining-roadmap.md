@@ -6777,3 +6777,27 @@ Fresh [archive](decisions/posix-helpers-f0d257f.sha256) extraction checked
 results and compared the executable inventories. Linux retained every
 original test and gained two regression tests. Strict Clippy passed and
 the inventory reconciled 12,810 decisions in 252 files with zero failures.
+
+### Hosted dispatch replay at 8ff1eaf
+
+[Dispatch verification](qualification-automation.md#check-hosted-r1-dispatch)
+reproduced the schedules for [the first PR #116 run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49204757472)
+and [the Study rerun](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49207232102).
+Both returned 157 jobs on two pages. The 140 R1 jobs in each were the
+planner, 138 mutation jobs and Windows publication. The per-profile lists
+contained 4,308 Linux, 4,241 macOS and 32 Windows cases. Some jobs were
+queued at capture. The first run was later cancelled.
+
+Fresh [archive](decisions/dispatch-8ff1eaf.sha256) extraction reproduced
+both reports byte for byte. From the repository root, build the release
+xtask at this revision and run `bash "$extracted/restore"` with an
+absolute path to the extraction. Replay rejected ten separate changes
+covering source, attempt, run ID, repository URL, duplicate job ID,
+missing page, inconsistent total, runner label, case list and missing
+matrix. The original inputs reproduced the report again.
+
+Both arm64 hosts passed 28 planner and helper tests in debug and release.
+Strict macOS Clippy passed. The inventory reconciled 12,839 decisions in
+253 files and 5,664 blind spots with zero failures. The tooling queue
+grew by 29 to 7,793 records. Execution receipts and the final candidate
+remain separate gates.

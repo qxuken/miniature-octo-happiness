@@ -49,6 +49,37 @@ verify its own source, toolchain, platform, filesystem, features, actual
 execution and cleanup before its results can satisfy a planned job.
 The full release also needs the other [roadmap gates](remaining-roadmap.md#follow-up-implementation-and-qualification).
 
+## Check hosted R1 dispatch
+
+Use `qualify verify-dispatch` on Unix to compare a frozen plan with the
+downloaded R1 schedule and the jobs GitHub created. It accepts the project's
+Engine checks and standalone R1 qualification workflows. Capture **one
+complete attempt** after the planner succeeds and all shards appear. A
+partial retry cannot stand in for that attempt.
+
+Verify the ZIP of `r1-plan-<attempt>` against its recorded GitHub digest
+before extracting it into a new directory named by `hosted`. Keep the
+original plan and pin generated with the candidate's planner. Record the
+SHA-256 of the jobs snapshot separately at capture. For a PR, use the
+actual head and base commits from that run.
+
+```bash
+repo=qxuken/miniature-octo-happiness
+gh api --paginate --slurp \
+  "repos/$repo/actions/runs/$run/attempts/$attempt/jobs?per_page=100" >jobs.json
+jobs_pin=$(shasum -a 256 jobs.json | cut -d' ' -f1)
+cargo +1.100.0 xtask qualify verify-dispatch \
+  --revision "$sha" --base "$base" --plan "$plan" --plan-sha256 "$pin" \
+  --hosted-plan "$hosted" --run-id "$run" --attempt "$attempt" \
+  --jobs jobs.json --jobs-sha256 "$jobs_pin" >dispatch.json
+```
+
+Omit `--base` for full plans. Replay checks the Git source, every plan
+file, page counts, run and attempt identity, unique job IDs, planner
+success, expected job names and runner labels. It returns a map of
+scheduled names to job IDs. A job may still be queued or have failed.
+Use the job conclusions and raw receipt checks below to verify execution.
+
 ## Run and audit local R1 jobs
 
 On macOS or Linux, build the private xtask in a clean checkout at the
