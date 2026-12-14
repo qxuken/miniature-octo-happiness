@@ -7848,3 +7848,27 @@ copies also verified. Direct staging reported unsupported sync on SMB.
 The transport used local staging and POSIX fsync with immediate readback.
 The strict verifier and local originals remain intact. Restore after
 reconnect, independent custody and final candidate qualification remain open.
+
+### Hosted R1 dispatch and operator replay at 817fb5ec
+
+[Run 49248407464](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49248407464)
+used base `70e3c832` for PR #116. Attempt 1 produced plan artifact
+16732459125. Its GitHub digest and every ordered case list matched
+the frozen plan. Dispatch verification found the planner, 70 Linux,
+four macOS and two Windows profile jobs, plus the separate Windows
+logical publication job. The 74 Unix selections matched local worker
+listing output on macOS and Docker Linux. All 77 worker receipts were
+pending at capture. This comparison establishes dispatch only.
+
+The separate Linux and Windows operator jobs used GitHub merge revision
+`ca76a308` and historical engine artifacts from `2bc8e795`. Offline
+replay of the downloaded debug and release outputs checked 85 commands
+per drill. The locally built observer reopened 23 images and rejected
+a damaged header in each of the four drills.
+
+Verify the [archive pin](decisions/dispatch-817fb5ec.sha256) and extract
+into an empty directory. From the repository at `817fb5ec` with the
+release xtask and Rust 1.100.0 dependencies available, run
+`bash "$extracted/restore"` with the absolute extraction path. Fresh
+extraction passed and the NAS copy under `qualification-817fb5ec/dispatch`
+matched on immediate readback. Final worker receipt verification remains open.
