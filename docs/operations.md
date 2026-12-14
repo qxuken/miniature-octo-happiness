@@ -29,6 +29,15 @@ of the same revision. [Tested ext4 recovery outcomes](maintenance-space-exhausti
 
 The CLI uses the library's default limits. Applications that set
 a custom allocation budget can pass it to `Database::compact_file`.
+V2 in-place replacement writes the append to private scratch with a
+64 KiB buffer. Larger objects can go directly to scratch. A preparation
+failure can leave a partial tail with no header even when the error is
+`Limit`. Keep using the canonical path. A scratch file is never a
+receipt for a completed exchange. V2 backup and restore still stage
+the append before the first destination write, so their memory needs
+can exceed those of in-place compaction. See the
+[retained graph measurements](compaction-headroom.md).
+
 On Windows, `backup` produces a compacted, verified copy at a fresh path.
 
 Backup validates the source before creating the destination. It copies
