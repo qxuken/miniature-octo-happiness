@@ -11,6 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod comparison;
 mod worker;
 
 const MANIFEST: &str = "plan.json";
@@ -34,6 +35,8 @@ pub enum Command {
     Audit(worker::Options),
     /// Replay archived Linux and macOS R1 receipts against the candidate tree.
     VerifyHosts(worker::hosts::Options),
+    /// Compare two pinned full native coverage replays. Incomplete pairs exit nonzero.
+    CompareCoverage(comparison::Options),
     /// Write a fresh plan and print its SHA-256.
     Plan {
         #[command(flatten)]
@@ -227,6 +230,7 @@ impl Command {
     pub fn run(self, run: &Run) -> Result<()> {
         match self {
             Self::VerifyHosts(options) => worker::hosts::verify_hosts(run, options),
+            Self::CompareCoverage(options) => comparison::run(run, options),
             Self::Run(options) => worker::execute(run, options),
             Self::Audit(options) => worker::audit(run, options),
             Self::Plan { candidate, output } => {
