@@ -6750,3 +6750,30 @@ The original head's Windows logical publication ZIP matched its GitHub
 digest. Replay verified 17 commands covering both cases and profiles.
 This result belongs to `d3afc56`. The Windows coordinator jobs had yet
 to start when the Study fix was prepared.
+
+### POSIX helper deadline at f0d257f
+
+The [Ubuntu helper job](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49207232102/job/151378504263)
+at `0a2f85f` reached 90.35 seconds and verified cleanup. Only the soak
+child test lacked a terminal row. On Docker Linux arm64, running the
+same 392 identities directly with four test threads took 107.16 seconds
+with debug symbols and 81.75 seconds without. Binary size fell from
+116,229,496 to 39,677,096 bytes. Both variants passed 391 tests with
+one registered skip. These are wall times under local load.
+
+The first supervised reruns on both hosts rejected libtest's progress
+notice during the full-image resource replay. The [helper controller](helper-controls.md)
+now distinguishes that notice from a verdict and optimizes the external
+digest dependency. Debug checks, process deadlines, file limits and
+full-image verification remain in force.
+
+| Arm64 host | Tests passed per profile across all four suites | Registered skips | Debug xtask | Release xtask |
+|---|---:|---:|---:|---:|
+| macOS | 373 | 3 | 31.71 s | 16.62 s |
+| Docker Linux | 411 | 1 | 27.19 s | 14.14 s |
+
+Fresh [archive](decisions/posix-helpers-f0d257f.sha256) extraction checked
+29 entries. Running `bash recheck-helpers` verified all 16 supervised
+results and compared the executable inventories. Linux retained every
+original test and gained two regression tests. Strict Clippy passed and
+the inventory reconciled 12,810 decisions in 252 files with zero failures.
