@@ -844,6 +844,15 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
 
 pub(crate) use tooling::receipt as tooling_receipt;
 
+fn receipt_hash(value: &Value) -> Result<&str> {
+    let hash = text(value)?;
+    ensure!(
+        hex(hash, 64) && hash.bytes().all(|b| !b.is_ascii_uppercase()),
+        "invalid coverage digest"
+    );
+    Ok(hash)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
