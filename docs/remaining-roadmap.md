@@ -6954,3 +6954,22 @@ From the repository root, use `bash "$extracted/audit"` and
 `bash "$extracted/native/verify"` with an absolute path to a fresh
 extraction. The latter checks Git objects and recorded bytes without
 executing the Windows binaries. Off-machine restore remains pending.
+
+### APFS precommit refill at 97eeec85
+
+The [moving exhaustion regression](delivered-c-faults.md#apfs-space-reclaimed-during-consumer-startup)
+reproduced the original failure with the CI dylib and passed with the
+corrected consumer against that same dylib. Three further runs against
+the local 9241d49e package and a clean combined build of 97eeec85 passed
+all six cases each. All five APFS exercises refilled 16 MiB, observed
+native error 28 before publication, reopened revision 3 with retained
+revision 2 and retried to revision 4. Owned volumes retired successfully.
+Fresh [archive](decisions/apfs-refill-97eeec8.sha256) extraction verified
+the CI ZIP, exact dylib hashes, reproduced failure, local artifact hashes
+and phase verdicts with `bash "$extracted/check"`.
+
+macOS passed 63 focused tests in each profile and strict xtask Clippy.
+Docker Linux compiled the shared C fixture with warnings as errors in
+syntax-only mode. Source review reconciled 12,909 decisions across 255
+files, 5,708 blind spots and 7,856 tooling gaps. Hosted confirmation and
+independent storage remain separate.

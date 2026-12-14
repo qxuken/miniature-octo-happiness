@@ -674,3 +674,29 @@ dylib SHA-256
 The actual append case still requires the dylib's kernel `ENOSPC`, opens
 revision 3 while exhausted, and retries to revision 4 after ballast removal.
 Retained revision 2, the exact loader checks and owned-image cleanup pass.
+
+### APFS space reclaimed during consumer startup
+
+The [macOS failure on PR #116](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49209851774/job/151386953553)
+completed revision 4 with 2,191 writes, three flushes and native error
+zero. The first refusal on the controller's ballast no longer guaranteed
+that the 8 MiB candidate append would fail. The runner did not record how
+much space became available. Releasing a 16 MiB reserve after the fill
+reproduced all of those counters locally with the original consumer and
+the job's exact dylib.
+
+The controller now releases that reserve on every APFS exercise. After
+constructing the transaction, the consumer extends the existing ballast
+in 4 KiB writes until the kernel refuses one with ENOSPC. It checks the
+file type, link count, distinct inode, matching device, APFS block size
+and 256 MiB ceiling. Only then does it arm the database observer. The
+database append must still report its own native ENOSPC before any
+flush, root or witness write. A successful commit still fails this test.
+The call sequence and durability guarantees of the engine are unchanged.
+
+Run the two macOS commands in the native CI job on a clean checkout.
+
+```bash
+cargo +1.100.0 xtask package --output target/private-package --features crdt,replication
+cargo +1.100.0 xtask faults delivered --macos --apfs-full --package target/private-package --output target/private-macos-faults
+```
