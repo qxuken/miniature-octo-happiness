@@ -483,13 +483,43 @@ This qualifies only the scheduled mutations and parent coverage for that
 plan. An affected run can pass with just four Unix jobs. An empty
 schedule cannot pass.
 
+## Check a full candidate against one source tree
+
+On Linux or macOS add `--candidate-evidence` to `verify-bundle` and
+omit `--base`. Use a full plan. The same `pins.json` must include
+all the scheduled keys above and eight more entries in `receipts`.
+Each extra key names a directory under the bundle root. Its value is
+the SHA-256 of that directory's `evidence.json`. Preserve the full
+extracted evidence alongside each controller.
+
+| Additional keys | What replay checks |
+|---|---|
+| `macos-arm64`, `linux-arm64`, `linux-x64`, `windows-x64` | Minimum-Rust workspace and consumer results, combined package and three isolated packages per lane |
+| `fuzz` | Complete bounded ASan campaign, archived inputs, target counts, process results and retained logs |
+| `benchmark` | Raw release samples, source pins and recomputed summary |
+| `soak` | Bounded lifecycle rounds, executable, process cleanup, log hashes and timing summary |
+| `resource` | Resource envelope controller, source archive, worker receipt, reconstructed observations and images |
+
+The controller extracts the candidate from Git once. Both workload
+source inventories, including any driver overlays, must equal that
+tree. Build the collecting xtask inside the clean candidate checkout.
+Its repository root comes from the directory where Cargo built it.
+Changing the working directory of an existing binary leaves its
+repository root unchanged.
+
+Require exit zero, `replay.candidate_evidence == true` and
+`replay.complete == true`. Inspect `missing`, `rejected` and `degraded`
+separately. Successful rows survive a failed sibling check. This
+mode checks consistency and the presence of the named campaigns.
+Deployment budgets, campaign durations, compiler MC/DC, other native
+fault and sanitizer gates and owner acceptance still need separate review.
+
 ## Reuse existing commands
 
 Keep `coverage-executables` for collection, `r1-plan` for mutation case
 selection, `mutations --cases-file` for exact execution and `proof-set`
-for copying and validating archives. Keep each existing verifier for
-fuzzing, delivery, soak and resource evidence. These gates still need to join
-the scheduled bundle in a release-wide index. See the
+for copying and validating archives. Candidate replay calls the same
+verifiers as the individual campaign commands. See the
 [verified replay commands](coverage-executables.md#rust-replay-at-736fd9c)
 for the coverage digest and exact selection requirements.
 

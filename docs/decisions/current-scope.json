@@ -190,7 +190,7 @@
     "xtask/src/coverage_verify/tooling.rs": "bfa464384f076f5081b857f3049108ce8ce3ebf204d270dedbce2e7f07d2c8dc",
     "xtask/src/delivered_faults.rs": "adb0c3f9e44844324ba67e6550123424b4b6fd2231605c3c39dd23d01c795861",
     "xtask/src/delivery.rs": "6fd257af131db1925e24b1ed44752d824be5e615f5f59e8361b184fb372f0d63",
-    "xtask/src/delivery_matrix.rs": "bbd0b4675b54a67aeff73343eb896a762ff1f2adabc83f6e91960910228629ac",
+    "xtask/src/delivery_matrix.rs": "4f9dd091d8c13b533556b4a01b0fbe263f92cd37f64e904baabe54171751d0cf",
     "xtask/src/faults.rs": "0c9fa8a9b335557b4ed3605a16fcf90a96cd891ba845d03a0f4c60adc47c5b9c",
     "xtask/src/follower_backup.rs": "27635ce94ecaebc27c6ba86dc3ec6d7ef63761bcaa260300522b734c4dfbc713",
     "xtask/src/fuzz.rs": "c49a25a0031ab3cbeaa6b4d303e0c396e2f7c2df8bf2825646403dcd41988680",
@@ -200,7 +200,7 @@
     "xtask/src/instrumentation.rs": "3854dbf5a03081fa56d57c1ca385054b5d6c2a4468e7cb26b87bd0d885d1632d",
     "xtask/src/interactive.rs": "a7f1b446652b9ee1f5acdaae4c6d3bc5294fbf03c26cfbc65ebf0c66d569975f",
     "xtask/src/macos_volume.rs": "560c40edb20337480643a256bbcf0f863bc4ad3e9f7e2309f4d23314a1212673",
-    "xtask/src/main.rs": "434405e8d71fadbe0f34b5b44cbbc78bea77b56eaecaf2b7633a21dc1d67fe6e",
+    "xtask/src/main.rs": "e8ec7cf7f73c21412bfcba9fcc7796a21420ed8a4a33ef651e152d21aedf4e9a",
     "xtask/src/maintenance_space.rs": "402ec5e967227f12fc6e901e393fdedb253bef1bb235b510a94f8948753b43a0",
     "xtask/src/migration.rs": "59a95a3f58847ed13b95e2c416d4cdbf630ea5b138462b3be71b7e3bc1a11895",
     "xtask/src/monthly_workload.rs": "908c0003f5d40873e75f5f2a573826f9abe91818f21370fd4ec1765910ce90fe",
@@ -223,7 +223,8 @@
     "xtask/src/quota_writeback.rs": "946fba589218567fc275f45e648b8fed8cb87a91ef1dcc3a3bbf071b0fe2d4b4",
     "xtask/src/r1_plan.rs": "dc0e440a1089e4648441f38fa6888090b1e25f07358c737f9e572d5a67fd661b",
     "xtask/src/r1_plan/qualify.rs": "f913e6977543bdcb4a31110db666112168abee51afd4f73f008e77bd1a12e1d6",
-    "xtask/src/r1_plan/qualify/bundle.rs": "f7776f7a844d9f08e26e6d088653278d590470643f2ec4bc4aa543687e716ba0",
+    "xtask/src/r1_plan/qualify/bundle.rs": "21fd57c8b1e0b0440630578f8a038c632fe988eb26ec707fcada3b613216e5a9",
+    "xtask/src/r1_plan/qualify/bundle/candidate.rs": "d609688bb080b05c9688bdb2fd0d32eb1a7b2625cc971a019074e0de72f1f90c",
     "xtask/src/r1_plan/qualify/comparison.rs": "45123a6542f5bde7e3c7dd897622aa474b66949cf70815d5a48b6353257b09f6",
     "xtask/src/r1_plan/qualify/dispatch.rs": "a82765777a30f97159c2507d35c68137c4ae792541c93e9dfb59eb99b2526a4e",
     "xtask/src/r1_plan/qualify/dispatch/capture.rs": "ce77eafbe81ce2c8d0645a7ab25e9529bb738b4555ee15790d338041707cfcf0",
@@ -234,7 +235,7 @@
     "xtask/src/r1_plan/qualify/worker/hosts.rs": "82d87aaa74ba5880da85da85ab5efa2ef1089ee5ed08309bfb023bdd5146b620",
     "xtask/src/replica_progress.rs": "5b72a1aa368303d3c43ea004a95e9de59e87f78df2f45614ad56a548601d2830",
     "xtask/src/replica_progress/monitor.rs": "53081b155fe4a54391d4cee507f711013dcbac79cfb2c181963f05b26066061c",
-    "xtask/src/resource_campaign.rs": "eb06d4a102edb476b24da4b26492c6fee147c078fbf1475b55b5f1174bf49aa7",
+    "xtask/src/resource_campaign.rs": "e4d14e6d1c316de2b553231802838ac9be62635ee70053e815b27af8adf2bf54",
     "xtask/src/resource_oracle.rs": "cdee33bacf2c3b1c19d5a3376bd5fbd1e3904a8721287573412f43cb5ae52b61",
     "xtask/src/resource_probe.rs": "4b65da88f64119524ce2fe0257917214b1993625c022e07b131287eea1d2594d",
     "xtask/src/rust_source.rs": "5b2e70c6ca96494204ea94d1adf8be2205135815724c321aa9739a2100434e17",
@@ -244,7 +245,7 @@
     "xtask/src/snapshot_proof.rs": "3a6f37f065f74bab278f2f6136cad970b979512f8daac485dabf77bc09811d0c",
     "xtask/src/snapshot_upgrade.rs": "acf857f2c4cc8a40b9a1f64651cdb39fcda163aa42e792b6d9e4479edf60b73f",
     "xtask/src/snapshot_upgrade_linux.rs": "daf6113e3e0039b56478371ec341d472f582c7fa5efb675cc59d46dc6c1ae853",
-    "xtask/src/soak.rs": "f45e2809003e5d419f2ad01ec6daa9ec25bff0d2eee01cbfaeaedfec1199b577",
+    "xtask/src/soak.rs": "e997bec61c97b1d2f62579af6374d8a61aea7060db2360939cb9b645bc9b3017",
     "xtask/src/source_archive.rs": "a698488f56c2ed5af93e334eb38c1d31b8bb5d236282835b75daf4d226929b23",
     "xtask/src/source_inventory.rs": "e62886bfb78ec71d344f598e85b065028c32ce1d77fe8896739cffdc52bda02d",
     "xtask/src/sqlite_baseline.rs": "ae7333775bfd88b326acd7a2dcf713ba3f756efb11d8cbced8c57a3413a2dc5f",
@@ -528,7 +529,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "98c6185f66e070e593238eea7f542d8030a36a8d0a477efedc0df35696559470",
+    "xtask/tests/mutations.json": "f2a2d505e5b4ab9ce06a47ad846c2cebcec5c3d6faeacdf41341f82d9878d2e4",
     "xtask/tests/supervise.rs": "955720b31584d42599caa0b73c0f4a3e684455c591e9b72ed87f7777f312b474",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -640,7 +641,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 6443
+    "xtask::xtask": 6458
   },
   "groups": [
     {
@@ -107369,7 +107370,7 @@
         "conditions": [
           "delivery::read_json_hashed(&directory.join(\"evidence.json\"))"
         ],
-        "start_byte": 42481
+        "start_byte": 42550
       },
       "tests": [
         {
@@ -107393,7 +107394,7 @@
         "conditions": [
           "let Some(docker) = controller.get(\"docker\")"
         ],
-        "start_byte": 42868
+        "start_byte": 42937
       },
       "tests": [
         {
@@ -107430,7 +107431,7 @@
         "conditions": [
           "controller.get(\"docker\")"
         ],
-        "start_byte": 42871
+        "start_byte": 42940
       },
       "tests": [
         {
@@ -107467,7 +107468,7 @@
         "conditions": [
           "controller[\"engine_revision\"]\n        .as_str()\n        .context(\"missing engine revision\")"
         ],
-        "start_byte": 43149
+        "start_byte": 43218
       },
       "tests": [
         {
@@ -107490,7 +107491,7 @@
         "conditions": [
           "sha(&directory.join(\"source.tar\"))"
         ],
-        "start_byte": 43204
+        "start_byte": 43273
       },
       "tests": [
         {
@@ -107513,7 +107514,7 @@
         "conditions": [
           "serde_json::from_value(controller[\"source_sha256\"].clone())"
         ],
-        "start_byte": 43385
+        "start_byte": 43454
       },
       "tests": [
         {
@@ -107536,7 +107537,7 @@
         "conditions": [
           "serde_json::from_value(controller[\"arrival_period_us\"].clone())"
         ],
-        "start_byte": 43514
+        "start_byte": 43583
       },
       "tests": [
         {
@@ -107559,7 +107560,7 @@
         "conditions": [
           "serde_json::from_value(controller[\"writer_period_us\"].clone())"
         ],
-        "start_byte": 43605
+        "start_byte": 43674
       },
       "tests": [
         {
@@ -107582,7 +107583,7 @@
         "conditions": [
           "serde_json::from_value(controller[\"cycles\"].clone())"
         ],
-        "start_byte": 43676
+        "start_byte": 43745
       },
       "tests": [
         {
@@ -107605,7 +107606,7 @@
         "conditions": [
           "schedule.validate()"
         ],
-        "start_byte": 43709
+        "start_byte": 43778
       },
       "tests": [
         {
@@ -107628,7 +107629,7 @@
         "conditions": [
           "delivery::read_json_hashed(&worker.join(\"evidence.json\"))"
         ],
-        "start_byte": 43994
+        "start_byte": 44063
       },
       "tests": [
         {
@@ -107651,7 +107652,7 @@
         "conditions": [
           "proof[\"rustc\"]\n        .as_str()\n        .context(\"missing worker toolchain\")"
         ],
-        "start_byte": 44255
+        "start_byte": 44324
       },
       "tests": [
         {
@@ -107674,7 +107675,7 @@
         "conditions": [
           "proof[\"rustc\"]\n        .as_str()\n        .context(\"missing worker toolchain\")?\n        .lines()\n        .find_map(|line| line.strip_prefix(\"host: \"))\n        .context(\"missing worker host\")"
         ],
-        "start_byte": 44367
+        "start_byte": 44436
       },
       "tests": [
         {
@@ -107697,7 +107698,7 @@
         "conditions": [
           "check_proof(&worker, &source, revision, profile, schedule, macos, &proof)"
         ],
-        "start_byte": 44483
+        "start_byte": 44552
       },
       "tests": [
         {
@@ -113736,7 +113737,7 @@
           "!self.rows.is_empty()",
           "self.missing.is_empty()"
         ],
-        "start_byte": 2282
+        "start_byte": 2455
       },
       "tests": [
         {
@@ -113785,7 +113786,7 @@
           "self.missing.is_empty()",
           "self.rejected.is_empty()"
         ],
-        "start_byte": 2282
+        "start_byte": 2455
       },
       "tests": [
         {
@@ -113847,7 +113848,7 @@
           "self.rejected.is_empty()",
           "self.degraded.is_empty()"
         ],
-        "start_byte": 2282
+        "start_byte": 2455
       },
       "tests": [
         {

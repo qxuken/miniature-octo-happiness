@@ -1120,7 +1120,12 @@ fn check_compound_runs(
 }
 /// Replay an extracted resource campaign without executing its driver. A
 /// separately retained controller digest binds the archive and worker receipt.
-pub fn verify(directory: &Path, expected: &str, profile: Profile) -> Result<()> {
+pub fn verify(
+    directory: &Path,
+    expected: &str,
+    profile: Profile,
+    checked: impl FnOnce(&Value, &str) -> Result<()>,
+) -> Result<()> {
     let (controller, digest) = delivery::read_json_hashed(&directory.join("evidence.json"))?;
     ensure!(digest == expected, "controller evidence digest mismatch");
     ensure!(
@@ -1170,11 +1175,17 @@ pub fn verify(directory: &Path, expected: &str, profile: Profile) -> Result<()> 
         .context("missing worker host")?
         .ends_with("-apple-darwin");
     check_proof(&worker, &source, revision, profile, schedule, macos, &proof)?;
-    println!(
-        "Verified {} resource evidence for {revision}",
-        profile.name()
-    );
-    Ok(())
+    checked(&controller, revision)
+}
+
+pub fn run_verify(directory: &Path, expected: &str, profile: Profile) -> Result<()> {
+    verify(directory, expected, profile, |_, revision| {
+        println!(
+            "Verified {} resource evidence for {revision}",
+            profile.name()
+        );
+        Ok(())
+    })
 }
 
 pub fn run(run: &Run, options: Options) -> Result<()> {
@@ -1887,11 +1898,11 @@ mod tests {
         let path = dir.join("evidence.json");
         let check = |receipt: &Value| {
             write_json(&path, receipt).unwrap();
-            verify(dir, &sha(&path).unwrap(), Profile::Envelope)
+            run_verify(dir, &sha(&path).unwrap(), Profile::Envelope)
         };
         check(&controller).unwrap();
-        assert!(verify(dir, "wrong", Profile::Envelope).is_err());
-        assert!(verify(dir, &sha(&path).unwrap(), Profile::Compound).is_err());
+        assert!(run_verify(dir, "wrong", Profile::Envelope).is_err());
+        assert!(run_verify(dir, &sha(&path).unwrap(), Profile::Compound).is_err());
         for (field, value) in [
             ("verified", json!(false)),
             ("dirty", json!(true)),
@@ -1934,7 +1945,7 @@ mod tests {
         fs::remove_file(&archive).unwrap();
         assert!(check(&controller).is_err());
         fs::remove_file(&path).unwrap();
-        assert!(verify(dir, "missing", Profile::Envelope).is_err());
+        assert!(run_verify(dir, "missing", Profile::Envelope).is_err());
     }
 
     #[test]
