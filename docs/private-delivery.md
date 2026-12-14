@@ -535,3 +535,19 @@ compares the recorded sources and lockfiles to the Git archive and runs
 the matrix verifier's package and trace checks without executing delivered
 binaries. The output names the lane and sets `lane_verified`. Only
 `verify-delivery --require-isolated` checks all 16 packages together.
+
+### Workspace process and transcript checks
+
+Both delivery commands require distinct command labels and an exact
+`cargo test --locked --offline --workspace --all-features` invocation in
+debug and release. Replay checks every recorded command. Each needs a
+successful exit and cleanup with no stop, timeout or process failure.
+
+| Record | Additional checks |
+|---|---|
+| Windows | Compare the process ID and exit with the controller, require a zero expected exit, reject output overflow and verify both transcript hashes. |
+| Unix | Reject cancellation, invocation and cleanup errors. Compare the embedded process report to the inventoried JSON file and require the expected stdout and stderr filenames and byte counts. |
+
+These checks detect inconsistent records even when the caller has a
+matching digest for the altered controller. Keep the original artifact
+and controller digests independently for provenance.

@@ -7645,3 +7645,47 @@ verifier identity. The inventory reconciled 13,027 decisions in 257
 files with 5,790 blind spots and 7,895 open tooling decisions. These
 historical and single-platform checks leave same-source release
 qualification open. The original PR job remains cancelled.
+
+### R1 replay through all Linux and Windows workers at 533d3197
+
+At capture, [attempt 1](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916)
+for `1426e0d6` supplied all 34 Linux shards in each profile and all three
+Windows receipts. The 66 previous entries matched exactly. Each Linux
+profile verified 4,317 cases across 17,261 commands. With Windows, the
+71 receipts covered 8,700 case executions and 34,813 commands. No receipts
+were rejected. All 68 macOS receipts were missing at capture, so the
+verifier correctly returned incomplete.
+
+The [incremental archive](decisions/hosted-71-extra-533d3197.sha256)
+contains the last five Linux ZIPs and the updated plans, metadata and
+pins. Keep the [66-receipt archive](decisions/hosted-66-73554923.sha256)
+under `target/archived-proof`. Build the debug xtask at `533d3197` with
+the candidate and base in Git. Extract the incremental archive to a fresh
+directory and run `bash "$extracted/restore"` from the repository root
+using its absolute path. Restoration verified both archive checksums,
+reproduced the saved report byte for byte and matched the independent
+inventories. The pins SHA-256 was
+`da47293b1fe3be61932fbcacbdd99f499817c7c3d42d3673a4a1e8ad1460fadf`.
+
+### Workspace delivery verification at 533d3197
+
+The [workspace checks](private-delivery.md#workspace-process-and-transcript-checks)
+now bind each command to its process outcome and both transcripts.
+Using the real Windows controller at `c33eab88`, each altered input
+received a fresh matching pin. The prior verifier accepted a nonzero
+process exit, timeout, changed stderr digest and duplicate label with
+different arguments. All four now fail. Linux arm64 replay at `afc92dc3`
+accepted the original and rejected a false pass flag, cancellation,
+inconsistent process ID and changed stderr length even with a refreshed
+transcript digest. The unmodified 16-package, benchmark and fuzz replay
+matched apart from the verifier digest.
+
+All seven delivery tests and 14 named mutations passed in debug and
+release on macOS and Docker Linux arm64. Both hosts passed strict xtask
+Clippy. Running `bash audit` on a fresh extraction of the
+[archive](decisions/delivery-workspace-533d3197.sha256) verified 56
+detections across 188 supervised commands, the scheduled names and the
+saved positive and negative results. The inventory reconciled 13,029
+decisions in 257 files with 5,796 blind spots and 7,883 individual
+tooling gaps. Source controls cover the named decisions. Expressions
+inside unexpanded macros and compiler MC/DC remain open.
