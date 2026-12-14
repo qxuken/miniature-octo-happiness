@@ -13,7 +13,7 @@ use clap::Args;
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
-    ffi::CString,
+    ffi::{CString, OsString},
     fs::{self, File},
     io::{BufRead, BufReader, Read},
     os::unix::ffi::OsStrExt,
@@ -26,6 +26,8 @@ const MAX_ROUNDS: u64 = 100_000;
 const MAX_ROW: u64 = 4096;
 const HARNESS: &str = "tools/soak";
 const BINARY: &str = "build/release/weekend-native-soak";
+const LOG_LIMIT: u64 = 64 * 1024 * 1024;
+const GRACE: u64 = 120;
 const ARTIFACT_EXCLUSIONS: &[&str] = &["evidence.json", "source", "build"];
 const TIMING_FIELDS: [&str; 6] = [
     "round",
@@ -187,12 +189,81 @@ fn verify_duration(
     seconds: u64,
     observed_seconds: f64,
 ) -> Result<()> {
+    let elapsed = integer(last, "elapsed_ms")?;
+    ensure!(
+        elapsed as f64 / 1000. <= observed_seconds,
+        "soak child clock exceeds observed process duration"
+    );
     if integer(last, "rounds")? < round_limit {
         ensure!(
-            integer(last, "elapsed_ms")? >= seconds * 1000 && observed_seconds >= seconds as f64,
+            elapsed >= seconds * 1000 && observed_seconds >= seconds as f64,
             "soak ended before reaching its round or duration limit"
         );
     }
+    Ok(())
+}
+
+fn build_command(output: &Path) -> Vec<OsString> {
+    let mut build = cmd([
+        "cargo",
+        "build",
+        "--offline",
+        "--locked",
+        "--release",
+        "--manifest-path",
+    ]);
+    build.extend([
+        path(output.join("source").join(HARNESS).join("Cargo.toml")),
+        "--target-dir".into(),
+        path(output.join("build")),
+    ]);
+    build
+}
+
+fn driver_command(output: &Path, seconds: u64, rounds: u64) -> Vec<OsString> {
+    vec![
+        path(output.join(BINARY)),
+        path(output.join("data")),
+        seconds.to_string().into(),
+        rounds.to_string().into(),
+    ]
+}
+
+fn verify_invocation(evidence: &Value, seconds: u64, rounds: u64) -> Result<()> {
+    let mut builds = evidence["commands"]
+        .as_array()
+        .context("soak build commands")?
+        .iter()
+        .filter(|row| row["name"] == "build");
+    let build = builds.next().context("missing soak build")?;
+    // The archive may have moved. Reconstruct paths from the recorded build,
+    // without opening anything at its original location.
+    let source = Path::new(build["cwd"].as_str().context("soak build directory")?);
+    let output = source.parent().context("soak build root")?;
+    let matches = |argv: &Value, args: Vec<OsString>| {
+        argv.as_array().is_some_and(|v| {
+            v.iter()
+                .map(Value::as_str)
+                .eq(args.iter().map(|s| s.to_str()))
+        })
+    };
+    ensure!(
+        builds.next().is_none()
+            && build["passed"] == true
+            && build["exit_code"] == 0
+            && output.is_absolute()
+            && source == output.join("source")
+            && matches(&build["argv"], build_command(output)),
+        "soak build differs from expected release command"
+    );
+    ensure!(
+        matches(
+            &evidence["command"],
+            driver_command(output, seconds, rounds)
+        ) && evidence["timeout_seconds"].as_f64() == Some((seconds + GRACE) as f64)
+            && evidence["maximum_bytes"] == LOG_LIMIT,
+        "soak invocation differs from declared limits or build"
+    );
     Ok(())
 }
 
@@ -225,7 +296,17 @@ pub(crate) fn replay(root: &Path, pin: Option<&str>) -> Result<(Value, Value)> {
     let seconds = integer(&evidence, "seconds")?;
     let limit = integer(&evidence, "round_limit")?;
     verify_bounds(seconds, limit)?;
+    verify_invocation(&evidence, seconds, limit)?;
     let report: Report = serde_json::from_value(evidence["supervision"].clone())?;
+    let (process, hash) = delivery::read_json_hashed(&root.join("observe.process.json"))?;
+    ensure!(
+        process == evidence["supervision"]
+            && evidence["artifacts"]["observe.process.json"] == hash
+            && report.pid.is_some_and(|pid| pid > 0)
+            && report.stdout_bytes <= LOG_LIMIT
+            && report.stderr_bytes <= LOG_LIMIT,
+        "soak process receipt differs from controller or limits"
+    );
     ensure!(
         report.success() && !report.timed_out && !report.cancelled && !report.stopped,
         "soak child or process cleanup failed"
@@ -356,21 +437,7 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
             30.
         )?);
         c.evidence["filesystem_block_size"] = json!(block_size(&output)?);
-        let target = output.join("build");
-        let mut build = cmd([
-            "cargo",
-            "build",
-            "--offline",
-            "--locked",
-            "--release",
-            "--manifest-path",
-        ]);
-        build.extend([
-            path(source.join(HARNESS).join("Cargo.toml")),
-            "--target-dir".into(),
-            path(&target),
-        ]);
-        c.command_at(build, "build", None, 300., &source)?;
+        c.command_at(build_command(&output), "build", None, 300., &source)?;
         ensure!(
             inventory(&source, &[])? == source_hashes,
             "frozen soak source changed during build"
@@ -378,17 +445,12 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
         let binary = output.join(BINARY);
         let binary_hash = sha(&binary)?;
         c.evidence["binary_sha256"] = json!(binary_hash);
-        c.limits(64 * 1024 * 1024, None)?;
+        c.limits(LOG_LIMIT, None)?;
         c.sample_rss = true;
         let mut request = c.request(
-            vec![
-                path(&binary),
-                path(output.join("data")),
-                opts.seconds.to_string().into(),
-                opts.rounds.to_string().into(),
-            ],
+            driver_command(&output, opts.seconds, opts.rounds),
             "observe",
-            (opts.seconds + 120) as f64,
+            (opts.seconds + GRACE) as f64,
             &source,
         )?;
         request.stdout = output.join("rounds.jsonl");
@@ -524,9 +586,9 @@ mod tests {
         ] {
             fs::write(root.join(file), body).unwrap();
         }
-        let artifacts = inventory(root, ARTIFACT_EXCLUSIONS).unwrap();
         let (last, timings) = summary(log.as_bytes(), 9).unwrap();
         let report = Report {
+            pid: Some(42),
             returncode: Some(0),
             cleanup_verified: true,
             elapsed_seconds: 0.1,
@@ -535,9 +597,20 @@ mod tests {
             sampled_peak_rss_kib: 100,
             ..Default::default()
         };
+        fs::write(
+            root.join("observe.process.json"),
+            serde_json::to_vec(&report).unwrap(),
+        )
+        .unwrap();
+        let artifacts = inventory(root, ARTIFACT_EXCLUSIONS).unwrap();
         let good = json!({
             "verified":true, "passed":true, "cancelled":false, "engine_revision":"fixture",
             "seconds":1, "round_limit":9,
+            "commands":[{"name":"build","cwd":"/original/source","passed":true,"exit_code":0,
+              "argv":["cargo","build","--offline","--locked","--release","--manifest-path",
+              "/original/source/tools/soak/Cargo.toml","--target-dir","/original/build"]}],
+            "command":["/original/build/release/weekend-native-soak","/original/data","1","9"],
+            "timeout_seconds":121.0,"maximum_bytes":67108864,
             "supervision":report, "elapsed_seconds":0.1, "rss_sample_count":1, "sampled_peak_rss_kib":100,
             "archive_sha256":artifacts["source.tar"],
             "engine_source_sha256":inventory(&root.join("source"), &[]).unwrap(),
@@ -555,7 +628,12 @@ mod tests {
         write_evidence(&good);
         assert_eq!(verify_evidence(root).unwrap()["round_timing_ns"], timings);
         for (field, value, message) in [
-            ("round_limit", json!(10), "ended before"),
+            ("round_limit", json!(10), "soak invocation"),
+            ("seconds", json!(2), "soak invocation"),
+            ("timeout_seconds", json!(120), "soak invocation"),
+            ("maximum_bytes", json!(1024), "soak invocation"),
+            ("command", json!([]), "soak invocation"),
+            ("commands", json!([]), "soak build"),
             ("cancelled", json!(true), "did not finish"),
             ("round_timing_ns", json!({}), "summaries differ"),
             ("binary_sha256", json!("changed"), "executable differs"),
@@ -569,6 +647,28 @@ mod tests {
                     .to_string()
                     .contains(message),
                 "{field}"
+            );
+        }
+        for (pointer, replacement, message) in [
+            ("/commands/0/argv/3", json!("--other"), "soak build"),
+            ("/commands/0/cwd", json!("/other/source"), "soak build"),
+            (
+                "/command/0",
+                json!("/other/build/release/weekend-native-soak"),
+                "soak invocation",
+            ),
+            ("/command/1", json!("/other/data"), "soak invocation"),
+            ("/supervision/pid", json!(43), "soak process receipt"),
+        ] {
+            let mut bad = good.clone();
+            *bad.pointer_mut(pointer).unwrap() = replacement;
+            write_evidence(&bad);
+            assert!(
+                verify_evidence(root)
+                    .unwrap_err()
+                    .to_string()
+                    .contains(message),
+                "{pointer}"
             );
         }
         write_evidence(&good);
@@ -645,9 +745,25 @@ mod tests {
     }
 
     #[test]
+    fn both_stop_conditions_require_elapsed_time_inside_the_process_clock() {
+        let last = json!({"rounds":9, "elapsed_ms":1000});
+        for limit in [9, 10] {
+            verify_duration(&last, limit, 1, 1.).unwrap();
+            assert!(verify_duration(&last, limit, 1, 0.999).is_err());
+        }
+        verify_duration(&last, 9, 2, 1.).unwrap();
+        assert!(verify_duration(&last, 10, 2, 2.).is_err());
+    }
+
+    #[test]
     fn real_children_need_complete_rounds_and_successful_exit() {
         let tmp = Scratch::new(&std::env::temp_dir(), "soak-control").unwrap();
-        let full = jsonl(&records(9));
+        let mut rows = records(9);
+        // A shell fixture only prints the supplied rows, so don't claim 90 ms of work.
+        for row in &mut rows {
+            row["elapsed_ms"] = json!(0);
+        }
+        let full = jsonl(&rows);
         let early = jsonl(&records(1));
         let mut claimed = records(1);
         claimed.last_mut().unwrap()["elapsed_ms"] = json!(60_000);
