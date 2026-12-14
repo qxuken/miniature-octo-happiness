@@ -159,3 +159,73 @@ matched the planner, the registered edits, the source revision, the
 successful baseline commands and all 372 exact-test failures. These
 manual controls leave 78 open records in the example, including 65
 propagation sites. They do not establish compiler MC/DC.
+
+## Refusal paths at 5e7c838f
+
+The [schema suite](../../tests/schema.rs) uses a per-database test
+allocator. Each sweep allows zero requests, then one, and so on until
+the operation completes without a refusal. The allocator counts attempts
+and refuses every request after the allowance. A successful run must
+actually cross the allocation boundary in earlier iterations. None of
+the tests assume a fixed request count across platforms.
+
+| Operation | Failure oracle | Success oracle |
+|---|---|---|
+| Create the three collections | Each published prefix of length 0, 1 and 2 occurs. Retry on the same database adds three consecutive collection IDs. | Revision advances by three and the v1 descriptor can be installed. |
+| Build a descriptor | Versions 0, 4 and the maximum u64 return UnsupportedVersion without requesting memory. | Versions 1 through 3 return the requested version. |
+| Reinstall v1, insert, rename or patch nickname | Refusal returns OutOfMemory, aborts an earlier edit to Bob, closes commit and preserves revision, schemas, rows and index. | The draft still contains Bob's edit. Lookup checks the inserted email or the expected name, version or nickname state. |
+| Reassign email, delete or migrate to v3 | The existing durable sweep reopens the same v2 fixture for every allowance, then checks OutOfMemory, aborted draft, closed commit, recovery flag, logical state and exact durable image. | The first run with sufficient allowance commits. |
+
+The collection prefix is intentional. Each call to create a collection
+publishes immediately. A retry creates a fresh group and leaves any
+previously published collections in place. The write helpers instead
+operate within a transaction. The tests seed a physical nickname before
+testing removal, explicit null and text replacement.
+
+### Remaining paths to review
+
+The following grouping keeps the residuals visible for independent
+review. It does not assign infeasibility or award coverage.
+
+* Five final key conversions repeat the nonzero ID check already made
+  during load. A migration also looks up each scanned ID in the same
+  transaction. Review the key round trip and overlay behavior before
+  classifying a missing row.
+* Sixteen conversions and lookups in text decoding, field access and
+  migration follow schema or record validation. Review the exact field
+  IDs and kinds, default handling and the limits checked by map access.
+* Twelve other records cover the version match, decoder envelope and
+  nested shape expressions, abort guard, email uniqueness pattern and
+  migration age pattern. The email tests already distinguish a free
+  address, the same owner and a different owner. The second operand
+  has no bound target for a free address, so an independence argument
+  needs to account for that masking.
+
+### Verification at 5e7c838f
+
+At `5e7c838f90c66895f5d6cd176ef378ee8d7d086b`, the planner against
+`c53a68a2` selected two shards with 69 and 68 cases. Their union matched
+the 137 distinct schema cases run in registry order on each arm64 host.
+macOS and Docker Linux each passed 28 schema tests and 82 mutation and
+planning tests per profile. Each caught 137/137 mutations in both debug
+and release. Formatting, strict schema-test Clippy and clean-source
+inventory reconciliation passed on macOS.
+
+Repeat the test commands above at this checkout. For the new plan
+and the combined mutation list use the following commands.
+
+```sh
+cargo +1.100.0 xtask r1-plan --base "$(git rev-parse c53a68a2)" --output "$out/plan"
+jq -r '.cases[] | select(.test=="schema") | .name' xtask/tests/mutations.json > "$out/cases"
+diff -u <(sort "$out/cases") <(sort "$out"/plan/ubuntu-latest-*.txt)
+cargo +1.100.0 xtask mutations --cases-file "$out/cases" --output "$out/debug"
+cargo +1.100.0 xtask mutations --cases-file "$out/cases" --release --output "$out/release"
+```
+
+The [archive digest](typed-alloc-5e7c838f.sha256) identifies the bundle
+in `qualification-5e7c838f` on the NAS. A fresh extraction and
+`bash "$extracted/verify"` checked all 548 exact mutation outcomes,
+their successful baselines and both sides of the assertion for every
+new case. The 43 propagation mutations changed the observed allocation
+error to InvalidDescriptor. Removing the version guard instead caused
+an allocation refusal where UnsupportedVersion was expected.

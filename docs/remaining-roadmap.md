@@ -8208,3 +8208,17 @@ Fresh extraction reproduced both reports and the failed-copy retry.
   reduce individual tooling gaps from 7,994 to 7,951. Of 78 open records
   in this example, 65 are propagation sites. Further work must distinguish
   reachable failures from guards already enforced upstream.
+
+### Typed collection and writer allocation controls
+
+* [Refusal paths at 5e7c838f](decisions/typed-example-users.md#refusal-paths-at-5e7c838f)
+  add 43 propagation controls and one version guard. Failed setup may
+  leave zero, one or two published collections. Failed transactional
+  edits abort the entire draft, including an earlier unrelated edit.
+* macOS and Docker Linux arm64 passed 28 schema tests, 82 mutation and
+  planning tests and 137/137 affected mutations per profile. NAS readback
+  verified all four campaigns and assertion values for the 44 new cases.
+* Individual tooling gaps declined from 7,951 to 7,907. The typed users
+  example retains 22 propagation and 12 other open records. The source
+  inventory still contains 13,213 decisions and 5,895 blind spots.
+  These results carry no compiler MC/DC or candidate qualification claim.
