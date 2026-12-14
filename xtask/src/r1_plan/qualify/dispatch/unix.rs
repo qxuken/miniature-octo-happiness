@@ -57,18 +57,38 @@ fn inventory(dir: &Path, pin: &str) -> Result<BTreeMap<String, String>> {
     Ok(hashes)
 }
 
+const MAX_PIN_BYTES: u64 = 1024 * 1024;
+
+fn read_pins(reader: impl std::io::Read, pin: &str) -> Result<BTreeMap<String, String>> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    reader.take(MAX_PIN_BYTES + 1).read_to_end(&mut bytes)?;
+    ensure!(
+        bytes.len() as u64 <= MAX_PIN_BYTES,
+        "pins file grew beyond limit"
+    );
+    ensure!(digest(&bytes) == pin, "hosted pins mismatch");
+    Ok(serde_json::from_value(delivery::json(&bytes)?)?)
+}
+
 fn inputs(dir: &Path, pin: &str) -> Result<BTreeMap<String, String>> {
     ensure!(dir.symlink_metadata()?.is_dir(), "invalid hosted inputs");
     let file = dir.join("pins.json");
     let meta = file.symlink_metadata()?;
     ensure!(
-        meta.is_file() && meta.len() <= 1024 * 1024,
+        meta.is_file() && meta.len() <= MAX_PIN_BYTES,
         "invalid pins file"
     );
-    let bytes = fs::read(file)?;
-    ensure!(digest(&bytes) == pin, "hosted pins mismatch");
-    let pins: BTreeMap<String, String> = serde_json::from_value(delivery::json(&bytes)?)?;
-    for entry in fs::read_dir(dir)? {
+    let pins = read_pins(fs::File::open(file)?, pin)?;
+    check_entries(fs::read_dir(dir)?, &pins)?;
+    Ok(pins)
+}
+
+fn check_entries(
+    entries: impl IntoIterator<Item = std::io::Result<fs::DirEntry>>,
+    pins: &BTreeMap<String, String>,
+) -> Result<()> {
+    for entry in entries {
         let entry = entry?;
         let name = entry
             .file_name()
@@ -79,7 +99,7 @@ fn inputs(dir: &Path, pin: &str) -> Result<BTreeMap<String, String>> {
             "unexpected artifact {name}"
         );
     }
-    Ok(pins)
+    Ok(())
 }
 
 fn replay(
@@ -401,6 +421,90 @@ mod tests {
         fs::rename(renamed, dir.join("mutations/a.stdout.log")).unwrap();
         fs::write(dir.join("extra"), []).unwrap();
         assert!(inventory(dir, &checksum).is_err());
+    }
+
+    #[test]
+    fn pin_reader_bounds_growth_and_preserves_read_errors() {
+        use std::io::{self, Read};
+        let mut bytes = br#"{"a":"pin"}"#.to_vec();
+        bytes.resize(MAX_PIN_BYTES as usize, b' ');
+        let pin = digest(&bytes);
+        assert_eq!(read_pins(&bytes[..], &pin).unwrap()["a"], "pin");
+        let mut growing = (&bytes[..])
+            .chain(io::repeat(b' '))
+            .take(MAX_PIN_BYTES + 128);
+        let error = read_pins(&mut growing, &pin).unwrap_err();
+        assert_eq!(error.to_string(), "pins file grew beyond limit");
+        assert_eq!(growing.limit(), 127);
+
+        struct Fault;
+        impl Read for Fault {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                Err(io::Error::from_raw_os_error(libc::EIO))
+            }
+        }
+        let valid = b"{}";
+        let error = read_pins(valid.as_slice().chain(Fault), &digest(valid)).unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<io::Error>().unwrap().raw_os_error(),
+            Some(libc::EIO)
+        );
+    }
+
+    #[test]
+    fn pin_index_preserves_metadata_decode_and_directory_failures() {
+        let tmp = Scratch::new(&std::env::temp_dir(), "hosted-errors").unwrap();
+        let root = tmp.path();
+        let file = root.join("pins.json");
+        let error = inputs(root, "").unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<std::io::Error>().unwrap().kind(),
+            std::io::ErrorKind::NotFound
+        );
+        fs::File::create(&file)
+            .unwrap()
+            .set_len(MAX_PIN_BYTES + 1)
+            .unwrap();
+        assert_eq!(
+            inputs(root, "").unwrap_err().to_string(),
+            "invalid pins file"
+        );
+        for bytes in [b"{".as_slice(), br#"{"a":1}"#] {
+            fs::write(&file, bytes).unwrap();
+            assert!(
+                inputs(root, &digest(bytes))
+                    .unwrap_err()
+                    .is::<serde_json::Error>()
+            );
+        }
+        let pins = br#"{"a":"pin"}"#;
+        fs::write(&file, pins).unwrap();
+        fs::write(root.join("a"), []).unwrap();
+        assert_eq!(
+            inputs(root, &digest(pins)).unwrap_err().to_string(),
+            "unexpected artifact a"
+        );
+        fs::remove_file(root.join("a")).unwrap();
+        let entries = fs::read_dir(root)
+            .unwrap()
+            .chain([Err(std::io::Error::from_raw_os_error(libc::EIO))]);
+        let error = check_entries(entries, &BTreeMap::new()).unwrap_err();
+        assert_eq!(
+            error
+                .downcast_ref::<std::io::Error>()
+                .unwrap()
+                .raw_os_error(),
+            Some(libc::EIO)
+        );
+        #[cfg(target_os = "linux")]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            fs::create_dir(root.join(std::ffi::OsStr::from_bytes(b"\xff"))).unwrap();
+            assert_eq!(
+                inputs(root, &digest(pins)).unwrap_err().to_string(),
+                "invalid artifact name"
+            );
+        }
     }
 
     #[test]

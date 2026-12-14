@@ -226,7 +226,7 @@
     "xtask/src/r1_plan/qualify/dispatch.rs": "a82765777a30f97159c2507d35c68137c4ae792541c93e9dfb59eb99b2526a4e",
     "xtask/src/r1_plan/qualify/dispatch/capture.rs": "ce77eafbe81ce2c8d0645a7ab25e9529bb738b4555ee15790d338041707cfcf0",
     "xtask/src/r1_plan/qualify/dispatch/retry.rs": "5be158cd825d55055773b07d6ba5a6c49452c5796bf2f32de1bb75cd56c8bab1",
-    "xtask/src/r1_plan/qualify/dispatch/unix.rs": "a1944d5fd68e0f702c848470d397e65839d15dffb636f6f5ebfaa839eaa6a0d3",
+    "xtask/src/r1_plan/qualify/dispatch/unix.rs": "5d49e8ac2bf9de1929b8ec6660ada887acaba48ced508a5306969d3f145730a9",
     "xtask/src/r1_plan/qualify/windows.rs": "ede74d2edf20620cd990594b567bb2243eed16531501b748b61f33bde9c2f027",
     "xtask/src/r1_plan/qualify/worker.rs": "a6a638ab2a4fef64e4d855f0294d5e45a87efde0f8201757bea8a394cab04ecf",
     "xtask/src/r1_plan/qualify/worker/hosts.rs": "82d87aaa74ba5880da85da85ab5efa2ef1089ee5ed08309bfb023bdd5146b620",
@@ -526,7 +526,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "f22ce985c66ebe3eba3bc4e4a081b2fd8c3d8e52510b49261f559c01b9d13872",
+    "xtask/tests/mutations.json": "f21f87eb8e7d7652a6d9e110e00c807ace197e89d84f2d7a6faf94d78c48b432",
     "xtask/tests/supervise.rs": "955720b31584d42599caa0b73c0f4a3e684455c591e9b72ed87f7777f312b474",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -638,7 +638,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 6359
+    "xtask::xtask": 6362
   },
   "groups": [
     {
@@ -114279,7 +114279,7 @@
           "verified > 0",
           "missing == 0"
         ],
-        "start_byte": 6486
+        "start_byte": 7022
       },
       "tests": [
         {
@@ -114328,7 +114328,7 @@
           "missing == 0",
           "rejected == 0"
         ],
-        "start_byte": 6486
+        "start_byte": 7022
       },
       "tests": [
         {
@@ -115700,7 +115700,7 @@
         "conditions": [
           "delivery::json(bytes)"
         ],
-        "start_byte": 6799
+        "start_byte": 7335
       },
       "tests": [
         {
@@ -115727,7 +115727,7 @@
         "conditions": [
           "plan[\"jobs\"].as_object().context(\"missing download jobs\")"
         ],
-        "start_byte": 6874
+        "start_byte": 7410
       },
       "tests": [
         {
@@ -115754,7 +115754,7 @@
         "conditions": [
           "fs::read_dir(dir)?"
         ],
-        "start_byte": 7154
+        "start_byte": 7690
       },
       "tests": [
         {
@@ -115791,7 +115791,7 @@
         "conditions": [
           "entry\n            .file_name()\n            .into_string()\n            .map_err(|_| anyhow::anyhow!(\"invalid artifact name\"))"
         ],
-        "start_byte": 7359
+        "start_byte": 7895
       },
       "tests": [
         {
@@ -115818,7 +115818,7 @@
         "conditions": [
           "qualification_inventory(&entry.path(), &[])"
         ],
-        "start_byte": 7659
+        "start_byte": 8195
       },
       "tests": [
         {
@@ -115845,7 +115845,7 @@
         "conditions": [
           "inventory_pin(&hashes)"
         ],
-        "start_byte": 7710
+        "start_byte": 8246
       },
       "tests": [
         {
@@ -115872,7 +115872,7 @@
         "conditions": [
           "crate::support::Scratch::new(dir, \"hosted-pins\")"
         ],
-        "start_byte": 8302
+        "start_byte": 8838
       },
       "tests": [
         {
@@ -115895,7 +115895,7 @@
         "conditions": [
           "write(&staged)"
         ],
-        "start_byte": 8374
+        "start_byte": 8910
       },
       "tests": [
         {
@@ -115918,7 +115918,7 @@
         "conditions": [
           "fs::hard_link(&staged, dir.join(\"pins.json\"))"
         ],
-        "start_byte": 8426
+        "start_byte": 8962
       },
       "tests": [
         {
@@ -116481,6 +116481,259 @@
       ],
       "mutations": [
         "r1-sqlite-index-commit"
+      ]
+    },
+    {
+      "name": "HOSTED-INPUT-READ",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+        "owner": "read_pins",
+        "kind": "try_propagation",
+        "conditions": [
+          "reader.take(MAX_PIN_BYTES + 1).read_to_end(&mut bytes)"
+        ],
+        "start_byte": 1861
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "pin_reader_bounds_growth_and_preserves_read_errors"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-input-read"
+      ]
+    },
+    {
+      "name": "HOSTED-INPUT-JSON",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+        "owner": "read_pins",
+        "kind": "try_propagation",
+        "conditions": [
+          "delivery::json(&bytes)"
+        ],
+        "start_byte": 2079
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "pin_index_preserves_metadata_decode_and_directory_failures"
+        },
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "input_index_rejects_unpinned_directories_duplicate_keys_and_changed_pins"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-input-json"
+      ]
+    },
+    {
+      "name": "HOSTED-INPUT-SHAPE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+        "owner": "read_pins",
+        "kind": "try_propagation",
+        "conditions": [
+          "serde_json::from_value(delivery::json(&bytes)?)"
+        ],
+        "start_byte": 2081
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "pin_index_preserves_metadata_decode_and_directory_failures"
+        },
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "input_index_rejects_unpinned_directories_duplicate_keys_and_changed_pins"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-input-shape"
+      ]
+    },
+    {
+      "name": "HOSTED-INPUT-METADATA",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+        "owner": "inputs",
+        "kind": "try_propagation",
+        "conditions": [
+          "file.symlink_metadata()"
+        ],
+        "start_byte": 2306
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "pin_index_preserves_metadata_decode_and_directory_failures"
+        },
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "input_index_rejects_unpinned_directories_duplicate_keys_and_changed_pins"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-input-metadata"
+      ]
+    },
+    {
+      "name": "HOSTED-INPUT-DECODE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+        "owner": "inputs",
+        "kind": "try_propagation",
+        "conditions": [
+          "read_pins(fs::File::open(file)?, pin)"
+        ],
+        "start_byte": 2464
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "pin_index_preserves_metadata_decode_and_directory_failures"
+        },
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "input_index_rejects_unpinned_directories_duplicate_keys_and_changed_pins"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-input-decode"
+      ]
+    },
+    {
+      "name": "HOSTED-INPUT-VALIDATE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+        "owner": "inputs",
+        "kind": "try_propagation",
+        "conditions": [
+          "check_entries(fs::read_dir(dir)?, &pins)"
+        ],
+        "start_byte": 2511
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "pin_index_preserves_metadata_decode_and_directory_failures"
+        },
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "input_index_rejects_unpinned_directories_duplicate_keys_and_changed_pins"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-input-validate"
+      ]
+    },
+    {
+      "name": "HOSTED-INPUT-ENTRIES",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+        "owner": "check_entries",
+        "kind": "for_iteration",
+        "conditions": [
+          "entries"
+        ],
+        "start_byte": 2677
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "pin_index_preserves_metadata_decode_and_directory_failures"
+        },
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "input_index_rejects_unpinned_directories_duplicate_keys_and_changed_pins"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-input-entries"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-INPUT-ENTRY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+        "owner": "check_entries",
+        "kind": "try_propagation",
+        "conditions": [
+          "entry"
+        ],
+        "start_byte": 2725
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "pin_index_preserves_metadata_decode_and_directory_failures"
+        },
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "input_index_rejects_unpinned_directories_duplicate_keys_and_changed_pins"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-input-entry"
+      ]
+    },
+    {
+      "name": "HOSTED-INPUT-NAME",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+        "owner": "check_entries",
+        "kind": "try_propagation",
+        "conditions": [
+          "entry\n            .file_name()\n            .into_string()\n            .map_err(|_| anyhow::anyhow!(\"invalid artifact name\"))"
+        ],
+        "start_byte": 2871
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "pin_index_preserves_metadata_decode_and_directory_failures"
+        },
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "input_index_rejects_unpinned_directories_duplicate_keys_and_changed_pins"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-input-name"
       ]
     }
   ],

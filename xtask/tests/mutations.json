@@ -52595,8 +52595,8 @@
       "target": "--bin",
       "test": "xtask",
       "exact_test": "r1_plan::qualify::dispatch::unix::tests::capture_requires_all_and_only_downloads_and_never_replaces_pins",
-      "occurrence": 2,
-      "matches": 2
+      "occurrence": 1,
+      "matches": 1
     },
     {
       "name": "r1-hosted-pins-name",
@@ -52943,6 +52943,115 @@
       "exact_test": "tests::reclamation_rolls_back_partial_delete_count_and_commit_failures",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-hosted-input-read",
+      "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+      "old": "reader.take(MAX_PIN_BYTES + 1).read_to_end(&mut bytes)?",
+      "new": "reader.take(MAX_PIN_BYTES + 1).read_to_end(&mut bytes).unwrap_or_default()",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::dispatch::unix::tests::pin_reader_bounds_growth_and_preserves_read_errors",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-hosted-input-json",
+      "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+      "old": "delivery::json(&bytes)?",
+      "new": "delivery::json(&bytes).unwrap_or_else(|_|serde_json::json!({}))",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::dispatch::unix::tests::pin_index_preserves_metadata_decode_and_directory_failures",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-hosted-input-shape",
+      "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+      "old": "serde_json::from_value(delivery::json(&bytes)?)?",
+      "new": "serde_json::from_value(delivery::json(&bytes)?).unwrap_or_default()",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::dispatch::unix::tests::pin_index_preserves_metadata_decode_and_directory_failures",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-hosted-input-metadata",
+      "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+      "old": "file.symlink_metadata()?",
+      "new": "match file.symlink_metadata(){Ok(m)=>m,Err(_)=>return Ok(BTreeMap::new())}",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::dispatch::unix::tests::pin_index_preserves_metadata_decode_and_directory_failures",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-hosted-input-decode",
+      "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+      "old": "read_pins(fs::File::open(file)?, pin)?",
+      "new": "read_pins(fs::File::open(file)?, pin).unwrap_or_default()",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::dispatch::unix::tests::pin_index_preserves_metadata_decode_and_directory_failures",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-hosted-input-validate",
+      "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+      "old": "check_entries(fs::read_dir(dir)?, &pins)?",
+      "new": "let _ = check_entries(fs::read_dir(dir)?, &pins)",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::dispatch::unix::tests::pin_index_preserves_metadata_decode_and_directory_failures",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-hosted-input-entries",
+      "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+      "old": "for entry in entries {",
+      "new": "for entry in entries.into_iter().take(1) {",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::dispatch::unix::tests::pin_index_preserves_metadata_decode_and_directory_failures",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-hosted-input-entry",
+      "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+      "old": "let entry = entry?;",
+      "new": "let Ok(entry) = entry else {continue};",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::dispatch::unix::tests::pin_index_preserves_metadata_decode_and_directory_failures",
+      "occurrence": 1,
+      "matches": 2
+    },
+    {
+      "name": "r1-hosted-input-name",
+      "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+      "old": "entry\n            .file_name()\n            .into_string()\n            .map_err(|_| anyhow::anyhow!(\"invalid artifact name\"))?",
+      "new": "entry.file_name().to_string_lossy().into_owned()",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::dispatch::unix::tests::pin_index_preserves_metadata_decode_and_directory_failures",
+      "occurrence": 1,
+      "matches": 2,
+      "os": "linux"
     }
   ]
 }
