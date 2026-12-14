@@ -12,6 +12,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     ffi::OsString,
     fs,
+    io::Write,
     path::Path,
 };
 
@@ -73,8 +74,26 @@ pub(super) fn run(
         let database = data.join("database.wdb");
         let seeded = sha(&database)?;
         let ballast = data.join("ballast");
+        // Reproduce a moving ENOSPC boundary on every delivered run. Release
+        // more than the entire candidate append after the controller's fill.
+        let reserve = data.join("precommit-reserve");
+        let mut held = fs::File::create_new(&reserve)?;
+        for _ in 0..256 {
+            held.write_all(&[0x5a; 65536])?;
+        }
+        held.sync_all()?;
+        let reserved = held.metadata()?.len();
+        drop(held);
         let (filled, free_before) = bounded_fill(data, &ballast, true)?;
+        fs::remove_file(reserve)?;
+        proof["released_before_exercise"] = json!(reserved);
         let exercise = phase(proof, "exercise", "5", false, true)?;
+        let refilled = ballast
+            .metadata()?
+            .len()
+            .checked_sub(filled)
+            .context("ballast shrank")?;
+        proof["consumer_refill_bytes"] = json!(refilled);
         let (before_ballast, before_reopen) = bounded_fill(data, &ballast, false)?;
         let failed = sha(&database)?;
         let full = phase(proof, "full", "full", true, false)?;

@@ -170,7 +170,7 @@
     "tools/sqlite-baseline/src/sqlite.rs": "1582bc4fd51130983b891a7c78a046546b362c764f82f83ab600e076ec71d991",
     "tools/sqlite-baseline/src/workload.rs": "ba4d62f7e9ca6142add7ee0f227da4daa451374d8d7d15133c2c5d917b108b82",
     "xtask/src/abi.rs": "f7f089dfd602962861fe05505d6e0938c64cbc85098ef1677f555fb118a7df7a",
-    "xtask/src/apfs_exhaustion.rs": "9f27265733bb1d83bbc4319ea5f349a59241af6e4d0a9af02067f84872f2c19e",
+    "xtask/src/apfs_exhaustion.rs": "12ef784c0759564a5798981e461077ac58052af67d22ba3ff6f0e0ed0419c3b4",
     "xtask/src/artifact_trace.rs": "899305af29cb96b63e6bc848afb8dccbe742c6ba6a18be8d11ae67d904f48006",
     "xtask/src/assurance.rs": "a905e07220d815c4655344f95e88ff9db10d0ff69e4b0e8309d9d19b0f082dee",
     "xtask/src/atomic_model.rs": "50448779f151c6fa1e422f2cb26b4c849d97bdaacfbfb0384af531fe33da7084",
@@ -635,7 +635,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 6256
+    "xtask::xtask": 6264
   },
   "groups": [
     {
