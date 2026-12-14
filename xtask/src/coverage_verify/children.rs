@@ -21,6 +21,8 @@ pub fn policy(label: &str) -> Option<(&'static str, usize)> {
         "study-peer::cli" => Some(("study-peer", 9)),
         "study-peer::service_diagnostics" => Some(("study-peer", 23)),
         "weekend-replicate::audit_cli" => Some(("weekend-replicate", 9)),
+        // Seven list runs, three invalid shards and two failing Cargo commands.
+        "xtask::commands" => Some(("xtask", 12)),
         _ => None,
     }
 }
@@ -118,6 +120,40 @@ impl Replay<'_> {
         }
         args.extend([path("-o"), path(&merged)]);
         coverage::checked_llvm(c, args, &format!("{name}-children-merge"))?;
+        let app = policy(text(&row["label"])?).context("child target")?.0;
+        if app == "xtask" {
+            let profile = sha(&merged)?;
+            let export = coverage::checked_llvm(
+                c,
+                vec![
+                    path(self.llvm.join("llvm-cov")),
+                    path("export"),
+                    path("-summary-only"),
+                    path(&binary),
+                    path(format!("-instr-profile={}", merged.display())),
+                ],
+                &format!("{name}-children-export"),
+            )?;
+            let summary = super::tooling::summarize(
+                self.original,
+                self.inputs,
+                "xtask::xtask",
+                &serde_json::from_str(&export)?,
+            )?;
+            ensure!(
+                summary["files"]["xtask/src/main.rs"]["covered_regions"]
+                    .as_u64()
+                    .is_some_and(|n| n > 0)
+                    && sha(&binary)? == hash
+                    && sha(&merged)? == profile,
+                "unexecuted xtask entry or changed child inputs"
+            );
+            return Ok(
+                json!({"parent":row["label"],"binary":app,"object_sha256":hash,
+                "profiles":records.as_object().unwrap().len(),"profile_sha256":profile,
+                "scope":"tooling only","tooling":summary}),
+            );
+        }
         let export = coverage::checked_llvm(
             c,
             vec![
@@ -143,7 +179,6 @@ impl Replay<'_> {
                 "unbound or repeated child source"
             );
         }
-        let app = policy(text(&row["label"])?).context("child target")?.0;
         ensure!(
             files
                 .iter()
@@ -161,6 +196,20 @@ impl Replay<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn commands_bind_all_twelve_launches_only_to_the_non_test_xtask() {
+        let records = json!(
+            (1..=12)
+                .map(|pid| (pid, "/bin/xtask"))
+                .collect::<BTreeMap<_, _>>()
+        );
+        let row = json!({"label":"xtask::commands","pid":13,"package_id":"tools","direct_launches":records,
+            "child_profiles_unqualified":(1..=12).map(|pid|json!({"pid":pid})).collect::<Vec<_>>()});
+        let mut binary = json!({"label":"xtask::xtask","profile_test":false,"kind":["bin"],"package_id":"tools","object":"/bin/xtask","object_sha256":"hash"});
+        assert!(bind(&row, &[binary.clone()], &records).is_ok());
+        binary["profile_test"] = json!(true);
+        assert!(bind(&row, &[binary], &records).is_err());
+    }
     #[test]
     fn every_launch_needs_one_distinct_child_profile_for_the_exact_binary() {
         let binary = json!({"label":"study-peer::study-peer","profile_test":false,"kind":["bin"],"package_id":"study","object":"/out/study-peer","object_sha256":"hash"});

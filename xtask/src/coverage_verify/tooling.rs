@@ -23,7 +23,7 @@ fn counts(summary: &Value, metric: &str) -> Result<(u64, u64)> {
     Ok((count, hit))
 }
 
-fn summarize(root: &Path, inputs: &Value, label: &str, export: &Value) -> Result<Value> {
+pub(super) fn summarize(root: &Path, inputs: &Value, label: &str, export: &Value) -> Result<Value> {
     let entry = match label {
         "xtask::commands" => "xtask/tests/commands.rs",
         "xtask::supervise" => "xtask/tests/supervise.rs",
@@ -49,7 +49,7 @@ fn summarize(root: &Path, inputs: &Value, label: &str, export: &Value) -> Result
                         | "tools/sqlite-baseline/src/workload.rs"
                 )
         } else {
-            key == entry
+            key == entry || (label == "xtask::commands" && key == "tests/support/coverage_child.rs")
         };
         ensure!(
             allowed && key.ends_with(".rs") && inputs[key].is_string(),

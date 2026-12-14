@@ -1,4 +1,7 @@
 #![cfg(unix)]
+#[path = "../../tests/support/coverage_child.rs"]
+mod coverage_child;
+use coverage_child::Capture;
 
 use std::{
     collections::BTreeSet,
@@ -16,7 +19,7 @@ fn real_mutation_cli_shards_cover_the_prefix_without_outputs_or_case_loss() {
         let out = Command::new(env!("CARGO_BIN_EXE_xtask"))
             .args(["mutations", "--list", "--case", "r1-"])
             .args(extra)
-            .output()
+            .captured()
             .unwrap();
         assert!(
             out.status.success(),
@@ -78,7 +81,7 @@ fn real_mutation_cli_shards_cover_the_prefix_without_outputs_or_case_loss() {
                 "--output",
             ])
             .arg(&dir)
-            .output()
+            .captured()
             .unwrap();
         assert!(!out.status.success());
         assert!(!dir.exists());
@@ -116,7 +119,7 @@ fn failed_cargo(args: &[&str]) -> (Output, String) {
         .args(args)
         .env("PATH", &dir.0)
         .env("TRACE", &trace)
-        .output()
+        .captured()
         .unwrap();
     let calls = fs::read_to_string(trace).unwrap_or_else(|error| {
         panic!(
