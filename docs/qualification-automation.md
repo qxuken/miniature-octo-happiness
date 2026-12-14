@@ -6,6 +6,49 @@ The private Unix Rust command `verify-coverage` now replays
 nine empty scopes and six empty test runs explain why a single exit code
 cannot describe the evidence. An exit code alone must never waive a gate.
 
+## Freeze and verify a plan
+
+The private Unix commands `qualify plan` and `qualify verify-plan` cover
+the R1 matrix, the separate Windows logical publication selection and
+two full-workspace coverage runs. They neither launch jobs nor certify
+the candidate. Hosted CI still uses `r1-plan` and shares its selection
+and rendering code with these commands.
+
+Run from the repository root, with an existing parent directory and a
+fresh output path. Save the printed SHA-256 independently of the plan.
+Use the same planner build or rebuild its source from the same revision.
+
+```sh
+sha=$(git rev-parse HEAD)
+plan=target/qualification-plan
+pin=$(cargo +1.100.0 xtask qualify plan --revision "$sha" --output "$plan")
+cargo +1.100.0 xtask qualify verify-plan --revision "$sha" \
+  --plan "$plan" --plan-sha256 "$pin"
+```
+
+For a pull request pass the same `--base "$base"` to both commands,
+using a full commit ID with a common ancestor in local history. Omitting
+the base requests the complete matrix and both coverage runs. With a
+base, changes to shared tooling can still select the complete R1 matrix.
+The separate Windows publication job follows its workflow path filter.
+An empty PR comparison schedules zero jobs.
+
+The planner reads the candidate and merge-base blobs from Git, ignoring
+local edits and replacement objects. It records the exact commit and
+tree, base and merge base, all tracked Cargo lockfile hashes, registry
+and ledger hashes, planner source hashes, toolchain settings, matrix
+and ordered case-list hashes. The files are directly usable by the
+existing workers. Verification recomputes the plan from the supplied
+commit and comparison, checks the independently retained pin and
+requires the exact file set and contents. It rejects changed ordering,
+missing files, symlinks and extra entries. Discard incomplete outputs
+and choose a fresh directory for a retry.
+
+Plan identity and execution evidence are separate. A runner must still
+verify its own source, toolchain, platform, filesystem, features, actual
+execution and cleanup before its results can satisfy a planned job.
+The full release also needs the other [roadmap gates](remaining-roadmap.md#follow-up-implementation-and-qualification).
+
 ## Reuse existing commands
 
 Keep `coverage-executables` for collection, `r1-plan` for mutation case
@@ -20,7 +63,6 @@ for the required independent evidence digest and exact selection. The
 following scheduling and audit commands remain proposals.
 
 ```sh
-cargo xtask qualify plan --revision "$sha" --base "$base" --output "$plan"
 cargo xtask qualify run --plan "$plan" --output "$runs" --resume
 cargo xtask qualify audit --plan "$plan" --input "$runs" --output "$summary"
 ```

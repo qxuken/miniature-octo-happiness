@@ -6141,3 +6141,38 @@ historical rows match the prior inventory. The open tooling queue is
 7,323 including 5,295 in the xtask binary and 141 in its coverage
 verifier. Runtime and driver queues remain clear. Compiler-wide MC/DC
 is still unmeasured.
+
+### Frozen qualification plans at a3a7889
+
+The [private plan commands](qualification-automation.md#freeze-and-verify-a-plan)
+bind the R1 matrix, native Windows publication selection and Rust coverage
+requirements to a commit. Arm64 macOS and Docker Linux produced identical
+plans for a clean fixture with the candidate tree, an explicit comparison
+to its parent, an empty comparison, and the prior commit while the fixture
+remained checked out. The full plan matched the previous planner across
+136 jobs, including the order of all case names. The comparison involving
+shared planner code selected all R1 shards without forcing the separate
+Windows publication or coverage campaigns. The empty comparison selected
+zero jobs. No hosted workflow or execution policy changed.
+
+Strict Clippy and all-feature xtask binary tests passed on Rust 1.100.0
+in the isolated trees. Debug and release each passed 330 tests on macOS
+(three ignored) and 362 on Linux (one ignored). The four new tests cover
+dirty and advanced checkouts, case changes and shared inputs, malformed
+bindings, pin drift, missing, extra and linked entries, and a reordered
+list with a recomputed digest. The inventory now records 12,399 decisions
+across 242 files, 5,360 scanner blind spots and zero failures. The 18
+existing planner controls were rebound by exact condition text, kind and
+owner after their offsets moved. Their earlier execution evidence keeps
+its original scope. The tooling queue increased by 42 to 7,365, including
+5,337 in the xtask binary. Runtime and driver queues remain clear.
+
+Verify the [archive checksum](decisions/r1-plan-a3a7889.sha256) against
+`target/archived-proof/r1-plan-a3a7889.tar.zst`. Extract into a fresh
+directory and run `sh restore.sh` with Git, tar, shasum and cached Rust
+1.100.0 dependencies. Fresh local extraction rebuilt the planner and
+verified all four fixture plans plus the full plan for the actual commit
+`a3a78895b40b16952e166082b20448fb3a94c581` with 14 lockfiles and plan
+SHA-256 `7904b13af7b8df81e639a9573a8a81455f484fa25735cd8af01be82c56d29cfe`.
+The plans establish work selection only. Execution, receipt audit and
+off-machine restoration remain open.
