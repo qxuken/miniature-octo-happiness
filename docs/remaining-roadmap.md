@@ -1,5 +1,35 @@
 # Work remaining after the first review checkpoints
 
+## Faster R1 feedback on 14 December 2026
+
+The [local workflow](mutations.md#local-feedback) at `f744652f` adds
+`cargo xtask try-mutations` for Unix developers. Use an existing prefix
+or a TOML draft before editing the reviewed registry. Only the regular
+`mutations` worker supplies qualification evidence.
+
+On macOS arm64 with Rust 1.100.0, the final paired runs used a prebuilt
+xtask and fresh isolated build directories. Each pair had identical copied
+source hashes, selected cases, baseline names and verdicts. The first two
+rows measure debug campaigns. The last compares prebuilt review executables.
+
+| Workload | Previous command | Faster command | Result |
+|---|---:|---:|---|
+| `r1-page-edit-` | 67.99 s | 30.68 s | 14 of 14 detected in both |
+| `r1-observe-scan-collection-` and `r1-observe-scan-point-` | 45.06 s | 26.11 s | 17 of 17 detected in both |
+| Strict reconciliation | 8.30 s | 2.21 s | All five output files byte-identical |
+
+These are individual local runs, not a forecast for hosted CI. The preview
+reported a compiler error and a passing mutant as misses and rejected an
+ambiguous draft. The macOS xtask suite passed 420 tests with three ignored.
+Docker Linux arm64 passed 87 focused tests and detected a draft and a
+registered library mutation. The native Windows runner is unchanged.
+
+CI now reuses the optimized inventory build via `cargo r1-review`. The
+mutation jobs still require clean rebuilds. The planner selects 78 profile
+jobs for this tooling change. That full campaign has not run here. The
+[refreshed inventory](qualification.md) added 54 tooling decisions and
+13 blind spots. The 656 runtime and 20 driver gaps are unchanged.
+
 ## Architecture follow-up on 14 December 2026
 
 The [review](architecture-review.md) used `822c4c5f`. The six implementation
