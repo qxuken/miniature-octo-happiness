@@ -72,6 +72,15 @@ fn inputs(dir: &Path, pin: &str) -> Result<BTreeMap<String, String>> {
     Ok(pins)
 }
 
+pub(super) fn identity(row: &Value, dispatch: &Dispatch, attempt: u64) -> Result<(String, u64)> {
+    let label = row["os"].as_str().context("host")?;
+    let profile = row["profile"].as_str().context("profile")?;
+    let shard = &row["shard"];
+    let name = format!("r1-{label}-{profile}-{shard}-{attempt}");
+    let id = dispatch.jobs[&format!("R1 {label} {profile} shard {shard}")];
+    Ok((name, id))
+}
+
 fn replay(c: &mut Campaign<'_>, opts: &Options, dispatch: Dispatch) -> Result<()> {
     let d = &opts.dispatch;
     let mut pins = inputs(&opts.input, &opts.pins_sha256)?;
@@ -96,9 +105,7 @@ fn replay(c: &mut Campaign<'_>, opts: &Options, dispatch: Dispatch) -> Result<()
             _ => anyhow::bail!("unsupported worker"),
         };
         let profile = row["profile"].as_str().context("profile")?;
-        let shard = &row["shard"];
-        let name = format!("r1-{label}-{profile}-{shard}-{}", d.attempt);
-        let id = dispatch.jobs[&format!("R1 {label} {profile} shard {shard}")];
+        let (name, id) = identity(row, &dispatch, d.attempt)?;
         let Some(pin) = pins.remove(&name) else {
             missing.push(name);
             continue;

@@ -80,6 +80,40 @@ success, expected job names and runner labels. It returns a map of
 scheduled names to job IDs. A job may still be queued or have failed.
 Use the job conclusions and raw receipt checks below to verify execution.
 
+## Plan hosted Unix downloads
+
+Capture all artifact pages after the jobs snapshot. Keep both inputs and
+their pins. This offline planner uses the same schedule and dispatch checks
+as `verify-dispatch`. Omit `--base` for full plans.
+
+```bash
+set -eo pipefail
+gh api --paginate --slurp "repos/$repo/actions/runs/$run/artifacts?per_page=100" |
+  jq '[.[].artifacts[]]' >artifacts.json
+artifacts_pin=$(shasum -a 256 artifacts.json | cut -d' ' -f1)
+cargo +1.100.0 xtask qualify plan-hosted-unix \
+  --revision "$sha" --base "$base" --plan "$plan" --plan-sha256 "$pin" \
+  --hosted-plan "$hosted" --run-id "$run" --attempt "$attempt" \
+  --jobs jobs.json --jobs-sha256 "$jobs_pin" \
+  --artifacts artifacts.json --artifacts-sha256 "$artifacts_pin" >downloads.json
+jq '[.jobs[]] | group_by(.state) | map([.[0].state,length])' downloads.json
+jq -r '.jobs | to_entries[] | select(.value.state=="download") |
+  [.key,.value.zip.id,.value.zip.bytes,.value.zip.sha256] | @tsv' downloads.json >selected.tsv
+mkdir zips
+while read -r name id bytes hash; do
+  gh api "repos/$repo/actions/artifacts/$id/zip" >"zips/$name.zip"
+  test "$(wc -c <"zips/$name.zip")" -eq "$bytes"
+  echo "$hash  zips/$name.zip" | shasum -a 256 -c -
+done <selected.tsv
+```
+
+Only completed, successful Unix jobs with an unexpired matching artifact
+get download instructions. Each other row reports `pending`, `unsuccessful`,
+`missing` or `expired`. A missing artifact can reflect an incomplete API
+capture. Repeat the capture in a fresh directory if needed. The command
+rejects ambiguous matches, wrong revisions and wrong runs. A successful
+plan can have zero downloads and makes no claim of worker acceptance.
+
 ## Replay hosted Unix mutation jobs
 
 Use the same frozen inputs as [dispatch verification](#check-hosted-r1-dispatch).

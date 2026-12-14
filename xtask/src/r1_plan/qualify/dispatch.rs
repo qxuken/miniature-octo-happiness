@@ -11,6 +11,7 @@ use std::{
     path::PathBuf,
 };
 
+pub mod capture;
 pub mod unix;
 
 #[derive(Debug, Args)]
@@ -36,6 +37,7 @@ pub struct Options {
 }
 
 struct Dispatch {
+    pages: Vec<Value>,
     files: Files,
     passed: BTreeSet<u64>,
     jobs: BTreeMap<String, u64>,
@@ -54,16 +56,21 @@ fn load(run: &Run, opts: &Options) -> Result<Dispatch> {
     let jobs = check(&files, &manifest, &pages, opts.run_id, opts.attempt)?;
     let passed = successful_jobs(&pages);
     Ok(Dispatch {
+        pages,
         files,
         passed,
         jobs,
     })
 }
 
-fn successful_jobs(pages: &[Value]) -> BTreeSet<u64> {
+fn all_jobs(pages: &[Value]) -> impl Iterator<Item = &Value> {
     pages
         .iter()
         .flat_map(|page| page["jobs"].as_array().into_iter().flatten())
+}
+
+fn successful_jobs(pages: &[Value]) -> BTreeSet<u64> {
+    all_jobs(pages)
         .filter(|job| job["status"] == "completed" && job["conclusion"] == "success")
         .filter_map(|job| job["id"].as_u64())
         .collect()

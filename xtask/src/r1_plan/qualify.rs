@@ -53,6 +53,8 @@ pub enum Command {
     },
     /// Compare the hosted R1 plan and dispatched GitHub jobs against a frozen plan.
     VerifyDispatch(dispatch::Options),
+    /// List downloadable Unix worker ZIPs and unfinished jobs for a pinned attempt.
+    PlanHostedUnix(dispatch::capture::Options),
     /// Replay hosted macOS and Linux workers. Missing shards keep the result incomplete.
     VerifyHostedUnix(dispatch::unix::Options),
     /// Recompute the expected schedule and compare every file and the saved pin.
@@ -262,6 +264,7 @@ impl Command {
     pub fn run(self, run: &Run) -> Result<()> {
         match self {
             Self::VerifyDispatch(options) => dispatch::run(run, options),
+            Self::PlanHostedUnix(options) => dispatch::capture::run(run, options),
             Self::VerifyHostedUnix(options) => dispatch::unix::run(run, options),
             Self::VerifyWindows(options) => windows::run(run, options),
             Self::VerifyBundle(options) => bundle::run(run, options),
