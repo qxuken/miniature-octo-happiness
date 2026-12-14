@@ -7330,3 +7330,57 @@ and [candidate operator and compatibility run](https://github.com/qxuken/miniatu
 target `c33eab88`, before the replay integration. Neither can replace
 a PR check or prove release acceptance. Off-machine proof custody and
 deployment acceptance remain outstanding.
+
+### Read-only recovery of delivered operator images at 49a6b059
+
+[Image verification](qualification-automation.md#reopen-the-downloaded-operator-images)
+now follows the receipt check in the existing operator job. The new
+`ReadOnlyDatabase::storage_identity()` returns the 16-byte identity
+captured at open without further I/O. Compaction and read-only view
+tests verify preservation and distinguish a different identity or slot
+at full check.
+
+On macOS arm64 and Docker Linux arm64, both debug and release observers
+reopened all eight [previous drills](#operator-replay-at-4fd0e45c).
+Each observer checked 184 valid databases and rejected eight damaged
+headers. All 2,126 files, including the eight reports, had the same
+SHA-256 before and after replay on each host. Windows-origin files
+were read on Unix. Native Windows execution of the new step remains open.
+
+| File group per drill | Required result |
+|---|---|
+| Original, backup, restored, damaged | Three current revisions 4 with value 21 and retained revision 2 with value 11. Only the damaged header fails. |
+| Single writer and journal | Revision 4 with receipt 1, then restored revision 5 with receipt 2. Both stale copies remain at revision 3. |
+| Two writers and two journals | Checkpoint 5, value 77, slots 0 and 1023. Restored server 7, value 111 with both sequence-2 receipts. The stale server pair stays at 3 and the initial slot-1023 journal at 2 has no receipt. |
+
+Each host and observer profile rejected eight substitutions, including
+a valid foreign journal at the expected revision, swapped slots, stale
+server and journal images, a different checkpoint transcript, a repaired
+negative control, a damaged restore and a newer journal in the stale
+position. Reinstalling the originals passed. Each host passed one
+read-only unit test and all 13 storage decision tests per profile,
+plus strict observer Clippy. Source reconciliation found 12,993
+decisions in 257 files, 5,776 blind spots and 7,908 individual tooling
+gaps. No new individual runtime gaps were reported.
+
+Four fresh drills with controller and CLIs built from `49a6b059` also
+passed on the same two hosts in both CLI profiles. They added 340
+verified command outcomes and 1,144 files. A local PowerShell 7.6.10
+exercise substituted the prior Windows ZIP for the network download
+and used the Windows receipt metadata. It ran both Cargo commands
+on macOS against both extracted profiles. Actionlint 1.7.12 passed.
+
+To replay the [local archive](decisions/incident-images-49a6b05.sha256),
+keep the [earlier archive](decisions/incident-replay-4fd0e45.sha256)
+under `target/archived-proof`, verify the new checksum and extract
+to a fresh directory. From the source revision, run
+
+```bash
+cargo +1.100.0 build --offline --locked -p xtask
+bash "$extracted/tests"
+bash "$extracted/check"
+```
+
+Use an absolute path for `extracted`. Fresh extraction reproduced
+the reports, read-only checks and substitutions on macOS. Final
+candidate and off-machine archive acceptance remain open.

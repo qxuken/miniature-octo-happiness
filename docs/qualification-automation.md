@@ -539,3 +539,31 @@ replays the extracted receipts with pins from the original output.
 This runs within the existing job. Explicit historical Windows checkouts
 predating the step list skip that replay. Record this as a qualification
 gap when using such a checkout.
+
+### Reopen the downloaded operator images
+
+After verifying an incident receipt, use an observer built from the
+reviewed checkout to open the actual databases in the same directory.
+For example, with the release control above, run
+
+```bash
+cargo +1.100.0 run --offline --locked \
+  --manifest-path tools/incident-recovery/Cargo.toml \
+  --target-dir target/incident-recovery -- \
+  reopen "$extracted/operator-recovery-release"
+```
+
+The [observer](../tools/incident-recovery/src/main.rs) obtains a
+read-only lease and runs a full graph check on each valid database.
+It expects 23 valid images and a header-damaged negative control
+that must fail to open with `UnsupportedFormat`. The fixed case list
+includes original, backup, restored and intentionally stale images.
+Each server family must preserve the storage identity recorded by the
+operator. Each journal must refer to that server and contain the
+expected slot, revision, pending state and exact receipt bytes.
+Local journal acknowledgments have no bearing on follower durability.
+
+The operator job runs both checks on the downloaded package. The
+observer runs from the local Cargo target directory. Keep the downloaded
+executables as evidence only. Read-only open still requires an exclusive
+lease, so close any other handles to the extracted images first.
