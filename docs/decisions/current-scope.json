@@ -1,5 +1,6 @@
 {
   "schema_version": 2,
+  "native_macos_on_diff": true,
   "baseline": "c57c12362b58655fca0ce536617ed76528ea1e91",
   "source_files": {
     "apps/study-peer/src/main.rs": "784a39bdfdd83760cc707a2e6b3b87e083f37e648bc7e086988b34fec0ca0d6b",
@@ -219,7 +220,7 @@
     "xtask/src/quota_host.rs": "a73dbe33aef3c3fb96319d73ef2c59118db4419aabe66435ebd5fdfa202e7b8e",
     "xtask/src/quota_oracle.rs": "2e2be7f19cfd404eabe99e716a53f5eb97558b68431da95f1ba29b4ecc5c9bf9",
     "xtask/src/quota_writeback.rs": "946fba589218567fc275f45e648b8fed8cb87a91ef1dcc3a3bbf071b0fe2d4b4",
-    "xtask/src/r1_plan.rs": "e43b6da637f83e41fef26b35485a682afe4f7409e153e0e137dc4625bcc6c1d1",
+    "xtask/src/r1_plan.rs": "dc0e440a1089e4648441f38fa6888090b1e25f07358c737f9e572d5a67fd661b",
     "xtask/src/r1_plan/qualify.rs": "f913e6977543bdcb4a31110db666112168abee51afd4f73f008e77bd1a12e1d6",
     "xtask/src/r1_plan/qualify/bundle.rs": "f7776f7a844d9f08e26e6d088653278d590470643f2ec4bc4aa543687e716ba0",
     "xtask/src/r1_plan/qualify/comparison.rs": "45123a6542f5bde7e3c7dd897622aa474b66949cf70815d5a48b6353257b09f6",
@@ -526,7 +527,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "fd125cb68aac0629fa9cfb1b316e2fdd6aac7d6a238b3807b9232c5fc255b8be",
+    "xtask/tests/mutations.json": "72ea33a2d0e857460954bfe8f7d0e6a305e6e6cc9e02e04305c1f3d7f3478692",
     "xtask/tests/supervise.rs": "955720b31584d42599caa0b73c0f4a3e684455c591e9b72ed87f7777f312b474",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -638,7 +639,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 6396
+    "xtask::xtask": 6397
   },
   "groups": [
     {
@@ -101380,7 +101381,7 @@
           "paths.contains(file)",
           "previous.get(n) != Some(&c)"
         ],
-        "start_byte": 2771
+        "start_byte": 2988
       },
       "tests": [
         {
@@ -101428,7 +101429,7 @@
           "paths.contains(file)",
           "previous.get(n) != Some(&c)"
         ],
-        "start_byte": 2774
+        "start_byte": 2991
       },
       "tests": [
         {
@@ -101475,7 +101476,7 @@
         "conditions": [
           "changed"
         ],
-        "start_byte": 3231
+        "start_byte": 3448
       },
       "tests": [
         {
@@ -101513,7 +101514,7 @@
           "p.starts_with(\"xtask/src/\")",
           "p.starts_with(\"tools/decision-inventory/\")"
         ],
-        "start_byte": 3627
+        "start_byte": 3844
       },
       "tests": [
         {
@@ -101562,7 +101563,7 @@
           "p.starts_with(\"tools/decision-inventory/\")",
           "p.starts_with(\".github/workflows/\")"
         ],
-        "start_byte": 3627
+        "start_byte": 3844
       },
       "tests": [
         {
@@ -101627,7 +101628,7 @@
           "ledger.reference_files.contains_key(*p)",
           "old_ledger.reference_files.contains_key(*p)"
         ],
-        "start_byte": 3627
+        "start_byte": 3844
       },
       "tests": [
         {
@@ -101769,7 +101770,7 @@
           "ledger.reference_files.contains_key(*p)",
           "old_ledger.reference_files.contains_key(*p)"
         ],
-        "start_byte": 3780
+        "start_byte": 3997
       },
       "tests": [
         {
@@ -101852,7 +101853,7 @@
           "!p.ends_with(\".md\")",
           "ledger.reference_files.contains_key(*p)"
         ],
-        "start_byte": 3820
+        "start_byte": 4037
       },
       "tests": [
         {
@@ -101901,7 +101902,7 @@
           "ledger.reference_files.contains_key(*p)",
           "old_ledger.reference_files.contains_key(*p)"
         ],
-        "start_byte": 3820
+        "start_byte": 4037
       },
       "tests": [
         {
@@ -101963,7 +101964,7 @@
           "selection.full",
           "selection.names.contains(n)"
         ],
-        "start_byte": 4713
+        "start_byte": 5008
       },
       "tests": [
         {
@@ -102048,7 +102049,7 @@
           "selection.full",
           "selection.names.contains(n)"
         ],
-        "start_byte": 4716
+        "start_byte": 5011
       },
       "tests": [
         {
@@ -102131,7 +102132,7 @@
           "n.starts_with(\"r1-\")",
           "bound.contains(n)"
         ],
-        "start_byte": 4717
+        "start_byte": 5012
       },
       "tests": [
         {
@@ -102179,7 +102180,7 @@
           "selection.full",
           "selection.names.contains(n)"
         ],
-        "start_byte": 4776
+        "start_byte": 5071
       },
       "tests": [
         {
@@ -102231,7 +102232,7 @@
           "matches!(\n                    test,\n                    \"ffi::tests::file_factories_forward_options_and_preserve_stage_errors\"\n                        | \"ffi::decision_tests::native_path_length_boundary_and_encoding_contract\"\n                )",
           "c[\"exact_test\"]\n                    .as_str()\n                    .is_some_and(|n| n.starts_with(\"native_\"))"
         ],
-        "start_byte": 1553
+        "start_byte": 1749
       },
       "tests": [
         {
@@ -102353,7 +102354,7 @@
           "matches!(\n                    test,\n                    \"ffi::tests::file_factories_forward_options_and_preserve_stage_errors\"\n                        | \"ffi::decision_tests::native_path_length_boundary_and_encoding_contract\"\n                )",
           "c[\"exact_test\"]\n                    .as_str()\n                    .is_some_and(|n| n.starts_with(\"native_\"))"
         ],
-        "start_byte": 1584
+        "start_byte": 1780
       },
       "tests": [
         {
@@ -102453,7 +102454,7 @@
           "matches!(\n                c[\"file\"].as_str(),\n                Some(\"src/storage/file.rs\" | \"src/storage/replacement.rs\")\n            )",
           "test.starts_with(\"storage::file::\")"
         ],
-        "start_byte": 1618
+        "start_byte": 1814
       },
       "tests": [
         {
@@ -102502,7 +102503,7 @@
           "test.starts_with(\"storage::file::\")",
           "matches!(\n                    test,\n                    \"ffi::tests::file_factories_forward_options_and_preserve_stage_errors\"\n                        | \"ffi::decision_tests::native_path_length_boundary_and_encoding_contract\"\n                )"
         ],
-        "start_byte": 1618
+        "start_byte": 1814
       },
       "tests": [
         {
@@ -102564,7 +102565,7 @@
           "matches!(\n                    test,\n                    \"ffi::tests::file_factories_forward_options_and_preserve_stage_errors\"\n                        | \"ffi::decision_tests::native_path_length_boundary_and_encoding_contract\"\n                )",
           "c[\"exact_test\"]\n                    .as_str()\n                    .is_some_and(|n| n.starts_with(\"native_\"))"
         ],
-        "start_byte": 1618
+        "start_byte": 1814
       },
       "tests": [
         {
@@ -117903,6 +117904,163 @@
       ],
       "mutations": [
         "r1-proof-parent-sync"
+      ]
+    },
+    {
+      "name": "PLANNER-HOST-POLICY",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan.rs",
+        "owner": "affected",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "full",
+          "!ledger.native_macos_on_diff"
+        ],
+        "start_byte": 4249
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan.rs",
+          "name": "shared_changes_select_all_cases_without_duplicating_portable_workers"
+        }
+      ],
+      "mutations": [
+        "r1-planner-host-shared",
+        "r1-planner-host-policy"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PLANNER-HOST-ELIGIBLE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan.rs",
+        "owner": "render",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "case[\"os\"] != \"linux\"",
+          "sel.all_macos",
+          "darwin_case(case)"
+        ],
+        "start_byte": 7661
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan.rs",
+          "name": "shared_changes_select_all_cases_without_duplicating_portable_workers"
+        }
+      ],
+      "mutations": [
+        "r1-planner-host-linux",
+        "r1-planner-host-all",
+        "r1-planner-host-native"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PLANNER-HOST-NATIVE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan.rs",
+        "owner": "render",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "sel.all_macos",
+          "darwin_case(case)"
+        ],
+        "start_byte": 7687
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan.rs",
+          "name": "shared_changes_select_all_cases_without_duplicating_portable_workers"
+        }
+      ],
+      "mutations": [
+        "r1-planner-host-all",
+        "r1-planner-host-native"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        }
       ]
     }
   ],

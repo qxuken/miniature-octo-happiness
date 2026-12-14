@@ -53544,6 +53544,66 @@
       "exact_test": "proof_set::tests::restore_stops_on_copy_and_sync_failures_and_retries_fresh",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-planner-host-shared",
+      "file": "xtask/src/r1_plan.rs",
+      "old": "full && !ledger.native_macos_on_diff",
+      "new": "!ledger.native_macos_on_diff",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::tests::shared_changes_select_all_cases_without_duplicating_portable_workers",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-planner-host-policy",
+      "file": "xtask/src/r1_plan.rs",
+      "old": "full && !ledger.native_macos_on_diff",
+      "new": "full",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::tests::shared_changes_select_all_cases_without_duplicating_portable_workers",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-planner-host-linux",
+      "file": "xtask/src/r1_plan.rs",
+      "old": "case[\"os\"] != \"linux\"",
+      "new": "true",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::tests::shared_changes_select_all_cases_without_duplicating_portable_workers",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-planner-host-all",
+      "file": "xtask/src/r1_plan.rs",
+      "old": "sel.all_macos || darwin_case(case)",
+      "new": "darwin_case(case)",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::tests::shared_changes_select_all_cases_without_duplicating_portable_workers",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-planner-host-native",
+      "file": "xtask/src/r1_plan.rs",
+      "old": "sel.all_macos || darwin_case(case)",
+      "new": "sel.all_macos",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::tests::shared_changes_select_all_cases_without_duplicating_portable_workers",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

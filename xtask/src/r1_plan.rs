@@ -45,6 +45,10 @@ struct Registry {
 
 #[derive(Deserialize)]
 struct Ledger {
+    // Older campaigns duplicated every portable case on macOS when a
+    // shared change forced full case selection. Preserve their replay.
+    #[serde(default)]
+    native_macos_on_diff: bool,
     controls: Vec<Value>,
     reference_files: BTreeMap<String, String>,
 }
@@ -77,6 +81,7 @@ fn darwin_case(c: &Value) -> bool {
 
 struct Selection {
     full: bool,
+    all_macos: bool,
     names: BTreeSet<String>,
 }
 
@@ -125,7 +130,11 @@ fn affected(
                     || ledger.reference_files.contains_key(*p)
                     || old_ledger.reference_files.contains_key(*p)))
     });
-    Ok(Selection { full, names })
+    Ok(Selection {
+        full,
+        all_macos: full && !ledger.native_macos_on_diff,
+        names,
+    })
 }
 
 // Historical controls keep their original CLI names. A ledger reference brings
@@ -217,6 +226,7 @@ fn selection(
         Ok((
             Selection {
                 full: true,
+                all_macos: true,
                 names: BTreeSet::new(),
             },
             None,
@@ -235,7 +245,7 @@ fn render(registry: &Registry, ledger: &Ledger, sel: &Selection) -> Result<Files
         for &(n, case) in &campaign {
             let eligible = match os {
                 "ubuntu-latest" => case["os"] != "macos",
-                "macos-latest" => case["os"] != "linux" && (sel.full || darwin_case(case)),
+                "macos-latest" => case["os"] != "linux" && (sel.all_macos || darwin_case(case)),
                 _ => n.starts_with("r1-coordinator-"),
             };
             if eligible {
@@ -261,7 +271,12 @@ fn render(registry: &Registry, ledger: &Ledger, sel: &Selection) -> Result<Files
         "matrix.json".into(),
         serde_json::to_vec(&json!({"include":jobs}))?,
     );
-    eprintln!("R1 full={} profile jobs={}", sel.full, jobs.len());
+    eprintln!(
+        "R1 full={} all_macos={} profile jobs={}",
+        sel.full,
+        sel.all_macos,
+        jobs.len()
+    );
     Ok(files)
 }
 
@@ -278,12 +293,57 @@ mod tests {
     }
     fn ledger() -> Ledger {
         Ledger {
+            native_macos_on_diff: true,
             controls: vec![
                 json!({"name":"A","tests":[{"file":"tests/a.rs"}],"mutations":["r1-a"]}),
             ],
             reference_files: BTreeMap::new(),
         }
     }
+    #[test]
+    fn shared_changes_select_all_cases_without_duplicating_portable_workers() {
+        let mut registry = registry();
+        registry.cases.extend([
+            json!({"name":"r1-native","file":"src/storage/file.rs"}),
+            json!({"name":"r1-mac","file":"src/a.rs","os":"macos"}),
+            json!({"name":"r1-linux","file":"src/storage/file.rs","os":"linux"}),
+            json!({"name":"r1-coordinator-test","file":"src/a.rs"}),
+        ]);
+        let plan = |ledger: &Ledger, path| {
+            let selection = affected(
+                &registry,
+                ledger,
+                &registry,
+                ledger,
+                &BTreeSet::from([path]),
+            )
+            .unwrap();
+            render(&registry, ledger, &selection).unwrap()
+        };
+        let current = ledger();
+        let legacy: Ledger = serde_json::from_value(json!({
+            "controls":current.controls, "reference_files":{}
+        }))
+        .unwrap();
+        let shared = plan(&current, "xtask/src/support.rs");
+        let old = plan(&legacy, "xtask/src/support.rs");
+        assert_eq!(
+            shared["ubuntu-latest-0.txt"],
+            b"r1-a\nr1-ab\nr1-native\nr1-linux\nr1-coordinator-test\n"
+        );
+        assert_eq!(shared["windows-latest-0.txt"], b"r1-coordinator-test\n");
+        assert_eq!(shared["macos-latest-0.txt"], b"r1-native\nr1-mac\n");
+        assert_eq!(
+            old["macos-latest-0.txt"],
+            b"r1-a\nr1-ab\nr1-native\nr1-mac\nr1-coordinator-test\n"
+        );
+        assert_eq!(shared["ubuntu-latest-0.txt"], old["ubuntu-latest-0.txt"]);
+        assert_eq!(shared["windows-latest-0.txt"], old["windows-latest-0.txt"]);
+        for ledger in [&legacy, &current] {
+            assert!(!plan(ledger, "src/b.rs").contains_key("macos-latest-0.txt"));
+        }
+    }
+
     #[test]
     fn ledger_bound_cases_survive_full_and_affected_planning() {
         let mut registry = registry();
@@ -306,6 +366,7 @@ mod tests {
         };
         let full = Selection {
             full: true,
+            all_macos: true,
             names: BTreeSet::new(),
         };
         assert_eq!(selected(&full), ["r1-a", "r1-ab", "memory-depth-zero"]);
@@ -446,6 +507,7 @@ mod tests {
             }
             let sel = Selection {
                 full,
+                all_macos: full,
                 names: if requested {
                     BTreeSet::from([name.to_owned()])
                 } else {
