@@ -135,12 +135,16 @@ fn replay(c: &mut Campaign<'_>, opts: &Options, dispatch: Dispatch) -> Result<()
         }
     }
     ensure!(pins.is_empty(), "unscheduled hosted receipts");
-    let complete = !verified.is_empty() && missing.is_empty() && rejected.is_empty();
+    let complete = complete(verified.len(), missing.len(), rejected.len());
     c.evidence["replay"] = json!({"scope":"Hosted Unix R1 jobs only","revision":d.candidate.revision,
         "run_id":d.run_id,"attempt":d.attempt,"jobs_sha256":d.jobs_sha256,"plan_sha256":d.plan_sha256,
         "pins_sha256":opts.pins_sha256,"verified":verified,"missing":missing,"rejected":rejected,"complete":complete});
     ensure!(complete, "incomplete hosted Unix campaign");
     Ok(())
+}
+
+fn complete(verified: usize, missing: usize, rejected: usize) -> bool {
+    verified > 0 && missing == 0 && rejected == 0
 }
 
 pub fn run(run: &Run, opts: Options) -> Result<()> {
@@ -159,6 +163,14 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
 mod tests {
     use super::*;
     use crate::support::Scratch;
+
+    #[test]
+    fn completion_requires_a_verified_worker_and_no_missing_or_rejected_jobs() {
+        assert!(complete(1, 0, 0));
+        assert!(!complete(0, 0, 0));
+        assert!(!complete(1, 1, 0));
+        assert!(!complete(1, 0, 1));
+    }
 
     #[test]
     fn pin_binds_every_file_name_and_byte_in_sorted_order() {

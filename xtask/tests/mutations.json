@@ -51865,6 +51865,114 @@
       "exact_test": "resolution_stops_at_each_selected_field_and_preserves_the_suffix",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-hosted-guard-status",
+      "file": "xtask/src/r1_plan/qualify/dispatch.rs",
+      "old": "job[\"status\"] == \"completed\"",
+      "new": "true",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::dispatch::tests::publication_selection_and_job_outcomes_remain_separate",
+      "occurrence": 1,
+      "matches": 2
+    },
+    {
+      "name": "r1-hosted-guard-success",
+      "file": "xtask/src/r1_plan/qualify/dispatch.rs",
+      "old": "job[\"conclusion\"] == \"success\"",
+      "new": "true",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::dispatch::tests::publication_selection_and_job_outcomes_remain_separate",
+      "occurrence": 1,
+      "matches": 2
+    },
+    {
+      "name": "r1-hosted-guard-skipped",
+      "file": "xtask/src/r1_plan/qualify/dispatch.rs",
+      "old": "job[\"conclusion\"] == \"skipped\"",
+      "new": "true",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::dispatch::tests::skipped_entries_require_optional_publication_or_an_empty_matrix_placeholder",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-hosted-guard-publication",
+      "file": "xtask/src/r1_plan/qualify/dispatch.rs",
+      "old": "name == publication",
+      "new": "false",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::dispatch::tests::skipped_entries_require_optional_publication_or_an_empty_matrix_placeholder",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-hosted-guard-empty",
+      "file": "xtask/src/r1_plan/qualify/dispatch.rs",
+      "old": "rows.is_empty()",
+      "new": "true",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::dispatch::tests::skipped_entries_require_optional_publication_or_an_empty_matrix_placeholder",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-hosted-guard-placeholder",
+      "file": "xtask/src/r1_plan/qualify/dispatch.rs",
+      "old": "name == placeholder",
+      "new": "true",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::dispatch::tests::skipped_entries_require_optional_publication_or_an_empty_matrix_placeholder",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-hosted-guard-verified",
+      "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+      "old": "verified > 0",
+      "new": "true",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::dispatch::unix::tests::completion_requires_a_verified_worker_and_no_missing_or_rejected_jobs",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-hosted-guard-missing",
+      "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+      "old": "missing == 0",
+      "new": "true",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::dispatch::unix::tests::completion_requires_a_verified_worker_and_no_missing_or_rejected_jobs",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-hosted-guard-rejected",
+      "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+      "old": "rejected == 0",
+      "new": "true",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "r1_plan::qualify::dispatch::unix::tests::completion_requires_a_verified_worker_and_no_missing_or_rejected_jobs",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

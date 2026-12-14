@@ -101,6 +101,7 @@ fn check(
     let mut required = BTreeMap::new();
     let planner = "Reconcile and select R1 cases";
     let publication = "Windows logical publication controls";
+    let placeholder = "R1 ${{ matrix.os }} ${{ matrix.profile }} shard ${{ matrix.shard }}";
     required.insert(planner.to_owned(), "ubuntu-latest");
     let rows = matrix["include"].as_array().context("invalid matrix")?;
     for job in rows {
@@ -148,10 +149,7 @@ fn check(
             };
             ensure!(seen.insert(name), "duplicate dispatch {name}");
             if job["conclusion"] == "skipped"
-                && (name == publication
-                    || (rows.is_empty()
-                        && name
-                            == "R1 ${{ matrix.os }} ${{ matrix.profile }} shard ${{ matrix.shard }}"))
+                && (name == publication || (rows.is_empty() && name == placeholder))
             {
                 ensure!(!required.contains_key(name), "required job skipped");
                 continue;
@@ -206,6 +204,58 @@ mod tests {
                 json!({"total_count":3,"jobs":[publication]}),
             ],
         )
+    }
+
+    #[test]
+    fn skipped_entries_require_optional_publication_or_an_empty_matrix_placeholder() {
+        let (mut files, mut manifest, mut pages) = fixture();
+        let placeholder = "R1 ${{ matrix.os }} ${{ matrix.profile }} shard ${{ matrix.shard }}";
+        let publication = "Windows logical publication controls";
+        let probe =
+            |files: &Files, manifest: &Value, pages: &mut [Value], name: &str, conclusion: &str| {
+                let job = &mut pages[1]["jobs"][0];
+                job["name"] = json!(format!("decision-inventory / {name}"));
+                job["conclusion"] = json!(conclusion);
+                check(files, manifest, pages, 9, 1).is_ok()
+            };
+        assert!(!probe(
+            &files,
+            &manifest,
+            &mut pages,
+            publication,
+            "skipped"
+        ));
+        manifest["r1"]["windows_publication"]["required"] = json!(false);
+        assert!(probe(&files, &manifest, &mut pages, publication, "skipped"));
+        assert!(!probe(
+            &files,
+            &manifest,
+            &mut pages,
+            publication,
+            "success"
+        ));
+        assert!(!probe(&files, &manifest, &mut pages, "other", "skipped"));
+        assert!(!probe(
+            &files,
+            &manifest,
+            &mut pages,
+            placeholder,
+            "skipped"
+        ));
+        files.insert("matrix.json".into(), br#"{"include":[]}"#.to_vec());
+        pages[0]["jobs"].as_array_mut().unwrap().pop();
+        for page in &mut pages {
+            page["total_count"] = json!(2);
+        }
+        assert!(probe(&files, &manifest, &mut pages, placeholder, "skipped"));
+        assert!(!probe(&files, &manifest, &mut pages, "other", "skipped"));
+        assert!(!probe(
+            &files,
+            &manifest,
+            &mut pages,
+            placeholder,
+            "success"
+        ));
     }
 
     #[test]

@@ -222,9 +222,9 @@
     "xtask/src/r1_plan/qualify.rs": "2408f50d7c8ec45e4ca855f56aec16e8bd01737f65b586d9ee5ec4f8c1f8d450",
     "xtask/src/r1_plan/qualify/bundle.rs": "f7776f7a844d9f08e26e6d088653278d590470643f2ec4bc4aa543687e716ba0",
     "xtask/src/r1_plan/qualify/comparison.rs": "45123a6542f5bde7e3c7dd897622aa474b66949cf70815d5a48b6353257b09f6",
-    "xtask/src/r1_plan/qualify/dispatch.rs": "0385238a3baf633b621eec6eff5e54396661175b9c59843d90c3b27d45e30d89",
+    "xtask/src/r1_plan/qualify/dispatch.rs": "0fee5ea6ed68331fff5d9be1bb5fb0b4d6a8b26009d1bbf1b7a2e76564616a0a",
     "xtask/src/r1_plan/qualify/dispatch/capture.rs": "ab0a3dbcdb53706143c3d0be3f34da0ef2e59f37c21d278a9f5103bb8c64e4a3",
-    "xtask/src/r1_plan/qualify/dispatch/unix.rs": "60138bf96604160f41722180f9ba185b99a150abaa5fc71fef1cb0a05a1ce34e",
+    "xtask/src/r1_plan/qualify/dispatch/unix.rs": "5d6705a11488c26d30b2929648c5de2f1ed40c5c64a87b6832511a49eed1ed88",
     "xtask/src/r1_plan/qualify/windows.rs": "ede74d2edf20620cd990594b567bb2243eed16531501b748b61f33bde9c2f027",
     "xtask/src/r1_plan/qualify/worker.rs": "a6a638ab2a4fef64e4d855f0294d5e45a87efde0f8201757bea8a394cab04ecf",
     "xtask/src/r1_plan/qualify/worker/hosts.rs": "82d87aaa74ba5880da85da85ab5efa2ef1089ee5ed08309bfb023bdd5146b620",
@@ -523,7 +523,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "1c74ae2fa6b3a7c1fcea34326da79721d25a22ce7eabac338ba979943306906a",
+    "xtask/tests/mutations.json": "a01c9c0433dfd9936ec3c2722a7cb37cb18446bdf995dd9f8d86cd8792ab12f2",
     "xtask/tests/supervise.rs": "955720b31584d42599caa0b73c0f4a3e684455c591e9b72ed87f7777f312b474",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -113900,6 +113900,475 @@
             true
           ],
           "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-SUCCESS-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch.rs",
+        "owner": "successful_jobs",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "job[\"status\"] == \"completed\"",
+          "job[\"conclusion\"] == \"success\""
+        ],
+        "start_byte": 2149
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch.rs",
+          "name": "publication_selection_and_job_outcomes_remain_separate"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-guard-status",
+        "r1-hosted-guard-success"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-SKIP-4-IF",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch.rs",
+        "owner": "check",
+        "kind": "if",
+        "conditions": [
+          "job[\"conclusion\"] == \"skipped\"",
+          "name == publication",
+          "rows.is_empty()",
+          "name == placeholder"
+        ],
+        "start_byte": 5454
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch.rs",
+          "name": "skipped_entries_require_optional_publication_or_an_empty_matrix_placeholder"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-guard-skipped",
+        "r1-hosted-guard-publication",
+        "r1-hosted-guard-empty",
+        "r1-hosted-guard-placeholder"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-SKIP-4",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch.rs",
+        "owner": "check",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "job[\"conclusion\"] == \"skipped\"",
+          "name == publication",
+          "rows.is_empty()",
+          "name == placeholder"
+        ],
+        "start_byte": 5457
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch.rs",
+          "name": "skipped_entries_require_optional_publication_or_an_empty_matrix_placeholder"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-guard-skipped",
+        "r1-hosted-guard-publication",
+        "r1-hosted-guard-empty",
+        "r1-hosted-guard-placeholder"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-SKIP-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch.rs",
+        "owner": "check",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "name == publication",
+          "rows.is_empty()",
+          "name == placeholder"
+        ],
+        "start_byte": 5508
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch.rs",
+          "name": "skipped_entries_require_optional_publication_or_an_empty_matrix_placeholder"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-guard-publication",
+        "r1-hosted-guard-empty",
+        "r1-hosted-guard-placeholder"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-SKIP-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch.rs",
+        "owner": "check",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "rows.is_empty()",
+          "name == placeholder"
+        ],
+        "start_byte": 5532
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch.rs",
+          "name": "skipped_entries_require_optional_publication_or_an_empty_matrix_placeholder"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-guard-empty",
+        "r1-hosted-guard-placeholder"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-COMPLETE-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+        "owner": "complete",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "verified > 0",
+          "missing == 0"
+        ],
+        "start_byte": 5462
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "completion_requires_a_verified_worker_and_no_missing_or_rejected_jobs"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-guard-verified",
+        "r1-hosted-guard-missing"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "HOSTED-COMPLETE-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+        "owner": "complete",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "verified > 0",
+          "missing == 0",
+          "rejected == 0"
+        ],
+        "start_byte": 5462
+      },
+      "tests": [
+        {
+          "file": "xtask/src/r1_plan/qualify/dispatch/unix.rs",
+          "name": "completion_requires_a_verified_worker_and_no_missing_or_rejected_jobs"
+        }
+      ],
+      "mutations": [
+        "r1-hosted-guard-verified",
+        "r1-hosted-guard-missing",
+        "r1-hosted-guard-rejected"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false
+          ],
+          "outcome": false
         }
       ]
     }
