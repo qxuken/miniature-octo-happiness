@@ -1,5 +1,44 @@
 # Work remaining after the first review checkpoints
 
+## R1 service diagnostics and task admission on 14 December 2026
+
+Runtime gaps fell from 132 to **56 of 4,143**. The
+[shared service review](decisions/app-support-current.md) reconciled
+20 records in the snapshot and coordinator binaries. The
+[task review](decisions/task-admission-current.md) reconciled 56 in
+the task CLI and library. All other runtime dispositions stayed
+unchanged. The remaining records belong to Study (29), snapshot
+replication (15), the derive macros (8) and the coordinator (4).
+
+The notice tests separate the UTF-8 byte limit from a stopped or full
+queue. The profile test checks all nine database limits and duplicate
+bits. The task CLI tests distinguish the intended argument error from
+a failure to open the sentinel file. A process-test preview initially
+refused all ten task cases because Cargo reused the integration test
+while rebuilding the application. The preview now verifies the selected
+application source and a fresh binary for each mutation. A cached test
+driver must have been compiled in that preview's baselines. The new
+regression rejects missing, stale and unrelated artifacts.
+
+On macOS arm64 with Rust 1.100.0 at `b198c376`, the preview and the
+two isolated runs used identical copied inputs. The runner marked the
+checkout dirty because it also copied an unrelated untracked example.
+No release qualification is claimed. Each run covered six baseline
+commands and 34 cases across `r1-app-support-` and `r1-tasks-admission-`.
+All expected test names, exit codes and process cleanup reports matched.
+
+| Check | Debug | Release |
+| --- | ---: | ---: |
+| Isolated mutations | 34/34 in 81.82 s | 34/34 in 136.07 s |
+| Four affected packages with all features | 629 passed, 5 ignored | 629 passed, 5 ignored |
+
+Formatting, Clippy with warnings denied for the four packages and
+strict reconciliation passed. The [generated summary](qualification.md)
+counts 20 driver and 8,133 tooling gaps. The preview changes added eleven
+tooling records. The inventory still reports 5,971 AST blind spots.
+The two mutation runs kept roughly 3 MiB of receipts combined after
+automatic removal of build outputs and source copies.
+
 ## R1 publication and typed restore on 14 December 2026
 
 Individual runtime gaps fell from 656 to **132 of 4,143**. The
@@ -30,11 +69,12 @@ Cargo outputs after success. Two selected controls passed again in each
 profile, leaving the reports and logs and neither scratch directory.
 The local worker still seals evidence before cleanup. The original pair
 of 28-case runs occupied about 151 MiB with scratch and 2.6 MiB for
-the retained receipts. No historical archive was retired.
+the retained receipts. This checkpoint left the historical archives intact.
 
-Next review the task CLI and library (56), Study (29), replication CLI
-(29), coordinator (10) and derive macros (8). The [generated summary](qualification.md)
-also counts 20 driver gaps, 8,122 tooling gaps and 5,971 AST blind spots.
+At that checkpoint, the remaining runtime records covered the task CLI
+and library (56), Study (29), replication CLI (29), coordinator (10)
+and derive macros (8). There were also 20 driver gaps, 8,122 tooling
+gaps and 5,971 AST blind spots.
 The plan against the PR merge base schedules 80 profile jobs. Local
 results do not replace hosted or native Windows verification. Continue
 R2–R7 after reconciliation and keep follower durability separate.
