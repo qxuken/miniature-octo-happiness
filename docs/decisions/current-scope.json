@@ -506,7 +506,7 @@
     "tests/replication.rs": "f63e0752a54dc5b2cf3618071fa1a050852f76065b776cd379db2eeb18e7df23",
     "tests/retention.rs": "8a690d6cf617e7677b0afca176cbab9f73c29af4e5a34700aff2c318b6319b53",
     "tests/salvage.rs": "1d9d7ce33fb29d6c9d5200752351db8b231f837f29b6db97f6a36781d1239773",
-    "tests/schema.rs": "59b13c195c4275683f5c711b70348fff5f44c1a0ad6d704ab0de5b0db7e8a790",
+    "tests/schema.rs": "2a10a2d260a0c055e1e81c7e4985c544a067edf7a93936c0b9812e5f5a661461",
     "tests/schema_decisions.rs": "ca5f9e7a26c635791848e70365c4f21be59bf38ab2d6117579ec69a954b8fb07",
     "tests/storage_capacity.rs": "443a48288e09e810a3d384163c7ddbb8671bfeeb4422ecb19c60d22005c342ef",
     "tests/storage_decisions.rs": "f428bc81d0ac80cdb43973486cd03de74598da3c12b6c84fd0b68cc265a8ccc8",
@@ -530,7 +530,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "f4ac49e3c7b02b2fa165df517ac86ae31b9fd96833c009787179d8d403fcfb7a",
+    "xtask/tests/mutations.json": "c8d8ecd532356a1918d3e1ad8d2aeaca54ca35e455f12f4fb6f7b7c0aae6f659",
     "xtask/tests/supervise.rs": "955720b31584d42599caa0b73c0f4a3e684455c591e9b72ed87f7777f312b474",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -119815,6 +119815,1134 @@
       ],
       "mutations": [
         "r1-users-age-overflow"
+      ]
+    },
+    {
+      "name": "USER-DECODE-SCHEMA-VALIDATE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "decode",
+        "kind": "try_propagation",
+        "conditions": [
+          "schema.validate(&record)"
+        ],
+        "start_byte": 2655
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_migration_rolls_back_invalid_keys_records_descriptors_and_index"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-schema-validate"
+      ]
+    },
+    {
+      "name": "USER-DECODE-MANDATORY-LOOP",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "decode",
+        "kind": "for_iteration",
+        "conditions": [
+          "[\n            (NAME, Kind::Bytes),\n            (EMAIL, Kind::Bytes),\n            (\n                if record.version() == 3 {\n                    AGE_MONTHS\n                } else {\n                    AGE_YEARS\n                },\n                Kind::Unsigned,\n            ),\n        ]"
+        ],
+        "start_byte": 2754
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_decoder_checks_descriptor_contract_after_engine_validation"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-mandatory-loop"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "USER-DECODE-MISSING-FIELD",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "decode",
+        "kind": "if",
+        "conditions": [
+          "schema\n                .field(id)?\n                .is_none_or(|field| field.kind != kind || field.nullable || !field.required)"
+        ],
+        "start_byte": 3074
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_decoder_checks_descriptor_contract_after_engine_validation"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-missing-field"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "USER-DECODE-FIELD-SHAPE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "decode",
+        "kind": "short_circuit_or",
+        "conditions": [
+          "field.kind != kind",
+          "field.nullable",
+          "!field.required"
+        ],
+        "start_byte": 3148
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_decoder_checks_descriptor_contract_after_engine_validation"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-field-shape-1",
+        "r1-user-decode-field-shape-2",
+        "r1-user-decode-field-shape-3"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "USER-DECODE-EMPTY-TEXT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "decode",
+        "kind": "if",
+        "conditions": [
+          "text(&name)?.is_empty()",
+          "text(&email)?.is_empty()"
+        ],
+        "start_byte": 3531
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_decoder_rejects_bad_text_in_stored_and_default_fields"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-empty-text-1",
+        "r1-user-decode-empty-text-2"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "USER-DECODE-NAME-UTF8",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "decode",
+        "kind": "try_propagation",
+        "conditions": [
+          "text(&name)"
+        ],
+        "start_byte": 3545
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_decoder_rejects_bad_text_in_stored_and_default_fields"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-name-utf8"
+      ]
+    },
+    {
+      "name": "USER-DECODE-EMAIL-UTF8",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "decode",
+        "kind": "try_propagation",
+        "conditions": [
+          "text(&email)"
+        ],
+        "start_byte": 3573
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_decoder_rejects_bad_text_in_stored_and_default_fields"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-email-utf8"
+      ]
+    },
+    {
+      "name": "USER-DECODE-MISSING-NICKNAME",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "decode",
+        "kind": "try_propagation",
+        "conditions": [
+          "schema.field(NICKNAME)?.ok_or(Error::Incompatible)"
+        ],
+        "start_byte": 4277
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_decoder_checks_descriptor_contract_after_engine_validation"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-missing-nickname"
+      ]
+    },
+    {
+      "name": "USER-DECODE-NICK-SHAPE",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "decode",
+        "kind": "if",
+        "conditions": [
+          "field.kind != Kind::Bytes",
+          "!field.nullable",
+          "field.required"
+        ],
+        "start_byte": 4292
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_decoder_checks_descriptor_contract_after_engine_validation"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-nick-shape-1",
+        "r1-user-decode-nick-shape-2",
+        "r1-user-decode-nick-shape-3"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "USER-DECODE-NICK-ITERATION",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "decode",
+        "kind": "for_iteration",
+        "conditions": [
+          "[&nickname, &effective_nickname].into_iter().flatten()"
+        ],
+        "start_byte": 4608
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_decoder_rejects_bad_text_in_stored_and_default_fields"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-nick-iteration"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "USER-DECODE-NICK-TEXT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "decode",
+        "kind": "if",
+        "conditions": [
+          "value.kind() != Kind::None"
+        ],
+        "start_byte": 4690
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_decoder_rejects_bad_text_in_stored_and_default_fields"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-nick-text"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "USER-DECODE-NICK-UTF8",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "decode",
+        "kind": "try_propagation",
+        "conditions": [
+          "text(value)"
+        ],
+        "start_byte": 4749
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_decoder_rejects_bad_text_in_stored_and_default_fields"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-nick-utf8"
+      ]
+    },
+    {
+      "name": "USER-DECODE-NICK-READ",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "nickname",
+        "kind": "match",
+        "conditions": [
+          "&self.nickname"
+        ],
+        "start_byte": 5473
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_decoder_rejects_bad_text_in_stored_and_default_fields"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-nick-read-1",
+        "r1-user-decode-nick-read-2",
+        "r1-user-decode-nick-read-3"
+      ],
+      "arms": [
+        "None",
+        "Some (v)",
+        "Some (v)"
+      ]
+    },
+    {
+      "name": "USER-DECODE-NICK-GUARD",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "nickname",
+        "kind": "match_guard",
+        "conditions": [
+          "v.kind() == Kind::None"
+        ],
+        "start_byte": 5558
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_decoder_rejects_bad_text_in_stored_and_default_fields"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-nick-guard"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "USER-DECODE-NICK-UPDATE",
+      "disposition": "match_arm_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "set_nickname",
+        "kind": "match",
+        "conditions": [
+          "nickname"
+        ],
+        "start_byte": 12012
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_decoder_rejects_bad_text_in_stored_and_default_fields"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-nick-update-1",
+        "r1-user-decode-nick-update-2",
+        "r1-user-decode-nick-update-3"
+      ],
+      "arms": [
+        "NicknameUpdate :: Missing",
+        "NicknameUpdate :: None",
+        "NicknameUpdate :: Text (text)"
+      ]
+    },
+    {
+      "name": "USER-DECODE-LOAD-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "load",
+        "kind": "try_propagation",
+        "conditions": [
+          "key(id)"
+        ],
+        "start_byte": 7701
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_collection_errors_propagate_without_publishing_a_partial_draft"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-load-key"
+      ]
+    },
+    {
+      "name": "USER-DECODE-LOAD-FOREIGN",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "load",
+        "kind": "try_propagation",
+        "conditions": [
+          "view.get_record(self.records, &key(id)?)"
+        ],
+        "start_byte": 7703
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_collection_errors_propagate_without_publishing_a_partial_draft"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-load-foreign"
+      ]
+    },
+    {
+      "name": "USER-DECODE-FIND-FOREIGN",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "find_by_email",
+        "kind": "try_propagation",
+        "conditions": [
+          "view.get_record(self.emails, email.as_bytes())"
+        ],
+        "start_byte": 8256
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_collection_errors_propagate_without_publishing_a_partial_draft"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-find-foreign"
+      ]
+    },
+    {
+      "name": "USER-DECODE-INDEX-FOREIGN",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "check_index",
+        "kind": "try_propagation",
+        "conditions": [
+          "tx\n            .get(self.emails, user.email().as_bytes())"
+        ],
+        "start_byte": 8812
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_collection_errors_propagate_without_publishing_a_partial_draft"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-index-foreign"
+      ]
+    },
+    {
+      "name": "USER-DECODE-INSERT-PRIMARY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "insert_v1",
+        "kind": "try_propagation",
+        "conditions": [
+          "tx.get(self.records, &key)"
+        ],
+        "start_byte": 9429
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_collection_errors_propagate_without_publishing_a_partial_draft"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-insert-primary"
+      ]
+    },
+    {
+      "name": "USER-DECODE-INSERT-EMAIL",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "insert_v1",
+        "kind": "try_propagation",
+        "conditions": [
+          "tx.get(self.emails, email.as_bytes())"
+        ],
+        "start_byte": 9586
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_collection_errors_propagate_without_publishing_a_partial_draft"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-insert-email"
+      ]
+    },
+    {
+      "name": "USER-DECODE-INSERT-SCHEMA",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "insert_v1",
+        "kind": "try_propagation",
+        "conditions": [
+          "Schema::load(tx, self.schemas, USER_TYPE, 1)"
+        ],
+        "start_byte": 9735
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_collection_errors_propagate_without_publishing_a_partial_draft"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-insert-schema"
+      ]
+    },
+    {
+      "name": "USER-DECODE-SCAN",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "migrate",
+        "kind": "try_propagation",
+        "conditions": [
+          "tx.scan(self.records)"
+        ],
+        "start_byte": 14566
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_collection_errors_propagate_without_publishing_a_partial_draft"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-scan"
+      ]
+    },
+    {
+      "name": "USER-DECODE-INSERT-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "insert_v1",
+        "kind": "try_propagation",
+        "conditions": [
+          "key(id)"
+        ],
+        "start_byte": 9269
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_insert_admission_rolls_back_the_entire_draft"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-insert-key"
+      ]
+    },
+    {
+      "name": "USER-DECODE-RAW",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "load",
+        "kind": "try_propagation",
+        "conditions": [
+          "Record::from_value(raw)"
+        ],
+        "start_byte": 7796
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_writers_preserve_missing_and_malformed_record_errors"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-raw"
+      ]
+    },
+    {
+      "name": "USER-DECODE-RENAME-LOAD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "rename",
+        "kind": "try_propagation",
+        "conditions": [
+          "self\n                .load(tx, id)"
+        ],
+        "start_byte": 11050
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_writers_preserve_missing_and_malformed_record_errors"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-rename-load"
+      ]
+    },
+    {
+      "name": "USER-DECODE-RENAME-ABSENT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "rename",
+        "kind": "try_propagation",
+        "conditions": [
+          "self\n                .load(tx, id)?\n                .ok_or(Error::Engine(weekend_db::Error::NotFound))"
+        ],
+        "start_byte": 11118
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_writers_preserve_missing_and_malformed_record_errors"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-rename-absent"
+      ]
+    },
+    {
+      "name": "USER-DECODE-NICKNAME-LOAD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "set_nickname",
+        "kind": "try_propagation",
+        "conditions": [
+          "self\n                .load(tx, id)"
+        ],
+        "start_byte": 11811
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_writers_preserve_missing_and_malformed_record_errors"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-nickname-load"
+      ]
+    },
+    {
+      "name": "USER-DECODE-NICKNAME-ABSENT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "set_nickname",
+        "kind": "try_propagation",
+        "conditions": [
+          "self\n                .load(tx, id)?\n                .ok_or(Error::Engine(weekend_db::Error::NotFound))"
+        ],
+        "start_byte": 11879
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_writers_preserve_missing_and_malformed_record_errors"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-nickname-absent"
+      ]
+    },
+    {
+      "name": "USER-DECODE-EMAIL-LOAD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "set_email",
+        "kind": "try_propagation",
+        "conditions": [
+          "self\n                .load(tx, id)"
+        ],
+        "start_byte": 12819
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_writers_preserve_missing_and_malformed_record_errors"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-email-load"
+      ]
+    },
+    {
+      "name": "USER-DECODE-EMAIL-ABSENT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "set_email",
+        "kind": "try_propagation",
+        "conditions": [
+          "self\n                .load(tx, id)?\n                .ok_or(Error::Engine(weekend_db::Error::NotFound))"
+        ],
+        "start_byte": 12887
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_writers_preserve_missing_and_malformed_record_errors"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-email-absent"
+      ]
+    },
+    {
+      "name": "USER-DECODE-DELETE-LOAD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "delete",
+        "kind": "try_propagation",
+        "conditions": [
+          "self\n                .load(tx, id)"
+        ],
+        "start_byte": 13771
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_writers_preserve_missing_and_malformed_record_errors"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-delete-load"
+      ]
+    },
+    {
+      "name": "USER-DECODE-DELETE-ABSENT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "delete",
+        "kind": "try_propagation",
+        "conditions": [
+          "self\n                .load(tx, id)?\n                .ok_or(Error::Engine(weekend_db::Error::NotFound))"
+        ],
+        "start_byte": 13839
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_writers_preserve_missing_and_malformed_record_errors"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-delete-absent"
+      ]
+    },
+    {
+      "name": "USER-DECODE-LOAD-SCHEMA",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "load",
+        "kind": "try_propagation",
+        "conditions": [
+          "Schema::load(view, self.schemas, USER_TYPE, record.version())"
+        ],
+        "start_byte": 8025
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_migration_rolls_back_invalid_keys_records_descriptors_and_index"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-load-schema"
+      ]
+    },
+    {
+      "name": "USER-DECODE-LOAD-DECODE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "load",
+        "kind": "try_propagation",
+        "conditions": [
+          "User::decode(id, record, schema)"
+        ],
+        "start_byte": 8076
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_migration_rolls_back_invalid_keys_records_descriptors_and_index"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-load-decode"
+      ]
+    },
+    {
+      "name": "USER-DECODE-PUBLISH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "migrate",
+        "kind": "try_propagation",
+        "conditions": [
+          "target_schema.publish(tx, self.schemas)"
+        ],
+        "start_byte": 14519
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_migration_rolls_back_invalid_keys_records_descriptors_and_index"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-publish"
+      ]
+    },
+    {
+      "name": "USER-DECODE-SHORT-KEY",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "migrate",
+        "kind": "try_propagation",
+        "conditions": [
+          "raw_id\n                        .as_slice()\n                        .try_into()\n                        .map_err(|_| Error::InvalidRecord)"
+        ],
+        "start_byte": 14842
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_migration_rolls_back_invalid_keys_records_descriptors_and_index"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-short-key"
+      ]
+    },
+    {
+      "name": "USER-DECODE-MIGRATION-LOAD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "migrate",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.load(tx, id)"
+        ],
+        "start_byte": 14908
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_migration_rolls_back_invalid_keys_records_descriptors_and_index"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-migration-load"
+      ]
+    },
+    {
+      "name": "USER-DECODE-MIGRATION-INDEX",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "migrate",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.check_index(tx, &user)"
+        ],
+        "start_byte": 14983
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_migration_rolls_back_invalid_keys_records_descriptors_and_index"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-migration-index"
+      ]
+    },
+    {
+      "name": "USER-DECODE-MIGRATION-DECODE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "migrate",
+        "kind": "try_propagation",
+        "conditions": [
+          "User::decode(id, record.clone(), target_schema.clone())"
+        ],
+        "start_byte": 15973
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_migration_rolls_back_invalid_keys_records_descriptors_and_index"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-migration-decode"
+      ]
+    },
+    {
+      "name": "USER-DECODE-FIND-LOAD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-db::typed",
+        "file": "examples/support/users.rs",
+        "owner": "find_by_email",
+        "kind": "try_propagation",
+        "conditions": [
+          "self.load(view, id)"
+        ],
+        "start_byte": 8497
+      },
+      "tests": [
+        {
+          "file": "tests/schema.rs",
+          "name": "user_decoder_rejects_bad_text_in_stored_and_default_fields"
+        }
+      ],
+      "mutations": [
+        "r1-user-decode-find-load"
       ]
     }
   ],
