@@ -6248,3 +6248,40 @@ To repeat the checks, extract the verified earlier resume archive into
 macOS with the locked dependencies cached. The Docker script records the
 local image and cache volume used on Linux. Independent NAS custody,
 Windows receipt replay and combined coverage verification remain open.
+
+## Native parent comparison at 35ae6dd
+
+The new [coverage comparison](coverage-executables.md#compare-two-full-native-replays)
+checks the two saved verifier receipts and their pinned full collectors.
+The four Rust 1.100.0 debug and release builds across macOS arm64 and
+Docker Linux arm64 returned identical JSON. A separate comparison against
+both historical CSVs reproduced the exact per-label gaps across 68 targets.
+The command exited 1 as required. Eleven targets were unqualified on both
+hosts, with an additional empty test on macOS. The macOS fixture commit
+and dirty verifier checkout prevent exact clean qualification as well.
+This comparison reuses the prior native LLVM replays at `4f9f435`.
+
+Eleven altered input pairs failed before report emission on macOS.
+Two broke the replay or collector digest. Nine recomputed both pins
+after changing selection, mode, compiler host, result membership
+(omission or duplicate), row status, measured count, source inventory
+or labels. Both original digests come from the checksummed archives.
+
+The initial scratch repositories lacked HEAD. Five tests on each host
+failed when Git exited 128. Committing the identical source tree in each
+scratch repository fixed the setup. Strict Clippy passed and the xtask
+binary passed 336 tests on macOS with three ignored and 368 on Linux
+with one ignored per profile. Inventory reconciliation found 12,548
+decisions in 246 files, 5,478 scanner blind spots and zero failures.
+The new comparator adds 33 open tooling records, bringing the total to
+7,514 including 5,486 in the xtask binary. Runtime and driver queues
+remain clear. Compiler MC/DC remains unmeasured.
+
+Verify the [archive digest](decisions/r1-coverage-pair-35ae6dd.sha256) in
+`target/archived-proof`. Extract into a fresh directory and run
+`sh restore.sh` with Git, shasum, tar and Node.js. This checks the source
+tree, pinned receipt copies, logs, four reports and both CSVs. To rebuild
+with cached locked dependencies, run `bash "$PWD/check" mac` on macOS.
+The Docker script records the local Linux cache volume and image.
+Independent storage, resolving the missing parent measurements, Windows
+receipt verification and a combined candidate gate remain open.

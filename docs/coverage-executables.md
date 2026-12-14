@@ -534,3 +534,57 @@ Run the following on macOS and Linux against the clean revision.
 cargo +1.100.0 xtask mutations --case r1-cov-replay- --toolchain 1.100.0
 cargo +1.100.0 xtask mutations --case r1-cov-replay- --toolchain 1.100.0 --release
 ```
+
+### Compare two full native replays
+
+Run `verify-coverage` on each native host first. Preserve the SHA-256
+of each verifier's `evidence.json` independently. Under a common input
+directory, make `mac/` and `linux/` with these two files in each.
+
+| File | Origin |
+|---|---|
+| `replay.json` | The verifier's complete `evidence.json`, including its verified flag and replay summary |
+| `collector.json` | The corresponding full collection's `evidence.json`, hashed in the replay summary |
+
+Use the original bytes. The following command compares their parent
+reports on either Unix host. It requires the candidate commit in Git.
+
+```sh
+cargo +1.100.0 xtask qualify compare-coverage \
+  --revision "$sha" --input "$pair" \
+  --mac-sha256 "$mac_replay_pin" --linux-sha256 "$linux_replay_pin" \
+  >target/parent-comparison.json
+```
+
+The comparison checks both pins, collector digests, source inventories,
+arm64 compiler targets, condition mode, full selection, eligible objects
+and individual outcomes. It derives the measured counts and requires
+the native verdicts to agree. Malformed inputs fail before producing a
+report. A valid incomplete pair emits the per-label gaps and exits
+nonzero. Empty tests, empty production scopes, fixture revisions or a
+dirty verifier checkout keep the pair incomplete.
+
+The report covers the two parent collections only. A successful comparison
+does not imply full branch coverage, compiler MC/DC, child process coverage
+or release acceptance. The original per-host LLVM replays and trusted
+digests remain necessary. The comparison reads their evidence without
+executing binaries or merging profiles.
+
+For the historical pair, extract the two archives after checking their
+[macOS](decisions/r1-workspace-4f9f435.sha256) and
+[Linux](decisions/r1-linux-4f9f435.sha256) digests. Both collectors are
+`full/evidence.json`. The macOS verifier is `clean/evidence.json` and
+the Linux verifier is `controller/evidence.json`. Use these values.
+
+```sh
+sha=4f9f43590cd23968bd337c57892733dd96304cb0
+mac_replay_pin=22bff3a1c6a95235b3245267de791547bb72201eab852934270f4c7c6ffd06d4
+linux_replay_pin=06c30747a8336cd3ad64de536d6edf1bf88e6e38d5ff68200eec611509162229
+```
+
+Expect exit 1 after the report. The macOS collector used fixture commit
+`74979f1` with the same scoped source hashes and its verifier recorded
+a dirty checkout. Linux recorded a clean candidate for both stages.
+Nine empty scopes and two empty tests overlap. The macOS parent for
+`weekend-db::linux_architecture` adds one more empty test. Both the
+identity differences and the missing parent measurements remain visible.
