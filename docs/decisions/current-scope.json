@@ -192,7 +192,7 @@
     "xtask/src/faults.rs": "0c9fa8a9b335557b4ed3605a16fcf90a96cd891ba845d03a0f4c60adc47c5b9c",
     "xtask/src/follower_backup.rs": "27635ce94ecaebc27c6ba86dc3ec6d7ef63761bcaa260300522b734c4dfbc713",
     "xtask/src/fuzz.rs": "c49a25a0031ab3cbeaa6b4d303e0c396e2f7c2df8bf2825646403dcd41988680",
-    "xtask/src/helper_controls.rs": "69397de68528b9eb0051b2cc901d54ee9d7f0ac621f8e0e2821a6ce5949ee5ed",
+    "xtask/src/helper_controls.rs": "406724a4d54d698d831fc8aaadce33c743e25d37d46761d2950a42a92c05e365",
     "xtask/src/incident_recovery.rs": "1fca4d04dda6d71e8bb4b11326e7f15bb2f3d6ef6f3b6cf351c2280b23ddf074",
     "xtask/src/instrumentation.rs": "3854dbf5a03081fa56d57c1ca385054b5d6c2a4468e7cb26b87bd0d885d1632d",
     "xtask/src/interactive.rs": "a7f1b446652b9ee1f5acdaae4c6d3bc5294fbf03c26cfbc65ebf0c66d569975f",
@@ -632,7 +632,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 6161
+    "xtask::xtask": 6163
   },
   "groups": [
     {

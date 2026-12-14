@@ -130,12 +130,24 @@ fn integration_registry(root: &Path) -> Result<()> {
     Ok(())
 }
 
+fn check_debug_profile(profile: &Value) -> Result<()> {
+    ensure!(
+        profile["opt_level"] == "0"
+            && profile["debug_assertions"] == true
+            && profile["overflow_checks"] == true
+            && profile["debuginfo"] == 0,
+        "expected unoptimized helper tests with debug assertions, overflow checks and no debug symbols"
+    );
+    Ok(())
+}
+
 fn discover(
     cargo_output: &str,
     root: &Path,
     manifest: &Path,
     target: &Path,
     suites: &[Suite],
+    profile: &str,
 ) -> Result<BTreeMap<&'static str, PathBuf>> {
     let mut found = BTreeMap::new();
     for line in cargo_output.lines() {
@@ -145,6 +157,9 @@ fn discover(
             || !row["executable"].is_string()
         {
             continue;
+        }
+        if profile == "debug" {
+            check_debug_profile(&row["profile"])?;
         }
         ensure!(
             row["manifest_path"].as_str().map(Path::new) == Some(manifest),
@@ -383,6 +398,10 @@ fn test_package(
     ]);
     if profile == "release" {
         arguments.push("--release".into());
+    } else {
+        // Each nested campaign hashes its running binary. Omit symbol tables
+        // from this test build while keeping every identity check and deadline.
+        arguments.extend(cmd(["--config", "profile.test.debug=0"]));
     }
     arguments.extend([
         "--manifest-path".into(),
@@ -398,7 +417,7 @@ fn test_package(
         remaining(deadline, 300.)?,
         &c.run.root,
     )?;
-    let binaries = discover(&built, &c.run.root, &manifest, &target, suites)?;
+    let binaries = discover(&built, &c.run.root, &manifest, &target, suites, profile)?;
     for suite in suites {
         execute_suite(c, *suite, &binaries[suite.name], cwd, profile, deadline)?;
     }
@@ -459,6 +478,26 @@ mod tests {
     use super::*;
     use crate::support::Scratch;
     use std::{os::unix::fs::symlink, process::Command};
+
+    #[test]
+    fn lean_debug_build_still_requires_runtime_checks() {
+        let profile = json!({
+            "opt_level": "0", "debug_assertions": true, "overflow_checks": true, "debuginfo": 0
+        });
+        check_debug_profile(&profile).unwrap();
+        for (field, value) in [
+            ("opt_level", json!("1")),
+            ("debug_assertions", json!(false)),
+            ("overflow_checks", json!(false)),
+            ("debuginfo", json!(2)),
+        ] {
+            let mut altered = profile.clone();
+            altered[field] = value;
+            assert!(check_debug_profile(&altered).is_err(), "{field}");
+            altered.as_object_mut().unwrap().remove(field);
+            assert!(check_debug_profile(&altered).is_err(), "missing {field}");
+        }
+    }
 
     #[test]
     fn reports_cannot_hide_failures_or_skips() {
