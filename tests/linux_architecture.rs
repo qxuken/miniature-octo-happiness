@@ -1,4 +1,6 @@
-#![cfg(target_os = "linux")]
+//! Keep the Linux target name for the cross-architecture runners. macOS
+//! exercises the same Unix admission and reopen contract with its own adapter.
+#![cfg(any(target_os = "linux", target_os = "macos"))]
 
 use std::{
     fs,
@@ -9,7 +11,11 @@ use weekend_db::{
     storage::{FileStore, SimulatedDisk, StorageFailure, backup_file, inspect_file},
 };
 
-const NATIVE_ADAPTER: bool = cfg!(any(target_arch = "x86_64", target_arch = "aarch64"));
+const NATIVE_ADAPTER: bool = cfg!(any(
+    target_os = "macos",
+    target_arch = "x86_64",
+    target_arch = "aarch64"
+));
 
 struct Directory(PathBuf);
 
@@ -134,7 +140,7 @@ fn file_adapter_checks_architecture_before_path_admission() {
 }
 
 #[test]
-fn portable_engine_commits_and_reopens_on_each_linux_architecture() {
+fn portable_engine_commits_and_reopens_on_each_unix_architecture() {
     let db = Database::new().unwrap();
     let collection = db.create_collection().unwrap();
     let mut transaction = db.begin();
