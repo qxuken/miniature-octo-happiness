@@ -183,6 +183,9 @@ fn inspect(rev: &str, triple: &str, proof: &Value, collector: &Value) -> Result<
     if proof.get("tooling_replay").is_some() {
         report["tooling"] = crate::coverage_verify::tooling_receipt(proof, collector)?;
     }
+    if proof.get("child_replay").is_some() {
+        report["children"] = crate::coverage_verify::children::receipt(proof, collector)?;
+    }
     Ok(Host {
         sources: sources.clone(),
         rows,
@@ -206,6 +209,10 @@ fn load(dir: &Path, pin: &str, rev: &str, triple: &str) -> Result<Host> {
 }
 
 fn compare(rev: &str, mac: Host, linux: Host) -> Result<Value> {
+    ensure!(
+        mac.report.get("children").is_some() == linux.report.get("children").is_some(),
+        "only one host supplied child evidence"
+    );
     ensure!(
         mac.report.get("tooling").is_some() == linux.report.get("tooling").is_some(),
         "only one host supplied tooling evidence"
@@ -291,6 +298,9 @@ mod tests {
         let mut one = host();
         one.report["tooling"] = json!({});
         assert!(compare(REV, one, host()).is_err());
+        let mut one = host();
+        one.report["children"] = json!({});
+        assert!(compare(REV, host(), one).is_err());
         let mut invalid = p.clone();
         invalid["tooling_replay"] = Value::Null;
         assert!(inspect(REV, "native", &invalid, &c).is_err());

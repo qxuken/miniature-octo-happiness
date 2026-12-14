@@ -184,10 +184,10 @@
     "xtask/src/coordinator_recovery/verify.rs": "8dbf3a3f51369d9618e0fac4328bfe8d6d2e92013608bc686eea3946fa793f87",
     "xtask/src/coverage.rs": "3d07d03d270d14d16c4c9d960635c958dddb4e96a7ea17438da69a21e71fa5b6",
     "xtask/src/coverage_executables.rs": "b66a6ffd7f2dee9b2fa0f4ce4986eddf4c6f8451dc9389c0cafd50f4da9c8634",
-    "xtask/src/coverage_verify.rs": "ff0927bee14dc980202531aaccdfd41c883a4fd6567e0091acdb427ef9a8d516",
-    "xtask/src/coverage_verify/children.rs": "bc57cea51255085fe385a3f7549448e47d41fbdb11f8b7695cea2c58b027f8d7",
+    "xtask/src/coverage_verify.rs": "381695460a87a95d316bdacdda3c421d2f6ac54e0b6cd97b7a75bc60c74ea8c2",
+    "xtask/src/coverage_verify/children.rs": "c3074f0b8bc18e754afe5ea8ce6c1e26a1a4856af332897b803c11f919825ed7",
     "xtask/src/coverage_verify/macros.rs": "422aea797412ad07a56da62216dcc5a3b7b3ad9148d2b604d702042c031ece2e",
-    "xtask/src/coverage_verify/tooling.rs": "84525a7644014033ec7b007cb60f70b5fb646508d623a77273abfb81cf1547c9",
+    "xtask/src/coverage_verify/tooling.rs": "c58981ed21beb92033a2ebf1e46a21af218d8b66f52dca10de657f891752bfc5",
     "xtask/src/delivered_faults.rs": "adb0c3f9e44844324ba67e6550123424b4b6fd2231605c3c39dd23d01c795861",
     "xtask/src/delivery.rs": "6fd257af131db1925e24b1ed44752d824be5e615f5f59e8361b184fb372f0d63",
     "xtask/src/delivery_matrix.rs": "4f9dd091d8c13b533556b4a01b0fbe263f92cd37f64e904baabe54171751d0cf",
@@ -225,7 +225,7 @@
     "xtask/src/r1_plan/qualify.rs": "f990f8e5692180f61d8f4fb28b21513b5335ef1f53ab30b30283a1e7a0ec1e96",
     "xtask/src/r1_plan/qualify/bundle.rs": "84293b3abe6373f0423264440d848c38a7059c0bab09166ef956bc5e58ae4249",
     "xtask/src/r1_plan/qualify/bundle/candidate.rs": "d609688bb080b05c9688bdb2fd0d32eb1a7b2625cc971a019074e0de72f1f90c",
-    "xtask/src/r1_plan/qualify/comparison.rs": "9bcc2bbee5764e08fe15484d00af4d3a7737fad98a24f4c07206985ce20d4ab5",
+    "xtask/src/r1_plan/qualify/comparison.rs": "35f5468dd4ab648ae98b4ae51ef395ba9892602b21eb96603c120dba15551144",
     "xtask/src/r1_plan/qualify/dispatch.rs": "a82765777a30f97159c2507d35c68137c4ae792541c93e9dfb59eb99b2526a4e",
     "xtask/src/r1_plan/qualify/dispatch/capture.rs": "ce77eafbe81ce2c8d0645a7ab25e9529bb738b4555ee15790d338041707cfcf0",
     "xtask/src/r1_plan/qualify/dispatch/retry.rs": "effaa47a37a8758cf2976a9cf2e1c8be079673142113275f84e22143dca85e63",
@@ -642,7 +642,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 6537
+    "xtask::xtask": 6554
   },
   "groups": [
     {

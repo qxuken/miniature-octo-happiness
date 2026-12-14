@@ -46,7 +46,11 @@ pub(super) fn summarize(root: &Path, inputs: &Value, label: &str, export: &Value
     aggregate(inputs, label, files)
 }
 
-fn aggregate(inputs: &Value, label: &str, files: BTreeMap<String, Value>) -> Result<Value> {
+pub(super) fn aggregate(
+    inputs: &Value,
+    label: &str,
+    files: BTreeMap<String, Value>,
+) -> Result<Value> {
     let entry = match label {
         "xtask::commands" => "xtask/tests/commands.rs",
         "xtask::supervise" => "xtask/tests/supervise.rs",
@@ -131,15 +135,7 @@ pub(crate) fn receipt(proof: &Value, collector: &Value) -> Result<Value> {
         let files = serde_json::from_value(target["files"].clone())?;
         let mut expected = aggregate(&collector["source_hashes"], label, files)?;
         for key in ["object_sha256", "profile_sha256"] {
-            let hash = text(&row[key])?;
-            ensure!(
-                hash.len() == 64
-                    && hash
-                        .bytes()
-                        .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()),
-                "invalid tooling digest"
-            );
-            expected[key] = json!(hash);
+            expected[key] = json!(super::receipt_hash(&row[key])?);
         }
         expected["tests_passed"] = row["tests_passed"].clone();
         ensure!(expected == *target, "tooling receipt drift for {label}");
