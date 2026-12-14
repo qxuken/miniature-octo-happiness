@@ -182,8 +182,9 @@
     "xtask/src/coordinator_recovery.rs": "d29dfd88d57a1cd5d964a2358a2615b37b783f2268fc84791592fa07ce20f32d",
     "xtask/src/coverage.rs": "3d07d03d270d14d16c4c9d960635c958dddb4e96a7ea17438da69a21e71fa5b6",
     "xtask/src/coverage_executables.rs": "b66a6ffd7f2dee9b2fa0f4ce4986eddf4c6f8451dc9389c0cafd50f4da9c8634",
-    "xtask/src/coverage_verify.rs": "870e8e1e29880d46fc594903d7fe844df163cc5a21a2459125c3958a984f353f",
+    "xtask/src/coverage_verify.rs": "8f1e2aa22d21227bfd082428e198481763503409fa5003712b4a5c92944b3cbd",
     "xtask/src/coverage_verify/children.rs": "09d23ad44f4f8c649a97d6cbf29ad2672d39f39d3a924df59ecf6369b68880dd",
+    "xtask/src/coverage_verify/tooling.rs": "9de8f2fd40bd0c261dd9818840eecdf9f684fc0ab50eb547c297c1e5525364bb",
     "xtask/src/delivered_faults.rs": "adb0c3f9e44844324ba67e6550123424b4b6fd2231605c3c39dd23d01c795861",
     "xtask/src/delivery.rs": "6fd257af131db1925e24b1ed44752d824be5e615f5f59e8361b184fb372f0d63",
     "xtask/src/delivery_matrix.rs": "0dc8cdb7bc1391df4da16436626f2912c5695ae701ea254debde705c6274ca6a",
@@ -625,7 +626,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 5959
+    "xtask::xtask": 5993
   },
   "groups": [
     {
@@ -112509,7 +112510,7 @@
           "s.len() == n",
           "s.bytes().all(|b| b.is_ascii_hexdigit())"
         ],
-        "start_byte": 2725
+        "start_byte": 2860
       },
       "tests": [
         {
@@ -112551,12 +112552,12 @@
       "selector": {
         "target": "xtask::xtask",
         "file": "xtask/src/coverage_verify.rs",
-        "owner": "source_key",
+        "owner": "checkout_key",
         "kind": "try_propagation",
         "conditions": [
           "file.strip_prefix(root)"
         ],
-        "start_byte": 13890
+        "start_byte": 14027
       },
       "tests": [
         {
@@ -112574,12 +112575,12 @@
       "selector": {
         "target": "xtask::xtask",
         "file": "xtask/src/coverage_verify.rs",
-        "owner": "source_key",
+        "owner": "checkout_key",
         "kind": "match_guard",
         "conditions": [
           "key.pop()"
         ],
-        "start_byte": 14061
+        "start_byte": 14198
       },
       "tests": [
         {
@@ -112616,7 +112617,7 @@
         "conditions": [
           "stdout.lines().filter(|l| !l.is_empty())"
         ],
-        "start_byte": 13250
+        "start_byte": 13385
       },
       "tests": [
         {
@@ -112653,7 +112654,7 @@
         "conditions": [
           "line.starts_with(\"test result:\")"
         ],
-        "start_byte": 13334
+        "start_byte": 13469
       },
       "tests": [
         {
@@ -112690,7 +112691,7 @@
         "conditions": [
           "re.captures(line).context(\"invalid libtest verdict\")"
         ],
-        "start_byte": 13444
+        "start_byte": 13579
       },
       "tests": [
         {
@@ -112713,7 +112714,7 @@
         "conditions": [
           "m[1].parse()"
         ],
-        "start_byte": 13484
+        "start_byte": 13619
       },
       "tests": [
         {
@@ -112736,7 +112737,7 @@
         "conditions": [
           "m[2].parse()"
         ],
-        "start_byte": 13499
+        "start_byte": 13634
       },
       "tests": [
         {
@@ -112759,7 +112760,7 @@
         "conditions": [
           "text(&t[\"name\"])"
         ],
-        "start_byte": 6024
+        "start_byte": 6159
       },
       "tests": [
         {
@@ -112782,7 +112783,7 @@
         "conditions": [
           "array(&t[\"kind\"])"
         ],
-        "start_byte": 6060
+        "start_byte": 6195
       },
       "tests": [
         {
@@ -112805,7 +112806,7 @@
         "conditions": [
           "kinds"
         ],
-        "start_byte": 6137
+        "start_byte": 6272
       },
       "tests": [
         {
@@ -112836,7 +112837,7 @@
           "k == \"bin\"",
           "k == \"test\""
         ],
-        "start_byte": 6166
+        "start_byte": 6301
       },
       "tests": [
         {
@@ -112884,7 +112885,7 @@
           "k == \"bin\"",
           "k == \"test\""
         ],
-        "start_byte": 6166
+        "start_byte": 6301
       },
       "tests": [
         {
@@ -112931,7 +112932,7 @@
         "conditions": [
           "ks.iter().all(|k| {\n            matches!(\n                k.as_str(),\n                Some(\"lib\" | \"proc-macro\" | \"staticlib\" | \"rlib\" | \"cdylib\" | \"dylib\")\n            )\n        })"
         ],
-        "start_byte": 6219
+        "start_byte": 6354
       },
       "tests": [
         {
@@ -112968,7 +112969,7 @@
         "conditions": [
           "manifest.get(section)"
         ],
-        "start_byte": 6496
+        "start_byte": 6631
       },
       "tests": [
         {
@@ -112998,7 +112999,7 @@
         "conditions": [
           "section == \"lib\""
         ],
-        "start_byte": 6569
+        "start_byte": 6704
       },
       "tests": [
         {
@@ -113035,7 +113036,7 @@
         "conditions": [
           "list\n            .as_array()\n            .context(\"invalid target list\")"
         ],
-        "start_byte": 6694
+        "start_byte": 6829
       },
       "tests": [
         {
@@ -113059,7 +113060,7 @@
           "t[\"test\"] == true",
           "entry\n            .and_then(|v| v.get(\"harness\"))\n            .and_then(|v| v.as_bool())\n            != Some(false)"
         ],
-        "start_byte": 6807
+        "start_byte": 6942
       },
       "tests": [
         {
@@ -113106,7 +113107,7 @@
         "conditions": [
           "p.extension().is_some_and(|s| s == \"profraw\")"
         ],
-        "start_byte": 12180
+        "start_byte": 12315
       },
       "tests": [
         {
@@ -113143,7 +113144,7 @@
         "conditions": [
           "array(&e[\"commands\"])"
         ],
-        "start_byte": 3504
+        "start_byte": 3639
       },
       "tests": [
         {
@@ -113166,7 +113167,7 @@
         "conditions": [
           "text(&c[\"name\"])"
         ],
-        "start_byte": 3543
+        "start_byte": 3678
       },
       "tests": [
         {
@@ -113189,7 +113190,7 @@
         "conditions": [
           "array(&e[\"llvm_diagnostics\"])"
         ],
-        "start_byte": 4924
+        "start_byte": 5059
       },
       "tests": [
         {
@@ -113212,7 +113213,7 @@
         "conditions": [
           "text(&diagnostic[\"stage\"])"
         ],
-        "start_byte": 4973
+        "start_byte": 5108
       },
       "tests": [
         {
@@ -113235,7 +113236,7 @@
         "conditions": [
           "commands.get(name).context(\"missing LLVM command\")"
         ],
-        "start_byte": 5042
+        "start_byte": 5177
       },
       "tests": [
         {
@@ -113259,7 +113260,7 @@
           "matches!(\n            Path::new(text(&c[\"argv\"][0])?)\n                .file_name()\n                .and_then(|s| s.to_str()),\n            Some(\"llvm-cov\" | \"llvm-profdata\")\n        )",
           "*name != \"llvm-version\""
         ],
-        "start_byte": 5401
+        "start_byte": 5536
       },
       "tests": [
         {
@@ -113307,7 +113308,7 @@
           "matches!(\n            Path::new(text(&c[\"argv\"][0])?)\n                .file_name()\n                .and_then(|s| s.to_str()),\n            Some(\"llvm-cov\" | \"llvm-profdata\")\n        )",
           "*name != \"llvm-version\""
         ],
-        "start_byte": 5404
+        "start_byte": 5539
       },
       "tests": [
         {

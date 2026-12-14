@@ -1,6 +1,7 @@
 //! Replay parent and optional direct child coverage from a pinned campaign. Only local toolchain
 //! programs run. Saved commands and test executables are data.
 pub(crate) mod children;
+mod tooling;
 use crate::{
     assurance::{self, Campaign},
     coverage::{self, Mode},
@@ -40,6 +41,9 @@ pub struct Options {
     /// Additionally require direct CLI child reports for all selected supported harnesses.
     #[arg(long)]
     require_children: bool,
+    /// Require separate tooling summaries for all three xtask parent harnesses.
+    #[arg(long)]
+    xtask_report: bool,
 }
 
 fn array(v: &Value) -> Result<&[Value]> {
@@ -395,7 +399,7 @@ fn verdict(stdout: &str) -> Result<(u64, u64)> {
 
 // LLVM retains paths from #[path] attributes. Resolve them lexically within
 // the original checkout, which may no longer exist on the replay host.
-fn source_key(root: &Path, file: &Path) -> Result<PathBuf> {
+fn checkout_key(root: &Path, file: &Path) -> Result<PathBuf> {
     use std::path::Component;
     let mut key = PathBuf::new();
     for component in file.strip_prefix(root)?.components() {
@@ -406,6 +410,11 @@ fn source_key(root: &Path, file: &Path) -> Result<PathBuf> {
             _ => anyhow::bail!("source outside checkout"),
         }
     }
+    Ok(key)
+}
+
+fn source_key(root: &Path, file: &Path) -> Result<PathBuf> {
+    let key = checkout_key(root, file)?;
     ensure!(
         ["src", "crates", "apps"]
             .iter()
@@ -742,6 +751,7 @@ fn verify(c: &mut Campaign<'_>, opts: Options, dir: &Path) -> Result<()> {
     );
     let mut measured = 0;
     let mut direct = Vec::new();
+    let mut tools = BTreeMap::new();
     for (i, (row, bin)) in rows.iter().zip(&files).enumerate() {
         csv.push_str(
             &replay
@@ -750,6 +760,13 @@ fn verify(c: &mut Campaign<'_>, opts: Options, dir: &Path) -> Result<()> {
         );
         if opts.require_children && children::policy(text(&row["label"])?).is_some() {
             direct.push(replay.children(c, i, row, array(&e["artifacts"])?)?);
+        }
+        if opts.xtask_report && tooling::TARGETS.contains(&text(&row["label"])?) {
+            let result = replay.tooling(c, i, row, bin)?;
+            ensure!(
+                tools.insert(text(&row["label"])?, result).is_none(),
+                "duplicate tooling harness"
+            );
         }
         measured += usize::from(row["status"] == "measured-parent-object");
     }
@@ -780,6 +797,19 @@ fn verify(c: &mut Campaign<'_>, opts: Options, dir: &Path) -> Result<()> {
             serde_json::to_vec_pretty(&report)?,
         )?;
         c.evidence["child_replay"] = report;
+    }
+    if opts.xtask_report {
+        ensure!(
+            tools.len() == tooling::TARGETS.len(),
+            "expected all xtask harnesses"
+        );
+        let report = json!({"revision":revision,"evidence_sha256":opts.evidence_sha256,
+            "scope":"xtask parent code including inline tests, separate per executable","targets":tools});
+        fs::write(
+            output.join("xtask.json"),
+            serde_json::to_vec_pretty(&report)?,
+        )?;
+        c.evidence["tooling_replay"] = report;
     }
     c.evidence["replay"] = summary;
     c.evidence["verified"] = json!(true);
