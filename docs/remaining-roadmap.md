@@ -6828,3 +6828,28 @@ the GitHub digests of the helper and planner ZIPs. Replaying the two
 jobs pages reproduced all 140 R1 dispatch IDs byte for byte. This
 verifies the helper job and the dispatch schedule only. The remaining
 workers still require separate execution evidence.
+
+### Hosted Unix worker replay at b384cfa
+
+[Hosted Unix replay](qualification-automation.md#replay-hosted-unix-mutation-jobs)
+binds the downloaded job pages, exact scheduled shard, extracted file
+inventory, copied Git source and recorded process results. It preserves
+separate verdicts for missing and rejected jobs. Hosted runner binaries
+are absent from these ZIPs. Their recorded hashes cannot replace the
+local executable checks.
+
+Two completed Linux debug shards from [the superseded Study run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49207232102)
+replayed 254 cases and 1,015 commands. The report listed 134 missing
+Unix jobs and no rejected jobs. It exited 1. No evidence from a later
+head was substituted. Fresh [archive](decisions/hosted-unix-b384cfa.sha256)
+extraction checked 3,049 files and reproduced the report. Run
+`bash "$extracted/restore"` from the repository root using the release
+xtask and an absolute path to a fresh extraction.
+
+Thirteen controls rejected changed bytes, profile, source, runner digest,
+compiler, checkout, arguments, cleanup, case outcome, case order, case
+list, extra file and GitHub job conclusion. The original worker passed
+again after restoration. Both arm64 hosts passed 56 focused tests in
+each profile. Strict macOS Clippy passed. The inventory reconciled 12,879
+decisions in 254 files and 5,688 blind spots. The tooling queue grew by
+40 to 7,833 records. Whole-campaign acceptance remains open.
