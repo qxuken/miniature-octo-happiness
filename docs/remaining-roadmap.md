@@ -8271,3 +8271,18 @@ Fresh extraction reproduced both reports and the failed-copy retry.
   7,939 tooling gaps. The new records remain subject to independent review.
 * These benchmark-only reports leave 14 evidence groups missing at the
   tested revision. The earlier eight-group index remains incomplete.
+
+### Concurrent rotating records and retained history
+
+* [Native lifecycle runs at e49628c5](soak.md#rotating-workload-at-e49628c5)
+  cover 4, 132 and 1,024 records on macOS and Docker Linux arm64.
+  At 1,024 records both reached revision 2,106 after 32 rounds under
+  the 16 MiB engine cap. Each checked every current and retained pair
+  across compaction, reopening, backup and restore. Longer deployment
+  runs, additional payload shapes and service budgets remain open.
+* Each profile passed two driver tests and the xtask binary suite
+  (406 passed, three ignored on macOS and 444 passed, one ignored on
+  Linux). NAS readback reproduced the six runs, one historical run
+  and four negative controls. Formatting and strict Clippy passed on
+  both changed targets on macOS. Source reconciliation counted 13,249
+  decisions, 5,912 blind spots and 7,943 open tooling records.
