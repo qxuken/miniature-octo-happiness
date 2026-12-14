@@ -36,10 +36,18 @@ jobs:
           rustup toolchain install 1.100.0 --profile minimal --component clippy
           cargo +1.100.0 fetch --locked
           cargo +1.100.0 fetch --locked --manifest-path tools/decision-inventory/Cargo.toml
+      - name: Check the CLI, worker selection and receipt verifiers before dispatch
+        run: |
+          set -eo pipefail
+          cargo +1.100.0 test --offline --locked -p xtask --bin xtask -- \
+            tests::command_help_and_constraints_are_generated_by_clap mutations:: r1_plan:: \
+            --format=pretty --color=never --test-threads=4 | tee "$RUNNER_TEMP/r1-preflight.log"
+          grep -Fxq 'test tests::command_help_and_constraints_are_generated_by_clap ... ok' "$RUNNER_TEMP/r1-preflight.log"
+          for suite in mutations::tests r1_plan::tests r1_plan::qualify; do
+            grep -F "test $suite::" "$RUNNER_TEMP/r1-preflight.log" | grep -F ' ... ok' >/dev/null
+          done
       - name: Check the complete registry and reconcile once
         run: |
-          cargo +1.100.0 test --offline --locked -p xtask --bin xtask mutations::tests
-          cargo +1.100.0 test --offline --locked -p xtask --bin xtask r1_plan::tests
           for profile in debug release; do
             args=()
             if [[ "$profile" == release ]]; then args+=(--release); fi
