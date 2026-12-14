@@ -132,6 +132,7 @@ cargo +1.100.0 xtask qualify plan-hosted-unix \
   --hosted-plan "$hosted" --run-id "$run" --attempt "$attempt" \
   --jobs jobs.json --jobs-sha256 "$jobs_pin" \
   --artifacts artifacts.json --artifacts-sha256 "$artifacts_pin" >downloads.json
+downloads_pin=$(shasum -a 256 downloads.json | cut -d' ' -f1)
 jq '[.jobs[]] | group_by(.state) | map([.[0].state,length])' downloads.json
 jq -r '.jobs | to_entries[] | select(.value.state=="download") |
   [.key,.value.zip.id,.value.zip.bytes,.value.zip.sha256] | @tsv' downloads.json >selected.tsv
@@ -165,12 +166,33 @@ jq -r '.jobs | to_entries[] | select(.key | startswith("r1-windows")) |
   [.key,.value.job_id,.value.state] | @tsv' downloads.json
 ```
 
+### Pin extracted hosted receipts
+
+Save the digest of `downloads.json` when the planner emits it. After
+checking every selected ZIP against its recorded size and SHA-256,
+extract each into a fresh `$input/<artifact-name>` directory. Run this
+once in the capture environment for either hosted planner.
+
+```bash
+matrix_pin=$(cargo +1.100.0 xtask qualify pin-hosted \
+  --downloads downloads.json --downloads-sha256 "$downloads_pin" \
+  --input "$input")
+```
+
+Keep the printed digest and the download plan pin independently of the
+receipt directory. This command requires exactly the directories marked
+`download`, rejects an empty selection and creates `$input/pins.json`
+without overwriting an existing file. Each entry hashes the sorted list of
+relative paths and file digests described below. Capture can succeed while
+other jobs are pending. Only replay checks worker results against the
+frozen schedule. Use the saved digest for replay, even after copying files.
+
 ### Replay the complete hosted schedule
 
 Use `qualify verify-hosted` for one report across all three hosts. Use
 the artifact names from `plan-hosted` as directory names under a single
 fresh input root. Verify the ZIP digests before extraction. Capture
-[sorted inventory pins](#replay-hosted-unix-mutation-jobs) for every
+[sorted inventory pins](#pin-extracted-hosted-receipts) for every
 extracted directory, including Windows, and store the resulting
 `pins.json` digest independently as `matrix_pin`. Keep the raw ZIPs
 and download plan outside that root. Windows publication has
@@ -205,8 +227,9 @@ ZIP against the independently recorded digest before extracting it into
 `$input/<artifact-name>`. Each directory has `selected.txt` and
 `mutations/`. Keep ZIPs and extracted Windows jobs outside this directory.
 
-In the capture environment, record the following digest for each Unix
-artifact. Use a fresh directory and retain the original pins separately.
+Use [pin-hosted](#pin-extracted-hosted-receipts) with the Unix plan and
+save its printed digest as `unix_pin`. To cross-check the per-artifact
+digest independently on the expected filenames, run
 
 ```bash
 (
@@ -215,9 +238,8 @@ artifact. Use a fresh directory and retain the original pins separately.
 ) | shasum -a 256
 ```
 
-Write `$input/pins.json` as a JSON object mapping each artifact name,
-such as `r1-ubuntu-latest-debug-0-1`, to its lowercase digest. Record
-the digest of that file as `unix_pin`. Recomputing pins from the files
+The generated `$input/pins.json` maps each artifact name, such as
+`r1-ubuntu-latest-debug-0-1`, to its lowercase digest. Recomputing pins from the files
 under review would lose the independent integrity check.
 
 ```bash

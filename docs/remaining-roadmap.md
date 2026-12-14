@@ -7459,3 +7459,28 @@ xtask Clippy passed on macOS. Reconciliation found 12,997 decisions,
 decisions are newly visible outside the assertion macro. This is source
 evidence only. The separate hosted TSan dispatch targets an earlier
 revision and cannot qualify this checkout.
+
+### Hosted receipt capture and 44-worker replay at 3f120995
+
+The [capture command](qualification-automation.md#pin-extracted-hosted-receipts)
+creates a sorted inventory for every downloaded job and refuses to
+overwrite the original pins. On macOS and Docker Linux arm64, all 35
+R1 planner tests passed in both profiles. The two release builds produced
+identical bytes for the 44-worker capture. Each digest also matched an
+independent sorted shasum inventory. The pins file SHA-256 was
+`fce83ed21dce18f0e81c515335051abbd6075d1b244a3a7e10aea426790e0b5f`.
+
+[Attempt 1](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49215925916)
+at `1426e0d6` supplied 26 Linux debug shards, 17 Linux release shards and
+Windows logical publication. These include the earlier eight receipts.
+The restored [archive](decisions/hosted-44-3f120995.sha256) verified
+5,463 cases across 21,856 commands. No receipts were rejected. At capture
+time 95 jobs were pending, so verification correctly exited 1. To replay,
+build the release xtask at `3f120995` with the candidate and base available
+in Git, extract into a fresh directory and run `bash "$extracted/audit"`
+from the repository root using an absolute path.
+
+Strict macOS xtask Clippy and inventory reconciliation passed. The inventory
+has 13,010 decisions, 257 files, 5,785 blind spots and 7,919 individual
+tooling gaps. The 13 added tooling decisions still require individual
+evidence. This partial run covers the original PR revision only.
