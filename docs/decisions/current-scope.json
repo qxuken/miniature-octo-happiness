@@ -165,7 +165,7 @@
     "tools/serialization-scale/examples/cache-forks.rs": "e504d96c0ebc13bdf2ec04547d2934de7844486698585576ee2b6cce6603ff0d",
     "tools/serialization-scale/src/main.rs": "0909b8979b84c66038abec340e86539bf10ada0df1f3d72e65672fc7708c01e8",
     "tools/snapshot-test-keygen.rs": "65ba364c6b8eecdb7a2449531002d2c7d61638ce34efc5807b9f68bcdd6d9456",
-    "tools/soak/src/main.rs": "ceb9f10dcadcfef69d552a722cedef808364e2779e67f4a40c045b470dd12e14",
+    "tools/soak/src/main.rs": "6b44f2e2a6c8d37d69d71935ab06cecb069ad4e5efa247cc23f40e5bb0222c92",
     "tools/sqlite-baseline/src/arrivals.rs": "6f2e1c637f0e7cf35619bfec81263f204916c94f72311347accc8f5642d72f23",
     "tools/sqlite-baseline/src/main.rs": "c23d589cd3c1833cde4b1d10a7afd41af5664919de3cdbcbaae7a1d11d6cbe2f",
     "tools/sqlite-baseline/src/sqlite.rs": "895ce1949577b7f732eefae4ee771ac916cd32f353520710dee4dfbee629d236",
@@ -246,7 +246,7 @@
     "xtask/src/snapshot_proof.rs": "3a6f37f065f74bab278f2f6136cad970b979512f8daac485dabf77bc09811d0c",
     "xtask/src/snapshot_upgrade.rs": "acf857f2c4cc8a40b9a1f64651cdb39fcda163aa42e792b6d9e4479edf60b73f",
     "xtask/src/snapshot_upgrade_linux.rs": "daf6113e3e0039b56478371ec341d472f582c7fa5efb675cc59d46dc6c1ae853",
-    "xtask/src/soak.rs": "1fc491f8459a42719f5976ba846e066a39f14abafd1855032385226f94c9213e",
+    "xtask/src/soak.rs": "001698ba39b26f1e0bdf5b25800e68998d923c13b16342bf2a7cb0ec248bee3b",
     "xtask/src/source_archive.rs": "a698488f56c2ed5af93e334eb38c1d31b8bb5d236282835b75daf4d226929b23",
     "xtask/src/source_inventory.rs": "e62886bfb78ec71d344f598e85b065028c32ce1d77fe8896739cffdc52bda02d",
     "xtask/src/sqlite_baseline.rs": "ae7333775bfd88b326acd7a2dcf713ba3f756efb11d8cbced8c57a3413a2dc5f",
@@ -642,7 +642,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 6586
+    "xtask::xtask": 6590
   },
   "groups": [
     {

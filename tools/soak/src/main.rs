@@ -16,20 +16,50 @@ fn limits() -> Limits {
         ..Limits::default()
     }
 }
-fn pair(s: &Snapshot<'_>, db: &Database, writer: u8) -> u64 {
+// The first update visits slot zero. Unvisited slots still contain the seed.
+fn expected(writes: u64, slot: u64, pairs: u64) -> u64 {
+    if writes <= slot {
+        0
+    } else {
+        writes - (writes - slot - 1) % pairs
+    }
+}
+
+fn pair(s: &Snapshot<'_>, db: &Database, writer: u8, slot: u64) -> u64 {
     let c = db.collection_id(1);
-    let a = s.get(c, &[writer, 0]).unwrap().unwrap().as_u64().unwrap();
-    let b = s.get(c, &[writer, 1]).unwrap().unwrap().as_u64().unwrap();
+    let read = |side| {
+        s.get(c, &[writer, side, slot as u8])
+            .unwrap()
+            .unwrap()
+            .as_u64()
+            .unwrap()
+    };
+    let (a, b) = (read(0), read(1));
     assert_eq!(a, b, "torn paired-key transaction");
     a
 }
-fn verify(db: &Database, expected: u64, retained: &VecDeque<(u64, u64, u64)>, revision: u64) {
+fn verify_rows(s: &Snapshot<'_>, db: &Database, writes: u64, pairs: u64) {
+    assert_eq!(s.scan(db.collection_id(1)).unwrap().len() as u64, 4 * pairs);
+    for w in 0..2 {
+        for slot in 0..pairs {
+            assert_eq!(
+                pair(s, db, w, slot),
+                expected(writes, slot, pairs),
+                "writer {w}, slot {slot}"
+            );
+        }
+    }
+}
+fn verify(
+    db: &Database,
+    writes: u64,
+    retained: &VecDeque<(u64, u64, u64)>,
+    revision: u64,
+    pairs: u64,
+) {
     let s = db.snapshot();
     assert_eq!(s.revision(), revision);
-    assert_eq!(s.scan(db.collection_id(1)).unwrap().len(), 4);
-    for w in 0..2 {
-        assert_eq!(pair(&s, db, w), expected);
-    }
+    verify_rows(&s, db, writes, pairs);
     assert_eq!(
         db.retained_ids().unwrap(),
         retained.iter().map(|r| r.0).collect::<Vec<_>>()
@@ -37,21 +67,20 @@ fn verify(db: &Database, expected: u64, retained: &VecDeque<(u64, u64, u64)>, re
     for &(id, value, rev) in retained {
         let old = db.retained_snapshot(id).unwrap();
         assert_eq!(old.revision(), rev);
-        assert_eq!(old.scan(db.collection_id(1)).unwrap().len(), 4);
-        for w in 0..2 {
-            assert_eq!(pair(&old, db, w), value);
-        }
+        verify_rows(&old, db, value, pairs);
     }
     let m = db.memory_usage();
     assert!(m.live_bytes <= m.peak_bytes && m.peak_bytes <= CAP);
 }
 fn main() {
     let args: Vec<_> = std::env::args().collect();
-    assert_eq!(
-        args.len(),
-        4,
-        "usage: soak NEW_DIRECTORY SECONDS MAX_ROUNDS"
+    assert!(
+        (4..=5).contains(&args.len()),
+        "usage: soak NEW_DIRECTORY SECONDS MAX_ROUNDS [PAIRS_PER_WRITER]"
     );
+    let pairs = args.get(4).map_or(1, |s| s.parse::<u64>().unwrap());
+    assert!((1..=256).contains(&pairs));
+    let records = 4 * pairs;
     let seconds: u64 = args[2].parse().unwrap();
     let max_rounds: u64 = args[3].parse().unwrap();
     assert!((1..=86400).contains(&seconds) && (1..=100000).contains(&max_rounds));
@@ -65,7 +94,10 @@ fn main() {
     let mut tx = db.begin();
     for w in 0..2 {
         for k in 0..2 {
-            tx.put(c, &[w, k], &db.unsigned(0).unwrap()).unwrap();
+            for slot in 0..pairs {
+                tx.put(c, &[w, k, slot as u8], &db.unsigned(0).unwrap())
+                    .unwrap();
+            }
         }
     }
     tx.commit().unwrap();
@@ -89,12 +121,19 @@ fn main() {
                 .map(|_| {
                     scope.spawn(|| {
                         barrier.wait();
+                        let mut slot = old % pairs;
                         loop {
                             let s = db.snapshot();
                             for w in 0..2 {
-                                let value = pair(&s, &db, w);
-                                assert!((old..=old + WRITES).contains(&value));
+                                let value = pair(&s, &db, w, slot);
+                                assert!(
+                                    (expected(old, slot, pairs)
+                                        ..=expected(old + WRITES, slot, pairs))
+                                        .contains(&value)
+                                );
+                                assert!(value == 0 || (value - 1) % pairs == slot);
                             }
+                            slot = (slot + 1) % pairs;
                             reads.fetch_add(1, Ordering::Relaxed);
                             if stop.load(Ordering::Acquire) {
                                 break;
@@ -111,10 +150,11 @@ fn main() {
                         move || {
                             barrier.wait();
                             for n in 1..=WRITES {
+                                let slot = ((old + n - 1) % pairs) as u8;
                                 let v = db.unsigned(old + n).unwrap();
                                 let mut tx = db.begin();
                                 for k in 0..2 {
-                                    tx.put(db.collection_id(1), &[w, k], &v).unwrap();
+                                    tx.put(db.collection_id(1), &[w, k, slot], &v).unwrap();
                                 }
                                 tx.commit().unwrap();
                             }
@@ -135,9 +175,7 @@ fn main() {
         rounds += 1;
         total_reads += reads.load(Ordering::Relaxed);
         assert!(reads.load(Ordering::Relaxed) > 0);
-        for w in 0..2 {
-            assert_eq!(pair(&pinned, &db, w), old);
-        }
+        verify_rows(&pinned, &db, old, pairs);
         drop(pinned);
         let snap = db.snapshot();
         let rev = snap.revision();
@@ -148,13 +186,11 @@ fn main() {
             let (id, value, _) = retained.pop_front().unwrap();
             let pinned = db.retained_snapshot(id).unwrap();
             db.release_retained(id).unwrap();
-            for w in 0..2 {
-                assert_eq!(pair(&pinned, &db, w), value);
-            }
+            verify_rows(&pinned, &db, value, pairs);
             drop(pinned);
         }
         let revision = db.snapshot().revision();
-        verify(&db, rounds * WRITES, &retained, revision);
+        verify(&db, rounds * WRITES, &retained, revision, pairs);
         let usage = db.memory_usage();
         drop(db);
         let before = std::fs::metadata(&path).unwrap().len();
@@ -166,7 +202,7 @@ fn main() {
         assert!(before < 32 * 1024 * 1024);
         let reopen_started = Instant::now();
         let db = Database::open_file(&path, limits()).unwrap();
-        verify(&db, rounds * WRITES, &retained, revision);
+        verify(&db, rounds * WRITES, &retained, revision, pairs);
         drop(db);
         let reopen_ns = reopen_started.elapsed().as_nanos();
         let backup_started = Instant::now();
@@ -177,14 +213,14 @@ fn main() {
         let restore_ns = restore_started.elapsed().as_nanos();
         for file in [&backup, &restore] {
             let db = Database::open_file(file, limits()).unwrap();
-            verify(&db, rounds * WRITES, &retained, revision);
+            verify(&db, rounds * WRITES, &retained, revision, pairs);
             drop(db);
         }
         std::fs::remove_file(&backup).unwrap();
         std::fs::remove_file(&restore).unwrap();
         let round_ns = round_started.elapsed().as_nanos();
         println!(
-            "{{\"round\":{rounds},\"elapsed_ms\":{},\"revision\":{revision},\"reads\":{total_reads},\"retained\":{},\"live_bytes\":{},\"peak_bytes\":{},\"append_bytes\":{before},\"compacted_bytes\":{after},\"timing_ns\":{{\"round\":{round_ns},\"concurrent\":{concurrent_ns},\"compact\":{compact_ns},\"reopen\":{reopen_ns},\"backup\":{backup_ns},\"restore\":{restore_ns}}}}}",
+            "{{\"round\":{rounds},\"records\":{records},\"elapsed_ms\":{},\"revision\":{revision},\"reads\":{total_reads},\"retained\":{},\"live_bytes\":{},\"peak_bytes\":{},\"append_bytes\":{before},\"compacted_bytes\":{after},\"timing_ns\":{{\"round\":{round_ns},\"concurrent\":{concurrent_ns},\"compact\":{compact_ns},\"reopen\":{reopen_ns},\"backup\":{backup_ns},\"restore\":{restore_ns}}}}}",
             start.elapsed().as_millis(),
             retained.len(),
             usage.live_bytes,
@@ -193,7 +229,75 @@ fn main() {
     }
     assert!(rounds > 0);
     println!(
-        "{{\"complete\":true,\"rounds\":{rounds},\"elapsed_ms\":{},\"reads\":{total_reads}}}",
+        "{{\"complete\":true,\"records\":{records},\"rounds\":{rounds},\"elapsed_ms\":{},\"reads\":{total_reads}}}",
         start.elapsed().as_millis()
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retained_rows_detect_stale_or_torn_pairs_even_after_head_repair() {
+        for torn in [false, true] {
+            let db = Database::new().unwrap();
+            let c = db.create_collection().unwrap();
+            let mut seed = db.begin();
+            for writer in 0..2 {
+                for side in 0..2 {
+                    for (slot, value) in [4, 2, 3].into_iter().enumerate() {
+                        seed.put(c, &[writer, side, slot as u8], &db.unsigned(value).unwrap())
+                            .unwrap();
+                    }
+                }
+            }
+            seed.commit().unwrap();
+            verify_rows(&db.snapshot(), &db, 4, 3);
+            let mut bad = db.begin();
+            for side in 0..if torn { 1 } else { 2 } {
+                bad.put(c, &[1, side, 0], &db.unsigned(1).unwrap()).unwrap();
+            }
+            bad.commit().unwrap();
+            let rev = db.snapshot().revision();
+            let bookmark = db.retain_snapshot(&db.snapshot()).unwrap();
+            let mut repair = db.begin();
+            for side in 0..2 {
+                repair
+                    .put(c, &[1, side, 0], &db.unsigned(4).unwrap())
+                    .unwrap();
+            }
+            repair.commit().unwrap();
+            verify_rows(&db.snapshot(), &db, 4, 3);
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                verify(
+                    &db,
+                    4,
+                    &VecDeque::from([(bookmark, 4, rev)]),
+                    db.snapshot().revision(),
+                    3,
+                );
+            }));
+            let error = result.unwrap_err();
+            let message = error.downcast_ref::<String>().unwrap();
+            assert!(message.contains(if torn {
+                "torn paired-key"
+            } else {
+                "writer 1, slot 0"
+            }));
+        }
+    }
+
+    #[test]
+    fn rotating_oracle_matches_sequential_updates_across_wrap_and_release() {
+        for pairs in [1, 3, 31, 32, 33, 255, 256] {
+            let mut actual = vec![0; pairs];
+            for writes in 0..=10 * WRITES {
+                for (slot, value) in actual.iter().enumerate() {
+                    assert_eq!(expected(writes, slot as u64, pairs as u64), *value);
+                }
+                actual[writes as usize % pairs] = writes + 1;
+            }
+        }
+    }
 }
