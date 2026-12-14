@@ -98,6 +98,22 @@ stdout/mutex failures have no supported user-facing contract. The native tests
 classify process interruption. Simulator and device assumptions remain separate
 in the storage ledgers.
 
+## Additional test-only source pins
+
+The parent tests added after `7a550e6a` leave every B1 and F1 decision
+unchanged. The two inventories matched all 126 decision records including
+their conditions, locations and alternatives. All changes to these two
+files are inside new `#[cfg(test)]` modules following the reviewed spans.
+The original rows below retain their previous scope. The benchmark now
+checks conflict rollback and batch values against a retained seed after
+reopen. The file worker checks the publication and recovery barriers
+through its tracing store and reads both roots after reopening.
+
+| Source | SHA-256 |
+|---|---|
+| `tools/benchmark.rs` | `4a3a29eaae8c6b47abcb80056f6ef64d41b8d046502b9ab11dded7c37dbf96b3` |
+| `tools/file_worker.rs` | `b32689e5abc5104815c9d690258d694e5b168b77615369db7145dac0ed30e5ab` |
+
 ## Inventory
 
 | Source | SHA-256 |

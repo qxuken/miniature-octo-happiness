@@ -183,3 +183,56 @@ fn files() -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use weekend_db::Limits;
+
+    #[test]
+    fn batch_preserves_seed_and_conflicting_writer_cannot_publish() -> Result<()> {
+        let store = MemoryStore::new()?;
+        let db = Database::create_on(store.clone(), *b"benchmark-000001", Limits::default())?;
+        let collection = seed(&db)?;
+        let bookmark = db.retain_snapshot(&db.snapshot())?;
+        let mut stale = db.begin();
+        stale.put(collection, &0u64.to_le_bytes(), &db.unsigned(99)?)?;
+        let mut batch = db.begin();
+        for key in 0..16u64 {
+            batch.put(collection, &key.to_le_bytes(), &db.unsigned(42)?)?;
+        }
+        batch.commit()?;
+        let revision = db.snapshot().revision();
+        assert_eq!(stale.commit(), Err(Error::Conflict));
+        drop(db);
+
+        let db = Database::open_on(store, Limits::default())?;
+        let collection = db.collection_id(collection.as_u64());
+        let original = db.retained_snapshot(bookmark)?;
+        let current = db.snapshot();
+        assert_eq!(current.revision(), revision);
+        for view in [&original, &current] {
+            assert_eq!(view.scan(collection)?.len(), 32);
+        }
+        for key in 0..32u64 {
+            let bytes = key.to_le_bytes();
+            assert_eq!(original.get(collection, &bytes)?.unwrap().as_u64()?, key);
+            assert_eq!(
+                current.get(collection, &bytes)?.unwrap().as_u64()?,
+                if key < 16 { 42 } else { key }
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn timing_stops_at_first_failed_operation() {
+        let mut calls = Vec::new();
+        let result = timed("failed_batch", 5, |i| {
+            calls.push(i);
+            if i == 2 { Err(Error::Conflict) } else { Ok(()) }
+        });
+        assert_eq!(result, Err(Error::Conflict));
+        assert_eq!(calls, [0, 1, 2]);
+    }
+}

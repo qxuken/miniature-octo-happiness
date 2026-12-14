@@ -203,6 +203,78 @@ mod platform {
         }
         Ok(())
     }
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn armed_store_records_publication_and_reopens_both_roots() -> Result<()> {
+            let dir = std::env::temp_dir().join(format!("wdb-worker-trace-{}", std::process::id()));
+            std::fs::create_dir(&dir).unwrap();
+            let path = dir.join("trace.db");
+            let trace = Arc::new(Mutex::new(Trace {
+                armed: false,
+                events: vec![],
+                cut: None,
+            }));
+            let store = CutStore {
+                file: FileStore::create(&path)?,
+                trace: trace.clone(),
+            };
+            let db = Database::create_on(store, *b"file-worker-0001", Limits::default())?;
+            let c = db.create_collection()?;
+            let mut first = db.begin();
+            first.put(c, b"a", &db.integer(1)?)?;
+            first.commit()?;
+            let id = db.retain_snapshot(&db.snapshot())?;
+            assert!(trace.lock().unwrap().events.is_empty());
+
+            trace.lock().unwrap().armed = true;
+            let mut tx = db.begin();
+            let value = db.integer(3)?;
+            for key in [b"a", b"b"] {
+                tx.put(c, key, &value)?;
+            }
+            tx.commit()?;
+            let revision = db.snapshot().revision();
+            drop(db);
+            let events = std::mem::take(&mut trace.lock().unwrap().events);
+            let barriers: Vec<_> = events.split_inclusive(|e| *e == "sync").collect();
+            assert_eq!(barriers.len(), 3, "{events:?}");
+            for phase in barriers {
+                assert!(phase.contains(&"write"));
+                assert_eq!(phase.last(), Some(&"sync"));
+            }
+
+            let store = CutStore {
+                file: FileStore::open(&path)?,
+                trace: trace.clone(),
+            };
+            let db = Database::open_on(store, Limits::default())?;
+            let c = db.collection_id(c.as_u64());
+            let current = db.snapshot();
+            assert_eq!(current.revision(), revision);
+            for key in [b"a", b"b"] {
+                assert_eq!(current.get(c, key)?.unwrap().as_i64()?, 3);
+            }
+            let old = db.retained_snapshot(id)?;
+            assert_eq!(old.get(c, b"a")?.unwrap().as_i64()?, 1);
+            assert!(old.get(c, b"b")?.is_none());
+            let events = std::mem::take(&mut trace.lock().unwrap().events);
+            assert!(events.contains(&"length") && events.contains(&"read"));
+            // A writable reopen stabilizes the recovered root, then its witness.
+            let start = events.iter().position(|e| *e == "sync").unwrap();
+            assert!(!events[..start].contains(&"write"));
+            assert_eq!(events.last(), Some(&"sync"));
+            let writes = &events[start + 1..events.len() - 1];
+            assert!(!writes.is_empty() && writes.iter().all(|e| *e == "write"));
+            drop((current, old));
+            drop(db);
+            std::fs::remove_file(&path).unwrap();
+            std::fs::remove_dir(dir).unwrap();
+            Ok(())
+        }
+    }
 }
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 fn main() -> weekend_db::Result<()> {
