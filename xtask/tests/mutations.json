@@ -56112,6 +56112,126 @@
       "exact_test": "native::notices::tests::byte_limit_and_failed_sink_account_for_drops_independently",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-tasks-admission-demo",
+      "file": "apps/weekend-tasks/src/main.rs",
+      "old": "if !args.is_empty() {",
+      "new": "if false {",
+      "package": "weekend-tasks",
+      "target": "--test",
+      "test": "decisions",
+      "exact_test": "native::malformed_commands_report_input_errors_even_when_storage_is_unreadable",
+      "occurrence": 1,
+      "matches": 2
+    },
+    {
+      "name": "r1-tasks-admission-compact",
+      "file": "apps/weekend-tasks/src/main.rs",
+      "old": "if !args.is_empty() {",
+      "new": "if false {",
+      "package": "weekend-tasks",
+      "target": "--test",
+      "test": "decisions",
+      "exact_test": "native::malformed_commands_report_input_errors_even_when_storage_is_unreadable",
+      "occurrence": 2,
+      "matches": 2
+    },
+    {
+      "name": "r1-tasks-admission-list-arity",
+      "file": "apps/weekend-tasks/src/main.rs",
+      "old": "if args.is_empty() {",
+      "new": "if false {",
+      "package": "weekend-tasks",
+      "target": "--test",
+      "test": "lifecycle",
+      "exact_test": "cli_reopens_history_and_restores_real_files",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-tasks-admission-checkpoint",
+      "file": "apps/weekend-tasks/src/main.rs",
+      "old": "args[0].parse::<u64>()?",
+      "new": "args[0].parse::<u64>().unwrap_or(0)",
+      "package": "weekend-tasks",
+      "target": "--test",
+      "test": "decisions",
+      "exact_test": "native::malformed_commands_report_input_errors_even_when_storage_is_unreadable",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-tasks-admission-list-guard",
+      "file": "apps/weekend-tasks/src/main.rs",
+      "old": "\"list\" if !args.is_empty()",
+      "new": "\"list\" if false",
+      "package": "weekend-tasks",
+      "target": "--test",
+      "test": "decisions",
+      "exact_test": "native::malformed_commands_report_input_errors_even_when_storage_is_unreadable",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-tasks-admission-snapshot",
+      "file": "apps/weekend-tasks/src/main.rs",
+      "old": "args[1].parse::<u64>()?",
+      "new": "args[1].parse::<u64>().unwrap_or(0)",
+      "package": "weekend-tasks",
+      "target": "--test",
+      "test": "decisions",
+      "exact_test": "native::malformed_commands_report_input_errors_even_when_storage_is_unreadable",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-tasks-admission-blank-add",
+      "file": "apps/weekend-tasks/src/main.rs",
+      "old": "args.iter().any(|s| s.trim().is_empty())",
+      "new": "args.iter().all(|s| s.trim().is_empty())",
+      "package": "weekend-tasks",
+      "target": "--test",
+      "test": "decisions",
+      "exact_test": "native::malformed_commands_report_input_errors_even_when_storage_is_unreadable",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-tasks-admission-blank-edit",
+      "file": "apps/weekend-tasks/src/main.rs",
+      "old": "args[1].trim().is_empty()",
+      "new": "args[1].is_empty()",
+      "package": "weekend-tasks",
+      "target": "--test",
+      "test": "decisions",
+      "exact_test": "native::malformed_commands_report_input_errors_even_when_storage_is_unreadable",
+      "occurrence": 1,
+      "matches": 2
+    },
+    {
+      "name": "r1-tasks-admission-blank-tag",
+      "file": "apps/weekend-tasks/src/main.rs",
+      "old": "args[1].trim().is_empty()",
+      "new": "args[1].is_empty()",
+      "package": "weekend-tasks",
+      "target": "--test",
+      "test": "decisions",
+      "exact_test": "native::malformed_commands_report_input_errors_even_when_storage_is_unreadable",
+      "occurrence": 2,
+      "matches": 2
+    },
+    {
+      "name": "r1-tasks-admission-priority",
+      "file": "apps/weekend-tasks/src/main.rs",
+      "old": "args[1].parse::<u8>()?",
+      "new": "args[1].parse::<u8>().unwrap_or(0)",
+      "package": "weekend-tasks",
+      "target": "--test",
+      "test": "decisions",
+      "exact_test": "native::malformed_commands_report_input_errors_even_when_storage_is_unreadable",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

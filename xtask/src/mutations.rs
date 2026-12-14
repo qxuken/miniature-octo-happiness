@@ -148,7 +148,7 @@ fn parse_inventory(fixture: &str) -> Result<Inventory> {
                     (
                         None,
                         "weekend-db" | "weekend-db-typed" | "weekend-db-macros" | "study-peer"
-                        | "write-coordinator" | "weekend-replicate" | "xtask",
+                        | "write-coordinator" | "weekend-replicate" | "weekend-tasks" | "xtask",
                     ) => true,
                     (Some(manifest), "weekend-decision-inventory") =>
                         manifest == Path::new("tools/decision-inventory/Cargo.toml"),
@@ -562,7 +562,12 @@ fn campaign(run: &Run, options: Options, inventory: Inventory, mode: Mode) -> Re
                 c.command_at(cmd(&args), &name, None, 600., &checkout)?;
                 if preview {
                     ensure!(
-                        preview::rebuilt(&c.output, &name, case, &mut built)?,
+                        preview::rebuilt(
+                            &c.output,
+                            &name,
+                            case,
+                            preview::Builds::Baseline(&mut built)
+                        )?,
                         "preview baseline {name} did not rebuild, retry with --cold"
                     );
                 }
@@ -614,7 +619,12 @@ fn campaign(run: &Run, options: Options, inventory: Inventory, mode: Mode) -> Re
                         .context("mutant process report")?;
                 let detected = test_verdict(&case, &report, &c.output, &case.name, true)?
                     && (!preview
-                        || preview::rebuilt(&c.output, &case.name, &case, &mut BTreeSet::new())?);
+                        || preview::rebuilt(
+                            &c.output,
+                            &case.name,
+                            &case,
+                            preview::Builds::Mutant(&built),
+                        )?);
                 let row = c.evidence["commands"]
                     .as_array_mut()
                     .unwrap()

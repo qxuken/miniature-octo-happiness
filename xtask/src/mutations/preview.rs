@@ -260,12 +260,12 @@ pub(super) fn invalidate(file: &Path) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn rebuilt(
-    output: &Path,
-    name: &str,
-    case: &Case,
-    built: &mut BTreeSet<String>,
-) -> Result<bool> {
+pub(super) enum Builds<'a> {
+    Baseline(&'a mut BTreeSet<String>),
+    Mutant(&'a BTreeSet<String>),
+}
+
+pub(super) fn rebuilt(output: &Path, name: &str, case: &Case, built: Builds<'_>) -> Result<bool> {
     let stdout = fs::read(output.join(format!("{name}.stdout.log")))?;
     Ok(fresh_build(&String::from_utf8_lossy(&stdout), case, built))
 }
@@ -289,19 +289,20 @@ pub(super) fn explain(output: &Path, case: &Case) {
 }
 
 // Only baselines share a set. Every mutant must produce its own executable.
-fn fresh_build(stdout: &str, case: &Case, built: &mut BTreeSet<String>) -> bool {
+fn fresh_build(stdout: &str, case: &Case, mut built: Builds<'_>) -> bool {
+    // Cargo can reuse a process-based integration test while rebuilding
+    // the application it launches through CARGO_BIN_EXE_*.
+    let launches_binary = case.target == "--test" && case.file.ends_with("src/main.rs");
+    let mut application = false;
     let mut rebuilt = false;
     for line in stdout.lines() {
         let Ok(row) = serde_json::from_str::<Value>(line) else {
             return false;
         };
         if row["reason"] == "build-finished" {
-            return rebuilt && row["success"] == true;
+            return rebuilt && (!launches_binary || application) && row["success"] == true;
         }
-        if row["reason"] != "compiler-artifact"
-            || row["profile"]["test"] != true
-            || !row["executable"].is_string()
-        {
+        if row["reason"] != "compiler-artifact" || !row["executable"].is_string() {
             continue;
         }
         let name = &row["target"]["name"];
@@ -310,21 +311,33 @@ fn fresh_build(stdout: &str, case: &Case, built: &mut BTreeSet<String>) -> bool 
                 .as_array()
                 .is_some_and(|k| k.iter().any(|v| v == s))
         };
-        let selected = match case.target.as_str() {
-            "--lib" => (kind("lib") || kind("rlib")) && name == &case.package.replace('-', "_"),
-            "--bins" => kind("bin"),
-            other => kind(other.trim_start_matches("--")) && name == &case.test,
-        };
-        if selected {
+        let child = launches_binary
+            && kind("bin")
+            && name == &case.package
+            && row["profile"]["test"] == false
+            && row["target"]["src_path"]
+                .as_str()
+                .is_some_and(|path| Path::new(path).ends_with(&case.file));
+        let selected = row["profile"]["test"] == true
+            && match case.target.as_str() {
+                "--lib" => (kind("lib") || kind("rlib")) && name == &case.package.replace('-', "_"),
+                "--bins" => kind("bin"),
+                other => kind(other.trim_start_matches("--")) && name == &case.test,
+            };
+        if selected || child {
             let executable = row["executable"].as_str().unwrap();
-            match row["fresh"].as_bool() {
-                Some(false) => {
-                    built.insert(executable.to_owned());
+            match (&mut built, row["fresh"].as_bool()) {
+                (Builds::Baseline(seen), Some(false)) => {
+                    seen.insert(executable.to_owned());
                 }
-                Some(true) if built.contains(executable) => (),
+                (Builds::Baseline(seen), Some(true)) if seen.contains(executable) => (),
+                (Builds::Mutant(_), Some(false)) => (),
+                (Builds::Mutant(seen), Some(true))
+                    if launches_binary && selected && seen.contains(executable) => {}
                 _ => return false,
             }
-            rebuilt = true;
+            rebuilt |= selected;
+            application |= child;
         }
     }
     false
@@ -441,6 +454,47 @@ mod tests {
     }
 
     #[test]
+    fn process_test_requires_a_rebuilt_application_and_known_harness() {
+        let mut case = template();
+        case.file = "apps/example/src/main.rs".into();
+        case.package = "example".into();
+        case.test = "decisions".into();
+        case.target = "--test".into();
+        let mut driver = json!({"reason":"compiler-artifact","profile":{"test":true},
+            "executable":"target/decisions","target":{"name":"decisions","kind":["test"]},"fresh":false});
+        let mut app = json!({"reason":"compiler-artifact","profile":{"test":false},
+            "executable":"target/example","target":{"name":"example","kind":["bin"],
+            "src_path":"checkout/apps/example/src/main.rs"},"fresh":false});
+        let log = |rows: &[&Value]| {
+            let mut output = rows
+                .iter()
+                .map(|row| format!("{row}\n"))
+                .collect::<String>();
+            output.push_str(r#"{"reason":"build-finished","success":true}"#);
+            output
+        };
+        let mut seen = BTreeSet::new();
+        assert!(fresh_build(
+            &log(&[&driver, &app]),
+            &case,
+            Builds::Baseline(&mut seen)
+        ));
+        driver["fresh"] = json!(true);
+        let check = |rows: &[&Value]| fresh_build(&log(rows), &case, Builds::Mutant(&seen));
+        assert!(check(&[&app, &driver]));
+        assert!(!check(&[&app]));
+        assert!(!check(&[&driver]));
+        driver["executable"] = json!("target/unknown");
+        assert!(!check(&[&driver, &app]));
+        driver["fresh"] = json!(false);
+        app["fresh"] = json!(true);
+        assert!(!check(&[&driver, &app]));
+        app["fresh"] = json!(false);
+        app["target"]["src_path"] = json!("another/src/main.rs");
+        assert!(!check(&[&driver, &app]));
+    }
+
+    #[test]
     fn cached_or_unrelated_artifacts_and_failed_compilation_never_count() {
         let case = template();
         let artifact = json!({"reason":"compiler-artifact","profile":{"test":true},
@@ -451,7 +505,7 @@ mod tests {
                     "{row}\n{{\"reason\":\"build-finished\",\"success\":{ok}}}\nrunning 1 test"
                 ),
                 &case,
-                &mut BTreeSet::new(),
+                Builds::Baseline(&mut BTreeSet::new()),
             )
         };
         assert!(run(&artifact, true));
@@ -459,7 +513,7 @@ mod tests {
         assert!(!fresh_build(
             &artifact.to_string(),
             &case,
-            &mut BTreeSet::new()
+            Builds::Baseline(&mut BTreeSet::new())
         ));
         for key in [
             "/fresh",
@@ -478,12 +532,28 @@ mod tests {
         let output =
             |row: &Value| format!("{row}\n{{\"reason\":\"build-finished\",\"success\":true}}");
         let mut built = BTreeSet::new();
-        assert!(!fresh_build(&output(&cached), &case, &mut built));
+        assert!(!fresh_build(
+            &output(&cached),
+            &case,
+            Builds::Baseline(&mut built)
+        ));
         let mut compiled = cached.clone();
         compiled["fresh"] = json!(false);
-        assert!(fresh_build(&output(&compiled), &case, &mut built));
-        assert!(fresh_build(&output(&cached), &case, &mut built));
+        assert!(fresh_build(
+            &output(&compiled),
+            &case,
+            Builds::Baseline(&mut built)
+        ));
+        assert!(fresh_build(
+            &output(&cached),
+            &case,
+            Builds::Baseline(&mut built)
+        ));
         cached["executable"] = json!("target/another");
-        assert!(!fresh_build(&output(&cached), &case, &mut built));
+        assert!(!fresh_build(
+            &output(&cached),
+            &case,
+            Builds::Baseline(&mut built)
+        ));
     }
 }

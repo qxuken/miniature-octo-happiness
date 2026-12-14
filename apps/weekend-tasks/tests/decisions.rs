@@ -132,6 +132,52 @@ mod native {
     }
 
     #[test]
+    fn malformed_commands_report_input_errors_even_when_storage_is_unreadable() {
+        let directory = Directory::new("admission-errors");
+        let path = directory.0.join("unreadable.wdb");
+        fs::write(&path, b"sentinel").unwrap();
+        let reject = |args: &[&str], expected: &str| {
+            let output = Command::new(env!("CARGO_BIN_EXE_weekend-tasks"))
+                .arg("--db")
+                .arg(&path)
+                .args(args)
+                .output()
+                .unwrap();
+            assert_eq!(output.status.code(), Some(1), "{args:?}");
+            assert!(output.stdout.is_empty(), "{args:?}");
+            assert_eq!(
+                String::from_utf8(output.stderr).unwrap().trim(),
+                expected,
+                "{args:?}"
+            );
+            assert_eq!(fs::read(&path).unwrap(), b"sentinel");
+        };
+        reject(&["demo", "extra"], "demo takes no arguments");
+        reject(&["compact", "extra"], "compact takes no arguments");
+        reject(&["list", "--other", "1"], "list accepts only --snapshot ID");
+        reject(
+            &["list", "--snapshot"],
+            "Wrong number of arguments. Run `weekend-tasks help`.",
+        );
+        let invalid_id = "x".parse::<u64>().unwrap_err().to_string();
+        reject(&["undo", "x"], &invalid_id);
+        reject(&["forget", "x"], &invalid_id);
+        reject(&["list", "--snapshot", "x"], &invalid_id);
+        reject(&["add", " ", "A"], "Slug and title are required");
+        reject(&["add", "a", " "], "Slug and title are required");
+        for command in ["title", "rename"] {
+            reject(&[command, "a", " "], "Title/slug cannot be empty");
+        }
+        reject(&["tag", "a", " "], "Tag cannot be empty");
+        reject(&["priority", "a", "6"], "Priority must be 0..5");
+        reject(
+            &["priority", "a", "256"],
+            &"256".parse::<u8>().unwrap_err().to_string(),
+        );
+        assert_eq!(fs::read_dir(&directory.0).unwrap().count(), 1);
+    }
+
+    #[test]
     fn cli_admission_rejects_arguments_before_opening_a_file() {
         let directory = Directory::new("admission");
         let path = directory.0.join("untouched.wdb");
