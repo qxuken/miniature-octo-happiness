@@ -1,13 +1,13 @@
 # Source qualification snapshot
 
-Source set `ae71a3f1e6149114056f93e66a6b465bcb472bdd409ce40912fe84202f21dc27`
+Source set `ed3c4d791b0cbd1ab245e734fbca266c0c9273f1b9162fccecd90414419da9e8`
 
-Manifest `97f4a368a595adb3642477ed4f9b34765cf5fb89eb936866194715fe66b51cc5`
+Manifest `b63ac0649b037e9525752507507c1eaa9e94cedf7eea583110852e20baca5397`
 
 | Scope | Decisions | Awaiting individual review |
 |---|---:|---:|
 | driver | 348 | 20 |
 | runtime | 4143 | 656 |
-| tooling | 9005 | 8070 |
+| tooling | 9054 | 8119 |
 
-5961 AST blind spots. Source reconciliation tracks reviewed references. It does not measure compiler MC/DC or certify a release. See [current support](current-support.md) for reproduction and outstanding gates.
+5968 AST blind spots. Source reconciliation tracks reviewed references. It does not measure compiler MC/DC or certify a release. See [current support](current-support.md) for reproduction and outstanding gates.

@@ -23,6 +23,9 @@ pub(crate) struct Options {
     /// New directory for the preview report and logs.
     #[arg(long)]
     output: Option<PathBuf>,
+    /// Use a disposable Cargo build directory instead of the local preview cache.
+    #[arg(long, conflicts_with = "list")]
+    cold: bool,
 }
 
 #[derive(Deserialize)]
@@ -134,8 +137,117 @@ pub(crate) fn run(run: &Run, options: Options) -> Result<()> {
             shard_count: 1,
         },
         data,
-        true,
+        Mode::Preview { cold: options.cold },
     )
+}
+
+// Cargo and rustc reuse more work at a stable path. Only the build directory
+// survives. An interrupted owner leaves its lease in place, so even a child
+// still compiling after the parent exits cannot race a subsequent preview.
+pub(super) struct Cache {
+    dir: PathBuf,
+    previous: Option<SystemTime>,
+}
+
+impl Cache {
+    pub(super) fn acquire(root: &Path, output: &Path) -> Result<Option<Self>> {
+        use std::os::unix::fs::MetadataExt;
+        let mut dir = root.to_owned();
+        for name in ["target", "debug", "xtask-preview-v1"] {
+            dir.push(name);
+            if let Err(e) = fs::create_dir(&dir)
+                && e.kind() != std::io::ErrorKind::AlreadyExists
+            {
+                return Err(e.into());
+            }
+            if !fs::symlink_metadata(&dir)?.is_dir() {
+                return Ok(None);
+            }
+        }
+        if fs::metadata(output)?.dev() != fs::metadata(&dir)?.dev() || output.starts_with(&dir) {
+            return Ok(None);
+        }
+        let lease = dir.join("active");
+        match fs::create_dir(&lease) {
+            Ok(()) => (),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                eprintln!("Preview cache busy or interrupted. Using a disposable build.");
+                return Ok(None);
+            }
+            Err(e) => return Err(e.into()),
+        }
+        let ready = dir.join("ready");
+        let previous = match (
+            fs::symlink_metadata(dir.join("build")),
+            fs::symlink_metadata(&ready),
+        ) {
+            (Err(build), Err(stamp))
+                if build.kind() == std::io::ErrorKind::NotFound
+                    && stamp.kind() == std::io::ErrorKind::NotFound =>
+            {
+                None
+            }
+            (Ok(build), Ok(stamp))
+                if build.is_dir()
+                    && stamp.is_dir()
+                    && fs::metadata(&lease)?.modified()? > stamp.modified()? =>
+            {
+                Some(stamp.modified()?)
+            }
+            _ => {
+                fs::remove_dir(lease)?;
+                return Ok(None);
+            }
+        };
+        Ok(Some(Self { dir, previous }))
+    }
+
+    pub(super) fn reused(&self) -> bool {
+        self.previous.is_some()
+    }
+
+    pub(super) fn source(&self) -> PathBuf {
+        self.dir.join("active/source")
+    }
+
+    pub(super) fn build(&self) -> PathBuf {
+        self.dir.join("build")
+    }
+
+    pub(super) fn prepare(&self, source: &Path, hashes: &Value) -> Result<()> {
+        fs::rename(source, self.source())?;
+        if let Some(previous) = self.previous {
+            // The last build may contain a mutant from any package. Force all
+            // local inputs newer than the last completed session, even if the
+            // original file's mtime was preserved or its contents reverted.
+            let now = SystemTime::now();
+            for name in hashes.as_object().context("preview inputs")?.keys() {
+                let file = fs::File::open(self.source().join(name))?;
+                file.set_modified(now)?;
+                ensure!(
+                    file.metadata()?.modified()? > previous,
+                    "coarse preview timestamps, use --cold"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn release(self) -> Result<()> {
+        let source = self.source();
+        if source.exists() {
+            fs::remove_dir_all(source)?;
+        }
+        let ready = self.dir.join("ready");
+        if self.reused() {
+            fs::remove_dir(&ready)?;
+        }
+        if self.build().is_dir() {
+            fs::create_dir(ready)?;
+        }
+        fs::remove_dir(self.dir.join("active"))?;
+        Ok(())
+    }
 }
 
 // Only the private copy is touched. Cross coarse timestamp ticks on both
@@ -148,9 +260,14 @@ pub(super) fn invalidate(file: &Path) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn rebuilt(output: &Path, case: &Case) -> Result<bool> {
-    let stdout = fs::read(output.join(format!("{}.stdout.log", case.name)))?;
-    Ok(fresh_build(&String::from_utf8_lossy(&stdout), case))
+pub(super) fn rebuilt(
+    output: &Path,
+    name: &str,
+    case: &Case,
+    built: &mut BTreeSet<String>,
+) -> Result<bool> {
+    let stdout = fs::read(output.join(format!("{name}.stdout.log")))?;
+    Ok(fresh_build(&String::from_utf8_lossy(&stdout), case, built))
 }
 
 // Keep hints separate from the verdict. A compiler error is never a detection.
@@ -171,7 +288,8 @@ pub(super) fn explain(output: &Path, case: &Case) {
     }
 }
 
-fn fresh_build(stdout: &str, case: &Case) -> bool {
+// Only baselines share a set. Every mutant must produce its own executable.
+fn fresh_build(stdout: &str, case: &Case, built: &mut BTreeSet<String>) -> bool {
     let mut rebuilt = false;
     for line in stdout.lines() {
         let Ok(row) = serde_json::from_str::<Value>(line) else {
@@ -198,8 +316,13 @@ fn fresh_build(stdout: &str, case: &Case) -> bool {
             other => kind(other.trim_start_matches("--")) && name == &case.test,
         };
         if selected {
-            if row["fresh"] != false {
-                return false;
+            let executable = row["executable"].as_str().unwrap();
+            match row["fresh"].as_bool() {
+                Some(false) => {
+                    built.insert(executable.to_owned());
+                }
+                Some(true) if built.contains(executable) => (),
+                _ => return false,
             }
             rebuilt = true;
         }
@@ -218,6 +341,52 @@ mod tests {
             .into_iter()
             .find(|c| c.name == "r1-observe-scan-collection-limit")
             .unwrap()
+    }
+
+    #[test]
+    fn cache_leases_are_exclusive_and_refresh_even_backdated_inputs() -> Result<()> {
+        use crate::support::Scratch;
+        let t = Scratch::new(&std::env::temp_dir(), "preview")?;
+        let root = t.path();
+        let slot = Cache::acquire(root, root)?.unwrap();
+        assert!(!slot.reused());
+        assert!(Cache::acquire(root, root)?.is_none());
+        fs::create_dir(slot.build())?;
+        let marker = slot.dir.join("ready");
+        let path = slot.source();
+        slot.release()?;
+        fs::File::open(&marker)?.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(60))?;
+        let slot = Cache::acquire(root, root)?.unwrap();
+        assert!(slot.reused());
+        let copy = root.join("copy");
+        fs::create_dir(&copy)?;
+        fs::write(copy.join("test.rs"), "changed")?;
+        fs::File::open(copy.join("test.rs"))?.set_modified(SystemTime::UNIX_EPOCH)?;
+        slot.prepare(&copy, &json!({"test.rs":"hash"}))?;
+        assert!(path.join("test.rs").metadata()?.modified()? > marker.metadata()?.modified()?);
+        assert!(Cache::acquire(root, root)?.is_none());
+        slot.release()?;
+        assert!(!path.exists());
+        Ok(())
+    }
+
+    #[test]
+    fn unowned_aliased_or_future_cache_is_never_reused() -> Result<()> {
+        let t = crate::support::Scratch::new(&std::env::temp_dir(), "preview")?;
+        let root = t.path();
+        let dir = root.join("target/debug/xtask-preview-v1");
+        fs::create_dir_all(dir.join("build"))?;
+        assert!(Cache::acquire(root, root)?.is_none());
+        fs::create_dir(dir.join("ready"))?;
+        fs::File::open(dir.join("ready"))?
+            .set_modified(SystemTime::now() + Duration::from_secs(60))?;
+        assert!(Cache::acquire(root, root)?.is_none());
+        fs::remove_dir(dir.join("build"))?;
+        std::os::unix::fs::symlink(root, dir.join("build"))?;
+        fs::File::open(dir.join("ready"))?.set_modified(SystemTime::UNIX_EPOCH)?;
+        assert!(Cache::acquire(root, root)?.is_none());
+        assert!(!dir.join("active").exists());
+        Ok(())
     }
     fn draft(line: Option<usize>) -> Draft {
         Draft {
@@ -282,11 +451,16 @@ mod tests {
                     "{row}\n{{\"reason\":\"build-finished\",\"success\":{ok}}}\nrunning 1 test"
                 ),
                 &case,
+                &mut BTreeSet::new(),
             )
         };
         assert!(run(&artifact, true));
         assert!(!run(&artifact, false));
-        assert!(!fresh_build(&artifact.to_string(), &case));
+        assert!(!fresh_build(
+            &artifact.to_string(),
+            &case,
+            &mut BTreeSet::new()
+        ));
         for key in [
             "/fresh",
             "/target/name",
@@ -301,5 +475,15 @@ mod tests {
         let mut cached = artifact;
         cached["fresh"] = json!(true);
         assert!(!run(&cached, true));
+        let output =
+            |row: &Value| format!("{row}\n{{\"reason\":\"build-finished\",\"success\":true}}");
+        let mut built = BTreeSet::new();
+        assert!(!fresh_build(&output(&cached), &case, &mut built));
+        let mut compiled = cached.clone();
+        compiled["fresh"] = json!(false);
+        assert!(fresh_build(&output(&compiled), &case, &mut built));
+        assert!(fresh_build(&output(&cached), &case, &mut built));
+        cached["executable"] = json!("target/another");
+        assert!(!fresh_build(&output(&cached), &case, &mut built));
     }
 }

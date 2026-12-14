@@ -406,11 +406,18 @@ fn select_cases(cases: &[Case], prefixes: &[String], host: &str) -> Vec<Case> {
 
 #[cfg(unix)]
 pub fn run(run: &Run, options: Options) -> Result<()> {
-    campaign(run, options, inventory()?, false)
+    campaign(run, options, inventory()?, Mode::Qualification)
 }
 
 #[cfg(unix)]
-fn campaign(run: &Run, options: Options, inventory: Inventory, preview: bool) -> Result<()> {
+enum Mode {
+    Qualification,
+    Preview { cold: bool },
+}
+
+#[cfg(unix)]
+fn campaign(run: &Run, options: Options, inventory: Inventory, mode: Mode) -> Result<()> {
+    let preview = matches!(mode, Mode::Preview { .. });
     let host = std::env::consts::OS;
     let matching = exact_cases(
         select_cases(&inventory.cases, &options.prefixes, host),
@@ -456,6 +463,7 @@ fn campaign(run: &Run, options: Options, inventory: Inventory, preview: bool) ->
         "matching_cases":matching.iter().map(|case| &case.name).collect::<Vec<_>>(),
         "selected_cases":selected.iter().map(|case| &case.name).collect::<Vec<_>>()
     });
+    let mut cache = None;
     let result = (|| {
         let mut compiler = cmd(["rustc"]);
         if let Some(t) = &options.toolchain {
@@ -488,9 +496,24 @@ fn campaign(run: &Run, options: Options, inventory: Inventory, preview: bool) ->
         c.evidence["copied_source_sha256"] = copy_source(&run.root, &c.output, &names)?;
         c.evidence["results"] = json!([]);
         c.save()?;
-        let checkout = c.output.join("source");
-        c.env = instrumentation::environment(&run.env, &c.output.join("build"), &[]);
+        if matches!(mode, Mode::Preview { cold: false }) {
+            cache = preview::Cache::acquire(&run.root, &c.output)?;
+        }
+        let mut checkout = c.output.join("source");
+        let mut build = c.output.join("build");
+        if let Some(slot) = &cache {
+            slot.prepare(&checkout, &c.evidence["copied_source_sha256"])?;
+            checkout = slot.source();
+            build = slot.build();
+        }
+        c.env = instrumentation::environment(&run.env, &build, &[]);
         if preview {
+            c.evidence["preview_build"] = json!(match &cache {
+                Some(slot) if slot.reused() => "warm",
+                Some(_) => "initial",
+                None => "disposable",
+            });
+            c.env.insert(path("CARGO_BUILD_BUILD_DIR"), path(&build));
             c.env.insert(path("CARGO_INCREMENTAL"), path("1"));
             c.env.insert(path("CARGO_PROFILE_TEST_DEBUG"), path("0"));
             eprintln!("Local preview only. Logs in {}", c.output.display());
@@ -504,6 +527,7 @@ fn campaign(run: &Run, options: Options, inventory: Inventory, preview: bool) ->
             args
         };
         let mut baselines = BTreeSet::new();
+        let mut built = BTreeSet::new();
         // Run baselines on the pristine copy so Cargo can reuse the test binaries
         // across named assertions before the first mutant invalidates a package.
         for case in &selected {
@@ -511,6 +535,12 @@ fn campaign(run: &Run, options: Options, inventory: Inventory, preview: bool) ->
             if baselines.insert(args.clone()) {
                 let name = format!("{}-baseline", case.name);
                 c.command_at(cmd(&args), &name, None, 600., &checkout)?;
+                if preview {
+                    ensure!(
+                        preview::rebuilt(&c.output, &name, case, &mut built)?,
+                        "preview baseline {name} did not rebuild, retry with --cold"
+                    );
+                }
                 let report: crate::supervise::Report = serde_json::from_value(
                     c.evidence["commands"].as_array().unwrap().last().unwrap()["supervision"]
                         .clone(),
@@ -558,7 +588,8 @@ fn campaign(run: &Run, options: Options, inventory: Inventory, preview: bool) ->
                     serde_json::from_value(row["supervision"].clone())
                         .context("mutant process report")?;
                 let detected = test_verdict(&case, &report, &c.output, &case.name, true)?
-                    && (!preview || preview::rebuilt(&c.output, &case)?);
+                    && (!preview
+                        || preview::rebuilt(&c.output, &case.name, &case, &mut BTreeSet::new())?);
                 let row = c.evidence["commands"]
                     .as_array_mut()
                     .unwrap()
@@ -631,6 +662,21 @@ fn campaign(run: &Run, options: Options, inventory: Inventory, preview: bool) ->
         );
         Ok(())
     })();
+    if let Some(slot) = cache {
+        if c.evidence["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| {
+                let report = &row["supervision"];
+                report["cleanup_verified"] == true && report["cleanup_failure"].is_null()
+            })
+        {
+            slot.release()?;
+        } else {
+            eprintln!("Process cleanup unconfirmed. Leaving the preview cache isolated.");
+        }
+    }
     if preview {
         for dir in ["build", "source"] {
             let dir = c.output.join(dir);

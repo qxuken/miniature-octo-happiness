@@ -1,5 +1,38 @@
 # Work remaining after the first review checkpoints
 
+## Repeated R1 previews on 14 December 2026
+
+Repeat the [same preview command](mutations.md#local-feedback) while
+editing a test or draft. The xtask alias optimizes SHA-256 for source
+checks. Unix previews reuse one private Cargo build directory, refresh
+every copied input and require proof of compilation for each baseline
+executable and each mutant. Only baselines in the same run can share
+a test binary. The qualification worker still uses clean builds.
+
+On macOS arm64 with Rust 1.100.0 and prebuilt debug tools, the one-case
+capacity draft took a median **3.16 s** warm versus **7.75 s** with the
+previous preview at `9205612e` (three runs each). The initial run took
+5.87 s and `--cold` took 6.47 s. The cache occupied 234 MiB after the
+following groups and negative controls. Normal build cleanup removes it.
+
+| Selected controls | Clean debug | Warm preview | Identical verdicts |
+|---|---:|---:|---:|
+| `r1-page-edit-` | 67.77 s | 21.21 s | 14/14 |
+| `r1-observe-scan-collection-` and `r1-observe-scan-point-` | 37.13 s | 24.74 s | 17/17 |
+
+Both pairs matched copied hashes, test commands apart from Cargo's
+diagnostic format, baseline names and detections. The page row uses
+a repeat after a seven-minute host clock gap in the first preview.
+These group timings are single local samples.
+
+The macOS xtask suite passed 422 tests with three ignored. Docker Linux
+arm64 passed 89 focused tests. On both hosts a backdated compile error
+stopped the baseline, restoration passed, and only the real assertion
+failure counted in a draft containing a compiler error and a survivor.
+Strict source reconciliation passed with 49 additional tooling decisions,
+seven additional AST blind spots and no relocated controls. The runtime
+and driver gaps remain open. These previews supply no release credit.
+
 ## Faster R1 feedback on 14 December 2026
 
 The [local workflow](mutations.md#local-feedback) at `f744652f` adds
