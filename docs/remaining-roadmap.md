@@ -7994,3 +7994,30 @@ selected tests in each profile. Both macOS profiles caught all nine
 control. Source review reconciled 13,117 decisions in 259 files,
 5,860 blind spots and 7,936 open tooling decisions. Compiler MC/DC
 and final candidate acceptance remain open.
+
+### Windows controls and parent coverage at `ab15359e`
+
+The same candidate now has **13 of 15 pins**. The two full Unix
+mutation sets remain missing. The index rejected no receipt and still
+returned incomplete with degraded coverage.
+
+* [Engine checks, attempt 1](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49293802416)
+  supplied three Windows ZIPs. Replay checked the successful job records,
+  revision and archive digests. Coordinator debug and release each covered
+  32 cases in 137 commands. Logical publication covered two cases across
+  both profiles in 17 commands.
+* Both arm64 collectors exited 1. Native verification succeeded on both
+  hosts. Of 68 parents each, macOS measured 59 and Docker Linux measured
+  60. Eight parents on both had no production branches in scope
+  (`study-peer` CLI and service diagnostics, both macro integration tests,
+  replication audit CLI and the three xtask parents). The Linux architecture
+  test also had no runnable tests on macOS. Child processes remain outside
+  the parent measurements. Workspace MC/DC remains open.
+
+Verify the [digest](decisions/candidate-join-ab15359e.sha256) for
+`qualification-ab15359e/join/candidate-join-ab15359e.tar.zst` on the NAS.
+Extract into an empty directory and run `bash "$extracted/restore"` from
+the repository with release xtask at `853a4123` and the candidate in Git.
+A fresh NAS extraction reproduced the report byte for byte. The archive
+includes the Linux verifier output and profiles but omits Linux build
+objects. The combined replay uses the saved native verification receipts.
