@@ -167,7 +167,7 @@
     "tools/soak/src/main.rs": "ceb9f10dcadcfef69d552a722cedef808364e2779e67f4a40c045b470dd12e14",
     "tools/sqlite-baseline/src/arrivals.rs": "6f2e1c637f0e7cf35619bfec81263f204916c94f72311347accc8f5642d72f23",
     "tools/sqlite-baseline/src/main.rs": "442139b5dfcf0c4460e0658c978c4a28db2c6462fbb3c1f894646c49f534190e",
-    "tools/sqlite-baseline/src/sqlite.rs": "e16d33f735fd83b6bd5a348beb640b11b8e728bc3262bfda894c5a4be96bb006",
+    "tools/sqlite-baseline/src/sqlite.rs": "895ce1949577b7f732eefae4ee771ac916cd32f353520710dee4dfbee629d236",
     "tools/sqlite-baseline/src/workload.rs": "ba4d62f7e9ca6142add7ee0f227da4daa451374d8d7d15133c2c5d917b108b82",
     "xtask/src/abi.rs": "f7f089dfd602962861fe05505d6e0938c64cbc85098ef1677f555fb118a7df7a",
     "xtask/src/apfs_exhaustion.rs": "12ef784c0759564a5798981e461077ac58052af67d22ba3ff6f0e0ed0419c3b4",
@@ -526,7 +526,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "47fd97be59220e69f12aeac7a4de64c7b3ae0e371fcbec0e2efc68a430ee4189",
+    "xtask/tests/mutations.json": "c32075c6c25c6339071006f403e9cb4ba2f142b9af6ef47535840ead4a0900c5",
     "xtask/tests/supervise.rs": "955720b31584d42599caa0b73c0f4a3e684455c591e9b72ed87f7777f312b474",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -633,7 +633,7 @@
     "weekend-resource-envelope::weekend-resource-envelope": 30,
     "weekend-serialization-scale::cache-forks": 28,
     "weekend-serialization-scale::weekend-serialization-scale": 9,
-    "weekend-sqlite-baseline::sqlite-comparator": 135,
+    "weekend-sqlite-baseline::sqlite-comparator": 139,
     "weekend-sqlite-baseline::weekend-sqlite-baseline": 15,
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
@@ -115928,6 +115928,559 @@
       ],
       "mutations": [
         "r1-hosted-pins-link"
+      ]
+    },
+    {
+      "name": "SQLITE-INDEX-PREPARE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "file": "tools/sqlite-baseline/src/sqlite.rs",
+        "owner": "read_state",
+        "kind": "try_propagation",
+        "conditions": [
+          "db.prepare(AS_OF)"
+        ],
+        "start_byte": 3435
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/sqlite.rs",
+          "name": "indexed_reads_report_missing_keys_and_invalid_storage_types"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-index-prepare"
+      ]
+    },
+    {
+      "name": "SQLITE-INDEX-LOOP",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "file": "tools/sqlite-baseline/src/sqlite.rs",
+        "owner": "read_state",
+        "kind": "while",
+        "conditions": [
+          "let Some(row) = rows.next()?"
+        ],
+        "start_byte": 3522
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/sqlite.rs",
+          "name": "indexed_history_matches_grouped_scan_across_gaps_and_late_keys"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-index-loop"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-INDEX-PATTERN",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "file": "tools/sqlite-baseline/src/sqlite.rs",
+        "owner": "read_state",
+        "kind": "pattern_test",
+        "conditions": [
+          "rows.next()?"
+        ],
+        "start_byte": 3528
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/sqlite.rs",
+          "name": "indexed_history_matches_grouped_scan_across_gaps_and_late_keys"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-index-pattern"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-INDEX-KEY-TYPE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "file": "tools/sqlite-baseline/src/sqlite.rs",
+        "owner": "read_state",
+        "kind": "try_propagation",
+        "conditions": [
+          "row\n            .get_ref(0)?\n            .as_blob()\n            .context(\"noncanonical binary key\")"
+        ],
+        "start_byte": 3676
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/sqlite.rs",
+          "name": "indexed_reads_report_missing_keys_and_invalid_storage_types"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-index-key-type"
+      ]
+    },
+    {
+      "name": "SQLITE-INDEX-KEY-WIDTH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "file": "tools/sqlite-baseline/src/sqlite.rs",
+        "owner": "read_state",
+        "kind": "try_propagation",
+        "conditions": [
+          "key.try_into().ok().context(\"noncanonical binary key\")"
+        ],
+        "start_byte": 3770
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/sqlite.rs",
+          "name": "indexed_reads_report_missing_keys_and_invalid_storage_types"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-index-key-width"
+      ]
+    },
+    {
+      "name": "SQLITE-INDEX-PAYLOAD",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "file": "tools/sqlite-baseline/src/sqlite.rs",
+        "owner": "read_state",
+        "kind": "try_propagation",
+        "conditions": [
+          "row.get(1)"
+        ],
+        "start_byte": 3815
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/sqlite.rs",
+          "name": "indexed_reads_report_missing_keys_and_invalid_storage_types"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-index-payload"
+      ]
+    },
+    {
+      "name": "SQLITE-INDEX-EPOCH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "file": "tools/sqlite-baseline/src/sqlite.rs",
+        "owner": "read_state",
+        "kind": "try_propagation",
+        "conditions": [
+          "row.get(2)"
+        ],
+        "start_byte": 3855
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/sqlite.rs",
+          "name": "indexed_reads_report_missing_keys_and_invalid_storage_types"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-index-epoch"
+      ]
+    },
+    {
+      "name": "SQLITE-INDEX-ID",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "file": "tools/sqlite-baseline/src/sqlite.rs",
+        "owner": "verify",
+        "kind": "try_propagation",
+        "conditions": [
+          "row.get::<_, u64>(0)"
+        ],
+        "start_byte": 4482
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/sqlite.rs",
+          "name": "invalid_catalog_columns_and_last_retained_view_are_reported"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-index-id"
+      ]
+    },
+    {
+      "name": "SQLITE-INDEX-CATALOG-EPOCH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "file": "tools/sqlite-baseline/src/sqlite.rs",
+        "owner": "verify",
+        "kind": "try_propagation",
+        "conditions": [
+          "row.get::<_, u64>(1)"
+        ],
+        "start_byte": 4505
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/sqlite.rs",
+          "name": "invalid_catalog_columns_and_last_retained_view_are_reported"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-index-catalog-epoch"
+      ]
+    },
+    {
+      "name": "SQLITE-INDEX-CATALOG",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "file": "tools/sqlite-baseline/src/sqlite.rs",
+        "owner": "verify",
+        "kind": "try_propagation",
+        "conditions": [
+          "items(db, \"SELECT id,epoch FROM retained ORDER BY id\", |row| {\n        Ok((row.get::<_, u64>(0)?, row.get::<_, u64>(1)?))\n    })"
+        ],
+        "start_byte": 4515
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/sqlite.rs",
+          "name": "invalid_catalog_columns_and_last_retained_view_are_reported"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-index-catalog"
+      ]
+    },
+    {
+      "name": "SQLITE-INDEX-VERIFY-KEYS",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "file": "tools/sqlite-baseline/src/sqlite.rs",
+        "owner": "verify",
+        "kind": "try_propagation",
+        "conditions": [
+          "db.execute_batch(LOAD_KEYS)"
+        ],
+        "start_byte": 4709
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/sqlite.rs",
+          "name": "refresh_errors_never_reuse_stale_keys_or_discard_versions"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-index-verify-keys"
+      ]
+    },
+    {
+      "name": "SQLITE-INDEX-VIEWS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "file": "tools/sqlite-baseline/src/sqlite.rs",
+        "owner": "verify",
+        "kind": "for_iteration",
+        "conditions": [
+          "&expected.retained"
+        ],
+        "start_byte": 4828
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/sqlite.rs",
+          "name": "invalid_catalog_columns_and_last_retained_view_are_reported"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-index-views"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-INDEX-VIEW-ERROR",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "file": "tools/sqlite-baseline/src/sqlite.rs",
+        "owner": "verify",
+        "kind": "try_propagation",
+        "conditions": [
+          "read_state(db, *epoch)"
+        ],
+        "start_byte": 4916
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/sqlite.rs",
+          "name": "retained_partial_edits_require_the_original_version_epoch"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-index-view-error"
+      ]
+    },
+    {
+      "name": "SQLITE-INDEX-BEGIN",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "file": "tools/sqlite-baseline/src/sqlite.rs",
+        "owner": "collect_versions",
+        "kind": "try_propagation",
+        "conditions": [
+          "db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)"
+        ],
+        "start_byte": 7692
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/sqlite.rs",
+          "name": "reclamation_setup_errors_preserve_the_callers_transaction_and_history"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-index-begin"
+      ]
+    },
+    {
+      "name": "SQLITE-INDEX-SCRATCH",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "file": "tools/sqlite-baseline/src/sqlite.rs",
+        "owner": "collect_versions",
+        "kind": "try_propagation",
+        "conditions": [
+          "tx.execute_batch(\n        \"CREATE TEMP TABLE keep(k BLOB,epoch INTEGER,PRIMARY KEY(k,epoch)) WITHOUT ROWID;\",\n    )"
+        ],
+        "start_byte": 7814
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/sqlite.rs",
+          "name": "reclamation_setup_errors_preserve_the_callers_transaction_and_history"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-index-scratch"
+      ]
+    },
+    {
+      "name": "SQLITE-INDEX-GC-KEYS",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "file": "tools/sqlite-baseline/src/sqlite.rs",
+        "owner": "collect_versions",
+        "kind": "try_propagation",
+        "conditions": [
+          "tx.execute_batch(LOAD_KEYS)"
+        ],
+        "start_byte": 7848
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/sqlite.rs",
+          "name": "refresh_errors_never_reuse_stale_keys_or_discard_versions"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-index-gc-keys"
+      ]
+    },
+    {
+      "name": "SQLITE-INDEX-BOOKMARKS",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "file": "tools/sqlite-baseline/src/sqlite.rs",
+        "owner": "collect_versions",
+        "kind": "for_iteration",
+        "conditions": [
+          "expected.retained.keys()"
+        ],
+        "start_byte": 7939
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/sqlite.rs",
+          "name": "reclamation_setup_errors_preserve_the_callers_transaction_and_history"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-index-bookmarks"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-INDEX-KEEP",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "file": "tools/sqlite-baseline/src/sqlite.rs",
+        "owner": "collect_versions",
+        "kind": "try_propagation",
+        "conditions": [
+          "tx.execute(&keep, [epoch])"
+        ],
+        "start_byte": 8013
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/sqlite.rs",
+          "name": "reclamation_setup_errors_preserve_the_callers_transaction_and_history"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-index-keep"
+      ]
+    },
+    {
+      "name": "SQLITE-INDEX-DELETE",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "file": "tools/sqlite-baseline/src/sqlite.rs",
+        "owner": "collect_versions",
+        "kind": "try_propagation",
+        "conditions": [
+          "tx.execute_batch(\"DELETE FROM versions WHERE NOT EXISTS(SELECT 1 FROM keep WHERE keep.k=versions.k AND keep.epoch=versions.epoch); DROP TABLE temp.keep;\")"
+        ],
+        "start_byte": 8180
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/sqlite.rs",
+          "name": "reclamation_rolls_back_partial_delete_count_and_commit_failures"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-index-delete"
+      ]
+    },
+    {
+      "name": "SQLITE-INDEX-COUNT",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "file": "tools/sqlite-baseline/src/sqlite.rs",
+        "owner": "collect_versions",
+        "kind": "if",
+        "conditions": [
+          "after_gc != required.len() as u64"
+        ],
+        "start_byte": 8497
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/sqlite.rs",
+          "name": "reclamation_rolls_back_partial_delete_count_and_commit_failures"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-index-count"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "SQLITE-INDEX-COMMIT",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "weekend-sqlite-baseline::sqlite-comparator",
+        "file": "tools/sqlite-baseline/src/sqlite.rs",
+        "owner": "collect_versions",
+        "kind": "try_propagation",
+        "conditions": [
+          "tx.commit()"
+        ],
+        "start_byte": 8609
+      },
+      "tests": [
+        {
+          "file": "tools/sqlite-baseline/src/sqlite.rs",
+          "name": "reclamation_rolls_back_partial_delete_count_and_commit_failures"
+        }
+      ],
+      "mutations": [
+        "r1-sqlite-index-commit"
       ]
     }
   ],

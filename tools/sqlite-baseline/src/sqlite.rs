@@ -224,6 +224,37 @@ fn checkpoint(db: &Connection) -> Result<[u64; 3]> {
     Ok(status)
 }
 
+fn version_rows(db: &Connection) -> rusqlite::Result<u64> {
+    db.query_row("SELECT COUNT(*) FROM versions", [], |row| row.get(0))
+}
+
+// Keep discovery, deletion and the independent cardinality check in one
+// transaction. An error at any step must leave the original history available.
+fn collect_versions(db: &mut Connection, expected: &Expected) -> Result<u64> {
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    tx.execute_batch(
+        "CREATE TEMP TABLE keep(k BLOB,epoch INTEGER,PRIMARY KEY(k,epoch)) WITHOUT ROWID;",
+    )?;
+    tx.execute_batch(LOAD_KEYS)?;
+    let keep = format!("INSERT OR IGNORE INTO keep SELECT k,epoch FROM ({AS_OF})");
+    for epoch in expected.retained.keys() {
+        tx.execute(&keep, [epoch])?;
+    }
+    tx.execute_batch("DELETE FROM versions WHERE NOT EXISTS(SELECT 1 FROM keep WHERE keep.k=versions.k AND keep.epoch=versions.epoch); DROP TABLE temp.keep;")?;
+    let after_gc = version_rows(&tx)?;
+    let required: BTreeSet<_> = std::iter::once(&expected.current)
+        .chain(expected.retained.values())
+        .flat_map(|state| state.values())
+        // Epoch and key together identify the exact version row.
+        .map(|data| &data[..16])
+        .collect();
+    if after_gc != required.len() as u64 {
+        anyhow::bail!("GC version count mismatch");
+    }
+    tx.commit()?;
+    Ok(after_gc)
+}
+
 fn sqlite_run(
     directory: &Path,
     work: Work,
@@ -308,11 +339,6 @@ fn sqlite_run(
         }
     }
     verify(&db, work, expected)?;
-    let version_rows = |db: &Connection| {
-        db.query_row("SELECT COUNT(*) FROM versions", [], |row| {
-            row.get::<_, u64>(0)
-        })
-    };
     let before_gc = version_rows(&db)?;
     ensure!(
         before_gc == work.keys + work.commits * work.batch,
@@ -349,25 +375,8 @@ fn sqlite_run(
     let backup_ns = verified_copy(&path, &backup, work, expected)?;
     let restore_ns = verified_copy(&backup, &restored, work, expected)?;
     let started = Instant::now();
-    let db = connect(&path, false)?;
-    db.execute_batch("CREATE TEMP TABLE keep(k BLOB,epoch INTEGER,PRIMARY KEY(k,epoch)) WITHOUT ROWID; BEGIN IMMEDIATE;")?;
-    db.execute_batch(LOAD_KEYS)?;
-    let keep = format!("INSERT OR IGNORE INTO keep SELECT k,epoch FROM ({AS_OF})");
-    for epoch in expected.retained.keys() {
-        db.execute(&keep, [epoch])?;
-    }
-    db.execute_batch("DELETE FROM versions WHERE NOT EXISTS(SELECT 1 FROM keep WHERE keep.k=versions.k AND keep.epoch=versions.epoch); COMMIT;")?;
-    let after_gc = version_rows(&db)?;
-    let required: BTreeSet<_> = std::iter::once(&expected.current)
-        .chain(expected.retained.values())
-        .flat_map(|state| state.values())
-        // Epoch and key together identify the exact version row.
-        .map(|data| &data[..16])
-        .collect();
-    ensure!(
-        after_gc == required.len() as u64,
-        "GC version count mismatch"
-    );
+    let mut db = connect(&path, false)?;
+    let after_gc = collect_versions(&mut db, expected)?;
     db.execute_batch("VACUUM")?;
     checkpoint(&db)?;
     close(db)?;
@@ -505,6 +514,189 @@ mod tests {
         assert_eq!(report["sizes_closed"]["-wal"], 0);
         assert_eq!(report["sizes_checkpointed"]["-wal"], 0);
         assert_eq!(report["pin_ns"].as_array().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn reclamation_setup_errors_preserve_the_callers_transaction_and_history() {
+        let tmp = Scratch::new();
+        let dir = tmp.0.join("sqlite");
+        let expected = WORK.expected();
+        let report = sqlite_run(&dir, WORK, &expected, None).unwrap();
+        let mut db = connect(&dir.join("backup.sqlite"), false).unwrap();
+        db.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let error = collect_versions(&mut db, &expected).unwrap_err();
+        assert!(
+            error.to_string().contains("within a transaction"),
+            "{error}"
+        );
+        assert!(!db.is_autocommit());
+        db.execute_batch("ROLLBACK").unwrap();
+        for (setup, message, repair) in [
+            (
+                "CREATE TEMP TABLE keep(k,epoch)",
+                "already exists",
+                "DROP TABLE temp.keep",
+            ),
+            (
+                "CREATE TEMP VIEW versions AS SELECT k FROM main.versions",
+                "no such column",
+                "DROP VIEW temp.versions",
+            ),
+        ] {
+            db.execute_batch(setup).unwrap();
+            let error = collect_versions(&mut db, &expected).unwrap_err();
+            assert!(error.to_string().contains(message), "{error}");
+            assert!(db.is_autocommit());
+            db.execute_batch(repair).unwrap();
+            assert_eq!(version_rows(&db).unwrap(), report["version_rows_before_gc"]);
+            verify(&db, WORK, &expected).unwrap();
+        }
+        assert_eq!(
+            collect_versions(&mut db, &expected).unwrap(),
+            report["version_rows_after_gc"]
+        );
+        verify(&db, WORK, &expected).unwrap();
+    }
+
+    #[test]
+    fn indexed_reads_report_missing_keys_and_invalid_storage_types() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE versions(k,epoch,payload)")
+            .unwrap();
+        let error = read_state(&db, 1).unwrap_err();
+        assert!(error.to_string().contains("observed_keys"), "{error}");
+        db.execute_batch(LOAD_KEYS).unwrap();
+        assert!(read_state(&db, 1).unwrap().is_empty());
+        for (values, message) in [
+            ("1,0,zeroblob(32)", "noncanonical binary key"),
+            ("zeroblob(7),0,zeroblob(32)", "noncanonical binary key"),
+            ("zeroblob(8),0,'text'", "Invalid column type"),
+            ("zeroblob(8),-1,zeroblob(32)", "out of range"),
+        ] {
+            db.execute_batch(&format!(
+                "DELETE FROM versions; INSERT INTO versions VALUES({values})"
+            ))
+            .unwrap();
+            db.execute_batch(LOAD_KEYS).unwrap();
+            let error = read_state(&db, 1).unwrap_err();
+            assert!(error.to_string().contains(message), "{error}");
+        }
+        db.execute_batch(
+            "DELETE FROM versions; INSERT INTO versions VALUES(zeroblob(8),0,zeroblob(32))",
+        )
+        .unwrap();
+        db.execute_batch(LOAD_KEYS).unwrap();
+        assert_eq!(read_state(&db, 1).unwrap(), State::from([(0, vec![0; 32])]));
+    }
+
+    #[test]
+    fn invalid_catalog_columns_and_last_retained_view_are_reported() {
+        let tmp = Scratch::new();
+        let dir = tmp.0.join("sqlite");
+        let expected = WORK.expected();
+        sqlite_run(&dir, WORK, &expected, None).unwrap();
+        let db = connect(&dir.join("backup.sqlite"), false).unwrap();
+        verify(&db, WORK, &expected).unwrap();
+        for (columns, index) in [("'bad' AS id,epoch", 0), ("id,'bad' AS epoch", 1)] {
+            db.execute_batch(&format!(
+                "CREATE TEMP VIEW retained AS SELECT {columns} FROM main.retained"
+            ))
+            .unwrap();
+            let error = verify(&db, WORK, &expected).unwrap_err();
+            assert!(
+                matches!(error.downcast_ref::<rusqlite::Error>(),
+                Some(rusqlite::Error::InvalidColumnType(i, _, _)) if *i == index),
+                "{error}"
+            );
+            db.execute_batch("DROP VIEW temp.retained").unwrap();
+        }
+        let mut bad = WORK.expected();
+        bad.retained.last_entry().unwrap().get_mut().clear();
+        assert_eq!(
+            verify(&db, WORK, &bad).unwrap_err().to_string(),
+            "retained state mismatch at 8"
+        );
+        verify(&db, WORK, &expected).unwrap();
+    }
+
+    #[test]
+    fn refresh_errors_never_reuse_stale_keys_or_discard_versions() {
+        let tmp = Scratch::new();
+        let dir = tmp.0.join("sqlite");
+        let expected = WORK.expected();
+        let report = sqlite_run(&dir, WORK, &expected, None).unwrap();
+        let mut db = connect(&dir.join("backup.sqlite"), false).unwrap();
+        verify(&db, WORK, &expected).unwrap();
+        // The existing view can answer every query correctly, but cannot
+        // be refreshed by DROP TABLE. Both callers must report this error.
+        db.execute_batch(
+            "DROP TABLE temp.observed_keys;
+            CREATE TEMP VIEW observed_keys AS SELECT DISTINCT k FROM versions;",
+        )
+        .unwrap();
+        for error in [
+            verify(&db, WORK, &expected).unwrap_err(),
+            collect_versions(&mut db, &expected).unwrap_err(),
+        ] {
+            assert!(error.downcast_ref::<rusqlite::Error>().is_some());
+            assert!(error.to_string().contains("observed_keys"), "{error}");
+        }
+        assert!(db.is_autocommit());
+        assert_eq!(version_rows(&db).unwrap(), report["version_rows_before_gc"]);
+        db.execute_batch("DROP VIEW temp.observed_keys").unwrap();
+        verify(&db, WORK, &expected).unwrap();
+        assert_eq!(
+            collect_versions(&mut db, &expected).unwrap(),
+            report["version_rows_after_gc"]
+        );
+        verify(&db, WORK, &expected).unwrap();
+    }
+
+    #[test]
+    fn reclamation_rolls_back_partial_delete_count_and_commit_failures() {
+        let tmp = Scratch::new();
+        let dir = tmp.0.join("sqlite");
+        let expected = WORK.expected();
+        let report = sqlite_run(&dir, WORK, &expected, None).unwrap();
+        let path = dir.join("backup.sqlite");
+        let mut db = connect(&path, false).unwrap();
+        db.execute_batch(
+            "PRAGMA foreign_keys=ON;
+            CREATE TEMP TABLE parent(id INTEGER PRIMARY KEY);
+            CREATE TEMP TABLE child(id REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED);",
+        )
+        .unwrap();
+        for (action, message) in [
+            ("SELECT RAISE(FAIL,'partial delete')", "partial delete"),
+            (
+                "INSERT INTO versions VALUES(OLD.k,OLD.epoch,OLD.payload)",
+                "GC version count mismatch",
+            ),
+            (
+                "INSERT INTO child VALUES(1)",
+                "FOREIGN KEY constraint failed",
+            ),
+        ] {
+            db.execute_batch(&format!(
+                "CREATE TEMP TRIGGER fault AFTER DELETE ON versions
+                 WHEN OLD.epoch=0 BEGIN {action}; END;"
+            ))
+            .unwrap();
+            let error = collect_versions(&mut db, &expected).unwrap_err();
+            assert!(error.to_string().contains(message), "{error}");
+            assert!(db.is_autocommit());
+            db.execute_batch("DROP TRIGGER temp.fault").unwrap();
+            assert_eq!(version_rows(&db).unwrap(), report["version_rows_before_gc"]);
+            verify(&db, WORK, &expected).unwrap();
+        }
+        close(db).unwrap();
+        let mut db = connect(&path, false).unwrap();
+        assert_eq!(version_rows(&db).unwrap(), report["version_rows_before_gc"]);
+        assert_eq!(
+            collect_versions(&mut db, &expected).unwrap(),
+            report["version_rows_after_gc"]
+        );
+        verify(&db, WORK, &expected).unwrap();
     }
 
     #[test]
