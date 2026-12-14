@@ -137,13 +137,15 @@ fn transfer(
     output: &Path,
     manifest: &str,
     files: &BTreeMap<&str, &str>,
+    mut copy: impl FnMut(&mut File, &mut File) -> std::io::Result<u64>,
+    mut sync: impl FnMut(&File) -> std::io::Result<()>,
 ) -> Result<u64> {
     fs::DirBuilder::new().mode(0o700).create(output)?;
     for &name in files.keys() {
         let mut input = regular(&source.join(name))?;
         let mut out = create(&output.join(name))?;
-        std::io::copy(&mut input, &mut out).with_context(|| format!("copy {name}"))?;
-        out.sync_all()?;
+        copy(&mut input, &mut out).with_context(|| format!("copy {name}"))?;
+        sync(&out)?;
     }
     // Hash the destination after closing the writers. A partial or failed
     // transfer must never acquire a completed manifest.
@@ -151,13 +153,14 @@ fn transfer(
     let pending = output.join(PENDING);
     let mut marker = create(&pending)?;
     marker.write_all(manifest.as_bytes())?;
-    marker.sync_all()?;
+    sync(&marker)?;
     drop(marker);
     let dir = File::open(output)?;
-    dir.sync_all()?;
+    sync(&dir)?;
     fs::rename(pending, output.join(MARKER))?;
-    dir.sync_all()?;
-    File::open(output.parent().context("missing output parent")?)?.sync_all()?;
+    sync(&dir)?;
+    let parent = File::open(output.parent().context("missing output parent")?)?;
+    sync(&parent)?;
     Ok(total)
 }
 
@@ -199,7 +202,14 @@ pub fn run(root: &Path, options: Options) -> Result<()> {
                 !output.starts_with(dunce::canonicalize(&source)?),
                 "output inside proof source"
             );
-            transfer(&source, &output, &manifest, &files)?
+            transfer(
+                &source,
+                &output,
+                &manifest,
+                &files,
+                std::io::copy,
+                File::sync_all,
+            )?
         }
     };
     println!(
@@ -427,6 +437,73 @@ mod tests {
             "fresh output with existing parent required"
         );
         execute(root, "restore", Action::Verify).unwrap();
+    }
+
+    #[test]
+    fn restore_stops_on_copy_and_sync_failures_and_retries_fresh() {
+        let scratch = fixture();
+        let root = scratch.path();
+        let manifest = format!("{PIN}  one.zip\n{PIN}  two.zip\n");
+        fs::write(root.join("pins"), &manifest).unwrap();
+        fs::write(root.join("pool/two.zip"), b"abc").unwrap();
+        stage(root).unwrap();
+        let files = entries(&manifest).unwrap();
+        // Fail after a prefix and after all bytes, then at each sync in order.
+        for fault in 0..8 {
+            let name = format!("interrupted-{fault}");
+            let output = root.join(&name);
+            let mut copies = 0;
+            let mut syncs = 0;
+            let error = transfer(
+                &root.join("copy"),
+                &output,
+                &manifest,
+                &files,
+                |input, out| {
+                    copies += 1;
+                    if copies == 2 && fault < 2 {
+                        let length = if fault == 0 { 1 } else { 3 };
+                        std::io::copy(&mut input.take(length), out)?;
+                        return Err(std::io::Error::from_raw_os_error(libc::ENOSPC));
+                    }
+                    std::io::copy(input, out)
+                },
+                |file| {
+                    syncs += 1;
+                    if fault == syncs + 1 {
+                        return Err(std::io::Error::from_raw_os_error(libc::EIO));
+                    }
+                    file.sync_all()
+                },
+            )
+            .unwrap_err();
+            let errno = if fault < 2 { libc::ENOSPC } else { libc::EIO };
+            assert_eq!(
+                error
+                    .downcast_ref::<std::io::Error>()
+                    .unwrap()
+                    .raw_os_error(),
+                Some(errno)
+            );
+            assert_eq!(syncs, if fault < 2 { 1 } else { fault - 1 });
+            assert_eq!(fs::read(output.join("one.zip")).unwrap(), b"abc");
+            if fault == 2 {
+                assert!(!output.join("two.zip").exists());
+            } else {
+                let expected = if fault == 0 { &b"a"[..] } else { &b"abc"[..] };
+                assert_eq!(fs::read(output.join("two.zip")).unwrap(), expected);
+            }
+            // The last two syncs follow the rename. Visible bytes can verify
+            // even though the failed transfer could not confirm durability.
+            assert_eq!(output.join(PENDING).exists(), matches!(fault, 4 | 5));
+            assert_eq!(output.join(MARKER).exists(), fault >= 6);
+            assert_eq!(execute(root, &name, Action::Verify).is_ok(), fault >= 6);
+            execute(root, "copy", Action::Verify).unwrap();
+            assert!(restore(root, &name).is_err());
+            let retry = format!("retry-{fault}");
+            restore(root, &retry).unwrap();
+            execute(root, &retry, Action::Verify).unwrap();
+        }
     }
 
     #[test]

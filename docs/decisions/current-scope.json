@@ -211,7 +211,7 @@
     "xtask/src/odin.rs": "55a8891d656441f220f7c4e0f4ff0221d6574d7411cda34ee73bf3b2c02369aa",
     "xtask/src/package.rs": "65309e72a5da3f064ed25708030061da881239d19f4e85e5b77d35b7d1531427",
     "xtask/src/probe.rs": "5793e44937c675d43785de54db30ae555a4148038e8affc47377e2866e0c542b",
-    "xtask/src/proof_set.rs": "e38c2b1a0d2f62dce935e420759293265b3a5a9e52f828b62c73e8a656dd6048",
+    "xtask/src/proof_set.rs": "1c699f7f270eda5e1d46313c84de2d05a3acf37d3c68614f6afdc7ed307695d4",
     "xtask/src/qualification_net.rs": "0c847dc8f58cfeb6ece7dd70af60dc6a442ffdcba959a1c93bd1efe525174fab",
     "xtask/src/quota_append.rs": "d5990604414837b4892388b794167d8dc3d34e07073782d88d6ed022643b8c55",
     "xtask/src/quota_enospc.rs": "43bd939ce215ae97035dfed92fb610e0e2dd7c88ef18caa7255bdcc9bd4ccd34",
@@ -526,7 +526,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "faee8c9702b530b5b9fa5e6bbd976b4bd6225521103bd856ce49f41a4f5618a7",
+    "xtask/tests/mutations.json": "fd125cb68aac0629fa9cfb1b316e2fdd6aac7d6a238b3807b9232c5fc255b8be",
     "xtask/tests/supervise.rs": "955720b31584d42599caa0b73c0f4a3e684455c591e9b72ed87f7777f312b474",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -101112,7 +101112,7 @@
         "conditions": [
           "read_manifest(&pin)"
         ],
-        "start_byte": 5145
+        "start_byte": 5269
       },
       "tests": [
         {
@@ -101135,7 +101135,7 @@
         "conditions": [
           "entries(&manifest)"
         ],
-        "start_byte": 5182
+        "start_byte": 5306
       },
       "tests": [
         {
@@ -101158,7 +101158,7 @@
         "conditions": [
           "path\n                .symlink_metadata()\n                .with_context(|| format!(\"inspect manifest identity {}\", path.display()))"
         ],
-        "start_byte": 5604
+        "start_byte": 5728
       },
       "tests": [
         {
@@ -101181,7 +101181,7 @@
         "conditions": [
           "matches!(options.action, Action::Restore { .. })"
         ],
-        "start_byte": 5968
+        "start_byte": 6092
       },
       "tests": [
         {
@@ -101218,7 +101218,7 @@
         "conditions": [
           "verify()"
         ],
-        "start_byte": 6038
+        "start_byte": 6162
       },
       "tests": [
         {
@@ -101241,7 +101241,7 @@
         "conditions": [
           "verify()"
         ],
-        "start_byte": 6120
+        "start_byte": 6244
       },
       "tests": [
         {
@@ -101264,7 +101264,7 @@
         "conditions": [
           "fresh_output(root, &output)"
         ],
-        "start_byte": 6242
+        "start_byte": 6366
       },
       "tests": [
         {
@@ -101287,7 +101287,7 @@
         "conditions": [
           "regular(&source.join(name))"
         ],
-        "start_byte": 4257
+        "start_byte": 4385
       },
       "tests": [
         {
@@ -101310,7 +101310,7 @@
         "conditions": [
           "verify_files(output, files, false)"
         ],
-        "start_byte": 4610
+        "start_byte": 4725
       },
       "tests": [
         {
@@ -101331,9 +101331,9 @@
         "owner": "run",
         "kind": "try_propagation",
         "conditions": [
-          "transfer(&source, &output, &manifest, &files)"
+          "transfer(\n                &source,\n                &output,\n                &manifest,\n                &files,\n                std::io::copy,\n                File::sync_all,\n            )"
         ],
-        "start_byte": 6451
+        "start_byte": 6717
       },
       "tests": [
         {
@@ -117765,6 +117765,144 @@
       ],
       "mutations": [
         "r1-proof-hash-read"
+      ]
+    },
+    {
+      "name": "PROOF-COPY-ERROR",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/proof_set.rs",
+        "owner": "transfer",
+        "kind": "try_propagation",
+        "conditions": [
+          "copy(&mut input, &mut out).with_context(|| format!(\"copy {name}\"))"
+        ],
+        "start_byte": 4513
+      },
+      "tests": [
+        {
+          "file": "xtask/src/proof_set.rs",
+          "name": "restore_stops_on_copy_and_sync_failures_and_retries_fresh"
+        }
+      ],
+      "mutations": [
+        "r1-proof-copy-error"
+      ]
+    },
+    {
+      "name": "PROOF-ARCHIVE-SYNC",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/proof_set.rs",
+        "owner": "transfer",
+        "kind": "try_propagation",
+        "conditions": [
+          "sync(&out)"
+        ],
+        "start_byte": 4534
+      },
+      "tests": [
+        {
+          "file": "xtask/src/proof_set.rs",
+          "name": "restore_stops_on_copy_and_sync_failures_and_retries_fresh"
+        }
+      ],
+      "mutations": [
+        "r1-proof-archive-sync"
+      ]
+    },
+    {
+      "name": "PROOF-MARKER-SYNC",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/proof_set.rs",
+        "owner": "transfer",
+        "kind": "try_propagation",
+        "conditions": [
+          "sync(&marker)"
+        ],
+        "start_byte": 4869
+      },
+      "tests": [
+        {
+          "file": "xtask/src/proof_set.rs",
+          "name": "restore_stops_on_copy_and_sync_failures_and_retries_fresh"
+        }
+      ],
+      "mutations": [
+        "r1-proof-marker-sync"
+      ]
+    },
+    {
+      "name": "PROOF-BEFORE-RENAME-SYNC",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/proof_set.rs",
+        "owner": "transfer",
+        "kind": "try_propagation",
+        "conditions": [
+          "sync(&dir)"
+        ],
+        "start_byte": 4939
+      },
+      "tests": [
+        {
+          "file": "xtask/src/proof_set.rs",
+          "name": "restore_stops_on_copy_and_sync_failures_and_retries_fresh"
+        }
+      ],
+      "mutations": [
+        "r1-proof-before-rename-sync"
+      ]
+    },
+    {
+      "name": "PROOF-AFTER-RENAME-SYNC",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/proof_set.rs",
+        "owner": "transfer",
+        "kind": "try_propagation",
+        "conditions": [
+          "sync(&dir)"
+        ],
+        "start_byte": 5003
+      },
+      "tests": [
+        {
+          "file": "xtask/src/proof_set.rs",
+          "name": "restore_stops_on_copy_and_sync_failures_and_retries_fresh"
+        }
+      ],
+      "mutations": [
+        "r1-proof-after-rename-sync"
+      ]
+    },
+    {
+      "name": "PROOF-PARENT-SYNC",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/proof_set.rs",
+        "owner": "transfer",
+        "kind": "try_propagation",
+        "conditions": [
+          "sync(&parent)"
+        ],
+        "start_byte": 5104
+      },
+      "tests": [
+        {
+          "file": "xtask/src/proof_set.rs",
+          "name": "restore_stops_on_copy_and_sync_failures_and_retries_fresh"
+        }
+      ],
+      "mutations": [
+        "r1-proof-parent-sync"
       ]
     }
   ],
