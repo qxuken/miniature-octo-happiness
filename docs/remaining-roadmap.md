@@ -8178,3 +8178,18 @@ Fresh extraction reproduced both reports and the failed-copy retry.
   xtask Clippy and inventory reconciliation passed on macOS. The inventory
   has 13,213 records in 260 files and 5,895 blind spots. The additional
   17 tooling records remain subject to independent review.
+
+### Typed users admission, lookup and migration controls
+
+* [Typed users at 7270d0fb](decisions/typed-example-users.md) binds 35
+  named decisions and three overlapping expressions to the schema
+  integration suite. The first campaign exposed three checks masked by
+  later decoder errors. Revised tests make their error precedence visible.
+* Both arm64 hosts passed 20 schema and 82 xtask tests in each profile.
+  macOS caught 38/38 new controls and Docker Linux caught all 38 plus
+  five related schema scratch controls per profile. NAS readback verified
+  both campaigns.
+* With 13,213 records and 5,895 blind spots unchanged, individual tooling
+  gaps declined from 8,032 to 7,994. The handwritten users layer still
+  has 121 open records. No compiler MC/DC or release qualification is
+  inferred from these manual pairs.
