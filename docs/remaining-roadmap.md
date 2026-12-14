@@ -8165,3 +8165,16 @@ Fresh extraction reproduced both reports and the failed-copy retry.
   The inventory now records 13,196 decisions across 260 files with
   5,883 blind spots. The 17 additional tooling records retain their
   independent review obligations.
+
+### Paired direct child verification
+
+* [Verifier 312996d8](coverage-executables.md#paired-child-receipt-checks-at-312996d8)
+  checked 73 direct launches per host from the existing `cae0b1c7`
+  receipts. macOS and Docker Linux produced identical comparisons.
+  All 11 child and five tooling negative controls failed as expected.
+  This leaves the three production scope gaps and compiler MC/DC open.
+* In each profile, the xtask binary suite passed 401 tests with three
+  ignored on macOS and 439 with one ignored on Linux. Formatting, strict
+  xtask Clippy and inventory reconciliation passed on macOS. The inventory
+  has 13,213 records in 260 files and 5,895 blind spots. The additional
+  17 tooling records remain subject to independent review.
