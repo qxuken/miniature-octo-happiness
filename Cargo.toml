@@ -47,6 +47,11 @@ required-features = ["crdt"]
 [profile.release]
 overflow-checks = true
 
+# Qualification tests repeatedly verify complete database images.
+# Keep workspace code at the default test optimization level.
+[profile.test.package.sha2]
+opt-level = 3
+
 [[example]]
 name = "crdt_policy_migration"
 required-features = ["crdt"]

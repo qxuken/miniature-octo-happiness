@@ -53460,6 +53460,18 @@
       "exact_test": "mutations::tests::exact_verdict_allows_one_matching_progress_notice_before_the_result",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-proof-hash-read",
+      "file": "xtask/src/support.rs",
+      "old": "std::io::copy(&mut input, &mut digest)?",
+      "new": "let _ = std::io::copy(&mut input, &mut digest)",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "support::tests::streaming_hash_retries_interrupts_and_rejects_partial_read_errors",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

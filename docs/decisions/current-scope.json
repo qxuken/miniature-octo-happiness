@@ -249,7 +249,7 @@
     "xtask/src/study_soak.rs": "430b55111e7145ab89fe9ce1ec5cfe94280dbb18b11087c4164a78e818cf650b",
     "xtask/src/study_upgrade.rs": "7624ba2e3597701b188598d0619a48560c4c512c12c0ff84838cedaeb7734782",
     "xtask/src/supervise.rs": "41fe85d5b46bac45001a2e724b4b2d25ad737e5dfc1c5c522620bf0513be705d",
-    "xtask/src/support.rs": "ab81f996e6e6e19a44180b3a350176859a343b4a5b34f04bbf24789b62c67dd1",
+    "xtask/src/support.rs": "d64da26cd4d4d511db3767fbf1ff37873f0b884268bbe0b214e10ef253e4add7",
     "xtask/src/toolchain.rs": "a0e44e9f90a3d893fa9402a64e4c860e44f0e3029020ce9f8395978fa92fa7b5",
     "xtask/src/trace_model.rs": "34b77532f317f1a3a0edae74e4c89150b7b709668b2a6ad9ffcdb7904350627c",
     "xtask/src/trace_process.rs": "ed3e89b7e430be459268b14101165663a98d1a8ad3278e0d2d017b867115496f",
@@ -526,7 +526,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "3fcf578e45056cadc27af127b4896cd9408892bbd5800c6629c2fbfcd433865f",
+    "xtask/tests/mutations.json": "faee8c9702b530b5b9fa5e6bbd976b4bd6225521103bd856ce49f41a4f5618a7",
     "xtask/tests/supervise.rs": "955720b31584d42599caa0b73c0f4a3e684455c591e9b72ed87f7777f312b474",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -638,7 +638,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 6395
+    "xtask::xtask": 6396
   },
   "groups": [
     {
@@ -117743,6 +117743,29 @@
           "outcome": true
         }
       ]
+    },
+    {
+      "name": "PROOF-HASH-READ",
+      "disposition": "propagation_control",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/support.rs",
+        "owner": "hash_reader",
+        "kind": "try_propagation",
+        "conditions": [
+          "std::io::copy(&mut input, &mut digest)"
+        ],
+        "start_byte": 851
+      },
+      "tests": [
+        {
+          "file": "xtask/src/support.rs",
+          "name": "streaming_hash_retries_interrupts_and_rejects_partial_read_errors"
+        }
+      ],
+      "mutations": [
+        "r1-proof-hash-read"
+      ]
     }
   ],
   "cargo_scope": {
@@ -118498,7 +118521,7 @@
     },
     "manifest_basis": "git-tracked",
     "manifests_sha256": {
-      "Cargo.toml": "61a5309661059729185c20a211a5463142819a24556c75bacb2f67deb55c17b9",
+      "Cargo.toml": "4abc81525c1c12b470a87caafc3d12a0410fadfda6f520cc0f754c6cf58c9200",
       "apps/study-peer/Cargo.toml": "92972159e35dbbb920d33865d888d825730d4ebb5f1d6bd1ba758e8b3bcb7be7",
       "apps/weekend-replicate/Cargo.toml": "509d5e4a3e3dda3db8bb321fdd5c19bb42ae075653214212fbbdde75da70917e",
       "apps/weekend-tasks/Cargo.toml": "d24b24cdf5feb588fec2ec71a2c5c7dd43ea3315e13ed2901727aa8ddd29fb65",
