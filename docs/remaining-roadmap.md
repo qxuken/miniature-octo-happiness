@@ -8304,3 +8304,15 @@ Fresh extraction reproduced both reports and the failed-copy retry.
   five negative controls and both larger-image recoveries. Source
   reconciliation found 13,264 decisions across 260 files, 5,925
   blind spots and 7,958 tooling gaps. Independent review remains open.
+
+### V2 compaction headroom
+
+* [The eaf3c5e8 experiment](compaction-headroom.md) measured both
+  retained list fixtures across 468 native attempts on macOS and
+  Docker Linux. V2 append staging drove the peak. A 64 KiB streaming
+  prototype reduced peak charges by 70–77% and matched every output
+  byte. NAS readback reproduced the timing and budget tables.
+* Integrate the bounded writer for private native replacement scratch,
+  preserve staged backup and generic copy semantics, and qualify the
+  changed interruption order and tighter refusal boundaries. The
+  prototype has no production or Windows qualification.
