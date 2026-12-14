@@ -998,6 +998,39 @@ fn service_launch_failure_stops_and_joins_an_already_started_receiver() {
 }
 
 #[test]
+fn failed_worker_status_precedes_stale_progress_but_preserves_local_commands() {
+    thread::scope(|scope| {
+        let worker = scope.spawn(|| Err::<(), _>(Error::Io));
+        let deadline = Instant::now() + Duration::from_secs(4);
+        while !worker.is_finished() {
+            assert!(Instant::now() < deadline);
+            thread::yield_now();
+        }
+        for words in [
+            &["peer"][..],
+            &["incoming"],
+            &["push", "on"],
+            &["push", "off"],
+        ] {
+            assert_eq!(offline_status(false, words), None);
+            assert_eq!(
+                offline_status(worker.is_finished(), words),
+                Some("sync stopped; local only; restart to reconnect")
+            );
+        }
+        for words in [
+            &["components"][..],
+            &["practice", "1"],
+            &["show"],
+            &["quit"],
+        ] {
+            assert_eq!(offline_status(worker.is_finished(), words), None);
+        }
+        assert_eq!(worker.join().unwrap(), Err(Error::Io));
+    });
+}
+
+#[test]
 fn shutdown_joins_both_service_workers_before_reporting_errors() {
     #[derive(Clone, Copy)]
     enum Receive {

@@ -15,6 +15,39 @@ fn task_ids_survive_failed_inserts_deletion_and_undo() -> Result<()> {
     Ok(())
 }
 #[test]
+fn separate_tables_share_absence_validation_for_unique_claims() -> Result<()> {
+    use weekend_db_typed::{Error, engine};
+    use weekend_tasks::LegacyTask;
+
+    let mut store = Store::memory()?;
+    let a = store.table::<LegacyTask>("first")?;
+    let b = store.table::<LegacyTask>("second")?;
+    let task = |slug: &str| LegacyTask {
+        slug: slug.into(),
+        title: "test".into(),
+        done: false,
+        tags: vec![],
+    };
+    // Deterministically commit B between A's absence check and validation.
+    let result = store.write(|outer| {
+        outer.insert(&a, 1, &task("one"))?;
+        store.write(|inner| inner.insert(&b, 2, &task("two")))
+    });
+    assert!(matches!(
+        result,
+        Err(Error::Engine(engine::Error::Conflict))
+    ));
+    assert_eq!(store.read(|r| r.count(&a))?, 0);
+    assert_eq!(store.read(|r| r.count(&b))?, 1);
+    store.write(|w| w.insert(&a, 1, &task("one")))?;
+    store.read(|r| {
+        r.check_indexes(&a)?;
+        r.check_indexes(&b)?;
+        Ok(())
+    })
+}
+
+#[test]
 fn portable_demo_runs() -> Result<()> {
     weekend_tasks::demo()
 }

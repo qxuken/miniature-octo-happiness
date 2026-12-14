@@ -442,6 +442,32 @@ fn native_cli_enrollment_ship_restart_poll_and_bounded_server_lifetime() {
         .set_len(MANIFEST_LIMIT_BYTES)
         .unwrap();
     assert!(run(&["status", follower, stream, identity]).contains("maintenance_required=true"));
+    // A successful poll can still describe a follower unable to advance.
+    let mut monitored = server_args.to_vec();
+    monitored[8] = "1";
+    monitored.push("--report-status");
+    let health = dir.0.join("full-manifest-status");
+    let (mut active, address) = Server::start_with_stderr(
+        &dir.0,
+        &monitored,
+        Stdio::from(fs::File::create(&health).unwrap()),
+    );
+    let poll = run(&[
+        "poll",
+        source,
+        stream,
+        &address,
+        a.to_str().unwrap(),
+        b_pin.to_str().unwrap(),
+    ]);
+    active.finished();
+    assert!(poll.lines().any(|line| line == ack));
+    let status = fs::read_to_string(health).unwrap();
+    assert!(
+        status.lines().any(|line| line.contains("revision=Some(4)")
+            && line.contains("remaining_bytes=0 maintenance_required=true")),
+        "{status}"
+    );
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
         let compacted = run(&["compact-manifest", follower, stream, identity]);
