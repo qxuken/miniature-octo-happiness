@@ -16,6 +16,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
+pub mod verify;
+
 const TEST: &str =
     "pending_restore::restored_pending_pairs_replay_once_and_preserve_retained_roots";
 const BINARY: &str = "WEEKEND_PENDING_RESTORE_BINARY";

@@ -180,7 +180,8 @@
     "xtask/src/check.rs": "3bb7eb71500eb443f0b2289608e3ae82eae5f196e97c7259629355c4d7cc445a",
     "xtask/src/clean.rs": "6f6ee36687033547a9c1e1e47b1ba89091a51a76a0691a2a2b185866980bd241",
     "xtask/src/compatibility.rs": "036b3da70dc40dcbce45d4d0fe61894591c0674c180824fef40c7e89abfc37f4",
-    "xtask/src/coordinator_recovery.rs": "d29dfd88d57a1cd5d964a2358a2615b37b783f2268fc84791592fa07ce20f32d",
+    "xtask/src/coordinator_recovery.rs": "44348037701dc920aef2c1347811959dd59825118fdc84e85110b18d616d750d",
+    "xtask/src/coordinator_recovery/verify.rs": "8dbf3a3f51369d9618e0fac4328bfe8d6d2e92013608bc686eea3946fa793f87",
     "xtask/src/coverage.rs": "3d07d03d270d14d16c4c9d960635c958dddb4e96a7ea17438da69a21e71fa5b6",
     "xtask/src/coverage_executables.rs": "b66a6ffd7f2dee9b2fa0f4ce4986eddf4c6f8451dc9389c0cafd50f4da9c8634",
     "xtask/src/coverage_verify.rs": "1b23cbe1541e2e75a3152394f6e3575f3fa9d9b894580200ba903b9306840603",
@@ -189,17 +190,17 @@
     "xtask/src/coverage_verify/tooling.rs": "bfa464384f076f5081b857f3049108ce8ce3ebf204d270dedbce2e7f07d2c8dc",
     "xtask/src/delivered_faults.rs": "adb0c3f9e44844324ba67e6550123424b4b6fd2231605c3c39dd23d01c795861",
     "xtask/src/delivery.rs": "6fd257af131db1925e24b1ed44752d824be5e615f5f59e8361b184fb372f0d63",
-    "xtask/src/delivery_matrix.rs": "25885d4fcabc9c919fc26581c5e2772de8f6c902d4e2e72159895f82a8db594b",
+    "xtask/src/delivery_matrix.rs": "bbd0b4675b54a67aeff73343eb896a762ff1f2adabc83f6e91960910228629ac",
     "xtask/src/faults.rs": "0c9fa8a9b335557b4ed3605a16fcf90a96cd891ba845d03a0f4c60adc47c5b9c",
     "xtask/src/follower_backup.rs": "27635ce94ecaebc27c6ba86dc3ec6d7ef63761bcaa260300522b734c4dfbc713",
     "xtask/src/fuzz.rs": "c49a25a0031ab3cbeaa6b4d303e0c396e2f7c2df8bf2825646403dcd41988680",
     "xtask/src/helper_controls.rs": "49040ad27c589978b71c5a956206dea29c0f5c2425d429e2389ada5604fecb37",
     "xtask/src/incident_recovery.rs": "31caed485012a32064b678a8813c2536b8af550f3396bab2cc9acde893397cdb",
-    "xtask/src/incident_recovery/verify.rs": "639fb81098710d22f54b6ba371781bf419daa4977a9f3da7aeb626705870afab",
+    "xtask/src/incident_recovery/verify.rs": "158273827d1d93d524cecc3a0584ed1b32d4d62b23abb3eab6eb3f0ecfe97bb3",
     "xtask/src/instrumentation.rs": "3854dbf5a03081fa56d57c1ca385054b5d6c2a4468e7cb26b87bd0d885d1632d",
     "xtask/src/interactive.rs": "a7f1b446652b9ee1f5acdaae4c6d3bc5294fbf03c26cfbc65ebf0c66d569975f",
     "xtask/src/macos_volume.rs": "560c40edb20337480643a256bbcf0f863bc4ad3e9f7e2309f4d23314a1212673",
-    "xtask/src/main.rs": "3676e7f31d35207b398e2178159b0c4f8d01693adf2127376bcb91b7e34f33f7",
+    "xtask/src/main.rs": "434405e8d71fadbe0f34b5b44cbbc78bea77b56eaecaf2b7633a21dc1d67fe6e",
     "xtask/src/maintenance_space.rs": "402ec5e967227f12fc6e901e393fdedb253bef1bb235b510a94f8948753b43a0",
     "xtask/src/migration.rs": "59a95a3f58847ed13b95e2c416d4cdbf630ea5b138462b3be71b7e3bc1a11895",
     "xtask/src/monthly_workload.rs": "908c0003f5d40873e75f5f2a573826f9abe91818f21370fd4ec1765910ce90fe",
@@ -518,7 +519,7 @@
     "tools/decision-inventory/tests/catalog.rs": "dc0a58ac413a2506155d9593a22fa2828f1d85ee1f13ab23f628967583890d24",
     "tools/incident-recovery/src/main.rs": "d111b97b7bd2dfee105d4e5a7c9b35a1666017fe5bc56250454d0a162179b56c",
     "xtask/src/assurance.rs": "a905e07220d815c4655344f95e88ff9db10d0ff69e4b0e8309d9d19b0f082dee",
-    "xtask/src/coordinator_recovery.rs": "d29dfd88d57a1cd5d964a2358a2615b37b783f2268fc84791592fa07ce20f32d",
+    "xtask/src/coordinator_recovery.rs": "44348037701dc920aef2c1347811959dd59825118fdc84e85110b18d616d750d",
     "xtask/src/incident_recovery.rs": "31caed485012a32064b678a8813c2536b8af550f3396bab2cc9acde893397cdb",
     "xtask/src/mutations.rs": "0fa14d91620d8f6ab8b5d11bfad1065dddfca9c6fac449cc82e1480d04c5a95c",
     "xtask/src/windows_compatibility.rs": "addca6fc20d300c52b5dcd956e1fadc0e6e38dc6795799d0849a2367b5935f46",
@@ -527,7 +528,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "9900d30d80e2617a1847f7b1a259488041ff51169dcd68b1e200ac1541339cf5",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "72ea33a2d0e857460954bfe8f7d0e6a305e6e6cc9e02e04305c1f3d7f3478692",
+    "xtask/tests/mutations.json": "1d576cd3f5e3276820d8f2fd2cb8b451b9934db3717463f519786b6b246afedb",
     "xtask/tests/supervise.rs": "955720b31584d42599caa0b73c0f4a3e684455c591e9b72ed87f7777f312b474",
     "tests/logical_stream.rs": "4d741e526861aa37f816aa6e89b294fe6ee616962ba8d20d8ac5b3dac48c364a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -639,7 +640,7 @@
     "weekend-tasks::weekend-tasks": 55,
     "weekend-tasks::weekend_tasks": 38,
     "write-coordinator::write-coordinator": 344,
-    "xtask::xtask": 6397
+    "xtask::xtask": 6437
   },
   "groups": [
     {
@@ -116748,7 +116749,7 @@
         "conditions": [
           "windows"
         ],
-        "start_byte": 3779
+        "start_byte": 3790
       },
       "tests": [
         {
@@ -116785,7 +116786,7 @@
         "conditions": [
           "windows"
         ],
-        "start_byte": 4235
+        "start_byte": 4246
       },
       "tests": [
         {
@@ -116822,7 +116823,7 @@
         "conditions": [
           "[\"stdout\", \"stderr\"]"
         ],
-        "start_byte": 4618
+        "start_byte": 4629
       },
       "tests": [
         {
@@ -116859,7 +116860,7 @@
         "conditions": [
           "recorded(&process)"
         ],
-        "start_byte": 5235
+        "start_byte": 5246
       },
       "tests": [
         {
@@ -116882,7 +116883,7 @@
         "conditions": [
           "read_json_hashed(&root.join(&process))"
         ],
-        "start_byte": 5305
+        "start_byte": 5316
       },
       "tests": [
         {
@@ -116905,7 +116906,7 @@
         "conditions": [
           "[\"stdout\", \"stderr\"]"
         ],
-        "start_byte": 5438
+        "start_byte": 5449
       },
       "tests": [
         {
@@ -116942,7 +116943,7 @@
         "conditions": [
           "recorded(&name)"
         ],
-        "start_byte": 5558
+        "start_byte": 5569
       },
       "tests": [
         {
@@ -116965,7 +116966,7 @@
         "conditions": [
           "controller[\"commands\"]\n        .as_array()\n        .context(\"missing workspace commands\")"
         ],
-        "start_byte": 6012
+        "start_byte": 6023
       },
       "tests": [
         {
@@ -116988,7 +116989,7 @@
         "conditions": [
           "windows"
         ],
-        "start_byte": 6029
+        "start_byte": 6040
       },
       "tests": [
         {
@@ -117025,7 +117026,7 @@
         "conditions": [
           "commands"
         ],
-        "start_byte": 6111
+        "start_byte": 6122
       },
       "tests": [
         {
@@ -117062,7 +117063,7 @@
         "conditions": [
           "text(&command[key])"
         ],
-        "start_byte": 6176
+        "start_byte": 6187
       },
       "tests": [
         {
@@ -117085,7 +117086,7 @@
         "conditions": [
           "verify_command(root, files, label, command, windows)"
         ],
-        "start_byte": 6369
+        "start_byte": 6380
       },
       "tests": [
         {
@@ -117108,7 +117109,7 @@
         "conditions": [
           "[(\"debug-1\", false), (\"release-1\", true)]"
         ],
-        "start_byte": 6382
+        "start_byte": 6393
       },
       "tests": [
         {
@@ -117145,7 +117146,7 @@
         "conditions": [
           "release"
         ],
-        "start_byte": 6645
+        "start_byte": 6656
       },
       "tests": [
         {
@@ -117182,7 +117183,7 @@
         "conditions": [
           "row.ends_with(\" has been running for over 60 seconds\")"
         ],
-        "start_byte": 10003
+        "start_byte": 10014
       },
       "tests": [
         {
@@ -117219,7 +117220,7 @@
         "conditions": [
           "row\n                .split_once(\" ... \")\n                .context(\"invalid workspace test row\")"
         ],
-        "start_byte": 10231
+        "start_byte": 10242
       },
       "tests": [
         {
@@ -117242,7 +117243,7 @@
         "conditions": [
           "reason.starts_with(\"ignored, \")"
         ],
-        "start_byte": 10501
+        "start_byte": 10512
       },
       "tests": [
         {
@@ -117279,7 +117280,7 @@
         "conditions": [
           "windows"
         ],
-        "start_byte": 6864
+        "start_byte": 6875
       },
       "tests": [
         {
@@ -117316,7 +117317,7 @@
         "conditions": [
           "read(\"stdout\")"
         ],
-        "start_byte": 7034
+        "start_byte": 7045
       },
       "tests": [
         {
@@ -117339,7 +117340,7 @@
         "conditions": [
           "read(\"stderr\")"
         ],
-        "start_byte": 7052
+        "start_byte": 7063
       },
       "tests": [
         {
@@ -117362,7 +117363,7 @@
         "conditions": [
           "workspace_results(&read(\"stdout\")?, &read(\"stderr\")?, release)\n            .with_context(|| format!(\"{label} workspace transcript\"))"
         ],
-        "start_byte": 7133
+        "start_byte": 7144
       },
       "tests": [
         {
@@ -117385,7 +117386,7 @@
         "conditions": [
           "std::fs::File::open(root.join(name))"
         ],
-        "start_byte": 7402
+        "start_byte": 7413
       },
       "tests": [
         {
@@ -117408,7 +117409,7 @@
         "conditions": [
           "std::fs::File::open(root.join(name))?\n        .take(LIMIT + 1)\n        .read_to_end(&mut bytes)"
         ],
-        "start_byte": 7461
+        "start_byte": 7472
       },
       "tests": [
         {
@@ -117431,7 +117432,7 @@
         "conditions": [
           "String::from_utf8(bytes)"
         ],
-        "start_byte": 7740
+        "start_byte": 7751
       },
       "tests": [
         {
@@ -117454,7 +117455,7 @@
         "conditions": [
           "release"
         ],
-        "start_byte": 7844
+        "start_byte": 7855
       },
       "tests": [
         {
@@ -117491,7 +117492,7 @@
         "conditions": [
           "stdout.lines()"
         ],
-        "start_byte": 8688
+        "start_byte": 8699
       },
       "tests": [
         {
@@ -117528,7 +117529,7 @@
         "conditions": [
           "let Some(header) = line.strip_prefix(\"running \")"
         ],
-        "start_byte": 8725
+        "start_byte": 8736
       },
       "tests": [
         {
@@ -117565,7 +117566,7 @@
         "conditions": [
           "header.split_once(' ').context(\"invalid libtest heading\")"
         ],
-        "start_byte": 9058
+        "start_byte": 9069
       },
       "tests": [
         {
@@ -117588,7 +117589,7 @@
         "conditions": [
           "count.parse::<usize>()"
         ],
-        "start_byte": 9103
+        "start_byte": 9114
       },
       "tests": [
         {
@@ -117611,7 +117612,7 @@
         "conditions": [
           "line.starts_with(\"test result:\")"
         ],
-        "start_byte": 9315
+        "start_byte": 9326
       },
       "tests": [
         {
@@ -117648,7 +117649,7 @@
         "conditions": [
           "summary\n                .captures(line)\n                .context(\"invalid workspace verdict\")"
         ],
-        "start_byte": 9472
+        "start_byte": 9483
       },
       "tests": [
         {
@@ -117671,7 +117672,7 @@
         "conditions": [
           "let Some(row) = line.strip_prefix(\"test \")"
         ],
-        "start_byte": 9870
+        "start_byte": 9881
       },
       "tests": [
         {
@@ -118057,6 +118058,529 @@
         {
           "conditions": [
             false,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PAIRED-RECEIPT-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coordinator_recovery/verify.rs",
+        "owner": "binding",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "e[\"source\"] == manifest[\"source\"]",
+          "e[\"package\"][\"source\"] == manifest[\"source\"]"
+        ],
+        "start_byte": 2326
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coordinator_recovery/verify.rs",
+          "name": "receipt_needs_the_same_clean_verified_build_and_unchanged_package"
+        }
+      ],
+      "mutations": [
+        "r1-paired-source",
+        "r1-paired-declared"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PAIRED-RECEIPT-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coordinator_recovery/verify.rs",
+        "owner": "binding",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "e[\"source\"] == manifest[\"source\"]",
+          "e[\"package\"][\"source\"] == manifest[\"source\"]",
+          "e[\"package\"][\"manifest_sha256\"] == hash"
+        ],
+        "start_byte": 2326
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coordinator_recovery/verify.rs",
+          "name": "receipt_needs_the_same_clean_verified_build_and_unchanged_package"
+        }
+      ],
+      "mutations": [
+        "r1-paired-source",
+        "r1-paired-declared",
+        "r1-paired-digest"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PAIRED-RECEIPT-4",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coordinator_recovery/verify.rs",
+        "owner": "binding",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "e[\"source\"] == manifest[\"source\"]",
+          "e[\"package\"][\"source\"] == manifest[\"source\"]",
+          "e[\"package\"][\"manifest_sha256\"] == hash",
+          "e[\"rustc\"] == manifest[\"toolchain\"]"
+        ],
+        "start_byte": 2326
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coordinator_recovery/verify.rs",
+          "name": "receipt_needs_the_same_clean_verified_build_and_unchanged_package"
+        }
+      ],
+      "mutations": [
+        "r1-paired-source",
+        "r1-paired-declared",
+        "r1-paired-digest",
+        "r1-paired-compiler"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PAIRED-RECEIPT-5",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coordinator_recovery/verify.rs",
+        "owner": "binding",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "e[\"source\"] == manifest[\"source\"]",
+          "e[\"package\"][\"source\"] == manifest[\"source\"]",
+          "e[\"package\"][\"manifest_sha256\"] == hash",
+          "e[\"rustc\"] == manifest[\"toolchain\"]",
+          "e[\"dirty\"] == false"
+        ],
+        "start_byte": 2326
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coordinator_recovery/verify.rs",
+          "name": "receipt_needs_the_same_clean_verified_build_and_unchanged_package"
+        }
+      ],
+      "mutations": [
+        "r1-paired-source",
+        "r1-paired-declared",
+        "r1-paired-digest",
+        "r1-paired-compiler",
+        "r1-paired-dirty"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PAIRED-RECEIPT-6",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coordinator_recovery/verify.rs",
+        "owner": "binding",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "e[\"source\"] == manifest[\"source\"]",
+          "e[\"package\"][\"source\"] == manifest[\"source\"]",
+          "e[\"package\"][\"manifest_sha256\"] == hash",
+          "e[\"rustc\"] == manifest[\"toolchain\"]",
+          "e[\"dirty\"] == false",
+          "e[\"passed\"] == true"
+        ],
+        "start_byte": 2326
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coordinator_recovery/verify.rs",
+          "name": "receipt_needs_the_same_clean_verified_build_and_unchanged_package"
+        }
+      ],
+      "mutations": [
+        "r1-paired-source",
+        "r1-paired-declared",
+        "r1-paired-digest",
+        "r1-paired-compiler",
+        "r1-paired-dirty",
+        "r1-paired-passed"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        }
+      ]
+    },
+    {
+      "name": "PAIRED-RECEIPT-7",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "target": "xtask::xtask",
+        "file": "xtask/src/coordinator_recovery/verify.rs",
+        "owner": "binding",
+        "kind": "short_circuit_and",
+        "conditions": [
+          "e[\"source\"] == manifest[\"source\"]",
+          "e[\"package\"][\"source\"] == manifest[\"source\"]",
+          "e[\"package\"][\"manifest_sha256\"] == hash",
+          "e[\"rustc\"] == manifest[\"toolchain\"]",
+          "e[\"dirty\"] == false",
+          "e[\"passed\"] == true",
+          "e[\"package_unchanged\"] == true"
+        ],
+        "start_byte": 2326
+      },
+      "tests": [
+        {
+          "file": "xtask/src/coordinator_recovery/verify.rs",
+          "name": "receipt_needs_the_same_clean_verified_build_and_unchanged_package"
+        }
+      ],
+      "mutations": [
+        "r1-paired-source",
+        "r1-paired-declared",
+        "r1-paired-digest",
+        "r1-paired-compiler",
+        "r1-paired-dirty",
+        "r1-paired-passed",
+        "r1-paired-unchanged"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            false,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
             true
           ],
           "outcome": true

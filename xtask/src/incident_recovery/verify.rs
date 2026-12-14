@@ -30,7 +30,7 @@ pub struct Options {
     host: String,
 }
 
-fn outcome(row: &Value, name: &str, expected: &str, windows: bool) -> Result<()> {
+pub(crate) fn outcome(row: &Value, name: &str, expected: &str, windows: bool) -> Result<()> {
     let stopped = expected == "stop";
     let code = match (stopped, windows) {
         (true, true) => 238,
@@ -73,6 +73,39 @@ fn outcome(row: &Value, name: &str, expected: &str, windows: bool) -> Result<()>
     Ok(())
 }
 
+pub(crate) fn verify_streams(
+    dir: &Path,
+    e: &Value,
+    row: &Value,
+    name: &str,
+    windows: bool,
+) -> Result<()> {
+    if !windows {
+        let (process, _) = delivery::read_json_hashed(&dir.join(format!("{name}.process.json")))?;
+        ensure!(
+            process == row["supervision"],
+            "process report mismatch at {name}"
+        );
+    }
+    for stream in ["stdout", "stderr"] {
+        let file = format!("{name}.{stream}{}", if windows { "" } else { ".log" });
+        let path = dir.join(&file);
+        if windows {
+            ensure!(
+                row[format!("{stream}_sha256")] == e["artifact_sha256"][&file] && path.is_file(),
+                "wrong {file}"
+            );
+        } else {
+            ensure!(
+                row[stream] == file
+                    && row["supervision"][format!("{stream}_bytes")] == path.metadata()?.len(),
+                "wrong {file}"
+            );
+        }
+    }
+    Ok(())
+}
+
 fn steps(dir: &Path, e: &Value, windows: bool) -> Result<()> {
     let rows = e["commands"].as_array().context("missing commands")?;
     ensure!(rows.len() == STEPS.lines().count(), "wrong command count");
@@ -89,31 +122,7 @@ fn steps(dir: &Path, e: &Value, windows: bool) -> Result<()> {
             _ => role,
         };
         ensure!(row["argv"][0] == program, "wrong program at {name}");
-        if !windows {
-            let (process, _) =
-                delivery::read_json_hashed(&dir.join(format!("{name}.process.json")))?;
-            ensure!(
-                process == row["supervision"],
-                "process report mismatch at {name}"
-            );
-        }
-        for stream in ["stdout", "stderr"] {
-            let file = format!("{name}.{stream}{}", if windows { "" } else { ".log" });
-            let path = dir.join(&file);
-            if windows {
-                ensure!(
-                    row[format!("{stream}_sha256")] == e["artifact_sha256"][&file]
-                        && path.is_file(),
-                    "wrong {file}"
-                );
-            } else {
-                ensure!(
-                    row[stream] == file
-                        && row["supervision"][format!("{stream}_bytes")] == path.metadata()?.len(),
-                    "wrong {file}"
-                );
-            }
-        }
+        verify_streams(dir, e, row, name, windows)?;
     }
     Ok(())
 }

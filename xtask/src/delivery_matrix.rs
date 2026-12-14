@@ -96,7 +96,7 @@ const WINDOWS_CASES: [&str; 10] = [
     "wrong-source",
 ];
 
-fn compare_inventory(
+pub(crate) fn compare_inventory(
     files: &Hashes,
     prefix: &str,
     manifest: &str,
