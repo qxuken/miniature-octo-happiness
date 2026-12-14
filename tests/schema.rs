@@ -735,6 +735,289 @@ fn user_migration_checks_each_version_and_preserves_the_original_index() {
     );
 }
 
+#[test]
+fn user_decoder_checks_descriptor_contract_after_engine_validation() {
+    use users::{EMAIL, NICKNAME};
+    let db = Database::new().unwrap();
+    let users = setup(&db);
+    migrate2(&db, users);
+    let original = raw(&db, users, 42);
+    let before = db.snapshot();
+    for id in [NAME, EMAIL, AGE_YEARS, NICKNAME] {
+        for change in ["control", "missing", "kind", "nullable", "required"] {
+            let mut fields = vec![
+                spec(NAME, "name", Kind::Bytes),
+                spec(EMAIL, "email", Kind::Bytes),
+                spec(AGE_YEARS, "years", Kind::Unsigned),
+                FieldSpec {
+                    nullable: true,
+                    required: false,
+                    ..spec(NICKNAME, "nickname", Kind::Bytes)
+                },
+            ];
+            let mut record = original.set(NICKNAME, &db.bytes(b"Al").unwrap()).unwrap();
+            let field = fields.iter_mut().find(|f| f.id == id).unwrap();
+            match change {
+                "control" => {}
+                "missing" => fields.retain(|f| f.id != id),
+                "kind" => {
+                    field.kind = Kind::Integer;
+                    record = record.set(id, &db.integer(1).unwrap()).unwrap();
+                }
+                "nullable" => field.nullable = !field.nullable,
+                "required" => field.required = !field.required,
+                _ => unreachable!(),
+            }
+            let schema = Schema::build(&db, USER_TYPE, 2, &fields, &[]).unwrap();
+            schema.validate(&record).unwrap();
+            let mut tx = db.begin();
+            tx.put(
+                users.schemas,
+                &descriptor_key(USER_TYPE, 2),
+                schema.as_value(),
+            )
+            .unwrap();
+            tx.put(users.records, &42u64.to_le_bytes(), record.as_value())
+                .unwrap();
+            let result = users.load(&mut tx, 42);
+            if change == "control" {
+                assert_eq!(result.unwrap().unwrap().nickname(), Nickname::Text("Al"));
+            } else {
+                assert_eq!(result.err(), Some(Error::Incompatible), "{id} {change}");
+            }
+        }
+    }
+    assert_eq!(state(&db.snapshot(), users), state(&before, users));
+}
+
+#[test]
+fn user_decoder_rejects_bad_text_in_stored_and_default_fields() {
+    use users::{EMAIL, NICKNAME};
+    let db = Database::new().unwrap();
+    let users = setup(&db);
+    migrate2(&db, users);
+    let before = db.snapshot();
+    let original = raw(&db, users, 99);
+    let mut draft = db.begin();
+    for (update, physical, effective) in [
+        (NicknameUpdate::Text("Al"), Nickname::Text("Al"), Some("Al")),
+        (NicknameUpdate::None, Nickname::None, None),
+        (NicknameUpdate::Missing, Nickname::Missing, Some("guest")),
+    ] {
+        users.set_nickname(&db, &mut draft, 42, update).unwrap();
+        let alice = users
+            .find_by_email(&mut draft, "alice@example.test")
+            .unwrap()
+            .unwrap();
+        assert_eq!(alice.display_name(), "Alice");
+        assert_eq!(alice.nickname(), physical);
+        assert_eq!(alice.effective_nickname(), effective);
+    }
+    drop(draft);
+    for (id, bytes) in [
+        (NAME, &b""[..]),
+        (EMAIL, b""),
+        (NAME, b"\xff"),
+        (EMAIL, b"\xff"),
+        (NICKNAME, b"\xff"),
+    ] {
+        let bad = original.set(id, &db.bytes(bytes).unwrap()).unwrap();
+        let mut tx = db.begin();
+        tx.put(users.records, &99u64.to_le_bytes(), bad.as_value())
+            .unwrap();
+        assert_eq!(
+            users.find_by_email(&mut tx, "bob@example.test").err(),
+            Some(Error::InvalidValue)
+        );
+        assert_eq!(users.migrate_to_v3(&db, &mut tx), Err(Error::InvalidValue));
+        assert_rejected(&db, users, &before, &mut tx);
+    }
+    // A missing physical nickname must still validate the effective default.
+    let fields = [
+        spec(NAME, "name", Kind::Bytes),
+        spec(EMAIL, "email", Kind::Bytes),
+        spec(AGE_YEARS, "years", Kind::Unsigned),
+        FieldSpec {
+            nullable: true,
+            required: false,
+            default: Some(db.bytes(b"\xff").unwrap()),
+            ..spec(NICKNAME, "nickname", Kind::Bytes)
+        },
+    ];
+    let schema = Schema::build(&db, USER_TYPE, 2, &fields, &[]).unwrap();
+    let mut tx = db.begin();
+    tx.put(
+        users.schemas,
+        &descriptor_key(USER_TYPE, 2),
+        schema.as_value(),
+    )
+    .unwrap();
+    assert_eq!(users.load(&mut tx, 99).err(), Some(Error::InvalidValue));
+    for (value, expected) in [
+        (db.none().unwrap(), Nickname::None),
+        (db.bytes(b"Bob").unwrap(), Nickname::Text("Bob")),
+    ] {
+        let stored = original.set(NICKNAME, &value).unwrap();
+        tx.put(users.records, &99u64.to_le_bytes(), stored.as_value())
+            .unwrap();
+        assert_eq!(
+            users.load(&mut tx, 99).unwrap().unwrap().nickname(),
+            expected
+        );
+    }
+    assert_eq!(load(&db, users, 99).nickname(), Nickname::Missing);
+}
+
+#[test]
+fn user_writers_preserve_missing_and_malformed_record_errors() {
+    let db = Database::new().unwrap();
+    let users = setup(&db);
+    migrate2(&db, users);
+    let before = db.snapshot();
+    for operation in ["name", "nickname", "email", "delete"] {
+        for (id, expected) in [
+            (7, Some(Error::Engine(EngineError::NotFound))),
+            (99, Some(Error::InvalidRecord)),
+            (42, None),
+        ] {
+            let mut tx = db.begin();
+            tx.put(users.records, &99u64.to_le_bytes(), &db.none().unwrap())
+                .unwrap();
+            let result = match operation {
+                "name" => users.set_display_name(&db, &mut tx, id, "Al"),
+                "nickname" => users.set_nickname(&db, &mut tx, id, NicknameUpdate::None),
+                "email" => users.set_email(&db, &mut tx, id, "new"),
+                "delete" => users.delete(&mut tx, id),
+                _ => unreachable!(),
+            };
+            assert_eq!(result.err(), expected, "{operation} {id}");
+            if expected.is_some() {
+                assert_rejected(&db, users, &before, &mut tx);
+            } else {
+                assert_eq!(tx.state(), TransactionState::Active);
+            }
+        }
+    }
+}
+
+#[test]
+fn user_migration_rolls_back_invalid_keys_records_descriptors_and_index() {
+    let db = Database::new().unwrap();
+    let users = setup(&db);
+    let before = db.snapshot();
+    let original = raw(&db, users, 99);
+    for (case, error) in [
+        ("key", Error::InvalidRecord),
+        ("field", Error::MissingField(NAME)),
+        ("future nickname", Error::InvalidValue),
+        ("index", Error::IndexInconsistent),
+        ("source", Error::Engine(EngineError::NotFound)),
+        ("destination", Error::ImmutableDescriptor),
+    ] {
+        let mut tx = db.begin();
+        match case {
+            "key" => tx.put(users.records, b"z", original.as_value()).unwrap(),
+            "future nickname" => {
+                // The v1 reader preserves this unknown field. The v2 reader must validate it.
+                let record = original
+                    .set(users::NICKNAME, &db.bytes(b"\xff").unwrap())
+                    .unwrap();
+                tx.put(users.records, &99u64.to_le_bytes(), record.as_value())
+                    .unwrap();
+            }
+            "field" => tx
+                .put(
+                    users.records,
+                    &99u64.to_le_bytes(),
+                    original.remove(NAME).unwrap().as_value(),
+                )
+                .unwrap(),
+            "index" => tx.delete(users.emails, b"bob@example.test").unwrap(),
+            "source" => {
+                // Let publication succeed so loading a v1 row finds the missing schema.
+                users::descriptor(&db, 2)
+                    .unwrap()
+                    .publish(&mut tx, users.schemas)
+                    .unwrap();
+                tx.delete(users.schemas, &descriptor_key(USER_TYPE, 1))
+                    .unwrap();
+            }
+            "destination" => tx
+                .put(
+                    users.schemas,
+                    &descriptor_key(USER_TYPE, 2),
+                    &db.none().unwrap(),
+                )
+                .unwrap(),
+            _ => unreachable!(),
+        };
+        assert_eq!(users.migrate_to_v2(&db, &mut tx), Err(error), "{case}");
+        assert_rejected(&db, users, &before, &mut tx);
+    }
+    migrate2(&db, users);
+    assert_eq!(load(&db, users, 99).version(), 2);
+}
+
+#[test]
+fn user_collection_errors_propagate_without_publishing_a_partial_draft() {
+    let db = Database::new().unwrap();
+    let users = setup(&db);
+    let before = db.snapshot();
+    let other = Database::new().unwrap();
+    let foreign = other.create_collection().unwrap();
+    let bad_records = Users {
+        records: foreign,
+        ..users
+    };
+    let bad_index = Users {
+        emails: foreign,
+        ..users
+    };
+    let error = Error::Engine(EngineError::ForeignStore);
+    assert_eq!(
+        bad_records.load(&mut db.snapshot(), 42).err(),
+        Some(error.clone())
+    );
+    assert_eq!(
+        bad_index
+            .find_by_email(&mut db.snapshot(), "alice@example.test")
+            .err(),
+        Some(error.clone())
+    );
+    assert_eq!(
+        users.load(&mut db.snapshot(), 0).err(),
+        Some(Error::InvalidValue)
+    );
+    for (table, operation, expected) in [
+        (bad_records, "insert", error.clone()),
+        (bad_index, "insert", error.clone()),
+        (bad_records, "scan", error.clone()),
+        (bad_index, "index", error),
+        (users, "missing", Error::Engine(EngineError::NotFound)),
+    ] {
+        let mut tx = db.begin();
+        let result = match operation {
+            "scan" => table.migrate_to_v2(&db, &mut tx).map(|_| ()),
+            "index" => table.delete(&mut tx, 42),
+            "insert" | "missing" => {
+                if operation == "missing" {
+                    tx.delete(users.schemas, &descriptor_key(USER_TYPE, 1))
+                        .unwrap();
+                }
+                table.insert_v1(&db, &mut tx, 7, "Ann", "ann", 20)
+            }
+            _ => unreachable!(),
+        };
+        assert_eq!(result, Err(expected), "{operation}");
+        assert_rejected(&db, users, &before, &mut tx);
+    }
+    let mut tx = db.begin();
+    users.insert_v1(&db, &mut tx, 7, "Ann", "ann", 20).unwrap();
+    assert_eq!(users.find_by_email(&mut tx, "ann").unwrap().unwrap().id, 7);
+    users.delete(&mut tx, 7).unwrap();
+    assert_eq!(users.migrate_to_v2(&db, &mut tx), Ok(2));
+}
+
 fn state(snapshot: &weekend_db::Snapshot<'_>, users: Users) -> State {
     [users.schemas, users.records, users.emails]
         .iter()
