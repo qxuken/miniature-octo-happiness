@@ -43,12 +43,18 @@ Run from the workspace root with the repository toolchain and dependencies cache
 cargo +1.100.0 test --offline --locked -p weekend-db --test current_contract
 cargo +1.100.0 test --offline --locked -p weekend-db --doc --all-features
 cargo +1.100.0 xtask odin-bindings --check
-cargo +1.100.0 run --offline --locked --manifest-path tools/decision-inventory/Cargo.toml -- . target/r1/review --review docs/decisions/current-scope.json
+cargo +1.100.0 r1-review
 cmp target/r1/review/qualification.md docs/qualification.md
 ```
 
 To regenerate the defaults, set `WDB_REGENERATE_GUIDE=1` for the first command. After a reviewed manifest refresh, copy the generated `qualification.md` into `docs/`. The summary binds source and manifest digests. It carries no execution credit.
 
-For a source change, save the earlier production `inventory.json` and its matching manifest before editing. Replace `--review docs/decisions/current-scope.json` with `--relocate OLD_INVENTORY OLD_MANIFEST` in the command above. Review the proposed offsets in `relocations.json`. Ambiguous, missing or structurally changed predicates require manual handling. Even an unchanged predicate can have different callers or effects. The command never edits the manifest or moves test results. Rerun strict reconciliation and the affected tests and controls.
+For a source change, save the earlier production `inventory.json` and its matching manifest before editing. To propose selector moves, run
+
+```sh
+cargo +1.100.0 run --release --offline --locked --manifest-path tools/decision-inventory/Cargo.toml -- . target/r1/proposals --relocate OLD_INVENTORY OLD_MANIFEST
+```
+
+Review the proposed offsets in `target/r1/proposals/relocations.json`. Ambiguous, missing or structurally changed predicates require manual handling. Even an unchanged predicate can have different callers or effects. The command never edits the manifest or moves test results. [Try the affected controls locally](mutations.md#local-feedback) and rerun strict reconciliation and qualification.
 
 See the [remaining roadmap](remaining-roadmap.md) for release gates. A passing host run cannot stand in for a different platform, configuration or delivered artifact.

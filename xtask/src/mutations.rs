@@ -21,6 +21,8 @@ use std::{
 const FIXTURE: &str = include_str!("../tests/mutations.json");
 #[cfg(windows)]
 const FIXTURE: &str = include_str!("../tests/mutations-windows.json");
+#[cfg(unix)]
+pub(crate) mod preview;
 #[cfg(any(windows, unix))]
 #[path = "mutations_windows.rs"]
 mod windows;
@@ -177,8 +179,9 @@ fn parse_inventory(fixture: &str) -> Result<Inventory> {
 fn inventory() -> Result<Inventory> {
     parse_inventory(FIXTURE)
 }
-fn apply(case: &Case, original: &str) -> Result<String> {
-    let marker = "#[cfg(test)]\nmod ";
+const TEST_MARKER: &str = "#[cfg(test)]\nmod ";
+fn split_source(original: &str) -> (&str, Option<&str>) {
+    let marker = TEST_MARKER;
     // An external `mod tests;` does not end production source. Only an inline
     // test module owns the remaining body in the supported source layout.
     let boundary = original.match_indices(marker).find_map(|(at, _)| {
@@ -187,9 +190,12 @@ fn apply(case: &Case, original: &str) -> Result<String> {
             .filter(|end| tail.as_bytes()[*end] == b'{')
             .map(|_| at)
     });
-    let (production, tests) = boundary.map_or((original, None), |at| {
+    boundary.map_or((original, None), |at| {
         (&original[..at], Some(&original[at + marker.len()..]))
-    });
+    })
+}
+fn apply(case: &Case, original: &str) -> Result<String> {
+    let (production, tests) = split_source(original);
     let parts: Vec<_> = production.split(&case.old).collect();
     let expected = case
         .matches
@@ -209,7 +215,7 @@ fn apply(case: &Case, original: &str) -> Result<String> {
     out.push_str(&case.new);
     out.push_str(&parts[n..].join(&case.old));
     if let Some(tests) = tests {
-        out.push_str(marker);
+        out.push_str(TEST_MARKER);
         out.push_str(tests);
     }
     Ok(out)
@@ -400,7 +406,11 @@ fn select_cases(cases: &[Case], prefixes: &[String], host: &str) -> Vec<Case> {
 
 #[cfg(unix)]
 pub fn run(run: &Run, options: Options) -> Result<()> {
-    let inventory = inventory()?;
+    campaign(run, options, inventory()?, false)
+}
+
+#[cfg(unix)]
+fn campaign(run: &Run, options: Options, inventory: Inventory, preview: bool) -> Result<()> {
     let host = std::env::consts::OS;
     let matching = exact_cases(
         select_cases(&inventory.cases, &options.prefixes, host),
@@ -432,7 +442,11 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
     let mut c = Campaign::new(
         run,
         &output,
-        "Safe guard mutants in an isolated source copy; successful nonempty baselines and genuine test failures required",
+        if preview {
+            "Incremental local preview only. Ineligible for qualification."
+        } else {
+            "Safe guard mutants in an isolated source copy; successful nonempty baselines and genuine test failures required"
+        },
     )?;
     c.evidence["selection"] = json!({
         "host_os": host,
@@ -451,7 +465,13 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
         let version = c.command(compiler, "rustc-version", None, 30.)?;
         c.evidence["rustc"] = json!(version);
         c.evidence["fixture_provenance"] = json!({"source_commit":inventory.source_commit,"source_sha256":inventory.source_sha256});
-        c.evidence["profile"] = json!(if options.release { "release" } else { "debug" });
+        c.evidence["profile"] = json!(if preview {
+            "preview"
+        } else if options.release {
+            "release"
+        } else {
+            "debug"
+        });
         let names = c.command(
             cmd([
                 "git",
@@ -470,11 +490,24 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
         c.save()?;
         let checkout = c.output.join("source");
         c.env = instrumentation::environment(&run.env, &c.output.join("build"), &[]);
+        if preview {
+            c.env.insert(path("CARGO_INCREMENTAL"), path("1"));
+            c.env.insert(path("CARGO_PROFILE_TEST_DEBUG"), path("0"));
+            eprintln!("Local preview only. Logs in {}", c.output.display());
+        }
+        let test_command = |case: &Case| {
+            let mut args = command(case, options.toolchain.as_deref(), options.release);
+            if preview {
+                let index = args.iter().position(|arg| arg == "test").unwrap();
+                args.insert(index + 1, "--message-format=json-render-diagnostics".into());
+            }
+            args
+        };
         let mut baselines = BTreeSet::new();
         // Run baselines on the pristine copy so Cargo can reuse the test binaries
         // across named assertions before the first mutant invalidates a package.
         for case in &selected {
-            let args = command(case, options.toolchain.as_deref(), options.release);
+            let args = test_command(case);
             if baselines.insert(args.clone()) {
                 let name = format!("{}-baseline", case.name);
                 c.command_at(cmd(&args), &name, None, 600., &checkout)?;
@@ -489,13 +522,13 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
                 );
             }
         }
-        let mut failed = false;
+        let total = selected.len();
+        let mut missed = 0;
         for case in selected {
-            let args = command(&case, options.toolchain.as_deref(), options.release);
+            let args = test_command(&case);
             let file = checkout.join(&case.file);
             let original = fs::read_to_string(&file)?;
             let changed = apply(&case, &original)?;
-            fs::write(&file, changed)?;
             // Force this package to rebuild from the mutant even on a coarse
             // timestamp filesystem. The target directory is owned by this run.
             let mut clean = cmd(["cargo"]);
@@ -507,19 +540,25 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
                 clean.extend(cmd([path("--manifest-path"), path(manifest)]));
             }
             let outcome: Result<bool> = (|| {
-                c.command_at(
-                    clean.clone(),
-                    &format!("{}-clean", case.name),
-                    None,
-                    120.,
-                    &checkout,
-                )?;
+                fs::write(&file, changed)?;
+                if preview {
+                    preview::invalidate(&file)?;
+                } else {
+                    c.command_at(
+                        clean.clone(),
+                        &format!("{}-clean", case.name),
+                        None,
+                        120.,
+                        &checkout,
+                    )?;
+                }
                 let _ = c.command_at(cmd(&args), &case.name, None, 120., &checkout);
                 let row = c.evidence["commands"].as_array().unwrap().last().unwrap();
                 let report: crate::supervise::Report =
                     serde_json::from_value(row["supervision"].clone())
                         .context("mutant process report")?;
-                let detected = test_verdict(&case, &report, &c.output, &case.name, true)?;
+                let detected = test_verdict(&case, &report, &c.output, &case.name, true)?
+                    && (!preview || preview::rebuilt(&c.output, &case)?);
                 let row = c.evidence["commands"]
                     .as_array_mut()
                     .unwrap()
@@ -541,20 +580,29 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
                 fs::read_to_string(&file)? == original,
                 "isolated source restoration failed"
             );
-            c.command_at(
-                clean,
-                &format!("{}-restore-clean", case.name),
-                None,
-                120.,
-                &checkout,
-            )?;
+            if preview {
+                preview::invalidate(&file)?;
+            } else {
+                c.command_at(
+                    clean,
+                    &format!("{}-restore-clean", case.name),
+                    None,
+                    120.,
+                    &checkout,
+                )?;
+            }
             let detected = outcome?;
             let mut row = serde_json::to_value(&case)?;
             row["caught"] = json!(detected);
             row["command"] = json!(args);
             c.evidence["results"].as_array_mut().unwrap().push(row);
             c.save()?;
-            failed |= !detected;
+            if !detected {
+                missed += 1;
+                if preview {
+                    preview::explain(&c.output, &case);
+                }
+            }
             eprintln!(
                 "{}: {}",
                 case.name,
@@ -570,12 +618,27 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
                 "isolated source changed after restoration: {name}"
             );
         }
+        if preview {
+            eprintln!(
+                "Preview caught {}/{total}. Logs in {}",
+                total - missed,
+                c.output.display()
+            );
+        }
         ensure!(
-            !failed,
+            missed == 0,
             "one or more mutants were not detected by a genuine test failure"
         );
         Ok(())
     })();
+    if preview {
+        for dir in ["build", "source"] {
+            let dir = c.output.join(dir);
+            if dir.exists() {
+                fs::remove_dir_all(dir)?;
+            }
+        }
+    }
     c.finish(result)
 }
 #[cfg(unix)]

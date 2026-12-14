@@ -250,6 +250,9 @@ enum Task {
     /// Detect reviewed safe guard mutants in an isolated source checkout.
     #[cfg(any(unix, windows))]
     Mutations(mutations::Options),
+    /// Quickly try an existing prefix or a local TOML draft (no qualification credit).
+    #[cfg(unix)]
+    TryMutations(mutations::preview::Options),
     /// Plan exact native R1 case lists for a Git comparison or a full campaign.
     #[cfg(unix)]
     R1Plan(r1_plan::Options),
@@ -452,6 +455,8 @@ fn execute(cli: Cli) -> Result<()> {
         Task::Probe(options) => probe::run(&run, options),
         #[cfg(any(unix, windows))]
         Task::Mutations(options) => mutations::run(&run, options),
+        #[cfg(unix)]
+        Task::TryMutations(options) => mutations::preview::run(&run, options),
         #[cfg(unix)]
         Task::R1Plan(options) => r1_plan::run(&run, options),
         #[cfg(unix)]

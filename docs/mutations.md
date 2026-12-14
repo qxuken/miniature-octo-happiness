@@ -1,5 +1,37 @@
 # Safe guard mutation qualification
 
+## Local feedback
+
+On macOS or Linux, run a related group together to share compilation within the preview.
+
+```sh
+cargo +1.100.0 xtask try-mutations --case r1-page-edit-
+cargo +1.100.0 xtask try-mutations --case r1-observe-scan-collection- --list
+```
+
+The first command runs the tests. The second prints full JSON cases for choosing a template. You can also try a new check before changing the registry. This example reproduces an existing capacity control under a temporary name.
+
+```sh
+mkdir -p target
+cat >target/check.toml <<'EOF'
+[demo-collection-cap]
+like = "r1-observe-scan-collection-limit"
+line = 801
+old = ">= self.db.limits().max_observations"
+new = "> self.db.limits().max_observations"
+EOF
+cargo +1.100.0 xtask try-mutations --draft target/check.toml --list
+cargo +1.100.0 xtask try-mutations --draft target/check.toml
+```
+
+Each TOML table names a new case. `like` selects a registered case by exact name and inherits the source file, package, test target and platform. Override `test` with a fully qualified libtest name in the same target if needed. Drafts require an exact test. Omit `line` for unique matches. For repeated text the command lists matching one-based lines. Choose the line where the match starts, or include more surrounding text if two matches start on that line. The tool computes the occurrence and count outside the inline test module.
+
+The preview runs nonempty baselines first and checks the Cargo rebuild report and the actual test result for each isolated edit. The debug build uses incremental compilation without debug symbols. Each run starts in a fresh directory, removes its source and build copies at the end and retains logs under the printed path. The report has profile `preview`, which the qualification verifier rejects. A single case still pays for a cold build.
+
+For a new reviewed control, use the expanded JSON from `--list` in `xtask/tests/mutations.json`, review the decision, test and evidence bindings in `docs/decisions/current-scope.json`, and refresh the relevant pins. The preview edits neither file. Run `cargo +1.100.0 r1-review` for strict reconciliation. This alias reuses the optimized inventory executable after the first build. Run the normal clean campaigns below for qualification.
+
+## Qualification
+
 Run the private Rust controller from the repository root:
 
 ```sh

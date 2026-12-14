@@ -1,2 +1,3 @@
 [alias]
 xtask = "run --offline --locked --package xtask --target-dir target/xtask --"
+r1-review = "run --release --offline --locked --manifest-path tools/decision-inventory/Cargo.toml -- . target/r1/review --review docs/decisions/current-scope.json"
