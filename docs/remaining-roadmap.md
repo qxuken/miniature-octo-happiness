@@ -6715,3 +6715,38 @@ Track emitted-method attribution, workspace build profiles and compiler
 MC/DC independently. Direct children and tooling reports remain separate
 from production parent measurements. Local archives await NAS transfer
 and independent custody.
+
+### Study fixture setup and incoming retry at e8d3e6f
+
+[Windows MSVC on PR #116](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49204757472/job/151370315197)
+failed three Study tests in debug at `d3afc56`. Two interactive tests
+reported shutdown timeouts. Their 20-second clocks included creation and
+enrollment of nine and five durable databases respectively. A third test
+reported `Io` on the incoming peer retry. The original report cannot
+distinguish elapsed transport time from a storage failure.
+
+Each matrix now enrolls once per actor and copies the closed file to a
+private path per case. A regression checks that an edit survives reopen
+and the sibling file stays byte-identical. The retry assertion records
+elapsed time, channel activity and storage diagnostics. The three-second
+session deadline, 20-second interactive deadline, service behavior and
+durability barriers are unchanged.
+
+On macOS, injecting a 4.1-second sleep at the start of `initialize` in
+scratch copies reproduced both timeouts in 20.01 seconds. The same delay
+with the new fixtures passed both tests in 4.32 seconds. This establishes
+sensitivity to setup time. Native confirmation and diagnosis of any
+recurring retry failure remain open.
+
+All 76 Study binary tests passed in debug and release on macOS and
+Docker Linux arm64. Each of the four clean runs caught all 21 directed
+mutations. A first macOS collection included untracked files and was
+discarded. Fresh [archive](decisions/study-msrv-e8d3e6f.sha256) extraction
+checked 961 entries and reproduced all 1,484 source hashes for each
+mutation run against the Git tree. Strict Study Clippy passed. The
+inventory reconciled 12,806 decisions with zero failures.
+
+The original head's Windows logical publication ZIP matched its GitHub
+digest. Replay verified 17 commands covering both cases and profiles.
+This result belongs to `d3afc56`. The Windows coordinator jobs had yet
+to start when the Study fix was prepared.
