@@ -8222,3 +8222,19 @@ Fresh extraction reproduced both reports and the failed-copy retry.
   example retains 22 propagation and 12 other open records. The source
   inventory still contains 13,213 decisions and 5,895 blind spots.
   These results carry no compiler MC/DC or candidate qualification claim.
+
+### Coverage parent receipt consistency
+
+* [Verifier 14c12c9d](coverage-executables.md#parent-receipt-checks-at-14c12c9d)
+  checks raw profile attribution for every parent and reconciles covered,
+  uncovered and total branches. Both arm64 hosts reproduced the previous
+  incomplete comparison. All 28 altered receipts failed as expected on
+  macOS, including after extraction from the NAS.
+* In debug and release the xtask binary suite passed 403 tests with three
+  ignored on macOS and 441 with one ignored on Docker Linux. Strict xtask
+  Clippy, formatting and inventory reconciliation passed on macOS. The
+  inventory now has 13,223 decisions, 5,898 blind spots and 7,917 open
+  tooling records. The ten additional decisions need independent review.
+* The three empty production scopes remain visible. The full R1 plan
+  against `8e89e1c0` selects 4,822 controls across 78 profile jobs.
+  Running that full campaign and qualifying one candidate remain open.
