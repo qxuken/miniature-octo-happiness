@@ -8255,3 +8255,19 @@ Fresh extraction reproduced both reports and the failed-copy retry.
   on macOS and 442 with one ignored on Docker Linux. Formatting, strict
   xtask Clippy and inventory reconciliation passed on macOS. The inventory
   now has 13,230 decisions, 5,902 blind spots and 7,924 tooling gaps.
+
+### Benchmark workload and process evidence
+
+* [Benchmark replay at bc73677b](private-delivery.md#benchmark-workload-replay-at-bc73677b)
+  checked all 13 base cases and four compaction cases. macOS and Docker
+  Linux arm64 each replayed three samples per mode from both hosts.
+  The four comparisons were identical across hosts. NAS restoration
+  reproduced them and the six rejections previously missed by standalone
+  benchmark checks within the candidate index.
+* In each profile macOS passed 405 xtask tests with three ignored and
+  Linux passed 443 with one ignored. Both passed two benchmark driver
+  tests. Formatting, strict xtask Clippy and source reconciliation passed
+  on macOS. The inventory has 13,245 decisions, 5,911 blind spots and
+  7,939 tooling gaps. The new records remain subject to independent review.
+* These benchmark-only reports leave 14 evidence groups missing at the
+  tested revision. The earlier eight-group index remains incomplete.
