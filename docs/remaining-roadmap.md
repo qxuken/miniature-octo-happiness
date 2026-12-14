@@ -7748,3 +7748,39 @@ xtask build for Rust 1.100.0 and both Git commits available, run
 The inventory reconciled 13,054 decisions in 257 files, 5,810 blind
 spots and 7,889 open tooling decisions. The original hosted shard is
 still failed and needs a fresh run with the fix.
+
+### Full-size resource replay at 73fdcf91
+
+The source-binding test hashes six sparse files totaling 235,544,576
+bytes per inventory. With Rust 1.100.0 at `4b1f8ef4`, two runs of the
+prebuilt debug test gave the following elapsed times in seconds. The
+middle column changed only the test profile for the sha2 dependency.
+The final column also streams proof files through SHA-256 at `73fdcf91`.
+
+| arm64 host | Default | sha2 opt-level 3 | Streaming and optimized sha2 |
+|---|---:|---:|---:|
+| macOS | 20.69, 19.81 | 3.34, 3.29 | 3.36, 3.34 |
+| Docker Linux | 19.06, 18.78 | 3.33, 3.36 | 3.36, 3.31 |
+
+Separate macOS runs with optimized sha2 measured peak RSS of 106.6
+and 106.7 MiB before streaming and 8.6 MiB twice after streaming
+(`/usr/bin/time -l`). These are local diagnostics on a shared machine.
+The workspace test profile keeps overflow checks and debug assertions
+enabled. The release profile and fixture sizes are unchanged.
+
+Strict xtask Clippy and both debug and release selections passed on
+both hosts (30 tests per profile on macOS and 31 on Linux). They
+include short and interrupted reads and an error after a valid prefix.
+Both `r1-proof-hash-read` and `r1-run-bind-sources` were caught in
+each run. The full plan selects each once per host per profile.
+Reconciliation reported 13,055 decisions in 257 files, 5,811 blind
+spots and 7,889 open tooling decisions.
+
+The restored [archive](decisions/resource-speed-73fdcf91.sha256)
+passed `bash audit` with eight detections and 48 supervised commands.
+The isolated delivery replay at `afc92dc3` matched the original report
+after excluding only the verifier binary digest. To repeat it, build
+the debug xtask at `73fdcf91`, restore the pinned matrix archive and
+report under `target/archived-proof`, then run `bash "$extracted/matrix"`
+from the repository root using the absolute extraction path.
+Hosted qualification of the changed source remains open.
