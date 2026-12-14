@@ -80,6 +80,48 @@ success, expected job names and runner labels. It returns a map of
 scheduled names to job IDs. A job may still be queued or have failed.
 Use the job conclusions and raw receipt checks below to verify execution.
 
+## Replay hosted Unix mutation jobs
+
+Use the same frozen inputs as [dispatch verification](#check-hosted-r1-dispatch).
+Capture the jobs pages after the selected workers finish. Download the
+matching artifacts, keeping their GitHub names and digests. Verify each
+ZIP against the independently recorded digest before extracting it into
+`$input/<artifact-name>`. Each directory has `selected.txt` and
+`mutations/`. Keep ZIPs and extracted Windows jobs outside this directory.
+
+In the capture environment, record the following digest for each Unix
+artifact. Use a fresh directory and retain the original pins separately.
+
+```bash
+(
+  cd "$input/$artifact"
+  find . -type f | cut -c3- | LC_ALL=C sort | xargs shasum -a 256
+) | shasum -a 256
+```
+
+Write `$input/pins.json` as a JSON object mapping each artifact name,
+such as `r1-ubuntu-latest-debug-0-1`, to its lowercase digest. Record
+the digest of that file as `unix_pin`. Recomputing pins from the files
+under review would lose the independent integrity check.
+
+```bash
+cargo +1.100.0 xtask qualify verify-hosted-unix \
+  --revision "$sha" --base "$base" --plan "$plan" --plan-sha256 "$pin" \
+  --hosted-plan "$hosted" --run-id "$run" --attempt "$attempt" \
+  --jobs jobs.json --jobs-sha256 "$jobs_pin" \
+  --input "$input" --pins-sha256 "$unix_pin" --output "$fresh_output"
+```
+
+Omit `--base` for full plans. The verifier checks successful job IDs,
+the exact case order and profile, source hashes from Git, compiler host,
+command arguments, process cleanup, both streams and libtest verdicts.
+An incomplete run returns nonzero and lists verified, missing and
+rejected jobs separately. A complete result requires every scheduled
+Unix shard and at least one verified job. Windows and coverage have
+separate checks. Hosted ZIPs omit runner binaries, so only their reported
+digests are available. The local worker audit below additionally checks
+the saved executables and attempt history.
+
 ## Run and audit local R1 jobs
 
 On macOS or Linux, build the private xtask in a clean checkout at the

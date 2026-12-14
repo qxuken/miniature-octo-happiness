@@ -126,6 +126,7 @@ pub(crate) struct Replay<'a> {
     pub source: Value,
     pub host: &'a str,
     pub registry: &'a str,
+    pub hosted: bool,
 }
 impl Replay<'static> {
     pub fn local(source: Value) -> Self {
@@ -133,6 +134,7 @@ impl Replay<'static> {
             source,
             host: std::env::consts::OS,
             registry: FIXTURE,
+            hosted: false,
         }
     }
 }
@@ -183,7 +185,12 @@ pub(crate) fn replay(dir: &Path, input: &Replay<'_>, list: &str, release: bool) 
     let (root, copy) = (cwd(0)?, cwd(4)?);
     ensure!(
         root != copy
-            && Path::new(copy).ends_with("worker/source")
+            && if input.hosted {
+                Path::new(root).is_absolute()
+                    && copy == format!("{root}/target/r1/mutations/source")
+            } else {
+                Path::new(copy).ends_with("worker/source")
+            }
             && commands
                 .iter()
                 .enumerate()

@@ -11,6 +11,8 @@ use std::{
     path::PathBuf,
 };
 
+pub mod unix;
+
 #[derive(Debug, Args)]
 pub struct Options {
     #[command(flatten)]
@@ -33,16 +35,42 @@ pub struct Options {
     attempt: u64,
 }
 
-pub fn run(run: &Run, opts: Options) -> Result<()> {
+struct Dispatch {
+    files: Files,
+    passed: BTreeSet<u64>,
+    jobs: BTreeMap<String, u64>,
+}
+
+fn load(run: &Run, opts: &Options) -> Result<Dispatch> {
     let mut files = plan_for(&run.root, &opts.candidate, true)?;
     verify(&opts.plan, &files, &opts.plan_sha256)?;
     let bytes = fs::read(&opts.jobs)?;
     ensure!(digest(&bytes) == opts.jobs_sha256, "jobs pin mismatch");
-    let manifest: Value =
-        serde_json::from_slice(&files.remove(MANIFEST).context("missing plan manifest")?)?;
+    let saved = files.remove(MANIFEST).context("missing plan manifest")?;
+    let manifest: Value = serde_json::from_slice(&saved)?;
     verify_files(&opts.hosted_plan, &files)?;
-    let pages: Vec<Value> = serde_json::from_slice(&bytes)?;
+    files.insert(MANIFEST.into(), saved);
+    let pages: Vec<Value> = serde_json::from_value(crate::delivery::json(&bytes)?)?;
     let jobs = check(&files, &manifest, &pages, opts.run_id, opts.attempt)?;
+    let passed = successful_jobs(&pages);
+    Ok(Dispatch {
+        files,
+        passed,
+        jobs,
+    })
+}
+
+fn successful_jobs(pages: &[Value]) -> BTreeSet<u64> {
+    pages
+        .iter()
+        .flat_map(|page| page["jobs"].as_array().into_iter().flatten())
+        .filter(|job| job["status"] == "completed" && job["conclusion"] == "success")
+        .filter_map(|job| job["id"].as_u64())
+        .collect()
+}
+
+pub fn run(run: &Run, opts: Options) -> Result<()> {
+    let jobs = load(run, &opts)?.jobs;
     println!(
         "{}",
         serde_json::to_string_pretty(&json!({
@@ -216,7 +244,10 @@ mod tests {
     #[test]
     fn publication_selection_and_job_outcomes_remain_separate() {
         let (files, mut manifest, mut pages) = fixture();
+        assert_eq!(successful_jobs(&pages), BTreeSet::from([1, 3]));
         pages[1]["jobs"][0]["conclusion"] = json!("failure");
+        pages[0]["jobs"][1]["conclusion"] = json!("success");
+        assert_eq!(successful_jobs(&pages), BTreeSet::from([1]));
         assert!(check(&files, &manifest, &pages, 9, 1).is_ok());
         manifest["r1"]["windows_publication"]["required"] = json!(false);
         assert!(check(&files, &manifest, &pages, 9, 1).is_err());

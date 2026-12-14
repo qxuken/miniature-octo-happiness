@@ -97,6 +97,35 @@ impl<'a> ReplaySet<'a> {
             registry,
         })
     }
+    pub fn hosted_worker(&self, dir: &Path, os: &str, list: &str, release: bool) -> Result<Value> {
+        let evidence: Value = serde_json::from_slice(&read(&dir.join("evidence.json"))?)?;
+        let rustc = evidence["rustc"].as_str().context("missing compiler")?;
+        compiler(rustc, os)?;
+        let runner = evidence["runner_sha256"]
+            .as_str()
+            .context("missing runner")?;
+        ensure!(
+            runner.len() == 64
+                && runner
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()),
+            "invalid recorded runner hash"
+        );
+        let mut source = self.source.clone();
+        source["rustc"] = json!(rustc);
+        let input = receipt::Replay {
+            source,
+            registry: &self.registry,
+            host: os,
+            hosted: true,
+        };
+        receipt::replay(dir, &input, list, release)?;
+        Ok(
+            json!({"rustc":rustc,"recorded_runner_sha256":runner,"cases":list.lines().count(),
+            "commands":evidence["commands"].as_array().context("commands")?.len()}),
+        )
+    }
+
     pub fn host(&self, name: &str, os: &str, label: &str, pin: &str) -> Result<Value> {
         let root = self.input.join(name);
         let store = root.join("receipts");
@@ -143,6 +172,7 @@ impl<'a> ReplaySet<'a> {
                 source: source.clone(),
                 host: os,
                 registry: &self.registry,
+                hosted: false,
             };
             let hash = checked(&dir, &identity, job, &input).with_context(|| job.name.clone())?;
             verified.insert(&job.name, json!({"attempt":number,"sha256":hash}));
