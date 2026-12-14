@@ -35551,7 +35551,7 @@
       "exact_test": "creation_allocation_failures_precede_writes_and_release_the_lease",
       "target": "--test",
       "occurrence": 1,
-      "matches": 1
+      "matches": 2
     },
     {
       "name": "r1-publication-encode-empty-packed",
@@ -55440,6 +55440,54 @@
       "exact_test": "wrapper_allocation_failures_abort_drafts_before_primary_index_or_migration_can_diverge",
       "occurrence": 4,
       "matches": 4
+    },
+    {
+      "name": "r1-storage-scratch-select",
+      "file": "src/storage/mod.rs",
+      "old": "else if private_scratch {",
+      "new": "else if !private_scratch {",
+      "package": "weekend-db",
+      "test": "storage::decision_tests::private_v2_scratch_streams_before_header_and_survives_refusals",
+      "exact_test": "storage::decision_tests::private_v2_scratch_streams_before_header_and_survives_refusals",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-storage-scratch-share",
+      "file": "src/storage/mod.rs",
+      "old": "storage.share(mem)?",
+      "new": "storage.share(mem).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "test": "storage::decision_tests::private_v2_scratch_streams_before_header_and_survives_refusals",
+      "exact_test": "storage::decision_tests::private_v2_scratch_streams_before_header_and_survives_refusals",
+      "target": "--lib",
+      "matches": 2,
+      "occurrence": 2
+    },
+    {
+      "name": "r1-storage-scratch-encode",
+      "file": "src/storage/mod.rs",
+      "old": "codec::encode_with_append(\n                mem,\n                head,\n                next_collection,\n                identity,\n                APPEND_START as u64,\n                None,\n                None,\n                retention,\n                codec::AppendBytes::FreshFile(codec::FreshAppend::scratch(\n                    source,\n                    APPEND_START as u64,\n                )),\n                None,\n            )?",
+      "new": "codec::encode_with_append(\n                mem,\n                head,\n                next_collection,\n                identity,\n                APPEND_START as u64,\n                None,\n                None,\n                retention,\n                codec::AppendBytes::FreshFile(codec::FreshAppend::scratch(\n                    source,\n                    APPEND_START as u64,\n                )),\n                None,\n            ).map_err(|_| Error::Invalid)?",
+      "package": "weekend-db",
+      "test": "storage::decision_tests::private_v2_scratch_streams_before_header_and_survives_refusals",
+      "exact_test": "storage::decision_tests::private_v2_scratch_streams_before_header_and_survives_refusals",
+      "target": "--lib",
+      "matches": 1,
+      "occurrence": 1
+    },
+    {
+      "name": "r1-native-v2-scratch",
+      "file": "src/storage/file.rs",
+      "old": "private_scratch: true,",
+      "new": "private_scratch: false,",
+      "test": "compaction",
+      "target": "--test",
+      "occurrence": 1,
+      "matches": 1,
+      "package": "weekend-db",
+      "exact_test": "files::native_v2_replacement_streams_while_backup_stays_staged"
     }
   ]
 }

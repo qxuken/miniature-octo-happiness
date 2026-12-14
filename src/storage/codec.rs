@@ -489,6 +489,12 @@ impl FreshAppend {
             window: 0,
         }
     }
+    pub(super) fn scratch(destination: Source, offset: u64) -> Self {
+        Self {
+            window: APPEND_SEGMENT_BYTES,
+            ..Self::direct(destination, offset)
+        }
+    }
     pub(super) fn compact(destination: Source, offset: u64) -> Self {
         let window = destination.write_window().min(APPEND_SEGMENT_BYTES);
         let mut writer = Self::direct(destination, offset);

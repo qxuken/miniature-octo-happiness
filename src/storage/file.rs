@@ -573,7 +573,10 @@ fn replace_file_impl(
         &head,
         next_collection,
         &retention,
-        format.unwrap_or(storage.format),
+        super::Creation {
+            format: format.unwrap_or(storage.format),
+            private_scratch: true,
+        },
     );
     // The source backend still owns the lease while verification walks the
     // newly serialized graph. The offline copy no longer needs the old graph.

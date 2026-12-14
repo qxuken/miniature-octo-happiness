@@ -68,7 +68,12 @@ fn integer(row: &Value, name: &str) -> Result<u64> {
 struct Workload {
     pairs: u64,
     nested: bool,
+    refusal_bytes: u64,
 }
+// Historical nested receipts used a staged 8 MiB refusal. Bind that exception
+// to the driver in the verified source inventory.
+const STAGED_DRIVER: &str = "429126671ca10d6b8e05a6a69c6f4787ba331e559381c1922ce870b2be4eaf24";
+const REFUSAL_BYTES: u64 = 4224 * 1024;
 fn workload(evidence: &Value) -> Result<Option<Workload>> {
     let nested = match evidence.get("nested") {
         None => false,
@@ -83,7 +88,17 @@ fn workload(evidence: &Value) -> Result<Option<Workload>> {
         .map(|n| {
             n.as_u64()
                 .filter(|v| (1..=256).contains(v))
-                .map(|pairs| Workload { pairs, nested })
+                .map(|pairs| Workload {
+                    pairs,
+                    nested,
+                    refusal_bytes: if evidence["engine_source_sha256"]["tools/soak/src/main.rs"]
+                        == STAGED_DRIVER
+                    {
+                        8 * 1024 * 1024
+                    } else {
+                        REFUSAL_BYTES
+                    },
+                })
                 .context("invalid soak pair count")
         })
         .transpose()
@@ -118,7 +133,7 @@ fn summary(
         );
         let refusal = profile
             .filter(|p| p.nested && p.pairs == 256 && rounds == 8 && row["complete"] != true)
-            .map(|_| json!(8 * 1024 * 1024));
+            .map(|p| json!(p.refusal_bytes));
         ensure!(
             row.get("refused_compaction_bytes") == refusal.as_ref(),
             "soak compaction refusal differs from workload"
@@ -528,6 +543,7 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
                 Some(Workload {
                     pairs: opts.pairs_per_writer,
                     nested: opts.nested,
+                    refusal_bytes: REFUSAL_BYTES,
                 }),
             ),
             "observe",
@@ -602,10 +618,10 @@ mod tests {
     }
     #[test]
     fn wide_nested_requires_exactly_one_refusal_at_first_eviction() {
-        let profile = Some(Workload {
-            pairs: 256,
-            nested: true,
-        });
+        let mut evidence = json!({"pairs_per_writer":256,"nested":true});
+        let profile = workload(&evidence).unwrap();
+        evidence["engine_source_sha256"]["tools/soak/src/main.rs"] = json!(STAGED_DRIVER);
+        let legacy = workload(&evidence).unwrap();
         for count in [8, 9, 10] {
             let mut rows = records(count);
             for row in &mut rows {
@@ -615,6 +631,10 @@ mod tests {
             if count >= 9 {
                 assert!(summary(jsonl(&rows).as_bytes(), count, profile).is_err());
                 rows[8]["refused_compaction_bytes"] = json!(8388608);
+                summary(jsonl(&rows).as_bytes(), count, legacy).unwrap();
+                assert!(summary(jsonl(&rows).as_bytes(), count, profile).is_err());
+                rows[8]["refused_compaction_bytes"] = json!(REFUSAL_BYTES);
+                assert!(summary(jsonl(&rows).as_bytes(), count, legacy).is_err());
             }
             summary(jsonl(&rows).as_bytes(), count, profile).unwrap();
             for i in 0..rows.len() {

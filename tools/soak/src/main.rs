@@ -109,12 +109,12 @@ fn verify(
     let m = db.memory_usage();
     assert!(m.live_bytes <= m.peak_bytes && m.peak_bytes <= CAP);
 }
-// At the first eviction the full nested history opens with half the
+// At the first eviction the full nested history opens with less than the
 // normal budget, but the replacement graph cannot be built under it.
 fn check_refusal(path: &Path, writes: u64, retained: &VecDeque<(u64, u64, u64)>, revision: u64) {
     use std::{fs::File, io::Read};
     let constrained = Limits {
-        max_live_bytes: CAP / 2,
+        max_live_bytes: 4224 * 1024,
         ..limits()
     };
     let db = Database::open_file(path, constrained).unwrap();
@@ -273,7 +273,7 @@ fn main() {
         let before = std::fs::metadata(&path).unwrap().len();
         let refusal = if nested && pairs == 256 && rounds == 9 {
             check_refusal(&path, rounds * WRITES, &retained, revision);
-            r#","refused_compaction_bytes":8388608"#
+            r#","refused_compaction_bytes":4325376"#
         } else {
             ""
         };

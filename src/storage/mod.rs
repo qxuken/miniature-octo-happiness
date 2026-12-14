@@ -142,6 +142,21 @@ pub trait ByteStore: Send {
     fn sync(&mut self) -> Result<()>;
 }
 
+// Only private replacement files can tolerate a partial V2 append during
+// preparation. Caller-owned destinations must keep their staged preflight.
+pub(crate) struct Creation {
+    format: FileFormat,
+    private_scratch: bool,
+}
+impl From<FileFormat> for Creation {
+    fn from(format: FileFormat) -> Self {
+        Self {
+            format,
+            private_scratch: false,
+        }
+    }
+}
+
 pub(crate) struct Storage {
     pub(crate) format: FileFormat,
     pub(crate) packed: Option<codec::paging::Source>,
@@ -244,7 +259,7 @@ impl Storage {
         head: &Head,
         next_collection: u64,
         retention: &Retention,
-        format: FileFormat,
+        format: impl Into<Creation>,
     ) -> Result<(Self, CompactionStats)> {
         self.guard()?;
         let before_bytes = self.backend.length()?;
@@ -273,7 +288,7 @@ impl Storage {
         next_collection: u64,
         identity: [u8; 16],
         retention: &Retention,
-        packed: FileFormat,
+        packed: impl Into<Creation>,
     ) -> Result<(Self, u64)> {
         // Encode only the supplied graphs. Release the encoder caches before
         // independent verification builds its own graph.
@@ -354,8 +369,12 @@ impl Storage {
         next_collection: u64,
         identity: [u8; 16],
         retention: &Retention,
-        packed: FileFormat,
+        creation: impl Into<Creation>,
     ) -> Result<Self> {
+        let Creation {
+            format: packed,
+            private_scratch,
+        } = creation.into();
         let mut storage = Self::locked(backend, mem)?;
         if identity == [0; 16] {
             return Err(Error::Invalid);
@@ -364,7 +383,6 @@ impl Storage {
             return Err(Error::Invalid);
         }
         storage.identity = identity;
-        // Prepare everything before modifying the previously empty byte store.
         let candidate = if packed != FileFormat::V2 {
             let source;
             (storage, source) = storage.share(mem)?;
@@ -392,6 +410,26 @@ impl Storage {
                 retention,
                 append,
                 Some(source),
+            )?
+        } else if private_scratch {
+            let source;
+            (storage, source) = storage.share(mem)?;
+            storage.identity = identity;
+            // Stream into the unpublished tail without opting into packed encoding.
+            codec::encode_with_append(
+                mem,
+                head,
+                next_collection,
+                identity,
+                APPEND_START as u64,
+                None,
+                None,
+                retention,
+                codec::AppendBytes::FreshFile(codec::FreshAppend::scratch(
+                    source,
+                    APPEND_START as u64,
+                )),
+                None,
             )?
         } else {
             codec::encode_fresh(mem, head, next_collection, identity, retention)?
@@ -844,6 +882,135 @@ mod decision_tests {
     use super::*;
     use crate::{Limits, memory::test_allocator::TestAllocator, tree::Map};
     use std::sync::Arc;
+
+    #[test]
+    fn private_v2_scratch_streams_before_header_and_survives_refusals() {
+        let input = SimulatedDisk::new().unwrap();
+        let limits = Limits::default();
+        let db = crate::Database::create_on(input.clone(), [8; 16], limits).unwrap();
+        let c = db.create_collection().unwrap();
+        for generation in 0..2 {
+            let mut tx = db.begin();
+            for i in 0..24 {
+                tx.put(c, &[i], &db.bytes(&[generation, i]).unwrap())
+                    .unwrap();
+            }
+            tx.commit().unwrap();
+            drop(tx);
+            if generation == 0 {
+                db.retain_snapshot(&db.snapshot()).unwrap();
+            }
+        }
+        drop(db);
+        let original = input.durable_image().unwrap();
+        let mem = Memory::new(limits).unwrap();
+        let (storage, head, next, retention) = Storage::open(input.clone(), &mem).unwrap();
+        let allocator = Arc::new(TestAllocator::default());
+        let create = |disk: &SimulatedDisk, private_scratch: bool, allowed: usize| {
+            let mem = allocator.memory(limits);
+            let result = allocator.with_refusal(allowed, || {
+                Storage::create_format(
+                    disk.clone(),
+                    &mem,
+                    &head,
+                    next,
+                    storage.identity,
+                    &retention,
+                    Creation {
+                        format: FileFormat::V2,
+                        private_scratch,
+                    },
+                )
+                .map(drop)
+            });
+            assert_eq!(mem.usage().0, 0);
+            let mut probe = disk.clone();
+            probe.lock().unwrap();
+            probe.unlock();
+            result
+        };
+        let staged = SimulatedDisk::new().unwrap();
+        staged.arm(usize::MAX, Fault::Error);
+        create(&staged, false, 1024).unwrap();
+        let expected = staged.durable_image().unwrap();
+        assert_eq!(staged.trace().unwrap()[1].offset, 0);
+        let scratch = SimulatedDisk::new().unwrap();
+        scratch.arm(usize::MAX, Fault::Error);
+        create(&scratch, true, 1024).unwrap();
+        assert_eq!(scratch.durable_image().unwrap(), expected);
+        let trace = scratch.trace().unwrap();
+        let header = trace
+            .iter()
+            .position(|e| e.kind == IoKind::Write && e.offset == 0)
+            .unwrap();
+        assert!(header > 17);
+        for (i, event) in trace[1..header].iter().enumerate() {
+            assert_eq!(
+                *event,
+                IoEvent {
+                    kind: IoKind::Write,
+                    offset: (APPEND_START + i * REGION) as u64,
+                    len: REGION
+                }
+            );
+        }
+        assert_eq!(trace.iter().filter(|e| e.kind == IoKind::Sync).count(), 3);
+        for step in 1..header {
+            for fault in [
+                Fault::Error,
+                Fault::Tear {
+                    prefix: 137,
+                    durable: true,
+                },
+            ] {
+                let disk = SimulatedDisk::new().unwrap();
+                disk.arm(step, fault);
+                assert_eq!(create(&disk, true, 1024), Err(Error::Io));
+                assert_eq!(disk.trace().unwrap(), trace[..=step]);
+                disk.clear_fault();
+                disk.crash(Crash::PersistAll).unwrap();
+                let expected_error = if step == 1 && matches!(fault, Fault::Error) {
+                    Error::Corrupt
+                } else {
+                    Error::UnsupportedFormat
+                };
+                assert_eq!(
+                    Storage::open(disk, &mem).err(),
+                    Some(expected_error),
+                    "step {step} {fault:?}"
+                );
+            }
+        }
+        for private in [false, true] {
+            let mut partial = false;
+            for allowance in 0..1024 {
+                let disk = SimulatedDisk::new().unwrap();
+                disk.arm(usize::MAX, Fault::Error);
+                let result = create(&disk, private, allowance);
+                if result.is_ok() {
+                    assert_eq!(disk.durable_image().unwrap(), expected);
+                    assert_eq!(partial, private);
+                    eprintln!(
+                        "private={private} refused={allowance} tail writes={}",
+                        header - 1
+                    );
+                    break;
+                }
+                assert_eq!(result, Err(Error::OutOfMemory));
+                assert!(allowance < 1023);
+                for event in disk.trace().unwrap() {
+                    if event.kind == IoKind::Write {
+                        assert!(private && event.offset >= APPEND_START as u64);
+                        partial = true;
+                    }
+                    assert_ne!(event.kind, IoKind::Sync);
+                }
+                assert!(disk.durable_image().unwrap().is_empty());
+            }
+        }
+        assert_eq!(input.durable_image().unwrap(), original);
+        assert_eq!(allocator.live_bytes(), 0);
+    }
 
     #[test]
     fn cold_open_cache_allocation_failures_precede_stabilization_and_release_the_lease() {
