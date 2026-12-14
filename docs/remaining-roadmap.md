@@ -6544,3 +6544,48 @@ under `target/archived-proof`, extract into an empty directory and run
 report agreement and the rejection count. Original artifacts remain in
 their respective earlier archives. Independent NAS custody and combined
 candidate acceptance remain open.
+
+### Scheduled evidence index at 60be0a3
+
+The [bundle verifier](qualification-automation.md#verify-one-scheduled-bundle)
+recomputes a frozen schedule from Git, checks every plan file and binds
+the required mutation and parent coverage inputs to one revision.
+A passing affected schedule qualifies only its selected jobs. Full
+candidate acceptance still needs all scheduled inputs and the other
+release gates.
+
+Both arm64 hosts produced byte-identical indexes for each historical
+fixture with Rust 1.100.0. macOS and Docker Linux each passed Clippy
+and 51 focused xtask tests in debug and again in release.
+
+| Frozen source | Input | Verdict on each host |
+|---|---|---|
+| `4830f5a` against `0ef5f3d` | Four scheduled Unix jobs from the resume archive | Exit 0. No Windows or coverage inputs scheduled |
+| `31d9322` | 136-job full plan regenerated with its original planner and both native coverage replays | Exit 1. Missing both Unix audits, both coordinator profiles and publication. Coverage degraded |
+
+The full-plan coverage comparison matched the [recorded report](decisions/r1-coverage-31d9322.json)
+exactly. Linux qualified 59 of 68 labels and macOS 58. Nine gaps are
+shared. Replaying the reports did not collect new LLVM or Windows data.
+
+Eight macOS negative cases rejected a bad bundle digest, wrong revision,
+wrong plan, unscheduled pin, swapped audit, absent audit, mixed historical
+receipts and a modified source inventory. The last case changed both
+collectors and both replay reports and recomputed their digests. The Git
+snapshot still exposed the mismatch.
+
+The decision inventory found 12,745 decisions and 5,588 blind spots
+across 251 files. Three new prefix pairs cover the checks for missing,
+rejected and degraded evidence when the index contains a report.
+The tooling backlog increased by 26 to 7,699 records including 5,671
+in the xtask binary. Runtime and driver queues remain clear. Compiler-wide
+MC/DC remains unmeasured.
+
+Verify the [archive checksum](decisions/r1-bundle-60be0a3.sha256) in
+`target/archived-proof`, extract into a fresh directory and run
+`sh restore.sh` with Git, tar, shasum and jq. To rerun both historical
+plans on macOS with cached dependencies, run `bash "$PWD/check" rerun`
+from the extracted directory. Compare `rerun/{small,full}.json` with
+the archived reports. Fresh restoration verified 622 entries and all 16 mutation outcomes
+across both profiles and hosts. Replaying the extracted inputs with the
+macOS verifier reproduced both reports byte for byte. The archive remains
+local pending NAS transfer.

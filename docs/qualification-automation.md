@@ -208,13 +208,50 @@ file or result fails replay. The report excludes coordinator, Unix and
 coverage jobs. A release decision still requires all required receipts
 to refer to the same candidate and plan.
 
+## Verify one scheduled bundle
+
+```sh
+cargo +1.100.0 xtask qualify verify-bundle --revision "$sha" \
+  --plan "$plan" --plan-sha256 "$pin" --input "$bundle" \
+  --pins-sha256 "$bundle_pin" --output target/bundle-replay
+```
+
+Add `--base "$base"` for an affected plan. Supply the frozen plan directory
+and independently recorded SHA-256 digests of `plan.json` and
+`$bundle/pins.json`. Regenerating the pins from whatever arrived loses the
+independent check. The verifier regenerates the schedule from Git and
+compares every plan file. It accepts only the frozen plan format.
+
+In `pins.json`, set `revision` to the full commit ID, `plan_sha256` to
+`$pin` and `receipts` to an object mapping each scheduled key to the
+SHA-256 of its file. Keep the original worker directories intact under
+the bundle root.
+
+| Key | Pinned file | Required alongside |
+|---|---|---|
+| `mac`, `linux` | `unix/<host>/audited.json` | Worker receipts and `unix/<host>-runner` |
+| `windows_debug`, `windows_release` | `coordinator/<profile>/mutations/evidence.json` | Selection and raw worker outputs |
+| `publication` | `publication/evidence.json` | Both publication profiles |
+| `coverage_mac`, `coverage_linux` | `coverage/<host>/replay.json` | Corresponding `collector.json` |
+
+Include only scheduled keys. A missing half of a pair prevents replay of
+that pair. The index records missing pins, rejected evidence and valid
+reports with outstanding gaps separately. Coverage uses the trusted native
+replays and checks both source inventories against the Git snapshot.
+It does not run LLVM again.
+
+Require exit zero and `replay.complete` in the output `evidence.json`.
+This qualifies only the scheduled mutations and parent coverage for that
+plan. An affected run can pass with just four Unix jobs. An empty
+schedule cannot pass.
+
 ## Reuse existing commands
 
 Keep `coverage-executables` for collection, `r1-plan` for mutation case
 selection, `mutations --cases-file` for exact execution and `proof-set`
 for copying and validating archives. Keep each existing verifier for
-fuzzing, delivery, soak and resource evidence. The remaining work is to bind these
-separate verifiers into a cross-host receipt index. See the
+fuzzing, delivery, soak and resource evidence. These gates still need to join
+the scheduled bundle in a release-wide index. See the
 [verified replay commands](coverage-executables.md#rust-replay-at-736fd9c)
 for the coverage digest and exact selection requirements.
 
