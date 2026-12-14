@@ -183,6 +183,31 @@ contract requires x86-64 MSVC, Rust 1.100.0, exact source bytes and the
 reviewed coordinator oracle. Unix jobs, Windows logical publication and
 coverage have separate evidence.
 
+## Replay Windows logical publication on Unix
+
+The publication job runs both profiles in one artifact. Verify the ZIP
+against its recorded GitHub digest, then extract it into its own empty
+directory. Pass that directory as `--input`. Use the saved SHA-256 of
+its original `evidence.json`. This mode accepts one publication pin and
+rejects coordinator pins. Use the same plan and revision rules as above.
+
+```bash
+cargo +1.100.0 xtask qualify verify-windows \
+  --revision "$sha" --plan "$plan" --plan-sha256 "$pin" \
+  --input "$publication" --publication-sha256 "$publication_pin" \
+  --output target/windows-publication-replay
+```
+
+Replay requires a plan that schedules publication. It checks both
+reviewed path errors in the pinned fixture, the original and changed
+source, and a baseline and mutant in each profile. Every Cargo artifact
+must be in the build directory for its exact case, profile and variant.
+The verifier checks the archived executable hash and the expected error
+assertion in the captured libtest output. A missing or extra command,
+file or result fails replay. The report excludes coordinator, Unix and
+coverage jobs. A release decision still requires all required receipts
+to refer to the same candidate and plan.
+
 ## Reuse existing commands
 
 Keep `coverage-executables` for collection, `r1-plan` for mutation case

@@ -6498,3 +6498,49 @@ all rejection results. The original ZIPs remain under `current/` in
 [the earlier archive](decisions/hosted-r1-20d26b0.sha256). Independent
 NAS custody, Windows logical publication replay and combined acceptance
 of a single release candidate remain open.
+
+### Windows publication replay at 21217a8
+
+[Publication replay](qualification-automation.md#replay-windows-logical-publication-on-unix)
+verified the [Windows MSVC job](decisions/native-logical-publication.md#windows-publication-mutation-qualification)
+at `d61ee94396314231aa5016da01670ff754ccc4f6`. The original ZIP matched
+[its checksum](decisions/windows-logical-publication-d61ee94.sha256).
+Use verifier `21217a8` and `qualify plan` without a base, then pass
+`--reconstructed-plan` and the following pins to `qualify verify-windows`.
+
+| Input | SHA-256 |
+|---|---|
+| Reconstructed plan | `945d3fd5a910de7d064084c9742ebbb17ba4bca22155108ba5c99830aa90c70d` |
+| Publication evidence.json | `f6195a5658da85f0ee212fddf7379a34e9529f094c5774b21e4cca499513f2c4` |
+
+The two publication cases check canonical source and staging parent
+failures. Both profiles matched all four baselines and four mutants in
+total, eight test executable hashes, 17 process records and 47 files.
+The source inventory matched all 1,285 files. Twelve altered copies were
+rejected for incorrect pin, profiles, order, selection, tree, cleanup,
+arguments, patch, executable, assertion, missing result and extra command.
+The assertion control updated the log hash, claimed assertion and evidence
+pin together.
+
+On macOS and Docker Linux arm64, Rust 1.100.0 passed 49 focused tests
+in each profile and xtask Clippy with warnings denied. Both hosts also
+replayed [the coordinator artifacts](#windows-coordinator-replay-at-fcfa926)
+at `20d26b0` with the new verifier. For that separate revision the new
+reconstructed plan hash is
+`85ed2d123273ab482a95ccfbef07412ff06273dbc9693d9d7c5743f2489c1123`.
+Reports matched byte for byte across hosts for each revision. These
+historical runs cannot be combined into one candidate. Original runner
+binaries remain unavailable. No new native Windows execution is claimed.
+
+Source reconciliation found 12,716 decisions in 250 files, 5,570 scanner
+blind spots and zero failures. The verifier adds 19 net tooling gaps,
+bringing the queue to 7,673 including 5,645 in the xtask binary. Runtime
+and driver queues remain clear. Compiler-wide MC/DC remains unmeasured.
+
+Verify the [local archive](decisions/r1-win-publication-21217a8.sha256)
+under `target/archived-proof`, extract into an empty directory and run
+`sh restore.sh` with Git, tar, shasum and jq. Fresh restoration checked
+265 entries, both historical trees, the verifier tree, plan files,
+report agreement and the rejection count. Original artifacts remain in
+their respective earlier archives. Independent NAS custody and combined
+candidate acceptance remain open.
