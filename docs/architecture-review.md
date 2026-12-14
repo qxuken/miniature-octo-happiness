@@ -1,5 +1,7 @@
 # Weekend DB architecture review
 
+See [current support](current-support.md) for the follow-up implementation. The findings below describe the reviewed revision.
+
 Reviewed 14 December 2026 at [822c4c5f](https://github.com/qxuken/miniature-octo-happiness/commit/822c4c5fd6a67435ce4fce4ceb3fce8b9bca8145) on macOS arm64 with Rust 1.100.0. This is a whole-system review of the tracked project. It uses the [design](../DESIGN.md), [production scope](production-pr-roadmap.md), public interfaces, operations guides and tests as the contract. The untracked night-ledger prototype is outside this review.
 
 **Keep the single writer, immutable snapshots and separate follower receipt. Fix the paths that bypass their common rules.** A file that accepts an application’s data needs a supported route through reopen, inspection, backup, restore and replication. A failed command needs to tell the caller which state changed and whether retry is safe. The project has strong tests within individual modules. Running workflows across modules exposed failures even when the entire standard suite passed.

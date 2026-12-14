@@ -1,5 +1,11 @@
 # weekend-db target design
 
+For the current behavior after the [architecture review](docs/architecture-review.md),
+start with [support and failure handling](docs/current-support.md), the
+[generated defaults and native declarations](docs/defaults-and-api.md) and
+[qualification snapshot](docs/qualification.md). The milestone notes below
+record decisions at their respective revisions.
+
 For larger files and offline conversion, see [format 4 capacity and migration](docs/storage-capacity.md).
 
 This document describes a portable embedded database whose main abstraction is

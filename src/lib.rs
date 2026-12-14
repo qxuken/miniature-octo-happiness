@@ -2,6 +2,12 @@
 //! macOS/Linux/Windows files, offline compaction, durable retained snapshots, and optional
 //! schema access conventions. See examples/typed.rs for the application layer.
 //! See DESIGN.md for implemented contracts and the remaining durability work.
+// Run the actual guide snippets on supported native filesystems.
+#[cfg(all(doctest, any(target_os = "macos", target_os = "linux", windows)))]
+#[doc = include_str!("../docs/paged-reads.md")]
+#[doc = include_str!("../docs/packed-directory.md")]
+mod storage_guides {}
+
 #[cfg(feature = "crdt")]
 pub mod crdt;
 mod engine;

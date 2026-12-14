@@ -8,7 +8,7 @@ use weekend_db::{Database, DatabaseOptions, Limits, ReadOnlyDatabase, Result};
 fn read(path: &std::path::Path) -> Result<()> {
     let options = || DatabaseOptions::from(Limits {
         max_live_bytes: 64 << 20,
-        max_entries: 1_000_000,
+        max_collection_keys: 1_000_000,
         ..Limits::default()
     });
 
@@ -26,6 +26,15 @@ fn read(path: &std::path::Path) -> Result<()> {
     let _value = reader.snapshot().get(reader.collection_id(1), b"key")?;
     reader.check()
 }
+# fn main() -> Result<()> {
+# let path = &std::env::temp_dir().join(format!("wdb-paged-guide-{}", std::process::id()));
+# let db = Database::create_file(path, Limits::default())?;
+# db.create_collection()?;
+# drop(db);
+# read(path)?;
+# std::fs::remove_file(path).unwrap();
+# Ok(())
+# }
 ```
 
 C and Odin can open a writable, strictly verified paged database with `wdb_file_open_paged(path, len, options, out)`. The existing options descriptor supplies the allocator and limits. A null options pointer selects the defaults. The read-only fast opener and streaming visitor are Rust APIs.

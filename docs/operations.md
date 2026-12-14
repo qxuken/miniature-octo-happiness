@@ -27,8 +27,13 @@ canonical path with `check` and keeping any scratch output while diagnosing
 the failure. The canonical file and scratch can both hold valid images
 of the same revision. [Tested ext4 recovery outcomes](maintenance-space-exhaustion.md#kernel-eio-at-compaction-directory-syncs)
 
-The CLI uses the library's default limits. Applications that set
-a custom allocation budget can pass it to `Database::compact_file`.
+Pass `--db-limits max_bytes=2097152,max_collection_keys=4097,max_live_bytes=67108864`
+before the verb in both `weekend-admin` and `weekend-replicate` to use a common
+profile. Unspecified fields in an explicit profile use [engine defaults](defaults-and-api.md).
+Omit the prefix to keep operation-specific defaults, including the stream and migration
+profiles. Admission must cover current and retained data. Stream and transport byte
+caps are separate. Use `Database::compact_file_with_options` to choose the allocator
+as well as the budget.
 V2 in-place replacement writes the append to private scratch with a
 64 KiB buffer. Larger objects can go directly to scratch. A preparation
 failure can leave a partial tail with no header even when the error is

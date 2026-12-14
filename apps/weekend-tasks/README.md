@@ -25,12 +25,16 @@ too. Build once with `cargo build --release -p weekend-tasks` and use
 `target/release/weekend-tasks` directly for everyday commands.
 
 Checkpoints retain all database roots. `undo` restores task rows and their
-indexes from a selected checkpoint and saves a redo checkpoint first. It keeps
+indexes and saves the prior database as a redo checkpoint in one commit. It keeps
 the ID counter advancing, so delete and undo never reuse task identities.
-Release unwanted checkpoints using `forget ID`; at most 64 may be retained.
+Release unwanted checkpoints using `forget ID`. The retained catalog grows
+with history. Disk capacity, live memory and transaction limits still apply.
+Undo compares both tables in memory and writes only changed rows and indexes.
+A rejected draft creates no redo checkpoint. Reopen and reconcile an unknown outcome.
 
 `upgrade` is an explicit migration from the legacy four-field task model to
-the current model with notes and priority. New databases register both schema
+the current model with notes and priority. It commits at most 128 IDs per batch.
+Rerun after interruption to resume from the remaining legacy rows. New databases register both schema
 descriptors and insert current records. The demo creates genuine legacy records,
 migrates them, updates through an older model, and exercises undo/redo. Listing
 projects older records; mutation through the newer model requests `upgrade`.

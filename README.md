@@ -1,5 +1,7 @@
 # weekend-db
 
+Start with [current support and operating limits](docs/current-support.md), the [generated API matrix](docs/defaults-and-api.md) and the [source qualification snapshot](docs/qualification.md).
+
 For larger files and offline conversion, see [format 4 capacity and migration](docs/storage-capacity.md).
 
 Licensed under MIT OR Apache-2.0. Cargo packages remain private.
@@ -29,8 +31,7 @@ cargo run -p weekend-tasks -- --db /tmp/my-tasks.wdb list
 ```
 
 The core, convenience runtime, derive implementation, and application are separate
-Cargo workspace packages. The default engine build has no external crate
-dependencies. The derive builds with `syn`, `quote`, `proc-macro2`, and
+Cargo workspace packages. The Linux file adapter uses `libc`. The derive builds with `syn`, `quote`, `proc-macro2`, and
 `unicode-ident`.
 Run `cargo fetch --locked` once before the offline checks on a fresh
 checkout. `cargo xtask check` checks the whole workspace in debug/release,

@@ -145,7 +145,10 @@ durable retention catalog. `restore_table` atomically restores **one table's
 record data and unique indexes**, preserving unknown fields. It does not rewind
 other tables, schema registration, or application ID allocators. Restoring an
 older record version can require another explicit migration before an update.
-Keep a checkpoint first when redo is wanted. Tables must exist in that checkpoint.
+Use `store.restore_with_redo(&table, checkpoint)?` to publish the restore and
+retain its predecessor atomically. The result is the new redo bookmark ID.
+The table must exist in the selected checkpoint. Both scans must fit in memory.
+The diff updates only changed rows and index entries, including unique-key swaps.
 
 The runtime uses catalog/schema/index collections 1/2/3, with named record
 collections registered thereafter. Table setup requires `&mut Store`; failed
@@ -153,12 +156,12 @@ registration can leave an unregistered empty collection because engine collectio
 creation is immediate. Failed fresh initialization can leave a partial image;
 open rejects it. The runtime adds no engine-format or C ABI changes.
 
-Engine size, observation, transaction and 64-snapshot limits still apply.
+History is a growing copy-on-write catalog. Engine memory, observation, transaction and file limits still apply.
 Restoration and each migration batch must fit one transaction. All exact unique indexes share
 a collection, so conservative absence tracking can conflict across tables.
 Owned models and user defaults use ordinary Rust allocations; this is not a
 process-memory quota. Compile-time macro dependencies are isolated from the
-dependency-free engine. File persistence is available on macOS, Linux
+engine. The Linux adapter depends on `libc`. File persistence is available on macOS, Linux
 (x86_64/aarch64), and Windows NTFS. Windows can write a compact copy via
 `compact_to` and `engine::storage::FileStore::create(new_path)`.
 

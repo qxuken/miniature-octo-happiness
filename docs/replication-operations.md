@@ -11,6 +11,26 @@ admission control and retry backoff. Enrollment binds a stream ID to the
 primary file identity. It does not authenticate the transport. Use a new
 stream ID when restoring or forking primary history.
 
+## Live health and admission
+
+Use the same [database limits](operations.md) on capture, ship, poll and
+serve. Put `--db-limits` before the verb. The separate `--max-transfer-bytes`
+flag bounds the wire image. Check both current and retained data when choosing limits.
+
+Append `--report-status` last on `serve` to request a stderr sample on startup
+and after each authenticated exchange. The sample includes the last durable
+revision, physical manifest bytes and remaining capacity, maintenance and
+recovery flags, last observed exchange error, milliseconds since this process
+observed progress and the dropped-report count. An existing receipt on startup
+starts the observation clock. The last error can predate a later success.
+These are event samples. A silent or blocked sink does not confirm health.
+
+A full manifest may still answer a poll with the previous durable revision.
+Schedule maintenance before remaining space runs out. Keep local success
+and the follower's durable receipt separate even when the service is healthy.
+Optional service diagnostics use a bounded queue and can be dropped. Keep
+durable receipts independently.
+
 ## Restart and diagnostics
 
 Open the dedicated private follower directory with `Follower::open` and

@@ -7,7 +7,9 @@ Format 3 stores each collection in sorted, immutable leaves. Records of every su
 ```rust
 use weekend_db::{Database, DatabaseOptions, Limits};
 
-let limits = Limits { max_entries: 1_000_000, max_live_bytes: 64 << 20,
+# fn main() -> weekend_db::Result<()> {
+# let path = &std::env::temp_dir().join(format!("wdb-packed-guide-{}", std::process::id()));
+let limits = Limits { max_collection_keys: 1_000_000, max_live_bytes: 64 << 20,
                       max_writes: 2048, ..Limits::default() };
 let options = DatabaseOptions::from(limits).with_packed_pages();
 let db = Database::create_file_with_options(path, options)?;
@@ -15,6 +17,11 @@ let collection = db.create_collection()?;
 let mut tx = db.begin();
 tx.put(collection, b"key", &db.bytes(b"value")?)?;
 tx.commit()?;
+# drop(tx);
+# drop(db);
+# std::fs::remove_file(path).unwrap();
+# Ok(())
+# }
 ```
 
 C and Odin expose `wdb_file_create_packed` with the same path and database-options arguments as the options-based creation API. Ordinary open detects the file format. Default creation still writes v2. Opening or compacting an existing v2 database preserves v2. Both formats currently enforce the 64 MiB physical image ceiling independently of the engine's live allocation budget.
@@ -84,6 +91,9 @@ reader's selected limits to current and retained roots. The file stores the
 same records regardless of these process-local policy choices.
 
 ```rust
+use weekend_db::{Database, DatabaseOptions, Limits, storage::FileCapacity};
+# fn main() -> weekend_db::Result<()> {
+# let path = &std::env::temp_dir().join(format!("wdb-capacity-guide-{}", std::process::id()));
 let limits = Limits {
     max_collection_keys: 10_000_000,
     max_entries: 8,
@@ -92,6 +102,10 @@ let limits = Limits {
 };
 let options = DatabaseOptions::from(limits).with_file_capacity(FileCapacity::Unbounded);
 let db = Database::create_file_with_options(path, options)?;
+# drop(db);
+# std::fs::remove_file(path).unwrap();
+# Ok(())
+# }
 ```
 
 C and Odin retain the original eight-field `wdb_limits` layout. Existing

@@ -1,5 +1,12 @@
 # Operating two enrolled CRDT writers
 
+When a Study worker exits, the next `peer`, `incoming` or `push` query
+reports the stopped service. A successful local edit can report
+`sync=stopped`. Restart to reconnect. Use `components` to compare the
+per-actor practice totals before retrying an uncertain increment. A merged
+total alone cannot tell which actor contributed it. Concurrent edits by the
+same actor still require application-level reconciliation.
+
 The core supports a fixed roster of exactly two actors for each replicated
 record. A `Policy` binds a nonzero logical collection identity, a nonzero
 policy generation, and two nonzero actor IDs in ascending order. Each
