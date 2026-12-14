@@ -278,3 +278,57 @@ offset in the expected revision, and checked that both images retained
 their original SHA-256 digests. The archives retain the binary, reports,
 raw rounds, original logs, reader and source bundle. Local custody is under
 `target/archived-proof/hour-soak-4474f27`.
+
+## Invocation and clock replay at d4e1c9b3
+
+The [controller](../xtask/src/soak.rs) reconstructs the offline locked
+release build from the original working directory, then checks the
+recorded driver path, data directory, seconds, round limit, per-stream
+64 MiB cap and 120-second timeout grace. These checks compare recorded
+strings. Verification reads the extracted files without running commands
+or opening paths from the original machine.
+
+The controller's supervision record must match the separately written
+`observe.process.json` and its artifact digest. A positive process ID and
+bounded output sizes are required. Even when the round limit is reached,
+the child's elapsed milliseconds cannot exceed the supervisor's observed
+runtime. Setup and cleanup can make the supervisor interval longer.
+
+Before this change, standalone replay at `fcd4bcd7` accepted 13 altered
+copies of the archived 74-round `ab15359e` soak. The changes covered
+the two declared bounds, timeout, output cap, each driver argument, an
+extra argument, process ID, elapsed time, build directory and build
+flags. The new verifier rejected all 13 and reproduced the untouched
+summary byte for byte on both arm64 hosts. The altered copies were
+tested through standalone replay on macOS. An independent controller
+digest remains necessary for provenance.
+
+Fresh runs at `d4e1c9b352b443593ec0687302929f58cdea35e4` exercised
+both stopping conditions. Times below are the child's clock.
+
+| Host | Stop condition | Rounds | Elapsed ms | Reader iterations |
+|---|---|---:|---:|---:|
+| macOS arm64 | 9 rounds within 60 seconds | 9 | 5,689 | 14,383,841 |
+| Docker Linux arm64 | 9 rounds within 60 seconds | 9 | 166 | 443,429 |
+| macOS arm64 | 3 seconds within 100,000 rounds | 5 | 3,104 | 7,464,118 |
+| Docker Linux arm64 | 3 seconds within 100,000 rounds | 174 | 3,007 | 7,699,644 |
+
+These short runs check the stop conditions. The hosts use different
+storage paths and the results establish no relative performance target.
+The initial Docker script looked for the executable in the checkout
+while Cargo used the image's default `/build`. The corrected runner
+unsets that override and builds on the Linux volume.
+
+Verify the [archive digest](decisions/soak-replay-d4e1c9b3.sha256) in
+`qualification-d4e1c9b3` on the NAS. Extract into a fresh directory,
+set `extracted` to its absolute path and run from the tested checkout.
+
+```sh
+cargo +1.100.0 build --offline --locked --release -p xtask
+bash "$extracted/readback"
+```
+
+Fresh NAS extraction reproduced all four new summaries, the earlier
+summary and all 13 rejections. The archive includes the original Linux
+runner failure log. The complete earlier candidate index remains in
+its own [pinned archive](decisions/candidate-index-ab15359e.sha256).

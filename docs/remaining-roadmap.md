@@ -8238,3 +8238,20 @@ Fresh extraction reproduced both reports and the failed-copy retry.
 * The three empty production scopes remain visible. The full R1 plan
   against `8e89e1c0` selects 4,822 controls across 78 profile jobs.
   Running that full campaign and qualifying one candidate remain open.
+
+### Soak controller and process agreement
+
+* [Soak replay at d4e1c9b3](soak.md#invocation-and-clock-replay-at-d4e1c9b3)
+  checks build and workload commands, process receipt, log bounds and
+  elapsed time. macOS rejected all 13 altered receipts previously
+  accepted by standalone replay. Both arm64 hosts passed fresh round
+  and duration stops. NAS extraction reproduced the five soak summaries
+  and the rejection checks.
+* The earlier `ab15359e` candidate report replayed byte for byte with
+  all eight supplied groups verified and the same seven missing pins.
+  New runs cannot supply historical evidence. Deployment soak and
+  same-candidate qualification remain open.
+* Per profile the xtask binary suite passed 404 tests with three ignored
+  on macOS and 442 with one ignored on Docker Linux. Formatting, strict
+  xtask Clippy and inventory reconciliation passed on macOS. The inventory
+  now has 13,230 decisions, 5,902 blind spots and 7,924 tooling gaps.
