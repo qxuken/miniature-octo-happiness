@@ -66,6 +66,9 @@ impl Report {
             && self.failure.is_none()
             && self.cleanup_failure.is_none()
             && self.cleanup_verified
+            && !self.timed_out
+            && !self.cancelled
+            && !self.stopped
     }
     pub(crate) fn exited_with_error(&self, code: i32) -> bool {
         code > 0
@@ -83,6 +86,8 @@ impl Report {
             && self.failure.is_none()
             && self.cleanup_failure.is_none()
             && self.cleanup_verified
+            && !self.timed_out
+            && !self.cancelled
     }
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -1644,6 +1649,9 @@ mod tests {
             ("cleanup failure", |r| {
                 r.cleanup_failure = Some("fixture".into())
             }),
+            ("timeout", |r| r.timed_out = true),
+            ("cancellation", |r| r.cancelled = true),
+            ("explicit stop", |r| r.stopped = true),
             ("cleanup proof", |r| r.cleanup_verified = false),
         ];
         for (condition, change) in changes {
@@ -1707,6 +1715,8 @@ mod tests {
             ("cleanup failure", |r| {
                 r.cleanup_failure = Some("fixture".into())
             }),
+            ("timeout", |r| r.timed_out = true),
+            ("cancellation", |r| r.cancelled = true),
             ("cleanup proof", |r| r.cleanup_verified = false),
         ];
         for (condition, change) in changes {
