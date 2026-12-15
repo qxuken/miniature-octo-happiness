@@ -1,5 +1,63 @@
 # Work remaining after the first review checkpoints
 
+## Tooling execution and process verdicts on 15 December 2026
+
+The [execution guide](tooling-review.md#compare-executed-rows) covers the
+new opt-in source trace and the independent CI replay. The batch reduced
+the tooling queue from **8,128 to 7,909**. It added six source decisions,
+bound 16 decisions to named controls and recorded smoke evidence for
+all 209 Tier C sites. The [strict summary](qualification.md) keeps the
+runtime and driver queues at zero. No tier was lowered.
+
+Three regressions first failed against the old verdicts. Success and
+requested stop could accept a timeout, and a campaign could accept a
+stopped process as ordinary success. Timeout and cancellation now veto
+both kinds of completion. A stopped child needs the explicit stop
+contract. A signal cannot satisfy an expected assertion failure.
+
+| Open records | Both profiles met the source rule | Some evidence only | Unseen | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Tier A | 834 | 1,804 | 4,949 | 7,587 |
+| Tier B | 7 | 18 | 297 | 322 |
+| **Total** | **841** | **1,822** | **5,246** | **7,909** |
+
+The 841 records span 276 target, file and function groups. They include
+173 residuals with both outcomes and 17 loops with all three exhaustion
+cases. They remain open for expected effects, cleanup and applicable
+mutation controls. One supervisor EOF check reached both outcomes in
+debug and only one in release. No result combines profiles. The unseen
+count includes 413 records outside the selected targets. The remaining
+5,979 AST blind spots and compiler MC/DC are separate obligations.
+
+| Rust 1.100.0 check | Debug | Release |
+| --- | ---: | ---: |
+| macOS arm64 workspace with all features | 1,627 passed, 21 ignored | 1,627 passed, 21 ignored |
+| macOS arm64 isolated mutations | 20/20 caught | 20/20 caught |
+| macOS arm64 instrumented unit suites | 543 passed | 543 passed |
+| macOS arm64 example invocations | 9 passed | 9 passed |
+| macOS and Docker Linux arm64 inventory tests and plan replay per host | 72 passed | 72 passed |
+| Docker Linux arm64 targeted xtask tests | 6 passed | 6 passed |
+
+The clean mutation runs at `7f7e5717` used identical hashes for 1,583
+copied files. Each profile ran four distinct baselines and 68 supervised
+commands. Review confirmed the exact intended test failed for each
+mutant with exit 101 and successful cleanup. The later trace at
+`ad2a6ee5` included the new preview diagnostic fixture. The source
+selector test passed in each unmodified workspace run. The instrumented
+copy deliberately omits that one text comparison.
+
+Both hosts reproduced the checked summary and validated the category,
+owner and alternatives of every open record. They replayed 3,052 proposed
+pairs for 2,019 predicates. Formatting and strict Clippy passed locally.
+The PR plan selects 5,002 mutations per profile, including each of the
+20 changed cases once. Only those 20 ran in the local isolated campaign.
+
+Next, use the [verdict witnesses](decisions/tooling-observed-verdicts.md)
+to add focused negative controls for receipt admission, stale candidate
+identity and worker selection. Exercise missing residuals through real
+caller failures and run native-only branches on their target systems.
+The full trace is opt-in so normal PRs retain the lightweight plan replay.
+
 ## R1 tooling review tiers on 15 December 2026
 
 The [tooling review guide](tooling-review.md) separates work on the
