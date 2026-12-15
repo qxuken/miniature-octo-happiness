@@ -3,6 +3,54 @@
 use serde_json::Value;
 use std::{fs, path::Path};
 
+// Check every work order, including decisions which have no Boolean table.
+// Keep the expected alternatives here independent of both scanner and planner.
+fn contract(kind: &str, width: usize, labels: &[Value]) -> Option<&'static str> {
+    let (work, expected) = match kind {
+        "try_propagation" => ("propagation", ["continue", "propagate_residual"]),
+        "for_iteration" => ("iteration", ["next_item", "finished"]),
+        "pattern_test" => ("alternatives", ["matches", "does_not_match"]),
+        "let_else" => ("alternatives", ["matches", "else"]),
+        "match" => {
+            return (width == 1
+                && !labels.is_empty()
+                && labels
+                    .iter()
+                    .all(|a| a.as_str().is_some_and(|a| !a.is_empty())))
+            .then_some("alternatives");
+        }
+        "if" => ("predicate", ["then", "else_or_continue"]),
+        "while" => ("predicate", ["body", "exit"]),
+        "match_guard" => ("predicate", ["accept_arm", "try_next_arm"]),
+        "short_circuit_and" | "short_circuit_or" if width >= 2 => {
+            ("predicate", ["evaluate_rhs", "skip_rhs"])
+        }
+        _ => return None,
+    };
+    if width == 0 || (work != "predicate" && width != 1) || labels != expected {
+        return None;
+    }
+    Some(if width > 64 { "manual" } else { work })
+}
+
+#[test]
+fn reject_missing_reversed_and_unknown_alternatives() {
+    let labels = ["continue".into(), "propagate_residual".into()];
+    assert_eq!(contract("try_propagation", 1, &labels), Some("propagation"));
+    assert_eq!(contract("try_propagation", 2, &labels), None);
+    assert_eq!(contract("try_propagation", 1, &labels[..1]), None);
+    assert_eq!(contract("unknown", 1, &labels), None);
+    assert_eq!(contract("match", 1, &[]), None);
+    assert_eq!(contract("match", 1, &[Value::Null]), None);
+    let mut reversed = labels;
+    reversed.reverse();
+    assert_eq!(contract("try_propagation", 1, &reversed), None);
+    let labels = ["body".into(), "exit".into()];
+    assert_eq!(contract("while", 0, &labels), None);
+    assert_eq!(contract("while", 64, &labels), Some("predicate"));
+    assert_eq!(contract("while", 65, &labels), Some("manual"));
+}
+
 // Read the postfix tree from its root, consuming the right operand first.
 fn eval(formula: &mut std::str::Bytes<'_>, inputs: &mut std::str::Bytes<'_>) -> bool {
     match formula.next_back().unwrap() {
@@ -51,6 +99,7 @@ fn replay_every_tooling_pair() {
     let records = review["records"].as_array().unwrap();
     assert_eq!(records.len(), decisions.len());
     let mut checked = 0;
+    let mut contracts = 0;
     for (d, r) in decisions.iter().zip(records) {
         let id = d["id"].as_str().unwrap();
         assert_eq!(id, r["id"]);
@@ -66,6 +115,19 @@ fn replay_every_tooling_pair() {
         let open = tooling && r["disposition"] == "G";
         assert_eq!(r.get("suggestion").is_some(), open, "{id}");
         let width = d["conditions"].as_array().unwrap().len();
+        if open {
+            let hint = &r["suggestion"];
+            assert_eq!(hint["owner"], d["owner"], "{id}");
+            assert_eq!(r["target"], d["target"], "{id}");
+            let work = contract(
+                d["kind"].as_str().unwrap(),
+                width,
+                d["alternatives"].as_array().unwrap(),
+            )
+            .unwrap_or_else(|| panic!("missing contract for {id}"));
+            assert_eq!(hint["work"], work, "{id}");
+            contracts += 1;
+        }
         let boolean = matches!(
             d["kind"].as_str(),
             Some("if" | "while" | "match_guard" | "short_circuit_and" | "short_circuit_or")
@@ -93,5 +155,7 @@ fn replay_every_tooling_pair() {
         }
     }
     assert!(checked > 0);
+    assert_eq!(review["individual_gap_counts"]["tooling"], contracts);
+    println!("Checked {contracts} open tooling contracts");
     println!("Replayed {checked} tooling pairs");
 }

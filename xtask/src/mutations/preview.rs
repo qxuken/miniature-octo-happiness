@@ -357,6 +357,42 @@ mod tests {
     }
 
     #[test]
+    fn diagnostic_distinguishes_compile_error_survivor_and_missing_logs() -> Result<()> {
+        let case = template();
+        let name = &case.name;
+        const FIXTURE: &str = "WDB_PREVIEW_DIAGNOSTIC_FIXTURE";
+        if let Some(output) = std::env::var_os(FIXTURE) {
+            explain(Path::new(&output), &case);
+            return Ok(());
+        }
+        // Capture the real stderr without redirecting other tests in this process.
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "preview-message")?;
+        let check = |expected: &str| -> Result<()> {
+            let output = std::process::Command::new(std::env::current_exe()?)
+                .args(["--exact", "mutations::preview::tests::diagnostic_distinguishes_compile_error_survivor_and_missing_logs", "--nocapture"])
+                .env(FIXTURE, tmp.path())
+                .output()?;
+            assert!(output.status.success());
+            let stderr = String::from_utf8(output.stderr)?;
+            assert_eq!(stderr.trim(), format!("{name}: {expected}"));
+            Ok(())
+        };
+        check(&format!(
+            "check the rebuild, test selection and {name}.process.json"
+        ))?;
+        fs::write(
+            tmp.path().join(format!("{name}.stdout.log")),
+            "test result: ok. 1 passed",
+        )?;
+        check("test still passed. Check the changed branch and assertion.")?;
+        fs::write(
+            tmp.path().join(format!("{name}.stderr.log")),
+            "warning\nerror: build failed\nerror: later",
+        )?;
+        check("error: build failed")
+    }
+
+    #[test]
     fn cache_leases_are_exclusive_and_refresh_even_backdated_inputs() -> Result<()> {
         use crate::support::Scratch;
         let t = Scratch::new(&std::env::temp_dir(), "preview")?;

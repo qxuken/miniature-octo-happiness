@@ -176,7 +176,7 @@
     "xtask/src/abi.rs": "f7f089dfd602962861fe05505d6e0938c64cbc85098ef1677f555fb118a7df7a",
     "xtask/src/apfs_exhaustion.rs": "12ef784c0759564a5798981e461077ac58052af67d22ba3ff6f0e0ed0419c3b4",
     "xtask/src/artifact_trace.rs": "899305af29cb96b63e6bc848afb8dccbe742c6ba6a18be8d11ae67d904f48006",
-    "xtask/src/assurance.rs": "a905e07220d815c4655344f95e88ff9db10d0ff69e4b0e8309d9d19b0f082dee",
+    "xtask/src/assurance.rs": "53602a8371bc7e44e6a3d294bd03c1cd4c87c7215efbb97243ad0d9eaac147cf",
     "xtask/src/atomic_model.rs": "50448779f151c6fa1e422f2cb26b4c849d97bdaacfbfb0384af531fe33da7084",
     "xtask/src/benchmark.rs": "3653c9156ce1af8f1b27d0e362419dd69706fac80f6dba29459455f105faddcf",
     "xtask/src/c_sanitizers.rs": "3382c0606e6bf6190b6f2899a9daee640f05ee981f08806644c6207f313bdb21",
@@ -209,7 +209,7 @@
     "xtask/src/monthly_workload.rs": "908c0003f5d40873e75f5f2a573826f9abe91818f21370fd4ec1765910ce90fe",
     "xtask/src/msrv.rs": "d876ce05f0186880ecaccad0127023f48c865fccdd936665f47f4995be3e7910",
     "xtask/src/mutations.rs": "2d786a7e5904214166a634379c4f843d9df5b3616fe6c69c23a0f411febaec56",
-    "xtask/src/mutations/preview.rs": "87af72fb3b2596b334ed23591d4aaa91b769ebeeb8fc2e994c049a6bde486549",
+    "xtask/src/mutations/preview.rs": "0d962477f98b8588b03f1e09c5e42e1b3b89d4b55a339d021b93443d409aa78c",
     "xtask/src/mutations/receipt.rs": "90d205e2a5b63fa25d149f7f2f1a4f65d5e0309d886f59bdf4e79f5ba65276ee",
     "xtask/src/mutations/windows_receipt.rs": "63446c8e6801230d98b1502df2ae43b4f65223c42bb76e3036adaca215a07b9b",
     "xtask/src/mutations_windows.rs": "975752a2f4a406e8ad1909b2a72a13de5a208cce1c0324e8dbbd3d21fc14b3c8",
@@ -256,7 +256,7 @@
     "xtask/src/sqlite_baseline.rs": "ae7333775bfd88b326acd7a2dcf713ba3f756efb11d8cbced8c57a3413a2dc5f",
     "xtask/src/study_soak.rs": "430b55111e7145ab89fe9ce1ec5cfe94280dbb18b11087c4164a78e818cf650b",
     "xtask/src/study_upgrade.rs": "7624ba2e3597701b188598d0619a48560c4c512c12c0ff84838cedaeb7734782",
-    "xtask/src/supervise.rs": "41fe85d5b46bac45001a2e724b4b2d25ad737e5dfc1c5c522620bf0513be705d",
+    "xtask/src/supervise.rs": "38dfdc2d4277992317fb1f675abc0ad57bb18059fa7ba6a8e7b26a4215bdf175",
     "xtask/src/support.rs": "d64da26cd4d4d511db3767fbf1ff37873f0b884268bbe0b214e10ef253e4add7",
     "xtask/src/toolchain.rs": "a0e44e9f90a3d893fa9402a64e4c860e44f0e3029020ce9f8395978fa92fa7b5",
     "xtask/src/trace_model.rs": "34b77532f317f1a3a0edae74e4c89150b7b709668b2a6ad9ffcdb7904350627c",
@@ -429,7 +429,7 @@
     "docs/decisions/study-windows-fixtures-current.md": "97531770ea0ada7b26b432ceec1f4d13f894329ea40557c989eb6a6760339493",
     "docs/decisions/study-worker-launch-current.md": "eddf7f9a0fe014bc4ed728ad38b2b873fe5ef4b65e83802570dd7c6fa8b3f591",
     "docs/decisions/supervisor-cli-response-4a3ea5d.sha256": "04ac223dfdae8ef21b3beb7fe9cdff472f1c8ca674217804a58b3dab93b07f20",
-    "docs/decisions/supervisor-cli-response-current.md": "4c7dd9437733ca28c7255190fbc0b516a87e76c276072e62862d90c6b170db66",
+    "docs/decisions/supervisor-cli-response-current.md": "e16757fc3c40c5b4f1ed42c5c448c4f76e67d839b35aa04040f459640736076a",
     "docs/decisions/supervisor-output-flow-52605e4.sha256": "0813f3adf79087127899c4364bdf75231a9ed84021369e10443d8924164a2e9f",
     "docs/decisions/supervisor-output-flow-current.md": "d9dc1e132d48a69ecc3ff3488601b0a4372026dd18e8829371371c743d58f5c5",
     "docs/decisions/supervisor-proc-identity-05e99c6.sha256": "6a1b5603334b900a7bd20b10a18eb6ec2f09061ecd22944043ef7865b11b690c",
@@ -525,7 +525,7 @@
     "tools/atomic-model/README.md": "55f17083b7a7325939f8553d0eb9842f9a90fe05d45f311a6c29106497949419",
     "tools/decision-inventory/tests/catalog.rs": "dc0a58ac413a2506155d9593a22fa2828f1d85ee1f13ab23f628967583890d24",
     "tools/incident-recovery/src/main.rs": "d111b97b7bd2dfee105d4e5a7c9b35a1666017fe5bc56250454d0a162179b56c",
-    "xtask/src/assurance.rs": "a905e07220d815c4655344f95e88ff9db10d0ff69e4b0e8309d9d19b0f082dee",
+    "xtask/src/assurance.rs": "53602a8371bc7e44e6a3d294bd03c1cd4c87c7215efbb97243ad0d9eaac147cf",
     "xtask/src/coordinator_recovery.rs": "44348037701dc920aef2c1347811959dd59825118fdc84e85110b18d616d750d",
     "xtask/src/incident_recovery.rs": "31caed485012a32064b678a8813c2536b8af550f3396bab2cc9acde893397cdb",
     "xtask/src/mutations.rs": "2d786a7e5904214166a634379c4f843d9df5b3616fe6c69c23a0f411febaec56",
@@ -535,7 +535,7 @@
     "xtask/tests/coordinator-windows-oracle.json": "94d4e8b011ad2e4403081a32c29b370ea2cc47af000d74d875d28fb6ae121044",
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "fe9431ee728c8baa9a6195f8f4af4f90b12cf378da6f7d619f3babf346a1d8bf",
+    "xtask/tests/mutations.json": "eea1a644fb5c0e54617acb8716c8393e42cccf9b81886e3d0bda55ac2808568b",
     "xtask/tests/supervise.rs": "955720b31584d42599caa0b73c0f4a3e684455c591e9b72ed87f7777f312b474",
     "tests/logical_stream.rs": "c372afd8113b89f3609e73945ea94aad42867e56cd8bffd1dd30f000ae5c456a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -589,7 +589,15 @@
     "docs/decisions/service-runtime-current.md": "2b874c80344ba1a06975861810f2439c29d2147cae6575f1fd86295a57173133",
     "docs/decisions/admin-profile-current.md": "ef5a33a39ddcf0b3fd4c0d1a44b829a3b7af493c18e6d3ed257c12dcf3166986",
     "docs/decisions/tooling-boundary-current.md": "c7589cc8a60dbdc83b2dc7a255e95b69bee286000738cd06322beb5222cf67e2",
-    "tools/decision-inventory/tests/plan.rs": "f9242d76653d7ad6fffb7456bc10caf95eea9c6060c7aefcfe5712e679219d4d"
+    "tools/decision-inventory/tests/plan.rs": "545dad76242b5105aa936d4d20b21ce462ebfe72a1f23b1b7140634f6f410fc9",
+    "tools/decision-inventory/tests/trace.rs": "b45faeccc9dbe9434119654c2b89da9ec27fda62b92f62e01dbd27fc13e9ab0e",
+    "tools/decision-inventory/tests/trace/check.rs": "499cbc7d532eee3af1932eaefeb0e4d8d8031730211ab0d0ec257c9c2e4973f0",
+    "tools/decision-inventory/tests/trace/probes.rs": "6ddc7e659f550ff815bbeb7b67834054e3917218396d42ea6d724dd8b967ac95",
+    "docs/decisions/tooling-observed-replay.md": "b788e14a015a67f7f8c717100d48dc8d790f5c2925a8760c41ca9ce6f048b2ef",
+    "docs/decisions/tooling-observed-examples.md": "1c849fcba0eb7b00f6580b5bab0f652bbb0e5af3e2c749fd53afc2d82e34eecb",
+    "docs/decisions/tooling-observed-inventory.md": "d1c2f536839d55cbc0323f5e26fe90e76e91912979863a14d90c398ddf0250bd",
+    "docs/decisions/tooling-observed-campaigns.md": "c0f172f25bae6848710f687e765423378dc1642731cd39ecee07d55b087d2d93",
+    "docs/decisions/tooling-observed-verdicts.md": "de2e7d96d5698d0c40a70f28881f51ca61469683871af9a9fe40d70868a747af"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 15,
@@ -660,7 +668,7 @@
     "weekend-tasks::weekend-tasks": 60,
     "weekend-tasks::weekend_tasks": 39,
     "write-coordinator::write-coordinator": 352,
-    "xtask::xtask": 6714
+    "xtask::xtask": 6720
   },
   "groups": [
     {
@@ -1301,7 +1309,10 @@
         "docs/decisions/supervisor-cli-response-current.md",
         "docs/decisions/trace-log-evidence-current.md",
         "docs/decisions/study-protocol-upgrade-source.md",
-        "docs/decisions/tooling-boundary-current.md"
+        "docs/decisions/tooling-boundary-current.md",
+        "docs/decisions/tooling-observed-examples.md",
+        "docs/decisions/tooling-observed-campaigns.md",
+        "docs/decisions/tooling-observed-verdicts.md"
       ],
       "residual": "Helper and native negative controls remain scoped evidence, not individual independence pairs for all tooling records. Standalone workspaces and consumers are now inventoried in their own target contexts; their records and macro/compiled boundaries remain explicit obligations."
     },
@@ -1402,7 +1413,10 @@
         "docs/decisions/public-allocation-hook-retirement.md",
         "docs/decisions/shared-tls-transport-current.md",
         "docs/decisions/tooling-boundary-current.md",
-        "tools/decision-inventory/tests/plan.rs"
+        "tools/decision-inventory/tests/plan.rs",
+        "docs/decisions/tooling-observed-replay.md",
+        "docs/decisions/tooling-observed-examples.md",
+        "docs/decisions/tooling-observed-inventory.md"
       ],
       "residual": "Additional Cargo target contexts and oracle/consumer code retain individual G obligations. Macro expansion, compiled configurations and delegated/native behavior need separate qualification."
     }
@@ -46692,7 +46706,7 @@
         "target": "xtask::xtask",
         "owner": "exited_with_error",
         "kind": "short_circuit_and",
-        "start_byte": 2108,
+        "start_byte": 2199,
         "conditions": [
           "code > 0",
           "self.returncode == Some(code)"
@@ -46740,7 +46754,7 @@
         "target": "xtask::xtask",
         "owner": "exited_with_error",
         "kind": "short_circuit_and",
-        "start_byte": 2108,
+        "start_byte": 2199,
         "conditions": [
           "code > 0",
           "self.returncode == Some(code)",
@@ -46801,7 +46815,7 @@
         "target": "xtask::xtask",
         "owner": "exited_with_error",
         "kind": "short_circuit_and",
-        "start_byte": 2108,
+        "start_byte": 2199,
         "conditions": [
           "code > 0",
           "self.returncode == Some(code)",
@@ -46877,7 +46891,7 @@
         "target": "xtask::xtask",
         "owner": "exited_with_error",
         "kind": "short_circuit_and",
-        "start_byte": 2108,
+        "start_byte": 2199,
         "conditions": [
           "code > 0",
           "self.returncode == Some(code)",
@@ -46970,7 +46984,7 @@
         "target": "xtask::xtask",
         "owner": "exited_with_error",
         "kind": "short_circuit_and",
-        "start_byte": 2108,
+        "start_byte": 2199,
         "conditions": [
           "code > 0",
           "self.returncode == Some(code)",
@@ -47082,7 +47096,7 @@
         "target": "xtask::xtask",
         "owner": "exited_with_error",
         "kind": "short_circuit_and",
-        "start_byte": 2108,
+        "start_byte": 2199,
         "conditions": [
           "code > 0",
           "self.returncode == Some(code)",
@@ -47215,7 +47229,7 @@
         "target": "xtask::xtask",
         "owner": "exited_with_error",
         "kind": "short_circuit_and",
-        "start_byte": 2108,
+        "start_byte": 2199,
         "conditions": [
           "code > 0",
           "self.returncode == Some(code)",
@@ -47371,7 +47385,7 @@
         "target": "xtask::xtask",
         "owner": "stopped_cleanly",
         "kind": "short_circuit_and",
-        "start_byte": 2485,
+        "start_byte": 2576,
         "conditions": [
           "self.stopped",
           "self.returncode == Some(-libc::SIGKILL)"
@@ -47419,7 +47433,7 @@
         "target": "xtask::xtask",
         "owner": "stopped_cleanly",
         "kind": "short_circuit_and",
-        "start_byte": 2485,
+        "start_byte": 2576,
         "conditions": [
           "self.stopped",
           "self.returncode == Some(-libc::SIGKILL)",
@@ -47480,7 +47494,7 @@
         "target": "xtask::xtask",
         "owner": "stopped_cleanly",
         "kind": "short_circuit_and",
-        "start_byte": 2485,
+        "start_byte": 2576,
         "conditions": [
           "self.stopped",
           "self.returncode == Some(-libc::SIGKILL)",
@@ -47556,7 +47570,7 @@
         "target": "xtask::xtask",
         "owner": "stopped_cleanly",
         "kind": "short_circuit_and",
-        "start_byte": 2485,
+        "start_byte": 2576,
         "conditions": [
           "self.stopped",
           "self.returncode == Some(-libc::SIGKILL)",
@@ -47649,7 +47663,7 @@
         "target": "xtask::xtask",
         "owner": "run_controlled",
         "kind": "if",
-        "start_byte": 6497,
+        "start_byte": 6650,
         "conditions": [
           "let Some(f) = &mut report_file"
         ]
@@ -47686,7 +47700,7 @@
         "target": "xtask::xtask",
         "owner": "run_controlled",
         "kind": "if",
-        "start_byte": 7359,
+        "start_byte": 7512,
         "conditions": [
           "let Some(file) = &mut report_file"
         ]
@@ -47723,7 +47737,7 @@
         "target": "xtask::xtask",
         "owner": "run_controlled",
         "kind": "if",
-        "start_byte": 6844,
+        "start_byte": 6997,
         "conditions": [
           "request.stdout == request.stderr"
         ]
@@ -47760,7 +47774,7 @@
         "target": "xtask::xtask",
         "owner": "execute_with",
         "kind": "if",
-        "start_byte": 34316,
+        "start_byte": 34469,
         "conditions": [
           "merged"
         ]
@@ -47797,7 +47811,7 @@
         "target": "xtask::xtask",
         "owner": "run_controlled",
         "kind": "if",
-        "start_byte": 7094,
+        "start_byte": 7247,
         "conditions": [
           "let Err(error) = result"
         ]
@@ -47834,7 +47848,7 @@
         "target": "xtask::xtask",
         "owner": "run_controlled",
         "kind": "if",
-        "start_byte": 7205,
+        "start_byte": 7358,
         "conditions": [
           "report.pid.is_none()"
         ]
@@ -48032,7 +48046,7 @@
         "target": "xtask::xtask",
         "owner": "proc_identity",
         "kind": "try_propagation",
-        "start_byte": 15957,
+        "start_byte": 16110,
         "conditions": [
           "bytes\n            .iter()\n            .position(|&b| b == b'(')\n            .context(\"missing comm\")"
         ]
@@ -48055,7 +48069,7 @@
         "target": "xtask::xtask",
         "owner": "proc_identity",
         "kind": "try_propagation",
-        "start_byte": 16083,
+        "start_byte": 16236,
         "conditions": [
           "bytes\n            .iter()\n            .rposition(|&b| b == b')')\n            .context(\"missing comm end\")"
         ]
@@ -48078,7 +48092,7 @@
         "target": "xtask::xtask",
         "owner": "proc_identity",
         "kind": "try_propagation",
-        "start_byte": 16286,
+        "start_byte": 16439,
         "conditions": [
           "std::str::from_utf8(&bytes[..begin])"
         ]
@@ -48101,7 +48115,7 @@
         "target": "xtask::xtask",
         "owner": "proc_identity",
         "kind": "try_propagation",
-        "start_byte": 16306,
+        "start_byte": 16459,
         "conditions": [
           "std::str::from_utf8(&bytes[..begin])?.trim_end().parse()"
         ]
@@ -48124,7 +48138,7 @@
         "target": "xtask::xtask",
         "owner": "proc_identity",
         "kind": "try_propagation",
-        "start_byte": 16439,
+        "start_byte": 16592,
         "conditions": [
           "std::str::from_utf8(&bytes[end + 2..])"
         ]
@@ -48147,7 +48161,7 @@
         "target": "xtask::xtask",
         "owner": "proc_identity",
         "kind": "try_propagation",
-        "start_byte": 16533,
+        "start_byte": 16686,
         "conditions": [
           "fields.next().context(\"missing process state\")"
         ]
@@ -48170,7 +48184,7 @@
         "target": "xtask::xtask",
         "owner": "proc_identity",
         "kind": "try_propagation",
-        "start_byte": 16744,
+        "start_byte": 16897,
         "conditions": [
           "fields.next().context(\"missing parent PID\")"
         ]
@@ -48193,7 +48207,7 @@
         "target": "xtask::xtask",
         "owner": "proc_identity",
         "kind": "try_propagation",
-        "start_byte": 16753,
+        "start_byte": 16906,
         "conditions": [
           "fields.next().context(\"missing parent PID\")?.parse()"
         ]
@@ -48216,7 +48230,7 @@
         "target": "xtask::xtask",
         "owner": "proc_identity",
         "kind": "try_propagation",
-        "start_byte": 16827,
+        "start_byte": 16980,
         "conditions": [
           "fields.next().context(\"missing process group\")"
         ]
@@ -48239,7 +48253,7 @@
         "target": "xtask::xtask",
         "owner": "proc_identity",
         "kind": "try_propagation",
-        "start_byte": 16836,
+        "start_byte": 16989,
         "conditions": [
           "fields.next().context(\"missing process group\")?.parse()"
         ]
@@ -48262,7 +48276,7 @@
         "target": "xtask::xtask",
         "owner": "proc_identity",
         "kind": "try_propagation",
-        "start_byte": 17020,
+        "start_byte": 17173,
         "conditions": [
           "fields\n            .nth(16)\n            .context(\"missing process starttime\")"
         ]
@@ -48285,7 +48299,7 @@
         "target": "xtask::xtask",
         "owner": "proc_identity",
         "kind": "try_propagation",
-        "start_byte": 17042,
+        "start_byte": 17195,
         "conditions": [
           "fields\n            .nth(16)\n            .context(\"missing process starttime\")?\n            .parse()"
         ]
@@ -48308,7 +48322,7 @@
         "target": "xtask::xtask",
         "owner": "proc_identity",
         "kind": "if",
-        "start_byte": 17205,
+        "start_byte": 17358,
         "conditions": [
           "parent == 0",
           "group == -1"
@@ -48356,7 +48370,7 @@
         "target": "xtask::xtask",
         "owner": "proc_identity",
         "kind": "short_circuit_and",
-        "start_byte": 17208,
+        "start_byte": 17361,
         "conditions": [
           "parent == 0",
           "group == -1"
@@ -125631,6 +125645,1366 @@
           "outcome": false
         }
       ]
+    },
+    {
+      "name": "BATCH-SUCCESS-65-5",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "xtask/src/supervise.rs",
+        "target": "xtask::xtask",
+        "owner": "success",
+        "kind": "short_circuit_and",
+        "start_byte": 1882,
+        "conditions": [
+          "self.returncode == Some(0)",
+          "self.failure.is_none()",
+          "self.cleanup_failure.is_none()",
+          "self.cleanup_verified",
+          "!self.timed_out"
+        ]
+      },
+      "tests": [
+        {
+          "file": "xtask/src/supervise.rs",
+          "name": "success_requires_zero_exit_and_verified_cleanup"
+        }
+      ],
+      "mutations": [
+        "r1-supervisor-result-success-zero-exit",
+        "r1-supervisor-result-success-worker-failure",
+        "r1-supervisor-result-success-cleanup-failure",
+        "r1-supervisor-result-success-cleanup-proof",
+        "r1-batch-success-timed-out"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BATCH-SUCCESS-65-6",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "xtask/src/supervise.rs",
+        "target": "xtask::xtask",
+        "owner": "success",
+        "kind": "short_circuit_and",
+        "start_byte": 1882,
+        "conditions": [
+          "self.returncode == Some(0)",
+          "self.failure.is_none()",
+          "self.cleanup_failure.is_none()",
+          "self.cleanup_verified",
+          "!self.timed_out",
+          "!self.cancelled"
+        ]
+      },
+      "tests": [
+        {
+          "file": "xtask/src/supervise.rs",
+          "name": "success_requires_zero_exit_and_verified_cleanup"
+        }
+      ],
+      "mutations": [
+        "r1-supervisor-result-success-zero-exit",
+        "r1-supervisor-result-success-worker-failure",
+        "r1-supervisor-result-success-cleanup-failure",
+        "r1-supervisor-result-success-cleanup-proof",
+        "r1-batch-success-timed-out",
+        "r1-batch-success-cancelled"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BATCH-SUCCESS-65-7",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "xtask/src/supervise.rs",
+        "target": "xtask::xtask",
+        "owner": "success",
+        "kind": "short_circuit_and",
+        "start_byte": 1882,
+        "conditions": [
+          "self.returncode == Some(0)",
+          "self.failure.is_none()",
+          "self.cleanup_failure.is_none()",
+          "self.cleanup_verified",
+          "!self.timed_out",
+          "!self.cancelled",
+          "!self.stopped"
+        ]
+      },
+      "tests": [
+        {
+          "file": "xtask/src/supervise.rs",
+          "name": "success_requires_zero_exit_and_verified_cleanup"
+        }
+      ],
+      "mutations": [
+        "r1-supervisor-result-success-zero-exit",
+        "r1-supervisor-result-success-worker-failure",
+        "r1-supervisor-result-success-cleanup-failure",
+        "r1-supervisor-result-success-cleanup-proof",
+        "r1-batch-success-timed-out",
+        "r1-batch-success-cancelled",
+        "r1-batch-success-stopped"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            false,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BATCH-STOPPED-CLEANLY-84-6",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "xtask/src/supervise.rs",
+        "target": "xtask::xtask",
+        "owner": "stopped_cleanly",
+        "kind": "short_circuit_and",
+        "start_byte": 2576,
+        "conditions": [
+          "self.stopped",
+          "self.returncode == Some(-libc::SIGKILL)",
+          "self.failure.is_none()",
+          "self.cleanup_failure.is_none()",
+          "self.cleanup_verified",
+          "!self.timed_out"
+        ]
+      },
+      "tests": [
+        {
+          "file": "xtask/src/supervise.rs",
+          "name": "clean_stop_requires_requested_stop_sigkill_and_verified_cleanup"
+        }
+      ],
+      "mutations": [
+        "r1-supervisor-result-stopped-cleanly-explicit-stop",
+        "r1-supervisor-result-stopped-cleanly-kill-status",
+        "r1-supervisor-result-stopped-cleanly-worker-failure",
+        "r1-supervisor-result-stopped-cleanly-cleanup-failure",
+        "r1-supervisor-result-stopped-cleanly-cleanup-proof",
+        "r1-batch-stopped-cleanly-timed-out"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BATCH-STOPPED-CLEANLY-84-7",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "xtask/src/supervise.rs",
+        "target": "xtask::xtask",
+        "owner": "stopped_cleanly",
+        "kind": "short_circuit_and",
+        "start_byte": 2576,
+        "conditions": [
+          "self.stopped",
+          "self.returncode == Some(-libc::SIGKILL)",
+          "self.failure.is_none()",
+          "self.cleanup_failure.is_none()",
+          "self.cleanup_verified",
+          "!self.timed_out",
+          "!self.cancelled"
+        ]
+      },
+      "tests": [
+        {
+          "file": "xtask/src/supervise.rs",
+          "name": "clean_stop_requires_requested_stop_sigkill_and_verified_cleanup"
+        }
+      ],
+      "mutations": [
+        "r1-supervisor-result-stopped-cleanly-explicit-stop",
+        "r1-supervisor-result-stopped-cleanly-kill-status",
+        "r1-supervisor-result-stopped-cleanly-worker-failure",
+        "r1-supervisor-result-stopped-cleanly-cleanup-failure",
+        "r1-supervisor-result-stopped-cleanly-cleanup-proof",
+        "r1-batch-stopped-cleanly-timed-out",
+        "r1-batch-stopped-cleanly-cancelled"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            false,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BATCH-QUALIFIES-434-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "xtask/src/assurance.rs",
+        "target": "xtask::xtask",
+        "owner": "qualifies",
+        "kind": "short_circuit_or",
+        "start_byte": 16613,
+        "conditions": [
+          "report.failure.is_none()",
+          "expected.is_some()",
+          "report.failure.as_deref()\n                == Some(format!(\"child exit {:?}\", report.returncode).as_str())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "xtask/src/assurance.rs",
+          "name": "campaign_rejects_inconsistent_completion_even_with_the_expected_marker"
+        }
+      ],
+      "mutations": [
+        "r1-batch-reason",
+        "r1-batch-expected",
+        "r1-batch-diagnostic"
+      ],
+      "table": [
+        {
+          "conditions": [
+            false,
+            false,
+            false
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            false
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BATCH-QUALIFIES-435-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "xtask/src/assurance.rs",
+        "target": "xtask::xtask",
+        "owner": "qualifies",
+        "kind": "short_circuit_and",
+        "start_byte": 16650,
+        "conditions": [
+          "expected.is_some()",
+          "report.failure.as_deref()\n                == Some(format!(\"child exit {:?}\", report.returncode).as_str())"
+        ]
+      },
+      "tests": [
+        {
+          "file": "xtask/src/assurance.rs",
+          "name": "campaign_rejects_inconsistent_completion_even_with_the_expected_marker"
+        }
+      ],
+      "mutations": [
+        "r1-batch-expected",
+        "r1-batch-diagnostic"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BATCH-QUALIFIES-438-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "xtask/src/assurance.rs",
+        "target": "xtask::xtask",
+        "owner": "qualifies",
+        "kind": "short_circuit_and",
+        "start_byte": 16796,
+        "conditions": [
+          "report.cleanup_verified",
+          "clean_execution"
+        ]
+      },
+      "tests": [
+        {
+          "file": "xtask/src/assurance.rs",
+          "name": "campaign_rejects_inconsistent_completion_even_with_the_expected_marker"
+        }
+      ],
+      "mutations": [
+        "r1-batch-cleanup",
+        "r1-batch-execution"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BATCH-QUALIFIES-438-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "xtask/src/assurance.rs",
+        "target": "xtask::xtask",
+        "owner": "qualifies",
+        "kind": "short_circuit_and",
+        "start_byte": 16796,
+        "conditions": [
+          "report.cleanup_verified",
+          "clean_execution",
+          "report.cleanup_failure.is_none()"
+        ]
+      },
+      "tests": [
+        {
+          "file": "xtask/src/assurance.rs",
+          "name": "campaign_rejects_inconsistent_completion_even_with_the_expected_marker"
+        }
+      ],
+      "mutations": [
+        "r1-batch-cleanup",
+        "r1-batch-execution",
+        "r1-batch-cleanup-error"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BATCH-QUALIFIES-438-4",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "xtask/src/assurance.rs",
+        "target": "xtask::xtask",
+        "owner": "qualifies",
+        "kind": "short_circuit_and",
+        "start_byte": 16796,
+        "conditions": [
+          "report.cleanup_verified",
+          "clean_execution",
+          "report.cleanup_failure.is_none()",
+          "!report.cancelled"
+        ]
+      },
+      "tests": [
+        {
+          "file": "xtask/src/assurance.rs",
+          "name": "campaign_rejects_inconsistent_completion_even_with_the_expected_marker"
+        }
+      ],
+      "mutations": [
+        "r1-batch-cleanup",
+        "r1-batch-execution",
+        "r1-batch-cleanup-error",
+        "r1-batch-cancel"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BATCH-QUALIFIES-438-5",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "xtask/src/assurance.rs",
+        "target": "xtask::xtask",
+        "owner": "qualifies",
+        "kind": "short_circuit_and",
+        "start_byte": 16796,
+        "conditions": [
+          "report.cleanup_verified",
+          "clean_execution",
+          "report.cleanup_failure.is_none()",
+          "!report.cancelled",
+          "!report.timed_out"
+        ]
+      },
+      "tests": [
+        {
+          "file": "xtask/src/assurance.rs",
+          "name": "campaign_rejects_inconsistent_completion_even_with_the_expected_marker"
+        }
+      ],
+      "mutations": [
+        "r1-batch-cleanup",
+        "r1-batch-execution",
+        "r1-batch-cleanup-error",
+        "r1-batch-cancel",
+        "r1-batch-timeout"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BATCH-QUALIFIES-438-6",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "xtask/src/assurance.rs",
+        "target": "xtask::xtask",
+        "owner": "qualifies",
+        "kind": "short_circuit_and",
+        "start_byte": 16796,
+        "conditions": [
+          "report.cleanup_verified",
+          "clean_execution",
+          "report.cleanup_failure.is_none()",
+          "!report.cancelled",
+          "!report.timed_out",
+          "!report.stopped"
+        ]
+      },
+      "tests": [
+        {
+          "file": "xtask/src/assurance.rs",
+          "name": "campaign_rejects_inconsistent_completion_even_with_the_expected_marker"
+        }
+      ],
+      "mutations": [
+        "r1-batch-cleanup",
+        "r1-batch-execution",
+        "r1-batch-cleanup-error",
+        "r1-batch-cancel",
+        "r1-batch-timeout",
+        "r1-batch-stop"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BATCH-QUALIFIES-438-7",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "xtask/src/assurance.rs",
+        "target": "xtask::xtask",
+        "owner": "qualifies",
+        "kind": "short_circuit_and",
+        "start_byte": 16796,
+        "conditions": [
+          "report.cleanup_verified",
+          "clean_execution",
+          "report.cleanup_failure.is_none()",
+          "!report.cancelled",
+          "!report.timed_out",
+          "!report.stopped",
+          "match expected {\n            None => report.returncode == Some(0),\n            Some(marker) => {\n                !marker.is_empty()\n                    && report.returncode.is_some_and(|c| c > 0)\n                    && stderr.contains(marker)\n            }\n        }"
+        ]
+      },
+      "tests": [
+        {
+          "file": "xtask/src/assurance.rs",
+          "name": "campaign_rejects_inconsistent_completion_even_with_the_expected_marker"
+        }
+      ],
+      "mutations": [
+        "r1-batch-cleanup",
+        "r1-batch-execution",
+        "r1-batch-cleanup-error",
+        "r1-batch-cancel",
+        "r1-batch-timeout",
+        "r1-batch-stop",
+        "r1-batch-zero"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false,
+            true,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            false,
+            true,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            true,
+            true,
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BATCH-QUALIFIES-444-1",
+      "disposition": "match_arm_control",
+      "selector": {
+        "file": "xtask/src/assurance.rs",
+        "target": "xtask::xtask",
+        "owner": "qualifies",
+        "kind": "match",
+        "start_byte": 16987,
+        "conditions": [
+          "expected"
+        ]
+      },
+      "tests": [
+        {
+          "file": "xtask/src/assurance.rs",
+          "name": "campaign_rejects_inconsistent_completion_even_with_the_expected_marker"
+        }
+      ],
+      "mutations": [
+        "r1-batch-zero",
+        "r1-batch-assertion"
+      ],
+      "arms": [
+        "None",
+        "Some (marker)"
+      ]
+    },
+    {
+      "name": "BATCH-QUALIFIES-447-2",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "xtask/src/assurance.rs",
+        "target": "xtask::xtask",
+        "owner": "qualifies",
+        "kind": "short_circuit_and",
+        "start_byte": 17100,
+        "conditions": [
+          "!marker.is_empty()",
+          "report.returncode.is_some_and(|c| c > 0)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "xtask/src/assurance.rs",
+          "name": "campaign_rejects_inconsistent_completion_even_with_the_expected_marker"
+        }
+      ],
+      "mutations": [
+        "r1-batch-marker",
+        "r1-batch-positive"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
+    },
+    {
+      "name": "BATCH-QUALIFIES-447-3",
+      "disposition": "directed_source_pair",
+      "selector": {
+        "file": "xtask/src/assurance.rs",
+        "target": "xtask::xtask",
+        "owner": "qualifies",
+        "kind": "short_circuit_and",
+        "start_byte": 17100,
+        "conditions": [
+          "!marker.is_empty()",
+          "report.returncode.is_some_and(|c| c > 0)",
+          "stderr.contains(marker)"
+        ]
+      },
+      "tests": [
+        {
+          "file": "xtask/src/assurance.rs",
+          "name": "campaign_rejects_inconsistent_completion_even_with_the_expected_marker"
+        }
+      ],
+      "mutations": [
+        "r1-batch-marker",
+        "r1-batch-positive",
+        "r1-batch-match"
+      ],
+      "table": [
+        {
+          "conditions": [
+            true,
+            true,
+            true
+          ],
+          "outcome": true
+        },
+        {
+          "conditions": [
+            false,
+            true,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            false,
+            true
+          ],
+          "outcome": false
+        },
+        {
+          "conditions": [
+            true,
+            true,
+            false
+          ],
+          "outcome": false
+        }
+      ]
     }
   ],
   "cargo_scope": {
@@ -126274,6 +127648,19 @@
         "reason": "integration test target; use --include-tests",
         "required_features": [],
         "target": "weekend-decision-inventory::plan",
+        "workspace_manifest": "tools/decision-inventory/Cargo.toml"
+      },
+      {
+        "entry": "tools/decision-inventory/tests/trace.rs",
+        "kinds": [
+          "test"
+        ],
+        "name": "trace",
+        "package": "weekend-decision-inventory",
+        "package_manifest": "tools/decision-inventory/Cargo.toml",
+        "reason": "integration test target; use --include-tests",
+        "required_features": [],
+        "target": "weekend-decision-inventory::trace",
         "workspace_manifest": "tools/decision-inventory/Cargo.toml"
       },
       {
@@ -127396,13 +128783,22 @@
     "weekend-db-macros::weekend_db_macros",
     "weekend-db-typed::weekend_db_typed",
     "weekend-db::benchmark",
+    "weekend-db::crdt_policy_migration",
+    "weekend-db::file",
     "weekend-db::file-worker",
+    "weekend-db::memory",
     "weekend-db::power-cut",
+    "weekend-db::raw_tasks",
+    "weekend-db::simulated",
+    "weekend-db::storage_lifecycle",
+    "weekend-db::study_progress",
+    "weekend-db::typed",
     "weekend-db::weekend-admin",
     "weekend-db::weekend_db",
     "weekend-decision-inventory::weekend-decision-inventory",
     "weekend-replicate::live_month",
     "weekend-replicate::weekend-replicate",
+    "weekend-sqlite-baseline::sqlite-comparator",
     "weekend-tasks::weekend-tasks",
     "weekend-tasks::weekend_tasks",
     "write-coordinator::write-coordinator",

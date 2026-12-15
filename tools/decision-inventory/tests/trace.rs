@@ -1,0 +1,517 @@
+//! Test-only observations. Never edit the source checkout or run a database
+//! deployment. A failed build or suite produces no eligible observation set.
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::{collections::BTreeMap, fs, ops::Range, path::Path, process::Command};
+use syn::{
+    spanned::Spanned,
+    visit::{self, Visit},
+};
+
+fn fingerprint() -> String {
+    let mut sha = Sha256::new();
+    for input in [
+        include_str!("trace.rs"),
+        include_str!("trace/probes.rs"),
+        include_str!("trace/check.rs"),
+    ] {
+        sha.update(input.as_bytes());
+    }
+    format!("{:x}", sha.finalize())
+}
+
+fn span(v: &Value) -> Range<usize> {
+    v["start_byte"].as_u64().unwrap() as usize..v["end_byte"].as_u64().unwrap() as usize
+}
+
+#[derive(Default)]
+struct Edits {
+    wraps: Vec<(Range<usize>, String, String)>,
+    sites: BTreeMap<(String, usize), usize>,
+    binary: BTreeMap<(usize, usize), usize>,
+}
+impl Edits {
+    fn surround(&mut self, range: Range<usize>, before: String, after: &str) {
+        self.wraps.push((range, before, after.into()));
+    }
+    fn exclude(&mut self, region: Range<usize>) {
+        self.wraps
+            .retain(|(s, _, _)| s.start < region.start || s.end > region.end);
+    }
+    fn emit(&self, src: &str) -> String {
+        let mut events = BTreeMap::<usize, Vec<(bool, usize, usize, &str)>>::new();
+        for (i, (s, l, r)) in self.wraps.iter().enumerate() {
+            events
+                .entry(s.start)
+                .or_default()
+                .push((true, usize::MAX - s.end, i, l));
+            events
+                .entry(s.end)
+                .or_default()
+                .push((false, usize::MAX - s.start, usize::MAX - i, r));
+        }
+        let mut last = 0;
+        let mut out = String::new();
+        for (offset, mut entries) in events {
+            out.push_str(&src[last..offset]);
+            entries.sort_unstable();
+            for (_, _, _, insert) in entries {
+                out.push_str(insert);
+            }
+            last = offset;
+        }
+        out.push_str(&src[last..]);
+        out
+    }
+    fn at(&self, kind: &str, pos: usize) -> Option<usize> {
+        self.sites.get(&(kind.into(), pos)).copied()
+    }
+    fn add(&mut self, id: usize, d: &Value) {
+        let pos = span(&d["location"]);
+        let inputs = d["conditions"].as_array().unwrap();
+        let kind = d["kind"].as_str().unwrap();
+        self.sites.insert((kind.into(), pos.start), id);
+        if kind.starts_with("short_circuit_") {
+            self.binary.insert((pos.start, pos.end), id);
+        }
+        match kind {
+            "try_propagation" => self.surround(
+                span(&inputs[0]),
+                format!("crate::__r1::residual({id},"),
+                ")",
+            ),
+            "for_iteration" => {
+                self.surround(span(&inputs[0]), format!("crate::__r1::items({id},"), ")")
+            }
+            "if" | "while" | "short_circuit_and" | "short_circuit_or" | "match_guard" => {
+                if inputs.len() > 15
+                    || inputs.iter().any(|c| {
+                        c["source"]
+                            .as_str()
+                            .unwrap()
+                            .trim_start()
+                            .starts_with("let ")
+                    })
+                {
+                    return;
+                }
+                if inputs.len() == 1 {
+                    self.surround(
+                        span(&inputs[0]),
+                        format!("crate::__r1::verdict({id},0,"),
+                        ")",
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+    fn compound(&mut self, site: Option<usize>, expr: &syn::Expr) {
+        let Some(id) = site else { return };
+        let mut leaves = vec![];
+        fn collect<'a>(node: &'a syn::Expr, leaves: &mut Vec<&'a syn::Expr>) {
+            match node {
+                syn::Expr::Binary(x) if matches!(x.op, syn::BinOp::And(_) | syn::BinOp::Or(_)) => {
+                    collect(&x.left, leaves);
+                    collect(&x.right, leaves);
+                }
+                syn::Expr::Paren(p) => collect(&p.expr, leaves),
+                syn::Expr::Group(p) => collect(&p.expr, leaves),
+                _ => leaves.push(node),
+            }
+        }
+        collect(expr, &mut leaves);
+        if !(2..=15).contains(&leaves.len())
+            || leaves.iter().any(|a| matches!(a, syn::Expr::Let(_)))
+        {
+            return;
+        }
+        let row = format!("__r1_{id}");
+        self.surround(
+            expr.span().byte_range(),
+            format!("{{let {row}=::std::cell::Cell::new(0u32);let __result="),
+            &format!(";crate::__r1::verdict({id},{row}.get(),__result)}}"),
+        );
+        for (n, leaf) in leaves.into_iter().enumerate() {
+            self.surround(
+                leaf.span().byte_range(),
+                format!("crate::__r1::atom(&{row},{n},"),
+                ")",
+            );
+        }
+    }
+}
+impl<'ast> Visit<'ast> for Edits {
+    fn visit_expr(&mut self, e: &'ast syn::Expr) {
+        match e {
+            syn::Expr::If(x) => {
+                let at = x.if_token.span.byte_range().start;
+                self.compound(self.at("if", at), &x.cond);
+                if let syn::Expr::Let(p) = &*x.cond {
+                    let sites = [
+                        self.at("if", at),
+                        self.at("pattern_test", p.let_token.span.byte_range().start),
+                    ];
+                    let hits = |outcome: usize| {
+                        sites
+                            .iter()
+                            .flatten()
+                            .map(|id| format!("crate::__r1::hit({id},{outcome});"))
+                            .collect::<String>()
+                    };
+                    if sites.iter().any(Option::is_some) {
+                        let then = format!("{{{}", hits(1));
+                        if let Some((_, otherwise)) = &x.else_branch {
+                            self.surround(x.then_branch.span().byte_range(), then, "}");
+                            self.surround(
+                                otherwise.span().byte_range(),
+                                format!("{{{}", hits(0)),
+                                "}",
+                            );
+                        } else {
+                            self.surround(
+                                x.then_branch.span().byte_range(),
+                                then,
+                                &format!("}}else{{{}}}", hits(0)),
+                            );
+                        }
+                    }
+                }
+            }
+            syn::Expr::While(x) => self.compound(
+                self.at("while", x.while_token.span.byte_range().start),
+                &x.cond,
+            ),
+            syn::Expr::Match(x) => {
+                if let Some(id) = self.at("match", x.match_token.span.byte_range().start) {
+                    for (n, arm) in x.arms.iter().enumerate() {
+                        self.surround(
+                            arm.body.span().byte_range(),
+                            format!("{{crate::__r1::hit({id},{n});"),
+                            "}",
+                        );
+                    }
+                }
+            }
+            syn::Expr::Binary(x) if matches!(x.op, syn::BinOp::And(_) | syn::BinOp::Or(_)) => {
+                let pos = e.span().byte_range();
+                self.compound(self.binary.get(&(pos.start, pos.end)).copied(), e);
+            }
+            _ => {}
+        }
+        visit::visit_expr(self, e);
+    }
+    fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
+        if call.method == "pre_exec" {
+            // No recording, locks, or allocations between fork and exec.
+            self.exclude(call.span().byte_range());
+        } else {
+            visit::visit_expr_method_call(self, call);
+        }
+    }
+    fn visit_item_fn(&mut self, f: &'ast syn::ItemFn) {
+        if f.sig.constness.is_none() {
+            visit::visit_item_fn(self, f);
+        } else {
+            self.exclude(f.span().byte_range());
+        }
+    }
+    fn visit_impl_item_fn(&mut self, f: &'ast syn::ImplItemFn) {
+        if f.sig.constness.is_none() {
+            visit::visit_impl_item_fn(self, f);
+        } else {
+            self.exclude(f.span().byte_range());
+        }
+    }
+    fn visit_local(&mut self, local: &'ast syn::Local) {
+        if let Some(id) = self.at("let_else", local.let_token.span.byte_range().start)
+            && let Some((_, otherwise)) = local.init.as_ref().and_then(|i| i.diverge.as_ref())
+        {
+            self.surround(
+                otherwise.span().byte_range(),
+                format!("{{crate::__r1::hit({id},0);"),
+                "}",
+            );
+            self.surround(
+                local.span().byte_range(),
+                String::new(),
+                &format!("crate::__r1::hit({id},1);"),
+            );
+        }
+        visit::visit_local(self, local);
+    }
+    fn visit_arm(&mut self, a: &'ast syn::Arm) {
+        if let Some((_, g)) = &a.guard {
+            self.compound(self.at("match_guard", g.span().byte_range().start), g);
+        }
+        visit::visit_arm(self, a);
+    }
+}
+
+fn instrument(root: &Path, inventory: &Value, target: &str) -> Vec<(String, String)> {
+    let mut originals = vec![];
+    let mut changes = BTreeMap::<&str, Edits>::new();
+    for (id, d) in inventory["decisions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+    {
+        if d["target"] != target {
+            continue;
+        }
+        let file = d["location"]["file"].as_str().unwrap();
+        // Cross-package includes can also compile in an uninstrumented dependency.
+        if target == "weekend-db-fuzz::weekend_db_fuzz" && !file.starts_with("fuzz/src/") {
+            continue;
+        }
+        changes.entry(file).or_default().add(id, d);
+    }
+    for (file, mut edits) in changes {
+        let src = fs::read_to_string(root.join(file)).unwrap();
+        assert_eq!(
+            format!("{:x}", Sha256::digest(&src)),
+            inventory["files"][file],
+            "{file}"
+        );
+        edits.visit_file(&syn::parse_file(&src).unwrap());
+        let output = edits.emit(&src);
+        originals.push((file.to_owned(), src));
+        fs::write(root.join(file), output).unwrap();
+    }
+    let entry = inventory["targets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["target"] == target)
+        .unwrap()["entry"]
+        .as_str()
+        .unwrap();
+    let mut text = fs::read_to_string(root.join(entry)).unwrap();
+    text.push_str("\n#[allow(dead_code)] mod __r1 {\n");
+    text.push_str(&format!(
+        "const COUNT: usize = {};\n",
+        inventory["decisions"].as_array().unwrap().len()
+    ));
+    text.push_str(include_str!("trace/probes.rs"));
+    text.push_str("\n}\n");
+    assert!(originals.iter().any(|(path, _)| path == entry));
+    fs::write(root.join(entry), text).unwrap();
+    originals
+}
+
+const TARGETS: &[(&str, &str, &[&str])] = &[
+    (
+        "xtask::xtask",
+        "Cargo.toml",
+        &["-p", "xtask", "--bin", "xtask"],
+    ),
+    (
+        "weekend-decision-inventory::weekend-decision-inventory",
+        "tools/decision-inventory/Cargo.toml",
+        &["--bin", "weekend-decision-inventory"],
+    ),
+    (
+        "weekend-db-fuzz::weekend_db_fuzz",
+        "fuzz/Cargo.toml",
+        &["--lib"],
+    ),
+    (
+        "weekend-sqlite-baseline::sqlite-comparator",
+        "tools/sqlite-baseline/Cargo.toml",
+        &["--bin", "sqlite-comparator"],
+    ),
+    (
+        "weekend-resource-envelope::weekend-compound-resource",
+        "tools/resource-envelope/Cargo.toml",
+        &["--bin", "weekend-compound-resource"],
+    ),
+];
+
+#[test]
+#[ignore = "builds separate instrumented test binaries"]
+fn observe_tooling() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let base = root.join("target/r1/review");
+    let inventory: Value =
+        serde_json::from_slice(&fs::read(base.join("inventory.json")).unwrap()).unwrap();
+    let scratch = root
+        .join("target/r1/observed")
+        .join(if cfg!(debug_assertions) {
+            "debug"
+        } else {
+            "release"
+        });
+    fs::create_dir_all(&scratch).unwrap();
+    let copy = scratch.join("checkout");
+    fs::create_dir(&copy)
+        .expect("use a fresh checkout directory, preserve any interrupted trace before retrying");
+    let previous = scratch.join("observations.json");
+    if previous.try_exists().unwrap() {
+        fs::remove_file(previous).unwrap();
+    }
+    let files = Command::new("git")
+        .current_dir(&root)
+        .args(["ls-files", "-z"])
+        .output()
+        .unwrap();
+    assert!(files.status.success());
+    for file in std::str::from_utf8(&files.stdout)
+        .unwrap()
+        .split_terminator('\0')
+    {
+        let path = copy.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::copy(root.join(file), path).unwrap();
+    }
+    let events = copy.join("events");
+    assert!(!events.exists());
+    for (file, expected) in inventory["files"].as_object().unwrap() {
+        let bytes = fs::read(copy.join(file)).unwrap();
+        assert_eq!(format!("{:x}", Sha256::digest(bytes)), *expected, "{file}");
+    }
+    let mut suites = BTreeMap::new();
+    let command = |manifest: &str, action: &str| {
+        let mut cmd = Command::new("cargo");
+        cmd.current_dir(&copy)
+            .env("R1_EVENTS", &events)
+            .env("CARGO_TARGET_DIR", scratch.join("build"))
+            .args([
+                action,
+                "--offline",
+                "--locked",
+                "--all-features",
+                "--manifest-path",
+                manifest,
+            ]);
+        if !cfg!(debug_assertions) {
+            cmd.arg("--release");
+        }
+        cmd
+    };
+
+    for &(target, manifest, args) in TARGETS {
+        let originals = instrument(&copy, &inventory, target);
+        let mut cmd = command(manifest, "test");
+        cmd.args(args).args(["--", "--test-threads=3"]);
+        // This one reads the actual source and checks the exact mutation
+        // selectors. It must run in the unmodified workspace suite.
+        if target == "xtask::xtask" {
+            cmd.args([
+                "--skip",
+                "mutations::tests::every_frozen_expression_still_matches_current_production_source",
+            ]);
+        }
+        let output = cmd.stderr(std::process::Stdio::inherit()).output().unwrap();
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert!(output.status.success(), "{target}: {stdout}");
+        let passed = stdout
+            .lines()
+            .filter(|l| l.starts_with("test ") && l.ends_with(" ... ok"))
+            .count();
+        assert!(
+            passed > 0 && stdout.contains(&format!("test result: ok. {passed} passed; 0 failed;")),
+            "{target}: {stdout}"
+        );
+        println!("{target} {passed} passed");
+        suites.insert(target.to_owned(), passed);
+        for (path, src) in originals {
+            fs::write(copy.join(path), src).unwrap();
+        }
+    }
+    for (name, marker) in [
+        ("memory", "Historical Alice, current Alicia"),
+        ("file", "Reopened current Alicia and retained Alice"),
+        ("raw_tasks", "Restored done=false from checkpoint"),
+        ("simulated", "ambiguous publication resolved by recovery"),
+        ("typed", "preserved nickname"),
+        ("study_progress", "Later reviewed edit"),
+        ("crdt_policy_migration", "repeat sync adds no commits"),
+        ("storage_lifecycle", "verified_compact_after_release32,"),
+    ] {
+        let target = format!("weekend-db::{name}");
+        let originals = instrument(&copy, &inventory, &target);
+        let disk = matches!(name, "file" | "typed" | "storage_lifecycle");
+        let runs = if name == "typed" { 2 } else { 1 };
+        for pass in 0..runs {
+            let mut cmd = command("Cargo.toml", "run");
+            cmd.args(["--example", name]);
+            if disk && pass == 0 {
+                cmd.arg("--").arg(copy.join(format!("fixture-{name}")));
+            }
+            let output = cmd.stderr(std::process::Stdio::inherit()).output().unwrap();
+            let stdout = String::from_utf8(output.stdout).unwrap();
+            assert!(
+                output.status.success() && stdout.contains(marker),
+                "{name}: {stdout}"
+            );
+        }
+        println!("{target} {runs} passed");
+        suites.insert(target, runs);
+        for (path, src) in originals {
+            fs::write(copy.join(path), src).unwrap();
+        }
+    }
+    let raw = fs::read_to_string(&events).unwrap();
+    let mut rows = BTreeMap::new();
+    for line in raw.lines() {
+        let mut fields = line.splitn(3, '\t');
+        let id: usize = fields.next().unwrap().parse().unwrap();
+        let code: u32 = fields.next().unwrap().parse().unwrap();
+        let test = fields.next().unwrap().trim_matches('"');
+        let d = &inventory["decisions"][id];
+        assert!(suites.contains_key(d["target"].as_str().unwrap()));
+        rows.entry(d["id"].as_str().unwrap())
+            .or_insert_with(BTreeMap::new)
+            .entry(code)
+            .or_insert(test);
+    }
+    for target in suites.keys() {
+        assert!(
+            rows.keys().any(|id| id.starts_with(&format!("{target}:"))),
+            "no observations for {target}"
+        );
+    }
+    let report = serde_json::json!({
+        "source": inventory["source_set_sha256"],
+        "probe":fingerprint(),
+        "profile": if cfg!(debug_assertions){"debug"}else{"release"},
+        "suites":suites,
+        "rows":rows,
+    });
+    let output = scratch.join("observations.json");
+    fs::write(copy.join("complete"), serde_json::to_vec(&report).unwrap()).unwrap();
+    fs::rename(copy.join("complete"), output).unwrap();
+    fs::remove_dir_all(copy).unwrap();
+}
+
+#[path = "trace/check.rs"]
+mod check;
+
+#[test]
+fn constant_and_child_setup_code_are_left_untouched() {
+    let code = "const fn f(){one()} fn g(){command.pre_exec(||two()); three()}";
+    let mut edits = Edits::default();
+    for name in ["one", "two", "three"] {
+        let offset = code.find(name).unwrap();
+        edits.surround(offset..offset + name.len() + 2, "logged(".into(), ")");
+    }
+    edits.visit_file(&syn::parse_file(code).unwrap());
+    assert_eq!(edits.emit(code), code.replace("three()", "logged(three())"));
+}
+
+#[test]
+fn probes_wrap_nested_expressions_without_reordering_or_repeating_them() {
+    let mut edits = Edits::default();
+    edits.surround(0..3, "leaf(".into(), ")");
+    edits.surround(0..9, "both(".into(), ")");
+    edits.surround(0..3, "inner(".into(), ")");
+    edits.surround(6..9, "leaf(".into(), ")");
+    assert_eq!(
+        edits.emit("a()|| b()"),
+        "both(leaf(inner(a()))|| leaf(b()))"
+    );
+}

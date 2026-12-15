@@ -97,3 +97,111 @@ table and the receipts. Regenerate the complete queue on demand.
 3. Reassess the remaining A defaults by function before spending the
    same effort on workload setup or examples. Keep unresolved native
    and delegated obligations visible in the release gates.
+
+## Compare executed rows
+
+The [plan replay](../tools/decision-inventory/tests/plan.rs) checks the
+work category, owner, target and ordered alternatives of every open
+tooling record. It evaluates the proposed Boolean pairs separately.
+The [observation test](../tools/decision-inventory/tests/trace.rs)
+answers a different question. Which inputs reached the source when
+the existing tests and examples ran?
+
+To reproduce the macOS arm64 observation, fetch the locked dependencies
+for the root workspace, decision inventory, fuzz library, SQLite baseline
+and resource envelope first. Use a Git checkout with Rust 1.100.0.
+The commands below use only the local Cargo cache.
+
+```sh
+cargo +1.100.0 r1-review
+manifest=tools/decision-inventory/Cargo.toml
+for mode in debug release; do
+  flag=
+  if [ "$mode" = release ]; then flag=--release; fi
+  cargo +1.100.0 test --locked --offline --workspace --all-features $flag
+  cargo +1.100.0 test --locked --offline --manifest-path "$manifest" $flag
+  cargo +1.100.0 test --locked --offline --manifest-path "$manifest" $flag \
+    --test plan replay_every_tooling_pair -- --exact --ignored --nocapture
+  cargo +1.100.0 test --locked --offline --manifest-path "$manifest" $flag \
+    --test trace observe_tooling -- --exact --ignored --nocapture
+done
+cargo +1.100.0 test --locked --offline --manifest-path "$manifest" \
+  --test trace check::compare_profiles -- --exact --ignored --nocapture
+```
+
+The opt-in trace copies tracked files into a fresh directory under
+`target/r1/observed/<profile>` and checks source hashes before adding
+probes. Each target gets its own edits. The next target starts with the
+original files. The exact-selector test reads source text, so it runs
+only in the unmodified workspace suite. The instrumented run excludes
+constant functions and the child setup inside `pre_exec`. It leaves
+cross-package includes of the fuzz library alone because the same files
+also compile as dependencies. Macro expansions, unsupported expressions,
+platform-specific paths and unselected binaries can remain unobserved.
+The probes can affect timing and temporary lifetimes. Use the normal
+suite for acceptance and performance measurements.
+
+A failed run leaves its checkout for diagnosis. Move that checkout aside
+before retrying. A successful run removes its copy and writes
+`observations.json` with source and probe fingerprints, suite counts and
+the first reporting thread for each outcome. The [independent comparison](../tools/decision-inventory/tests/trace/check.rs)
+requires matching fingerprints and evaluates each profile separately.
+It produces `target/r1/observed/comparison.tsv`, keyed by full decision ID.
+A row marked `complete` satisfies the observation rule below. A row
+marked `partial` has at least one event. `unseen` means no event.
+
+| Construct | Observation rule per profile |
+| --- | --- |
+| Residual | The operand of `?` both continued and returned an error or absence. |
+| Iteration | The iterator yielded one and multiple items and reached exhaustion for empty, singleton and longer inputs. A break alone supplies no exhaustion event. |
+| Match | Every indexed arm body ran. |
+| Pattern, let-else or simple predicate | Both outcomes occurred. |
+| Compound predicate | For each atom, a false and a true evaluation changed the result and all other jointly evaluated atoms agreed. The checker replays the result and short-circuit mask. A skipped atom cannot witness its own pair. |
+
+The trace stores up to 15 atoms in a 32-bit row. Bit zero is the result.
+Each two-bit field from bit one upward encodes skipped, false or true as
+0, 1 or 2. Wider expressions remain unobserved. This is source-level
+masking evidence and cannot establish compiler MC/DC, a particular error
+code, cleanup, or detection of a changed implementation.
+
+The comparison checks the new named verdict controls and requires the
+observations in the following ledgers on replay. The ledgers store compact
+witness references. Keep the raw profile outputs local.
+
+| Ledger | Required evidence | Disposition |
+| --- | --- | --- |
+| [Examples and diagnostics](decisions/tooling-observed-examples.md) | The site ran and the program produced its checked output | E for Tier C smoke coverage |
+| [Verdicts](decisions/tooling-observed-verdicts.md) | Both profiles satisfy the source rule | G pending control review |
+| [Campaigns](decisions/tooling-observed-campaigns.md) | Both profiles satisfy the source rule | G pending control review |
+| [Inventory and comparator](decisions/tooling-observed-inventory.md) | Both profiles satisfy the source rule | G pending control review |
+| [Deterministic replay](decisions/tooling-observed-replay.md) | Both profiles satisfy the source rule | G pending control review |
+
+## Process verdict controls
+
+For ordinary success, start with exit zero, verified cleanup, no error
+and no stop, timeout or cancellation. Toggle each condition separately.
+For an intentional stop, start with the stop flag and the expected kill
+status. A timeout or cancellation still vetoes it. The operation that
+requested the stop must explicitly accept this outcome.
+
+The campaign fixture checks three positive rows. They are ordinary
+success, a positive exit with a matching nonempty stderr marker, and
+that same failure with its exact supervisor diagnostic. A mismatched
+diagnostic, missing status, signal, disabled cleanup proof, cleanup
+error, stop, cancellation or timeout invalidates the result. An empty or
+absent marker cannot establish an expected failure. The nested condition
+`no failure || (expected && exact diagnostic)` uses the no-failure,
+wrong-diagnostic, unexpected-diagnostic and exact-diagnostic paths.
+The manifest stores the input vectors for every conjunction prefix and
+the two branches of the expected-outcome match.
+
+Run the 19 new mutations and the revised baseline mutation from a clean
+checkout. The previous baseline mutation used `Report::success()`, which
+now rejects the same interrupted outcomes. Its replacement removes all
+checks except the exit code. Use the same selection with `--release` and
+a separate output directory.
+
+```sh
+cargo +1.100.0 xtask mutations --toolchain 1.100.0 \
+  --case r1-batch- --case r1-tier-baseline-report --output target/batch-debug
+```

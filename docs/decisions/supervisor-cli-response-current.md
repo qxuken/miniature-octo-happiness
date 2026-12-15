@@ -21,14 +21,14 @@ source spans are identical to the previous proof.
 
 | Source | SHA-256 |
 | --- | --- |
-| `xtask/src/supervise.rs` | `41fe85d5b46bac45001a2e724b4b2d25ad737e5dfc1c5c522620bf0513be705d` |
+| `xtask/src/supervise.rs` | `38dfdc2d4277992317fb1f675abc0ad57bb18059fa7ba6a8e7b26a4215bdf175` |
 
 | Status | Target | Position | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| C | xtask::xtask | xtask/src/supervise.rs:229:12– | 6500..6503 | pattern_test | run_controlled | The same Some or None input drives the initial-report guard. |
-| C | xtask::xtask | xtask/src/supervise.rs:250:12– | 7362..7365 | pattern_test | run_controlled | The same Some or None input drives the terminal-report guard. |
-| C | xtask::xtask | xtask/src/supervise.rs:243:12– | 7097..7100 | pattern_test | run_controlled | The same Ok or Err input drives the recorded launch error. |
-| E | xtask::xtask | xtask/src/supervise.rs:214:9– | 5925..5928 | for_iteration | run_controlled | Preflight inspects both outputs and the optional report. A rejected third path prevents both log acquisitions and preserves the existing report. |
+| C | xtask::xtask | xtask/src/supervise.rs:234:12– | 6653..6656 | pattern_test | run_controlled | The same Some or None input drives the initial-report guard. |
+| C | xtask::xtask | xtask/src/supervise.rs:255:12– | 7515..7518 | pattern_test | run_controlled | The same Some or None input drives the terminal-report guard. |
+| C | xtask::xtask | xtask/src/supervise.rs:248:12– | 7250..7253 | pattern_test | run_controlled | The same Ok or Err input drives the recorded launch error. |
+| E | xtask::xtask | xtask/src/supervise.rs:219:9– | 6078..6081 | for_iteration | run_controlled | Preflight inspects both outputs and the optional report. A rejected third path prevents both log acquisitions and preserves the existing report. |
 
 ## Qualification
 
