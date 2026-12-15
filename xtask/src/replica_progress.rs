@@ -1190,9 +1190,17 @@ mod tests {
         assert_eq!(current["last_durable"]["age_ms"], 0);
     }
     #[cfg(unix)]
-    fn script(binary: &Path, content: &str) {
-        fs::write(binary, format!("#!/bin/sh\n{content}\n")).unwrap();
-        fs::set_permissions(binary, fs::Permissions::from_mode(0o700)).unwrap();
+    fn script(binary: &Path, content: &str) -> PathBuf {
+        // A parallel fork can inherit the writer and make exec fail with
+        // ETXTBSY. Only the checked-in launcher is ever executed directly.
+        let body = binary.with_added_extension("body");
+        fs::write(&body, content).unwrap();
+        if !binary.is_symlink() {
+            let launcher =
+                Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/replica-progress.sh");
+            symlink(launcher, binary).unwrap();
+        }
+        body
     }
     #[cfg(unix)]
     fn describe_rows(revision: &str, identity: &str) -> String {
@@ -1381,7 +1389,10 @@ printf 'follower durable_revision=%s stream={STREAM} digest={}\n' "$next"
         let tmp = Scratch::new(&std::env::temp_dir(), "replica-output").unwrap();
         let options = options(tmp.path());
         #[cfg(unix)]
-        script(&options.binary, "head -c 9000 /dev/zero; exec sleep 30");
+        let _body = script(&options.binary, "head -c 9000 /dev/zero; exec sleep 30");
+        // Model a sibling fork retaining the fixture writer across our launch.
+        #[cfg(target_os = "linux")]
+        let _writer = fs::OpenOptions::new().write(true).open(_body).unwrap();
         #[cfg(unix)]
         let args: &[&OsStr] = &[];
         #[cfg(windows)]
