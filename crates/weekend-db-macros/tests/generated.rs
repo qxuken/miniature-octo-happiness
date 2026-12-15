@@ -4,6 +4,10 @@
 use std::cell::RefCell;
 use weekend_db_macros::{Record, Resolution};
 
+mod record {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/record.rs"));
+}
+
 mod api {
     #[derive(Debug, PartialEq, Eq)]
     pub enum Error {
@@ -97,6 +101,40 @@ struct Composite<const AUTO: bool> {
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Record)]
 #[record(crate = "crate::api", key = b"empty", format = b"EMPTY001", fields())]
 struct Empty {}
+
+#[test]
+fn declaration_order_is_independent_of_the_explicit_record_wire_order() {
+    // Use the declaration exercised by the byte and call-order oracle below.
+    let file = syn::parse_file(include_str!("generated.rs")).unwrap();
+    let composite = file
+        .items
+        .into_iter()
+        .find_map(|item| match item {
+            syn::Item::Struct(s) if s.ident == "Composite" => Some(s),
+            _ => None,
+        })
+        .unwrap();
+    let expand = |s: syn::ItemStruct| record::expand(s.into()).unwrap().to_string();
+    let expected = expand(composite.clone());
+    let fields: Vec<_> = composite.fields.iter().collect();
+    assert_eq!(fields.len(), 3);
+    for order in [[0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+        let mut reordered = composite.clone();
+        for (field, index) in reordered.fields.iter_mut().zip(order) {
+            *field = fields[index].clone();
+        }
+        assert_eq!(expand(reordered), expected, "{order:?}");
+    }
+    let mut different = composite;
+    let attr = different
+        .attrs
+        .iter_mut()
+        .find(|a| a.path().is_ident("record"))
+        .unwrap();
+    *attr = syn::parse_quote!(#[record(crate="crate::api", key=b"composite",
+        format=b"ORDER001",fields(first,second,ignored),resolve=AUTO)]);
+    assert_ne!(expand(different), expected);
+}
 
 #[test]
 fn emitted_codec_has_explicit_wire_order_and_exact_length_guards() {

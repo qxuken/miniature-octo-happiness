@@ -8,6 +8,37 @@
 mod ui;
 use std::{fs, process::Command};
 
+// Compare the library diagnostic before rustc adds its location and context.
+mod model {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/model.rs"));
+}
+mod record {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/record.rs"));
+}
+mod resolution {
+    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/resolution.rs"));
+}
+
+#[test]
+fn each_ui_case_has_one_matching_expansion_error() {
+    for (derive, source, expected, ..) in ui::CASES {
+        let input = syn::parse_str(source).unwrap();
+        let result = match derive {
+            "Model" => model::expand(input),
+            "Record" => record::expand(input),
+            "Resolution" => resolution::expand(input),
+            _ => panic!("unknown derive {derive}"),
+        };
+        let mut errors = result.unwrap_err().into_iter();
+        assert_eq!(
+            errors.next().unwrap().to_string(),
+            expected,
+            "{derive}: {source}"
+        );
+        assert!(errors.next().is_none(), "{derive}: {source}");
+    }
+}
+
 fn diagnostic_environment(command: &mut Command) {
     // Include command-local overrides so regression tests need no process-wide
     // environment mutation (which would race with parallel tests).

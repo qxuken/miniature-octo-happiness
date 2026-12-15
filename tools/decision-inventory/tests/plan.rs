@@ -1,0 +1,238 @@
+//! Replay the emitted plan without importing the classifier, pair builder
+//! or ledger evaluator. CI runs this after the single strict reconciliation.
+use serde_json::Value;
+use std::{fs, path::Path};
+
+// Check every work order, including decisions which have no Boolean table.
+// Keep the expected alternatives here independent of both scanner and planner.
+fn contract(kind: &str, width: usize, labels: &[Value]) -> Option<&'static str> {
+    let (work, expected) = match kind {
+        "try_propagation" => ("propagation", ["continue", "propagate_residual"]),
+        "for_iteration" => ("iteration", ["next_item", "finished"]),
+        "pattern_test" => ("alternatives", ["matches", "does_not_match"]),
+        "let_else" => ("alternatives", ["matches", "else"]),
+        "match" => {
+            return (width == 1
+                && !labels.is_empty()
+                && labels
+                    .iter()
+                    .all(|a| a.as_str().is_some_and(|a| !a.is_empty())))
+            .then_some("alternatives");
+        }
+        "if" => ("predicate", ["then", "else_or_continue"]),
+        "while" => ("predicate", ["body", "exit"]),
+        "match_guard" => ("predicate", ["accept_arm", "try_next_arm"]),
+        "short_circuit_and" | "short_circuit_or" if width >= 2 => {
+            ("predicate", ["evaluate_rhs", "skip_rhs"])
+        }
+        _ => return None,
+    };
+    if width == 0 || (work != "predicate" && width != 1) || labels != expected {
+        return None;
+    }
+    Some(if width > 64 { "manual" } else { work })
+}
+
+#[test]
+fn reject_missing_reversed_and_unknown_alternatives() {
+    let labels = ["continue".into(), "propagate_residual".into()];
+    assert_eq!(contract("try_propagation", 1, &labels), Some("propagation"));
+    assert_eq!(contract("try_propagation", 2, &labels), None);
+    assert_eq!(contract("try_propagation", 1, &labels[..1]), None);
+    assert_eq!(contract("unknown", 1, &labels), None);
+    assert_eq!(contract("match", 1, &[]), None);
+    assert_eq!(contract("match", 1, &[Value::Null]), None);
+    let mut reversed = labels;
+    reversed.reverse();
+    assert_eq!(contract("try_propagation", 1, &reversed), None);
+    let labels = ["body".into(), "exit".into()];
+    assert_eq!(contract("while", 0, &labels), None);
+    assert_eq!(contract("while", 64, &labels), Some("predicate"));
+    assert_eq!(contract("while", 65, &labels), Some("manual"));
+}
+
+// Read the postfix tree from its root, consuming the right operand first.
+fn eval(formula: &mut std::str::Bytes<'_>, inputs: &mut std::str::Bytes<'_>) -> bool {
+    match formula.next_back().unwrap() {
+        b'x' => match inputs.next_back().unwrap() {
+            b'0' => false,
+            b'1' => true,
+            _ => panic!("non-Boolean input"),
+        },
+        b'&' => eval(formula, inputs) & eval(formula, inputs),
+        b'|' => eval(formula, inputs) | eval(formula, inputs),
+        _ => panic!("unknown operator"),
+    }
+}
+
+fn outcome(postfix: &str, bits: &str) -> bool {
+    let (mut formula, mut inputs) = (postfix.bytes(), bits.bytes());
+    let value = eval(&mut formula, &mut inputs);
+    assert_eq!(formula.next(), None);
+    assert_eq!(inputs.next(), None);
+    value
+}
+
+#[test]
+fn independent_evaluator_keeps_left_and_right_inputs_in_source_order() {
+    for i in 0..8 {
+        let bits = format!("{i:03b}");
+        let (a, b, c) = (i & 4 != 0, i & 2 != 0, i & 1 != 0);
+        assert_eq!(outcome("xx&x|", &bits), (a && b) || c);
+        assert_eq!(outcome("xxx|&", &bits), a && (b || c));
+    }
+}
+
+#[test]
+#[ignore = "requires cargo r1-review output from this checkout"]
+fn replay_every_tooling_pair() {
+    let read = |file: &str| -> Value {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/r1/review")
+            .join(file);
+        serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+    };
+    let inventory = read("inventory.json");
+    let review = read("review.json");
+    assert_eq!(inventory["source_set_sha256"], review["source_set_sha256"]);
+    let decisions = inventory["decisions"].as_array().unwrap();
+    let records = review["records"].as_array().unwrap();
+    assert_eq!(records.len(), decisions.len());
+    let mut checked = 0;
+    let mut contracts = 0;
+    for (d, r) in decisions.iter().zip(records) {
+        let id = d["id"].as_str().unwrap();
+        assert_eq!(id, r["id"]);
+        let tooling = review["target_scopes"][d["target"].as_str().unwrap()] == "tooling";
+        assert_eq!(tooling, r["scope"] == "tooling", "{id}");
+        assert_eq!(r.get("tooling_tier").is_some(), tooling, "{id}");
+        if tooling {
+            assert!(
+                matches!(r["tooling_tier"].as_str(), Some("A" | "B" | "C")),
+                "{id}"
+            );
+        }
+        let open = tooling && r["disposition"] == "G";
+        assert_eq!(r.get("suggestion").is_some(), open, "{id}");
+        let width = d["conditions"].as_array().unwrap().len();
+        if open {
+            let hint = &r["suggestion"];
+            assert_eq!(hint["owner"], d["owner"], "{id}");
+            assert_eq!(r["target"], d["target"], "{id}");
+            let work = contract(
+                d["kind"].as_str().unwrap(),
+                width,
+                d["alternatives"].as_array().unwrap(),
+            )
+            .unwrap_or_else(|| panic!("missing contract for {id}"));
+            assert_eq!(hint["work"], work, "{id}");
+            contracts += 1;
+        }
+        let boolean = matches!(
+            d["kind"].as_str(),
+            Some("if" | "while" | "match_guard" | "short_circuit_and" | "short_circuit_or")
+        );
+        let pairs = r["suggestion"].get("draft_pairs");
+        assert_eq!(pairs.is_some(), open && boolean && width <= 64, "{id}");
+        let Some(pairs) = pairs else { continue };
+        let rows = pairs.as_array().unwrap();
+        assert_eq!(rows.len(), width, "{id}");
+        let formula = d["boolean_postfix"].as_str().unwrap();
+        for (i, row) in rows.iter().enumerate() {
+            let [lo, hi] = row.as_array().unwrap().as_slice() else {
+                panic!("invalid pair in {id}")
+            };
+            let (lo, hi) = (lo.as_str().unwrap(), hi.as_str().unwrap());
+            assert_eq!((lo.len(), hi.len()), (width, width), "{id}");
+            for (j, (a, b)) in lo.bytes().zip(hi.bytes()).enumerate() {
+                assert_eq!(a != b, i == j, "{id} input {i}");
+            }
+            assert!(
+                !outcome(formula, lo) && outcome(formula, hi),
+                "{id} input {i}"
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked > 0);
+    assert_eq!(review["individual_gap_counts"]["tooling"], contracts);
+    println!("Checked {contracts} open tooling contracts");
+    println!("Replayed {checked} tooling pairs");
+}
+
+#[path = "plan/source.rs"]
+mod source;
+
+// Exercise the injected return checker itself on the normal CI path. These
+// fixtures do not depend on an observation report or a subprocess.
+mod flow {
+    include!("trace/flow_probe.rs");
+
+    fn other_error(_: std::any::TypeId, text: &'static str) -> Box<dyn Any> {
+        Box::new(text)
+    }
+
+    #[test]
+    fn only_the_private_return_signal_can_end_a_fault_trial() {
+        let result: Result<(), String> = fixture(|| {
+            let frame = Frame::default();
+            frame.selected.set(Some((5, 1)));
+            frame.finish(Err(EXPECTED.into()))
+        });
+        assert!(result.is_ok());
+        let unrelated =
+            catch_unwind(|| fixture::<()>(|| std::panic::panic_any(42_u64))).unwrap_err();
+        assert_eq!(unrelated.downcast_ref::<u64>(), Some(&42));
+        let normal: Result<(), &str> = fixture(|| Err("ordinary fixture failure"));
+        assert_eq!(normal, Err("ordinary fixture failure"));
+    }
+
+    #[test]
+    fn the_owner_must_preserve_the_residual_without_continuing() {
+        for (continued, outcome) in [
+            (true, Ok(())),
+            (true, Err(EXPECTED)),
+            (false, Err(OTHER)),
+            (false, Ok(())),
+        ] {
+            let verdict = catch_unwind(|| {
+                fixture(|| {
+                    let frame = Frame::default();
+                    frame.selected.set(Some((7, 2)));
+                    if continued {
+                        frame.after(7, ());
+                    }
+                    frame.finish(outcome)
+                })
+            });
+            let message = verdict.unwrap_err().downcast::<String>().unwrap();
+            assert!(message.contains("WDB_OWNER_RESIDUAL 7/2"));
+        }
+    }
+
+    #[test]
+    fn genuine_errors_and_absence_are_never_recovered() {
+        let frame = Frame::default();
+        assert_eq!(Err::<(), _>("original").inject(&frame, 0), Err("original"));
+        assert_eq!(None::<u8>.inject(&frame, 0), None);
+        assert_eq!(frame.selected.get(), None);
+        assert_eq!(
+            error::<std::io::Error>(EXPECTED).unwrap().to_string(),
+            EXPECTED
+        );
+        assert_eq!(error::<String>(OTHER).as_deref(), Some(OTHER));
+        assert!(error::<u8>(EXPECTED).is_none());
+    }
+}
+
+// Exercise production discovery against tiny workspaces without scanning the
+// developer's checkout. The same fixtures run in the instrumented binary.
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+fn hash(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(bytes))
+}
+#[path = "plan/catalog.rs"]
+mod catalog;
+#[path = "../src/discovery.rs"]
+mod discovery;

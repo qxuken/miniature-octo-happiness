@@ -1232,6 +1232,49 @@ fn reject_admin(result: std::process::Output, error: weekend_db::Error) {
 }
 
 #[test]
+fn admin_profiles_gate_each_logical_command_before_reporting_success() {
+    use weekend_db::Error;
+    let dir = Trial::new("admin-logical-profile");
+    let wire = include_bytes!("fixtures/logical-v1.bin").as_slice();
+    let input = dir.0.join("input");
+    fs::write(&input, wire).unwrap();
+
+    for (import, export) in [("import", "export"), ("import-stream", "export-stream")] {
+        let db = dir.0.join(import);
+        let output = dir.0.join(export);
+        for (command, source, destination) in [(import, &input, &db), (export, &db, &output)] {
+            let run = |profile: &str| {
+                Command::new(env!("CARGO_BIN_EXE_weekend-admin"))
+                    .args(["--db-limits", profile, command])
+                    .arg(source)
+                    .arg(destination)
+                    .output()
+                    .unwrap()
+            };
+            let invalid = run("max_depth=65");
+            assert!(invalid.stdout.is_empty());
+            reject_admin(invalid, Error::Invalid);
+            assert!(!destination.try_exists().unwrap());
+
+            let limited = run("max_entries=0");
+            assert!(limited.stdout.is_empty());
+            reject_admin(limited, Error::Limit);
+            if command == "export-stream" {
+                // Streaming opens the output before checking the source.
+                assert_eq!(fs::metadata(destination).unwrap().len(), 0);
+                fs::remove_file(destination).unwrap();
+            } else {
+                assert!(!destination.try_exists().unwrap());
+            }
+
+            let retry = invoke_admin(command, source, destination, &[]);
+            assert!(retry.status.success(), "{command}: {retry:?}");
+        }
+        assert_eq!(fs::read(output).unwrap(), wire);
+    }
+}
+
+#[test]
 fn admin_stream_commands_preserve_error_statuses_and_round_trip_the_fixture() {
     let dir = Trial::new("admin-stream-commands");
     let wire = include_bytes!("fixtures/logical-v1.bin").as_slice();
@@ -1554,4 +1597,74 @@ fn admin_stream_reports_input_metadata_and_output_sync_errors() {
         assert!(retry.status.success(), "{retry:?}");
     }
     assert_eq!(fs::read(output).unwrap(), wire);
+}
+
+#[test]
+fn one_operator_profile_covers_import_and_offline_maintenance() {
+    let dir = Trial::new("operator-profile");
+    seed(&dir.0.join("src"), 2 << 20);
+    let run = |profile: bool, args: &[&str]| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_weekend-admin"));
+        if profile {
+            cmd.args([
+                "--db-limits",
+                "max_bytes=2097152,max_live_bytes=67108864,max_collection_keys=4097",
+            ]);
+        }
+        cmd.current_dir(&dir.0).args(args).output().unwrap()
+    };
+    for args in [
+        &["export-stream", "src", "wire"][..],
+        &["import-stream", "wire", "db"],
+        &["check", "db"],
+        &["backup", "db", "backup"],
+        &["restore", "backup", "restored"],
+        #[cfg(unix)]
+        &["compact", "restored"],
+        &["salvage", "restored", "salvaged"],
+    ] {
+        let output = run(true, args);
+        assert!(
+            output.status.success(),
+            "{args:?} {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    assert!(!run(false, &["check", "db"]).status.success());
+    for f in ["db", "backup", "restored", "salvaged"] {
+        verify(&dir.0.join(f), 2 << 20);
+    }
+}
+
+#[test]
+fn salvage_streams_a_retained_blob_at_the_legacy_object_ceiling() {
+    let dir = Trial::new("extended-salvage");
+    let src = dir.0.join("src");
+    let dst = dir.0.join("dst");
+    let limits = Limits {
+        max_live_bytes: 2 << 20,
+        ..options().limits
+    };
+    let db = Database::create_file_with_options(
+        &src,
+        DatabaseOptions::from(limits).with_file_capacity(FileCapacity::MiB256),
+    )
+    .unwrap();
+    let c = db.create_collection().unwrap();
+    db.put_blob(c, b"b", 64 << 20, io::repeat(23)).unwrap();
+    let id = db.retain_snapshot(&db.snapshot()).unwrap();
+    db.put_blob(c, b"b", 1, io::repeat(9)).unwrap();
+    drop(db);
+    let result = storage::salvage_file(&src, &dst, limits).unwrap();
+    assert_eq!(result.revision, 4);
+    let db = ReadOnlyDatabase::open_file(dst, limits.into()).unwrap();
+    let c = db.collection_id(1);
+    for (s, n, byte) in [
+        (db.snapshot(), 1, 9),
+        (db.retained_snapshot(id).unwrap(), 64 << 20, 23),
+    ] {
+        let mut sink = Matches(byte, 0);
+        assert_eq!(s.copy_blob(c, b"b", &mut sink).unwrap(), Some(n));
+        assert_eq!(sink.1, n as usize);
+    }
 }

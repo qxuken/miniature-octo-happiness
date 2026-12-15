@@ -232,9 +232,18 @@ impl Tree {
         }
         Ok(None)
     }
+    #[cfg(test)]
     pub(crate) fn visit(
         &self,
         mem: &Memory,
+        f: impl FnMut(&[u8], Record) -> Result<()>,
+    ) -> Result<()> {
+        self.visit_visible(mem, |_| true, f)
+    }
+    pub(crate) fn visit_visible(
+        &self,
+        mem: &Memory,
+        visible: impl Fn(&[u8]) -> bool,
         mut f: impl FnMut(&[u8], Record) -> Result<()>,
     ) -> Result<()> {
         for branch in &self.branches {
@@ -243,6 +252,9 @@ impl Tree {
                 let mut c = Cursor::new(&bytes);
                 while c.pos < bytes.len() {
                     let r = entry(mem, &mut c)?;
+                    if !visible(r.key) {
+                        continue;
+                    }
                     f(
                         r.key,
                         Record {

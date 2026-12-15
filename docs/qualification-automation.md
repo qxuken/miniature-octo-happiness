@@ -115,12 +115,19 @@ Keep the pin with the original job and plan pins. The report binds the
 supplied history. Independently check the last attempt number against
 the run because a saved history cannot detect a later omitted rerun.
 
-Each retried job replaces its previous ID, outcome and artifact suffix.
-Queued, failed and cancelled replacements invalidate earlier successes.
-Keep superseded receipts outside the replay input. Jobs omitted from a
-partial retry keep their earlier identities. A planner rerun requires
-starting over with its own plan and full dispatch. Keep the original
-evidence and reason for each retry.
+Each newly executed job replaces its previous ID, outcome and artifact
+suffix. Queued, failed and cancelled replacements invalidate earlier
+successes. Keep superseded receipts outside the replay input. A planner
+rerun requires starting over with its own plan and full dispatch.
+
+GitHub can omit unchanged jobs or copy their execution records into
+the next attempt with fresh check IDs. Save every page as returned.
+When an execution finished strictly before the new check was created,
+the verifier checks its UTC timestamps, runner, steps, outcome and
+branch against the selected execution. A matching copy keeps the
+original job ID and artifact suffix. A mismatch stops verification.
+Equal finish and creation times do not establish a copy. Keep the
+original evidence and reason for each retry.
 
 ## Plan hosted Unix downloads
 
@@ -461,6 +468,7 @@ the bundle root.
 | Key | Pinned file | Required alongside |
 |---|---|---|
 | `mac`, `linux` | `unix/<host>/audited.json` | Worker receipts and `unix/<host>-runner` |
+| `hosted_mac`, `hosted_linux` | `unix/<host>/hosted.json` | Original plans, GitHub jobs and extracted worker receipts for that host |
 | `windows_debug`, `windows_release` | `coordinator/<profile>/mutations/evidence.json` | Selection and raw worker outputs |
 | `publication` | `publication/evidence.json` | Both publication profiles |
 | `coverage_mac`, `coverage_linux` | `coverage/<host>/replay.json` | Corresponding `collector.json` |
@@ -476,13 +484,103 @@ This qualifies only the scheduled mutations and parent coverage for that
 plan. An affected run can pass with just four Unix jobs. An empty
 schedule cannot pass.
 
+### Include GitHub workers in a bundle
+
+After [pinning the extracted downloads](#pin-extracted-hosted-receipts),
+use `stage-hosted` to prepare the directory. It takes the same dispatch
+and input arguments as `verify-hosted`. For example, for a push with a
+base commit and no retries, use the following commands.
+
+```sh
+set -eo pipefail
+bundle_pin=$(cargo +1.100.0 xtask qualify stage-hosted \
+  --revision "$sha" --base "$base" --plan "$plan" --plan-sha256 "$pin" \
+  --hosted-plan "$hosted" --run-id "$run" --attempt "$attempt" \
+  --jobs jobs.json --jobs-sha256 "$jobs_pin" \
+  --input "$input" --pins-sha256 "$matrix_pin" --output "$bundle")
+cargo +1.100.0 xtask qualify verify-bundle \
+  --revision "$sha" --base "$base" --plan "$plan" --plan-sha256 "$pin" \
+  --input "$bundle" --pins-sha256 "$bundle_pin" --output "$replay"
+```
+
+Pass the original retry file and its digest to `stage-hosted` if the
+capture spans attempts. Supply a fresh destination under an existing
+parent outside the downloads. The command checks the job identities,
+compares the copied inventories with their pins and writes `pins.json`
+last. A failed copy can leave an incomplete directory. Use a fresh path
+for retry. Keep the returned digest independently.
+
+For a full candidate, add `--full` to staging while retaining the
+dispatch's original base. The command first checks every supplied
+platform against the full Git schedule, including the exact case lists.
+Use the full plan and omit `--base` for subsequent bundle verification.
+Staging accepts partial captures so operators can see missing jobs
+during replay. It never supplies coverage or private delivery receipts.
+When adding those entries, preserve the staged pins and independently
+record the digest of the resulting index.
+
+Choose one source per host. For example, use `hosted_linux` with
+local `mac`. Supplying both keys for a single host fails the check.
+Use `unix/linux` or `unix/mac` as the host directory. Place these files there.
+
+* `plan/` holds the frozen dispatch plan including `plan.json`.
+  `hosted-plan/` holds the verified GitHub plan artifact.
+* `jobs.json` holds all pages for the original attempt. Include
+  `retries.json` for subsequent partial attempts when applicable.
+* `receipts/` holds the extracted worker directories and `pins.json`.
+  Keep only entries for this host from the verified download inventory.
+  Preserve artifact names, including the original attempt suffix.
+* `hosted.json` holds numeric `run_id` and `attempt`, the original
+  `base` commit (null for a full plan), and `plan_sha256`, `jobs_sha256`
+  and `pins_sha256` for the dispatch manifest, jobs and receipt pins.
+  Include `retries_sha256` when using a retry history.
+
+Pin the descriptor in the outer bundle. Replay reconstructs both plans
+at the bundle revision. The host's ordered matrix rows and case list
+digests must match across plans. A push that ran every Linux shard can
+therefore supply Linux evidence even if macOS ran a smaller selection.
+The verifier checks each selected job and raw worker inventory. A missing
+or rejected shard leaves the host incomplete. Hosted reports identify
+the recorded runner digest. The executable remains unavailable for
+independent hashing.
+
+## Check a full candidate against one source tree
+
+On Linux or macOS add `--candidate-evidence` to `verify-bundle` and
+omit `--base`. Use a full plan. The same `pins.json` must include
+all the scheduled keys above and eight more entries in `receipts`.
+Each extra key names a directory under the bundle root. Its value is
+the SHA-256 of that directory's `evidence.json`. Preserve the full
+extracted evidence alongside each controller.
+
+| Additional keys | What replay checks |
+|---|---|
+| `macos-arm64`, `linux-arm64`, `linux-x64`, `windows-x64` | Minimum-Rust workspace and consumer results, combined package and three isolated packages per lane |
+| `fuzz` | Complete bounded ASan campaign, archived inputs, target counts, process results and retained logs |
+| `benchmark` | [Release workloads](private-delivery.md#benchmark-workload-replay-at-bc73677b), process receipts, final history sizes, source pins and recomputed summary |
+| `soak` | Bounded lifecycle rounds, executable, process cleanup, log hashes and timing summary |
+| `resource` | Resource envelope controller, source archive, worker receipt, reconstructed observations and images |
+
+The controller extracts the candidate from Git once. Both workload
+source inventories, including any driver overlays, must equal that
+tree. Build the collecting xtask inside the clean candidate checkout.
+Its repository root comes from the directory where Cargo built it.
+Changing the working directory of an existing binary leaves its
+repository root unchanged.
+
+Require exit zero, `replay.candidate_evidence == true` and
+`replay.complete == true`. Inspect `missing`, `rejected` and `degraded`
+separately. Successful rows survive a failed sibling check. This
+mode checks consistency and the presence of the named campaigns.
+Deployment budgets, campaign durations, compiler MC/DC, other native
+fault and sanitizer gates and owner acceptance still need separate review.
+
 ## Reuse existing commands
 
 Keep `coverage-executables` for collection, `r1-plan` for mutation case
 selection, `mutations --cases-file` for exact execution and `proof-set`
-for copying and validating archives. Keep each existing verifier for
-fuzzing, delivery, soak and resource evidence. These gates still need to join
-the scheduled bundle in a release-wide index. See the
+for copying and validating archives. Candidate replay calls the same
+verifiers as the individual campaign commands. See the
 [verified replay commands](coverage-executables.md#rust-replay-at-736fd9c)
 for the coverage digest and exact selection requirements.
 
@@ -626,11 +724,51 @@ gh workflow run check.yml --ref "$branch" -f tsan_only=true
 The macOS job builds the pinned runtime, checks the calibration cases and
 runs all workspace tests with all features and instrumented std. Inspect
 `workspace-sanitizer-thread` even on failure. Check the recorded source,
-command, timeout and cleanup report in `sanitizer-thread-evidence`. The
-two intentional calibration races must be detected. Any race during the
-workspace command is a failure.
+command, timeout and cleanup report in `sanitizer-thread-evidence`.
+
+The clean `errno-reuse` control must exit zero without a race report.
+For `race` and `errno-race` alone, the runner sets
+`TSAN_OPTIONS=abort_on_error=0:exitcode=66`. Darwin can otherwise
+terminate with SIGABRT after printing the warning. Each deliberate race
+must exit 66 and report a data race with a `write_volatile` frame.
+All three controls must load the pinned runtime and retire cleanly.
+The workspace runs without the override. A signal, timeout, cleanup
+failure or race in the workspace fails the check.
 
 A Windows candidate SHA takes precedence over both switches. Windows MSRV
 takes precedence over TSan. Leave all three inputs unset for a full
 manual run. Tags always select the full matrix. A branch diagnostic
 cannot replace PR merge checks or qualify a release on another tree.
+
+## Replay the coordinator before and after package download
+
+Use `verify-coordinator` on the two extracted coordinator artifacts
+from one host and attempt. Keep the original package alongside its
+first recovery directory. The second artifact contains the recovery
+directory contents at its root. Verify each ZIP against the digest
+from the GitHub artifact service before extraction. Pin the two
+`evidence.json` files independently. In the hosted job these hashes
+come from the local producer outputs before reading the downloads.
+
+```bash
+cargo +1.100.0 xtask verify-coordinator \
+  --revision "$checkout" --host "$triple" \
+  --original "$first" --original-sha256 "$first_pin" \
+  --roundtrip "$second" --roundtrip-sha256 "$second_pin"
+```
+
+Use the full Git checkout ID recorded by the package job. On a pull
+request this can be the test merge. The host is the producer's rustc
+triple. The verifier compares the delivered files, package identity,
+both fixture sources, ten command records per run, retained binaries,
+discovery transcripts and ordered recovery results in both profiles.
+It checks the original and delivered package locations separately so
+repeating the first receipt cannot satisfy the second stage. The two
+builds may produce different executable hashes. Each must match its
+own retained bytes.
+
+This command reads the archives after extraction without running
+downloaded binaries. The [live recovery test](coordinator-artifact-recovery.md)
+still exercises the pending journals, repeated lost replies, retained
+roots and original files. Independent source-tree attribution, server
+durability and operator acceptance remain separate checks.

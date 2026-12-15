@@ -79,10 +79,36 @@ fn typed_open_requires_the_exact_format_marker_without_changing_images() -> Resu
                 1
             );
             drop(store);
-        } else {
+        } else if case < 2 {
             assert!(matches!(opened, Err(Error::NotInitialized)));
+        } else {
+            assert!(matches!(opened, Err(Error::InvalidCatalog)));
         }
         assert_eq!(disk.durable_image()?, image, "case {case}");
     }
+    Ok(())
+}
+
+#[test]
+fn marker_io_failure_is_not_an_absent_store() -> Result<()> {
+    use weekend_db_typed::engine::{
+        self, DatabaseOptions,
+        storage::{Fault, FileCapacity},
+    };
+    let disk = SimulatedDisk::new()?;
+    let options = || DatabaseOptions::default().with_file_capacity(FileCapacity::MiB64);
+    drop(Store::initialize(Database::create_on_with_options(
+        disk.clone(),
+        [9; 16],
+        options(),
+    )?)?);
+    let db = Database::open_on_with_options(disk.clone(), options())?;
+    disk.arm(0, Fault::Error);
+    assert!(matches!(
+        Store::from_database(db),
+        Err(Error::Engine(engine::Error::Io))
+    ));
+    disk.clear_fault();
+    Store::from_database(Database::open_on_with_options(disk, options())?)?;
     Ok(())
 }

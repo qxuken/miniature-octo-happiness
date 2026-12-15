@@ -13,7 +13,7 @@ use clap::Args;
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
-    ffi::CString,
+    ffi::{CString, OsString},
     fs::{self, File},
     io::{BufRead, BufReader, Read},
     os::unix::ffi::OsStrExt,
@@ -26,6 +26,8 @@ const MAX_ROUNDS: u64 = 100_000;
 const MAX_ROW: u64 = 4096;
 const HARNESS: &str = "tools/soak";
 const BINARY: &str = "build/release/weekend-native-soak";
+const LOG_LIMIT: u64 = 64 * 1024 * 1024;
+const GRACE: u64 = 120;
 const ARTIFACT_EXCLUSIONS: &[&str] = &["evidence.json", "source", "build"];
 const TIMING_FIELDS: [&str; 6] = [
     "round",
@@ -46,6 +48,12 @@ pub struct Options {
     seconds: u64,
     #[arg(long, default_value_t = MAX_ROUNDS, value_parser = clap::value_parser!(u64).range(1..=100000))]
     rounds: u64,
+    /// Rotate each writer through this many pairs (four records per slot).
+    #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u64).range(1..=256))]
+    pairs_per_writer: u64,
+    /// Store a map with two references to a shared 128-byte counter payload.
+    #[arg(long)]
+    nested: bool,
 }
 
 fn integer(row: &Value, name: &str) -> Result<u64> {
@@ -54,7 +62,55 @@ fn integer(row: &Value, name: &str) -> Result<u64> {
         .with_context(|| format!("invalid soak record {name}"))
 }
 
-fn summary(mut reader: impl BufRead, round_limit: u64) -> Result<(Value, Value)> {
+// Earlier four-key receipts have neither the optional driver argument nor
+// record counts. Never interpret an invalid explicit count as that profile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Workload {
+    pairs: u64,
+    nested: bool,
+    refusal_bytes: u64,
+}
+// Historical nested receipts used a staged 8 MiB refusal. Bind that exception
+// to the driver in the verified source inventory.
+const STAGED_DRIVER: &str = "429126671ca10d6b8e05a6a69c6f4787ba331e559381c1922ce870b2be4eaf24";
+const REFUSAL_BYTES: u64 = 4224 * 1024;
+fn workload(evidence: &Value) -> Result<Option<Workload>> {
+    let nested = match evidence.get("nested") {
+        None => false,
+        Some(v) => v.as_bool().context("invalid soak nested setting")?,
+    };
+    ensure!(
+        !nested || evidence.get("pairs_per_writer").is_some(),
+        "nested soak requires pair count"
+    );
+    evidence
+        .get("pairs_per_writer")
+        .map(|n| {
+            n.as_u64()
+                .filter(|v| (1..=256).contains(v))
+                .map(|pairs| Workload {
+                    pairs,
+                    nested,
+                    refusal_bytes: if evidence["engine_source_sha256"]["tools/soak/src/main.rs"]
+                        == STAGED_DRIVER
+                    {
+                        8 * 1024 * 1024
+                    } else {
+                        REFUSAL_BYTES
+                    },
+                })
+                .context("invalid soak pair count")
+        })
+        .transpose()
+}
+
+fn summary(
+    mut reader: impl BufRead,
+    round_limit: u64,
+    profile: Option<Workload>,
+) -> Result<(Value, Value)> {
+    let expected_records = profile.map(|p| json!(4 * p.pairs));
+    let payload = profile.filter(|p| p.nested).map(|_| json!(128));
     let (mut rounds, mut reads, mut elapsed) = (0_u64, 0, 0);
     let mut cumulative_ns = 0_u128;
     let mut timing_samples: [Vec<u64>; TIMING_FIELDS.len()] = Default::default();
@@ -67,6 +123,21 @@ fn summary(mut reader: impl BufRead, round_limit: u64) -> Result<(Value, Value)>
         ensure!(size > 0, "missing soak completion");
         ensure!(size as u64 <= MAX_ROW, "oversized soak record");
         let row = delivery::json(&line)?;
+        ensure!(
+            row.get("records") == expected_records.as_ref(),
+            "soak record count differs from workload"
+        );
+        ensure!(
+            row.get("nested_bytes") == payload.as_ref(),
+            "soak payload differs from workload"
+        );
+        let refusal = profile
+            .filter(|p| p.nested && p.pairs == 256 && rounds == 8 && row["complete"] != true)
+            .map(|p| json!(p.refusal_bytes));
+        ensure!(
+            row.get("refused_compaction_bytes") == refusal.as_ref(),
+            "soak compaction refusal differs from workload"
+        );
         if row["complete"] == true {
             ensure!(
                 rounds > 0 && integer(&row, "rounds")? == rounds,
@@ -174,7 +245,11 @@ fn observe(
         result.failure,
         result.cleanup_failure
     );
-    let (last, timings) = summary(BufReader::new(File::open(&request.stdout)?), round_limit)?;
+    let (last, timings) = summary(
+        BufReader::new(File::open(&request.stdout)?),
+        round_limit,
+        workload(&c.evidence)?,
+    )?;
     verify_duration(&last, round_limit, seconds, result.elapsed_seconds)?;
     c.evidence["last_record"] = last;
     c.evidence["round_timing_ns"] = timings;
@@ -187,23 +262,116 @@ fn verify_duration(
     seconds: u64,
     observed_seconds: f64,
 ) -> Result<()> {
+    let elapsed = integer(last, "elapsed_ms")?;
+    ensure!(
+        elapsed as f64 / 1000. <= observed_seconds,
+        "soak child clock exceeds observed process duration"
+    );
     if integer(last, "rounds")? < round_limit {
         ensure!(
-            integer(last, "elapsed_ms")? >= seconds * 1000 && observed_seconds >= seconds as f64,
+            elapsed >= seconds * 1000 && observed_seconds >= seconds as f64,
             "soak ended before reaching its round or duration limit"
         );
     }
     Ok(())
 }
 
+fn build_command(output: &Path) -> Vec<OsString> {
+    let mut build = cmd([
+        "cargo",
+        "build",
+        "--offline",
+        "--locked",
+        "--release",
+        "--manifest-path",
+    ]);
+    build.extend([
+        path(output.join("source").join(HARNESS).join("Cargo.toml")),
+        "--target-dir".into(),
+        path(output.join("build")),
+    ]);
+    build
+}
+
+fn driver_command(
+    output: &Path,
+    seconds: u64,
+    rounds: u64,
+    profile: Option<Workload>,
+) -> Vec<OsString> {
+    let mut args = vec![
+        path(output.join(BINARY)),
+        path(output.join("data")),
+        seconds.to_string().into(),
+        rounds.to_string().into(),
+    ];
+    if let Some(p) = profile {
+        args.push(p.pairs.to_string().into());
+        if p.nested {
+            args.push("--nested".into());
+        }
+    }
+    args
+}
+
+fn verify_invocation(evidence: &Value, seconds: u64, rounds: u64) -> Result<()> {
+    let mut builds = evidence["commands"]
+        .as_array()
+        .context("soak build commands")?
+        .iter()
+        .filter(|row| row["name"] == "build");
+    let build = builds.next().context("missing soak build")?;
+    // The archive may have moved. Reconstruct paths from the recorded build,
+    // without opening anything at its original location.
+    let source = Path::new(build["cwd"].as_str().context("soak build directory")?);
+    let output = source.parent().context("soak build root")?;
+    let matches = |argv: &Value, args: Vec<OsString>| {
+        argv.as_array().is_some_and(|v| {
+            v.iter()
+                .map(Value::as_str)
+                .eq(args.iter().map(|s| s.to_str()))
+        })
+    };
+    ensure!(
+        builds.next().is_none()
+            && build["passed"] == true
+            && build["exit_code"] == 0
+            && output.is_absolute()
+            && source == output.join("source")
+            && matches(&build["argv"], build_command(output)),
+        "soak build differs from expected release command"
+    );
+    ensure!(
+        matches(
+            &evidence["command"],
+            driver_command(output, seconds, rounds, workload(evidence)?)
+        ) && evidence["timeout_seconds"].as_f64() == Some((seconds + GRACE) as f64)
+            && evidence["maximum_bytes"] == LOG_LIMIT,
+        "soak invocation differs from declared limits or build"
+    );
+    Ok(())
+}
+
 fn verify_evidence(root: &Path) -> Result<Value> {
+    Ok(replay(root, None)?.0)
+}
+
+pub(crate) fn replay(root: &Path, pin: Option<&str>) -> Result<(Value, Value)> {
     let evidence_path = root.join("evidence.json");
     let meta = fs::symlink_metadata(&evidence_path)?;
     ensure!(
         meta.is_file() && meta.len() <= 16 * 1024 * 1024,
         "regular soak evidence within size budget required"
     );
-    let evidence = delivery::json(&fs::read(evidence_path)?)?;
+    let bytes = fs::read(evidence_path)?;
+    if let Some(expected) = pin {
+        use sha2::{Digest, Sha256};
+        ensure!(
+            format!("{:x}", Sha256::digest(&bytes)) == expected,
+            "soak evidence pin mismatch"
+        );
+    }
+    let evidence = delivery::json(&bytes)?;
     ensure!(
         evidence["passed"] == true
             && evidence["verified"] == true
@@ -213,7 +381,17 @@ fn verify_evidence(root: &Path) -> Result<Value> {
     let seconds = integer(&evidence, "seconds")?;
     let limit = integer(&evidence, "round_limit")?;
     verify_bounds(seconds, limit)?;
+    verify_invocation(&evidence, seconds, limit)?;
     let report: Report = serde_json::from_value(evidence["supervision"].clone())?;
+    let (process, hash) = delivery::read_json_hashed(&root.join("observe.process.json"))?;
+    ensure!(
+        process == evidence["supervision"]
+            && evidence["artifacts"]["observe.process.json"] == hash
+            && report.pid.is_some_and(|pid| pid > 0)
+            && report.stdout_bytes <= LOG_LIMIT
+            && report.stderr_bytes <= LOG_LIMIT,
+        "soak process receipt differs from controller or limits"
+    );
     ensure!(
         report.success() && !report.timed_out && !report.cancelled && !report.stopped,
         "soak child or process cleanup failed"
@@ -268,18 +446,22 @@ fn verify_evidence(root: &Path) -> Result<Value> {
     let (last, timings) = summary(
         BufReader::new(File::open(root.join("rounds.jsonl"))?),
         limit,
+        workload(&evidence)?,
     )?;
     verify_duration(&last, limit, seconds, report.elapsed_seconds)?;
     ensure!(
         last == evidence["last_record"] && timings == evidence["round_timing_ns"],
         "soak summaries differ from round records"
     );
-    Ok(json!({
-        "verified":true,
-        "engine_revision":evidence["engine_revision"],
-        "last_record":last,
-        "round_timing_ns":timings,
-    }))
+    Ok((
+        json!({
+            "verified":true,
+            "engine_revision":evidence["engine_revision"],
+            "last_record":last,
+            "round_timing_ns":timings,
+        }),
+        evidence,
+    ))
 }
 
 pub fn verify(root: &Path) -> Result<()> {
@@ -313,6 +495,8 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
     c.evidence["verified"] = json!(false);
     c.evidence["seconds"] = json!(opts.seconds);
     c.evidence["round_limit"] = json!(opts.rounds);
+    c.evidence["nested"] = json!(opts.nested);
+    c.evidence["pairs_per_writer"] = json!(opts.pairs_per_writer);
     c.evidence["rss_scope"] = json!("main child sampled about every 200 ms; workload observation");
     c.limits(8 * 1024 * 1024, None)?;
     c.save()?;
@@ -341,21 +525,7 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
             30.
         )?);
         c.evidence["filesystem_block_size"] = json!(block_size(&output)?);
-        let target = output.join("build");
-        let mut build = cmd([
-            "cargo",
-            "build",
-            "--offline",
-            "--locked",
-            "--release",
-            "--manifest-path",
-        ]);
-        build.extend([
-            path(source.join(HARNESS).join("Cargo.toml")),
-            "--target-dir".into(),
-            path(&target),
-        ]);
-        c.command_at(build, "build", None, 300., &source)?;
+        c.command_at(build_command(&output), "build", None, 300., &source)?;
         ensure!(
             inventory(&source, &[])? == source_hashes,
             "frozen soak source changed during build"
@@ -363,17 +533,21 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
         let binary = output.join(BINARY);
         let binary_hash = sha(&binary)?;
         c.evidence["binary_sha256"] = json!(binary_hash);
-        c.limits(64 * 1024 * 1024, None)?;
+        c.limits(LOG_LIMIT, None)?;
         c.sample_rss = true;
         let mut request = c.request(
-            vec![
-                path(&binary),
-                path(output.join("data")),
-                opts.seconds.to_string().into(),
-                opts.rounds.to_string().into(),
-            ],
+            driver_command(
+                &output,
+                opts.seconds,
+                opts.rounds,
+                Some(Workload {
+                    pairs: opts.pairs_per_writer,
+                    nested: opts.nested,
+                    refusal_bytes: REFUSAL_BYTES,
+                }),
+            ),
             "observe",
-            (opts.seconds + 120) as f64,
+            (opts.seconds + GRACE) as f64,
             &source,
         )?;
         request.stdout = output.join("rounds.jsonl");
@@ -420,11 +594,85 @@ mod tests {
         rows.iter().map(|row| format!("{row}\n")).collect()
     }
     #[test]
+    fn nested_payload_binds_every_round_and_completion() {
+        assert!(workload(&json!({"nested":true})).is_err());
+        for bad in [Value::Null, json!("true"), json!(1)] {
+            assert!(workload(&json!({"pairs_per_writer":1,"nested":bad})).is_err());
+        }
+        let profile = workload(&json!({"pairs_per_writer":1,"nested":true})).unwrap();
+        let scalar = workload(&json!({"pairs_per_writer":1})).unwrap();
+        let mut rows = records(9);
+        for row in &mut rows {
+            row["records"] = json!(4);
+            row["nested_bytes"] = json!(128);
+        }
+        summary(jsonl(&rows).as_bytes(), 9, profile).unwrap();
+        assert!(summary(jsonl(&rows).as_bytes(), 9, scalar).is_err());
+        for index in 0..rows.len() {
+            let mut bad = rows.clone();
+            bad[index]["nested_bytes"] = json!(127);
+            assert!(summary(jsonl(&bad).as_bytes(), 9, profile).is_err());
+            bad[index].as_object_mut().unwrap().remove("nested_bytes");
+            assert!(summary(jsonl(&bad).as_bytes(), 9, profile).is_err());
+        }
+    }
+    #[test]
+    fn wide_nested_requires_exactly_one_refusal_at_first_eviction() {
+        let mut evidence = json!({"pairs_per_writer":256,"nested":true});
+        let profile = workload(&evidence).unwrap();
+        evidence["engine_source_sha256"]["tools/soak/src/main.rs"] = json!(STAGED_DRIVER);
+        let legacy = workload(&evidence).unwrap();
+        for count in [8, 9, 10] {
+            let mut rows = records(count);
+            for row in &mut rows {
+                row["records"] = json!(1024);
+                row["nested_bytes"] = json!(128);
+            }
+            if count >= 9 {
+                assert!(summary(jsonl(&rows).as_bytes(), count, profile).is_err());
+                rows[8]["refused_compaction_bytes"] = json!(8388608);
+                summary(jsonl(&rows).as_bytes(), count, legacy).unwrap();
+                assert!(summary(jsonl(&rows).as_bytes(), count, profile).is_err());
+                rows[8]["refused_compaction_bytes"] = json!(REFUSAL_BYTES);
+                assert!(summary(jsonl(&rows).as_bytes(), count, legacy).is_err());
+            }
+            summary(jsonl(&rows).as_bytes(), count, profile).unwrap();
+            for i in 0..rows.len() {
+                let mut bad = rows.clone();
+                bad[i]["refused_compaction_bytes"] = json!(8388607);
+                assert!(summary(jsonl(&bad).as_bytes(), count, profile).is_err());
+            }
+        }
+    }
+    #[test]
+    fn workload_width_binds_every_round_and_completion() {
+        assert_eq!(workload(&json!({})).unwrap(), None);
+        for bad in [json!(0), json!(257), json!("1"), Value::Null] {
+            assert!(workload(&json!({"pairs_per_writer":bad})).is_err());
+        }
+        for width in [1, 33, 256] {
+            let requested = workload(&json!({"pairs_per_writer":width})).unwrap();
+            let mut rows = records(10);
+            assert!(summary(jsonl(&rows).as_bytes(), 10, requested).is_err());
+            for row in &mut rows {
+                row["records"] = json!(width * 4);
+            }
+            summary(jsonl(&rows).as_bytes(), 10, requested).unwrap();
+            assert!(summary(jsonl(&rows).as_bytes(), 10, None).is_err());
+            for index in 0..rows.len() {
+                let mut bad = rows.clone();
+                bad[index]["records"] = json!(width * 4 - 1);
+                assert!(summary(jsonl(&bad).as_bytes(), 10, requested).is_err());
+            }
+        }
+    }
+
+    #[test]
     fn round_oracle_accepts_short_and_release_transition() {
         for count in [1, 8, 9] {
             let rows = records(count);
             assert_eq!(
-                summary(jsonl(&rows).as_bytes(), count).unwrap().0,
+                summary(jsonl(&rows).as_bytes(), count, None).unwrap().0,
                 *rows.last().unwrap()
             );
         }
@@ -433,7 +681,7 @@ mod tests {
     #[test]
     fn timing_summary_requires_measured_phases_and_checks_the_round_clock() {
         let rows = records(100);
-        let (_, timing) = summary(jsonl(&rows).as_bytes(), 100).unwrap();
+        let (_, timing) = summary(jsonl(&rows).as_bytes(), 100, None).unwrap();
         assert_eq!(
             timing["reopen"],
             json!({"count":100,"zero_ticks":0,"p50_ns":50,"p95_ns":95,"p99_ns":99,"max_ns":100})
@@ -447,7 +695,10 @@ mod tests {
         ] {
             let mut broken = rows.clone();
             broken[0]["timing_ns"][stage] = value;
-            assert!(summary(jsonl(&broken).as_bytes(), 100).is_err(), "{stage}");
+            assert!(
+                summary(jsonl(&broken).as_bytes(), 100, None).is_err(),
+                "{stage}"
+            );
         }
     }
 
@@ -455,13 +706,13 @@ mod tests {
     fn incomplete_inconsistent_and_forged_round_records_reject() {
         let complete = records(9);
         for slice in [&[][..], &complete[..9], &complete[1..]] {
-            assert!(summary(jsonl(slice).as_bytes(), 9).is_err());
+            assert!(summary(jsonl(slice).as_bytes(), 9, None).is_err());
         }
-        assert!(summary(jsonl(&complete).as_bytes(), 8).is_err());
+        assert!(summary(jsonl(&complete).as_bytes(), 8, None).is_err());
         let mut extra = complete.clone();
         extra.push(complete[0].clone());
-        assert!(summary(jsonl(&extra).as_bytes(), 9).is_err());
-        assert!(summary("a".repeat(MAX_ROW as usize + 1).as_bytes(), 9).is_err());
+        assert!(summary(jsonl(&extra).as_bytes(), 9, None).is_err());
+        assert!(summary("a".repeat(MAX_ROW as usize + 1).as_bytes(), 9, None).is_err());
         for (name, value) in [
             ("round", json!(3)),
             ("elapsed_ms", json!(-1)),
@@ -476,7 +727,7 @@ mod tests {
             for replacement in [value, json!(true), json!("1")] {
                 let mut bad = complete.clone();
                 bad[0][name] = replacement;
-                assert!(summary(jsonl(&bad).as_bytes(), 9).is_err(), "{name}");
+                assert!(summary(jsonl(&bad).as_bytes(), 9, None).is_err(), "{name}");
             }
         }
         for (name, value) in [
@@ -488,7 +739,7 @@ mod tests {
         ] {
             let mut bad = complete.clone();
             bad.last_mut().unwrap()[name] = value;
-            assert!(summary(jsonl(&bad).as_bytes(), 9).is_err(), "{name}");
+            assert!(summary(jsonl(&bad).as_bytes(), 9, None).is_err(), "{name}");
         }
     }
 
@@ -509,9 +760,9 @@ mod tests {
         ] {
             fs::write(root.join(file), body).unwrap();
         }
-        let artifacts = inventory(root, ARTIFACT_EXCLUSIONS).unwrap();
-        let (last, timings) = summary(log.as_bytes(), 9).unwrap();
+        let (last, timings) = summary(log.as_bytes(), 9, None).unwrap();
         let report = Report {
+            pid: Some(42),
             returncode: Some(0),
             cleanup_verified: true,
             elapsed_seconds: 0.1,
@@ -520,9 +771,20 @@ mod tests {
             sampled_peak_rss_kib: 100,
             ..Default::default()
         };
+        fs::write(
+            root.join("observe.process.json"),
+            serde_json::to_vec(&report).unwrap(),
+        )
+        .unwrap();
+        let artifacts = inventory(root, ARTIFACT_EXCLUSIONS).unwrap();
         let good = json!({
             "verified":true, "passed":true, "cancelled":false, "engine_revision":"fixture",
             "seconds":1, "round_limit":9,
+            "commands":[{"name":"build","cwd":"/original/source","passed":true,"exit_code":0,
+              "argv":["cargo","build","--offline","--locked","--release","--manifest-path",
+              "/original/source/tools/soak/Cargo.toml","--target-dir","/original/build"]}],
+            "command":["/original/build/release/weekend-native-soak","/original/data","1","9"],
+            "timeout_seconds":121.0,"maximum_bytes":67108864,
             "supervision":report, "elapsed_seconds":0.1, "rss_sample_count":1, "sampled_peak_rss_kib":100,
             "archive_sha256":artifacts["source.tar"],
             "engine_source_sha256":inventory(&root.join("source"), &[]).unwrap(),
@@ -539,8 +801,33 @@ mod tests {
         };
         write_evidence(&good);
         assert_eq!(verify_evidence(root).unwrap()["round_timing_ns"], timings);
+        let mut wide = good.clone();
+        wide["pairs_per_writer"] = json!(256);
+        assert!(verify_invocation(&wide, 1, 9).is_err());
+        wide["command"].as_array_mut().unwrap().push(json!("256"));
+        verify_invocation(&wide, 1, 9).unwrap();
+        let mut nested = wide.clone();
+        nested["nested"] = json!(true);
+        assert!(verify_invocation(&nested, 1, 9).is_err());
+        nested["command"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!("--nested"));
+        verify_invocation(&nested, 1, 9).unwrap();
+        write_evidence(&wide);
+        assert!(
+            verify_evidence(root)
+                .unwrap_err()
+                .to_string()
+                .contains("record count")
+        );
         for (field, value, message) in [
-            ("round_limit", json!(10), "ended before"),
+            ("round_limit", json!(10), "soak invocation"),
+            ("seconds", json!(2), "soak invocation"),
+            ("timeout_seconds", json!(120), "soak invocation"),
+            ("maximum_bytes", json!(1024), "soak invocation"),
+            ("command", json!([]), "soak invocation"),
+            ("commands", json!([]), "soak build"),
             ("cancelled", json!(true), "did not finish"),
             ("round_timing_ns", json!({}), "summaries differ"),
             ("binary_sha256", json!("changed"), "executable differs"),
@@ -554,6 +841,28 @@ mod tests {
                     .to_string()
                     .contains(message),
                 "{field}"
+            );
+        }
+        for (pointer, replacement, message) in [
+            ("/commands/0/argv/3", json!("--other"), "soak build"),
+            ("/commands/0/cwd", json!("/other/source"), "soak build"),
+            (
+                "/command/0",
+                json!("/other/build/release/weekend-native-soak"),
+                "soak invocation",
+            ),
+            ("/command/1", json!("/other/data"), "soak invocation"),
+            ("/supervision/pid", json!(43), "soak process receipt"),
+        ] {
+            let mut bad = good.clone();
+            *bad.pointer_mut(pointer).unwrap() = replacement;
+            write_evidence(&bad);
+            assert!(
+                verify_evidence(root)
+                    .unwrap_err()
+                    .to_string()
+                    .contains(message),
+                "{pointer}"
             );
         }
         write_evidence(&good);
@@ -576,6 +885,8 @@ mod tests {
 
     fn options(output: PathBuf) -> Options {
         Options {
+            pairs_per_writer: 1,
+            nested: false,
             revision: "unused".into(),
             output,
             seconds: 1,
@@ -630,9 +941,25 @@ mod tests {
     }
 
     #[test]
+    fn both_stop_conditions_require_elapsed_time_inside_the_process_clock() {
+        let last = json!({"rounds":9, "elapsed_ms":1000});
+        for limit in [9, 10] {
+            verify_duration(&last, limit, 1, 1.).unwrap();
+            assert!(verify_duration(&last, limit, 1, 0.999).is_err());
+        }
+        verify_duration(&last, 9, 2, 1.).unwrap();
+        assert!(verify_duration(&last, 10, 2, 2.).is_err());
+    }
+
+    #[test]
     fn real_children_need_complete_rounds_and_successful_exit() {
         let tmp = Scratch::new(&std::env::temp_dir(), "soak-control").unwrap();
-        let full = jsonl(&records(9));
+        let mut rows = records(9);
+        // A shell fixture only prints the supplied rows, so don't claim 90 ms of work.
+        for row in &mut rows {
+            row["elapsed_ms"] = json!(0);
+        }
+        let full = jsonl(&rows);
         let early = jsonl(&records(1));
         let mut claimed = records(1);
         claimed.last_mut().unwrap()["elapsed_ms"] = json!(60_000);

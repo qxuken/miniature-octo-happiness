@@ -359,3 +359,30 @@ pub fn run(opts: Options) -> Result<()> {
     println!("{row}");
     Ok(())
 }
+
+#[cfg(test)]
+#[test]
+fn operations_ballast_boundaries_and_volume_identity() -> Result<()> {
+    let mut scratch = crate::support::Scratch::new(&std::env::temp_dir(), "ballast")?;
+    let data = scratch.path().join("data");
+    assert!(space(&data).is_err());
+    assert!(statvfs(Path::new("bad\0path")).is_err());
+    let mut file = File::create(&data)?;
+    assert_eq!(fill(&mut file, 0)?, (0, None));
+    assert_eq!(fill(&mut file, 65537)?, (65537, None));
+    drop(file);
+    assert_eq!(fill(&mut File::open(&data)?, 1)?, (0, Some(libc::EBADF)));
+    // The Linux null device accepts the write but cannot sync it.
+    let mut unsyncable = OpenOptions::new().write(true).open("/dev/null")?;
+    assert_eq!(fill(&mut unsyncable, 1)?, (1, Some(libc::EINVAL)));
+    assert_eq!(fs::read(&data)?, vec![0x5a; 65537]);
+    let (total, free, available) = space(&data)?;
+    assert!(total > 0 && total >= free && free >= available);
+    let expected = scratch.path().join("inode-ballast");
+    let uid = fs::metadata(&data)?.uid();
+    assert!(inode_ballast(&data, uid).is_err());
+    fs::create_dir(&expected)?;
+    assert_eq!(inode_ballast(&data, uid)?, expected);
+    assert!(inode_ballast(&data, uid ^ 1).is_err());
+    scratch.close()
+}

@@ -1,4 +1,7 @@
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
+#[path = "../apps/support/db_limits.rs"]
+mod db_limits;
+#[cfg(any(target_os = "macos", target_os = "linux", windows))]
 fn logical_options(
     args: &[std::ffi::OsString],
 ) -> weekend_db::Result<weekend_db::storage::LogicalOptions> {
@@ -68,13 +71,16 @@ fn export_bytes(
 #[cfg(any(target_os = "macos", target_os = "linux", windows))]
 fn run(args: &[std::ffi::OsString]) -> weekend_db::Result<()> {
     use std::io::Read;
-    use weekend_db::{Limits, storage};
+    use weekend_db::storage;
+    let (profile, args) = db_limits::parse(args)?;
+    let limits = profile.unwrap_or_default();
     match args {
         [command, path, target] if command == "migrate" => {
             let format = target_format(target)?;
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             {
-                let stats = storage::migrate_file(path, format, migration_limits())?;
+                let stats =
+                    storage::migrate_file(path, format, profile.unwrap_or_else(migration_limits))?;
                 println!(
                     "migrated {} bytes to {} bytes",
                     stats.before_bytes, stats.after_bytes
@@ -92,13 +98,13 @@ fn run(args: &[std::ffi::OsString]) -> weekend_db::Result<()> {
                 source,
                 destination,
                 target_format(target)?,
-                migration_limits(),
+                profile.unwrap_or_else(migration_limits),
             )?;
             println!("verified migrated copy {} bytes", stats.after_bytes);
             Ok(())
         }
         [command, source, destination] if command == "salvage" => {
-            let report = storage::salvage_file(source, destination, Limits::default())?;
+            let report = storage::salvage_file(source, destination, limits)?;
             println!(
                 "salvaged revision {} data {} retained {} from slot {}",
                 report.revision, report.data_revision, report.retained_roots, report.selected_slot
@@ -108,7 +114,7 @@ fn run(args: &[std::ffi::OsString]) -> weekend_db::Result<()> {
             Ok(())
         }
         [command, path] if command == "check" => {
-            let info = storage::inspect_file(path, Limits::default())?;
+            let info = storage::inspect_file(path, limits)?;
             println!(
                 "format {} revision {} data {} witnessed {}",
                 info.format_version, info.revision, info.data_revision, info.witnessed
@@ -128,7 +134,7 @@ fn run(args: &[std::ffi::OsString]) -> weekend_db::Result<()> {
         }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         [command, path] if command == "compact" => {
-            let stats = weekend_db::Database::compact_file(path, Limits::default())?;
+            let stats = weekend_db::Database::compact_file(path, limits)?;
             println!(
                 "compacted {} bytes to {} bytes",
                 stats.before_bytes, stats.after_bytes
@@ -139,9 +145,9 @@ fn run(args: &[std::ffi::OsString]) -> weekend_db::Result<()> {
         [command, _] if command == "compact" => Err(weekend_db::Error::UnsupportedPlatform),
         [command, source, destination] if command == "backup" || command == "restore" => {
             let stats = if command == "backup" {
-                storage::backup_file(source, destination, Limits::default())?
+                storage::backup_file(source, destination, limits)?
             } else {
-                storage::restore_file(source, destination, Limits::default())?
+                storage::restore_file(source, destination, limits)?
             };
             println!(
                 "verified copy {} bytes from {} bytes",
@@ -160,6 +166,9 @@ fn run(args: &[std::ffi::OsString]) -> weekend_db::Result<()> {
             options.limits.max_value_bytes = options.max_stream_bytes;
             options.limits.max_entries = 1_000_000;
             options.limits.max_collection_keys = 1_000_000;
+            if let Some(limits) = profile {
+                options.limits = limits;
+            }
             let stats = if command == "export-stream" {
                 let file = std::fs::OpenOptions::new()
                     .write(true)
@@ -192,7 +201,10 @@ fn run(args: &[std::ffi::OsString]) -> weekend_db::Result<()> {
             Ok(())
         }
         [command, source, destination, args @ ..] if command == "export" => {
-            let options = logical_options(args)?;
+            let mut options = logical_options(args)?;
+            if let Some(limits) = profile {
+                options.limits = limits;
+            }
             let bytes = storage::export_logical_file_with_options(source, options)?;
             let mut file = storage::FileStore::create(destination)?;
             export_bytes(&mut file, &bytes)?;
@@ -200,7 +212,10 @@ fn run(args: &[std::ffi::OsString]) -> weekend_db::Result<()> {
             Ok(())
         }
         [command, source, destination, args @ ..] if command == "import" => {
-            let options = logical_options(args)?;
+            let mut options = logical_options(args)?;
+            if let Some(limits) = profile {
+                options.limits = limits;
+            }
             let file = std::fs::File::open(source).map_err(|_| weekend_db::Error::Io)?;
             let mut bytes = Vec::new();
             file.take((options.max_stream_bytes as u64).saturating_add(1))
@@ -337,7 +352,7 @@ fn main() {
     if let Err(error) = result {
         eprintln!("{error}");
         eprintln!(
-            "usage: weekend-admin migrate FILE TARGET (macOS/Linux) | migrate-to SOURCE NEW_FILE TARGET (v3, 64MiB, 256MiB, 1GiB, unbounded) | check FILE | compact FILE (macOS/Linux) | backup SOURCE NEW_FILE | restore BACKUP NEW_FILE | salvage SOURCE NEW_FILE | export SOURCE NEW_LOGICAL | import LOGICAL NEW_FILE | export-stream SOURCE NEW_LOGICAL | import-stream LOGICAL NEW_FILE [--max-logical-bytes N --max-logical-nodes N]"
+            "usage: weekend-admin [--db-limits max_bytes=N,max_collection_keys=N,...] migrate FILE TARGET (macOS/Linux) | migrate-to SOURCE NEW_FILE TARGET (v3, 64MiB, 256MiB, 1GiB, unbounded) | check FILE | compact FILE (macOS/Linux) | backup SOURCE NEW_FILE | restore BACKUP NEW_FILE | salvage SOURCE NEW_FILE | export SOURCE NEW_LOGICAL | import LOGICAL NEW_FILE | export-stream SOURCE NEW_LOGICAL | import-stream LOGICAL NEW_FILE [--max-logical-bytes N --max-logical-nodes N]"
         );
         std::process::exit(1);
     }

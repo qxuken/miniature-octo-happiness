@@ -14,7 +14,7 @@ use std::{
     thread::{self, ScopedJoinHandle},
     time::{Duration, Instant},
 };
-use weekend_db::replication::Follower;
+use weekend_db::replication::{Follower, FollowerStatus};
 
 #[path = "../../../support/listener_ready.rs"]
 mod listener_ready;
@@ -34,23 +34,90 @@ fn reap(handshakes: &mut Vec<ScopedJoinHandle<'_, ()>>) -> io::Result<()> {
     Ok(())
 }
 
+// This is a sample of the current owner, never a durable receipt.
+#[derive(Default)]
+struct Health {
+    revision: Option<u64>,
+    advanced: Option<Instant>,
+    last_error: Option<weekend_db::Error>,
+}
+
+impl Health {
+    fn sample(
+        &mut self,
+        status: weekend_db::Result<FollowerStatus>,
+        error: Option<weekend_db::Error>,
+        dropped: usize,
+    ) -> String {
+        if let Some(e) = error {
+            self.last_error = Some(e);
+        }
+        let Ok(status) = status else {
+            return "follower-status unavailable\n".into();
+        };
+        let revision = status.durable_ack.map(|ack| ack.revision);
+        if revision > self.revision {
+            self.advanced = Some(Instant::now());
+        }
+        self.revision = revision;
+        let remaining = status
+            .manifest_limit_bytes
+            .saturating_sub(status.manifest_bytes);
+        format!(
+            "follower-status revision={revision:?} manifest_bytes={} remaining_bytes={remaining} maintenance_required={} requires_recovery={} last_error={:?} since_progress_ms={:?} dropped={dropped}\n",
+            status.manifest_bytes,
+            status.maintenance_required,
+            status.requires_recovery,
+            self.last_error,
+            self.advanced.map(|t| t.elapsed().as_millis())
+        )
+    }
+}
+
 pub(super) fn serve(
     listener: TcpListener,
     mut follower: Follower,
     tls: &Tls,
-    maximum: usize,
+    options: super::ServeOptions,
 ) -> AppResult<()> {
-    admit(listener, tls, maximum, MAX_HANDSHAKES, |pending| {
-        for channel in pending {
-            diagnostics::storage(Phase::Replication, || {
-                // Peer errors remain suppressed. The pure progress gate retains
-                // any context from this same exchange only when recovery is needed.
-                let _ = follower.serve_authenticated(channel);
+    admit(listener, tls, options.maximum, MAX_HANDSHAKES, |pending| {
+        let report = options.report_status.then(|| {
+            let notices = super::notices::Notices::stderr();
+            let mut health = Health::default();
+            move |follower: &Follower, error| {
+                notices.report(health.sample(follower.status(), error, notices.dropped()));
+            }
+        });
+        process_channels(&mut follower, pending, report, |follower, channel| {
+            let mut error = None;
+            let progress = diagnostics::storage(Phase::Replication, || {
+                error = follower.serve_authenticated(channel).err();
                 follower.progress().map(|_| ())
-            })?;
-        }
-        Ok(())
+            });
+            (error, progress)
+        })
     })
+}
+
+// A refused exchange is reportable and retryable. Losing authoritative
+// progress ends the loop, whether or not the operator requested notices.
+fn process_channels<S, C>(
+    owner: &mut S,
+    pending: impl IntoIterator<Item = C>,
+    mut report: Option<impl FnMut(&S, Option<weekend_db::Error>)>,
+    mut exchange: impl FnMut(&mut S, C) -> (Option<weekend_db::Error>, weekend_db::Result<()>),
+) -> AppResult<()> {
+    if let Some(sample) = &mut report {
+        sample(owner, None);
+    }
+    for channel in pending {
+        let (error, progress) = exchange(owner, channel);
+        if let Some(sample) = &mut report {
+            sample(owner, error);
+        }
+        progress?;
+    }
+    Ok(())
 }
 
 fn admit(
@@ -225,6 +292,103 @@ mod tests {
         path::PathBuf,
     };
     use weekend_db::Error;
+
+    #[test]
+    fn health_distinguishes_stale_progress_errors_and_unavailable_status() {
+        use weekend_db::replication::{DurableAck, Enrollment};
+
+        let mut health = Health::default();
+        let mut status = FollowerStatus {
+            enrollment: Enrollment {
+                stream_id: [1; 16],
+                file_identity: [2; 16],
+            },
+            durable_ack: None,
+            requires_recovery: false,
+            manifest_bytes: 8,
+            manifest_limit_bytes: 9,
+            maintenance_required: false,
+            selected_slot: None,
+        };
+        assert_eq!(
+            health.sample(Ok(status), None, 0),
+            "follower-status revision=None manifest_bytes=8 remaining_bytes=1 maintenance_required=false requires_recovery=false last_error=None since_progress_ms=None dropped=0\n"
+        );
+        status.durable_ack = Some(DurableAck {
+            stream_id: [1; 16],
+            revision: 7,
+            digest: [3; 32],
+        });
+        let line = health.sample(Ok(status), None, 0);
+        assert!(line.contains("revision=Some(7)"));
+        assert!(line.contains("since_progress_ms=Some("));
+        let earlier = Instant::now() - Duration::from_secs(1);
+        health.advanced = Some(earlier);
+        assert_eq!(
+            health.sample(Err(Error::Io), Some(Error::Conflict), 1),
+            "follower-status unavailable\n"
+        );
+        assert_eq!(health.revision, Some(7));
+        assert_eq!(health.advanced, Some(earlier));
+
+        status.manifest_bytes = 10;
+        status.maintenance_required = true;
+        let retry = health.sample(Ok(status), None, 2);
+        assert!(retry.contains("remaining_bytes=0 maintenance_required=true"));
+        assert!(retry.contains("last_error=Some(Conflict)"));
+        assert!(retry.ends_with(" dropped=2\n"));
+        assert_eq!(health.advanced, Some(earlier));
+        status.durable_ack.as_mut().unwrap().revision = 8;
+        let next = health.sample(Ok(status), Some(Error::Io), 2);
+        assert!(next.contains("revision=Some(8)"));
+        assert!(next.contains("last_error=Some(Io)"));
+        assert!(health.advanced.unwrap() > earlier);
+        status.requires_recovery = true;
+        status.durable_ack = None;
+        let unavailable = health.sample(Ok(status), None, 2);
+        assert!(unavailable.contains("revision=None"));
+        assert!(unavailable.contains("requires_recovery=true"));
+    }
+
+    #[test]
+    fn optional_notices_never_mask_lost_progress_or_stop_a_retry() {
+        for enabled in [false, true] {
+            let mut samples = Vec::new();
+            let mut completed = 0;
+            let result = process_channels(
+                &mut completed,
+                [Err(Error::Conflict), Ok(()), Err(Error::Io), Ok(())],
+                enabled.then_some(|count: &usize, error| samples.push((*count, error))),
+                |count, outcome| {
+                    *count += 1;
+                    let progress = if *count == 3 {
+                        Err(Error::RecoveryRequired)
+                    } else {
+                        Ok(())
+                    };
+                    (outcome.err(), progress)
+                },
+            );
+            assert_eq!(
+                result.unwrap_err().downcast_ref::<Error>(),
+                Some(&Error::RecoveryRequired)
+            );
+            assert_eq!(completed, 3);
+            if enabled {
+                assert_eq!(
+                    samples,
+                    [
+                        (0, None),
+                        (1, Some(Error::Conflict)),
+                        (2, None),
+                        (3, Some(Error::Io))
+                    ]
+                );
+            } else {
+                assert!(samples.is_empty());
+            }
+        }
+    }
 
     fn listener() -> (TcpListener, std::net::SocketAddr) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();

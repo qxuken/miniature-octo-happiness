@@ -51,6 +51,11 @@ pub(crate) fn command(
     replica: &StudyReplica<'_>,
 ) -> AppResult<String> {
     let revision = match words {
+        ["components"] => {
+            let snapshot = db.snapshot();
+            let [a, b] = replica.read_at(&snapshot)?.practice_minutes.components();
+            return Ok(format!("components {} a={a} b={b}", snapshot.revision()));
+        }
         ["show"] => {
             let snapshot = db.snapshot();
             let state = replica.read_at(&snapshot)?;
@@ -178,6 +183,10 @@ mod decisions {
             command(&["show"], &db, &r)
                 .unwrap()
                 .starts_with(&format!("state {} 5", initial + 1))
+        );
+        assert_eq!(
+            command(&["components"], &db, &r).unwrap(),
+            format!("components {} a=5 b=0", initial + 1)
         );
         let calls = Cell::new(0);
         assert_eq!(

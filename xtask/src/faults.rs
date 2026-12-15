@@ -1248,3 +1248,82 @@ mod tests {
         owned.close().unwrap();
     }
 }
+
+#[cfg(test)]
+#[test]
+fn operations_stage_only_tracked_files_and_record_failed_commands() -> Result<()> {
+    let mut scratch = crate::support::Scratch::new(&env::temp_dir(), "stage-runner")?;
+    let root = scratch.path();
+    let source = fresh(&root.join("source"))?;
+    assert!(fresh(&source).is_err());
+    assert!(fresh(&root.join("missing/output")).is_err());
+    fs::create_dir_all(source.join("xtask/nested"))?;
+    fs::write(source.join("xtask/nested/input"), b"one")?;
+    fs::write(source.join("Cargo.lock"), b"two")?;
+    let copied = root.join("copied");
+    copy_tree(&source, &copied)?;
+    assert_eq!(inventory(&source)?, inventory(&copied)?);
+    assert!(copy_tree(&source, &copied).is_err());
+    std::os::unix::fs::symlink("Cargo.lock", copied.join("alias"))?;
+    assert!(
+        copy_tree(&copied, &root.join("reject"))
+            .unwrap_err()
+            .to_string()
+            .contains("symlink")
+    );
+    for args in [["init", "-q"], ["add", "."]] {
+        assert!(
+            std::process::Command::new("git")
+                .current_dir(&source)
+                .args(args)
+                .status()?
+                .success()
+        );
+    }
+    let staged = root.join("staged");
+    stage_runner(&source, &staged)?;
+    assert_eq!(fs::read(staged.join("xtask/nested/input"))?, b"one");
+    assert_eq!(fs::read(staged.join("Cargo.lock"))?, b"two");
+    fs::write(source.join("xtask/extra"), b"three")?;
+    assert!(
+        stage_runner(&source, &root.join("dirty"))
+            .unwrap_err()
+            .to_string()
+            .contains("untracked")
+    );
+    let output = fresh(&root.join("logs"))?;
+    let mut campaign = Campaign::new(root, output.clone())?;
+    for invalid in [
+        "rust:latest".to_owned(),
+        format!("other0:{}", "a".repeat(64)),
+        format!("sha256:{}", "a".repeat(63)),
+        format!("sha256:{}G", "0".repeat(63)),
+        format!("sha256:{}A", "0".repeat(63)),
+    ] {
+        assert!(
+            image(&mut campaign, &invalid)
+                .unwrap_err()
+                .to_string()
+                .contains("immutable")
+        );
+    }
+    assert_eq!(campaign.counter, 0);
+    assert_eq!(
+        campaign.ok(v(&["/bin/sh", "-c", "printf hello"]), "good", 10.)?,
+        "hello"
+    );
+    assert!(
+        campaign
+            .ok(v(&["/bin/sh", "-c", "exit 7"]), "bad", 10.)
+            .is_err()
+    );
+    campaign.save()?;
+    let saved: Value = serde_json::from_slice(&fs::read(output.join("evidence.json"))?)?;
+    assert_eq!(saved["verified"], false);
+    for (i, code) in [0, 7].into_iter().enumerate() {
+        let row = &saved["commands"][i]["outcome"];
+        assert_eq!(row["returncode"], code);
+        assert_eq!(row["cleanup_verified"], true);
+    }
+    scratch.close()
+}

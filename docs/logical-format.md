@@ -50,7 +50,10 @@ weekend-admin import-stream snapshot.logical restored.wdb --max-logical-bytes 21
 Use a destination directory under your control. Import writes a private
 sibling staging file, verifies the checksummed stream and the physical graph,
 then installs the new name with a no-overwrite operation on the same volume.
-The install is the publication point. A process exit earlier leaves the
+macOS and Linux use a no-replace rename and sync both affected directories.
+The staging and final names never coexist as hard links. If a directory sync
+fails after rename, inspect the destination before retrying. Windows retains
+its write-through move. The install is the publication point. A process exit earlier leaves the
 destination absent and can leave a `.wdb-import-*` directory. A fresh import
 uses a new staging directory; an abandoned directory can be removed once its
 importer has exited. Export errors can leave partial output in the supplied

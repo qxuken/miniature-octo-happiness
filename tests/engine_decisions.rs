@@ -13,6 +13,24 @@ fn seed(db: &Database, c: weekend_db::CollectionId) {
 }
 
 #[test]
+fn membership_checks_both_overlay_coordinates_and_closed_write_capacity() {
+    let db = Database::new().unwrap();
+    let c = db.create_collection().unwrap();
+    let other = db.create_collection().unwrap();
+    seed(&db, c);
+    let mut tx = db.begin();
+    let slots = tx.remaining_writes().unwrap();
+    tx.delete(c, b"a").unwrap();
+    assert!(!tx.contains(c, b"a").unwrap());
+    assert!(tx.contains(c, b"b").unwrap());
+    tx.put(other, b"a", &db.integer(3).unwrap()).unwrap();
+    assert!(tx.contains(other, b"a").unwrap());
+    assert_eq!(tx.remaining_writes(), Ok(slots - 2));
+    tx.abort().unwrap();
+    assert_eq!(tx.remaining_writes(), Err(Error::Closed));
+}
+
+#[test]
 fn point_observation_matches_collection_and_key_independently() {
     let db = Database::with_limits(Limits {
         max_observations: 1,

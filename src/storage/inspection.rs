@@ -91,6 +91,16 @@ fn copy_verified_as<B: ByteStore + 'static>(
     format: super::FileFormat,
 ) -> Result<CompactionStats> {
     let before_bytes = source.backend.length()?;
+    copy_graph(recovered, destination, mem, format, before_bytes)
+}
+
+pub(super) fn copy_graph<B: ByteStore + 'static>(
+    recovered: codec::Recovered,
+    destination: B,
+    mem: &Memory,
+    format: super::FileFormat,
+    before_bytes: u64,
+) -> Result<CompactionStats> {
     let mut destination = {
         let codec::Recovered {
             head,

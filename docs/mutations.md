@@ -1,5 +1,39 @@
 # Safe guard mutation qualification
 
+## Local feedback
+
+On macOS or Linux, run a related group together to share compilation within the preview.
+
+```sh
+cargo +1.100.0 xtask try-mutations --case r1-page-edit-
+cargo +1.100.0 xtask try-mutations --case r1-observe-scan-collection- --list
+```
+
+The first command runs the tests. The second prints full JSON cases for choosing a template. You can also try a new check before changing the registry. This example reproduces an existing capacity control under a temporary name.
+
+```sh
+mkdir -p target
+cat >target/check.toml <<'EOF'
+[demo-collection-cap]
+like = "r1-observe-scan-collection-limit"
+line = 801
+old = ">= self.db.limits().max_observations"
+new = "> self.db.limits().max_observations"
+EOF
+cargo +1.100.0 xtask try-mutations --draft target/check.toml --list
+cargo +1.100.0 xtask try-mutations --draft target/check.toml
+```
+
+Each TOML table names a new case. `like` selects a registered case by exact name and inherits the source file, package, test target and platform. Override `test` with a fully qualified libtest name in the same target if needed. Drafts require an exact test. Omit `line` for unique matches. For repeated text the command lists matching one-based lines. Choose the line where the match starts, or include more surrounding text if two matches start on that line. The tool computes the occurrence and count outside the inline test module.
+
+Run the same command again after editing the draft, implementation or test. Each preview takes a fresh source copy and runs all selected nonempty baselines. Cargo must report a rebuilt test executable before another baseline can reuse it in the same run. Every mutant still requires its own rebuild and a genuine test failure. For integration tests that launch a package binary built from `src/main.rs`, Cargo can reuse a test harness built during this preview’s baselines. The application executable must rebuild from the selected source for each mutant. Try `cargo xtask try-mutations --case r1-tasks-admission-`. The report has profile `preview`, which the qualification verifier rejects.
+
+The default keeps incremental compiler work in `target/debug/xtask-preview-v1`. On reuse, every copied input gets a timestamp newer than the previous session, including backdated edits. The preview removes its source copy after verified process cleanup. Each report retains its own logs and records `preview_build` as `initial`, `warm` or `disposable`. The cache has a single writer. A busy or interrupted cache, a different output volume or indistinguishable session timestamps cause a disposable build. Add `--cold` to request one explicitly. Once no previews or child processes are running, normal build cleanup clears the cache.
+
+For a new reviewed control, use the expanded JSON from `--list` in `xtask/tests/mutations.json`, review the decision, test and evidence bindings in `docs/decisions/current-scope.json`, and refresh the relevant pins. The preview edits neither file. Run `cargo +1.100.0 r1-review` for strict reconciliation. This alias reuses the optimized inventory executable after the first build. Run the normal clean campaigns below for qualification.
+
+## Qualification
+
 Run the private Rust controller from the repository root:
 
 ```sh
@@ -16,6 +50,13 @@ A case with an `os` tag of `macos` or `linux` runs on that host. Untagged
 cases run on both. The runner applies the host filter before prefix filtering
 and sharding. Compare each host's shard union against its own `--list`
 output. Evidence records `host_os` and the host's matching case names.
+
+After a successful standalone Unix run, the controller removes only its
+private `build/` and `source/` directories. Keep the report, process
+receipts and both log streams together. They contain the source hashes,
+commands and exact test outcomes. Failed clean runs keep their scratch
+for diagnosis. Local qualification workers still replay and seal the
+receipt before removing those two directories.
 
 On Unix, the 56 historical guard mutations retain their original expressions,
 occurrence counts, package/test selection and replacement text in

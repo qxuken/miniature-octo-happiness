@@ -550,6 +550,56 @@ mod files {
         fs::write(path, fixture()).unwrap();
     }
     #[test]
+    fn native_v2_replacement_streams_while_backup_stays_staged() {
+        use weekend_db::storage::backup_file;
+        let dir = Directory::new();
+        let path = dir.path("live");
+        let reference = dir.path("reference");
+        let rejected = dir.path("rejected");
+        let db = Database::create_file(&path, Limits::default()).unwrap();
+        let c = db.create_collection().unwrap();
+        for generation in 0..2 {
+            let mut tx = db.begin();
+            for i in 0..128 {
+                tx.put(c, &[i], &db.bytes(&[generation, i]).unwrap())
+                    .unwrap();
+            }
+            tx.commit().unwrap();
+            drop(tx);
+            if generation == 0 {
+                db.retain_snapshot(&db.snapshot()).unwrap();
+            }
+        }
+        drop(db);
+        let original = fs::read(&path).unwrap();
+        let limits = Limits {
+            max_live_bytes: 512 * 1024,
+            ..Limits::default()
+        };
+        backup_file(&path, &reference, Limits::default()).unwrap();
+        assert!(fs::metadata(&reference).unwrap().len() > limits.max_live_bytes as u64);
+        assert!(matches!(
+            backup_file(&path, &rejected, limits),
+            Err(Error::Limit)
+        ));
+        assert_eq!(fs::metadata(&rejected).unwrap().len(), 0);
+        assert_eq!(fs::read(&path).unwrap(), original);
+        Database::compact_file(&path, limits).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), fs::read(reference).unwrap());
+        let db = Database::open_file(&path, limits).unwrap();
+        for (snapshot, generation, revision) in [
+            (db.retained_snapshot(1).unwrap(), 0, 2),
+            (db.snapshot(), 1, 4),
+        ] {
+            assert_eq!(snapshot.revision(), revision);
+            for i in 0..128 {
+                let value = snapshot.get(db.collection_id(1), &[i]).unwrap().unwrap();
+                assert_eq!(value.as_bytes().unwrap(), [generation, i]);
+            }
+        }
+    }
+
+    #[test]
     fn admin_compaction_respects_the_lease_and_publishes_the_same_bytes_as_the_api() {
         let dir = Directory::new();
         let path = dir.path("admin space λ.db");

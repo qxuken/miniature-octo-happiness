@@ -14,7 +14,9 @@ use syn::{
     visit::{self, Visit},
 };
 mod discovery;
+mod relocate;
 mod review;
+mod tooling;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 fn hash(bytes: &[u8]) -> String {
@@ -614,22 +616,28 @@ fn main() -> Result<()> {
     let mut args = env::args().skip(1);
     let root = PathBuf::from(
         args.next()
-            .ok_or("usage: decision-inventory ROOT OUTPUT [--include-tests | --review MANIFEST]")?,
+            .ok_or("usage: decision-inventory ROOT OUTPUT [--include-tests | --review MANIFEST | --relocate INVENTORY MANIFEST]")?,
     )
     .canonicalize()?;
     let output = PathBuf::from(args.next().ok_or("output directory required")?);
     let mut include_tests = false;
     let mut review_manifest = None;
+    let mut relocation = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--include-tests" if !include_tests => include_tests = true,
-            "--review" if review_manifest.is_none() => {
+            "--relocate" if relocation.is_none() && review_manifest.is_none() => {
+                let baseline = args.next().ok_or("baseline inventory required")?;
+                let manifest = args.next().ok_or("baseline manifest required")?;
+                relocation = Some((baseline, manifest));
+            }
+            "--review" if review_manifest.is_none() && relocation.is_none() => {
                 review_manifest = Some(args.next().ok_or("review manifest required")?);
             }
             _ => return Err("unknown or repeated option".into()),
         }
     }
-    if include_tests && review_manifest.is_some() {
+    if include_tests && (review_manifest.is_some() || relocation.is_some()) {
         return Err("review requires the production inventory, without --include-tests".into());
     }
     let discovery = discovery::discover(&root, include_tests)?;
@@ -654,22 +662,56 @@ fn main() -> Result<()> {
     report["tool_inputs_sha256"] = json!({
         "src/main.rs":hash(include_bytes!("main.rs")),
         "src/review.rs":hash(include_bytes!("review.rs")),
+        "src/relocate.rs":hash(include_bytes!("relocate.rs")),
         "src/discovery.rs":hash(include_bytes!("discovery.rs")),
+        "src/tooling.rs":hash(include_bytes!("tooling.rs")),
         "Cargo.toml":hash(include_bytes!("../Cargo.toml")),
         "Cargo.lock":hash(include_bytes!("../Cargo.lock")),
     });
+    if let Some((inventory, manifest)) = relocation {
+        let proposals = relocate::propose(
+            &serde_json::from_slice(&fs::read(root.join(inventory))?)?,
+            &report,
+            &serde_json::from_slice(&fs::read(root.join(manifest))?)?,
+        )?;
+        fs::create_dir_all(&output)?;
+        fs::write(
+            output.join("relocations.json"),
+            serde_json::to_vec_pretty(&proposals)?,
+        )?;
+    }
     if let Some(manifest) = review_manifest {
         let bytes = fs::read(root.join(manifest))?;
         let mut reconciliation =
             review::reconcile(&root, &report, &serde_json::from_slice(&bytes)?)?;
         reconciliation["manifest_sha256"] = json!(hash(&bytes));
         reconciliation["review_tool_sha256"] = json!(hash(include_bytes!("review.rs")));
+        let plan = tooling::annotate(&mut reconciliation, &audit.decisions)?;
         fs::create_dir_all(&output)?;
         fs::write(
             output.join("review.json"),
             serde_json::to_vec_pretty(&reconciliation)?,
         )?;
         fs::write(output.join("review.md"), review::markdown(&reconciliation))?;
+        let mut summary = format!(
+            "# Source qualification snapshot\n\nSource set `{}`\n\nManifest `{}`\n\n| Scope | Decisions | Awaiting individual review |\n|---|---:|---:|\n",
+            reconciliation["source_set_sha256"]
+                .as_str()
+                .ok_or("source digest missing")?,
+            hash(&bytes)
+        );
+        for (scope, total) in reconciliation["record_counts"]
+            .as_object()
+            .ok_or("counts missing")?
+        {
+            let gaps = reconciliation["individual_gap_counts"][scope]
+                .as_u64()
+                .unwrap_or(0);
+            summary.push_str(&format!("| {scope} | {total} | {gaps} |\n"));
+        }
+        summary.push_str(&plan);
+        summary.push_str(&format!("\n{} AST blind spots. Source reconciliation tracks reviewed references. It does not measure compiler MC/DC or certify a release. See [current support](current-support.md) for reproduction and outstanding gates.\n",audit.blind_spots.len()));
+        fs::write(output.join("qualification.md"), summary)?;
         report["reconciliation_sha256"] = json!(hash(&serde_json::to_vec(&reconciliation)?));
     }
     fs::create_dir_all(&output)?;

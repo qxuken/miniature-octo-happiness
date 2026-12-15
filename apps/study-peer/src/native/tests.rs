@@ -840,6 +840,24 @@ fn interactive_case(
     structured: bool,
     refuse_replies: bool,
 ) -> InteractiveObservation {
+    interactive_session(
+        image,
+        input,
+        sync_only,
+        structured,
+        refuse_replies,
+        Arc::default(),
+    )
+}
+
+fn interactive_session(
+    image: &[u8],
+    input: &[u8],
+    sync_only: bool,
+    structured: bool,
+    refuse_replies: bool,
+    stop: Arc<AtomicBool>,
+) -> InteractiveObservation {
     let directory = Directory::new();
     let path = directory.0.join("study.wdb");
     let enrollment = Enrollment::new("a", COLLECTION).unwrap();
@@ -856,6 +874,7 @@ fn interactive_case(
     let address = listener.local_addr().unwrap();
     let ready = format!("ready {address}\n");
     let network = Network {
+        stop,
         listener,
         peer: address,
         tls,
@@ -994,6 +1013,164 @@ fn service_launch_failure_stops_and_joins_an_already_started_receiver() {
                 );
             }
         }
+    });
+}
+
+#[test]
+fn command_reads_and_exhausted_registers_preserve_the_selected_revision() {
+    use weekend_db::crdt::{MaxRegister, MinRegister, Record};
+    let enrollment = Enrollment::new("a", COLLECTION).unwrap();
+    let db = Database::new().unwrap();
+    let collection = db.create_collection().unwrap();
+    let replica =
+        StudyReplica::enroll(&db, collection, enrollment.policy, enrollment.actor).unwrap();
+    let mut tx = db.begin();
+    tx.delete(collection, study::StudyProgress::<true>::KEY)
+        .unwrap();
+    let deleted = tx.commit().unwrap();
+    for read in ["components", "show"] {
+        let error = command(&[read], &db, &replica).unwrap_err();
+        assert_eq!(error.downcast_ref::<Error>(), Some(&Error::NotFound));
+        assert_eq!(db.snapshot().revision(), deleted);
+    }
+
+    // A valid actor-a register entry with the largest representable dot.
+    // Seed it through the replica so the row keeps its policy.
+    let mut exhausted = [0; MaxRegister::SIZE];
+    exhausted[..8].copy_from_slice(&u64::MAX.to_le_bytes());
+    exhausted[8] = 1;
+    exhausted[9..17].copy_from_slice(&9u64.to_le_bytes());
+    // Use separate replicas so neither register masks the other's failure.
+    for exhaust_goal in [false, true] {
+        let db = Database::new().unwrap();
+        let replica = StudyReplica::enroll(
+            &db,
+            db.create_collection().unwrap(),
+            enrollment.policy,
+            enrollment.actor,
+        )
+        .unwrap();
+        replica
+            .update(|state, _| {
+                if exhaust_goal {
+                    state.weekly_goal = MaxRegister::decode(&exhausted)?;
+                } else {
+                    state.session_limit = MinRegister::decode(&exhausted)?;
+                }
+                Ok(())
+            })
+            .unwrap();
+        let snapshot = db.snapshot();
+        let previous = replica.read_at(&snapshot).unwrap();
+        let error = command(&["edit", "2", "2", "3", "4"], &db, &replica).unwrap_err();
+        assert_eq!(error.downcast_ref::<Error>(), Some(&Error::Exhausted));
+        assert_eq!(db.snapshot().revision(), snapshot.revision());
+        assert_eq!(replica.read().unwrap(), previous);
+    }
+}
+
+#[test]
+fn stop_request_and_each_finished_worker_independently_stop_sync() {
+    for (requested, received, sent) in [
+        (false, false, false),
+        (true, false, false),
+        (false, true, false),
+        (false, false, true),
+    ] {
+        thread::scope(|scope| {
+            let (release_in, hold_in) = mpsc::channel::<()>();
+            let (release_out, hold_out) = mpsc::channel::<()>();
+            let receiving = scope.spawn(move || hold_in.recv());
+            let outgoing = scope.spawn(move || {
+                let _ = hold_out.recv();
+            });
+            let _in = (!received).then_some(release_in);
+            let _out = (!sent).then_some(release_out);
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while receiving.is_finished() != received || outgoing.is_finished() != sent {
+                assert!(Instant::now() < deadline);
+                thread::yield_now();
+            }
+            assert_eq!(
+                sync_stopped(&AtomicBool::new(requested), &receiving, &outgoing),
+                requested || received || sent
+            );
+        });
+    }
+}
+
+#[test]
+fn stopped_sync_labels_only_local_commits_and_preserves_output_errors() {
+    with_interactive_deadline(|| {
+        let image = enrolled_image("a");
+        let run = |input: &[u8], refuse, stopped| {
+            interactive_session(
+                &image,
+                input,
+                false,
+                false,
+                refuse,
+                Arc::new(AtomicBool::new(stopped)),
+            )
+        };
+        for stopped in [false, true] {
+            let observed = run(b"peer\npractice 7\ncomponents\nquit\n", false, stopped);
+            observed.result.unwrap();
+            let lines: Vec<_> = observed.replies.lines().collect();
+            let expected = if stopped {
+                [
+                    "sync stopped; local only; restart to reconnect",
+                    "local 3 sync=stopped",
+                    "components 3 a=7 b=0",
+                ]
+            } else {
+                ["peer 0 idle", "local 3", "components 3 a=7 b=0"]
+            };
+            assert_eq!(lines, expected);
+            assert_eq!((observed.revision, observed.minutes), (3, 7));
+        }
+        for (input, expected) in [(&b"peer\n"[..], (2, 0)), (b"practice 7\n", (3, 7))] {
+            let observed = run(input, true, true);
+            let error = observed.result.unwrap_err();
+            assert_eq!(
+                error.downcast_ref::<io::Error>().unwrap().kind(),
+                io::ErrorKind::BrokenPipe
+            );
+            assert_eq!((observed.revision, observed.minutes), expected);
+        }
+    });
+}
+
+#[test]
+fn failed_worker_status_precedes_stale_progress_but_preserves_local_commands() {
+    thread::scope(|scope| {
+        let worker = scope.spawn(|| Err::<(), _>(Error::Io));
+        let deadline = Instant::now() + Duration::from_secs(4);
+        while !worker.is_finished() {
+            assert!(Instant::now() < deadline);
+            thread::yield_now();
+        }
+        for words in [
+            &["peer"][..],
+            &["incoming"],
+            &["push", "on"],
+            &["push", "off"],
+        ] {
+            assert_eq!(offline_status(false, words), None);
+            assert_eq!(
+                offline_status(worker.is_finished(), words),
+                Some("sync stopped; local only; restart to reconnect")
+            );
+        }
+        for words in [
+            &["components"][..],
+            &["practice", "1"],
+            &["show"],
+            &["quit"],
+        ] {
+            assert_eq!(offline_status(worker.is_finished(), words), None);
+        }
+        assert_eq!(worker.join().unwrap(), Err(Error::Io));
     });
 }
 
@@ -1374,6 +1551,7 @@ fn two_writers_recover_a_lost_ack() {
         let (path, identity, peer_cert, enrollment) = config(&dir, &actor);
         let db = Database::open_file(path, Limits::default()).unwrap();
         let network = Network {
+            stop: Arc::default(),
             listener: TcpListener::bind(std::env::var("STUDY_PEER_TEST_LISTEN").unwrap()).unwrap(),
             peer: std::env::var("STUDY_PEER_TEST_PEER")
                 .unwrap()
@@ -1798,6 +1976,7 @@ fn listener_setup_failure_preserves_state_and_releases_the_listener() {
                 &db,
                 enrollment,
                 Network {
+                    stop: Arc::default(),
                     listener,
                     peer: address,
                     tls,

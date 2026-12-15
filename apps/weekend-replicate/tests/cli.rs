@@ -442,6 +442,32 @@ fn native_cli_enrollment_ship_restart_poll_and_bounded_server_lifetime() {
         .set_len(MANIFEST_LIMIT_BYTES)
         .unwrap();
     assert!(run(&["status", follower, stream, identity]).contains("maintenance_required=true"));
+    // A successful poll can still describe a follower unable to advance.
+    let mut monitored = server_args.to_vec();
+    monitored[8] = "1";
+    monitored.push("--report-status");
+    let health = dir.0.join("full-manifest-status");
+    let (mut active, address) = Server::start_with_stderr(
+        &dir.0,
+        &monitored,
+        Stdio::from(fs::File::create(&health).unwrap()),
+    );
+    let poll = run(&[
+        "poll",
+        source,
+        stream,
+        &address,
+        a.to_str().unwrap(),
+        b_pin.to_str().unwrap(),
+    ]);
+    active.finished();
+    assert!(poll.lines().any(|line| line == ack));
+    let status = fs::read_to_string(health).unwrap();
+    assert!(
+        status.lines().any(|line| line.contains("revision=Some(4)")
+            && line.contains("remaining_bytes=0 maintenance_required=true")),
+        "{status}"
+    );
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
         let compacted = run(&["compact-manifest", follower, stream, identity]);
@@ -1023,5 +1049,123 @@ fn native_dispatch_checks_command_names_and_options_before_creating_files() {
             extended.extend([flag, "4"]);
             reject(verb, &extended, "option outside bounds", false);
         }
+    }
+}
+
+#[test]
+fn operator_limits_follow_capture_install_and_restart() {
+    use weekend_db::{
+        DatabaseOptions,
+        replication::{Enrollment, Follower},
+        storage::FileCapacity,
+    };
+    let dir = directory("expanded-profile");
+    let path = |file: &str| dir.0.join(file).to_str().unwrap().to_owned();
+    let profile = "max_bytes=2097152,max_collection_keys=4097,max_live_bytes=67108864";
+    let limits = Limits {
+        max_bytes: 2 << 20,
+        max_collection_keys: 4097,
+        max_live_bytes: 64 << 20,
+        ..Limits::default()
+    };
+    let source = path("source");
+    let stream = "11111111111111111111111111111111";
+    let db = Database::create_file_with_options(
+        &source,
+        DatabaseOptions::from(limits).with_file_capacity(FileCapacity::MiB64),
+    )
+    .unwrap();
+    let c = db.create_collection().unwrap();
+    let value = db.unsigned(7).unwrap();
+    for batch in 0..8u32 {
+        let mut tx = db.begin();
+        for i in batch * 512..(batch + 1) * 512 {
+            tx.put(c, &i.to_be_bytes(), &value).unwrap();
+        }
+        tx.commit().unwrap();
+    }
+    db.put_blob(c, b"blob", 2 << 20, std::io::repeat(23))
+        .unwrap();
+    let bookmark = db.retain_snapshot(&db.snapshot()).unwrap();
+    let revision = db
+        .put_blob(c, b"blob", 2 << 20, std::io::repeat(37))
+        .unwrap();
+    drop(db);
+    let description = run(&["--db-limits", profile, "describe", &source, stream]);
+    let identity = description
+        .split_whitespace()
+        .find_map(|v| v.strip_prefix("file_identity="))
+        .unwrap();
+    let follower = path("follower");
+    fs::create_dir(&follower).unwrap();
+    run(&[
+        "--db-limits",
+        profile,
+        "follower-init",
+        &follower,
+        stream,
+        identity,
+    ]);
+    credentials(Path::new(&path("a")));
+    credentials(Path::new(&path("b")));
+    let health_path = dir.0.join("health");
+    let (mut server, address) = Server::start_with_stderr(
+        &dir.0,
+        &[
+            "--db-limits",
+            profile,
+            "serve",
+            &follower,
+            stream,
+            identity,
+            "127.0.0.1:0",
+            &path("b"),
+            &path("a/cert.der"),
+            "--max-exchanges",
+            "1",
+            "--report-status",
+        ],
+        Stdio::from(fs::File::create(&health_path).unwrap()),
+    );
+    let sent = run(&[
+        "--db-limits",
+        profile,
+        "ship",
+        &source,
+        stream,
+        &path("image"),
+        &address,
+        &path("a"),
+        &path("b/cert.der"),
+        "--attempts",
+        "1",
+    ]);
+    server.finished();
+    let reports = fs::read_to_string(health_path).unwrap();
+    assert!(reports.contains("follower-status revision=None"));
+    assert!(reports.contains(&format!("follower-status revision=Some({revision})")));
+    assert!(reports.contains("remaining_bytes="));
+    assert!(reports.contains("maintenance_required=false"));
+    assert!(sent.contains(&format!("local captured_revision={revision}")));
+    assert!(sent.contains(&format!("follower durable_revision={revision} ")));
+    let reopened = Follower::open(
+        &follower,
+        Enrollment {
+            stream_id: parse_id(stream),
+            file_identity: parse_id(identity),
+        },
+        limits,
+    )
+    .unwrap();
+    let replica = reopened.replica().unwrap();
+    let c = replica.collection_id(1);
+    for (s, byte) in [
+        (replica.snapshot(), 37),
+        (replica.retained_snapshot(bookmark).unwrap(), 23),
+    ] {
+        assert_eq!(s.count(c).unwrap(), 4097);
+        let mut bytes = Vec::new();
+        assert_eq!(s.copy_blob(c, b"blob", &mut bytes).unwrap(), Some(2 << 20));
+        assert!(bytes.iter().all(|b| *b == byte));
     }
 }

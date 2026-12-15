@@ -6,7 +6,7 @@ Odin toolchain/license evidence to a private native package. Missing Odin fails
 qualification. Nothing is published. See [binding installation](../bindings/odin/README.md)
 for collection imports and platform-specific library paths.
 
-The generated binding exposes all 49 current C functions and all numeric
+The generated binding exposes [all current C functions](defaults-and-api.md#native-declarations) and all numeric
 status/kind/validation/version constants. `cargo xtask odin-bindings --check` and
 release tests compare the complete generated declaration file against the
 packaged C header's names and type/pointer signatures. Unsupported declaration

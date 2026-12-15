@@ -250,6 +250,9 @@ enum Task {
     /// Detect reviewed safe guard mutants in an isolated source checkout.
     #[cfg(any(unix, windows))]
     Mutations(mutations::Options),
+    /// Quickly try an existing prefix or a local TOML draft (no qualification credit).
+    #[cfg(unix)]
+    TryMutations(mutations::preview::Options),
     /// Plan exact native R1 case lists for a Git comparison or a full campaign.
     #[cfg(unix)]
     R1Plan(r1_plan::Options),
@@ -298,6 +301,9 @@ enum Task {
     /// Run pending-journal recovery against a verified private Rust-source package.
     #[cfg(any(unix, windows))]
     CoordinatorRecovery(coordinator_recovery::Options),
+    /// Replay pinned coordinator recovery before and after package download.
+    #[cfg(any(target_os = "macos", target_os = "linux", windows))]
+    VerifyCoordinator(coordinator_recovery::verify::Options),
     /// Dynamically load the exact shared library and verify its C ABI.
     AbiSmoke(abi::Options),
     /// Generate raw Odin bindings, or verify them against the C header.
@@ -406,7 +412,7 @@ fn execute(cli: Cli) -> Result<()> {
             profile,
             directory,
             evidence_sha256,
-        } => resource_campaign::verify(&directory, &evidence_sha256, profile),
+        } => resource_campaign::run_verify(&directory, &evidence_sha256, profile),
         #[cfg(unix)]
         Task::StudyPeerSoak(options) => study_soak::run(&run, options),
         #[cfg(unix)]
@@ -450,6 +456,8 @@ fn execute(cli: Cli) -> Result<()> {
         #[cfg(any(unix, windows))]
         Task::Mutations(options) => mutations::run(&run, options),
         #[cfg(unix)]
+        Task::TryMutations(options) => mutations::preview::run(&run, options),
+        #[cfg(unix)]
         Task::R1Plan(options) => r1_plan::run(&run, options),
         #[cfg(unix)]
         Task::Qualify(command) => command.run(&run),
@@ -479,6 +487,8 @@ fn execute(cli: Cli) -> Result<()> {
         Task::VerifyIncident(options) => incident_recovery::verify::run(options),
         #[cfg(any(unix, windows))]
         Task::CoordinatorRecovery(options) => coordinator_recovery::run(&run, options),
+        #[cfg(any(target_os = "macos", target_os = "linux", windows))]
+        Task::VerifyCoordinator(options) => coordinator_recovery::verify::run(options),
         Task::AbiSmoke(options) => abi::run(options),
         Task::OdinBindings { check } => odin::run(&root, check),
         Task::WindowsConsumers(options) => toolchain::windows_consumers(&mut run, options),

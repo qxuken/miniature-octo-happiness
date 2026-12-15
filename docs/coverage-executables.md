@@ -1061,3 +1061,358 @@ Both rebuilt verifiers reproduced the parent CSV, summary, direct children,
 tooling and paired reports byte for byte. All 24 compiler case reports
 matched their originals on each host. The archived macOS planner also
 reproduced the bundle index byte for byte.
+
+## Exact process timing replay at e02dc798
+
+A clean `ab15359e` macOS `coverage-macros` run built the derive library
+successfully but rejected its own build receipt. The duration was
+2 seconds and 567,910,959 nanoseconds. Both JSON files contained
+`2.5679109589999998`. The live `f64` had bits 4612964840219053914.
+The default JSON parser returned 4612964840219053915. A comparison
+between two reloaded files could miss this difference because both
+would undergo the same conversion.
+
+The private xtask now enables serde_json's `float_roundtrip` feature.
+The verifier still compares the whole process record exactly.
+`process_receipt_preserves_exact_elapsed_time_before_and_after_reload`
+reproduced the bit mismatch before the fix. It now verifies both live
+and reloaded comparisons and rejects the adjacent representable value.
+The feature change is confined to the tooling manifest.
+
+On clean `e02dc798463efa863573f0048168b610d2cc447d`, macOS and Docker
+Linux arm64 each ran two independent `coverage-macros` collections with
+nightly-2026-10-09 and replayed each using its own evidence digest.
+All four sets matched across hosts on input hashes, diagnostics,
+locations and expansion module counts for 24 cases. Individual branch
+hit ranges were 1–18 for ten Model cases, 9–12 for seven Record cases
+and 0–5 for seven Resolution cases. A copy of a macOS process receipt
+with its build time moved up one representable value failed replay
+against the original collection pin. These reports remain separate
+from parent coverage and do not establish compiler MC/DC.
+
+Check the [archive digest](decisions/macro-timing-e02dc798.sha256) in
+`qualification-e02dc798/timings` on the NAS. Extract into an empty
+directory, then from the clean commit run `bash "$extracted/restore" mac`
+or `bash "$extracted/restore" linux` on the corresponding host with the
+pinned compiler, LLVM tools and cached dependencies. The Linux run used
+`/bench/cargo` and `/bench/rustup` as above. Fresh NAS extraction reproduced
+both saved reports on each host. The archive also includes the original
+failed macOS collection under `mac/collection`. Its source differs from
+the fixed campaign. Immediate readback leaves independent custody open.
+
+## Direct child and xtask coverage at ab15359e
+
+Native replay used `--require-children --xtask-report` on both arm64
+hosts. macOS reused the pinned collector from the
+[earlier bundle](decisions/candidate-join-ab15359e.sha256). Its original
+temporary checkout was gone, so the replay used the archived executables
+under their SHA-256 names. Linux collected a fresh full workspace run
+at the same commit because the earlier archive omitted its build objects.
+All 68 test processes exited successfully on each host. The macOS harnesses
+reported 1,523 passed and 20 ignored. Linux reported 1,576 passed and
+27 ignored. Counts include tests in tools and examples.
+
+Each host bound 68 direct launch profiles across five parents. Entries
+below are covered branch outcomes divided by mapped outcomes per object.
+The final three rows measure tooling parents and include inline tests.
+
+| Scope | Profiles per host | macOS | Docker Linux |
+|---|---:|---:|---:|
+| Study CLI children | 9 | 23/1,737 | 23/1,770 |
+| Study service diagnostics children | 23 | 382/1,737 | 384/1,770 |
+| Replication audit children | 9 | 19/1,749 | 19/1,782 |
+| xtask commands children | 12 | 44/6,007 | 45/6,507 |
+| xtask supervision children | 15 | 140/6,007 | 141/6,507 |
+| xtask commands parent | 1 | 1/2 | 1/2 |
+| xtask supervision parent | 1 | 12/16 | 12/16 |
+| xtask unit parent | 1 | 3,477/5,119 | 3,677/5,781 |
+
+These scopes overlap. The parent comparison still exited 1 with 59
+measured macOS parents and 60 measured Linux parents. Neither the direct
+launches nor the later timing fix change the eight shared empty production
+scopes or the Linux-only architecture test's empty macOS run.
+
+Check the [archive digest](decisions/coverage-direct-ab15359e.sha256) under
+`qualification-ab15359e/supplemental` on the NAS. Extract into an empty
+directory. From a clean `ab15359e` checkout with the same toolchains,
+run `bash "$extracted/replay-host" mac` or `bash "$extracted/replay-host" linux`
+on the matching arm64 host. The archive stores executables by hash and
+keeps the raw profiles. The script compares the parent CSV, summary,
+child and tooling reports. Run `bash "$extracted/pair"` from the repository
+with a release xtask to check the recorded gaps in the paired report.
+Fresh NAS extraction reproduced all four report files byte for byte on each host.
+
+## Independent CLI state checks at f2e1aa8a
+
+Both arm64 hosts ran all 68 executable parents from clean
+`f2e1aa8a1961f7acb684c74463b322fa4c3eaef7` with condition instrumentation
+on nightly-2026-10-09. Three harnesses now check durable state through
+independent library reads after the CLI exits.
+
+* [Study enrollment](../apps/study-peer/tests/cli.rs) refuses replacement
+  and preserves the original bytes. Reopening checks actor, collection,
+  generation and the original revision 2 record.
+* [Study service diagnostics](../apps/study-peer/tests/service_diagnostics.rs)
+  breaks the ready pipe after seeding a real edit. The file stays byte
+  identical. Revision 4 retains lesson 7 and 25 minutes of practice, while
+  the bookmark still reads the initial record at revision 2.
+* [Snapshot capture](../apps/weekend-replicate/tests/audit_cli.rs) checks
+  the exported length and SHA-256, runs a full check on both databases
+  and reads values 42 and 41 at revisions 4 and 2 respectively. The CLI
+  reports an empty follower. Reopening it independently returns neither
+  a durable acknowledgment nor an installed replica.
+
+Each ratio counts covered branch outcomes in one object and scope.
+The launch count applies separately on each host.
+
+| Harness | macOS parent | Docker Linux parent | Launches | macOS children | Docker Linux children |
+|---|---:|---:|---:|---:|---:|
+| Study CLI | 184/1,545 | 184/1,578 | 11 | 174/1,737 | 180/1,770 |
+| Study diagnostics | 263/1,545 | 263/1,578 | 23 | 384/1,737 | 390/1,770 |
+| Replication audit | 298/1,545 | 308/1,578 | 12 | 290/1,749 | 296/1,782 |
+
+With 12 xtask command and 15 supervision launches, each host verified
+73 distinct direct child profiles across five groups. Parent and child
+counts overlap. Use the verifier from the collection revision because
+the required launch counts changed with the tests.
+
+Both native replays passed with `--require-children --xtask-report`.
+The collectors and paired comparison still exited 1. Parent measurement
+rose from 59 to 62 on macOS and 60 to 63 on Linux relative to
+`ab15359e`. The two macro integrations (`compile_fail`, `generated`) and
+all three xtask parents have empty production scopes on both hosts.
+`weekend-db::linux_architecture` has no tests on macOS. The separate
+tooling report does not close these gaps or establish compiler MC/DC.
+
+On both hosts, debug and release passed nine CLI integration tests
+and three targeted xtask tests per profile. Each profile caught all
+13 existing mutations selected by the three integration targets.
+These controls exercise existing CLI behavior. They do not independently
+mutate every new assertion.
+
+Verify the [archive digest](decisions/coverage-cli-f2e1aa8a.sha256) in
+`qualification-f2e1aa8a/cli` on the NAS. Extract into an empty directory.
+From a clean checkout of the measured commit, set `extracted` to the
+absolute extraction path. With Rust 1.100.0, the pinned nightly, LLVM
+tools and cached dependencies, run the matching host command.
+
+```sh
+bash "$extracted/replay-host" mac
+# On Docker Linux arm64
+bash "$extracted/replay-host" linux
+```
+
+Each replay compares the parent CSV, summary, child and tooling reports
+byte for byte. With a release xtask built, run `bash "$extracted/pair"`
+to check both replay pins, the exact remaining gaps and the four
+mutation result sets. The script expects an incomplete comparison.
+
+Fresh extraction from the NAS reproduced all four reports byte for byte
+on both arm64 hosts. This immediate readback leaves independent custody
+and the remaining production gates open.
+
+## Macro and Unix contract replay at cae0b1c7
+
+The clean revision `cae0b1c716e455f7e0ed678a3bd3a5f9e565e5a2` ran all
+68 parents on both arm64 hosts using condition instrumentation with
+nightly-2026-10-09. Each host measured 65 parents. Compared with
+`f2e1aa8a`, the two macro integration parents gained in-process evidence
+and macOS now exercises the Unix file contract.
+
+| Parent | Tests per host | macOS branches | Docker Linux branches |
+|---|---:|---:|---:|
+| Macro compile failures | 9 | 100/100 | 100/100 |
+| Generated records | 7 | 24/24 | 24/24 |
+| Unix architecture | 3 | 251/1,545 | 257/1,578 |
+
+The [diagnostic test](../crates/weekend-db-macros/tests/compile_fail.rs)
+requires exactly one expansion error matching the message in each of the
+24 UI cases. The downstream compiler check still verifies the exact source
+position, output and exit status. The [wire-order test](../crates/weekend-db-macros/tests/generated.rs)
+parses the real composite fixture and compares Record expansions across all
+six declaration permutations. Changing the explicit wire order must change
+the expansion. The independent byte and call-order assertions still test
+compiled output.
+
+Each macro harness includes production expansion modules and their inline
+tests. The two branch totals overlap and include those tests. Neither
+measures compiler subprocesses or establishes MC/DC. The [architecture
+target](../tests/linux_architecture.rs) keeps its original Cargo name.
+It checks native entropy, file error classification and reopen on macOS,
+while Linux still distinguishes supported and unsupported architectures.
+Both measurements here exercised supported arm64 adapters.
+
+Both profiles on each host passed 62 test executions across the macro
+package and architecture target. The repeated inline tests make this an
+execution count. All 17 emitted-code mutation controls were caught per
+profile on each host. Docker Linux also caught both architecture guards.
+The archive records the distinct case lists and baseline results.
+
+### Remaining instrumentation scope
+
+Both replays verified all 73 direct launches and all three tooling parents.
+The production comparison exited 1 with three shared empty scopes and
+no host-specific gap. The separate tooling reports include inline tests.
+
+| Tooling parent | macOS branches | Docker Linux branches |
+|---|---:|---:|
+| xtask commands | 1/2 | 1/2 |
+| xtask supervision | 12/16 | 12/16 |
+| xtask binary | 3,534/5,195 | 3,734/5,857 |
+
+Verify the [archive digest](decisions/coverage-unix-macros-cae0b1c7.sha256)
+in `qualification-cae0b1c7/unix-macros` on the NAS. Extract into an empty
+directory and set `extracted` to its absolute path. From the clean measured
+revision with the pinned Rust and LLVM tools and cached dependencies, run
+`bash "$extracted/replay-host" mac` or `bash "$extracted/replay-host" linux`
+on the corresponding host. With a release xtask built, run
+`bash "$extracted/pair"` to check both pinned replays, exact gap labels
+and mutation selections. It expects the incomplete comparison.
+
+Fresh NAS extraction reproduced the CSV, summary, tooling and direct
+child reports byte for byte on each host. Linux retried the pinned
+toolchain download after a connection closed during setup. Independent
+custody and compiler MC/DC remain open.
+
+## Paired tooling receipt checks at f6c79305
+
+The [pair verifier](../xtask/src/r1_plan/qualify/comparison.rs) now
+checks attached tooling reports when comparing full native collections.
+Both hosts must supply the reports together. Historical pairs without
+either attachment still support parent comparison. The verifier checks
+the report scope, revision, collector pin, exact three target names, parent
+status, object and profile digests and test counts. The [shared aggregation
+code](../xtask/src/coverage_verify/tooling.rs) checks source membership,
+recomputes totals from per-file counts with checked addition and rebuilds
+the missing source list. Each host keeps separate per-target results under
+`tooling.targets`. The production verdict still uses only parent measurements.
+
+Running verifier `f6c79305` on the pinned `cae0b1c7` receipts produced
+byte-identical JSON on macOS and Docker Linux arm64. Removing the two
+tooling sections reproduces the previous comparison. The xtask binary
+lacks eight source mappings on macOS and six on Linux. Four Windows
+modules appear on both missing lists. The quota modules are missing
+on macOS and the APFS modules are missing on Linux. The three empty
+production scopes remain visible and the command still exits 1.
+
+Five modified macOS receipts were each given a fresh outer pin. The
+verifier rejected a missing attachment, a changed command branch count,
+an erased unmapped list, a substituted supervision binary digest and
+a changed main-file region count before printing any comparison.
+This checks receipt consistency. The original native replay is still
+needed to establish the underlying measurements.
+
+Verify the [archive digest](decisions/tooling-pair-f6c79305.sha256) in
+`qualification-f6c79305` on the NAS. Extract to an empty directory, set
+`extracted` to its absolute path and run from the verifier checkout.
+
+```sh
+cargo +1.100.0 build --offline --locked --release -p xtask
+bash "$extracted/compare" "$extracted" target/release/xtask "$extracted/repeated.json"
+cmp "$extracted/repeated.json" "$extracted/mac2.json"
+cmp "$extracted/repeated.json" "$extracted/linux2.json"
+bash "$extracted/negative"
+```
+
+The comparison script requires the incomplete exit and nonempty output.
+The negative script creates a new input directory for its five controls.
+Fresh NAS extraction on macOS reproduced both hosts' JSON and the five
+failure messages. This archive contains receipts and check logs. Raw
+profiles remain in the original `cae0b1c7` archive.
+
+## Paired child receipt checks at 312996d8
+
+When either native replay includes direct child results, the [pair
+verifier](../xtask/src/r1_plan/qualify/comparison.rs) requires both.
+It checks the revision and collector pin, then checks all five reviewed
+groups using the [same binding rules](../xtask/src/coverage_verify/children.rs)
+as native replay. Pairs without either attachment retain parent comparison.
+Use a verifier with the collection's launch policy. The older nine-launch
+Study and audit runs require their original verifier.
+
+Each group binds a single non-test binary from the parent's package to
+the recorded PID-to-executable map. The comparison reconstructs the
+parent and child partitions from the raw profile inventory, checks the
+executable digest and profile count and validates the merged digest's
+format. Application files must be ordered, unique, present in the source
+inventory and include the relevant application. Application branch hits
+must fit the reported count. For xtask children the verifier recomputes
+the separate tooling totals from per-file counts and requires execution
+of the main entry. Recomputing the merged profile digest or measuring
+application branches from raw profiles still requires native replay.
+
+Both arm64 hosts produced identical JSON for the pinned `cae0b1c7`
+receipts. Each host reported 73 launches in five groups. Removing
+`mac.children` and `linux.children` reproduced the prior comparison.
+Production measurement remains 65/68 per host with exit 1.
+
+Eleven modified inputs with fresh outer pins failed before comparison.
+They covered a missing attachment, missing and duplicated groups, a
+wrong launch count, swapped binary, impossible branch count, unmapped
+source, changed tooling total, mixed scopes, reassigned raw profile
+and altered launch paths. The final two also updated the collector pin
+in all three replay sections. The five prior tooling controls still failed.
+
+Check the [archive digest](decisions/child-pair-312996d8.sha256) in
+`qualification-312996d8` on the NAS. Extract to a fresh directory, set
+`extracted` to its absolute path and run from verifier commit `312996d8`.
+
+```sh
+cargo +1.100.0 build --offline --locked --release -p xtask
+bash "$extracted/compare" "$extracted" target/release/xtask "$extracted/repeated.json"
+cmp "$extracted/repeated.json" "$extracted/mac.json"
+cmp "$extracted/repeated.json" "$extracted/linux.json"
+bash "$extracted/negative-children"
+bash "$extracted/negative"
+```
+
+The wrapper checks for the incomplete production result. Fresh extraction
+on macOS reproduced both saved reports and the 16 rejection messages.
+The native raw profiles remain in the original `cae0b1c7` archive.
+
+## Parent receipt checks at 14c12c9d
+
+Two regression tests initially failed against the comparison at
+`8e89e1c0`. An ordinary parent could lack its executable digest or
+report a branch remainder inconsistent with the covered and total
+counts. Both cases reached the comparison.
+
+At `14c12c9d856309bd3ada69ea165d582ff0b6ff6d`, the
+[pair verifier](../xtask/src/r1_plan/qualify/comparison.rs) checks
+each parent even when there is no direct child or tooling attachment.
+It checks the executable digest format, a positive 32-bit process ID,
+unique raw profile basenames, their embedded process IDs and raw digest
+formats. The [native verifier](../xtask/src/coverage_verify.rs) uses
+the same filename checks and also hashes the files on disk.
+
+For a passing test run the comparison requires a merged profile digest
+and a nonempty parent partition. Filtering the raw inventory by process
+ID must reproduce both saved lists in order. Covered plus uncovered
+branches must equal the total. Zero branches still leave the production
+scope unqualified. Empty tests may have raw files but cannot report
+partitions, merged profile or totals. Only native replay verifies the
+actual files, merge and export.
+
+The arm64 macOS and Docker Linux release binaries reproduced the earlier
+`cae0b1c7` comparison byte for byte, including the incomplete verdict
+and 65/68 measured parents on each host. The two new tests passed in
+both profiles. On macOS, twelve altered inputs failed before comparison.
+They change the merged or executable digest, either process ID bound,
+either partition, raw profile uniqueness, name flag, embedded process ID,
+raw digest, or the value or presence of the uncovered count. Each input
+has new collector and replay pins. The prior eleven child and five
+tooling controls still failed as intended.
+
+Check the [digest](decisions/parent-pair-14c12c9d.sha256) in
+`qualification-14c12c9d` on the NAS and extract into a fresh directory.
+From verifier checkout `14c12c9d`, set `extracted` to its absolute path.
+
+```sh
+cargo +1.100.0 build --offline --locked --release -p xtask
+bash "$extracted/readback"
+```
+
+The wrapper expects the incomplete exit with nonempty comparison JSON,
+compares all three saved outputs and checks each rejection message.
+Fresh NAS extraction reproduced these checks. This is receipt replay
+against an earlier collector, with no new compiler measurements.

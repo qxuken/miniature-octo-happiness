@@ -440,11 +440,12 @@ pub fn qualifies(report: &supervise::Report, stderr: &str, expected: Option<&str
         && report.cleanup_failure.is_none()
         && !report.cancelled
         && !report.timed_out
+        && !report.stopped
         && match expected {
             None => report.returncode == Some(0),
             Some(marker) => {
                 !marker.is_empty()
-                    && report.returncode.is_some_and(|c| c != 0)
+                    && report.returncode.is_some_and(|c| c > 0)
                     && stderr.contains(marker)
             }
         }
@@ -908,6 +909,55 @@ mod tests {
         r.failure = Some("output limit".into());
         assert!(!qualifies(&r, "specific failure", Some("specific")));
     }
+    #[test]
+    fn campaign_rejects_inconsistent_completion_even_with_the_expected_marker() {
+        for (code, marker, reason) in [
+            (0, None, None),
+            (1, Some("specific"), None),
+            (1, Some("specific"), Some("child exit Some(1)")),
+        ] {
+            let valid = || supervise::Report {
+                returncode: Some(code),
+                failure: reason.map(str::to_owned),
+                cleanup_verified: true,
+                ..Default::default()
+            };
+            let check = |r: &supervise::Report| qualifies(r, "specific failure", marker);
+            assert!(check(&valid()));
+            assert!(!qualifies(&valid(), "specific failure", Some("")));
+            if marker.is_none() {
+                let mut bad = valid();
+                bad.failure = Some("child exit Some(0)".into());
+                assert!(!check(&bad));
+                bad.failure = None;
+                bad.returncode = Some(1);
+                assert!(!check(&bad));
+            } else {
+                assert!(!qualifies(&valid(), "other", marker));
+            }
+            type Change = fn(&mut supervise::Report);
+            let invalid: &[(&str, Change)] = &[
+                ("stop", |r| r.stopped = true),
+                ("cancellation", |r| r.cancelled = true),
+                ("timeout", |r| r.timed_out = true),
+                ("cleanup", |r| r.cleanup_verified = false),
+                ("cleanup error", |r| {
+                    r.cleanup_failure = Some("failed".into())
+                }),
+                ("exit mismatch", |r| {
+                    r.failure = Some("child exit Some(2)".into())
+                }),
+                ("no status", |r| r.returncode = None),
+                ("signal", |r| r.returncode = Some(-9)),
+            ];
+            for (name, change) in invalid {
+                let mut report = valid();
+                change(&mut report);
+                assert!(!check(&report), "{name}: {report:?}");
+            }
+        }
+    }
+
     #[test]
     fn source_changes_are_visible_and_corpora_excluded() {
         let dir = crate::support::Scratch::new(&std::env::temp_dir(), "source-inputs").unwrap();

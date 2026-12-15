@@ -107,10 +107,12 @@ impl Drop for Staging {
     }
 }
 #[cfg(unix)]
-fn publish(source: &Path, destination: &Path, parent: &Path) -> Result<()> {
-    let directory = fs::File::open(parent).map_err(|_| Error::Io)?;
-    fs::hard_link(source, destination).map_err(|_| Error::Io)?;
-    directory.sync_all().map_err(|_| Error::RecoveryRequired)
+fn publish(source: &Path, destination: &Path, _parent: &Path) -> Result<()> {
+    crate::storage::file::install_new(source, destination).map_err(|e| match e {
+        // Keep the streaming importer’s public error contract.
+        Error::AlreadyExists | Error::NotFound => Error::Io,
+        other => other,
+    })
 }
 #[cfg(windows)]
 fn publish(source: &Path, destination: &Path, _: &Path) -> Result<()> {
@@ -341,6 +343,25 @@ mod boundary_tests {
                 assert_eq!(input.len(), bytes.len() - 8);
             }
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_publication_has_one_name_before_staging_cleanup() {
+        use std::os::unix::fs::MetadataExt;
+        let trial = Staging::new(&std::env::temp_dir()).unwrap();
+        let staging = Staging::new(&trial.0).unwrap();
+        let dest = trial.0.join("image");
+        let source = staging.0.join("image");
+        fs::write(&source, b"one").unwrap();
+        fs::write(&dest, b"two").unwrap();
+        assert_eq!(publish(&source, &dest, &trial.0), Err(Error::Io));
+        assert_eq!(fs::read(&dest).unwrap(), b"two");
+        fs::remove_file(&dest).unwrap();
+        publish(&source, &dest, &trial.0).unwrap();
+        assert!(!source.exists());
+        assert_eq!(fs::metadata(&dest).unwrap().nlink(), 1);
+        assert_eq!(fs::read(&dest).unwrap(), b"one");
     }
 
     #[cfg(windows)]

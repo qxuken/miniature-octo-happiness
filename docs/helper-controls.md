@@ -200,3 +200,21 @@ and `cargo +1.100.0 fmt --all --check`. Run the named regression with
 `--bin xtask resource_campaign::tests::observer_runs_script_while_another_process_inherits_its_writer -- --exact --nocapture`.
 Local logs and before/after patches are in `target/ci-pr7-fix/evidence/`;
 this is a scoped helper regression, not new engine or MC/DC qualification.
+
+## Replica progress fixture launch on Linux
+
+The [Ubuntu release run on #121](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49499358809/job/152385569311)
+reported `CliFailure` before the expected output-limit rejection. Its
+process journal had one fewer entry than debug. The CI log omitted the
+underlying OS error. Holding the freshly written executable open for
+writing reproduced the same failure five times on Linux. The supervisor
+recorded `ETXTBSY`, no child PID and zero captured bytes.
+
+The Unix fixtures now link to a [checked-in launcher](../xtask/tests/fixtures/replica-progress.sh)
+that reads the per-test body as data. This preserves the fixture path,
+positional arguments and exit status. The Linux regression keeps the
+writer open across the real probe call to model a sibling fork. Run
+`cargo test -p xtask --bin xtask --release excessive_output_is_rejected_before_the_child_deadline`.
+The probe must still return `ParseError` within five seconds and retain
+exactly 8,192 bytes despite the child's 30-second sleep. Production
+launches and supervisor behavior are unchanged.

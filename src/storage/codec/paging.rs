@@ -11,6 +11,7 @@ use std::sync::{
 struct Lease {
     backend: Box<dyn ByteStore, AllocatorHandle>,
     locked: bool,
+    append_failed: bool,
 }
 impl Drop for Lease {
     fn drop(&mut self) {
@@ -51,6 +52,7 @@ impl Source {
         let mut lease = Lease {
             backend: mem.boxed(backend)?,
             locked: false,
+            append_failed: false,
         };
         lease.backend.lock()?;
         lease.locked = true;
@@ -71,6 +73,18 @@ impl Source {
     }
     pub(crate) fn id(&self) -> usize {
         self.2
+    }
+    // A streamed append writes through the same lease before ordinary
+    // publication. Only destination I/O poisons it, never input or page reads.
+    pub(super) fn append(&self, offset: u64, bytes: &[u8]) -> Result<()> {
+        let mut lease = self.0.lock().map_err(|_| Error::RecoveryRequired)?;
+        write_all(&mut *lease.backend, offset, bytes).map_err(|_| {
+            lease.append_failed = true;
+            Error::Io
+        })
+    }
+    pub(in crate::storage) fn append_failed(&self) -> bool {
+        self.0.lock().map_or(true, |lease| lease.append_failed)
     }
     pub(super) fn access<T>(&self, f: impl FnOnce(&mut dyn ByteStore) -> Result<T>) -> Result<T> {
         let mut lease = self.0.lock().map_err(|_| Error::RecoveryRequired)?;
@@ -345,10 +359,15 @@ mod compact_tests {
         let disk = SimulatedDisk::new().unwrap();
         let source = Source::acquire(disk.clone(), &mem).unwrap();
         assert_eq!(source.access(|io| io.length()), Ok(0));
+        assert!(!source.append_failed());
+        source.append(0, &[1]).unwrap();
+        assert!(!source.append_failed());
         let interrupted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let _: Result<()> = source.access(|_| panic!("interrupt backend operation"));
         }));
         assert!(interrupted.is_err());
+        assert!(source.append_failed());
+        assert_eq!(source.append(1, &[2]), Err(Error::RecoveryRequired));
         assert_eq!(
             source.access(|_| -> Result<()> { panic!("poisoned backend was accessed") }),
             Err(Error::RecoveryRequired)

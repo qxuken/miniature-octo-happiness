@@ -5,6 +5,11 @@ processes use the same StudyProgress record as the in-memory example.
 Their sync workers exchange full record state over mutual TLS. Each actor
 is configured with the other actor's certificate and address.
 
+Use `components` to inspect practice minutes by actor. If a worker stops,
+`peer`, `incoming` and `push` report that sync has stopped. Edits can still
+commit locally with `sync=stopped`. Restart to resume synchronization.
+Check your actor's component before repeating an uncertain increment.
+
 From the workspace root, initialize both actors in fresh files. Use the
 same nonzero collection ID on both sides of a pair.
 

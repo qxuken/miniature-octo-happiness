@@ -1,5 +1,5 @@
 //! Explicit complete-root salvage. Ordinary recovery retains its strict rules.
-use super::{ByteStore, REGION, Storage, codec};
+use super::{ByteStore, REGION, codec};
 use crate::{Error, Limits, Result, memory::Memory};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,16 +57,18 @@ fn salvage<S: ByteStore + 'static, D: ByteStore + 'static>(
     limits: Limits,
 ) -> Result<SalvageReport> {
     let mem = Memory::new(limits)?;
-    let mut source = Storage::locked(source, &mem)?;
-    let source_bytes = source.backend.length()?;
+    let mut source = codec::paging::Source::acquire(source, &mem)?;
+    let source_bytes = source.length()?;
     let mut verified = [None, None];
     let mut selected: Option<(usize, codec::Recovered)> = None;
     for (slot, revision) in verified.iter_mut().enumerate() {
+        let pages = source.clone();
         let mut view = CandidateView {
-            source: &mut *source.backend,
+            source: &mut source,
             slot,
         };
-        match codec::recover(&mut view, &mem) {
+        // Mask only metadata. All object reads share the original lease.
+        match codec::recover_with_pages(&mut view, &mem, Some(pages)) {
             Ok(candidate) => {
                 *revision = Some(candidate.head.revision);
                 if selected
@@ -81,24 +83,20 @@ fn salvage<S: ByteStore + 'static, D: ByteStore + 'static>(
         }
     }
     let (slot, recovered) = selected.ok_or(Error::Corrupt)?;
-    let mut copy = Storage::create_format(
-        destination()?,
-        &mem,
-        &recovered.head,
-        recovered.next_collection,
-        recovered.identity,
-        &recovered.retention,
-        recovered.packed,
-    )?;
-    copy.verify(&mem)?;
+    let revision = recovered.head.revision;
+    let data_revision = recovered.head.data_revision;
+    let retained_roots = recovered.retention.entries.len();
+    let format = recovered.packed;
+    let copy =
+        super::inspection::copy_graph(recovered, destination()?, &mem, format, source_bytes)?;
     Ok(SalvageReport {
         selected_slot: slot as u8,
-        revision: recovered.head.revision,
-        data_revision: recovered.head.data_revision,
-        retained_roots: recovered.retention.entries.len(),
+        revision,
+        data_revision,
+        retained_roots,
         verified_slot_revisions: verified,
         source_bytes,
-        destination_bytes: copy.end,
+        destination_bytes: copy.after_bytes,
         acknowledged_data_loss_possible: true,
     })
 }

@@ -2000,3 +2000,23 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[test]
+fn operations_stage_exact_executable_with_no_overwrite() -> Result<()> {
+    let mut scratch = crate::support::Scratch::new(&std::env::temp_dir(), "quota-stage")?;
+    let source = scratch.path().join("input");
+    let output = scratch.path().join("output");
+    fs::write(&source, b"data")?;
+    assert!(copy_executable(&source, &output, 3).is_err());
+    assert!(!output.exists());
+    let alias = scratch.path().join("alias");
+    std::os::unix::fs::symlink(&source, &alias)?;
+    assert!(copy_executable(&alias, &output, 4).is_err());
+    assert_eq!(copy_executable(&source, &output, 4)?, sha(&source)?);
+    assert_eq!(fs::metadata(&output)?.mode() & 0o777, 0o555);
+    fs::write(&source, b"next")?;
+    assert!(copy_executable(&source, &output, 4).is_err());
+    assert_eq!(fs::read(output)?, b"data");
+    scratch.close()
+}

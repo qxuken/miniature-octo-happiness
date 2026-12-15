@@ -489,6 +489,12 @@ impl FreshAppend {
             window: 0,
         }
     }
+    pub(super) fn scratch(destination: Source, offset: u64) -> Self {
+        Self {
+            window: APPEND_SEGMENT_BYTES,
+            ..Self::direct(destination, offset)
+        }
+    }
     pub(super) fn compact(destination: Source, offset: u64) -> Self {
         let window = destination.write_window().min(APPEND_SEGMENT_BYTES);
         let mut writer = Self::direct(destination, offset);
@@ -499,7 +505,7 @@ impl FreshAppend {
     }
     fn flush(&mut self) -> Result<()> {
         if !self.pending.is_empty() {
-            write_all(&mut self.destination, self.offset, &self.pending)?;
+            self.destination.append(self.offset, &self.pending)?;
             self.offset = self
                 .offset
                 .checked_add(self.pending.len() as u64)
@@ -530,7 +536,7 @@ impl FreshAppend {
         }
         for part in parts {
             if !part.is_empty() {
-                write_all(&mut self.destination, self.offset, part)?;
+                self.destination.append(self.offset, part)?;
                 self.offset = self
                     .offset
                     .checked_add(part.len() as u64)

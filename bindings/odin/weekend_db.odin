@@ -85,6 +85,7 @@ foreign engine {
     wdb_database_options_init :: proc(out: ^Database_Options) -> Status ---
     wdb_open_with_options :: proc(options: ^Database_Options, out: ^Database) -> Status ---
     wdb_database_get_limits :: proc(db: Database, out: ^Limits) -> Status ---
+    wdb_database_requires_recovery :: proc(db: Database, out: ^i32) -> Status ---
     wdb_database_get_memory_usage :: proc(db: Database, out: ^Memory_Usage) -> Status ---
     wdb_file_create :: proc(path: [^]u8, len: c.size_t, out: ^Database) -> Status ---
     wdb_file_open :: proc(path: [^]u8, len: c.size_t, out: ^Database) -> Status ---
@@ -98,6 +99,7 @@ foreign engine {
     wdb_file_open_with_key_limit :: proc(path: [^]u8, len: c.size_t, options: ^Database_Options, max_collection_keys: c.size_t, out: ^Database) -> Status ---
     wdb_database_get_key_limit :: proc(db: Database, out: ^c.size_t) -> Status ---
     wdb_file_compact :: proc(path: [^]u8, len: c.size_t, before: ^u64, after: ^u64) -> Status ---
+    wdb_file_compact_with_options :: proc(path: [^]u8, len: c.size_t, options: ^Database_Options, max_collection_keys: c.size_t, before: ^u64, after: ^u64) -> Status ---
     wdb_close :: proc(db: Database) -> Status ---
     wdb_snapshot_retain :: proc(db: Database, snapshot: Snapshot, out: ^u64) -> Status ---
     wdb_retained_release :: proc(db: Database, id: u64) -> Status ---

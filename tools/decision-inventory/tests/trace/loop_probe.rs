@@ -1,0 +1,163 @@
+// Only in disposable test binaries. A loop body must actually run, then fall
+// through the loop after the iterator reported exhaustion.
+use std::{
+    cell::Cell,
+    panic::{catch_unwind, resume_unwind},
+    sync::OnceLock,
+};
+
+thread_local! {
+    static ACTIVE:Cell<bool>=const {Cell::new(false)};
+    static NEXT:Cell<usize>=const {Cell::new(0)};
+    static DONE:Cell<bool>=const {Cell::new(false)};
+}
+
+#[derive(Default)]
+pub struct Frame {
+    selected: Option<(usize, usize, usize)>,
+    pulled: Cell<usize>,
+    visited: Cell<usize>,
+    first: Cell<usize>,
+    exhausted: Cell<bool>,
+}
+
+struct Returned(usize, usize, usize, usize, usize);
+
+impl Frame {
+    pub fn new(site: usize) -> Self {
+        static CHOICE: OnceLock<Option<(usize, usize)>> = OnceLock::new();
+        let mut frame = Self::default();
+        let Some((chosen, slot)) = *CHOICE.get_or_init(|| {
+            let raw = std::env::var("WDB_REPLAY_SITE").ok()?;
+            let (a, b) = raw.split_once('/')?;
+            Some((a.parse().ok()?, b.parse().ok()?))
+        }) else {
+            return frame;
+        };
+        if site == chosen && ACTIVE.get() && !DONE.get() {
+            let n = NEXT.get();
+            NEXT.set(n + 1);
+            if slot == 0 || slot / 10 == n {
+                frame.selected = Some((site, slot, n));
+            }
+        }
+        frame
+    }
+    pub fn items<I: IntoIterator>(&self, source: I) -> impl Iterator<Item = I::Item> {
+        let mut iter = source.into_iter();
+        // Mark selection before the body can return early. Only finish() can
+        // report exhaustion, so early exits cannot qualify.
+        if let Some((site, slot, _)) = self.selected
+            && (1..=5).contains(&(slot % 10))
+        {
+            eprintln!("WDB_REPLAY_APPLIED {site}/{slot}");
+        }
+        std::iter::from_fn(move || {
+            let Some((site, slot, _)) = self.selected else {
+                return iter.next();
+            };
+            let mode = slot % 10;
+            // The final trial runs the entire fixture. No prefix bound,
+            // synthetic return or assertion in the probe can kill it.
+            if mode == 6 {
+                let item = iter.next()?;
+                self.pulled.set(self.pulled.get() + 1);
+                if self.pulled.get() == 2 {
+                    eprintln!("WDB_REPLAY_APPLIED {site}/{slot}");
+                    return iter.next();
+                }
+                return Some(item);
+            }
+            let limit = match mode {
+                0 => usize::MAX,
+                1 => 0,
+                2 => 1,
+                3..=5 => 2,
+                _ => unreachable!(),
+            };
+            while self.pulled.get() < limit {
+                let Some(value) = iter.next() else { break };
+                self.pulled.set(self.pulled.get() + 1);
+                if (mode == 4 && self.pulled.get() == 1) || (mode == 5 && self.pulled.get() == 2) {
+                    continue;
+                }
+                return Some(value);
+            }
+            self.exhausted.set(true);
+            None
+        })
+    }
+    pub fn enter(&self) {
+        if self.selected.is_some() {
+            if self.visited.get() == 0 {
+                self.first.set(self.pulled.get())
+            }
+            self.visited.set(self.visited.get() + 1);
+        }
+    }
+    pub fn finish(&self) {
+        let Some((site, slot, n)) = self.selected else {
+            return;
+        };
+        if DONE.get() || !self.exhausted.get() {
+            return;
+        }
+        let len = self.pulled.get();
+        if slot == 0 && len < 2 {
+            return;
+        }
+        DONE.set(true);
+        if slot == 0 {
+            eprintln!("WDB_REPLAY_APPLIED {site}/{slot}");
+            assert_eq!(len, self.visited.get());
+            eprintln!("WDB_LOOP {site}/0 {n}");
+        } else {
+            resume_unwind(Box::new(Returned(
+                site,
+                slot,
+                len,
+                self.visited.get(),
+                self.first.get(),
+            )))
+        }
+    }
+}
+
+pub trait Completion {
+    fn done() -> Self;
+}
+impl Completion for () {
+    fn done() {}
+}
+impl<E> Completion for Result<(), E> {
+    fn done() -> Self {
+        Ok(())
+    }
+}
+pub fn fixture<T: Completion>(body: impl FnOnce() -> T + std::panic::UnwindSafe) -> T {
+    NEXT.set(0);
+    DONE.set(false);
+    ACTIVE.set(true);
+    let result = catch_unwind(body);
+    ACTIVE.set(false);
+    let failure = match result {
+        Ok(v) => return v,
+        Err(e) => e,
+    };
+    let Returned(site, slot, pulled, visited, first) = *failure
+        .downcast::<Returned>()
+        .unwrap_or_else(|e| resume_unwind(e));
+    let expected = match slot % 10 {
+        1 => 0,
+        2 => 1,
+        3..=5 => 2,
+        _ => unreachable!(),
+    };
+    eprintln!("WDB_LOOP {site}/{slot} {pulled}/{visited}/{first}");
+    assert_eq!(
+        (pulled, visited, first),
+        (expected, expected, usize::from(expected > 0)),
+        "WDB_ITERATION {site}/{slot}"
+    );
+    T::done()
+}

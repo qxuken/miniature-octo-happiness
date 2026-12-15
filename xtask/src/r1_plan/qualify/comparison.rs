@@ -1,11 +1,14 @@
 //! Compare native verify-coverage receipts. Never add branch counts across objects.
 use super::{commit, digest};
-use crate::support::Run;
+use crate::{
+    coverage_verify::{profile_name, receipt_hash},
+    support::Run,
+};
 use anyhow::{Context, Result, ensure};
 use clap::Args;
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
 };
@@ -41,15 +44,37 @@ fn pinned(path: &Path, pin: &str) -> Result<Value> {
 }
 
 const MEASURED: &str = "measured-parent-object";
+
+// Native replay hashes files. Here we can still check the archived names,
+// digest syntax and PID attribution without access to that host's disk.
+fn profiles(row: &Value) -> Result<(Vec<&Value>, Vec<&Value>)> {
+    let pid = row["pid"]
+        .as_u64()
+        .filter(|n| (1..=u32::MAX as u64).contains(n))
+        .context("parent PID")?;
+    let raw = row["all_raw_profiles"].as_array().context("raw profiles")?;
+    let mut names = BTreeSet::new();
+    for file in raw {
+        ensure!(names.insert(profile_name(file)?), "duplicate raw profile");
+        receipt_hash(&file["sha256"])?;
+    }
+    Ok(raw.iter().partition(|p| p["pid"] == pid))
+}
+
 fn status(row: &Value) -> Result<&'static str> {
     ensure!(
         row["test_exit"] == 0 && row["child_profiles_qualified"] == false,
         "invalid parent exit or profile attribution"
     );
+    receipt_hash(&row["object_sha256"])?;
+    let (parents, children) = profiles(row)?;
     let totals = &row["totals_for_this_object_only"];
     if row["tests_passed"].is_null() {
         ensure!(
-            totals.is_null() && row["profile_sha256"].is_null(),
+            totals.is_null()
+                && row["profile_sha256"].is_null()
+                && row["parent_profiles"].is_null()
+                && row["child_profiles_unqualified"].is_null(),
             "empty run has measurements"
         );
         return Ok("unqualified-empty-tests");
@@ -58,10 +83,18 @@ fn status(row: &Value) -> Result<&'static str> {
         row["tests_passed"].as_u64().context("test count")? > 0,
         "zero passes"
     );
+    receipt_hash(&row["profile_sha256"])?;
+    ensure!(
+        !parents.is_empty()
+            && row["parent_profiles"] == json!(parents)
+            && row["child_profiles_unqualified"] == json!(children),
+        "parent profile partition mismatch"
+    );
     let branches = &totals["branches"];
     let count = branches["count"].as_u64().context("branch count")?;
+    let covered = branches["covered"].as_u64().context("covered")?;
     ensure!(
-        branches["covered"].as_u64().context("covered")? <= count,
+        covered <= count && branches["notcovered"] == count - covered,
         "invalid branch count"
     );
     Ok(if count == 0 {
@@ -178,8 +211,14 @@ fn inspect(rev: &str, triple: &str, proof: &Value, collector: &Value) -> Result<
         && proof["dirty"] == false
         && proof["source"] == rev
         && proof["source_hashes"] == *sources;
-    let report = json!({"measured":measured,"unqualified":rows.len()-measured,"host":triple,"collector_commit":source,
+    let mut report = json!({"measured":measured,"unqualified":rows.len()-measured,"host":triple,"collector_commit":source,
         "collector_sha256":replay["evidence_sha256"],"replay_commit":proof["source"],"replay_dirty":proof["dirty"],"same_clean_revision":clean});
+    if proof.get("tooling_replay").is_some() {
+        report["tooling"] = crate::coverage_verify::tooling_receipt(proof, collector)?;
+    }
+    if proof.get("child_replay").is_some() {
+        report["children"] = crate::coverage_verify::children::receipt(proof, collector)?;
+    }
     Ok(Host {
         sources: sources.clone(),
         rows,
@@ -203,6 +242,14 @@ fn load(dir: &Path, pin: &str, rev: &str, triple: &str) -> Result<Host> {
 }
 
 fn compare(rev: &str, mac: Host, linux: Host) -> Result<Value> {
+    ensure!(
+        mac.report.get("children").is_some() == linux.report.get("children").is_some(),
+        "only one host supplied child evidence"
+    );
+    ensure!(
+        mac.report.get("tooling").is_some() == linux.report.get("tooling").is_some(),
+        "only one host supplied tooling evidence"
+    );
     ensure!(
         mac.sources == linux.sources && mac.rows.keys().eq(linux.rows.keys()),
         "host sources or target sets differ"
@@ -267,12 +314,80 @@ mod tests {
         let state = "completed-separated-reports";
         let proof = json!({"passed":true,"verified":true,"cancelled":false,"source":REV,"dirty":false,"source_hashes":hashes,
       "replay":{"revision":REV,"selection":[],"toolchain":"nightly-2026-10-09","collector_commit":REV,"attempted":1,"measured":1,"unqualified":0,"all_selected_qualified":true,"status":state}});
+        let raw =
+            json!({"pid":7,"path":"/raw/7-a.profraw","name_valid":true,"sha256":"a".repeat(64)});
+        let child =
+            json!({"pid":8,"path":"/raw/8-b.profraw","name_valid":true,"sha256":"b".repeat(64)});
         let c = json!({"source":REV,"dirty":false,"cancelled":false,"flags":["-C","instrument-coverage","-Z","coverage-options=condition"],
       "compiler":"host: native","source_hashes":hashes,"fixture_sha256":"fixture","artifacts":[{"label":"a","eligible":true,"selected":true}],
       "results":[{"label":"a","eligible":true,"selected":true,"test_exit":0,"child_profiles_qualified":false,"tests_passed":1,
-      "totals_for_this_object_only":{"branches":{"count":2,"covered":1}},"status":MEASURED}],"passed":true,"status":state});
+      "pid":7,"object_sha256":"c".repeat(64),"profile_sha256":"d".repeat(64),
+      "all_raw_profiles":[raw,child],"parent_profiles":[raw],"child_profiles_unqualified":[child],
+      "totals_for_this_object_only":{"branches":{"count":2,"covered":1,"notcovered":1}},"status":MEASURED}],"passed":true,"status":state});
         (proof, c)
     }
+    #[test]
+    fn ordinary_parents_require_a_consistent_profile_partition() {
+        let (proof, collector) = fixture();
+        let row = &collector["results"][0];
+        assert_eq!(status(row).unwrap(), MEASURED);
+        for (key, value) in [
+            ("object_sha256", Value::Null),
+            ("profile_sha256", json!("A".repeat(64))),
+            ("pid", json!(0)),
+            ("pid", json!(u64::from(u32::MAX) + 1)),
+            ("parent_profiles", json!([])),
+            ("child_profiles_unqualified", json!([])),
+            (
+                "all_raw_profiles",
+                row["child_profiles_unqualified"].clone(),
+            ),
+        ] {
+            let mut changed = collector.clone();
+            changed["results"][0][key] = value;
+            assert!(inspect(REV, "native", &proof, &changed).is_err(), "{key}");
+        }
+        for (key, value) in [
+            ("name_valid", json!(false)),
+            ("sha256", json!("bad")),
+            ("path", json!("9-a.profraw")),
+            ("path", json!("7-.profraw")),
+            ("path", json!("7-a.txt")),
+        ] {
+            let mut changed = row.clone();
+            for list in ["parent_profiles", "all_raw_profiles"] {
+                changed[list][0][key] = value.clone();
+            }
+            assert!(status(&changed).is_err(), "{key} {value}");
+        }
+        let mut duplicate = row.clone();
+        for list in ["parent_profiles", "all_raw_profiles"] {
+            duplicate[list]
+                .as_array_mut()
+                .unwrap()
+                .push(row["parent_profiles"][0].clone());
+        }
+        assert!(status(&duplicate).is_err());
+    }
+
+    #[test]
+    fn parent_counts_and_empty_test_receipts_are_distinct() {
+        let (_, collector) = fixture();
+        let mut row = collector["results"][0].clone();
+        let totals = "totals_for_this_object_only";
+        row[totals]["branches"]["notcovered"] = json!(2);
+        assert!(status(&row).is_err());
+        row[totals]["branches"] = json!({"count":0,"covered":0,"notcovered":0});
+        assert_eq!(status(&row).unwrap(), "unqualified-empty-production-scope");
+        row["tests_passed"] = Value::Null;
+        row[totals] = Value::Null;
+        row["profile_sha256"] = Value::Null;
+        assert!(status(&row).is_err());
+        row["parent_profiles"] = Value::Null;
+        row["child_profiles_unqualified"] = Value::Null;
+        assert_eq!(status(&row).unwrap(), "unqualified-empty-tests");
+    }
+
     #[test]
     fn pair_requires_clean_replays_and_identical_source_and_labels() {
         let (mut p, c) = fixture();
@@ -281,6 +396,15 @@ mod tests {
             inspect(REV, "native", &p, &c).unwrap()
         };
         assert_eq!(compare(REV, host(), host()).unwrap()["complete"], true);
+        let mut one = host();
+        one.report["tooling"] = json!({});
+        assert!(compare(REV, one, host()).is_err());
+        let mut one = host();
+        one.report["children"] = json!({});
+        assert!(compare(REV, host(), one).is_err());
+        let mut invalid = p.clone();
+        invalid["tooling_replay"] = Value::Null;
+        assert!(inspect(REV, "native", &invalid, &c).is_err());
         p["dirty"] = json!(true);
         assert_eq!(
             compare(REV, host(), inspect(REV, "native", &p, &c).unwrap()).unwrap()["complete"],

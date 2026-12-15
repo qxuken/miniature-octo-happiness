@@ -1,0 +1,505 @@
+# Reviewing qualification tooling
+
+Use the [source summary](qualification.md) for the size of each queue.
+The [engine support guide](current-support.md) and
+[release gates](remaining-roadmap.md#follow-up-implementation-and-qualification)
+describe separate questions. A clean source queue alone cannot certify a
+database, a platform or an artifact.
+
+## Assign the cost of review according to the effect of a mistake
+
+| Tier | A mistake could… | Expected evidence |
+| --- | --- | --- |
+| A | Turn a failure into a pass, drop a required check or accept evidence for the wrong build | Independent expected outcomes, positive and negative controls, source decision pairs where feasible, and mutations that fail the intended test |
+| B | Break an operation such as setting up a workload, copying a package or filling a test volume | Successful execution, representative failures and cleanup, with pairs for consequential guards |
+| C | Break a demonstration or a diagnostic explanation | Build and smoke tests with observable results |
+
+An unclassified function defaults to A. The [policy](../tools/decision-inventory/src/tooling.rs)
+lists specific source files and owners eligible for B or C. This makes
+A a conservative queue that includes functions still needing triage.
+Review changes to those functions against their callers. If the same
+function can admit evidence and run an operation, keep the higher tier.
+Revisit the rule whenever a new target reuses a helper. For example,
+the package copier is B and export verification is A. The preview's
+explanation is C and its rebuild check is A. Benchmark validation,
+including reading retained inputs, stays in A.
+
+Each record uses the resolved Cargo target scope. Only tooling records
+get a tier. The planner adds suggestions to open records after strict
+reconciliation. It cannot issue a disposition, mark a case as executed,
+exclude a record or relax the CI plan. Changing tier never closes a gap.
+
+## Work from a reproducible queue
+
+Run the following from the repository root. CI also compares the
+checked-in summary and exercises the independent replay.
+
+```sh
+cargo +1.100.0 r1-review
+cmp target/r1/review/qualification.md docs/qualification.md
+cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml \
+  --test plan -- --include-ignored --nocapture
+```
+
+To batch propagation checks by target, file and function, use the
+generated report. Replace `propagation` with `iteration` to find loops.
+
+```sh
+jq -r '.records[]
+  | select(.tooling_tier == "A" and .suggestion.work == "propagation")
+  | [.target, (.id | split(":") | .[-4]), .suggestion.owner] | @tsv' \
+  target/r1/review/review.json | sort | uniq -c | sort -nr | head
+```
+
+| Suggestion | Review before recording evidence |
+| --- | --- |
+| `propagation` | Compare success with the first failing call. Check the exact error, side effects, cleanup and whether the caller can still publish a pass. Group identical contracts only when the same fixture demonstrates them. |
+| `iteration` | Check empty, singleton and multiple inputs as applicable. Include a bad later element so taking only the first item cannot pass. |
+| `predicate` | Review the ordered source conditions, feasibility, masking and the observable effect of each pair. |
+| `alternatives` | Identify each match arm, pattern or early exit and exercise its distinct effect. |
+| `manual` | Review predicates wider than 64 inputs separately. This bound limits draft size only. |
+
+For the exact source of a predicate, join on the complete decision ID.
+
+```sh
+jq -n --slurpfile inv target/r1/review/inventory.json \
+      --slurpfile rev target/r1/review/review.json '
+  INDEX($inv[0].decisions[]; .id) as $source
+  | first($rev[0].records[]
+      | select(.tooling_tier == "A" and .suggestion.work == "predicate")
+      | {id, conditions: [$source[.id].conditions[].source],
+         pairs: .suggestion.draft_pairs})'
+```
+
+Pair `i` flips only input `i`, in source order. The first string should
+evaluate to false and the second to true. For `a && (b || c)`, the pair
+for `b` is `100` and `110`. Each sibling gets the neutral value of its
+parent operator. The planner treats each occurrence as an independent
+atom. Real inputs may be correlated, unreachable or skipped by short
+circuiting. Review those cases individually before adding controls.
+The [existing mutation workflow](mutations.md) still requires an
+unmodified baseline and a detected change. Retain the small reviewed
+table and the receipts. Regenerate the complete queue on demand.
+
+## Trust boundary and next batches
+
+1. Keep the [hand-authored verdict and planner fixtures](decisions/tooling-boundary-current.md)
+   independent of the planner. A separate [integration test](../tools/decision-inventory/tests/plan.rs)
+   evaluates every emitted pair from the root of the postfix tree. It
+   checks scope, row identity, changes to one input and both outcomes.
+   The replay shares the scanner's expression representation. It cannot
+   discover an expression the scanner missed or prove compiler MC/DC.
+2. Prioritize Tier A functions that decide whether a run counts. Start
+   with missing and stale evidence, supervisor completion, candidate
+   identity and coverage aggregation. Use one valid fixture and break
+   one obligation at a time. Manually inspect the expected rejection
+   and the output that the runner would publish.
+3. Reassess the remaining A defaults by function before spending the
+   same effort on workload setup or examples. Keep unresolved native
+   and delegated obligations visible in the release gates.
+
+## Compare executed rows
+
+The [plan replay](../tools/decision-inventory/tests/plan.rs) checks the
+work category, owner, target and ordered alternatives of every open
+tooling record. It evaluates the proposed Boolean pairs separately.
+The [observation test](../tools/decision-inventory/tests/trace.rs)
+answers a different question. Which inputs reached the source when
+the existing tests and examples ran?
+
+To reproduce the macOS arm64 observation, fetch the locked dependencies
+for the root workspace, decision inventory, fuzz library, SQLite baseline
+and resource envelope first. Use a Git checkout with Rust 1.100.0.
+The commands below use only the local Cargo cache.
+
+```sh
+cargo +1.100.0 r1-review
+manifest=tools/decision-inventory/Cargo.toml
+for mode in debug release; do
+  flag=
+  if [ "$mode" = release ]; then flag=--release; fi
+  cargo +1.100.0 test --locked --offline --workspace --all-features $flag
+  cargo +1.100.0 test --locked --offline --manifest-path "$manifest" $flag
+  cargo +1.100.0 test --locked --offline --manifest-path "$manifest" $flag \
+    --test plan replay_every_tooling_pair -- --exact --ignored --nocapture
+  cargo +1.100.0 test --locked --offline --manifest-path "$manifest" $flag \
+    --test trace observe_tooling -- --exact --ignored --nocapture
+done
+cargo +1.100.0 test --locked --offline --manifest-path "$manifest" \
+  --test trace check::compare_profiles -- --exact --ignored --nocapture
+```
+
+The opt-in trace copies tracked files into a fresh directory under
+`target/r1/observed/<profile>` and checks source hashes before adding
+probes. Each target gets its own edits. The next target starts with the
+original files. The exact-selector test reads source text, so it runs
+only in the unmodified workspace suite. The instrumented run excludes
+constant functions and the child setup inside `pre_exec`. It leaves
+cross-package includes of the fuzz library alone except for the three
+derive modules. For these the runner points the fuzz harness at private
+copies, leaving the proc-macro dependency untouched. Macro expansions, unsupported expressions,
+platform-specific paths and unselected binaries can remain unobserved.
+The probes can affect timing and temporary lifetimes. Use the normal
+suite for acceptance and performance measurements.
+
+A failed run leaves its checkout for diagnosis. Move that checkout aside
+before retrying. A successful run removes its copy and writes
+`observations.json` with source and probe fingerprints, suite counts and
+the first reporting thread for each outcome. The `witnesses` map also
+records every distinct thread name observed for that outcome. A name
+is a lead until an exact test reproduces the event.
+The [independent comparison](../tools/decision-inventory/tests/trace/check.rs)
+requires matching fingerprints and evaluates each profile separately.
+It produces `target/r1/observed/comparison.tsv`, keyed by full decision ID.
+A row marked `complete` satisfies the observation rule below. A row
+marked `partial` has at least one event. `unseen` means no event.
+
+| Construct | Observation rule per profile |
+| --- | --- |
+| Residual | The operand of `?` both continued and returned an error or absence. |
+| Iteration | The iterator yielded one and multiple items and reached exhaustion for empty, singleton and longer inputs. A break alone supplies no exhaustion event. |
+| Match | Every indexed arm body ran. |
+| Pattern, let-else or simple predicate | Both outcomes occurred. |
+| Compound predicate | For each atom, a false and a true evaluation changed the result and all other jointly evaluated atoms agreed. The checker replays the result and short-circuit mask. A skipped atom cannot witness its own pair. |
+
+The trace stores up to 15 atoms in a 32-bit row. Bit zero is the result.
+Each two-bit field from bit one upward encodes skipped, false or true as
+0, 1 or 2. Wider expressions remain unobserved. This is source-level
+masking evidence and cannot establish compiler MC/DC, a particular error
+code, cleanup, or detection of a changed implementation.
+
+The comparison checks the new named verdict controls and requires the
+observations in the following ledgers on replay. The ledgers store compact
+witness references. Keep the raw profile outputs local.
+
+| Ledger | Required evidence | Disposition |
+| --- | --- | --- |
+| [Examples and diagnostics](decisions/tooling-observed-examples.md) | The site ran and the program produced its checked output | E for Tier C smoke coverage |
+| [Verdicts](decisions/tooling-observed-verdicts.md) | Both profiles satisfy the source rule | G pending control review |
+| [Campaigns](decisions/tooling-observed-campaigns.md) | Both profiles satisfy the source rule | G pending control review |
+| [Inventory and comparator](decisions/tooling-observed-inventory.md) | Both profiles satisfy the source rule | G pending control review |
+| [Deterministic replay](decisions/tooling-observed-replay.md) | Both profiles satisfy the source rule | G pending control review |
+
+## Find the missing outcomes for every Tier A site
+
+After both source observations, run the [independent audit](../tools/decision-inventory/tests/trace/obligations.rs).
+It reads both profiles in a single invocation. Use `--release` before
+`--test` to repeat the audit with the optimized checker.
+
+```sh
+cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml \
+  --test trace obligations::audit_all -- --ignored --exact --nocapture
+head target/r1/observed/obligations.tsv
+```
+
+The file contains one row per open decision. Look up its ID in
+`target/r1/review/inventory.json` for the operand text and source location.
+Each profile has its own column. Two empty columns mean the source rule
+passed in both profiles. Review effects and mutation controls before
+recording a disposition.
+
+| Missing entry | Fixture to add |
+| --- | --- |
+| `continued`, `residual` | Reach a successful operand or the first real failure of the selected call. |
+| `first`, `later` | Yield an item, then a second item. |
+| `end-empty`, `end-one`, `end-many` | Exhaust the iterator after zero, one or at least two items. |
+| `arm-N` | Enter the zero-based match arm, including its guard. Repeated pattern text still identifies different arms. |
+| `true`, `false` | Exercise the missing binary outcome. |
+| `atom-N` | Supply an independent pair for that zero-based operand. |
+
+For compound conditions the audit builds an expression tree and enumerates
+Boolean inputs using Rust short circuiting. Two observed rows must admit
+full inputs that differ only at the selected atom and change the result.
+This cross-checks the observation classifier's mask arithmetic. A row with
+an impossible skip or result fails the audit. Each current decision fits
+the trace's 15-atom limit.
+
+The audit also tests the classifier with a complete set of possible rows,
+removes the evidence for each required outcome, and duplicates the surviving
+rows. Each distinct removal must prevent a complete verdict. The same
+controls run on complete natural evidence within each profile. These
+controls test the classifier. Synthetic inputs never enter the observation
+report or qualify a site. Keep the generated TSV local.
+
+### Generate fixture inputs
+
+The same audit writes `target/r1/observed/fixture-plan.tsv`. Each open ID
+has separate debug and release rows. Sort by owner to find decisions that
+can share setup. The plan distinguishes targets outside the suite, unseen
+sites, partial inputs and sites ready for control review. The last column
+gives a reporting thread per existing event. For each obligation the
+planner prefers a pair that reuses observed inputs. It prunes redundant
+additions and checks that the classifier needs each remaining suggestion.
+Correlated inputs may make a suggested row infeasible.
+
+For a compound predicate, `0-=0` means the first atom is false, the second
+is skipped and the result is false. For a binary decision use 0 and 1.
+Match events are zero-based arm numbers. Loop events 1 through 5 mean
+first item, later item, exhausted empty, exhausted singleton and exhausted
+multiple. Use `needed` for their names. Only a rerun with real fixture
+inputs can change the observations.
+
+The runner appends [tracked fixtures](../tools/decision-inventory/tests/fixtures)
+after the original module in disposable builds. Put xtask test modules
+under `artifacts`, `planning` or `workloads` mirroring the path relative
+to `xtask/src`. Stage the file before observing. Both observation and
+mutation builds use the same fragments and fingerprint their contents.
+Use isolated directories and fixed transcripts for local decisions.
+A replayed transcript cannot qualify the recorded platform or executable.
+
+## Tier A assertion replay
+
+The regular plan job [reparses Tier A source](../tools/decision-inventory/tests/plan/source.rs)
+with a separate syntax visitor. It checks the source file hash, target-qualified
+decision ID, kind, operand slices and hashes, Boolean tree, and alternative
+labels. For every record it rejects a wrong target, wrong hash, changed
+route, invalid operand end and surplus operand. It also binds the [reviewed controls](decisions/tooling-observed-tier-a.md)
+to exact rows and checks the operator sequence. This shares the Rust parser
+and starts from the inventoried sites. A missing site, an unexpanded macro
+or a bad runtime oracle can still escape these structural checks.
+
+For behavioral replay, run the [two source observations](#compare-executed-rows)
+first. On the same Unix checkout, run the following from the repository root.
+The short replay verifies the pinned tests in the ledger.
+
+```sh
+manifest=tools/decision-inventory/Cargo.toml
+for flag in '' --release; do
+  cargo +1.100.0 test --offline --locked --manifest-path "$manifest" $flag \
+    --test trace tier_a::replay_reviewed -- --exact --ignored --nocapture
+done
+```
+
+To explore the remaining eligible sites, rerun the loop with
+`tier_a::campaign` in place of `tier_a::replay_reviewed`. Then compare those
+full runs. The comparison requires both full reports.
+
+```sh
+cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml \
+  --test trace tier_a::compare_campaigns -- --exact --ignored --nocapture
+```
+
+The [runner](../tools/decision-inventory/tests/trace/tier_a.rs) builds
+a separate unmodified supervisor and one test binary per participating
+target in a disposable copy. It checks the binary hashes again before
+execution. Each exact baseline and each single-use change gets a fresh
+process and temporary directory with a 20 second deadline and a 1 MiB
+output limit. The process
+report must agree with both captured lengths and verify cleanup. A timeout,
+missing test or inconsistent report stops the run. A change must emit the
+matching activation once before a named assertion failure. The baseline
+must pass. Unreached changes, surviving changes, unwraps and other failures
+earn no credit. For a reviewed row, losing any outcome or detection fails
+the replay even if another test would catch it.
+
+The exploratory run keeps the first reporting thread per observed outcome
+and tries up to four more eligible leads, preferring small local fixtures.
+It skips incomplete natural rows. A pattern control gates a successful
+binding without constructing a value. A test that changes a child process
+without reporting its activation in the parent needs its own fixture.
+The two profiles can select different leads. Review requires
+the same detecting test per slot, every input of a predicate, both directions
+of a fallible unit check and the independent observation rule in each
+profile. Review the actual expected effects before adding an E row. The
+runner never edits a ledger. Unobserved paths, unsupported error types,
+ambiguous return types, borrowed SQLite statement chains, unsupported bindings,
+live operations and process lifecycle code need separate fixtures.
+
+Reports live in `target/r1/tier-a/{debug,release}`. The short replay writes
+`reviewed.json`. The full replay writes `results.json`. The comparison checks
+the source, observation and runner fingerprints and writes suggestions to
+`target/r1/tier-a/candidates.json`. A failed run may leave a disposable
+`checkout-assertions` there for diagnosis. Inspect and remove only the
+failed copy before retrying. Keep raw results local. Each family has
+separate checkout, build, supervisor and report paths. Different families
+can run in parallel after both observations finish. Run one invocation
+per family and profile at a time. On a busy machine run debug and release
+sequentially so the snapshot and resource fixtures do not contend for
+the same disk. Keep the deadline unchanged on retries.
+
+## Bounded loop replay
+
+The [loop ledger](decisions/tooling-loops.md) requires a natural multiple-item
+exhaustion, bounded prefix trials and a full run where the original test
+detects the omitted second item. The five prefix trials check the original
+body's entry counts and positions. They stop at loop completion. The final
+omission trial runs without this stop. A probe assertion alone cannot
+qualify a loop. Review empty and singleton reachability, malformed inputs
+and other effects independently.
+
+```sh
+manifest=tools/decision-inventory/Cargo.toml
+for flag in '' --release; do
+  cargo +1.100.0 test --offline --locked --manifest-path "$manifest" $flag \
+    --test trace tier_a::loops::replay_reviewed -- --ignored --exact --nocapture
+done
+```
+
+For exploration substitute `tier_a::loops::campaign` and then run
+`tier_a::loops::compare` once. It requires matching invocation ordinals,
+test names and results across profiles. Review the proposed bindings in
+`target/r1/tier-a/loop-candidates.json`. Failed copies use `checkout-loops`.
+
+## Propagation at a function boundary
+
+Use the [propagation ledger](decisions/tooling-propagation.md) for a
+specific question. When a successful operand of `?` is replaced by an
+error, does this invocation return that diagnostic without continuing?
+
+Start with `cargo +1.100.0 r1-review` and both [source observations](#compare-executed-rows).
+Run the following in the same Unix checkout. Failed propagation copies
+use `checkout-flow`.
+
+```sh
+set -e
+manifest=tools/decision-inventory/Cargo.toml
+phase=replay_reviewed
+for profile in debug release; do
+  flag=
+  if [ "$profile" = release ]; then flag=--release; fi
+  cargo +1.100.0 test --offline --locked --manifest-path "$manifest" $flag \
+    --test trace "tier_a::propagation::$phase" -- --ignored --exact --nocapture
+done
+```
+
+Set `phase=campaign` to explore new sites alongside all pinned checks.
+After that run, compare both reports and group the remaining work.
+
+```sh
+cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml \
+  --test trace tier_a::propagation::compare -- --ignored --exact --nocapture
+tail -n +2 target/r1/tier-a/open.tsv | cut -f2,5 | sort | uniq -c
+```
+
+The [runner](../tools/decision-inventory/tests/trace/propagation.rs)
+uses standalone unit fixtures in xtask, the inventory and the SQLite
+comparator. For an unpinned site it tries the debug witness across both
+profiles, since scheduling can change which test reports first. Each
+build must actually reach the site. Each named fixture first has to
+pass with injection disabled. A new process then runs each trial under
+the same deadline, output and cleanup checks as the assertion replay.
+The debug xtask copy optimizes the SHA-256 dependency for large fixtures.
+
+1. Keep the first successful operand. Require the continuation, the
+   pinned function outcome and a passing test.
+2. Replace that operand with a typed error. Require an early return and
+   the exact sentinel diagnostic.
+3. Swallow the injected error by using the original success value.
+   Require the continuation, the pinned outcome and rejection by the
+   return assertion.
+4. Substitute a second error. Require an early return with the second
+   diagnostic and rejection by the same assertion.
+
+For `propagate` the pinned outcome is success. A fixture may also
+deliberately reject a later step. In that case `later-<sha256>` binds
+the original diagnostic in both profiles, including when the injected
+error is swallowed. An empty, substituted or changing diagnostic cannot
+satisfy that contract. A different error later in the function can no
+longer stand in for the injected one.
+
+The [workspace fixtures](../tools/decision-inventory/tests/plan/catalog.rs)
+exercise the production discovery code against temporary Cargo projects.
+They run as ordinary plan tests. In a disposable copy the same tests are
+appended after the last inventoried byte of the inventory binary's entry
+point. This preserves all original source offsets.
+
+In the disposable copy, the original `?` still performs the conversion.
+The [probe](../tools/decision-inventory/tests/trace/flow_probe.rs) wraps
+the ordinary `Result` function body in a closure and observes its return.
+During a fault trial a private unwind payload transfers that result to
+the fixture adapter. Unrelated panics propagate. Only the exact activation,
+return event and expected assertion for that trial count. The adapter
+stops the fault trial at the function boundary. It cannot establish caller
+behavior, cleanup, rollback, concrete error identity or compiler MC/DC.
+
+Real failures remain untouched. The probe can construct I/O, string,
+static string slice, boxed error, JSON I/O, SQLite conversion and selected
+anyhow errors.
+It skips absence, unsupported conversions, closures with their own return
+boundary, async bodies and pre-exec hooks. Use dedicated fixtures for
+native operations and process lifetimes.
+
+The short replay writes `propagation-reviewed.json` and exploration writes
+`propagation.json` under `target/r1/tier-a/{debug,release}`. Comparison
+checks the source, probe, observation and runner fingerprints, matching
+tests and all four outcomes. It writes `propagation-candidates.json`
+and `open.tsv` under `target/r1/tier-a`. The TSV includes each open
+decision's original observation in each profile. Review the function
+contract before pinning a candidate. Injected trials never fill missing
+natural observations. Keep generated reports local.
+
+## Operational checks and examples
+
+The [Tier B ledger](decisions/tooling-operations.md) maps individual sites
+to setup, failure and cleanup checks. The [Tier C ledger](decisions/tooling-observed-examples.md)
+uses the same example names and expected output as the uninstrumented
+smoke run. The preview diagnostic has its own exact stderr test.
+
+On Linux or macOS, start from a Git checkout with the locked dependencies
+cached for the root, decision inventory, fuzz, serialization-scale and
+resource-envelope workspaces. Stage any new fixture files before replay.
+
+```sh
+export RUSTUP_TOOLCHAIN=1.100.0
+for profile in debug release; do
+  flag=
+  if [ "$profile" = release ]; then flag=--release; fi
+  cargo test --locked --offline -p xtask --bin xtask $flag -- \
+    operations_ diagnostic_distinguishes_compile_error_survivor_and_missing_logs
+  cargo test --locked --offline --manifest-path tools/decision-inventory/Cargo.toml \
+    $flag --test trace operations::smoke -- --exact --ignored --nocapture
+done
+```
+
+The [runner](../tools/decision-inventory/tests/trace/operations.rs) copies
+tracked files to a private directory under `target`. Seed generators
+embed the manifest path at build time. Running a binary built in the
+source checkout would overwrite the files under comparison. Each
+generator starts with an obstructed output, retries in an empty directory
+and must reproduce its own file count and all bytes. Additional corpus
+inputs stay outside these counts. If bytes intentionally change, review
+the reason and preserve distinct historical inputs.
+
+The example table covers eight binaries and nine invocations. The same
+run verifies six cache publications after reopening, exercises budget
+pressure and checks the worker start clock. At the end it injects a
+single interrupted write per call into selected helpers in the copy.
+Both the injection marker and a passing named test are required. The
+runner drops its directory on success or unwind.
+
+The existing Ubuntu native job runs the debug checks. The two-profile
+replay above is for local review. Native maintenance, journal recovery,
+quota, writeback, follower and monthly runs have their own prerequisites
+and evidence in the ledger. The operation checks do not replace those
+campaigns. An operational disposition does not grant a missing source
+pair or remove any requirement from the observation replay.
+
+## Process verdict controls
+
+For ordinary success, start with exit zero, verified cleanup, no error
+and no stop, timeout or cancellation. Toggle each condition separately.
+For an intentional stop, start with the stop flag and the expected kill
+status. A timeout or cancellation still vetoes it. The operation that
+requested the stop must explicitly accept this outcome.
+
+The campaign fixture checks three positive rows. They are ordinary
+success, a positive exit with a matching nonempty stderr marker, and
+that same failure with its exact supervisor diagnostic. A mismatched
+diagnostic, missing status, signal, disabled cleanup proof, cleanup
+error, stop, cancellation or timeout invalidates the result. An empty or
+absent marker cannot establish an expected failure. The nested condition
+`no failure || (expected && exact diagnostic)` uses the no-failure,
+wrong-diagnostic, unexpected-diagnostic and exact-diagnostic paths.
+The manifest stores the input vectors for every conjunction prefix and
+the two branches of the expected-outcome match.
+
+Run the 19 new mutations and the revised baseline mutation from a clean
+checkout. The previous baseline mutation used `Report::success()`, which
+now rejects the same interrupted outcomes. Its replacement removes all
+checks except the exit code. Use the same selection with `--release` and
+a separate output directory.
+
+```sh
+cargo +1.100.0 xtask mutations --toolchain 1.100.0 \
+  --case r1-batch- --case r1-tier-baseline-report --output target/batch-debug
+```

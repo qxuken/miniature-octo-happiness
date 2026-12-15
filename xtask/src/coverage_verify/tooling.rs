@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::Path};
 
 pub(super) const TARGETS: [&str; 3] = ["xtask::commands", "xtask::supervise", "xtask::xtask"];
+pub(super) const SCOPE: &str = "xtask parent code including inline tests, separate per executable";
 
 fn counts(summary: &Value, metric: &str) -> Result<(u64, u64)> {
     let data = &summary[metric];
@@ -24,14 +25,7 @@ fn counts(summary: &Value, metric: &str) -> Result<(u64, u64)> {
 }
 
 pub(super) fn summarize(root: &Path, inputs: &Value, label: &str, export: &Value) -> Result<Value> {
-    let entry = match label {
-        "xtask::commands" => "xtask/tests/commands.rs",
-        "xtask::supervise" => "xtask/tests/supervise.rs",
-        "xtask::xtask" => "xtask/src/main.rs",
-        _ => anyhow::bail!("unknown xtask target"),
-    };
     let mut files = BTreeMap::new();
-    let mut total = [0u64; 4];
     for item in array(&coverage::export_data(export)?["files"])? {
         let file = Path::new(text(&item["filename"])?);
         ensure!(file.is_absolute(), "relative LLVM source");
@@ -41,6 +35,31 @@ pub(super) fn summarize(root: &Path, inputs: &Value, label: &str, export: &Value
         }
         let key = checkout_key(root, file)?;
         let key = key.to_str().context("non-UTF8 tooling source")?;
+        let (branches, covered) = counts(&item["summary"], "branches")?;
+        let (regions, hit) = counts(&item["summary"], "regions")?;
+        let row = json!({"branches":branches,"covered_branches":covered,"regions":regions,"covered_regions":hit});
+        ensure!(
+            files.insert(key.to_owned(), row).is_none(),
+            "duplicate tooling mapping"
+        );
+    }
+    aggregate(inputs, label, files)
+}
+
+pub(super) fn aggregate(
+    inputs: &Value,
+    label: &str,
+    files: BTreeMap<String, Value>,
+) -> Result<Value> {
+    let entry = match label {
+        "xtask::commands" => "xtask/tests/commands.rs",
+        "xtask::supervise" => "xtask/tests/supervise.rs",
+        "xtask::xtask" => "xtask/src/main.rs",
+        _ => anyhow::bail!("unknown xtask target"),
+    };
+    let mut total = [0u64; 4];
+    for (key, row) in &files {
+        let key = key.as_str();
         let allowed = if label == "xtask::xtask" {
             key.starts_with("xtask/src/")
                 || matches!(
@@ -55,12 +74,12 @@ pub(super) fn summarize(root: &Path, inputs: &Value, label: &str, export: &Value
             allowed && key.ends_with(".rs") && inputs[key].is_string(),
             "unbound or unexpected tooling source {key}"
         );
-        let (branches, covered) = counts(&item["summary"], "branches")?;
-        let (regions, hit) = counts(&item["summary"], "regions")?;
-        let row = json!({"branches":branches,"covered_branches":covered,"regions":regions,"covered_regions":hit});
+        let count = |k: &str| row[k].as_u64().context("invalid tooling count");
+        let (branches, covered) = (count("branches")?, count("covered_branches")?);
+        let (regions, hit) = (count("regions")?, count("covered_regions")?);
         ensure!(
-            files.insert(key.to_owned(), row).is_none(),
-            "duplicate tooling mapping"
+            covered <= branches && hit <= regions,
+            "impossible tooling counts"
         );
         for (sum, n) in total.iter_mut().zip([branches, covered, regions, hit]) {
             *sum = sum.checked_add(n).context("coverage count overflow")?;
@@ -86,6 +105,47 @@ pub(super) fn summarize(root: &Path, inputs: &Value, label: &str, export: &Value
         json!({"files":files,"unmapped_xtask_sources":absent,"branches":branches,"covered_branches":covered,
         "regions":regions,"covered_regions":hit,"branch_status":if branches==0{"no-mapped-branches"}else{"measured"}}),
     )
+}
+
+/// Reconcile an attached replay with the corresponding full parent collection.
+/// Return separate per-object counts and keep the source gaps visible.
+pub(crate) fn receipt(proof: &Value, collector: &Value) -> Result<Value> {
+    let report = &proof["tooling_replay"];
+    let targets = report["targets"]
+        .as_object()
+        .context("missing tooling targets")?;
+    ensure!(
+        report["scope"] == SCOPE
+            && report["revision"] == proof["replay"]["revision"]
+            && report["evidence_sha256"] == proof["replay"]["evidence_sha256"]
+            && targets.len() == TARGETS.len(),
+        "tooling replay identity or inventory mismatch"
+    );
+    let mut summaries = BTreeMap::new();
+    for label in TARGETS {
+        let target = targets.get(label).context("missing tooling target")?;
+        let row = array(&collector["results"])?
+            .iter()
+            .find(|r| r["label"] == label)
+            .context("missing tooling parent")?;
+        ensure!(
+            row["status"] == "unqualified-empty-production-scope",
+            "unexpected tooling scope"
+        );
+        let files = serde_json::from_value(target["files"].clone())?;
+        let mut expected = aggregate(&collector["source_hashes"], label, files)?;
+        for key in ["object_sha256", "profile_sha256"] {
+            expected[key] = json!(super::receipt_hash(&row[key])?);
+        }
+        expected["tests_passed"] = row["tests_passed"].clone();
+        ensure!(expected == *target, "tooling receipt drift for {label}");
+        expected
+            .as_object_mut()
+            .context("tooling summary")?
+            .remove("files");
+        summaries.insert(label, expected);
+    }
+    Ok(json!({"scope":SCOPE,"targets":summaries}))
 }
 
 impl Replay<'_> {
@@ -138,6 +198,84 @@ impl Replay<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pinned_tooling_reports_bind_all_parents_and_recompute_file_totals() {
+        let mut proof = json!({"replay":{"revision":"rev","evidence_sha256":"pin"}});
+        let mut collector = json!({"results":[],"source_hashes":{"xtask/src/other.rs":"unused"}});
+        let mut targets = BTreeMap::new();
+        for (i, (label, entry)) in TARGETS
+            .into_iter()
+            .zip([
+                "xtask/tests/commands.rs",
+                "xtask/tests/supervise.rs",
+                "xtask/src/main.rs",
+            ])
+            .enumerate()
+        {
+            let hash = format!("{i:064x}");
+            collector["source_hashes"][entry] = json!("source");
+            let mut target = summarize(
+                Path::new("/old"),
+                &collector["source_hashes"],
+                label,
+                &json!({"data":[{"files":[file(&format!("/old/{entry}"))],"totals":{}}]}),
+            )
+            .unwrap();
+            let row = json!({"label":label,"tests_passed":i+1,"object_sha256":hash,
+                "profile_sha256":format!("{:064x}", i+3),"status":"unqualified-empty-production-scope"});
+            for key in ["object_sha256", "profile_sha256", "tests_passed"] {
+                target[key] = row[key].clone();
+            }
+            collector["results"].as_array_mut().unwrap().push(row);
+            targets.insert(label, target);
+        }
+        proof["tooling_replay"] =
+            json!({"scope":SCOPE,"revision":"rev","evidence_sha256":"pin","targets":targets});
+        let report = receipt(&proof, &collector).unwrap();
+        assert_eq!(
+            report["targets"]["xtask::xtask"]["unmapped_xtask_sources"],
+            json!(["xtask/src/other.rs"])
+        );
+        assert_eq!(report["targets"]["xtask::commands"]["covered_branches"], 1);
+        for (path, value) in [
+            ("/scope", json!("production")),
+            ("/revision", json!("other")),
+            ("/evidence_sha256", json!("other")),
+            ("/targets/xtask::commands/tests_passed", json!(2)),
+            (
+                "/targets/xtask::supervise/object_sha256",
+                json!("0".repeat(64)),
+            ),
+            (
+                "/targets/xtask::xtask/profile_sha256",
+                json!("a".repeat(64)),
+            ),
+            ("/targets/xtask::xtask/unmapped_xtask_sources", json!([])),
+            ("/targets/xtask::xtask/covered_regions", json!(3)),
+            (
+                "/targets/xtask::xtask/files/xtask~1src~1main.rs/branches",
+                json!(0),
+            ),
+            (
+                "/targets/xtask::xtask/files/xtask~1src~1main.rs/covered_regions",
+                json!(5),
+            ),
+        ] {
+            let mut bad = proof.clone();
+            *bad["tooling_replay"].pointer_mut(path).unwrap() = value;
+            assert!(receipt(&bad, &collector).is_err(), "{path}");
+        }
+        let mut bad = proof.clone();
+        bad["tooling_replay"]["targets"]
+            .as_object_mut()
+            .unwrap()
+            .remove("xtask::commands");
+        assert!(receipt(&bad, &collector).is_err());
+        bad["tooling_replay"]["targets"]["extra"] = json!({});
+        assert!(receipt(&bad, &collector).is_err());
+        collector["results"].as_array_mut().unwrap().pop();
+        assert!(receipt(&proof, &collector).is_err());
+    }
     fn file(name: &str) -> Value {
         json!({"filename":name,"summary":{"branches":{"count":2,"covered":1,"notcovered":1},"regions":{"count":4,"covered":4,"notcovered":0}}})
     }

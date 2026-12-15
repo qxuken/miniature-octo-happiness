@@ -41,10 +41,6 @@ pub(super) fn apply(
                     continue;
                 };
                 ensure!(seen.insert(name), "duplicate retry {name}");
-                ensure!(
-                    name != "Reconcile and select R1 cases",
-                    "verify rerun planner as a fresh dispatch"
-                );
                 let prior = selected.get_mut(name).context("unplanned retry")?;
                 let old = all_jobs(pages)
                     .find(|j| j["id"] == *prior)
@@ -52,6 +48,13 @@ pub(super) fn apply(
                 ensure!(
                     job["labels"] == old["labels"] && job["conclusion"] != "skipped",
                     "changed host or skipped retry"
+                );
+                if carried_execution(old, job)? {
+                    continue;
+                }
+                ensure!(
+                    name != "Reconcile and select R1 cases",
+                    "verify rerun planner as a fresh dispatch"
                 );
                 *prior = id;
             }
@@ -62,11 +65,113 @@ pub(super) fn apply(
     Ok(())
 }
 
+// GitHub can copy completed jobs into a partial retry under new check IDs.
+// Their original execution predates the creation of the new check. Preserve
+// the actual execution ID so receipts still use its artifact suffix.
+fn carried_execution(old: &Value, job: &Value) -> Result<bool> {
+    let (Some(created), Some(finished)) =
+        (job["created_at"].as_str(), job["completed_at"].as_str())
+    else {
+        return Ok(false);
+    };
+    if finished >= created {
+        return Ok(false);
+    }
+    let started = job["started_at"]
+        .as_str()
+        .context("missing execution start")?;
+    ensure!(
+        [started, finished, created].iter().all(|s| {
+            s.len() == 20
+                && s.bytes().zip(b"0000-00-00T00:00:00Z").all(|(b, &pattern)| {
+                    if pattern == b'0' {
+                        b.is_ascii_digit()
+                    } else {
+                        b == pattern
+                    }
+                })
+        }) && started <= finished,
+        "invalid carried execution times"
+    );
+    ensure!(
+        job["status"] == "completed"
+            && job["runner_id"].as_u64().is_some_and(|id| id > 0)
+            && job["steps"]
+                .as_array()
+                .is_some_and(|steps| !steps.is_empty()),
+        "missing carried execution evidence"
+    );
+    for field in [
+        "started_at",
+        "completed_at",
+        "status",
+        "conclusion",
+        "steps",
+        "runner_id",
+        "runner_name",
+        "runner_group_name",
+        "head_branch",
+    ] {
+        ensure!(
+            job[field] == old[field],
+            "carried execution changed {field}"
+        );
+    }
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{Dispatch, check, successful_jobs, tests::fixture};
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn carried_planner_and_worker_keep_their_original_receipt_ids() {
+        let (mut d, _) = setup();
+        let mut copies = Vec::new();
+        for job in d.pages[0]["jobs"].as_array_mut().unwrap() {
+            job["created_at"] = json!("2026-12-14T08:53:00Z");
+            job["started_at"] = json!("2026-12-14T08:54:28Z");
+            job["completed_at"] = json!("2026-12-14T08:56:11Z");
+            job["runner_id"] = json!(123);
+            job["steps"] = json!([{"name":"run","status":"completed"}]);
+            let mut copy = job.clone();
+            copy["id"] = json!(job["id"].as_u64().unwrap() + 10);
+            copy["run_attempt"] = json!(2);
+            copy["created_at"] = json!("2026-12-14T11:45:24Z");
+            copies.push(copy);
+        }
+        let retry = |jobs: Vec<Value>| {
+            let mut selected = d.jobs.clone();
+            apply(
+                &mut d.pages.clone(),
+                &mut selected,
+                1,
+                vec![vec![json!({"total_count":jobs.len(),"jobs":jobs})]],
+            )?;
+            Ok::<_, anyhow::Error>(selected)
+        };
+        assert_eq!(retry(copies.clone()).unwrap(), d.jobs);
+        for (field, value) in [
+            ("conclusion", json!("success")),
+            ("steps", json!([{"name":"other"}])),
+            ("runner_id", json!(124)),
+            ("started_at", json!("2026-12-14T08:54:29Z")),
+            ("created_at", json!("not a timestamp")),
+        ] {
+            let mut altered = copies.clone();
+            altered[1][field] = value;
+            assert!(retry(altered).is_err(), "{field}");
+        }
+        copies[1]["created_at"] = json!("2026-12-14T08:56:11Z");
+        assert_eq!(
+            retry(copies.clone()).unwrap()["R1 ubuntu-latest debug shard 0"],
+            12
+        );
+        copies[0]["created_at"] = json!("2026-12-14T08:53:00Z");
+        assert!(retry(copies).is_err());
+    }
 
     fn setup() -> (Dispatch, Value) {
         let (files, manifest, mut pages) = fixture();

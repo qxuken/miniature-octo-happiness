@@ -140,11 +140,11 @@ fn commands_with_exit<'a>(
             v == c["supervision"]
                 && c["passed"] == true
                 && c["exit_code"] == code
-                && c["invocation_error"].is_null()
+                && c.get("invocation_error") == Some(&Value::Null)
                 && v["returncode"] == code
                 && v["cleanup_verified"] == true
-                && v["cleanup_failure"].is_null()
-                && v["failure"] == json!(failure)
+                && v.get("cleanup_failure") == Some(&Value::Null)
+                && v.get("failure") == Some(&json!(failure))
                 && v["cancelled"] == false
                 && v["timed_out"] == false
                 && v["stopped"] == false,
@@ -371,19 +371,11 @@ fn profiles(dir: &Path, rows: &Value) -> Result<Vec<PathBuf>> {
     }
     let mut files = Vec::new();
     for q in array(rows)? {
-        let name = Path::new(text(&q["path"])?)
-            .file_name()
-            .and_then(|s| s.to_str())
-            .context("profile name")?;
-        let (pid, suffix) = name.split_once('-').context("profile PID")?;
+        let name = profile_name(q)?;
         let file = dir.join(name);
         regular(&file)?;
         ensure!(
-            suffix.len() > 8
-                && disk.remove(&file)
-                && q["name_valid"] == true
-                && pid.parse::<u32>()? == q["pid"]
-                && q["sha256"] == sha(&file)?,
+            disk.remove(&file) && q["sha256"] == sha(&file)?,
             "profile mismatch {name}"
         );
         files.push(file);
@@ -814,7 +806,7 @@ fn verify(c: &mut Campaign<'_>, opts: Options, dir: &Path) -> Result<()> {
             "expected all xtask harnesses"
         );
         let report = json!({"revision":revision,"evidence_sha256":opts.evidence_sha256,
-            "scope":"xtask parent code including inline tests, separate per executable","targets":tools});
+            "scope":tooling::SCOPE,"targets":tools});
         fs::write(
             output.join("xtask.json"),
             serde_json::to_vec_pretty(&report)?,
@@ -840,6 +832,35 @@ pub fn run(run: &Run, opts: Options) -> Result<()> {
     c.finish(result)?;
     eprintln!("{}", fs::read_to_string(out.join("summary.json"))?);
     Ok(())
+}
+
+pub(crate) use tooling::receipt as tooling_receipt;
+
+pub(crate) fn profile_name(raw: &Value) -> Result<&str> {
+    let name = Path::new(text(&raw["path"])?)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .context("profile name")?;
+    let (pid, suffix) = name.split_once('-').context("profile PID")?;
+    let pid = pid.parse::<u32>()?;
+    ensure!(
+        pid > 0
+            && raw["pid"] == pid
+            && raw["name_valid"] == true
+            && suffix.len() > 8
+            && suffix.ends_with(".profraw"),
+        "profile mismatch {name}"
+    );
+    Ok(name)
+}
+
+pub(crate) fn receipt_hash(value: &Value) -> Result<&str> {
+    let hash = text(value)?;
+    ensure!(
+        hex(hash, 64) && hash.bytes().all(|b| !b.is_ascii_uppercase()),
+        "invalid coverage digest"
+    );
+    Ok(hash)
 }
 
 #[cfg(test)]
@@ -978,17 +999,87 @@ mod tests {
     }
 
     #[test]
+    fn process_receipt_preserves_exact_elapsed_time_before_and_after_reload() {
+        let temp = temp();
+        let dir = temp.path();
+        // A macOS coverage-macros build produced this exact duration.
+        let elapsed = std::time::Duration::new(2, 567_910_959).as_secs_f64();
+        let supervision = json!({"elapsed_seconds":elapsed,"cleanup_verified":true,"cleanup_failure":null,"failure":null,
+            "cancelled":false,"stopped":false,"timed_out":false,"returncode":0,
+            "stdout_bytes":0,"stderr_bytes":0});
+        let mut evidence = json!({"commands":[{"name":"build","argv":["cargo","build"],"passed":true,
+            "exit_code":0,"invocation_error":null,"supervision":supervision,"stdout":"build.stdout.log",
+            "stderr":"build.stderr.log"}],"llvm_diagnostics":[]});
+        fs::write(dir.join("build.stdout.log"), "").unwrap();
+        fs::write(dir.join("build.stderr.log"), "").unwrap();
+        let file = dir.join("build.process.json");
+        fs::write(&file, serde_json::to_vec_pretty(&supervision).unwrap()).unwrap();
+        let saved = read(&file).unwrap();
+        assert_eq!(
+            saved["elapsed_seconds"].as_f64().unwrap().to_bits(),
+            elapsed.to_bits()
+        );
+        commands(dir, &evidence).unwrap();
+        let bytes = serde_json::to_vec_pretty(&evidence).unwrap();
+        commands(dir, &serde_json::from_slice(&bytes).unwrap()).unwrap();
+        evidence["commands"][0]["supervision"]["elapsed_seconds"] = json!(elapsed.next_up());
+        assert!(commands(dir, &evidence).is_err());
+    }
+
+    #[test]
     fn process_receipts_require_complete_logs_cleanup_and_unique_stages() {
         let temp = temp();
         let dir = temp.path();
-        let v = json!({"cleanup_verified":true,"cancelled":false,"stopped":false,"timed_out":false,"returncode":0,"stdout_bytes":2,"stderr_bytes":0});
-        let c = json!({"name":"run","argv":["test"],"stdout":"run.stdout.log","stderr":"run.stderr.log","passed":true,"exit_code":0,"supervision":v});
+        let v = json!({"cleanup_verified":true,"cleanup_failure":null,"failure":null,"cancelled":false,"stopped":false,"timed_out":false,"returncode":0,"stdout_bytes":2,"stderr_bytes":0});
+        let c = json!({"name":"run","argv":["test"],"stdout":"run.stdout.log","stderr":"run.stderr.log","passed":true,"invocation_error":null,"exit_code":0,"supervision":v});
         let mut e = json!({"commands":[c],"llvm_diagnostics":[]});
         let report = dir.join("run.process.json");
         fs::write(&report, v.to_string()).unwrap();
         fs::write(dir.join("run.stdout.log"), "ok").unwrap();
         fs::write(dir.join("run.stderr.log"), "").unwrap();
         assert!(commands(dir, &e).is_ok());
+        // An explicit null is a recorded absence. Keep the sidecar in sync
+        // so each rejection tests the field itself, not a digest mismatch.
+        for (parent, fields) in [
+            (
+                false,
+                &[
+                    "invocation_error",
+                    "passed",
+                    "exit_code",
+                    "stdout",
+                    "stderr",
+                ][..],
+            ),
+            (
+                true,
+                &[
+                    "cleanup_failure",
+                    "failure",
+                    "cleanup_verified",
+                    "timed_out",
+                    "cancelled",
+                    "stopped",
+                    "returncode",
+                    "stdout_bytes",
+                    "stderr_bytes",
+                ][..],
+            ),
+        ] {
+            for &field in fields {
+                let mut bad = e.clone();
+                let row = &mut bad["commands"][0];
+                let obj = if parent {
+                    &mut row["supervision"]
+                } else {
+                    &mut *row
+                };
+                obj.as_object_mut().unwrap().remove(field).unwrap();
+                fs::write(&report, row["supervision"].to_string()).unwrap();
+                assert!(commands(dir, &bad).is_err(), "missing {field}");
+            }
+        }
+        fs::write(&report, v.to_string()).unwrap();
         let mut rejected = e.clone();
         let row = &mut rejected["commands"][0];
         row["exit_code"] = json!(1);
@@ -1022,7 +1113,7 @@ mod tests {
     fn llvm_execution_requires_a_matching_diagnostic_except_for_version() {
         let scratch = temp();
         let dir = scratch.path();
-        let v = json!({"cleanup_verified":true,"cancelled":false,"stopped":false,"timed_out":false,"returncode":0,"stdout_bytes":0,"stderr_bytes":0});
+        let v = json!({"cleanup_verified":true,"cleanup_failure":null,"failure":null,"cancelled":false,"stopped":false,"timed_out":false,"returncode":0,"stdout_bytes":0,"stderr_bytes":0});
         for (stage, tool, required) in [
             ("export", "/bin/llvm-cov", true),
             ("merge", "/bin/llvm-profdata", true),
@@ -1034,7 +1125,7 @@ mod tests {
             fs::write(dir.join(&stdout), "").unwrap();
             fs::write(dir.join(&stderr), "").unwrap();
             fs::write(dir.join(format!("{stage}.process.json")), v.to_string()).unwrap();
-            let row = json!({"name":stage,"argv":[tool],"stdout":stdout,"stderr":stderr,"passed":true,"exit_code":0,"supervision":v});
+            let row = json!({"name":stage,"argv":[tool],"stdout":stdout,"stderr":stderr,"passed":true,"invocation_error":null,"exit_code":0,"supervision":v});
             let mut e = json!({"commands":[row],"llvm_diagnostics":[]});
             assert_eq!(commands(dir, &e).is_err(), required, "{stage}");
             if required {

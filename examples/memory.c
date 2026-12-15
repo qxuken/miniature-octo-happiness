@@ -24,6 +24,8 @@ int main(int argc, char **argv) {
     wdb_snapshot *historical, *current;
     wdb_value *zero, *one, *two, *value = NULL;
     assert(wdb_open(&db) == WDB_OK);
+    int32_t recovery = 99;
+    assert(wdb_database_requires_recovery(db, &recovery) == WDB_OK && recovery == 0);
     assert(wdb_collection_create(db, &collection) == WDB_OK);
     zero=integer(db,0); one=integer(db,1); two=integer(db,2);
     assert(wdb_tx_begin(db,WDB_RECORDS,&seed) == WDB_OK);

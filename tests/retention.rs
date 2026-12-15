@@ -321,7 +321,13 @@ fn retention_preparation_allocation_failures_are_atomic() {
 }
 
 fn check_allocation_failures(image: Vec<u8>) {
-    for releasing in [false, true] {
+    #[derive(Clone, Copy, Debug)]
+    enum Action {
+        Retain,
+        Release,
+        CommitWithRedo,
+    }
+    for action in [Action::Retain, Action::Release, Action::CommitWithRedo] {
         let mut succeeded = false;
         for allowance in 0..512 {
             let disk = SimulatedDisk::from_image(&image).unwrap();
@@ -333,12 +339,13 @@ fn check_allocation_failures(image: Vec<u8>) {
             let data_revision = snap.data_revision();
             let live = db.memory_usage().live_bytes;
             let allocated = allocator.live_bytes();
-            let result = allocator.with_refusal(allowance, || {
-                if releasing {
-                    db.release_retained(1)
-                } else {
-                    db.retain_snapshot(&snap).map(|_| ())
-                }
+            let result = allocator.with_refusal(allowance, || match action {
+                Action::Release => db.release_retained(1),
+                Action::Retain => db.retain_snapshot(&snap).map(|id| assert_eq!(id, 2)),
+                Action::CommitWithRedo => db
+                    .begin()
+                    .commit_retaining_previous()
+                    .map(|pair| assert_eq!(pair, (rev + 1, 2))),
             });
             match result {
                 Ok(()) => assert!(allowance > 0),
@@ -356,9 +363,9 @@ fn check_allocation_failures(image: Vec<u8>) {
             drop(db);
             assert_eq!(allocator.live(), 0);
             let reopened = open(&disk);
-            let expected: &[u64] = match (result, releasing) {
-                (Ok(()), true) => &[],
-                (Ok(()), false) => &[1, 2],
+            let expected: &[u64] = match (result, action) {
+                (Ok(()), Action::Release) => &[],
+                (Ok(()), _) => &[1, 2],
                 (Err(_), _) => &[1],
             };
             assert_eq!(reopened.retained_ids().unwrap(), expected);
@@ -384,7 +391,7 @@ fn check_allocation_failures(image: Vec<u8>) {
                 break;
             }
         }
-        assert!(succeeded, "release={releasing}");
+        assert!(succeeded, "{action:?}");
     }
 }
 
@@ -546,4 +553,63 @@ fn checked_read_only_catalog_lists_then_opens_the_same_root_under_refusal() {
     assert_eq!(reopened.retained_ids().unwrap(), [1]);
     assert_eq!(reopened.retained_snapshot(1).unwrap().revision(), 2);
     assert_eq!(reopened.snapshot().revision(), 4);
+}
+
+#[test]
+fn commit_with_redo_recovers_both_effects_or_neither() {
+    for options in [
+        DatabaseOptions::default(),
+        DatabaseOptions::default().with_file_capacity(weekend_db::storage::FileCapacity::MiB64),
+    ] {
+        let image = fixture_with_options(options);
+        fn change(db: &Database) -> weekend_db::Transaction<'_> {
+            let mut tx = db.begin();
+            tx.put(db.collection_id(1), b"a", &db.bytes(b"restored").unwrap())
+                .unwrap();
+            tx
+        }
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        let db = open(&disk);
+        let mut tx = change(&db);
+        disk.arm(usize::MAX, Fault::Error);
+        assert_eq!(tx.commit_retaining_previous(), Ok((5, 2)));
+        let trace = disk.trace().unwrap();
+        assert_eq!(trace.iter().filter(|e| e.kind == IoKind::Sync).count(), 3);
+        for step in 0..trace.len() {
+            for policy in [Crash::DropAll, Crash::PersistAll] {
+                let disk = SimulatedDisk::from_image(&image).unwrap();
+                {
+                    let db = open(&disk);
+                    let mut tx = change(&db);
+                    disk.arm(step, Fault::Error);
+                    assert!(matches!(
+                        tx.commit_retaining_previous(),
+                        Err(Error::Io | Error::OutcomeUnknown)
+                    ));
+                    assert_eq!(db.snapshot().revision(), 4);
+                    assert_eq!(db.retained_ids().unwrap(), [1]);
+                }
+                disk.crash(policy).unwrap();
+                let db = open(&disk);
+                assert_eq!(
+                    bytes(&db.retained_snapshot(1).unwrap(), &db),
+                    b"historical-only"
+                );
+                match db.snapshot().revision() {
+                    4 => {
+                        assert_eq!(bytes(&db.snapshot(), &db), b"current");
+                        assert_eq!(db.retained_ids().unwrap(), [1]);
+                    }
+                    5 => {
+                        assert_eq!(bytes(&db.snapshot(), &db), b"restored");
+                        assert_eq!(db.retained_ids().unwrap(), [1, 2]);
+                        let redo = db.retained_snapshot(2).unwrap();
+                        assert_eq!(redo.revision(), 4);
+                        assert_eq!(bytes(&redo, &db), b"current");
+                    }
+                    n => panic!("unexpected revision {n}"),
+                }
+            }
+        }
+    }
 }

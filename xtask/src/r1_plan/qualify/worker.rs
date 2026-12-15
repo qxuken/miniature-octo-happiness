@@ -189,7 +189,7 @@ impl Session<'_> {
         let cases = dir.join("cases.txt");
         fs::write(&cases, job.list)?;
         let worker = dir.join("worker");
-        mutations::run(
+        mutations::run_worker(
             self.run,
             mutations::Options {
                 prefixes: vec![],

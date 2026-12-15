@@ -1,5 +1,10 @@
 # Production qualification status
 
+The [current support guide](current-support.md) covers the six architecture
+batches. Use the [generated source reconciliation](qualification.md) for
+the latest decision counts and the [remaining work](remaining-roadmap.md)
+for release gates. The dated campaigns below describe earlier source sets.
+
 The [v2 paged reader](paged-reads.md) supports existing files. The [v3 packed directory](packed-directory.md) adds on-disk copy-on-write and independently stored small values. With a 64 MiB engine budget, macOS/APFS and Linux/ext4 both reopened and verified two million-row snapshots after a one-key replacement appended 16 KiB. The subsequent [format 4 capacity and migration](storage-capacity.md) checkpoint covers migration, externally stored blobs, larger files and follower recovery.
 
 Release scope includes the local store, typed Rust, snapshot replication,

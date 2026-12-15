@@ -70,6 +70,14 @@ pub enum Command {
     VerifyHosted(dispatch::unix::Options),
     /// Replay hosted macOS and Linux workers. Missing shards keep the result incomplete.
     VerifyHostedUnix(dispatch::unix::Options),
+    /// Partition pinned GitHub downloads into a fresh verify-bundle input directory.
+    StageHosted {
+        #[command(flatten)]
+        options: dispatch::unix::Options,
+        /// Require each supplied worker platform to match the full candidate schedule.
+        #[arg(long)]
+        full: bool,
+    },
     /// Recompute the expected schedule and compare every file and the saved pin.
     VerifyPlan {
         #[command(flatten)]
@@ -293,6 +301,7 @@ impl Command {
                 Ok(())
             }
             Self::VerifyHostedUnix(options) => dispatch::unix::run(run, options, false),
+            Self::StageHosted { options, full } => dispatch::unix::stage(run, options, full),
             Self::VerifyHosted(options) => dispatch::unix::run(run, options, true),
             Self::VerifyWindows(options) => windows::run(run, options),
             Self::VerifyBundle(options) => bundle::run(run, options),

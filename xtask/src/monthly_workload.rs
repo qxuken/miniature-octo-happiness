@@ -789,3 +789,53 @@ mod tests {
         assert!(row(&stale.to_string(), 1, 30, "backup", 0.031_234).is_err());
     }
 }
+
+#[cfg(test)]
+#[test]
+fn operations_flush_before_recording_and_escape_csv_cells() -> Result<()> {
+    let mut scratch = crate::support::Scratch::new(&std::env::temp_dir(), "month-rows")?;
+    let root = scratch.path();
+    let csv = root.join("summary.csv");
+    write_csv(&csv, &[])?;
+    assert_eq!(fs::read(&csv)?, b"\n");
+    let rows = [
+        json!({"b":"x,\"y\"","a":1,"c":null}),
+        json!({"d":"x\ry","a":"x\ny","b":false}),
+    ];
+    write_csv(&csv, &rows)?;
+    assert_eq!(
+        fs::read_to_string(&csv)?,
+        "a,b,c,d\n1,\"x,\"\"y\"\"\",,\n\"x\ny\",false,,\"x\ry\"\n"
+    );
+    assert!(write_csv(&root.join("missing/csv"), &rows).is_err());
+    let file = root.join("events.jsonl");
+    let port = free_port()?;
+    assert_ne!(port, 0);
+    let peer = Peer {
+        prefix: vec![],
+        database: root.join("db"),
+        listen: format!("127.0.0.1:{port}"),
+        address: String::new(),
+    };
+    let mut schedule = Schedule {
+        peers: [peer.clone(), peer],
+        deadline: Instant::now(),
+        events: BufWriter::new(File::create(&file)?),
+        rows: vec![],
+        sampled_rss: 0,
+    };
+    for (row, peak) in rows.iter().zip([42, 17]) {
+        schedule.save(row.clone(), peak)?;
+        let persisted = fs::read_to_string(&file)?
+            .lines()
+            .map(serde_json::from_str)
+            .collect::<serde_json::Result<Vec<Value>>>()?;
+        assert_eq!(persisted, schedule.rows);
+    }
+    assert_eq!(schedule.sampled_rss, 42);
+    schedule.events = BufWriter::new(File::open(&file)?);
+    assert!(schedule.save(json!({"a":3}), 12).is_err());
+    assert_eq!(schedule.rows, rows);
+    drop(schedule);
+    scratch.close()
+}

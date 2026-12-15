@@ -1,0 +1,200 @@
+#[cfg(test)]
+mod tests_planning {
+    use super::*;
+    use crate::r1_plan::qualify::dispatch;
+    use crate::{
+        r1_plan::{
+            git,
+            qualify::{Candidate, LEDGER, LOGICAL, REGISTRY, plan_for, save},
+        },
+        support::Scratch,
+    };
+
+    // A real archive in a disposable repository, plus local job pages and
+    // downloaded artifacts. No workers run and nothing contacts GitHub.
+    #[test]
+    fn pinned_retry_stages_both_unix_hosts_and_windows_without_certifying_contents() {
+        let dir = Scratch::new(&std::env::temp_dir(), "offline-dispatch").unwrap();
+        let root = dir.path();
+        let run = Run::new(root.to_owned());
+        git(root, &["init", "-q"]).unwrap();
+        for (file, text) in [
+            (
+                REGISTRY,
+                r#"{"cases":[{"name":"r1-coordinator-one","file":"one.rs"}]}"#,
+            ),
+            (
+                LEDGER,
+                r#"{"controls":[{"name":"one","mutations":["r1-coordinator-one"]}],"reference_files":{}}"#,
+            ),
+            (LOGICAL, r#"{"cases":[{"name":"windows-logical-one"}]}"#),
+            ("Cargo.lock", "lock"),
+            ("xtask/src/r1_plan.rs", "selection"),
+            ("xtask/src/r1_plan/qualify.rs", "planner"),
+        ] {
+            let path = root.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        git(root, &["add", "-f", "."]).unwrap();
+        git(
+            root,
+            &[
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@localhost",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-qm",
+                "fixture",
+            ],
+        )
+        .unwrap();
+        let revision = git(root, &["rev-parse", "HEAD"]).unwrap().trim().to_owned();
+        let candidate = || Candidate {
+            revision: revision.clone(),
+            base: None,
+        };
+        let files = plan_for(root, &candidate(), true).unwrap();
+        let plan = root.join("plan");
+        save(&plan, &files).unwrap();
+        let hosted_plan = root.join("hosted");
+        fs::create_dir(&hosted_plan).unwrap();
+        for (file, data) in &files {
+            if file != MANIFEST {
+                fs::write(hosted_plan.join(file), data).unwrap();
+            }
+        }
+
+        let job = |id: u64, name: &str, label: &str| {
+            json!({"id":id,"workflow_name":"R1 qualification","name":name,"labels":[label],
+        "run_id":9,"run_attempt":1,"head_sha":revision,"run_url":"https://api.github.com/repos/qxuken/miniature-octo-happiness/actions/runs/9",
+        "status":"completed","conclusion":"success"})
+        };
+        let mut jobs = vec![
+            job(1, "Reconcile and select R1 cases", "ubuntu-latest"),
+            job(2, "Windows logical publication controls", "windows-latest"),
+        ];
+        for label in ["ubuntu-latest", "macos-latest", "windows-latest"] {
+            for profile in ["debug", "release"] {
+                jobs.push(job(
+                    jobs.len() as u64 + 1,
+                    &format!("R1 {label} {profile} shard 0"),
+                    label,
+                ));
+            }
+        }
+        let mut retry = jobs[2].clone();
+        jobs[2]["conclusion"] = json!("failure");
+        retry["id"] = json!(9);
+        retry["run_attempt"] = json!(2);
+        let pages = json!([{"total_count":8,"jobs":jobs}]).to_string();
+        let retries = json!([[{"total_count":1,"jobs":[retry]}]]).to_string();
+        fs::write(root.join("jobs.json"), &pages).unwrap();
+        fs::write(root.join("retries.json"), &retries).unwrap();
+        let dispatch = || dispatch::Options {
+            candidate: candidate(),
+            plan: plan.clone(),
+            plan_sha256: digest(&files[MANIFEST]),
+            hosted_plan: hosted_plan.clone(),
+            jobs: root.join("jobs.json"),
+            jobs_sha256: digest(pages.as_bytes()),
+            run_id: 9,
+            attempt: 1,
+            retries: Some(root.join("retries.json")),
+            retries_sha256: Some(digest(retries.as_bytes())),
+        };
+        let selected = root.join("selected");
+        crate::r1_plan::run(
+            &run,
+            crate::r1_plan::Options {
+                output: selected.clone(),
+                base: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            fs::read(selected.join("matrix.json")).unwrap(),
+            files["matrix.json"]
+        );
+        let checked = load(&run, &dispatch()).unwrap();
+        assert_eq!(checked.jobs["R1 ubuntu-latest debug shard 0"], 9);
+        assert!(!checked.passed.contains(&3));
+        let input = root.join("downloads");
+        fs::create_dir(&input).unwrap();
+        let mut downloads = json!({"jobs":{}});
+        for name in [
+            "r1-ubuntu-latest-debug-0-2",
+            "r1-macos-latest-release-0-1",
+            "r1-windows-latest-debug-0-1",
+            "r1-windows-logical-publication-1",
+        ] {
+            let path = input.join(name);
+            fs::create_dir_all(path.join("mutations")).unwrap();
+            fs::write(path.join("mutations/evidence.json"), name).unwrap();
+            fs::write(path.join("evidence.json"), "publication").unwrap();
+            downloads["jobs"][name] = json!({"state":"download"});
+        }
+        let bytes = downloads.to_string();
+        let pin = pin_downloads(&input, bytes.as_bytes(), &digest(bytes.as_bytes())).unwrap();
+        let options = |name: &str| Options {
+            dispatch: dispatch(),
+            input: input.clone(),
+            pins_sha256: pin.clone(),
+            output: root.join(name),
+        };
+        let archived = root.join("archived");
+        fs::create_dir_all(archived.join("xtask/tests")).unwrap();
+        fs::copy(root.join(REGISTRY), archived.join(REGISTRY)).unwrap();
+        let report = collect(
+            &archived,
+            &options("collect"),
+            checked,
+            true,
+            "offline fixture",
+            None,
+        )
+        .unwrap();
+        assert_eq!(report["complete"], false);
+        assert_eq!(report["missing"].as_array().unwrap().len(), 3);
+        assert_eq!(report["rejected"].as_object().unwrap().len(), 4);
+        stage(&run, options("bundle"), true).unwrap();
+        let bundle = root.join("bundle");
+        let manifest: Value =
+            serde_json::from_slice(&fs::read(bundle.join("pins.json")).unwrap()).unwrap();
+        assert_eq!(manifest["revision"], revision);
+        let receipts = &manifest["receipts"];
+        assert_eq!(receipts.as_object().unwrap().len(), 4);
+        assert_eq!(receipts["publication"], digest(b"publication"));
+        assert_eq!(
+            receipts["windows_debug"],
+            digest(b"r1-windows-latest-debug-0-1")
+        );
+        for key in ["linux", "mac"] {
+            let base = bundle.join("unix").join(key);
+            let descriptor = fs::read(base.join("hosted.json")).unwrap();
+            assert_eq!(receipts[format!("hosted_{key}")], digest(&descriptor));
+            let actual: Value = serde_json::from_slice(&descriptor).unwrap();
+            assert_eq!(
+                actual["pins_sha256"],
+                digest(&fs::read(base.join("receipts/pins.json")).unwrap())
+            );
+            assert_eq!(
+                fs::read_to_string(base.join("retries.json")).unwrap(),
+                retries
+            );
+        }
+        assert!(stage(&run, options("bundle"), false).is_err());
+        fs::write(
+            input.join("r1-windows-latest-debug-0-1/mutations/evidence.json"),
+            "changed",
+        )
+        .unwrap();
+        assert!(stage(&run, options("corrupt"), false).is_err());
+        assert!(!root.join("corrupt/pins.json").exists());
+        fs::write(root.join("retries.json"), "[]").unwrap();
+        assert!(load(&run, &dispatch()).is_err());
+    }
+}

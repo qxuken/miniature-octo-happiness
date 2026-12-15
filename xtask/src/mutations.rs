@@ -21,6 +21,8 @@ use std::{
 const FIXTURE: &str = include_str!("../tests/mutations.json");
 #[cfg(windows)]
 const FIXTURE: &str = include_str!("../tests/mutations-windows.json");
+#[cfg(unix)]
+pub(crate) mod preview;
 #[cfg(any(windows, unix))]
 #[path = "mutations_windows.rs"]
 mod windows;
@@ -146,7 +148,7 @@ fn parse_inventory(fixture: &str) -> Result<Inventory> {
                     (
                         None,
                         "weekend-db" | "weekend-db-typed" | "weekend-db-macros" | "study-peer"
-                        | "write-coordinator" | "weekend-replicate" | "xtask",
+                        | "write-coordinator" | "weekend-replicate" | "weekend-tasks" | "xtask",
                     ) => true,
                     (Some(manifest), "weekend-decision-inventory") =>
                         manifest == Path::new("tools/decision-inventory/Cargo.toml"),
@@ -177,8 +179,9 @@ fn parse_inventory(fixture: &str) -> Result<Inventory> {
 fn inventory() -> Result<Inventory> {
     parse_inventory(FIXTURE)
 }
-fn apply(case: &Case, original: &str) -> Result<String> {
-    let marker = "#[cfg(test)]\nmod ";
+const TEST_MARKER: &str = "#[cfg(test)]\nmod ";
+fn split_source(original: &str) -> (&str, Option<&str>) {
+    let marker = TEST_MARKER;
     // An external `mod tests;` does not end production source. Only an inline
     // test module owns the remaining body in the supported source layout.
     let boundary = original.match_indices(marker).find_map(|(at, _)| {
@@ -187,9 +190,12 @@ fn apply(case: &Case, original: &str) -> Result<String> {
             .filter(|end| tail.as_bytes()[*end] == b'{')
             .map(|_| at)
     });
-    let (production, tests) = boundary.map_or((original, None), |at| {
+    boundary.map_or((original, None), |at| {
         (&original[..at], Some(&original[at + marker.len()..]))
-    });
+    })
+}
+fn apply(case: &Case, original: &str) -> Result<String> {
+    let (production, tests) = split_source(original);
     let parts: Vec<_> = production.split(&case.old).collect();
     let expected = case
         .matches
@@ -209,7 +215,7 @@ fn apply(case: &Case, original: &str) -> Result<String> {
     out.push_str(&case.new);
     out.push_str(&parts[n..].join(&case.old));
     if let Some(tests) = tests {
-        out.push_str(marker);
+        out.push_str(TEST_MARKER);
         out.push_str(tests);
     }
     Ok(out)
@@ -288,7 +294,7 @@ fn expected_test_outcome(case: &Case, stdout: &[u8], outcome: &str) -> bool {
 }
 #[cfg(unix)]
 fn baseline(report: &crate::supervise::Report, log: &str) -> bool {
-    report.success()
+    assurance::qualifies(report, log, None)
         && regex::Regex::new(r"(?m)^test result: ok\. ([1-9]\d*) passed; 0 failed;")
             .unwrap()
             .is_match(log)
@@ -400,7 +406,43 @@ fn select_cases(cases: &[Case], prefixes: &[String], host: &str) -> Vec<Case> {
 
 #[cfg(unix)]
 pub fn run(run: &Run, options: Options) -> Result<()> {
-    let inventory = inventory()?;
+    campaign(run, options, inventory()?, Mode::Qualification)
+}
+
+// The local qualification worker replays and seals the logs before it
+// retires its own scratch. A direct CLI run has no separate sealing step.
+#[cfg(unix)]
+pub(crate) fn run_worker(run: &Run, options: Options) -> Result<()> {
+    campaign(run, options, inventory()?, Mode::Worker)
+}
+
+#[cfg(unix)]
+enum Mode {
+    Qualification,
+    Worker,
+    Preview { cold: bool },
+}
+
+#[cfg(unix)]
+fn finish_output(mode: Mode, output: &Path, result: Result<()>) -> Result<()> {
+    if matches!(mode, Mode::Preview { .. })
+        || (matches!(mode, Mode::Qualification) && result.is_ok())
+    {
+        for name in ["build", "source"] {
+            let dir = output.join(name);
+            match fs::remove_dir_all(&dir) {
+                Ok(()) => (),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+                Err(e) => return Err(e).with_context(|| format!("remove {}", dir.display())),
+            }
+        }
+    }
+    result
+}
+
+#[cfg(unix)]
+fn campaign(run: &Run, options: Options, inventory: Inventory, mode: Mode) -> Result<()> {
+    let preview = matches!(mode, Mode::Preview { .. });
     let host = std::env::consts::OS;
     let matching = exact_cases(
         select_cases(&inventory.cases, &options.prefixes, host),
@@ -432,7 +474,11 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
     let mut c = Campaign::new(
         run,
         &output,
-        "Safe guard mutants in an isolated source copy; successful nonempty baselines and genuine test failures required",
+        if preview {
+            "Incremental local preview only. Ineligible for qualification."
+        } else {
+            "Safe guard mutants in an isolated source copy; successful nonempty baselines and genuine test failures required"
+        },
     )?;
     c.evidence["selection"] = json!({
         "host_os": host,
@@ -442,6 +488,7 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
         "matching_cases":matching.iter().map(|case| &case.name).collect::<Vec<_>>(),
         "selected_cases":selected.iter().map(|case| &case.name).collect::<Vec<_>>()
     });
+    let mut cache = None;
     let result = (|| {
         let mut compiler = cmd(["rustc"]);
         if let Some(t) = &options.toolchain {
@@ -451,7 +498,13 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
         let version = c.command(compiler, "rustc-version", None, 30.)?;
         c.evidence["rustc"] = json!(version);
         c.evidence["fixture_provenance"] = json!({"source_commit":inventory.source_commit,"source_sha256":inventory.source_sha256});
-        c.evidence["profile"] = json!(if options.release { "release" } else { "debug" });
+        c.evidence["profile"] = json!(if preview {
+            "preview"
+        } else if options.release {
+            "release"
+        } else {
+            "debug"
+        });
         let names = c.command(
             cmd([
                 "git",
@@ -468,16 +521,56 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
         c.evidence["copied_source_sha256"] = copy_source(&run.root, &c.output, &names)?;
         c.evidence["results"] = json!([]);
         c.save()?;
-        let checkout = c.output.join("source");
-        c.env = instrumentation::environment(&run.env, &c.output.join("build"), &[]);
+        if matches!(mode, Mode::Preview { cold: false }) {
+            cache = preview::Cache::acquire(&run.root, &c.output)?;
+        }
+        let mut checkout = c.output.join("source");
+        let mut build = c.output.join("build");
+        if let Some(slot) = &cache {
+            slot.prepare(&checkout, &c.evidence["copied_source_sha256"])?;
+            checkout = slot.source();
+            build = slot.build();
+        }
+        c.env = instrumentation::environment(&run.env, &build, &[]);
+        if preview {
+            c.evidence["preview_build"] = json!(match &cache {
+                Some(slot) if slot.reused() => "warm",
+                Some(_) => "initial",
+                None => "disposable",
+            });
+            c.env.insert(path("CARGO_BUILD_BUILD_DIR"), path(&build));
+            c.env.insert(path("CARGO_INCREMENTAL"), path("1"));
+            c.env.insert(path("CARGO_PROFILE_TEST_DEBUG"), path("0"));
+            eprintln!("Local preview only. Logs in {}", c.output.display());
+        }
+        let test_command = |case: &Case| {
+            let mut args = command(case, options.toolchain.as_deref(), options.release);
+            if preview {
+                let index = args.iter().position(|arg| arg == "test").unwrap();
+                args.insert(index + 1, "--message-format=json-render-diagnostics".into());
+            }
+            args
+        };
         let mut baselines = BTreeSet::new();
+        let mut built = BTreeSet::new();
         // Run baselines on the pristine copy so Cargo can reuse the test binaries
         // across named assertions before the first mutant invalidates a package.
         for case in &selected {
-            let args = command(case, options.toolchain.as_deref(), options.release);
+            let args = test_command(case);
             if baselines.insert(args.clone()) {
                 let name = format!("{}-baseline", case.name);
                 c.command_at(cmd(&args), &name, None, 600., &checkout)?;
+                if preview {
+                    ensure!(
+                        preview::rebuilt(
+                            &c.output,
+                            &name,
+                            case,
+                            preview::Builds::Baseline(&mut built)
+                        )?,
+                        "preview baseline {name} did not rebuild, retry with --cold"
+                    );
+                }
                 let report: crate::supervise::Report = serde_json::from_value(
                     c.evidence["commands"].as_array().unwrap().last().unwrap()["supervision"]
                         .clone(),
@@ -489,13 +582,13 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
                 );
             }
         }
-        let mut failed = false;
+        let total = selected.len();
+        let mut missed = 0;
         for case in selected {
-            let args = command(&case, options.toolchain.as_deref(), options.release);
+            let args = test_command(&case);
             let file = checkout.join(&case.file);
             let original = fs::read_to_string(&file)?;
             let changed = apply(&case, &original)?;
-            fs::write(&file, changed)?;
             // Force this package to rebuild from the mutant even on a coarse
             // timestamp filesystem. The target directory is owned by this run.
             let mut clean = cmd(["cargo"]);
@@ -507,19 +600,31 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
                 clean.extend(cmd([path("--manifest-path"), path(manifest)]));
             }
             let outcome: Result<bool> = (|| {
-                c.command_at(
-                    clean.clone(),
-                    &format!("{}-clean", case.name),
-                    None,
-                    120.,
-                    &checkout,
-                )?;
+                fs::write(&file, changed)?;
+                if preview {
+                    preview::invalidate(&file)?;
+                } else {
+                    c.command_at(
+                        clean.clone(),
+                        &format!("{}-clean", case.name),
+                        None,
+                        120.,
+                        &checkout,
+                    )?;
+                }
                 let _ = c.command_at(cmd(&args), &case.name, None, 120., &checkout);
                 let row = c.evidence["commands"].as_array().unwrap().last().unwrap();
                 let report: crate::supervise::Report =
                     serde_json::from_value(row["supervision"].clone())
                         .context("mutant process report")?;
-                let detected = test_verdict(&case, &report, &c.output, &case.name, true)?;
+                let detected = test_verdict(&case, &report, &c.output, &case.name, true)?
+                    && (!preview
+                        || preview::rebuilt(
+                            &c.output,
+                            &case.name,
+                            &case,
+                            preview::Builds::Mutant(&built),
+                        )?);
                 let row = c.evidence["commands"]
                     .as_array_mut()
                     .unwrap()
@@ -541,20 +646,29 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
                 fs::read_to_string(&file)? == original,
                 "isolated source restoration failed"
             );
-            c.command_at(
-                clean,
-                &format!("{}-restore-clean", case.name),
-                None,
-                120.,
-                &checkout,
-            )?;
+            if preview {
+                preview::invalidate(&file)?;
+            } else {
+                c.command_at(
+                    clean,
+                    &format!("{}-restore-clean", case.name),
+                    None,
+                    120.,
+                    &checkout,
+                )?;
+            }
             let detected = outcome?;
             let mut row = serde_json::to_value(&case)?;
             row["caught"] = json!(detected);
             row["command"] = json!(args);
             c.evidence["results"].as_array_mut().unwrap().push(row);
             c.save()?;
-            failed |= !detected;
+            if !detected {
+                missed += 1;
+                if preview {
+                    preview::explain(&c.output, &case);
+                }
+            }
             eprintln!(
                 "{}: {}",
                 case.name,
@@ -570,13 +684,36 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
                 "isolated source changed after restoration: {name}"
             );
         }
+        if preview {
+            eprintln!(
+                "Preview caught {}/{total}. Logs in {}",
+                total - missed,
+                c.output.display()
+            );
+        }
         ensure!(
-            !failed,
+            missed == 0,
             "one or more mutants were not detected by a genuine test failure"
         );
         Ok(())
     })();
-    c.finish(result)
+    if let Some(slot) = cache {
+        if c.evidence["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| {
+                let report = &row["supervision"];
+                report["cleanup_verified"] == true && report["cleanup_failure"].is_null()
+            })
+        {
+            slot.release()?;
+        } else {
+            eprintln!("Process cleanup unconfirmed. Leaving the preview cache isolated.");
+        }
+    }
+    let output = c.output.clone();
+    finish_output(mode, &output, c.finish(result))
 }
 #[cfg(unix)]
 pub(crate) mod receipt;
@@ -586,6 +723,40 @@ pub(crate) mod windows_receipt;
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    #[test]
+    fn standalone_cleanup_requires_success_and_keeps_receipt_inputs() -> Result<()> {
+        let scratch = crate::support::Scratch::new(&std::env::temp_dir(), "mutation-output")?;
+        let dir = scratch.path();
+        for name in ["build", "source"] {
+            fs::create_dir(dir.join(name))?;
+            fs::write(dir.join(name).join("copy"), b"scratch")?;
+        }
+        let logs = [
+            "evidence.json",
+            "case.process.json",
+            "case.stdout.log",
+            "case.stderr.log",
+            "source.stdout.log",
+        ];
+        for name in logs {
+            fs::write(dir.join(name), name)?;
+        }
+        assert!(finish_output(Mode::Qualification, dir, Err(anyhow::anyhow!("drift"))).is_err());
+        finish_output(Mode::Worker, dir, Ok(()))?;
+        for name in ["build", "source"] {
+            assert!(dir.join(name).join("copy").is_file());
+        }
+        finish_output(Mode::Qualification, dir, Ok(()))?;
+        for name in ["build", "source"] {
+            assert!(!dir.join(name).exists());
+        }
+        for name in logs {
+            assert_eq!(fs::read_to_string(dir.join(name))?, name);
+        }
+        Ok(())
+    }
+
     #[test]
     #[cfg(unix)]
     fn shards_cover_the_selection_once_without_reordering_or_case_changes() {
@@ -1032,6 +1203,53 @@ mod tests {
             }
         }
     }
+    #[cfg(unix)]
+    #[test]
+    fn suite_verdict_requires_consistent_completion_and_nonempty_selection() {
+        use crate::supervise::Report;
+        const OK: &str = "test result: ok. 1 passed; 0 failed;";
+        const FAILED: &str = "test result: FAILED. 0 passed; 1 failed;";
+        let clean = |code| Report {
+            returncode: Some(code),
+            cleanup_verified: true,
+            ..Default::default()
+        };
+        assert!(baseline(&clean(0), OK));
+        assert!(!baseline(&clean(1), OK));
+        assert!(!baseline(&clean(0), "test result: ok. 0 passed; 0 failed;"));
+        // Keep the synthetic empty-selection marker out of assertion text.
+        // The outer runner must reject any log that actually contains it.
+        let with_empty = |summary: &str| format!("running 0 tests\n{summary}");
+        assert!(!baseline(&clean(0), &with_empty(OK)));
+        assert!(caught(&clean(101), FAILED));
+        assert!(!caught(&clean(1), FAILED));
+        assert!(!caught(
+            &clean(101),
+            "test result: FAILED. 0 passed; 0 failed;"
+        ));
+        assert!(!caught(&clean(101), &with_empty(FAILED)));
+        // The supervisor normally sets a failure string too. Each flag must
+        // independently veto an otherwise plausible report.
+        for (timed_out, cancelled) in [(true, false), (false, true)] {
+            assert!(!baseline(
+                &Report {
+                    timed_out,
+                    cancelled,
+                    ..clean(0)
+                },
+                OK
+            ));
+            assert!(!caught(
+                &Report {
+                    timed_out,
+                    cancelled,
+                    ..clean(101)
+                },
+                FAILED
+            ));
+        }
+    }
+
     #[cfg(unix)]
     #[test]
     fn compiler_failure_empty_selection_timeout_and_cleanup_failure_are_not_detection() {

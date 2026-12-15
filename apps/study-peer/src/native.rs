@@ -35,12 +35,13 @@ study-peer run-policy <file> <a|b> <policy-file> <listen-addr> <peer-addr> <cred
 study-peer checkpoint-roster <old-a> <old-b> <old-policy-file>
 study-peer stage-roster <old-a> <old-b> <old-policy-file> <new-a> <new-b> <new-policy-file> [--expect-old <checkpoint>]
 study-peer verify-roster <a> <b> <policy-file> [--expect-staged <receipt>]
-commands: edit <lesson> <minutes> <weekly-goal> <session-limit>, practice <minutes>, show, peer, incoming, push on|off, quit";
+commands: edit <lesson> <minutes> <weekly-goal> <session-limit>, practice <minutes>, show, components, peer, incoming, push on|off, quit";
 const COLLECTION_ROW: u64 = 1;
 const POLL: Duration = Duration::from_millis(250);
 const MAX_BACKOFF: Duration = Duration::from_secs(2);
 
 struct Network {
+    stop: Arc<AtomicBool>,
     listener: TcpListener,
     peer: SocketAddr,
     tls: Tls,
@@ -158,6 +159,7 @@ pub fn main(args: Vec<OsString>) -> AppResult<()> {
                 Database::open_file(path, Limits::default())
             })?;
             let network = Network {
+                stop: Arc::default(),
                 listener: {
                     let address = utf8(listen)?.parse::<SocketAddr>()?;
                     diagnostics::at(Phase::Listen, || Ok(TcpListener::bind(address)?))?
@@ -273,6 +275,7 @@ fn run_with_listener_ops<S: io::Read + Write>(
         )
     })?;
     let Network {
+        stop,
         listener,
         peer,
         tls,
@@ -282,7 +285,6 @@ fn run_with_listener_ops<S: io::Read + Write>(
         Ok(bound_address(&listener)?)
     })?;
     let pushing = AtomicBool::new(options.pushing);
-    let stop = Arc::new(AtomicBool::new(false));
     let status = Mutex::new(PeerStatus::default());
     let incoming_status = Mutex::new(admission::Status::default());
     diagnostics::at(Phase::LocalCommand, || {
@@ -341,6 +343,11 @@ fn run_with_listener_ops<S: io::Read + Write>(
                 for line in input.lines() {
                     let line = line?;
                     let words: Vec<_> = line.split_whitespace().collect();
+                    let stopped = || sync_stopped(&stop, &receiving, &outgoing);
+                    if let Some(message) = offline_status(stopped(), &words) {
+                        writeln!(output, "{message}")?;
+                        continue;
+                    }
                     match words.as_slice() {
                         [] => {}
                         ["quit"] => break,
@@ -389,6 +396,9 @@ fn run_with_listener_ops<S: io::Read + Write>(
                             }
                         }
                         _ => match observe_local_command(|| command(&words, db, &replica)) {
+                            Ok(reply) if stopped() && reply.starts_with("local ") => {
+                                writeln!(output, "{reply} sync=stopped")?
+                            }
                             Ok(reply) => writeln!(output, "{reply}")?,
                             Err(error) if settings.enabled => {
                                 let diagnostic =
@@ -403,6 +413,23 @@ fn run_with_listener_ops<S: io::Read + Write>(
             });
         finish_workers(&stop, receiving, outgoing, (result, local_diagnostic))
     })
+}
+
+fn sync_stopped<T>(
+    stop: &AtomicBool,
+    receiving: &thread::ScopedJoinHandle<'_, T>,
+    outgoing: &thread::ScopedJoinHandle<'_, ()>,
+) -> bool {
+    stop.load(Relaxed) || receiving.is_finished() || outgoing.is_finished()
+}
+
+fn offline_status(stopped: bool, words: &[&str]) -> Option<&'static str> {
+    match words {
+        ["peer"] | ["incoming"] | ["push", "on" | "off"] if stopped => {
+            Some("sync stopped; local only; restart to reconnect")
+        }
+        _ => None,
+    }
 }
 
 type ServiceOutcome = (AppResult<()>, Option<diagnostics::Diagnostic>);

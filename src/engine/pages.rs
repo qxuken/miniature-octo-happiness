@@ -24,7 +24,12 @@ impl Backing {
             Self::Packed(t) => Ok(t.find(mem, key)?.map(Row::Packed)),
         }
     }
-    fn visit(&self, mem: &Memory, mut f: impl FnMut(&[u8], Row<'_>) -> Result<()>) -> Result<()> {
+    fn visit(
+        &self,
+        mem: &Memory,
+        visible: impl Fn(&[u8]) -> bool,
+        mut f: impl FnMut(&[u8], Row<'_>) -> Result<()>,
+    ) -> Result<()> {
         match self {
             Self::Legacy(d) => d.visit(mem, |k, revision, offset| {
                 f(
@@ -36,7 +41,7 @@ impl Backing {
                     },
                 )
             }),
-            Self::Packed(t) => t.visit(mem, |k, r| f(k, Row::Packed(r))),
+            Self::Packed(t) => t.visit_visible(mem, visible, |k, r| f(k, Row::Packed(r))),
         }
     }
 }
@@ -172,7 +177,10 @@ impl Collection {
         })?;
         edits.sort_unstable_by(|a, b| a.0.cmp(b.0));
         let mut edits = edits.as_slice().iter().copied().peekable();
-        b.directory.visit(mem, |key, row| {
+        // Only packed pages need a prefilter. Legacy rows carry a lazy offset
+        // and can be discarded by the ordered merge without a payload read.
+        let visible = |key: &[u8]| b.deleted.get(key).is_none() && self.records.get(key).is_none();
+        b.directory.visit(mem, visible, |key, row| {
             while edits.peek().is_some_and(|(k, _)| *k < key) {
                 let (k, v) = edits.next().unwrap();
                 visit(k, Row::Memory(v))?;

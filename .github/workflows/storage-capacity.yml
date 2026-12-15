@@ -35,12 +35,13 @@ jobs:
               cargo +1.100.0 test --locked --all-features -p weekend-db --target "$target" "${args[@]}" --test compaction
             done
           done
-      - name: Verify external ledger I/O and worker publication failures
+      - name: Verify admin stream I/O, external ledger I/O and worker publication failures
         run: |
           sudo apt-get install -y strace
           for mode in debug release; do
             args=()
             if [[ "$mode" == release ]]; then args+=(--release); fi
+            cargo +1.100.0 test --locked -p weekend-db "${args[@]}" --test logical_stream admin_stream_reports_input_metadata_and_output_sync_errors -- --exact --ignored --nocapture
             cargo +1.100.0 test --locked --features fault-injection "${args[@]}" --test power_cut controller_stops_at_the_first_failed_ledger_write_or_sync -- --exact --ignored --nocapture
             cargo +1.100.0 test --locked --features fault-injection "${args[@]}" --test power_cut worker_never_acknowledges_a_failed_publication_flush -- --exact --ignored --nocapture
             cargo +1.100.0 test --locked --features fault-injection "${args[@]}" --test power_cut trial_initialization_reports_each_failed_flush_and_reopens_the_expected_revision -- --exact --ignored --nocapture
@@ -50,7 +51,11 @@ jobs:
         env:
           CARGO_TARGET_I686_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
         run: |
-          cargo +1.100.0 test --locked -p weekend-db --target i686-unknown-linux-musl --bin weekend-admin option_tests::streaming_import_refuses_a_file_larger_than_usize_before_publication -- --exact --nocapture
+          for mode in debug release; do
+            args=()
+            if [[ "$mode" == release ]]; then args+=(--release); fi
+            cargo +1.100.0 test --locked -p weekend-db "${args[@]}" --target i686-unknown-linux-musl --bin weekend-admin option_tests::streaming_import_refuses_a_file_larger_than_usize_before_publication -- --exact --nocapture
+          done
   windows-admin:
     if: inputs.profile == 'windows-admin' || inputs.profile == 'full'
     runs-on: windows-latest
