@@ -127,12 +127,13 @@ version = "0.0.0"
         ("errno-race", Some(expected)),
     ] {
         let name = format!("runtime-{case}");
-        campaign.command(vec![path(&binary), path(case)], &name, marker, 30.)?;
-        let stderr = fs::read_to_string(campaign.output.join(format!("{name}.stderr.log")))?;
-        ensure!(
-            calibration_matches(&stderr, runtime_path, marker),
-            "unexpected loaded runtime or diagnostic for {case}"
-        );
+        calibration_case(
+            campaign,
+            vec![path(&binary), path(case)],
+            &name,
+            runtime_path,
+            marker,
+        )?;
     }
     campaign
         .env
@@ -241,9 +242,85 @@ pub fn run(run: &Run, options: Options) -> Result<()> {
     c.finish(result)
 }
 
+fn calibration_case(
+    campaign: &mut Campaign<'_>,
+    args: Vec<std::ffi::OsString>,
+    name: &str,
+    runtime: &str,
+    marker: Option<&str>,
+) -> Result<()> {
+    if marker.is_some() {
+        // Darwin normally raises SIGABRT on a report. Require an ordinary,
+        // exact exit instead, so a crash cannot satisfy the negative control.
+        const RACE_EXIT: i32 = 66;
+        let key = path("TSAN_OPTIONS");
+        campaign.env.insert(
+            key.clone(),
+            path(format!("abort_on_error=0:exitcode={RACE_EXIT}")),
+        );
+        let result = campaign.command_exit(args, name, RACE_EXIT, 30.);
+        // The sanitizer environment strips inherited overrides. Leave the
+        // workspace and the clean control on the runtime's default policy.
+        campaign.env.remove(&key);
+        result?;
+    } else {
+        campaign.command(args, name, None, 30.)?;
+    }
+    let stderr = fs::read_to_string(campaign.output.join(format!("{name}.stderr.log")))?;
+    ensure!(
+        calibration_matches(&stderr, runtime, marker),
+        "unexpected loaded runtime or diagnostic for {name}"
+    );
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deliberate_races_require_a_controlled_exit_and_diagnostic() -> Result<()> {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "tsan-control")?;
+        let run = Run::new(tmp.path().to_owned());
+        let mut campaign = Campaign::detached(&run, &tmp.path().join("reports"), "TSan")?;
+        campaign.env.remove(std::ffi::OsStr::new("TSAN_OPTIONS"));
+        let marker = "WARNING: ThreadSanitizer: data race";
+        let runtime = "/fixture/runtime";
+        for (name, expected, code, warning, accepted) in [
+            ("clean", None, 0, "", true),
+            ("bad-clean-exit", None, 66, "", false),
+            ("race", Some(marker), 66, marker, true),
+            ("wrong-exit", Some(marker), 1, marker, false),
+            ("missing-warning", Some(marker), 66, "", false),
+            ("unexpected-race", None, 0, marker, false),
+        ] {
+            let options = if expected.is_some() {
+                "abort_on_error=0:exitcode=66"
+            } else {
+                ""
+            };
+            let script = format!(
+                r#"test "$TSAN_OPTIONS" = "{options}" || exit 7
+echo 'dyld[12]: <uuid> {runtime}' >&2
+echo '{warning} write_volatile' >&2
+exit {code}"#
+            );
+            let result = calibration_case(
+                &mut campaign,
+                cmd(["sh", "-c", &script]),
+                name,
+                runtime,
+                expected,
+            );
+            assert_eq!(result.is_ok(), accepted, "{name}: {result:?}");
+            assert!(
+                !campaign
+                    .env
+                    .contains_key(std::ffi::OsStr::new("TSAN_OPTIONS"))
+            );
+        }
+        Ok(())
+    }
 
     #[test]
     fn calibration_binds_the_loader_and_expected_diagnostic() {

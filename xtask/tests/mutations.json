@@ -57592,6 +57592,66 @@
       "exact_test": "assurance::tests::campaign_rejects_inconsistent_completion_even_with_the_expected_marker",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-sanitizer-calibration-route",
+      "file": "xtask/src/sanitizers.rs",
+      "old": "if marker.is_some() {",
+      "new": "if marker.is_none() {",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "sanitizers::tests::deliberate_races_require_a_controlled_exit_and_diagnostic",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-sanitizer-calibration-abort",
+      "file": "xtask/src/sanitizers.rs",
+      "old": "abort_on_error=0:exitcode={RACE_EXIT}",
+      "new": "abort_on_error=1:exitcode={RACE_EXIT}",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "sanitizers::tests::deliberate_races_require_a_controlled_exit_and_diagnostic",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-sanitizer-calibration-scope",
+      "file": "xtask/src/sanitizers.rs",
+      "old": "campaign.env.remove(&key);",
+      "new": "campaign.env.remove(&path(\"UNUSED\"));",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "sanitizers::tests::deliberate_races_require_a_controlled_exit_and_diagnostic",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-sanitizer-calibration-race",
+      "file": "xtask/src/sanitizers.rs",
+      "old": "        result?;",
+      "new": "        let _ = result;",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "sanitizers::tests::deliberate_races_require_a_controlled_exit_and_diagnostic",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-sanitizer-calibration-clean",
+      "file": "xtask/src/sanitizers.rs",
+      "old": "campaign.command(args, name, None, 30.)?;",
+      "new": "let _ = campaign.command(args, name, None, 30.);",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "sanitizers::tests::deliberate_races_require_a_controlled_exit_and_diagnostic",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }
