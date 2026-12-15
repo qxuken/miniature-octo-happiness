@@ -237,6 +237,80 @@ the source, observation and runner fingerprints and writes suggestions to
 `checkout` there for diagnosis. Inspect and remove only that copy before
 retrying. Keep raw results local. Neither replay runs on every PR.
 
+## Propagation at a function boundary
+
+Use the [propagation ledger](decisions/tooling-propagation.md) for a
+specific question. When a successful operand of `?` is replaced by an
+error, does this invocation return that diagnostic without continuing?
+
+Start with `cargo +1.100.0 r1-review` and both [source observations](#compare-executed-rows).
+Run the following in the same Unix checkout. The two replays share a
+working directory with the assertion replay for each profile. Run one
+campaign at a time per profile.
+
+```sh
+set -e
+manifest=tools/decision-inventory/Cargo.toml
+phase=replay_reviewed
+for profile in debug release; do
+  flag=
+  if [ "$profile" = release ]; then flag=--release; fi
+  cargo +1.100.0 test --offline --locked --manifest-path "$manifest" $flag \
+    --test trace "tier_a::propagation::$phase" -- --ignored --exact --nocapture
+done
+```
+
+Set `phase=campaign` to explore new sites alongside all pinned checks.
+After that run, compare both reports and group the remaining work.
+
+```sh
+cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml \
+  --test trace tier_a::propagation::compare -- --ignored --exact --nocapture
+tail -n +2 target/r1/tier-a/open.tsv | cut -f2,5 | sort | uniq -c
+```
+
+The [runner](../tools/decision-inventory/tests/trace/propagation.rs)
+uses standalone unit fixtures in xtask, the inventory and the SQLite
+comparator. For an unpinned site it tries the debug witness across both
+profiles, since scheduling can change which test reports first. Each
+build must actually reach the site. Each named fixture first has to
+pass with injection disabled. A new process then runs each trial under
+the same deadline, output and cleanup checks as the assertion replay.
+The debug xtask copy optimizes the SHA-256 dependency for large fixtures.
+
+1. Keep the first successful operand. Require the continuation, a
+   successful function return and a passing test.
+2. Replace that operand with a typed error. Require an early return and
+   the exact sentinel diagnostic.
+3. Swallow the injected error by using the original success value.
+   Require the continuation, success and rejection by the return assertion.
+4. Substitute a second error. Require an early return with the second
+   diagnostic and rejection by the same assertion.
+
+In the disposable copy, the original `?` still performs the conversion.
+The [probe](../tools/decision-inventory/tests/trace/flow_probe.rs) wraps
+the ordinary `Result` function body in a closure and observes its return.
+During a fault trial a private unwind payload transfers that result to
+the fixture adapter. Unrelated panics propagate. Only the exact activation,
+return event and expected assertion for that trial count. The adapter
+stops the fault trial at the function boundary. It cannot establish caller
+behavior, cleanup, rollback, concrete error identity or compiler MC/DC.
+
+Real failures remain untouched. The probe can construct I/O, string,
+static string slice, boxed error, JSON I/O and selected anyhow errors.
+It skips absence, unsupported conversions, closures with their own return
+boundary, async bodies and pre-exec hooks. Use dedicated fixtures for
+native operations and process lifetimes.
+
+The short replay writes `propagation-reviewed.json` and exploration writes
+`propagation.json` under `target/r1/tier-a/{debug,release}`. Comparison
+checks the source, probe, observation and runner fingerprints, matching
+tests and all four outcomes. It writes `propagation-candidates.json`
+and `open.tsv` under `target/r1/tier-a`. The TSV includes each open
+decision's original observation in each profile. Review the function
+contract before pinning a candidate. Injected trials never fill missing
+natural observations. Keep generated reports local.
+
 ## Operational checks and examples
 
 The [Tier B ledger](decisions/tooling-operations.md) maps individual sites

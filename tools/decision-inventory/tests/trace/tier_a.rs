@@ -12,6 +12,9 @@ use std::{
 };
 use syn::visit::Visit;
 
+#[path = "propagation.rs"]
+mod propagation;
+
 fn profile() -> &'static str {
     if cfg!(debug_assertions) {
         "debug"
@@ -28,11 +31,14 @@ const LEDGER: &str = "docs/decisions/tooling-observed-tier-a.md";
 // A reviewed binding fixes the exact witnesses. A different first thread in
 // the next parallel trace must never replace the reviewed assertion.
 fn required(r: &Value) -> Option<Vec<(&str, &str)>> {
+    bindings(r, LEDGER)
+}
+fn bindings<'a>(r: &'a Value, ledger: &str) -> Option<Vec<(&'a str, &'a str)>> {
     let mut rows = r["historical_rows"]
         .as_array()
         .unwrap()
         .iter()
-        .filter(|row| row["reference"] == LEDGER);
+        .filter(|row| row["reference"] == ledger);
     let row = rows.next()?;
     assert!(rows.next().is_none());
     assert_eq!(row["status"], "E");
@@ -347,6 +353,10 @@ fn build_tests(copy: &Path, build: &Path, manifest: &str, args: &[&str]) -> Path
             manifest,
         ])
         .args(args);
+    // Match the helper job. The large fixture hashes multiple file copies.
+    if cfg!(debug_assertions) && manifest == "Cargo.toml" {
+        cmd.args(["--config", "profile.test.package.sha2.opt-level=3"]);
+    }
     if !cfg!(debug_assertions) {
         cmd.arg("--release");
     }
@@ -369,16 +379,17 @@ fn build_tests(copy: &Path, build: &Path, manifest: &str, args: &[&str]) -> Path
 #[test]
 #[ignore = "requires the corresponding source observation run and builds separate test binaries"]
 fn campaign() {
-    exercise_campaign(false);
+    exercise_campaign(false, LEDGER);
 }
 
 #[test]
 #[ignore = "replay only the named assertion controls on the observed source"]
 fn replay_reviewed() {
-    exercise_campaign(true);
+    exercise_campaign(true, LEDGER);
 }
 
-fn exercise_campaign(reviewed_only: bool) {
+fn exercise_campaign(reviewed_only: bool, ledger: &str) {
+    let flow = ledger == propagation::LEDGER;
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
@@ -404,10 +415,11 @@ fn exercise_campaign(reviewed_only: bool) {
     let copy = dir.join("checkout");
     fs::create_dir(&copy).unwrap();
     copy_sources(&root, &copy);
-    let report = dir.join(if reviewed_only {
-        "reviewed.json"
-    } else {
-        "results.json"
+    let report = dir.join(match (flow, reviewed_only) {
+        (true, false) => "propagation.json",
+        (true, true) => "propagation-reviewed.json",
+        (false, false) => "results.json",
+        (false, true) => "reviewed.json",
     });
     if report.try_exists().unwrap() {
         fs::remove_file(&report).unwrap();
@@ -441,7 +453,8 @@ fn exercise_campaign(reviewed_only: bool) {
     let mut binaries = BTreeMap::new();
     let mut suites = vec![];
     for &(target, manifest, args) in TARGETS {
-        let (mut cases, originals) = prepare(&copy, &inv, &review, &obs, target);
+        let instrument = if flow { propagation::prepare } else { prepare };
+        let (mut cases, originals) = instrument(&copy, &inv, &review, &obs, target);
         if reviewed_only {
             cases.retain(|c| c.required);
         }
@@ -470,7 +483,7 @@ fn exercise_campaign(reviewed_only: bool) {
             cwd: &copy,
             scratch: &copy,
         };
-        let measured = runner.exercise(&cases, &inv);
+        let measured = runner.exercise(&cases, &inv, flow);
         println!("{} measurements for {target}", measured.len());
         rows.extend(measured);
     }
@@ -481,7 +494,7 @@ fn exercise_campaign(reviewed_only: bool) {
         .collect::<BTreeSet<_>>();
     let mut checked = 0;
     for r in review["records"].as_array().unwrap() {
-        if required(r).is_some() {
+        if bindings(r, ledger).is_some() {
             assert!(
                 seen.contains(r["id"].as_str().unwrap()),
                 "missing required control {}",
@@ -490,7 +503,7 @@ fn exercise_campaign(reviewed_only: bool) {
             checked += 1;
         }
     }
-    if reviewed_only || root.join(LEDGER).exists() {
+    if reviewed_only || root.join(ledger).exists() {
         assert!(checked > 0, "no reviewed Tier A controls");
     }
     println!(
@@ -616,6 +629,9 @@ struct Runner<'a> {
 }
 impl Runner<'_> {
     fn run(&self, test: &str, choice: Option<&str>, name: &str) -> &'static str {
+        self.trial(test, choice, name).0
+    }
+    fn trial(&self, test: &str, choice: Option<&str>, name: &str) -> (&'static str, String) {
         let out = self.scratch.join(format!("{name}.stdout"));
         let err = self.scratch.join(format!("{name}.stderr"));
         let req = json!({"argv":[self.exe,"--exact",test,"--nocapture","--test-threads=2","--color=never","--format=pretty"],
@@ -660,9 +676,9 @@ impl Runner<'_> {
         fs::remove_dir_all(temp).unwrap();
         fs::remove_file(out).unwrap();
         fs::remove_file(err).unwrap();
-        status
+        (status, stderr)
     }
-    fn exercise(&self, cases: &[Case], inv: &Value) -> Vec<Value> {
+    fn exercise(&self, cases: &[Case], inv: &Value, flow: bool) -> Vec<Value> {
         let names = cases.iter().flat_map(|c| &c.tests).collect::<BTreeSet<_>>();
         for (n, name) in names.iter().enumerate() {
             assert_eq!(self.run(name, None, &format!("base{n}")), "baseline");
@@ -675,6 +691,10 @@ impl Runner<'_> {
                 let worker = scope.spawn(move || {
                     let mut rows = vec![];
                     for c in cases.iter().skip(lane).step_by(4) {
+                        if flow {
+                            rows.push(propagation::exercise(self, c, inv, lane));
+                            continue;
+                        }
                         let mut trials = vec![];
                         let key = format!("{}/{}", c.site, c.slot);
                         for test in &c.tests {
@@ -768,6 +788,8 @@ fn runner_hash() -> String {
     let mut hash = Sha256::new();
     hash.update(include_bytes!("tier_a.rs"));
     hash.update(include_bytes!("switches.rs"));
+    hash.update(include_bytes!("propagation.rs"));
+    hash.update(include_bytes!("flow_probe.rs"));
     format!("{:x}", hash.finalize())
 }
 

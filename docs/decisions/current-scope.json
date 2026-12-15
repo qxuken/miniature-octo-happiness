@@ -590,7 +590,7 @@
     "docs/decisions/service-runtime-current.md": "2b874c80344ba1a06975861810f2439c29d2147cae6575f1fd86295a57173133",
     "docs/decisions/admin-profile-current.md": "ef5a33a39ddcf0b3fd4c0d1a44b829a3b7af493c18e6d3ed257c12dcf3166986",
     "docs/decisions/tooling-boundary-current.md": "c7589cc8a60dbdc83b2dc7a255e95b69bee286000738cd06322beb5222cf67e2",
-    "tools/decision-inventory/tests/plan.rs": "1678f9fc4dbee7d04eebd83c6c312fd51d68a10042504ce2229aff461370611a",
+    "tools/decision-inventory/tests/plan.rs": "b20add7ab440c5b47c6b4913be249eded2113e16ccdadf49f7e331bfe2ef3b7e",
     "tools/decision-inventory/tests/trace.rs": "48b8e0b0728fe29ef02a6403ee699bfccca7259fcc5407bc30006cf4d5c0f81d",
     "tools/decision-inventory/tests/trace/check.rs": "4b2d7663c3398b38bbc93fdba438d803c8d5c47ecdceae5d3d1ae79260674e71",
     "tools/decision-inventory/tests/trace/probes.rs": "6ddc7e659f550ff815bbeb7b67834054e3917218396d42ea6d724dd8b967ac95",
@@ -601,10 +601,13 @@
     "docs/decisions/tooling-observed-verdicts.md": "25fd932c37d2bc55e617498a293ee00b182264f5f659734a4f6c905a0f0af86f",
     "docs/decisions/tooling-operations.md": "4542de1287ae3a6e06e96dc7cabbae76fb5a2617e6dd565846cd7e068d67ee8f",
     "tools/decision-inventory/tests/trace/operations.rs": "4b754a6bd8b8d769ea8da52b253e853f61f8469198a29aa5207baeab5b6f7599",
-    "tools/decision-inventory/tests/plan/source.rs": "01ce346ff730fe1ebaa779b0546aa3d3d3a85b388fb9c100d67d790337a588d5",
-    "tools/decision-inventory/tests/trace/tier_a.rs": "adc8d4e4b1c5def1f8568e0f08f17b4f1779f5aad3dad6e7d575612b7c6f13f1",
+    "tools/decision-inventory/tests/plan/source.rs": "ec5b5aff6d9c5acfb2cf541dc131788502986d1dc96abeca444e8d6a09d5d7f7",
+    "tools/decision-inventory/tests/trace/tier_a.rs": "05b67ba33c743d8f41822a125c5ddcb6849d314afcf614dae67d301921443cd0",
     "tools/decision-inventory/tests/trace/switches.rs": "036d96ee5e75ccb2a03f628c2c59f7f4f3a1a8579538c08428635f3d06dbc078",
-    "docs/decisions/tooling-observed-tier-a.md": "8df6a8b058ebef002f501330501901a04e2480751d43592bc8e4a6b1992af8e9"
+    "docs/decisions/tooling-observed-tier-a.md": "8df6a8b058ebef002f501330501901a04e2480751d43592bc8e4a6b1992af8e9",
+    "tools/decision-inventory/tests/trace/propagation.rs": "9f8f1be3a9656c9aa385f18e36f12345e31bdd768177bc67b6b0c571869990c6",
+    "tools/decision-inventory/tests/trace/flow_probe.rs": "05ce2be85d0492a1a8c23afa666442b9be223a5e5b36710686d7b9fbc59744c4",
+    "docs/decisions/tooling-propagation.md": "2dbde34f731275bac3be2acbfeb7a933b514aba048edfc9197b217cfa6cbe303"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 15,
@@ -1322,7 +1325,8 @@
         "docs/decisions/tooling-observed-campaigns.md",
         "docs/decisions/tooling-observed-verdicts.md",
         "docs/decisions/tooling-operations.md",
-        "docs/decisions/tooling-observed-tier-a.md"
+        "docs/decisions/tooling-observed-tier-a.md",
+        "docs/decisions/tooling-propagation.md"
       ],
       "residual": "Helper and native negative controls remain scoped evidence, not individual independence pairs for all tooling records. Standalone workspaces and consumers are now inventoried in their own target contexts; their records and macro/compiled boundaries remain explicit obligations."
     },
@@ -1428,7 +1432,8 @@
         "docs/decisions/tooling-observed-examples.md",
         "docs/decisions/tooling-observed-inventory.md",
         "docs/decisions/tooling-operations.md",
-        "docs/decisions/tooling-observed-tier-a.md"
+        "docs/decisions/tooling-observed-tier-a.md",
+        "docs/decisions/tooling-propagation.md"
       ],
       "residual": "Additional Cargo target contexts and oracle/consumer code retain individual G obligations. Macro expansion, compiled configurations and delegated/native behavior need separate qualification."
     }

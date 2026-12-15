@@ -1,5 +1,58 @@
 # Work remaining after the first review checkpoints
 
+## Tier A propagation on 15 December 2026
+
+Starting at `5290ae0f` on #122, the [comparison](tooling-review.md#propagation-at-a-function-boundary)
+classified all 7,432 open decisions. **6,772 remain open** after reviewing
+[660 local propagation checks](decisions/tooling-propagation.md) across
+55 files and 109 distinct unit tests. The inventory has the same 13,593
+decision IDs and source hash. Only these 660 review records changed.
+They cover 541 sites in xtask, 85 in the decision inventory and 34 in the
+SQLite comparator. Runtime and driver counts stayed unchanged.
+
+Of 4,278 open `?` decisions, 1,132 had a successful operand in both
+existing source traces. Only 170 had both natural outcomes in each
+profile. The new runner explored 819 sites and reproduced the same 660
+complete results in both builds. At 108 of those 660, the ordinary
+tests also saw both natural outcomes in each profile. The injected
+negative trial checks the local return and diagnostic. Caller behavior,
+cleanup, rollback and the original operation's failure modes still need
+their own evidence. Compiler MC/DC remains unmeasured.
+
+The debug pilot hit the 20 second deadline twice while hashing a large
+resource fixture. The debug xtask copy now optimizes just the SHA-256
+dependency. The deadline, 1 MiB output limit and process cleanup checks
+are unchanged. Full exploration and named replay remain opt-in.
+
+| Rust 1.100.0 verification | Debug | Release |
+| --- | ---: | ---: |
+| macOS arm64 workspace, all features | 1,635 passed, 21 ignored | 1,635 passed, 21 ignored |
+| macOS replay of #122 across 155 sites | 190 controls detected | 190 controls detected |
+| Inventory suite per OS on macOS arm64 and Docker Linux | 78 passed, 11 opt-in | 78 passed, 11 opt-in |
+| Source replay per OS | 8,571 matched, 42,855 rejected | 8,571 matched, 42,855 rejected |
+| Plan replay per OS | 815 bindings, 2,844 pairs | 815 bindings, 2,844 pairs |
+| macOS exploration | 660 complete, 159 incomplete | 660 complete, 159 incomplete |
+| macOS replay from the new ledger | 109 baselines, 2,640 trials | 109 baselines, 2,640 trials |
+
+Each pinned replay rejected 660 swallowed errors and 660 substituted
+diagnostics. The results matched exploration by ID and fixture. All
+three instrumented binary hashes matched within each profile. Replay
+took 212 seconds in debug and 232 seconds in release with concurrent
+local work. Linux ran the inventory and plan tests. The Windows MSVC
+inventory tests were cross-checked at compile time only.
+
+The [source summary](qualification.md) and local `target/r1/tier-a/open.tsv`
+give the next work by decision. The open rows have 573 complete natural
+observations, 1,273 incomplete in at least one profile and 4,926 unseen
+in both.
+
+| Still open | Decisions | Next work |
+| --- | ---: | --- |
+| Incomplete propagation trial | 159 | Start with the 94 activations without a successful return witness. Check the other 65 inactive trials for unsupported error types or fixture selection. |
+| Other propagation fixtures | 313 | Use focused tests for separate return boundaries, process lifetimes and native operations. |
+| Missing successful operand in at least one profile | 3,146 | Supply a passing input before injecting a failure. |
+| Remaining contracts | 3,154 | Review the 1,847 predicates, 716 loops and 591 alternatives against their distinct outcomes. |
+
 ## Tier A source and assertion replay on 15 December 2026
 
 Starting at `9839fa44` on #121, the [plan replay](tooling-review.md#tier-a-assertion-replay)

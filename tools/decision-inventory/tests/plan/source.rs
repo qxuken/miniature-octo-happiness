@@ -151,6 +151,22 @@ fn matches(index: &Index<'_>, file: &str, src: &str, d: &Value) -> bool {
 // The opt-in runner checks actual assertion failures. The routine plan
 // replay can still reject missing slots, reordered operators, duplicated
 // bindings and rows that no longer resolve to a decision in this source.
+fn qualified(test: &str) -> bool {
+    test.contains("::")
+        && test.split("::").all(|name| {
+            !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        })
+}
+
+fn propagation(d: &Value, row: &str) -> bool {
+    d["kind"] == "try_propagation"
+        && row
+            .strip_suffix(" |")
+            .and_then(|s| s.rsplit_once(" | "))
+            .and_then(|(_, field)| field.strip_prefix("propagate="))
+            .is_some_and(qualified)
+}
+
 fn binding(d: &Value, row: &str) -> bool {
     let Some((_, evidence)) = row.strip_suffix(" |").and_then(|r| r.rsplit_once(" | ")) else {
         return false;
@@ -168,12 +184,7 @@ fn binding(d: &Value, row: &str) -> bool {
         let Some((op, test)) = entries.next().and_then(|v| v.split_once('=')) else {
             return false;
         };
-        if op != format!("{operation}/{slot}")
-            || test.split("::").count() < 2
-            || !test.split("::").all(|name| {
-                !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-            })
-        {
+        if op != format!("{operation}/{slot}") || !qualified(test) {
             return false;
         }
     }
@@ -185,6 +196,16 @@ fn evidence_needs_each_ordered_operator_and_a_qualified_test() {
     let site = serde_json::json!({"kind":"try_propagation"});
     let valid = "| E | reject/0=tests::pass, accept/1=tests::reject |";
     assert!(binding(&site, valid));
+    let flow = "| E | propagate=tests::pass |";
+    assert!(propagation(&site, flow));
+    assert!(!binding(&site, flow));
+    assert!(!propagation(&site, valid));
+    assert!(!propagation(&serde_json::json!({"kind":"if"}), flow));
+    assert!(!propagation(&site, "| E | propagate=pass |"));
+    assert!(!propagation(
+        &site,
+        "| E | propagate=a::b, propagate=a::b |"
+    ));
     for bad in [
         valid.replace("accept", "reject"),
         valid.replace("/1", "/0"),
@@ -218,13 +239,20 @@ fn tier_a_source_bindings() {
         .map(|t| t["target"].as_str().unwrap())
         .collect::<BTreeSet<_>>();
     let mut ids = BTreeSet::new();
-    let ledger = "docs/decisions/tooling-observed-tier-a.md";
-    let text = fs::read_to_string(root.join(ledger)).unwrap();
-    let mut expected = text
-        .lines()
-        .filter(|s| s.starts_with("| E | "))
-        .collect::<BTreeSet<_>>();
-    assert!(!expected.is_empty());
+    const ASSERTIONS: &str = "docs/decisions/tooling-observed-tier-a.md";
+    const FLOW: &str = "docs/decisions/tooling-propagation.md";
+    let mut expected = BTreeSet::new();
+    for ledger in [ASSERTIONS, FLOW] {
+        let text = fs::read_to_string(root.join(ledger)).unwrap();
+        let before = expected.len();
+        for line in text.lines().filter(|s| s.starts_with("| E | ")) {
+            assert!(
+                expected.insert((ledger, line.to_string())),
+                "duplicate {line}"
+            );
+        }
+        assert!(expected.len() > before, "empty ledger {ledger}");
+    }
     let mut bound = BTreeSet::new();
     for (d, r) in decisions.iter().zip(rows) {
         assert_eq!(d["id"], r["id"]);
@@ -236,12 +264,17 @@ fn tier_a_source_bindings() {
                 .as_array()
                 .unwrap()
                 .iter()
-                .filter(|h| h["reference"] == ledger)
+                .filter(|h| h["reference"] == ASSERTIONS || h["reference"] == FLOW)
             {
                 let line = entry["row"].as_str().unwrap();
                 assert_eq!(entry["status"], "E");
-                assert!(expected.remove(line) && bound.insert(d["id"].as_str().unwrap()));
-                assert!(binding(d, line), "{line}");
+                let ledger = entry["reference"].as_str().unwrap();
+                assert!(
+                    expected.remove(&(ledger, line.to_owned()))
+                        && bound.insert(d["id"].as_str().unwrap())
+                );
+                let check = if ledger == FLOW { propagation } else { binding };
+                assert!(check(d, line), "{line}");
             }
             files
                 .entry(d["location"]["file"].as_str().unwrap())

@@ -1,0 +1,483 @@
+//! Controlled propagation checks at the return boundary of the containing
+//! function. A closure, async block or try block can change that boundary.
+use super::*;
+use syn::{spanned::Spanned, visit};
+
+pub(super) const LEDGER: &str = "docs/decisions/tooling-propagation.md";
+
+#[test]
+#[ignore = "explore fallible checks using the corresponding source observation"]
+fn campaign() {
+    exercise_campaign(false, LEDGER)
+}
+
+#[test]
+#[ignore = "replay the exact test named for each reviewed propagation check"]
+fn replay_reviewed() {
+    exercise_campaign(true, LEDGER)
+}
+
+#[derive(Default)]
+struct Instrument {
+    sites: BTreeMap<usize, usize>,
+    edits: Edits,
+    bound: BTreeSet<usize>,
+    tests: BTreeSet<String>,
+}
+
+impl Instrument {
+    fn body(&mut self, sig: &syn::Signature, block: &syn::Block) {
+        if sig.constness.is_some()
+            || sig.asyncness.is_some()
+            || sig.unsafety.is_some()
+            || sig.abi.is_some()
+        {
+            return;
+        }
+        let syn::ReturnType::Type(_, ty) = &sig.output else {
+            return;
+        };
+        if !matches!(ty.as_ref(), syn::Type::Path(p) if p.path.segments.last().is_some_and(|s|s.ident=="Result"))
+        {
+            return;
+        }
+        let count = self.bound.len();
+        self.visit_block(block);
+        if self.bound.len() != count {
+            self.edits.surround(
+                block.span().byte_range(),
+                "{let __wdb_frame=crate::__flow::Frame::default();__wdb_frame.finish((||".into(),
+                ")())}",
+            );
+        }
+    }
+}
+
+impl<'a> Visit<'a> for Instrument {
+    fn visit_item_fn(&mut self, f: &'a syn::ItemFn) {
+        let attr = |name: &str| f.attrs.iter().any(|a| a.path().is_ident(name));
+        if attr("test") {
+            if self.tests.contains(&f.sig.ident.to_string())
+                && !attr("ignore")
+                && !attr("should_panic")
+            {
+                self.edits.surround(
+                    f.block.span().byte_range(),
+                    "{crate::__flow::fixture(||".into(),
+                    ")}",
+                );
+            }
+        } else {
+            self.body(&f.sig, &f.block)
+        }
+    }
+    fn visit_impl_item_fn(&mut self, f: &'a syn::ImplItemFn) {
+        self.body(&f.sig, &f.block)
+    }
+    fn visit_expr_closure(&mut self, _: &'a syn::ExprClosure) {}
+    fn visit_expr_async(&mut self, _: &'a syn::ExprAsync) {}
+    fn visit_expr_try_block(&mut self, _: &'a syn::ExprTryBlock) {}
+    fn visit_expr_const(&mut self, _: &'a syn::ExprConst) {}
+    fn visit_expr_method_call(&mut self, e: &'a syn::ExprMethodCall) {
+        if e.method != "pre_exec" {
+            visit::visit_expr_method_call(self, e)
+        }
+    }
+    fn visit_expr_try(&mut self, t: &'a syn::ExprTry) {
+        if let Some(&n) = self.sites.get(&t.question_token.span.byte_range().start) {
+            self.bound.insert(n);
+            self.edits.surround(
+                t.span().byte_range(),
+                format!("__wdb_frame.after({n},"),
+                ")",
+            );
+            self.edits.surround(
+                t.expr.span().byte_range(),
+                "crate::__flow::Operand::inject(".into(),
+                &format!(",&__wdb_frame,{n})"),
+            );
+        }
+        visit::visit_expr_try(self, t)
+    }
+}
+
+// Extra call sites are confined to local unit fixtures. Never unwind across a
+// running process, FFI boundary, pre-exec hook or native maintenance driver.
+fn allowed(target: &str, file: &str, owner: &str, test: &str) -> bool {
+    if owner.contains("visit_") {
+        return false;
+    }
+    if eligible(target, file, owner, test) {
+        return true;
+    }
+    if target != "xtask::xtask" || !test.contains("::tests::") {
+        return false;
+    }
+    match file {
+        "xtask/src/assurance.rs" => {
+            matches!(owner, "fresh" | "new_private" | "create" | "from_directory")
+        }
+        "xtask/src/support.rs" => matches!(
+            owner,
+            "hash_tree"
+                | "hash_tree::visit"
+                | "qualification_inventory"
+                | "qualification_inventory::walk"
+        ),
+        "xtask/src/source_inventory.rs" => matches!(owner, "snapshot" | "walk" | "seeds"),
+        "xtask/src/incident_recovery/verify.rs" => matches!(owner, "outcome" | "journals"),
+        "xtask/src/snapshot_proof.rs" => owner == "receipt",
+        "xtask/src/study_soak.rs" => owner == "parse",
+        "xtask/src/resource_campaign.rs" => owner == "write_json",
+        "xtask/src/helper_controls.rs" => owner == "external",
+        "xtask/src/coordinator_recovery.rs" => owner == "retain",
+        _ => false,
+    }
+}
+
+pub(super) fn prepare(
+    copy: &Path,
+    inv: &Value,
+    review: &Value,
+    obs: &Value,
+    target: &str,
+) -> (Vec<Case>, Vec<(PathBuf, String)>) {
+    let prefix = match target {
+        "xtask::xtask" => "xtask/src/",
+        "weekend-decision-inventory::weekend-decision-inventory" => "tools/decision-inventory/src/",
+        "weekend-sqlite-baseline::sqlite-comparator" => "tools/sqlite-baseline/src/",
+        _ => return (vec![], vec![]),
+    };
+    // Scheduling can select different first witnesses in the two source
+    // observations. Use one lead but require a real activation in each build.
+    let debug = read(
+        &copy
+            .parent()
+            .unwrap()
+            .join("../../observed/debug/observations.json"),
+    );
+    assert_eq!(debug["profile"], "debug");
+    assert_eq!(debug["source"], obs["source"]);
+    assert_eq!(debug["probe"], obs["probe"]);
+    let mut pending = BTreeMap::<&str, BTreeMap<usize, usize>>::new();
+    let mut cases = vec![];
+    let mut tests = BTreeSet::new();
+    for (site, d) in inv["decisions"].as_array().unwrap().iter().enumerate() {
+        let r = &review["records"][site];
+        assert_eq!(r["id"], d["id"]);
+        if d["target"] != target || r["tooling_tier"] != "A" || d["kind"] != "try_propagation" {
+            continue;
+        }
+        let pinned = bindings(r, LEDGER);
+        if pinned.is_none() && r["disposition"] != "G" {
+            continue;
+        }
+        let file = d["location"]["file"].as_str().unwrap();
+        let owner = d["owner"].as_str().unwrap();
+        let Some(first) = obs["rows"][d["id"].as_str().unwrap()]["1"].as_str() else {
+            assert!(pinned.is_none(), "missing success observation {}", d["id"]);
+            continue;
+        };
+        let test = if let Some(items) = &pinned {
+            assert_eq!(items.len(), 1);
+            assert_eq!(items[0].0, "propagate");
+            items[0].1
+        } else {
+            debug["rows"][d["id"].as_str().unwrap()]["1"]
+                .as_str()
+                .unwrap_or(first)
+        };
+        if !allowed(target, file, owner, test) {
+            assert!(pinned.is_none(), "unsupported site {}", d["id"]);
+            continue;
+        }
+        pending
+            .entry(file)
+            .or_default()
+            .insert(span(&d["location"]).start, site);
+        tests.insert(test.rsplit("::").next().unwrap().to_owned());
+        cases.push(Case {
+            site,
+            slot: 0,
+            tests: vec![test.to_owned()],
+            change: "propagate",
+            required: pinned.is_some(),
+        });
+    }
+    let mut originals = vec![];
+    if cases.is_empty() {
+        return (cases, originals);
+    }
+    let entry = inv["targets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["target"] == target)
+        .unwrap()["entry"]
+        .as_str()
+        .unwrap();
+    let mut bound = BTreeSet::new();
+    for file in inv["files"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .filter(|f| f.starts_with(prefix))
+    {
+        let path = copy.join(file);
+        let src = fs::read_to_string(&path).unwrap();
+        let mut edit = Instrument {
+            sites: pending.remove(file.as_str()).unwrap_or_default(),
+            tests: tests.clone(),
+            ..Default::default()
+        };
+        edit.visit_file(&syn::parse_file(&src).unwrap());
+        bound.extend(edit.bound);
+        if edit.edits.wraps.is_empty() && file != entry {
+            continue;
+        }
+        let mut output = edit.edits.emit(&src);
+        if file == entry {
+            output.push_str("\n#[allow(dead_code)] mod __flow {\n");
+            output.push_str(include_str!("flow_probe.rs"));
+            output.push_str("fn other_error(text:&'static str)->Box<dyn std::any::Any>{");
+            output.push_str(if target.starts_with("weekend-decision-") {
+                "Box::new(text)"
+            } else {
+                "Box::new(anyhow::Error::msg(text))"
+            });
+            output.push_str("}\n}\n");
+        }
+        fs::write(&path, output).unwrap();
+        originals.push((path, src));
+    }
+    cases.retain(|c| bound.contains(&c.site));
+    (cases, originals)
+}
+
+fn verdict(status: &str, err: &str, site: usize, mode: usize) -> bool {
+    let event = ["continued", "propagated", "continued", "substituted"][mode];
+    let key = format!("{site}/{mode}");
+    let marker = format!("WDB_REPLAY_APPLIED {key}");
+    let expected = format!("WDB_FLOW {key} {event}");
+    let events = err
+        .lines()
+        .filter(|l| l.starts_with("WDB_"))
+        .collect::<Vec<_>>();
+    if events != [marker.as_str(), expected.as_str()] {
+        return false;
+    }
+    if mode < 2 {
+        status == "survived" && !err.contains("panicked at ")
+    } else {
+        status == "assertion"
+            && err.split_once(&expected).is_some_and(|(_, tail)| {
+                tail.lines().any(|l| {
+                    l.starts_with("assertion ") && l.ends_with(&format!("WDB_OWNER_RESIDUAL {key}"))
+                })
+            })
+    }
+}
+
+pub(super) fn exercise(runner: &Runner<'_>, case: &Case, inv: &Value, lane: usize) -> Value {
+    let test = &case.tests[0];
+    let site = case.site;
+    let mut outcomes = vec![];
+    for mode in 0..4 {
+        let (status, err) = runner.trial(
+            test,
+            Some(&format!("{site}/{mode}")),
+            &format!("flow{lane}"),
+        );
+        let ok = verdict(status, &err, site, mode);
+        if case.required {
+            assert!(
+                ok,
+                "lost {site}/{mode} {test}: {status} {}",
+                err.chars().take(280).collect::<String>()
+            );
+        }
+        outcomes.push(json!([status, ok]));
+        if !ok {
+            break;
+        }
+    }
+    json!({"id":inv["decisions"][site]["id"],"test":test,"outcomes":outcomes})
+}
+
+// The verdict parser and process supervisor must agree. An assertion from the
+// original test, including an unwrap after an unexpected error, cannot stand in
+// for either mutation control.
+#[test]
+fn only_the_expected_return_and_named_failure_count() {
+    let activation = "WDB_REPLAY_APPLIED 12/2\n";
+    let flow = "WDB_FLOW 12/2 continued\n";
+    let panic = "assertion `left == right` failed: WDB_OWNER_RESIDUAL 12/2\n";
+    let actual = format!("{activation}{flow}{panic}");
+    assert!(verdict("assertion", &actual, 12, 2));
+    for bad in [
+        actual.replace("12/2", "13/2"),
+        actual.replace("continued", "propagated"),
+        actual.replace("WDB_OWNER_RESIDUAL", "different"),
+        format!("{activation}{actual}"),
+        format!("{flow}{activation}{panic}"),
+        format!("{activation}{panic}{flow}"),
+    ] {
+        assert!(!verdict("assertion", &bad, 12, 2));
+    }
+    for status in ["survived", "inactive", "unwrap", "other-failure", "invalid"] {
+        assert!(!verdict(status, &actual, 12, 2));
+    }
+    assert!(!verdict(
+        "assertion",
+        &actual.replace("12/2", "12/3"),
+        12,
+        3
+    ));
+    let good = "WDB_REPLAY_APPLIED 12/1\nWDB_FLOW 12/1 propagated\n";
+    assert!(verdict("survived", good, 12, 1));
+    assert!(!verdict("survived", &format!("{good}panicked at x"), 12, 1));
+    assert!(!verdict(
+        "survived",
+        &good.replace("propagated", "continued"),
+        12,
+        1
+    ));
+}
+
+#[test]
+fn nested_try_sites_belong_to_their_own_return_boundary() {
+    let src = "fn f() -> Result<()> { outer(inner()?)?; let _ = || other()?; let _ = async { later()? }; cmd.pre_exec(unsafe_call()?); Ok(()) }";
+    let sites = src
+        .match_indices('?')
+        .enumerate()
+        .map(|(n, (offset, _))| (offset, n))
+        .collect();
+    let mut edit = Instrument {
+        sites,
+        ..Default::default()
+    };
+    edit.visit_file(&syn::parse_file(src).unwrap());
+    assert_eq!(edit.bound, BTreeSet::from([0, 1]));
+    let output = edit.edits.emit(src);
+    assert_eq!(output.matches("Operand::inject(").count(), 2);
+    syn::parse_file(&output).unwrap();
+}
+
+fn complete(row: &Value) -> bool {
+    row["outcomes"]
+        == json!([
+            ["survived", true],
+            ["survived", true],
+            ["assertion", true],
+            ["assertion", true]
+        ])
+}
+
+#[test]
+#[ignore = "requires propagation exploration on both profiles of the same source"]
+fn compare() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/r1");
+    let inv = read(&root.join("review/inventory.json"));
+    let rev = read(&root.join("review/review.json"));
+    assert_eq!(inv["source_set_sha256"], rev["source_set_sha256"]);
+    let runs = ["debug", "release"].map(|profile| {
+        let dir = root.join("tier-a").join(profile);
+        let obs = read(
+            &root
+                .join("observed")
+                .join(profile)
+                .join("observations.json"),
+        );
+        let results = read(&dir.join("propagation.json"));
+        for report in [&obs, &results] {
+            assert_eq!(report["profile"], profile);
+            assert_eq!(report["probe"], super::super::fingerprint());
+            assert_eq!(report["source"], inv["source_set_sha256"]);
+        }
+        assert_eq!(results["observations"], digest(&obs));
+        assert_eq!(results["runner"], runner_hash());
+        (obs, results)
+    });
+    let [mut debug, mut release] = runs.each_ref().map(|(obs, results)| {
+        let mut by_id = BTreeMap::new();
+        for row in results["cases"].as_array().unwrap() {
+            let id = row["id"].as_str().unwrap();
+            assert!(obs["rows"][id]["1"].is_string());
+            assert!(by_id.insert(id, row).is_none(), "duplicate site {id}");
+        }
+        by_id
+    });
+    let mut proposed = BTreeMap::new();
+    let mut counts = BTreeMap::<_, usize>::new();
+    let mut report = String::from("id\twork\tdebug\trelease\treason\n");
+    let decisions = inv["decisions"].as_array().unwrap();
+    let records = rev["records"].as_array().unwrap();
+    assert_eq!(decisions.len(), records.len());
+    for (d, r) in decisions.iter().zip(records) {
+        assert_eq!(d["id"], r["id"]);
+        let pinned = bindings(r, LEDGER);
+        if r["tooling_tier"] != "A" || (r["disposition"] != "G" && pinned.is_none()) {
+            continue;
+        }
+        let id = d["id"].as_str().unwrap();
+        let coverage = runs.each_ref().map(|(obs, _)| {
+            let codes = obs["rows"][id]
+                .as_object()
+                .into_iter()
+                .flat_map(|m| m.keys())
+                .map(|n| n.parse().unwrap())
+                .collect::<Vec<_>>();
+            super::super::check::classify(d, &codes)
+        });
+        let reason = if d["kind"] != "try_propagation" {
+            "other contract"
+        } else if let (Some(a), Some(b)) = (debug.remove(id), release.remove(id)) {
+            if !complete(a) || !complete(b) {
+                "incomplete trial"
+            } else if a["test"] != b["test"] {
+                "different fixtures"
+            } else {
+                let test = a["test"].as_str().unwrap();
+                assert!(allowed(
+                    d["target"].as_str().unwrap(),
+                    d["location"]["file"].as_str().unwrap(),
+                    d["owner"].as_str().unwrap(),
+                    test
+                ));
+                if let Some(entries) = &pinned {
+                    assert_eq!(*entries, [("propagate", test)]);
+                    "reviewed"
+                } else {
+                    proposed.insert(id, test);
+                    "review candidate"
+                }
+            }
+        } else if runs.iter().any(|(o, _)| !o["rows"][id]["1"].is_string()) {
+            "needs successful operand"
+        } else {
+            "needs separate fixture"
+        };
+        if pinned.is_some() {
+            assert_eq!(reason, "reviewed", "{id}");
+        }
+        *counts.entry(reason).or_default() += 1;
+        if pinned.is_none() {
+            let work = r["suggestion"]["work"].as_str().unwrap();
+            report.push_str(&format!(
+                "{id}\t{work}\t{}\t{}\t{reason}\n",
+                coverage[0], coverage[1]
+            ));
+        }
+    }
+    assert!(
+        debug.is_empty() && release.is_empty(),
+        "out-of-scope results"
+    );
+    println!("Propagation comparison {counts:?}");
+    fs::write(
+        root.join("tier-a/propagation-candidates.json"),
+        serde_json::to_vec_pretty(&proposed).unwrap(),
+    )
+    .unwrap();
+    fs::write(root.join("tier-a/open.tsv"), report).unwrap();
+}

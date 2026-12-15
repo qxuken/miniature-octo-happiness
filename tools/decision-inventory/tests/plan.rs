@@ -162,3 +162,65 @@ fn replay_every_tooling_pair() {
 
 #[path = "plan/source.rs"]
 mod source;
+
+// Exercise the injected return checker itself on the normal CI path. These
+// fixtures do not depend on an observation report or a subprocess.
+mod flow {
+    include!("trace/flow_probe.rs");
+
+    fn other_error(text: &'static str) -> Box<dyn Any> {
+        Box::new(text)
+    }
+
+    #[test]
+    fn only_the_private_return_signal_can_end_a_fault_trial() {
+        let result: Result<(), String> = fixture(|| {
+            let frame = Frame::default();
+            frame.selected.set(Some((5, 1)));
+            frame.finish(Err(EXPECTED.into()))
+        });
+        assert!(result.is_ok());
+        let unrelated =
+            catch_unwind(|| fixture::<()>(|| std::panic::panic_any(42_u64))).unwrap_err();
+        assert_eq!(unrelated.downcast_ref::<u64>(), Some(&42));
+        let normal: Result<(), &str> = fixture(|| Err("ordinary fixture failure"));
+        assert_eq!(normal, Err("ordinary fixture failure"));
+    }
+
+    #[test]
+    fn the_owner_must_preserve_the_residual_without_continuing() {
+        for (continued, outcome) in [
+            (true, Ok(())),
+            (true, Err(EXPECTED)),
+            (false, Err(OTHER)),
+            (false, Ok(())),
+        ] {
+            let verdict = catch_unwind(|| {
+                fixture(|| {
+                    let frame = Frame::default();
+                    frame.selected.set(Some((7, 2)));
+                    if continued {
+                        frame.after(7, ());
+                    }
+                    frame.finish(outcome)
+                })
+            });
+            let message = verdict.unwrap_err().downcast::<String>().unwrap();
+            assert!(message.contains("WDB_OWNER_RESIDUAL 7/2"));
+        }
+    }
+
+    #[test]
+    fn genuine_errors_and_absence_are_never_recovered() {
+        let frame = Frame::default();
+        assert_eq!(Err::<(), _>("original").inject(&frame, 0), Err("original"));
+        assert_eq!(None::<u8>.inject(&frame, 0), None);
+        assert_eq!(frame.selected.get(), None);
+        assert_eq!(
+            error::<std::io::Error>(EXPECTED).unwrap().to_string(),
+            EXPECTED
+        );
+        assert_eq!(error::<String>(OTHER).as_deref(), Some(OTHER));
+        assert!(error::<u8>(EXPECTED).is_none());
+    }
+}
