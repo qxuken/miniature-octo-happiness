@@ -724,9 +724,16 @@ gh workflow run check.yml --ref "$branch" -f tsan_only=true
 The macOS job builds the pinned runtime, checks the calibration cases and
 runs all workspace tests with all features and instrumented std. Inspect
 `workspace-sanitizer-thread` even on failure. Check the recorded source,
-command, timeout and cleanup report in `sanitizer-thread-evidence`. The
-two intentional calibration races must be detected. Any race during the
-workspace command is a failure.
+command, timeout and cleanup report in `sanitizer-thread-evidence`.
+
+The clean `errno-reuse` control must exit zero without a race report.
+For `race` and `errno-race` alone, the runner sets
+`TSAN_OPTIONS=abort_on_error=0:exitcode=66`. Darwin can otherwise
+terminate with SIGABRT after printing the warning. Each deliberate race
+must exit 66 and report a data race with a `write_volatile` frame.
+All three controls must load the pinned runtime and retire cleanly.
+The workspace runs without the override. A signal, timeout, cleanup
+failure or race in the workspace fails the check.
 
 A Windows candidate SHA takes precedence over both switches. Windows MSRV
 takes precedence over TSan. Leave all three inputs unset for a full

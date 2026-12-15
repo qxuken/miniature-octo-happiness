@@ -1,5 +1,21 @@
 # Work remaining after the first review checkpoints
 
+## Darwin ThreadSanitizer calibration on 15 December 2026
+
+[PR #119's first hosted run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49442201719/job/152194208363)
+reported the deliberate race, then aborted with signal 6. The stricter
+process verdict correctly rejected the signal. The workspace never ran.
+
+The [calibration contract](qualification-automation.md#run-one-hosted-workspace-threadsanitizer-check)
+now requires a normal exit of 66 and the expected diagnostic for each
+deliberate race. Local replay with the patched runtime and pinned nightly
+produced 0, 66 and 66 with verified cleanup. Neither the clean control
+nor the workspace inherits the setting.
+
+The updated planner includes five new mutations and three new source
+controls. It selects 5,007 cases per profile. The open queue remains at
+7,909 tooling records. The scanner now lists 5,980 AST blind spots.
+
 ## Tooling execution and process verdicts on 15 December 2026
 
 The [execution guide](tooling-review.md#compare-executed-rows) covers the
