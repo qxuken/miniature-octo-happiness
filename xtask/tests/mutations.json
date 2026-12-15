@@ -57652,6 +57652,42 @@
       "exact_test": "sanitizers::tests::deliberate_races_require_a_controlled_exit_and_diagnostic",
       "occurrence": 1,
       "matches": 1
+    },
+    {
+      "name": "r1-tier-a-coverage-invocation",
+      "file": "xtask/src/coverage_verify.rs",
+      "old": "c.get(\"invocation_error\") == Some(&Value::Null)",
+      "new": "c[\"invocation_error\"].is_null()",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "coverage_verify::tests::process_receipts_require_complete_logs_cleanup_and_unique_stages",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-tier-a-coverage-cleanup",
+      "file": "xtask/src/coverage_verify.rs",
+      "old": "v.get(\"cleanup_failure\") == Some(&Value::Null)",
+      "new": "v[\"cleanup_failure\"].is_null()",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "coverage_verify::tests::process_receipts_require_complete_logs_cleanup_and_unique_stages",
+      "occurrence": 1,
+      "matches": 1
+    },
+    {
+      "name": "r1-tier-a-coverage-failure",
+      "file": "xtask/src/coverage_verify.rs",
+      "old": "v.get(\"failure\") == Some(&json!(failure))",
+      "new": "v[\"failure\"] == json!(failure)",
+      "package": "xtask",
+      "target": "--bin",
+      "test": "xtask",
+      "exact_test": "coverage_verify::tests::process_receipts_require_complete_logs_cleanup_and_unique_stages",
+      "occurrence": 1,
+      "matches": 1
     }
   ]
 }

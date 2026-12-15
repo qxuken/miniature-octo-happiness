@@ -1,5 +1,74 @@
 # Work remaining after the first review checkpoints
 
+## Tier A source and assertion replay on 15 December 2026
+
+Starting at `9839fa44` on #121, the [plan replay](tooling-review.md#tier-a-assertion-replay)
+now checks source bindings for all 8,571 Tier A sites, including all 7,587
+original gaps. All five malformed variants per site were rejected. These
+checks can catch stale inputs to review but cannot close behavioral gaps.
+
+The [execution ledger](decisions/tooling-observed-tier-a.md) adds 155
+reviewed sites across 38 files. There are 72 in xtask, 14 in the inventory
+and 69 in deterministic input replay. The 56 distinct tests detect 174
+operand inversions, ten omitted first items and three pairs of opposing
+changes to fallible checks. The [source summary](qualification.md) now
+shows **7,432 open Tier A decisions**. Comparing by target and source
+order accounted for 170 relocated decisions in the coverage verifier.
+No other dispositions, controls on existing decisions or tiers changed.
+
+The new receipt regression removed 14 required fields individually while
+keeping the supervisor sidecar consistent. Missing `invocation_error`,
+`cleanup_failure` or `failure` had been accepted as an explicit JSON null.
+Coverage verification now requires these keys. Incomplete old receipts
+need to be regenerated. Expected nonzero exits still require the exact
+recorded failure. The three named `r1-tier-a-coverage-` mutations were
+caught by the receipt test in both profiles at `56615643`.
+
+| Rust 1.100.0 verification | Debug | Release |
+| --- | ---: | ---: |
+| macOS arm64 workspace, all features | 1,635 passed, 21 ignored | 1,635 passed, 21 ignored |
+| Inventory suite on macOS and Docker Linux per OS | 73 passed, 8 opt-in | 73 passed, 8 opt-in |
+| Source replay per OS | 8,571 matched, 42,855 rejected | 8,571 matched, 42,855 rejected |
+| Remaining plan per OS | 7,432 contracts, 2,844 pairs | 7,432 contracts, 2,844 pairs |
+| Docker Linux receipt, mutation registry and output limit tests | 19 passed | 19 passed |
+| macOS exploratory changes across four test binaries | 2,350 at 1,737 sites | 2,350 at 1,737 sites |
+| Final trial detected by assertion | 626 | 660 |
+| Survived / inactive | 532 / 369 | 546 / 372 |
+| Unwrap / other failure | 775 / 48 | 726 / 46 |
+| macOS replay of the named ledger | 190 controls | 190 controls |
+
+The exploratory results above were recorded on the pre-fix source in
+`2906ca99`. Test names can vary with scheduling. The reviewed replay
+requires the exact same detecting tests and independent complete source
+outcomes in each profile. The runs isolate each trial's temporary files
+after a failed construction left a fixture behind and a reused process ID
+caused an unrelated failure. Both workspace and inventory Clippy ran with
+warnings denied. The Windows MSVC test targets were cross-checked only.
+Compiler MC/DC remains unmeasured.
+
+### Remaining Tier A work
+
+The following counts use the refreshed observations after integrating
+`50dec7a4`. Scheduling can affect which open outcomes are observed.
+
+* **681** open sites had complete outcomes in both runs. Check surviving
+  changes and replace incidental unwrap failures with direct assertions
+  on the expected rejection, effects and cleanup. Two proposed bindings
+  stay open because the [Linux helper job on #121](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49499358809/job/152385569311)
+  returned `CliFailure` instead of `ParseError`. The [fixture regression](helper-controls.md#replica-progress-fixture-launch-on-linux)
+  reproduced this outcome with a writer held open. The original CI report
+  omitted the OS error. At `50dec7a4`, the full helper command passed on
+  macOS and Docker Linux and all 1,000 Linux repetitions with the held
+  writer recorded a child. Keep the two proposals out of the reviewed
+  ledger pending a new exploration and review on the fixed source.
+* **1,825** had incomplete outcomes in at least one profile. One was
+  complete only in debug. Add failure fixtures at the first failing
+  call and check subsequent writes, cleanup and published evidence.
+* **4,926** were unseen in both runs. The host quota and writeback modules
+  alone account for 456. Capture the platform fixtures or isolate their
+  decisions behind deterministic inputs. Keep operations on live resources
+  outside the automatic mutation runner.
+
 ## Operational tooling and example replay on 15 December 2026
 
 The [operational ledger](decisions/tooling-operations.md) records 321

@@ -1,20 +1,20 @@
 # Source qualification snapshot
 
-Source set `f26b1cc61b34d10f72c6c38479e0dbe54511e24f833f3b336452a2858f3f521a`
+Source set `28be2a50a5ba751f09c0591c5b80ae014040577faff5f1a0fae5ca1321627b54`
 
-Manifest `bc707841acb4075b46fd321331051d68a77e6735ab555654e1f9b9077bddc20f`
+Manifest `3d6035cc1591559b0d2e328bd08574beaef2b3367af61376d8956782bbdca4bc`
 
 | Scope | Decisions | Awaiting individual review |
 |---|---:|---:|
 | driver | 348 | 0 |
 | runtime | 4143 | 0 |
-| tooling | 9102 | 7587 |
+| tooling | 9102 | 7432 |
 
 [Tooling review plan](tooling-review.md) · Suggestions carry no execution credit.
 
 | Tier | Decisions | Open | Propagation | Iteration | Predicates | Other |
 |---|---:|---:|---:|---:|---:|---:|
-| A | 8571 | 7587 | 4281 | 726 | 1989 | 591 |
+| A | 8571 | 7432 | 4278 | 716 | 1847 | 591 |
 | B | 322 | 0 | 0 | 0 | 0 | 0 |
 | C | 209 | 0 | 0 | 0 | 0 | 0 |
 

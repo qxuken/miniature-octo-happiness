@@ -1,0 +1,876 @@
+//! Replay individual changes against exact unit tests in a disposable checkout.
+//! This is separate from source observations and the ordinary mutation registry.
+use super::{Edits, TARGETS, copy_sources, span};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+};
+use syn::visit::Visit;
+
+fn profile() -> &'static str {
+    if cfg!(debug_assertions) {
+        "debug"
+    } else {
+        "release"
+    }
+}
+fn read(path: &Path) -> Value {
+    serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+}
+
+const LEDGER: &str = "docs/decisions/tooling-observed-tier-a.md";
+
+// A reviewed binding fixes the exact witnesses. A different first thread in
+// the next parallel trace must never replace the reviewed assertion.
+fn required(r: &Value) -> Option<Vec<(&str, &str)>> {
+    let mut rows = r["historical_rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["reference"] == LEDGER);
+    let row = rows.next()?;
+    assert!(rows.next().is_none());
+    assert_eq!(row["status"], "E");
+    let text = row["row"].as_str().unwrap().strip_suffix(" |").unwrap();
+    let evidence = text.rsplit_once(" | ").unwrap().1;
+    let controls = evidence
+        .split(", ")
+        .map(|field| field.split_once('=').unwrap())
+        .collect();
+    Some(controls)
+}
+
+// Stay inside unit fixtures. No operational drivers, native administration,
+// supervisor lifecycle, database FFI, or live deployment commands.
+fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
+    if !test.contains("::") {
+        return false;
+    }
+    match target {
+        "weekend-decision-inventory::weekend-decision-inventory" => {
+            file.starts_with("tools/decision-inventory/src/")
+        }
+        "weekend-db-fuzz::weekend_db_fuzz" => {
+            file.starts_with("fuzz/src/") && !file.ends_with("/foreign.rs")
+        }
+        "weekend-sqlite-baseline::sqlite-comparator" => {
+            // query_map borrows a temporary Statement through a chain of ? calls.
+            owner != "items"
+                && file.starts_with("tools/sqlite-baseline/src/")
+                && test.starts_with("tests::")
+        }
+        "xtask::xtask" => {
+            let Some(module) = file
+                .strip_prefix("xtask/src/")
+                .and_then(|n| n.split(['/', '.']).next())
+            else {
+                return false;
+            };
+            let scoped = matches!(
+                (module, owner),
+                ("artifact_trace", "clean_env" | "cleanup_commands")
+                    | (
+                        "assurance",
+                        "record" | "request" | "finish" | "save" | "command_exit"
+                    )
+                    | ("clean", "plan" | "no_symlinks")
+                    | ("coordinator_recovery", "regular" | "artifacts" | "validate")
+                    | ("faults", "inventory" | "observes_library" | "cleanup_with")
+                    | (
+                        "package",
+                        "library_feature_mask" | "identifiers" | "verify_exports"
+                    )
+                    | ("probe", "labels" | "duplicate_result")
+                    | (
+                        "resource_campaign",
+                        "name"
+                            | "breadth_mode"
+                            | "check_proof"
+                            | "check_compound_runs"
+                            | "rows"
+                            | "process_evidence"
+                    )
+                    | (
+                        "helper_controls",
+                        "bounded_text"
+                            | "regular"
+                            | "integration_registry"
+                            | "test_list"
+                            | "validate_with_filtered"
+                    )
+                    | ("macos_volume", "whole_disk" | "owned_disk" | "disk")
+                    | ("snapshot_month", "number" | "observations")
+                    | ("snapshot_upgrade", "from_build")
+                    | ("study_upgrade", "verify_copy")
+            );
+            (scoped
+                || matches!(
+                    module,
+                    "benchmark"
+                        | "compatibility"
+                        | "coverage"
+                        | "coverage_executables"
+                        | "coverage_verify"
+                        | "delivery"
+                        | "delivery_matrix"
+                        | "fuzz"
+                        | "instrumentation"
+                        | "mutations"
+                        | "mutations_windows"
+                        | "notices"
+                        | "proof_set"
+                        | "quota_oracle"
+                        | "r1_plan"
+                        | "replica_progress"
+                        | "resource_oracle"
+                        | "resource_probe"
+                        | "rust_source"
+                        | "serialization_scale"
+                        | "soak"
+                        | "sqlite_baseline"
+                        | "toolchain"
+                        | "trace_model"
+                        | "windows_trace"
+                        | "windows_receipt"
+                ))
+                && test.starts_with(&format!("{module}::"))
+        }
+        _ => false,
+    }
+}
+
+#[derive(Debug)]
+struct Case {
+    site: usize,
+    slot: usize,
+    tests: Vec<String>,
+    change: &'static str,
+    required: bool,
+}
+
+fn edit(site: usize, d: &Value, e: &mut Edits, has_error: bool) -> Option<(&'static str, usize)> {
+    let inputs = d["conditions"].as_array().unwrap();
+    let first = span(&inputs[0]);
+    // Generic serde visitors may borrow their error type from the input.
+    if d["owner"]
+        .as_str()
+        .unwrap()
+        .split("::")
+        .any(|s| matches!(s, "visit_map" | "visit_seq"))
+    {
+        return None;
+    }
+    match d["kind"].as_str().unwrap() {
+        "try_propagation" => {
+            if has_error {
+                e.surround(
+                    first.clone(),
+                    "{use crate::__changes::Accept as _; (&mut crate::__changes::Check(Some("
+                        .into(),
+                    &format!("))).accept({site})}}"),
+                );
+            }
+            e.surround(
+                first,
+                "{use crate::__changes::Reject as _; (".into(),
+                &format!(" ).reject({site})}}"),
+            );
+            Some(("reject", 1 + usize::from(has_error)))
+        }
+        "for_iteration" => {
+            e.surround(first, format!("crate::__changes::omit({site},"), ")");
+            Some(("omit", 1))
+        }
+        "if" | "match_guard" | "short_circuit_and" | "short_circuit_or" => {
+            if inputs.iter().any(|x| {
+                x["source"]
+                    .as_str()
+                    .unwrap()
+                    .trim_start()
+                    .starts_with("let ")
+            }) {
+                return None;
+            }
+            for (slot, input) in inputs.iter().enumerate() {
+                e.surround(
+                    span(input),
+                    format!("crate::__changes::flip({site},{slot},"),
+                    ")",
+                );
+            }
+            Some(("invert", inputs.len()))
+        }
+        _ => None,
+    }
+}
+
+// Autoref dispatch on an inferred output can force the wrong type.
+// Leave ambiguous collection and deserialization outputs to a manual control.
+fn supports_accept(d: &Value) -> bool {
+    let expr = d["conditions"][0]["source"].as_str().unwrap();
+    !expr.contains("serde_json::from") && !expr.contains(".collect")
+}
+
+fn prepare(
+    copy: &Path,
+    inventory: &Value,
+    review: &Value,
+    observations: &Value,
+    target: &str,
+) -> (Vec<Case>, Vec<(PathBuf, String)>) {
+    let mut changes = BTreeMap::<&str, Edits>::new();
+    let mut cases = vec![];
+    for (site, d) in inventory["decisions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+    {
+        let r = &review["records"][site];
+        assert_eq!(r["id"], d["id"]);
+        if d["target"] != target || r["tooling_tier"] != "A" {
+            continue;
+        }
+        let pinned = required(r);
+        if pinned.is_none() && r["disposition"] != "G" {
+            continue;
+        }
+        let file = d["location"]["file"].as_str().unwrap();
+        let allowed = |t: &str| eligible(target, file, d["owner"].as_str().unwrap(), t);
+        let Some(hits) = observations["rows"][d["id"].as_str().unwrap()].as_object() else {
+            assert!(pinned.is_none(), "lost observed site {}", d["id"]);
+            continue;
+        };
+        if pinned.is_some() {
+            let codes = hits.keys().map(|c| c.parse().unwrap()).collect::<Vec<_>>();
+            assert_eq!(super::check::classify(d, &codes), "complete", "{}", d["id"]);
+        }
+        let tests = hits
+            .values()
+            .map(|v| v.as_str().unwrap())
+            .filter(|t| allowed(t))
+            .map(str::to_owned)
+            .collect::<BTreeSet<_>>();
+        if tests.is_empty() && pinned.is_none() {
+            continue;
+        }
+        if let Some((change, width)) = edit(
+            site,
+            d,
+            changes.entry(file).or_default(),
+            hits.contains_key("0") && supports_accept(d),
+        ) {
+            if let Some(entries) = &pinned {
+                assert_eq!(entries.len(), width, "{}", d["id"]);
+            }
+            for slot in 0..width {
+                let change = if change == "reject" && slot == 1 {
+                    "accept"
+                } else {
+                    change
+                };
+                cases.push(Case {
+                    site,
+                    slot,
+                    change,
+                    required: pinned.is_some(),
+                    tests: if let Some(entries) = &pinned {
+                        let (operator, test) = entries[slot];
+                        assert_eq!(operator, format!("{change}/{slot}"));
+                        assert!(allowed(test));
+                        vec![test.to_owned()]
+                    } else {
+                        tests.iter().cloned().collect()
+                    },
+                });
+            }
+        } else {
+            assert!(pinned.is_none(), "unsupported required control {}", d["id"]);
+        }
+    }
+    let mut originals = vec![];
+    if !cases.is_empty() {
+        let entry = inventory["targets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["target"] == target)
+            .unwrap()["entry"]
+            .as_str()
+            .unwrap();
+        changes.entry(entry).or_default();
+        for (file, mut edits) in changes {
+            let path = copy.join(file);
+            let src = fs::read_to_string(&path).unwrap();
+            assert_eq!(
+                format!("{:x}", Sha256::digest(&src)),
+                inventory["files"][file]
+            );
+            edits.visit_file(&syn::parse_file(&src).unwrap());
+            let mut output = edits.emit(&src);
+            if file == entry {
+                output.push_str("\n#[allow(dead_code)] mod __changes {\n");
+                output.push_str(include_str!("switches.rs"));
+                output.push_str("fn other_error()->Box<dyn std::any::Any>{");
+                output.push_str(if target == "xtask::xtask" {
+                    r#"Box::new(anyhow::anyhow!("injected Tier A residual"))"#
+                } else {
+                    r#"Box::new("injected Tier A residual")"#
+                });
+                output.push('}');
+                output.push_str("\n}\n");
+            }
+            fs::write(&path, output).unwrap();
+            originals.push((path, src));
+        }
+    }
+    (cases, originals)
+}
+
+fn build_tests(copy: &Path, build: &Path, manifest: &str, args: &[&str]) -> PathBuf {
+    let mut cmd = Command::new("cargo");
+    cmd.current_dir(copy)
+        .env("CARGO_TARGET_DIR", build)
+        .args([
+            "test",
+            "--all-features",
+            "--offline",
+            "--locked",
+            "--no-run",
+            "--message-format=json-render-diagnostics",
+            "--manifest-path",
+            manifest,
+        ])
+        .args(args);
+    if !cfg!(debug_assertions) {
+        cmd.arg("--release");
+    }
+    let out = cmd.stderr(Stdio::inherit()).output().unwrap();
+    assert!(out.status.success(), "{cmd:?}");
+    let mut paths = vec![];
+    for line in String::from_utf8(out.stdout).unwrap().lines() {
+        let v: Value = serde_json::from_str(line).unwrap();
+        if v["reason"] == "compiler-artifact"
+            && v["profile"]["test"] == true
+            && let Some(s) = v["executable"].as_str()
+        {
+            paths.push(PathBuf::from(s));
+        }
+    }
+    assert_eq!(paths.len(), 1, "{paths:?}");
+    paths.pop().unwrap()
+}
+
+#[test]
+#[ignore = "requires the corresponding source observation run and builds separate test binaries"]
+fn campaign() {
+    exercise_campaign(false);
+}
+
+#[test]
+#[ignore = "replay only the named assertion controls on the observed source"]
+fn replay_reviewed() {
+    exercise_campaign(true);
+}
+
+fn exercise_campaign(reviewed_only: bool) {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let r1 = root.join("target/r1");
+    let inv = read(&r1.join("review/inventory.json"));
+    let review = read(&r1.join("review/review.json"));
+    let obs = read(
+        &r1.join("observed")
+            .join(profile())
+            .join("observations.json"),
+    );
+    assert_eq!(inv["source_set_sha256"], review["source_set_sha256"]);
+    assert_eq!(inv["source_set_sha256"], obs["source"]);
+    assert_eq!(obs["profile"], profile());
+    assert_eq!(obs["probe"], super::fingerprint());
+    assert_eq!(
+        inv["decisions"].as_array().unwrap().len(),
+        review["records"].as_array().unwrap().len()
+    );
+    let dir = r1.join("tier-a").join(profile());
+    fs::create_dir_all(&dir).unwrap();
+    let copy = dir.join("checkout");
+    fs::create_dir(&copy).unwrap();
+    copy_sources(&root, &copy);
+    let report = dir.join(if reviewed_only {
+        "reviewed.json"
+    } else {
+        "results.json"
+    });
+    if report.try_exists().unwrap() {
+        fs::remove_file(&report).unwrap();
+    }
+    let mut rows = vec![];
+    for (name, hash) in inv["files"].as_object().unwrap() {
+        assert_eq!(
+            format!("{:x}", Sha256::digest(fs::read(copy.join(name)).unwrap())),
+            *hash,
+            "{name}"
+        );
+    }
+    let build = dir.join("supervisor");
+    assert!(
+        Command::new("cargo")
+            .current_dir(&copy)
+            .args([
+                "build",
+                "--locked",
+                "--offline",
+                "-p",
+                "xtask",
+                "--target-dir"
+            ])
+            .arg(&build)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let supervisor = build.join("debug/xtask");
+    let mut binaries = BTreeMap::new();
+    let mut suites = vec![];
+    for &(target, manifest, args) in TARGETS {
+        let (mut cases, originals) = prepare(&copy, &inv, &review, &obs, target);
+        if reviewed_only {
+            cases.retain(|c| c.required);
+        }
+        if cases.is_empty() {
+            continue;
+        }
+        let exe = build_tests(&copy, &dir.join("build"), manifest, args);
+        println!("{target} {} {exe:?}", cases.len());
+        binaries.insert(
+            target,
+            format!("{:x}", Sha256::digest(fs::read(&exe).unwrap())),
+        );
+        suites.push((target, exe, cases));
+        for (path, src) in originals {
+            fs::write(path, src).unwrap();
+        }
+    }
+    for (target, exe, cases) in suites {
+        assert_eq!(
+            format!("{:x}", Sha256::digest(fs::read(&exe).unwrap())),
+            binaries[target]
+        );
+        let runner = Runner {
+            supervisor: &supervisor,
+            exe: &exe,
+            cwd: &copy,
+            scratch: &copy,
+        };
+        let measured = runner.exercise(&cases, &inv);
+        println!("{} measurements for {target}", measured.len());
+        rows.extend(measured);
+    }
+    assert!(!rows.is_empty());
+    let seen = rows
+        .iter()
+        .map(|row| row["id"].as_str().unwrap())
+        .collect::<BTreeSet<_>>();
+    let mut checked = 0;
+    for r in review["records"].as_array().unwrap() {
+        if required(r).is_some() {
+            assert!(
+                seen.contains(r["id"].as_str().unwrap()),
+                "missing required control {}",
+                r["id"]
+            );
+            checked += 1;
+        }
+    }
+    if reviewed_only || root.join(LEDGER).exists() {
+        assert!(checked > 0, "no reviewed Tier A controls");
+    }
+    println!(
+        "Replayed {checked} required decision bindings across {} explored sites",
+        seen.len()
+    );
+    let completed = json!({
+        "profile":profile(), "source":inv["source_set_sha256"],
+        "binaries":binaries, "probe":super::fingerprint(),
+        "runner":runner_hash(), "observations":digest(&obs), "cases":rows
+    });
+    fs::remove_dir_all(copy).unwrap();
+    fs::write(
+        dir.join("complete"),
+        serde_json::to_vec(&completed).unwrap(),
+    )
+    .unwrap();
+    fs::rename(dir.join("complete"), report).unwrap();
+}
+
+fn classify(
+    report: &Value,
+    stdout: &str,
+    stderr: &str,
+    test: &str,
+    choice: Option<&str>,
+) -> &'static str {
+    let clean = report["cleanup_verified"] == true
+        && report.get("cleanup_failure") == Some(&Value::Null)
+        && report["timed_out"] == false
+        && report["cancelled"] == false
+        && report["stopped"] == false
+        && report["stdout_bytes"] == stdout.len()
+        && report["stderr_bytes"] == stderr.len();
+    if !clean {
+        return "invalid";
+    }
+    let markers = stderr
+        .lines()
+        .filter_map(|l| l.strip_prefix("WDB_REPLAY_APPLIED "))
+        .collect::<Vec<_>>();
+    let applied = choice.is_some() && markers.as_slice() == [choice.unwrap()];
+    if !applied && !markers.is_empty() {
+        return "invalid";
+    }
+    let passed = report["returncode"] == 0 && report.get("failure") == Some(&Value::Null);
+    let failed = report["returncode"] == 101 && report["failure"] == "child exit Some(101)";
+    if !passed && !failed {
+        return "invalid";
+    }
+    let (verdict, summary) = if passed {
+        ("ok", "ok. 1 passed; 0 failed")
+    } else {
+        ("FAILED", "FAILED. 0 passed; 1 failed")
+    };
+    let row = format!("test {test} ... {verdict}");
+    let head = format!("test result: {summary}; 0 ignored; 0 measured; ");
+    let lines = stdout.lines().collect::<Vec<_>>();
+    if lines
+        .iter()
+        .filter(|l| l.starts_with("running "))
+        .copied()
+        .collect::<Vec<_>>()
+        != ["running 1 test"]
+        || lines
+            .iter()
+            .filter(|l| l.starts_with("test ") && !l.starts_with("test result: "))
+            .copied()
+            .collect::<Vec<_>>()
+            != [row.as_str()]
+        || lines
+            .iter()
+            .filter(|l| l.starts_with("test result: "))
+            .count()
+            != 1
+        || !lines.iter().any(|l| l.starts_with(&head))
+    {
+        return "invalid";
+    }
+    if choice.is_none() {
+        return if passed { "baseline" } else { "invalid" };
+    }
+    if !applied {
+        return if passed { "inactive" } else { "invalid" };
+    }
+    if passed {
+        return "survived";
+    }
+    let Some((before, detail)) = stderr.split_once(&format!("thread '{test}'")) else {
+        return "other-failure";
+    };
+    if !before
+        .lines()
+        .any(|line| line.starts_with("WDB_REPLAY_APPLIED "))
+        || stderr.matches("panicked at ").count() != 1
+    {
+        return "other-failure";
+    }
+    if detail
+        .lines()
+        .next()
+        .is_some_and(|l| l.contains("panicked at "))
+        && detail
+            .lines()
+            .any(|line| line.starts_with("assertion ") || line.starts_with("assertion failed:"))
+    {
+        "assertion"
+    } else if detail.contains("panicked at ")
+        && detail.contains("called `")
+        && detail.contains("unwrap")
+    {
+        "unwrap"
+    } else {
+        "other-failure"
+    }
+}
+
+struct Runner<'a> {
+    supervisor: &'a Path,
+    exe: &'a Path,
+    cwd: &'a Path,
+    scratch: &'a Path,
+}
+impl Runner<'_> {
+    fn run(&self, test: &str, choice: Option<&str>, name: &str) -> &'static str {
+        let out = self.scratch.join(format!("{name}.stdout"));
+        let err = self.scratch.join(format!("{name}.stderr"));
+        let req = json!({"argv":[self.exe,"--exact",test,"--nocapture","--test-threads=2","--color=never","--format=pretty"],
+            "cwd":self.cwd,"stdout":out,"stderr":err,"timeout_seconds":20.0,"maximum_bytes":1024*1024});
+        // A forced failure can bypass a fixture's Drop before construction
+        // finishes. Reused process IDs must not inherit another trial's files.
+        let temp = self.scratch.join(format!("{name}.tmp"));
+        fs::create_dir(&temp).unwrap();
+        let mut command = Command::new(self.supervisor);
+        command
+            .arg("supervise")
+            .env("TMPDIR", &temp)
+            .env_remove("WDB_REPLAY_SITE")
+            .env_remove("RUST_BACKTRACE");
+        if let Some(raw) = choice {
+            command.env("WDB_REPLAY_SITE", raw);
+        }
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(req.to_string().as_bytes())
+            .unwrap();
+        let result = child.wait_with_output().unwrap();
+        assert!(result.status.success(), "{test} {name} supervisor failed");
+        let report: Value = serde_json::from_slice(&result.stdout).unwrap();
+        let stdout = fs::read_to_string(&out).unwrap();
+        let stderr = fs::read_to_string(&err).unwrap();
+        let status = classify(&report, &stdout, &stderr, test, choice);
+        if status == "invalid" {
+            panic!(
+                "invalid result {name} {test} {report} {} {}",
+                stdout.chars().take(600).collect::<String>(),
+                stderr.chars().take(300).collect::<String>()
+            );
+        }
+        fs::remove_dir_all(temp).unwrap();
+        fs::remove_file(out).unwrap();
+        fs::remove_file(err).unwrap();
+        status
+    }
+    fn exercise(&self, cases: &[Case], inv: &Value) -> Vec<Value> {
+        let names = cases.iter().flat_map(|c| &c.tests).collect::<BTreeSet<_>>();
+        for (n, name) in names.iter().enumerate() {
+            assert_eq!(self.run(name, None, &format!("base{n}")), "baseline");
+        }
+        println!("{} exact baselines passed", names.len());
+        let mut results = vec![];
+        std::thread::scope(|scope| {
+            let mut workers = vec![];
+            for lane in 0..4 {
+                let worker = scope.spawn(move || {
+                    let mut rows = vec![];
+                    for c in cases.iter().skip(lane).step_by(4) {
+                        let mut trials = vec![];
+                        let key = format!("{}/{}", c.site, c.slot);
+                        for test in &c.tests {
+                            let status = self.run(test, Some(&key), &format!("case{lane}"));
+                            if c.required {
+                                assert_eq!(status, "assertion", "lost {key} for {test}");
+                            }
+                            trials.push(json!([test, status]));
+                            if status == "assertion" {
+                                break;
+                            }
+                        }
+                        rows.push(json!({
+                            "id":inv["decisions"][c.site]["id"],
+                            "slot":c.slot,"change":c.change,"trials":trials
+                        }));
+                    }
+                    rows
+                });
+                workers.push(worker);
+            }
+            for w in workers {
+                results.extend(w.join().unwrap());
+            }
+        });
+        results
+    }
+}
+
+#[test]
+fn verdict_needs_a_clean_single_test_and_an_activated_assertion() {
+    let ok = "running 1 test\ntest demo ... ok\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out\n";
+    let failed = &ok
+        .replace("ok", "FAILED")
+        .replace("1 passed; 0 failed", "0 passed; 1 failed");
+    let marker = "WDB_REPLAY_APPLIED 42/0\n";
+    let panic = "thread 'demo' (42) panicked at test.rs:1:1:\nassertion failed: valid\n";
+    let err = format!("{marker}{panic}");
+    let fixture = |out: &str, err: &str| {
+        let pass = out == ok;
+        json!({
+            "returncode": if pass {0} else {101},
+            "failure": (!pass).then_some("child exit Some(101)"),
+            "cleanup_verified":true,"cleanup_failure":null,
+            "timed_out":false,"cancelled":false,"stopped":false,
+            "stdout_bytes":out.len(),"stderr_bytes":err.len()
+        })
+    };
+    let run = |out: &str, err: &str| classify(&fixture(out, err), out, err, "demo", Some("42/0"));
+    assert_eq!(classify(&fixture(ok, ""), ok, "", "demo", None), "baseline");
+    assert_eq!(run(ok, ""), "inactive");
+    assert_eq!(run(ok, marker), "survived");
+    assert_eq!(run(failed, &err), "assertion");
+    assert_eq!(
+        run(
+            failed,
+            &err.replace("assertion failed: valid", "called `Result::unwrap()`")
+        ),
+        "unwrap"
+    );
+    for problem in [
+        panic.to_owned(),
+        err.replace("42/0", "42/1"),
+        format!("{marker}{err}"),
+        format!("{panic}{marker}"),
+        format!("{err}{panic}"),
+        err.replace("demo", "other"),
+    ] {
+        assert_ne!(run(failed, &problem), "assertion");
+    }
+    for problem in [
+        failed.replace("demo", "other"),
+        format!("{failed}{ok}"),
+        failed.replace("1 test", "2 tests"),
+    ] {
+        assert_eq!(run(&problem, &err), "invalid");
+    }
+    let report = fixture(failed, &err);
+    for key in report.as_object().unwrap().keys() {
+        let mut broken = report.clone();
+        broken.as_object_mut().unwrap().remove(key);
+        assert_eq!(
+            classify(&broken, failed, &err, "demo", Some("42/0")),
+            "invalid",
+            "{key}"
+        );
+    }
+}
+
+fn runner_hash() -> String {
+    let mut hash = Sha256::new();
+    hash.update(include_bytes!("tier_a.rs"));
+    hash.update(include_bytes!("switches.rs"));
+    format!("{:x}", hash.finalize())
+}
+
+// Draft review material only. Do not promote a row from the test runner.
+fn candidates(inv: &Value, obs: &Value, rows: &[Value]) -> BTreeMap<String, String> {
+    let mut detected = BTreeMap::new();
+    let mut totals = BTreeMap::<_, usize>::new();
+    for row in rows {
+        let trial = row["trials"].as_array().unwrap().last().unwrap();
+        let status = trial[1].as_str().unwrap();
+        *totals.entry(status).or_default() += 1;
+        if status == "assertion" {
+            let key = (
+                row["id"].as_str().unwrap(),
+                row["change"].as_str().unwrap(),
+                row["slot"].as_u64().unwrap() as usize,
+            );
+            assert!(detected.insert(key, trial[0].as_str().unwrap()).is_none());
+        }
+    }
+    println!("Last trial per change {totals:?}");
+    let mut result = BTreeMap::new();
+    for d in inv["decisions"].as_array().unwrap() {
+        let id = d["id"].as_str().unwrap();
+        let Some(hits) = obs["rows"][id].as_object() else {
+            continue;
+        };
+        let ops = match d["kind"].as_str().unwrap() {
+            "try_propagation" => vec!["reject", "accept"],
+            "for_iteration" => vec!["omit"],
+            "if" | "short_circuit_and" | "short_circuit_or" | "match_guard" => {
+                vec!["invert"; d["conditions"].as_array().unwrap().len()]
+            }
+            _ => continue,
+        };
+        let bindings = ops
+            .iter()
+            .enumerate()
+            .map(|(slot, &op)| {
+                let test = detected.get(&(id, op, slot))?;
+                Some(format!("{op}/{slot}={test}"))
+            })
+            .collect::<Option<Vec<_>>>();
+        if let Some(bindings) = bindings {
+            let codes = hits.keys().map(|c| c.parse().unwrap()).collect::<Vec<_>>();
+            if super::check::classify(d, &codes) == "complete" {
+                result.insert(id.to_owned(), bindings.join(", "));
+            }
+        }
+    }
+    result
+}
+
+#[test]
+#[ignore = "requires both completed Tier A campaigns and their source observations"]
+fn compare_campaigns() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/r1");
+    let inv = read(&root.join("review/inventory.json"));
+    let review = read(&root.join("review/review.json"));
+    assert_eq!(inv["source_set_sha256"], review["source_set_sha256"]);
+    let [mut common, release] = ["debug", "release"].map(|mode| {
+        let run = read(&root.join("tier-a").join(mode).join("results.json"));
+        let obs = read(&root.join("observed").join(mode).join("observations.json"));
+        for data in [&run, &obs] {
+            assert_eq!(data["profile"], mode);
+            assert_eq!(data["probe"], super::fingerprint());
+            assert_eq!(data["source"], inv["source_set_sha256"]);
+        }
+        assert_eq!(run["runner"], runner_hash());
+        assert_eq!(run["observations"], digest(&obs));
+        println!("{mode}");
+        candidates(&inv, &obs, run["cases"].as_array().unwrap())
+    });
+    common.retain(|id, v| release.get(id) == Some(v));
+    let mut checked = 0;
+    for row in review["records"].as_array().unwrap() {
+        if let Some(bindings) = required(row) {
+            let id = row["id"].as_str().unwrap();
+            let expected = bindings
+                .iter()
+                .map(|(op, test)| format!("{op}={test}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            assert_eq!(
+                common.remove(id).as_deref(),
+                Some(expected.as_str()),
+                "{id}"
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked > 0);
+    println!(
+        "{checked} reviewed bindings matched, {} proposed for review",
+        common.len()
+    );
+    fs::write(
+        root.join("tier-a/candidates.json"),
+        serde_json::to_vec_pretty(&common).unwrap(),
+    )
+    .unwrap();
+}
+
+fn digest(value: &Value) -> String {
+    format!("{:x}", Sha256::digest(serde_json::to_vec(value).unwrap()))
+}

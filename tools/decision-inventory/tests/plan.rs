@@ -159,3 +159,6 @@ fn replay_every_tooling_pair() {
     println!("Checked {contracts} open tooling contracts");
     println!("Replayed {checked} tooling pairs");
 }
+
+#[path = "plan/source.rs"]
+mod source;

@@ -168,7 +168,7 @@ test that started it. The replay checks outcomes independently of names.
 | `xtask/src/coordinator_recovery.rs` | `44348037701dc920aef2c1347811959dd59825118fdc84e85110b18d616d750d` |
 | `xtask/src/coverage.rs` | `3d07d03d270d14d16c4c9d960635c958dddb4e96a7ea17438da69a21e71fa5b6` |
 | `xtask/src/coverage_executables.rs` | `b66a6ffd7f2dee9b2fa0f4ce4986eddf4c6f8451dc9389c0cafd50f4da9c8634` |
-| `xtask/src/coverage_verify.rs` | `ce67d274b5cd932074b6d5b23227c5502ebaa3a22fc20e797422476523831dc4` |
+| `xtask/src/coverage_verify.rs` | `fc387e1831c3817da904fcb651ee65cb353bd42b0f73a11c8401d1c86587c5a1` |
 | `xtask/src/coverage_verify/children.rs` | `c3074f0b8bc18e754afe5ea8ce6c1e26a1a4856af332897b803c11f919825ed7` |
 | `xtask/src/coverage_verify/macros.rs` | `422aea797412ad07a56da62216dcc5a3b7b3ad9148d2b604d702042c031ece2e` |
 | `xtask/src/coverage_verify/tooling.rs` | `c58981ed21beb92033a2ebf1e46a21af218d8b66f52dca10de657f891752bfc5` |
@@ -273,12 +273,12 @@ test that started it. The replay checks outcomes independently of names.
 | G | xtask::xtask | xtask/src/coverage_executables.rs:342:5–342:7 | 12564..12566 | if | execute | T27, T28 |
 | G | xtask::xtask | xtask/src/coverage_executables.rs:342:8–342:11 | 12567..12570 | pattern_test | execute | T27, T28 |
 | G | xtask::xtask | xtask/src/coverage_executables.rs:254:18–254:19 | 9006..9007 | try_propagation | execute | T27, T28 |
-| G | xtask::xtask | xtask/src/coverage_verify.rs:332:23–332:24 | 11508..11509 | try_propagation | inventory | T29 |
-| G | xtask::xtask | xtask/src/coverage_verify.rs:340:52–340:53 | 11806..11807 | try_propagation | inventory | T29 |
-| G | xtask::xtask | xtask/src/coverage_verify.rs:374:35–374:36 | 12828..12829 | try_propagation | profiles | T30 |
-| G | xtask::xtask | xtask/src/coverage_verify.rs:376:23–376:24 | 12888..12889 | try_propagation | profiles | T30 |
-| G | xtask::xtask | xtask/src/coverage_verify.rs:419:39–419:40 | 14395..14396 | try_propagation | source_key | T31 |
-| G | xtask::xtask | xtask/src/coverage_verify.rs:858:27–858:28 | 30654..30655 | try_propagation | receipt_hash | T32, T33 |
+| G | xtask::xtask | xtask/src/coverage_verify.rs:332:23–332:24 | 11551..11552 | try_propagation | inventory | T29 |
+| G | xtask::xtask | xtask/src/coverage_verify.rs:340:52–340:53 | 11849..11850 | try_propagation | inventory | T29 |
+| G | xtask::xtask | xtask/src/coverage_verify.rs:374:35–374:36 | 12871..12872 | try_propagation | profiles | T30 |
+| G | xtask::xtask | xtask/src/coverage_verify.rs:376:23–376:24 | 12931..12932 | try_propagation | profiles | T30 |
+| G | xtask::xtask | xtask/src/coverage_verify.rs:419:39–419:40 | 14438..14439 | try_propagation | source_key | T31 |
+| G | xtask::xtask | xtask/src/coverage_verify.rs:858:27–858:28 | 30697..30698 | try_propagation | receipt_hash | T32, T33 |
 | G | xtask::xtask | xtask/src/coverage_verify/children.rs:63:9–63:58 | 2067..2116 | short_circuit_and | bind | T33, T34 |
 | G | xtask::xtask | xtask/src/coverage_verify/children.rs:65:71–65:72 | 2226..2227 | try_propagation | bind | T33, T35 |
 | G | xtask::xtask | xtask/src/coverage_verify/children.rs:108:44–108:45 | 3993..3994 | try_propagation | receipt | T33 |

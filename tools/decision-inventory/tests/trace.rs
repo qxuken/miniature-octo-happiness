@@ -526,3 +526,7 @@ fn example(copy: &Path, name: &str, marker: &str, command: impl Fn() -> Command)
     }
     runs
 }
+
+#[cfg(unix)]
+#[path = "trace/tier_a.rs"]
+mod tier_a;

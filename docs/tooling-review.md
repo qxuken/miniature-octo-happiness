@@ -176,6 +176,67 @@ witness references. Keep the raw profile outputs local.
 | [Inventory and comparator](decisions/tooling-observed-inventory.md) | Both profiles satisfy the source rule | G pending control review |
 | [Deterministic replay](decisions/tooling-observed-replay.md) | Both profiles satisfy the source rule | G pending control review |
 
+## Tier A assertion replay
+
+The regular plan job [reparses Tier A source](../tools/decision-inventory/tests/plan/source.rs)
+with a separate syntax visitor. It checks the source file hash, target-qualified
+decision ID, kind, operand slices and hashes, Boolean tree, and alternative
+labels. For every record it rejects a wrong target, wrong hash, changed
+route, invalid operand end and surplus operand. It also binds the [reviewed controls](decisions/tooling-observed-tier-a.md)
+to exact rows and checks the operator sequence. This shares the Rust parser
+and starts from the inventoried sites. A missing site, an unexpanded macro
+or a bad runtime oracle can still escape these structural checks.
+
+For behavioral replay, run the [two source observations](#compare-executed-rows)
+first. On the same Unix checkout, run the following from the repository root.
+The short replay verifies the pinned tests in the ledger.
+
+```sh
+manifest=tools/decision-inventory/Cargo.toml
+for flag in '' --release; do
+  cargo +1.100.0 test --offline --locked --manifest-path "$manifest" $flag \
+    --test trace tier_a::replay_reviewed -- --exact --ignored --nocapture
+done
+```
+
+To explore the remaining eligible sites, rerun the loop with
+`tier_a::campaign` in place of `tier_a::replay_reviewed`. Then compare those
+full runs. The comparison requires both full reports.
+
+```sh
+cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml \
+  --test trace tier_a::compare_campaigns -- --exact --ignored --nocapture
+```
+
+The [runner](../tools/decision-inventory/tests/trace/tier_a.rs) builds
+a separate unmodified supervisor and one test binary per participating
+target in a disposable copy. It checks the binary hashes again before
+execution. Each exact baseline and each single-use change gets a fresh
+process and temporary directory with a 20 second deadline and a 1 MiB
+output limit. The process
+report must agree with both captured lengths and verify cleanup. A timeout,
+missing test or inconsistent report stops the run. A change must emit the
+matching activation once before a named assertion failure. The baseline
+must pass. Unreached changes, surviving changes, unwraps and other failures
+earn no credit. For a reviewed row, losing any outcome or detection fails
+the replay even if another test would catch it.
+
+The exploratory run takes the first reporting thread per observed outcome
+as a test lead. The two profiles can select different leads. Review requires
+the same detecting test per slot, every input of a predicate, both directions
+of a fallible unit check and the independent observation rule in each
+profile. Review the actual expected effects before adding an E row. The
+runner never edits a ledger. Unobserved paths, unsupported error types,
+ambiguous return types, borrowed SQLite statement chains, pattern bindings,
+live operations and process lifecycle code need separate fixtures.
+
+Reports live in `target/r1/tier-a/{debug,release}`. The short replay writes
+`reviewed.json`. The full replay writes `results.json`. The comparison checks
+the source, observation and runner fingerprints and writes suggestions to
+`target/r1/tier-a/candidates.json`. A failed run may leave a disposable
+`checkout` there for diagnosis. Inspect and remove only that copy before
+retrying. Keep raw results local. Neither replay runs on every PR.
+
 ## Operational checks and examples
 
 The [Tier B ledger](decisions/tooling-operations.md) maps individual sites

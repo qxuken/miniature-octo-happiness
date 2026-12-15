@@ -61,7 +61,7 @@ fn pairs(width: usize, rows: &[u32]) -> bool {
     })
 }
 
-fn classify(d: &Value, rows: &[u32]) -> &'static str {
+pub(super) fn classify(d: &Value, rows: &[u32]) -> &'static str {
     if rows.is_empty() {
         return "unseen";
     }

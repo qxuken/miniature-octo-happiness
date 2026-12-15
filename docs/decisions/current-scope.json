@@ -187,7 +187,7 @@
     "xtask/src/coordinator_recovery/verify.rs": "8dbf3a3f51369d9618e0fac4328bfe8d6d2e92013608bc686eea3946fa793f87",
     "xtask/src/coverage.rs": "3d07d03d270d14d16c4c9d960635c958dddb4e96a7ea17438da69a21e71fa5b6",
     "xtask/src/coverage_executables.rs": "b66a6ffd7f2dee9b2fa0f4ce4986eddf4c6f8451dc9389c0cafd50f4da9c8634",
-    "xtask/src/coverage_verify.rs": "ce67d274b5cd932074b6d5b23227c5502ebaa3a22fc20e797422476523831dc4",
+    "xtask/src/coverage_verify.rs": "fc387e1831c3817da904fcb651ee65cb353bd42b0f73a11c8401d1c86587c5a1",
     "xtask/src/coverage_verify/children.rs": "c3074f0b8bc18e754afe5ea8ce6c1e26a1a4856af332897b803c11f919825ed7",
     "xtask/src/coverage_verify/macros.rs": "422aea797412ad07a56da62216dcc5a3b7b3ad9148d2b604d702042c031ece2e",
     "xtask/src/coverage_verify/tooling.rs": "c58981ed21beb92033a2ebf1e46a21af218d8b66f52dca10de657f891752bfc5",
@@ -536,7 +536,7 @@
     "xtask/tests/fixtures/failing-cargo.sh": "01ebc9a3fbf722fed8e68e9b9ef59a0629640adfd4a4a02822f34620bf061076",
     "xtask/tests/fixtures/replica-progress.sh": "762597e64560f1d68f44a1a7339ea57a8c531acc44befbcbc3a093d03d33caf1",
     "xtask/tests/mutations-windows.json": "6a2eb401d709f79bed86b435797a054729fedd60da8b6dffc0f9ce918de35862",
-    "xtask/tests/mutations.json": "4420f96f0b9d5f627b26fd9eb19ebd0f5abfb69954066bf5a7672a9cd9007152",
+    "xtask/tests/mutations.json": "01c5c2f7de9f170c7810a810ce428316e40c25b0556712070e93d6633eb782c3",
     "xtask/tests/supervise.rs": "955720b31584d42599caa0b73c0f4a3e684455c591e9b72ed87f7777f312b474",
     "tests/logical_stream.rs": "c372afd8113b89f3609e73945ea94aad42867e56cd8bffd1dd30f000ae5c456a",
     "src/engine/pages/tests.rs": "bcaf724ed5756e0616be5838c7de3328ac6d70822666074c410fb15fe391f7e8",
@@ -590,17 +590,21 @@
     "docs/decisions/service-runtime-current.md": "2b874c80344ba1a06975861810f2439c29d2147cae6575f1fd86295a57173133",
     "docs/decisions/admin-profile-current.md": "ef5a33a39ddcf0b3fd4c0d1a44b829a3b7af493c18e6d3ed257c12dcf3166986",
     "docs/decisions/tooling-boundary-current.md": "c7589cc8a60dbdc83b2dc7a255e95b69bee286000738cd06322beb5222cf67e2",
-    "tools/decision-inventory/tests/plan.rs": "545dad76242b5105aa936d4d20b21ce462ebfe72a1f23b1b7140634f6f410fc9",
-    "tools/decision-inventory/tests/trace.rs": "37d3bf82015d3ae73e9bc728ed314aac4531971174d822d5c11d46d722c970f8",
-    "tools/decision-inventory/tests/trace/check.rs": "499cbc7d532eee3af1932eaefeb0e4d8d8031730211ab0d0ec257c9c2e4973f0",
+    "tools/decision-inventory/tests/plan.rs": "1678f9fc4dbee7d04eebd83c6c312fd51d68a10042504ce2229aff461370611a",
+    "tools/decision-inventory/tests/trace.rs": "48b8e0b0728fe29ef02a6403ee699bfccca7259fcc5407bc30006cf4d5c0f81d",
+    "tools/decision-inventory/tests/trace/check.rs": "4b2d7663c3398b38bbc93fdba438d803c8d5c47ecdceae5d3d1ae79260674e71",
     "tools/decision-inventory/tests/trace/probes.rs": "6ddc7e659f550ff815bbeb7b67834054e3917218396d42ea6d724dd8b967ac95",
     "docs/decisions/tooling-observed-replay.md": "b788e14a015a67f7f8c717100d48dc8d790f5c2925a8760c41ca9ce6f048b2ef",
     "docs/decisions/tooling-observed-examples.md": "1c849fcba0eb7b00f6580b5bab0f652bbb0e5af3e2c749fd53afc2d82e34eecb",
     "docs/decisions/tooling-observed-inventory.md": "d1c2f536839d55cbc0323f5e26fe90e76e91912979863a14d90c398ddf0250bd",
-    "docs/decisions/tooling-observed-campaigns.md": "608b178283b987180a43af21a19a76c3ad8cdcb7ed83acc6d44730c4c1f8f5f4",
+    "docs/decisions/tooling-observed-campaigns.md": "f4c5f0034ae26e1dec58e3bbbe665ff379e1e344e65d91e8accad91aa80a6f5e",
     "docs/decisions/tooling-observed-verdicts.md": "25fd932c37d2bc55e617498a293ee00b182264f5f659734a4f6c905a0f0af86f",
     "docs/decisions/tooling-operations.md": "4542de1287ae3a6e06e96dc7cabbae76fb5a2617e6dd565846cd7e068d67ee8f",
-    "tools/decision-inventory/tests/trace/operations.rs": "4b754a6bd8b8d769ea8da52b253e853f61f8469198a29aa5207baeab5b6f7599"
+    "tools/decision-inventory/tests/trace/operations.rs": "4b754a6bd8b8d769ea8da52b253e853f61f8469198a29aa5207baeab5b6f7599",
+    "tools/decision-inventory/tests/plan/source.rs": "01ce346ff730fe1ebaa779b0546aa3d3d3a85b388fb9c100d67d790337a588d5",
+    "tools/decision-inventory/tests/trace/tier_a.rs": "adc8d4e4b1c5def1f8568e0f08f17b4f1779f5aad3dad6e7d575612b7c6f13f1",
+    "tools/decision-inventory/tests/trace/switches.rs": "036d96ee5e75ccb2a03f628c2c59f7f4f3a1a8579538c08428635f3d06dbc078",
+    "docs/decisions/tooling-observed-tier-a.md": "8df6a8b058ebef002f501330501901a04e2480751d43592bc8e4a6b1992af8e9"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 15,
@@ -1317,7 +1321,8 @@
         "docs/decisions/tooling-observed-examples.md",
         "docs/decisions/tooling-observed-campaigns.md",
         "docs/decisions/tooling-observed-verdicts.md",
-        "docs/decisions/tooling-operations.md"
+        "docs/decisions/tooling-operations.md",
+        "docs/decisions/tooling-observed-tier-a.md"
       ],
       "residual": "Helper and native negative controls remain scoped evidence, not individual independence pairs for all tooling records. Standalone workspaces and consumers are now inventoried in their own target contexts; their records and macro/compiled boundaries remain explicit obligations."
     },
@@ -1422,7 +1427,8 @@
         "docs/decisions/tooling-observed-replay.md",
         "docs/decisions/tooling-observed-examples.md",
         "docs/decisions/tooling-observed-inventory.md",
-        "docs/decisions/tooling-operations.md"
+        "docs/decisions/tooling-operations.md",
+        "docs/decisions/tooling-observed-tier-a.md"
       ],
       "residual": "Additional Cargo target contexts and oracle/consumer code retain individual G obligations. Macro expansion, compiled configurations and delegated/native behavior need separate qualification."
     }
@@ -112658,7 +112664,7 @@
         "conditions": [
           "file.strip_prefix(root)"
         ],
-        "start_byte": 14018
+        "start_byte": 14061
       },
       "tests": [
         {
@@ -112681,7 +112687,7 @@
         "conditions": [
           "key.pop()"
         ],
-        "start_byte": 14189
+        "start_byte": 14232
       },
       "tests": [
         {
@@ -112718,7 +112724,7 @@
         "conditions": [
           "stdout.lines().filter(|l| !l.is_empty())"
         ],
-        "start_byte": 13376
+        "start_byte": 13419
       },
       "tests": [
         {
@@ -112755,7 +112761,7 @@
         "conditions": [
           "line.starts_with(\"test result:\")"
         ],
-        "start_byte": 13460
+        "start_byte": 13503
       },
       "tests": [
         {
@@ -112792,7 +112798,7 @@
         "conditions": [
           "re.captures(line).context(\"invalid libtest verdict\")"
         ],
-        "start_byte": 13570
+        "start_byte": 13613
       },
       "tests": [
         {
@@ -112815,7 +112821,7 @@
         "conditions": [
           "m[1].parse()"
         ],
-        "start_byte": 13610
+        "start_byte": 13653
       },
       "tests": [
         {
@@ -112838,7 +112844,7 @@
         "conditions": [
           "m[2].parse()"
         ],
-        "start_byte": 13625
+        "start_byte": 13668
       },
       "tests": [
         {
@@ -112861,7 +112867,7 @@
         "conditions": [
           "text(&t[\"name\"])"
         ],
-        "start_byte": 6483
+        "start_byte": 6526
       },
       "tests": [
         {
@@ -112884,7 +112890,7 @@
         "conditions": [
           "array(&t[\"kind\"])"
         ],
-        "start_byte": 6519
+        "start_byte": 6562
       },
       "tests": [
         {
@@ -112907,7 +112913,7 @@
         "conditions": [
           "kinds"
         ],
-        "start_byte": 6596
+        "start_byte": 6639
       },
       "tests": [
         {
@@ -112938,7 +112944,7 @@
           "k == \"bin\"",
           "k == \"test\""
         ],
-        "start_byte": 6625
+        "start_byte": 6668
       },
       "tests": [
         {
@@ -112986,7 +112992,7 @@
           "k == \"bin\"",
           "k == \"test\""
         ],
-        "start_byte": 6625
+        "start_byte": 6668
       },
       "tests": [
         {
@@ -113033,7 +113039,7 @@
         "conditions": [
           "ks.iter().all(|k| {\n            matches!(\n                k.as_str(),\n                Some(\"lib\" | \"proc-macro\" | \"staticlib\" | \"rlib\" | \"cdylib\" | \"dylib\")\n            )\n        })"
         ],
-        "start_byte": 6678
+        "start_byte": 6721
       },
       "tests": [
         {
@@ -113070,7 +113076,7 @@
         "conditions": [
           "manifest.get(section)"
         ],
-        "start_byte": 6955
+        "start_byte": 6998
       },
       "tests": [
         {
@@ -113100,7 +113106,7 @@
         "conditions": [
           "section == \"lib\""
         ],
-        "start_byte": 7028
+        "start_byte": 7071
       },
       "tests": [
         {
@@ -113137,7 +113143,7 @@
         "conditions": [
           "list\n            .as_array()\n            .context(\"invalid target list\")"
         ],
-        "start_byte": 7153
+        "start_byte": 7196
       },
       "tests": [
         {
@@ -113161,7 +113167,7 @@
           "t[\"test\"] == true",
           "entry\n            .and_then(|v| v.get(\"harness\"))\n            .and_then(|v| v.as_bool())\n            != Some(false)"
         ],
-        "start_byte": 7266
+        "start_byte": 7309
       },
       "tests": [
         {
@@ -113208,7 +113214,7 @@
         "conditions": [
           "p.extension().is_some_and(|s| s == \"profraw\")"
         ],
-        "start_byte": 12639
+        "start_byte": 12682
       },
       "tests": [
         {
@@ -113291,7 +113297,7 @@
         "conditions": [
           "array(&e[\"llvm_diagnostics\"])"
         ],
-        "start_byte": 5383
+        "start_byte": 5426
       },
       "tests": [
         {
@@ -113314,7 +113320,7 @@
         "conditions": [
           "text(&diagnostic[\"stage\"])"
         ],
-        "start_byte": 5432
+        "start_byte": 5475
       },
       "tests": [
         {
@@ -113337,7 +113343,7 @@
         "conditions": [
           "commands.get(name).context(\"missing LLVM command\")"
         ],
-        "start_byte": 5501
+        "start_byte": 5544
       },
       "tests": [
         {
@@ -113361,7 +113367,7 @@
           "matches!(\n            Path::new(text(&c[\"argv\"][0])?)\n                .file_name()\n                .and_then(|s| s.to_str()),\n            Some(\"llvm-cov\" | \"llvm-profdata\")\n        )",
           "*name != \"llvm-version\""
         ],
-        "start_byte": 5860
+        "start_byte": 5903
       },
       "tests": [
         {
@@ -113409,7 +113415,7 @@
           "matches!(\n            Path::new(text(&c[\"argv\"][0])?)\n                .file_name()\n                .and_then(|s| s.to_str()),\n            Some(\"llvm-cov\" | \"llvm-profdata\")\n        )",
           "*name != \"llvm-version\""
         ],
-        "start_byte": 5863
+        "start_byte": 5906
       },
       "tests": [
         {
