@@ -160,7 +160,7 @@ test that started it. The replay checks outcomes independently of names.
 
 | Source | SHA-256 |
 | --- | --- |
-| `xtask/src/artifact_trace.rs` | `899305af29cb96b63e6bc848afb8dccbe742c6ba6a18be8d11ae67d904f48006` |
+| `xtask/src/artifact_trace.rs` | `55d849e84a52c849128f59b5833a99192e9bd4d516287f9664397c613593971e` |
 | `xtask/src/benchmark.rs` | `3653c9156ce1af8f1b27d0e362419dd69706fac80f6dba29459455f105faddcf` |
 | `xtask/src/check.rs` | `3bb7eb71500eb443f0b2289608e3ae82eae5f196e97c7259629355c4d7cc445a` |
 | `xtask/src/clean.rs` | `6f6ee36687033547a9c1e1e47b1ba89091a51a76a0691a2a2b185866980bd241` |
@@ -175,17 +175,17 @@ test that started it. The replay checks outcomes independently of names.
 | `xtask/src/delivered_faults.rs` | `adb0c3f9e44844324ba67e6550123424b4b6fd2231605c3c39dd23d01c795861` |
 | `xtask/src/delivery.rs` | `6fd257af131db1925e24b1ed44752d824be5e615f5f59e8361b184fb372f0d63` |
 | `xtask/src/delivery_matrix.rs` | `4f9dd091d8c13b533556b4a01b0fbe263f92cd37f64e904baabe54171751d0cf` |
-| `xtask/src/faults.rs` | `0c9fa8a9b335557b4ed3605a16fcf90a96cd891ba845d03a0f4c60adc47c5b9c` |
+| `xtask/src/faults.rs` | `03fa8f55b5f08c20217d81f76ad25c615adb69bc875147dd1a59b7b7406c92c1` |
 | `xtask/src/fuzz.rs` | `c49a25a0031ab3cbeaa6b4d303e0c396e2f7c2df8bf2825646403dcd41988680` |
 | `xtask/src/helper_controls.rs` | `49040ad27c589978b71c5a956206dea29c0f5c2425d429e2389ada5604fecb37` |
 | `xtask/src/incident_recovery.rs` | `31caed485012a32064b678a8813c2536b8af550f3396bab2cc9acde893397cdb` |
 | `xtask/src/incident_recovery/verify.rs` | `158273827d1d93d524cecc3a0584ed1b32d4d62b23abb3eab6eb3f0ecfe97bb3` |
-| `xtask/src/interactive.rs` | `a7f1b446652b9ee1f5acdaae4c6d3bc5294fbf03c26cfbc65ebf0c66d569975f` |
+| `xtask/src/interactive.rs` | `e03936f132d64f1765567efc00598e784aadc4aacb71582a69871f3848319208` |
 | `xtask/src/macos_volume.rs` | `560c40edb20337480643a256bbcf0f863bc4ad3e9f7e2309f4d23314a1212673` |
 | `xtask/src/maintenance_space.rs` | `402ec5e967227f12fc6e901e393fdedb253bef1bb235b510a94f8948753b43a0` |
-| `xtask/src/monthly_workload.rs` | `908c0003f5d40873e75f5f2a573826f9abe91818f21370fd4ec1765910ce90fe` |
+| `xtask/src/monthly_workload.rs` | `71ac19554b3062ff652d998987b1581f0ff47b948d26ae267b85b96f5c7e43a2` |
 | `xtask/src/notices.rs` | `2d6834d5a92a0a43df738e84df3ef501a04a4ba380ac71949324cf930335862a` |
-| `xtask/src/package.rs` | `65309e72a5da3f064ed25708030061da881239d19f4e85e5b77d35b7d1531427` |
+| `xtask/src/package.rs` | `54dca0ec2792e8aae7b97d68784f1369bb9151858c39bd02af18f6f61baedb34` |
 | `xtask/src/probe.rs` | `5793e44937c675d43785de54db30ae555a4148038e8affc47377e2866e0c542b` |
 | `xtask/src/proof_set.rs` | `1c699f7f270eda5e1d46313c84de2d05a3acf37d3c68614f6afdc7ed307695d4` |
 | `xtask/src/qualification_net.rs` | `0c847dc8f58cfeb6ece7dd70af60dc6a442ffdcba959a1c93bd1efe525174fab` |

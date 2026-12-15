@@ -353,20 +353,7 @@ fn observe_tooling() {
     if previous.try_exists().unwrap() {
         fs::remove_file(previous).unwrap();
     }
-    let files = Command::new("git")
-        .current_dir(&root)
-        .args(["ls-files", "-z"])
-        .output()
-        .unwrap();
-    assert!(files.status.success());
-    for file in std::str::from_utf8(&files.stdout)
-        .unwrap()
-        .split_terminator('\0')
-    {
-        let path = copy.join(file);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::copy(root.join(file), path).unwrap();
-    }
+    copy_sources(&root, &copy);
     let events = copy.join("events");
     assert!(!events.exists());
     for (file, expected) in inventory["files"].as_object().unwrap() {
@@ -422,33 +409,10 @@ fn observe_tooling() {
             fs::write(copy.join(path), src).unwrap();
         }
     }
-    for (name, marker) in [
-        ("memory", "Historical Alice, current Alicia"),
-        ("file", "Reopened current Alicia and retained Alice"),
-        ("raw_tasks", "Restored done=false from checkpoint"),
-        ("simulated", "ambiguous publication resolved by recovery"),
-        ("typed", "preserved nickname"),
-        ("study_progress", "Later reviewed edit"),
-        ("crdt_policy_migration", "repeat sync adds no commits"),
-        ("storage_lifecycle", "verified_compact_after_release32,"),
-    ] {
+    for &(name, marker) in EXAMPLES {
         let target = format!("weekend-db::{name}");
         let originals = instrument(&copy, &inventory, &target);
-        let disk = matches!(name, "file" | "typed" | "storage_lifecycle");
-        let runs = if name == "typed" { 2 } else { 1 };
-        for pass in 0..runs {
-            let mut cmd = command("Cargo.toml", "run");
-            cmd.args(["--example", name]);
-            if disk && pass == 0 {
-                cmd.arg("--").arg(copy.join(format!("fixture-{name}")));
-            }
-            let output = cmd.stderr(std::process::Stdio::inherit()).output().unwrap();
-            let stdout = String::from_utf8(output.stdout).unwrap();
-            assert!(
-                output.status.success() && stdout.contains(marker),
-                "{name}: {stdout}"
-            );
-        }
+        let runs = example(&copy, name, marker, || command("Cargo.toml", "run"));
         println!("{target} {runs} passed");
         suites.insert(target, runs);
         for (path, src) in originals {
@@ -514,4 +478,51 @@ fn probes_wrap_nested_expressions_without_reordering_or_repeating_them() {
         edits.emit("a()|| b()"),
         "both(leaf(inner(a()))|| leaf(b()))"
     );
+}
+
+#[path = "trace/operations.rs"]
+mod operations;
+fn copy_sources(root: &Path, copy: &Path) {
+    let files = Command::new("git")
+        .current_dir(root)
+        .args(["ls-files", "-z"])
+        .output()
+        .unwrap();
+    assert!(files.status.success());
+    for file in std::str::from_utf8(&files.stdout)
+        .unwrap()
+        .split_terminator('\0')
+    {
+        let path = copy.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::copy(root.join(file), path).unwrap();
+    }
+}
+const EXAMPLES: &[(&str, &str)] = &[
+    ("memory", "Historical Alice, current Alicia"),
+    ("file", "Reopened current Alicia and retained Alice"),
+    ("raw_tasks", "Restored done=false from checkpoint"),
+    ("simulated", "ambiguous publication resolved by recovery"),
+    ("typed", "preserved nickname"),
+    ("study_progress", "Later reviewed edit"),
+    ("crdt_policy_migration", "repeat sync adds no commits"),
+    ("storage_lifecycle", "verified_compact_after_release32,"),
+];
+fn example(copy: &Path, name: &str, marker: &str, command: impl Fn() -> Command) -> usize {
+    let disk = matches!(name, "file" | "typed" | "storage_lifecycle");
+    let runs = if name == "typed" { 2 } else { 1 };
+    for pass in 0..runs {
+        let mut cmd = command();
+        cmd.args(["--example", name]);
+        if disk && pass == 0 {
+            cmd.arg("--").arg(copy.join(format!("fixture-{name}")));
+        }
+        let output = cmd.stderr(std::process::Stdio::inherit()).output().unwrap();
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            output.status.success() && stdout.contains(marker),
+            "{name}: {stdout}"
+        );
+    }
+    runs
 }

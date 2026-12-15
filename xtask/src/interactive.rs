@@ -195,4 +195,72 @@ mod tests {
         assert_eq!(report["stopped"], true);
         assert_eq!(report["cleanup_verified"], true);
     }
+
+    #[test]
+    fn operations_partial_reply_and_expired_io_deadlines() {
+        let temp = Scratch::new(&std::env::temp_dir(), "partial").unwrap();
+        let mut child = Session::start(request(temp.path(), "printf partial")).unwrap();
+        assert!(
+            child
+                .line()
+                .unwrap_err()
+                .to_string()
+                .contains("exited before replying")
+        );
+        assert!(child.close(false).unwrap().success());
+
+        let temp = Scratch::new(&std::env::temp_dir(), "expired").unwrap();
+        let mut child = Session::start(request(temp.path(), "read -r line")).unwrap();
+        assert!(
+            child
+                .line_until(Instant::now())
+                .unwrap_err()
+                .to_string()
+                .contains("reply deadline")
+        );
+        assert!(
+            child
+                .send_until("first", Instant::now())
+                .unwrap_err()
+                .to_string()
+                .contains("input deadline")
+        );
+        child.send("second").unwrap();
+        assert!(child.close(false).unwrap().success());
+    }
+
+    #[test]
+    fn operations_backpressure_and_broken_pipe_are_distinct() -> Result<()> {
+        let (reader, mut input) = io::pipe()?;
+        supervise::nonblocking(input.as_raw_fd())?;
+        // Use the same write size as the pending line, including the newline.
+        let block = [0; MAX_LINE];
+        loop {
+            match input.write(&block) {
+                Ok(n) => assert_ne!(n, 0),
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
+                Err(e) => return Err(e.into()),
+            }
+        }
+        let mut session = Session {
+            input,
+            stdout: PathBuf::new(),
+            offset: 0,
+            stop: Arc::new(AtomicBool::new(false)),
+            worker: None,
+        };
+        let line = "a".repeat(MAX_LINE - 1);
+        let err = session
+            .send_until(&line, Instant::now() + TICK * 2)
+            .unwrap_err();
+        assert!(err.to_string().contains("input deadline"));
+        drop(reader);
+        let err = session.send(&line).unwrap_err();
+        assert_eq!(
+            err.downcast_ref::<io::Error>().unwrap().kind(),
+            io::ErrorKind::BrokenPipe
+        );
+        Ok(())
+    }
 }

@@ -389,3 +389,21 @@ fn run_profile<const N: usize>(
 #[cfg(test)]
 #[path = "breadth_batch.rs"]
 mod batch;
+
+#[cfg(test)]
+#[test]
+fn both_participants_share_an_epoch_and_arrivals_respect_it() {
+    let start = Start {
+        barrier: Barrier::new(2),
+        clock: OnceLock::new(),
+    };
+    thread::scope(|scope| {
+        let worker = scope.spawn(|| start.wait());
+        let epoch = start.wait();
+        assert_eq!(worker.join().unwrap(), epoch);
+        assert!(wait_for_arrival(epoch, Duration::ZERO) >= epoch);
+        let delay = Duration::from_millis(2);
+        let now = Instant::now();
+        assert!(wait_for_arrival(now, delay) >= now + delay);
+    });
+}

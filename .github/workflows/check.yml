@@ -274,6 +274,20 @@ jobs:
         run: rustup toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy
       - run: rustup override set 1.100.0
       - run: cargo fetch --locked
+      - name: Exercise operational tooling and examples in a disposable copy
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -eo pipefail
+          for manifest in tools/decision-inventory fuzz tools/resource-envelope tools/serialization-scale; do
+            cargo fetch --locked --manifest-path "$manifest/Cargo.toml"
+          done
+          cargo test --offline --locked -p xtask --bin xtask -- operations_ diagnostic_distinguishes_compile_error_survivor_and_missing_logs \
+            --format=pretty --color=never --test-threads=4 | tee "$RUNNER_TEMP/operational-units.log"
+          grep -Fxq 'test mutations::preview::tests::diagnostic_distinguishes_compile_error_survivor_and_missing_logs ... ok' "$RUNNER_TEMP/operational-units.log"
+          cargo test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml \
+            --test trace operations::smoke -- --exact --ignored --nocapture | tee "$RUNNER_TEMP/operations.log"
+          grep -Fq 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/operations.log"
       - name: Verify typed migration allocation routing
         run: cargo test --offline --locked -p weekend-db-typed --test migration_allocator
       - name: Verify optimized typed migration allocation routing

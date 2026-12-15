@@ -1034,3 +1034,29 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[test]
+fn operations_round_trip_receipt_and_legacy_vendor_config() -> Result<()> {
+    let mut scratch = crate::support::Scratch::new(&std::env::temp_dir(), "trace-receipt")?;
+    let root = scratch.path();
+    let id = nonce()?;
+    assert_eq!(id.len(), 32);
+    assert!(
+        id.bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    );
+    let file = output_path(root, Path::new("receipt.json"))?;
+    write_json(&file, &id)?;
+    let bytes = fs::read(file)?;
+    assert_eq!(serde_json::from_slice::<String>(&bytes)?, id);
+    assert!(bytes.ends_with(b"\n"));
+    assert!(write_json(&root.join("missing/receipt.json"), &id).is_err());
+    let legacy = root.join(".cargo/config");
+    fs::create_dir(root.join(".cargo"))?;
+    fs::write(&legacy, "[alias]\nhello = 'version'\n")?;
+    vendor_config(root, &root.join("vendor"))?;
+    assert!(fs::read_to_string(&legacy)?.contains("trace-vendor"));
+    assert!(!root.join(".cargo/config.toml").exists());
+    scratch.close()
+}

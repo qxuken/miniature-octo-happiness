@@ -176,6 +176,52 @@ witness references. Keep the raw profile outputs local.
 | [Inventory and comparator](decisions/tooling-observed-inventory.md) | Both profiles satisfy the source rule | G pending control review |
 | [Deterministic replay](decisions/tooling-observed-replay.md) | Both profiles satisfy the source rule | G pending control review |
 
+## Operational checks and examples
+
+The [Tier B ledger](decisions/tooling-operations.md) maps individual sites
+to setup, failure and cleanup checks. The [Tier C ledger](decisions/tooling-observed-examples.md)
+uses the same example names and expected output as the uninstrumented
+smoke run. The preview diagnostic has its own exact stderr test.
+
+On Linux or macOS, start from a Git checkout with the locked dependencies
+cached for the root, decision inventory, fuzz, serialization-scale and
+resource-envelope workspaces. Stage any new fixture files before replay.
+
+```sh
+export RUSTUP_TOOLCHAIN=1.100.0
+for profile in debug release; do
+  flag=
+  if [ "$profile" = release ]; then flag=--release; fi
+  cargo test --locked --offline -p xtask --bin xtask $flag -- \
+    operations_ diagnostic_distinguishes_compile_error_survivor_and_missing_logs
+  cargo test --locked --offline --manifest-path tools/decision-inventory/Cargo.toml \
+    $flag --test trace operations::smoke -- --exact --ignored --nocapture
+done
+```
+
+The [runner](../tools/decision-inventory/tests/trace/operations.rs) copies
+tracked files to a private directory under `target`. Seed generators
+embed the manifest path at build time. Running a binary built in the
+source checkout would overwrite the files under comparison. Each
+generator starts with an obstructed output, retries in an empty directory
+and must reproduce its own file count and all bytes. Additional corpus
+inputs stay outside these counts. If bytes intentionally change, review
+the reason and preserve distinct historical inputs.
+
+The example table covers eight binaries and nine invocations. The same
+run verifies six cache publications after reopening, exercises budget
+pressure and checks the worker start clock. At the end it injects a
+single interrupted write per call into selected helpers in the copy.
+Both the injection marker and a passing named test are required. The
+runner drops its directory on success or unwind.
+
+The existing Ubuntu native job runs the debug checks. The two-profile
+replay above is for local review. Native maintenance, journal recovery,
+quota, writeback, follower and monthly runs have their own prerequisites
+and evidence in the ledger. The operation checks do not replace those
+campaigns. An operational disposition does not grant a missing source
+pair or remove any requirement from the observation replay.
+
 ## Process verdict controls
 
 For ordinary success, start with exit zero, verified cleanup, no error

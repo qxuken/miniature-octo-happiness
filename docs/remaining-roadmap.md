@@ -1,5 +1,51 @@
 # Work remaining after the first review checkpoints
 
+## Operational tooling and example replay on 15 December 2026
+
+The [operational ledger](decisions/tooling-operations.md) records 321
+scoped execution dispositions and one object-construction invariant
+across 18 files and seven Cargo targets. The [review summary](qualification.md)
+moves from 7,909 to 7,587 open tooling records. All remaining records
+are Tier A. Comparing every record to `f98a300a` found exactly 322 changed
+dispositions. All 13,593 decision descriptions, tier assignments and the
+other 13,271 review records are unchanged.
+
+The [replay guide](tooling-review.md#operational-checks-and-examples)
+covers the new Ubuntu native step. It adds no matrix jobs. The four
+generators reproduced 178 of 179 inputs before the refresh. The extended
+image now uses 102,400 bytes. The earlier 98,304-byte input stays in the
+corpus as `extended-v4-pre-catalog`. The replay checks the bytes of all
+179 generated files and keeps the additional corpus inputs.
+
+| Rust 1.100.0 verification | Debug | Release |
+| --- | --- | --- |
+| macOS arm64 workspace, all features | 1,635 passed, 21 ignored | 1,635 passed, 21 ignored |
+| Inventory suite | 71 passed, 4 opt-in tests | 71 passed, 4 opt-in tests |
+| Plan replay | 7,587 contracts, 3,018 pairs | 7,587 contracts, 3,018 pairs |
+| Uninstrumented examples on macOS and Docker Linux | 9 runs per OS | 9 runs per OS |
+| Cache publications with fresh reopen on each OS | 6 passed | 6 passed |
+| Generator counts on each OS | 70 + 7 + 66 + 36 | 70 + 7 + 66 + 36 |
+| Docker Linux operational, diagnostic and quota process cases | 11 passed | 11 passed |
+
+Both profiles replayed the 209 Tier C sites and the existing observation
+requirements. The macOS source trace saw complete outcomes at 27 Tier B
+sites, partial outcomes at 64 and no observations at 231. Separate
+operational checks include standalone generators, Linux quota tests
+and the native jobs linked in the ledger. They do not turn those 231
+sites into observed source pairs. Compiler MC/DC remains unmeasured.
+
+The xtask test targets also compiled for Windows MSVC in both profiles.
+Native Windows execution stays in CI. Strict Clippy, rustfmt and actionlint
+passed. The parent passed local follower backup, restore and reseed with separate
+durable acknowledgment, Docker native faults and the 30-day Linux server
+and macOS client schedule. The wrong Rust version first caused the
+server build to fail. Both runs retired their Docker resources. The
+successful schedule used Rust 1.100.0 and recorded 432 events.
+
+Continue with the Tier A verdict and campaign controls. Preserve the
+observed pairs when adding mutation checks. The native release runs and
+the 5,980 scanner blind spots remain separate obligations.
+
 ## Darwin ThreadSanitizer calibration on 15 December 2026
 
 [PR #119's first hosted run](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49442201719/job/152194208363)

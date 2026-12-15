@@ -674,3 +674,72 @@ mod tests {
         .unwrap();
     }
 }
+
+#[cfg(test)]
+#[test]
+fn operations_copy_nested_package_and_restore_after_missing_consumer() -> Result<()> {
+    let mut scratch = Scratch::new(&std::env::temp_dir(), "copy-restore")?;
+    let root = scratch.path();
+    let input = root.join("input");
+    let output = root.join("package");
+    fs::create_dir_all(input.join("nested/empty"))?;
+    fs::write(input.join("nested/library"), b"original")?;
+    copy_tree(&input, &output)?;
+    assert!(output.join("nested/empty").is_dir());
+    assert!(copy_tree(&input, &output.join("nested/library")).is_err());
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("library", input.join("nested/link"))?;
+        assert!(
+            copy_tree(&input, &root.join("rejected"))
+                .unwrap_err()
+                .to_string()
+                .contains("symlink")
+        );
+    }
+    for name in ["consumer-odin-missing", "consumer-c-missing"] {
+        let mut run = Run::new(root.to_owned());
+        let before = fs::read_dir(root)?.count();
+        let result = relocate(
+            &mut run,
+            &output,
+            &[output.join(name)],
+            "unused",
+            "unused",
+            0,
+        );
+        assert!(result.is_err());
+        assert_eq!(run.log_dir.as_deref(), Some(output.as_path()));
+        assert_eq!(fs::read(output.join("nested/library"))?, b"original");
+        assert_eq!(fs::read_dir(root)?.count(), before);
+    }
+    scratch.close()
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn operations_failed_restore_keeps_the_relocated_package() -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    let mut scratch = Scratch::new(&std::env::temp_dir(), "blocked-restore")?;
+    let root = scratch.path();
+    let output = root.join("package");
+    fs::create_dir(&output)?;
+    let exe = output.join("consumer-c");
+    fs::write(
+        &exe,
+        b"#!/bin/sh\nset -eC\nprintf obstruction > \"$ORIGINAL\"\nexit 1\n",
+    )?;
+    fs::set_permissions(&exe, fs::Permissions::from_mode(0o700))?;
+    let mut run = Run::new(root.to_owned());
+    run.env.insert("ORIGINAL".into(), path(&output));
+    let error = relocate(&mut run, &output, &[exe], "unused", "unused", 0).unwrap_err();
+    let kept = run.log_dir.unwrap();
+    assert!(
+        error
+            .to_string()
+            .contains(&format!("retained at {}", kept.display()))
+    );
+    assert!(kept.starts_with(root) && kept.join("consumer-c").is_file());
+    assert_eq!(fs::read(output)?, b"obstruction");
+    scratch.close()
+}
