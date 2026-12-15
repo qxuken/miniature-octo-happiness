@@ -1,17 +1,16 @@
-// Compiled only in a disposable, instrumented copy. Each outcome is written once.
-use std::{collections::BTreeSet, io::Write, sync::Mutex};
-static SEEN: Mutex<BTreeSet<(usize, u32)>> = Mutex::new(BTreeSet::new());
+// Keep every test witness even when two tests produce the same outcome.
+use std::{cell::RefCell, collections::BTreeSet, io::Write, sync::Mutex};
+thread_local! {
+    static LAST:[std::cell::Cell<u32>;COUNT]=const{[const{std::cell::Cell::new(u32::MAX)};COUNT]};
+    static SEEN:RefCell<BTreeSet<(usize,u32)>>=const{RefCell::new(BTreeSet::new())};
+}
+static WRITER: Mutex<()> = Mutex::new(());
 pub fn hit(id: usize, value: u32) {
-    // A hot loop can process tens of millions of bytes. Repeated
-    // outcomes need neither a global lock nor file I/O.
-    use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
-    static LAST: [AtomicU32; COUNT] = [const { AtomicU32::new(u32::MAX) }; COUNT];
-    if LAST[id].load(Relaxed) == value {
+    if LAST.with(|last| last[id].replace(value) == value) {
         return;
     }
-    LAST[id].store(value, Relaxed);
-    let mut seen = SEEN.lock().unwrap();
-    if seen.insert((id, value)) {
+    if SEEN.with(|seen| seen.borrow_mut().insert((id, value))) {
+        let _guard = WRITER.lock().unwrap();
         let thread = std::thread::current();
         let test = thread.name().unwrap_or("unnamed");
         let mut file = std::fs::OpenOptions::new()

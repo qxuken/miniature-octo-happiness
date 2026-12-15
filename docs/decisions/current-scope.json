@@ -591,9 +591,9 @@
     "docs/decisions/admin-profile-current.md": "ef5a33a39ddcf0b3fd4c0d1a44b829a3b7af493c18e6d3ed257c12dcf3166986",
     "docs/decisions/tooling-boundary-current.md": "c7589cc8a60dbdc83b2dc7a255e95b69bee286000738cd06322beb5222cf67e2",
     "tools/decision-inventory/tests/plan.rs": "81a7f91311c08665484be00fd4ef15a27f6b32b7ac0467e7a0a653ee92b1cb43",
-    "tools/decision-inventory/tests/trace.rs": "03c8054045195ea3790d3410e765f462b38817c7deb5b3ca38bfe690b0efd3bb",
+    "tools/decision-inventory/tests/trace.rs": "fe45b6883cd40d73e982537e25ed1104c10a868d039ed9d914ae7d2a68bfb13e",
     "tools/decision-inventory/tests/trace/check.rs": "4b2d7663c3398b38bbc93fdba438d803c8d5c47ecdceae5d3d1ae79260674e71",
-    "tools/decision-inventory/tests/trace/probes.rs": "6ddc7e659f550ff815bbeb7b67834054e3917218396d42ea6d724dd8b967ac95",
+    "tools/decision-inventory/tests/trace/probes.rs": "514f8ce9fc447c8854c3eb38f3515258df6c1d3cf2590dae56c641bb9c62a37b",
     "docs/decisions/tooling-observed-replay.md": "b788e14a015a67f7f8c717100d48dc8d790f5c2925a8760c41ca9ce6f048b2ef",
     "docs/decisions/tooling-observed-examples.md": "1c849fcba0eb7b00f6580b5bab0f652bbb0e5af3e2c749fd53afc2d82e34eecb",
     "docs/decisions/tooling-observed-inventory.md": "d1c2f536839d55cbc0323f5e26fe90e76e91912979863a14d90c398ddf0250bd",
@@ -601,15 +601,40 @@
     "docs/decisions/tooling-observed-verdicts.md": "25fd932c37d2bc55e617498a293ee00b182264f5f659734a4f6c905a0f0af86f",
     "docs/decisions/tooling-operations.md": "4542de1287ae3a6e06e96dc7cabbae76fb5a2617e6dd565846cd7e068d67ee8f",
     "tools/decision-inventory/tests/trace/operations.rs": "4b754a6bd8b8d769ea8da52b253e853f61f8469198a29aa5207baeab5b6f7599",
-    "tools/decision-inventory/tests/plan/source.rs": "9d4c970d5b81dfedaebde0765a1bff7e1010a2508dbdbbcbefb8b061d338e8bd",
-    "tools/decision-inventory/tests/trace/tier_a.rs": "5c9b7e420183c77cc3b08e2a5bf24a7f447ec68998d695416c552705f29ad09e",
-    "tools/decision-inventory/tests/trace/switches.rs": "036d96ee5e75ccb2a03f628c2c59f7f4f3a1a8579538c08428635f3d06dbc078",
-    "docs/decisions/tooling-observed-tier-a.md": "b847da46aa154d1aafc13402d77867dcaa98189fa0667a39c5da6dbf734e019f",
-    "tools/decision-inventory/tests/trace/propagation.rs": "13cfdb1fa558cc4efa5608a9a10018a542f7ef94c68bf89f7733542eb033ab56",
+    "tools/decision-inventory/tests/plan/source.rs": "031449716864b1e134aa5d203c0df85bbab175987a12051036e8475f6f834e70",
+    "tools/decision-inventory/tests/trace/tier_a.rs": "6278cfaf4efc43c683add1697ddf874a211ebc41c9c15c2e5e91bc4236082a2f",
+    "tools/decision-inventory/tests/trace/switches.rs": "b2a9b0f46d5f77448a13c7bc82e5c263a2d3b73c9b7c503f6d699d7f4708382e",
+    "docs/decisions/tooling-observed-tier-a.md": "1c72f8656c4f3d4cc463acb3dc2aa193b4d35f6f7d80111ea685e9d2bc5f5a81",
+    "tools/decision-inventory/tests/trace/propagation.rs": "633ead946fc3f8b6507175e03de10efcbbff2a27bbc13afdc6f05fd2388e4dd2",
     "tools/decision-inventory/tests/trace/flow_probe.rs": "5941ef718994acb3684368e614b25831bb902c7f72cebd5ff8d0b25642d758ae",
-    "docs/decisions/tooling-propagation.md": "1bbf650cd17488b7227b9696e170bd637d06e6e35e60297f7c3c8a26fb52de6c",
+    "docs/decisions/tooling-propagation.md": "12fc4e67e8468d64ec62085e780b304fad9ec2b053b42b6f197e350789e03489",
     "tools/decision-inventory/tests/plan/catalog.rs": "87f58f559b6ed7ddddb036cd80c56ac49768a042c05d4d993bccfc5b36cea31e",
-    "tools/decision-inventory/tests/trace/obligations.rs": "85cc7a803b660a1ecf134a409041b36bf354b8d49d84711a0d1993d22f3e1e07"
+    "tools/decision-inventory/tests/trace/obligations.rs": "01925b5885e67732c88a46f771e8340eab565e97d27bdd93890fd08e07ef3b0f",
+    "docs/decisions/tooling-loops.md": "722bb7acd3c2b649cef5fa946e479b6705a742f6befff61f32d6716691774771",
+    "tools/decision-inventory/tests/fixtures/artifacts/artifact_trace.rs": "1a546cfee8d1a5ac6487be17cfc70c12d1af73250fff0f5f60b21b91006cba79",
+    "tools/decision-inventory/tests/fixtures/artifacts/coverage_verify.rs": "d65d81e800b3fb732447e980bc01594b0a79ae16c1591d3821e11ebb5f472e38",
+    "tools/decision-inventory/tests/fixtures/artifacts/delivery_matrix.rs": "f06c1a398915f62ba9d8adaeb797a2e713046b07af13e00977e9a01c1b23517a",
+    "tools/decision-inventory/tests/fixtures/artifacts/mutations/receipt.rs": "4534bc77e7c6bee11bf214bf94664be356b74354752d9f388fbeb7f0b5435c64",
+    "tools/decision-inventory/tests/fixtures/artifacts/mutations/windows_receipt.rs": "a59796e3a4a931c1ce093bd6ec8649e1e9e575fd874501e53b10836c37b01d9a",
+    "tools/decision-inventory/tests/fixtures/artifacts/package.rs": "5f5f301a289b1420941b2e15b9c104ab1182ed14ea4a1da39076daa53bdedc30",
+    "tools/decision-inventory/tests/fixtures/planning/mutations/preview.rs": "5c0865b7097271b44ce90329b4b803e8785f5d8c44b094520eba29af6bdbdb2b",
+    "tools/decision-inventory/tests/fixtures/planning/r1_plan/qualify/bundle.rs": "2243f9f4999dda4da2f8f66d9df2e2f216759cae16bd9a6faea1c5d0bcc30a18",
+    "tools/decision-inventory/tests/fixtures/planning/r1_plan/qualify/comparison.rs": "257f5a0a7f297534bdd4e9b8a552d6b5eb11fdd69b69e6f686729f3258e96e13",
+    "tools/decision-inventory/tests/fixtures/planning/r1_plan/qualify/dispatch/unix.rs": "b81f54c6e8e282f5937bf891b4ba6fa53b6641937e5bdbbbff65b7225186c6d9",
+    "tools/decision-inventory/tests/fixtures/planning/r1_plan/qualify/worker.rs": "4ab84cc2801f2ee33892a667521cc498befbbf939ddd9dcea38258e86aa70e2f",
+    "tools/decision-inventory/tests/fixtures/planning/rust_source.rs": "76c89a3c8927ce1d0ee1210180cc982490e045c77d319f901bc5b57bb7f542cc",
+    "tools/decision-inventory/tests/fixtures/planning/source_archive.rs": "7021c5b200b3a56d29edc107a4398b09036258d92a40baecbe273472aa51c67e",
+    "tools/decision-inventory/tests/fixtures/workloads/compatibility.rs": "20312255dfcff937244bd04c3e44aa6a92f5c8d590fda947a333c07c6095d3c0",
+    "tools/decision-inventory/tests/fixtures/workloads/coordinator_recovery/verify.rs": "faf11616064afd2d289434db8454e4bd79f18006d875a8811e73dc03fe3f34bc",
+    "tools/decision-inventory/tests/fixtures/workloads/incident_recovery/verify.rs": "5fd95848c08fae897dffca8fc1145b7bd7fb60868d03a1e2c2f0ae2e814d67b8",
+    "tools/decision-inventory/tests/fixtures/workloads/maintenance_space.rs": "d5eed8db99a33bf205f0716e48d8633dc5aecd1ac54f066fd5964e66952f9e44",
+    "tools/decision-inventory/tests/fixtures/workloads/monthly_workload.rs": "6e0fe2b3f19e75bc819610807871eb83dcce62c0f02f899f58653de58e8781f1",
+    "tools/decision-inventory/tests/fixtures/workloads/resource_probe.rs": "69cee0f9c300d9e9f2c3dd256b6e8dd51a9b60e06ab34150df5b3a0cf3a2e87e",
+    "tools/decision-inventory/tests/fixtures/workloads/snapshot_upgrade.rs": "1d4c7b325b54f695cdc4a55dbe8e758ffb9be44600caa778b0f1fe1d5779de71",
+    "tools/decision-inventory/tests/fixtures/workloads/study_soak.rs": "610c58a22e61f92b4736f72e9f103d3600f4bf46bbe9486a94437d119086b7a3",
+    "tools/decision-inventory/tests/fixtures/workloads/study_upgrade.rs": "66891cec664c7ad072237585e318bf1706f0772ecfc5e87a802674923a082209",
+    "tools/decision-inventory/tests/trace/loop_probe.rs": "84723f5063601e41a6242616cf872867ddba47a2d19b215a8175f84fa28c8a06",
+    "tools/decision-inventory/tests/trace/loops.rs": "f610c7ce833cf24728bc7c2e84320aa4271ef0518eb47e0a33470965179473b1"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 15,
@@ -1083,7 +1108,8 @@
         "docs/decisions/resolution-derive-current.md",
         "docs/decisions/record-derive-current.md",
         "docs/decisions/model-derive-current.md",
-        "docs/decisions/service-runtime-current.md"
+        "docs/decisions/service-runtime-current.md",
+        "docs/decisions/tooling-observed-tier-a.md"
       ],
       "residual": "Quote bodies and every possible generated compilation/instantiation are outside the pre-expansion denominator."
     },
@@ -1328,7 +1354,8 @@
         "docs/decisions/tooling-observed-verdicts.md",
         "docs/decisions/tooling-operations.md",
         "docs/decisions/tooling-observed-tier-a.md",
-        "docs/decisions/tooling-propagation.md"
+        "docs/decisions/tooling-propagation.md",
+        "docs/decisions/tooling-loops.md"
       ],
       "residual": "Helper and native negative controls remain scoped evidence, not individual independence pairs for all tooling records. Standalone workspaces and consumers are now inventoried in their own target contexts; their records and macro/compiled boundaries remain explicit obligations."
     },
@@ -1435,7 +1462,8 @@
         "docs/decisions/tooling-observed-inventory.md",
         "docs/decisions/tooling-operations.md",
         "docs/decisions/tooling-observed-tier-a.md",
-        "docs/decisions/tooling-propagation.md"
+        "docs/decisions/tooling-propagation.md",
+        "docs/decisions/tooling-loops.md"
       ],
       "residual": "Additional Cargo target contexts and oracle/consumer code retain individual G obligations. Macro expansion, compiled configurations and delegated/native behavior need separate qualification."
     }

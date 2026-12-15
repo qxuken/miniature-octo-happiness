@@ -12,6 +12,8 @@ use std::{
 };
 use syn::visit::Visit;
 
+#[path = "loops.rs"]
+mod loops;
 #[path = "propagation.rs"]
 mod propagation;
 
@@ -53,7 +55,39 @@ fn bindings<'a>(r: &'a Value, ledger: &str) -> Option<Vec<(&'a str, &'a str)>> {
 
 // Stay inside unit fixtures. No operational drivers, native administration,
 // supervisor lifecycle, database FFI, or live deployment commands.
+fn local_fixture(name: &str) -> bool {
+    name.split("::").any(|s| {
+        matches!(
+            s,
+            "tests_planning" | "tests_workloads" | "tests_artifacts" | "tests_local"
+        )
+    })
+}
+
+// Prefer the small deterministic fixtures. Preserve all original leads,
+// then add a bounded sample of other witnesses for the same decision.
+fn leads(obs: &Value, id: &str, code: Option<&str>) -> Vec<String> {
+    let mut tests = BTreeSet::new();
+    if let Some(groups) = obs["witnesses"][id].as_object() {
+        for (key, items) in groups {
+            if code.is_some_and(|c| c != key) {
+                continue;
+            }
+            for t in items.as_array().unwrap() {
+                let t = t.as_str().unwrap();
+                tests.insert((!local_fixture(t), t));
+            }
+        }
+    }
+    tests.into_iter().map(|(_, s)| s.to_owned()).collect()
+}
+
 fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
+    // This test re-executes the test binary. A mutation in the child is
+    // invisible in the parent transcript and cannot identify its assertion.
+    if test == "assurance::tests::cancellation_between_commands_stays_latched_through_retirement" {
+        return false;
+    }
     if !test.contains("::") {
         return false;
     }
@@ -62,7 +96,8 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
             file.starts_with("tools/decision-inventory/src/")
         }
         "weekend-db-fuzz::weekend_db_fuzz" => {
-            file.starts_with("fuzz/src/") && !file.ends_with("/foreign.rs")
+            (file.starts_with("fuzz/src/") && !file.ends_with("/foreign.rs"))
+                || (file.starts_with(super::DERIVES) && test.starts_with("derive::"))
         }
         "weekend-sqlite-baseline::sqlite-comparator" => {
             // query_map borrows a temporary Statement through a chain of ? calls.
@@ -77,6 +112,17 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
             else {
                 return false;
             };
+            if local_fixture(test)
+                && (test.starts_with(&format!("{module}::"))
+                    || (module == "mutations"
+                        && test.contains("::tests_planning::")
+                        && matches!(
+                            owner,
+                            "parse_inventory" | "test_verdict" | "replay" | "test" | "check"
+                        )))
+            {
+                return true;
+            }
             let scoped = matches!(
                 (module, owner),
                 ("artifact_trace", "clean_env" | "cleanup_commands")
@@ -192,6 +238,15 @@ fn edit(site: usize, d: &Value, e: &mut Edits, has_error: bool) -> Option<(&'sta
             e.surround(first, format!("crate::__changes::omit({site},"), ")");
             Some(("omit", 1))
         }
+        "pattern_test" => {
+            // Suppress a successful binding once. Its payload is never forged.
+            e.surround(
+                first,
+                String::new(),
+                &format!(" && !crate::__changes::selected({site},0)"),
+            );
+            Some(("gate", 1))
+        }
         "if" | "match_guard" | "short_circuit_and" | "short_circuit_or" => {
             if inputs.iter().any(|x| {
                 x["source"]
@@ -219,7 +274,9 @@ fn edit(site: usize, d: &Value, e: &mut Edits, has_error: bool) -> Option<(&'sta
 // Leave ambiguous collection and deserialization outputs to a manual control.
 fn supports_accept(d: &Value) -> bool {
     let expr = d["conditions"][0]["source"].as_str().unwrap();
-    !expr.contains("serde_json::from") && !expr.contains(".collect")
+    // The unit-check specialization can otherwise force an inferred
+    // FromStr output to (), changing the type of an unmodified operand.
+    !expr.contains("serde_json::from") && !expr.contains(".collect") && !expr.contains("parse()")
 }
 
 fn prepare(
@@ -256,11 +313,25 @@ fn prepare(
             let codes = hits.keys().map(|c| c.parse().unwrap()).collect::<Vec<_>>();
             assert_eq!(super::check::classify(d, &codes), "complete", "{}", d["id"]);
         }
-        let tests = hits
-            .values()
-            .map(|v| v.as_str().unwrap())
+        let id = d["id"].as_str().unwrap();
+        // Trials cannot qualify a site that lacks the required natural outcomes.
+        // Keep unsupported cases visible in the per-site audit.
+        if pinned.is_none() {
+            let codes = hits.keys().map(|s| s.parse().unwrap()).collect::<Vec<_>>();
+            if super::check::classify(d, &codes) != "complete" {
+                continue;
+            }
+        }
+        let tests = leads(observations, id, None)
+            .into_iter()
             .filter(|t| allowed(t))
-            .map(str::to_owned)
+            .take(4)
+            .chain(
+                hits.values()
+                    .map(|v| v.as_str().unwrap())
+                    .filter(|t| allowed(t))
+                    .map(str::to_owned),
+            )
             .collect::<BTreeSet<_>>();
         if tests.is_empty() && pinned.is_none() {
             continue;
@@ -310,6 +381,18 @@ fn prepare(
             .as_str()
             .unwrap();
         changes.entry(entry).or_default();
+        if target == super::FUZZ {
+            changes.entry("fuzz/src/derive.rs").or_default();
+        }
+        if target == "xtask::xtask" {
+            for f in super::fixtures()
+                .keys()
+                .filter(|p| p.starts_with("xtask/src/"))
+            {
+                assert!(inventory["files"][f].is_string(), "untracked module {f}");
+                changes.entry(f).or_default();
+            }
+        }
         for (file, mut edits) in changes {
             let path = copy.join(file);
             let src = fs::read_to_string(&path).unwrap();
@@ -332,7 +415,7 @@ fn prepare(
                 output.push('}');
                 output.push_str("\n}\n");
             }
-            fs::write(&path, output).unwrap();
+            super::stage(copy, target, file, output);
             originals.push((path, src));
         }
     }
@@ -390,7 +473,8 @@ fn replay_reviewed() {
 }
 
 fn exercise_campaign(reviewed_only: bool, ledger: &str) {
-    let flow = ledger == propagation::LEDGER;
+    let loops = ledger == loops::LEDGER;
+    let flow = ledger == propagation::LEDGER || loops;
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
@@ -413,10 +497,21 @@ fn exercise_campaign(reviewed_only: bool, ledger: &str) {
     );
     let dir = r1.join("tier-a").join(profile());
     fs::create_dir_all(&dir).unwrap();
-    let copy = dir.join("checkout");
+    // Independent campaigns may run in parallel. Never execute a test binary
+    // from a target directory another campaign can rebuild.
+    let suffix = if loops {
+        "-loops"
+    } else if flow {
+        "-flow"
+    } else {
+        "-assertions"
+    };
+    let copy = dir.join(format!("checkout{suffix}"));
     fs::create_dir(&copy).unwrap();
     copy_sources(&root, &copy);
     let report = dir.join(match (flow, reviewed_only) {
+        (_, true) if loops => "loops-reviewed.json",
+        (_, false) if loops => "loops.json",
         (true, false) => "propagation.json",
         (true, true) => "propagation-reviewed.json",
         (false, false) => "results.json",
@@ -433,7 +528,7 @@ fn exercise_campaign(reviewed_only: bool, ledger: &str) {
             "{name}"
         );
     }
-    let build = dir.join("supervisor");
+    let build = dir.join(format!("supervisor{suffix}"));
     assert!(
         Command::new("cargo")
             .current_dir(&copy)
@@ -454,21 +549,26 @@ fn exercise_campaign(reviewed_only: bool, ledger: &str) {
     let mut binaries = BTreeMap::new();
     let mut suites = vec![];
     for &(target, manifest, args) in TARGETS {
-        let instrument = if flow { propagation::prepare } else { prepare };
+        let instrument = if loops {
+            loops::prepare
+        } else if flow {
+            propagation::prepare
+        } else {
+            prepare
+        };
         let (mut cases, originals) = instrument(&copy, &inv, &review, &obs, target);
         if reviewed_only {
             cases.retain(|c| c.required);
         }
-        if cases.is_empty() {
-            continue;
+        if !cases.is_empty() {
+            let exe = build_tests(&copy, &dir.join(format!("build{suffix}")), manifest, args);
+            println!("{target} {} {exe:?}", cases.len());
+            binaries.insert(
+                target,
+                format!("{:x}", Sha256::digest(fs::read(&exe).unwrap())),
+            );
+            suites.push((target, exe, cases));
         }
-        let exe = build_tests(&copy, &dir.join("build"), manifest, args);
-        println!("{target} {} {exe:?}", cases.len());
-        binaries.insert(
-            target,
-            format!("{:x}", Sha256::digest(fs::read(&exe).unwrap())),
-        );
-        suites.push((target, exe, cases));
         for (path, src) in originals {
             fs::write(path, src).unwrap();
         }
@@ -533,11 +633,11 @@ fn exercise_campaign(reviewed_only: bool, ledger: &str) {
     });
     fs::remove_dir_all(copy).unwrap();
     fs::write(
-        dir.join("complete"),
+        dir.join(format!("complete{suffix}")),
         serde_json::to_vec(&completed).unwrap(),
     )
     .unwrap();
-    fs::rename(dir.join("complete"), report).unwrap();
+    fs::rename(dir.join(format!("complete{suffix}")), report).unwrap();
 }
 
 fn classify(
@@ -707,6 +807,10 @@ impl Runner<'_> {
                 let worker = scope.spawn(move || {
                     let mut rows = vec![];
                     for c in cases.iter().skip(lane).step_by(4) {
+                        if c.change == "loop" {
+                            rows.push(loops::exercise(self, c, inv, lane));
+                            continue;
+                        }
                         if flow {
                             rows.push(propagation::exercise(self, c, inv, lane));
                             continue;
@@ -806,6 +910,8 @@ fn runner_hash() -> String {
     hash.update(include_bytes!("switches.rs"));
     hash.update(include_bytes!("propagation.rs"));
     hash.update(include_bytes!("flow_probe.rs"));
+    hash.update(include_bytes!("loop_probe.rs"));
+    hash.update(include_bytes!("loops.rs"));
     format!("{:x}", hash.finalize())
 }
 
@@ -836,6 +942,7 @@ fn candidates(inv: &Value, obs: &Value, rows: &[Value]) -> BTreeMap<String, Stri
         let ops = match d["kind"].as_str().unwrap() {
             "try_propagation" => vec!["reject", "accept"],
             "for_iteration" => vec!["omit"],
+            "pattern_test" => vec!["gate"],
             "if" | "short_circuit_and" | "short_circuit_or" | "match_guard" => {
                 vec!["invert"; d["conditions"].as_array().unwrap().len()]
             }

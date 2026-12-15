@@ -13,7 +13,7 @@ fn choice() -> Option<(usize, usize)> {
         Some((a.parse().ok()?, b.parse().ok()?))
     })
 }
-fn selected(site: usize, slot: usize) -> bool {
+pub fn selected(site: usize, slot: usize) -> bool {
     static USED: AtomicBool = AtomicBool::new(false);
     if choice() != Some((site, slot)) || USED.swap(true, Ordering::Relaxed) {
         return false;

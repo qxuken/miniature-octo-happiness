@@ -185,10 +185,15 @@ pub(super) fn prepare(
             assert!(pinned.is_none(), "missing success observation {}", d["id"]);
             continue;
         };
+        let selected = leads(&debug, d["id"].as_str().unwrap(), Some("1"))
+            .into_iter()
+            .find(|t| local_fixture(t) && allowed(target, file, owner, t));
         let test = if let Some(items) = &pinned {
             assert_eq!(items.len(), 1);
             assert!(items[0].0 == "propagate" || items[0].0.starts_with("later-"));
             items[0].1
+        } else if let Some(ref t) = selected {
+            t.as_str()
         } else {
             debug["rows"][d["id"].as_str().unwrap()]["1"]
                 .as_str()
@@ -240,7 +245,7 @@ pub(super) fn prepare(
         let instrumented = super::super::fixture_source(file, &src);
         edit.visit_file(&syn::parse_file(&instrumented).unwrap());
         bound.extend(edit.bound);
-        if edit.edits.wraps.is_empty() && file != entry {
+        if edit.edits.wraps.is_empty() && file != entry && instrumented == src {
             continue;
         }
         let mut output = edit.edits.emit(&instrumented);

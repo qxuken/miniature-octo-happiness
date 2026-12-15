@@ -1,0 +1,337 @@
+//! Bound selected input iterators at the same invocation of the real loop.
+//! No manufacturing values, resuming after early exit or replacing the body.
+use super::*;
+use syn::{spanned::Spanned, visit};
+
+pub(super) const LEDGER: &str = "docs/decisions/tooling-loops.md";
+
+#[test]
+#[ignore = "run loop fixtures in a disposable checkout"]
+fn campaign() {
+    exercise_campaign(false, LEDGER)
+}
+#[test]
+#[ignore = "requires named loop controls and the corresponding source observations"]
+fn replay_reviewed() {
+    exercise_campaign(true, LEDGER)
+}
+
+#[derive(Default)]
+struct Instrument {
+    edits: Edits,
+    sites: BTreeMap<usize, usize>,
+    tests: BTreeSet<String>,
+    bound: BTreeSet<usize>,
+}
+impl<'a> Visit<'a> for Instrument {
+    fn visit_item_fn(&mut self, f: &'a syn::ItemFn) {
+        let has = |n: &str| f.attrs.iter().any(|a| a.path().is_ident(n));
+        if has("test") {
+            if self.tests.contains(&f.sig.ident.to_string())
+                && !has("ignore")
+                && !has("should_panic")
+            {
+                self.edits.surround(
+                    f.block.span().byte_range(),
+                    "{crate::__loops::fixture(||".into(),
+                    ")}",
+                );
+            }
+        } else if f.sig.constness.is_none() && f.sig.abi.is_none() && f.sig.unsafety.is_none() {
+            visit::visit_item_fn(self, f)
+        }
+    }
+    fn visit_expr_method_call(&mut self, e: &'a syn::ExprMethodCall) {
+        if e.method != "pre_exec" {
+            visit::visit_expr_method_call(self, e)
+        }
+    }
+    fn visit_expr_for_loop(&mut self, e: &'a syn::ExprForLoop) {
+        if e.label.is_none()
+            && let Some(&site) = self.sites.get(&e.for_token.span.byte_range().start)
+        {
+            self.bound.insert(site);
+            let name = format!("__wdb_loop_{site}");
+            self.edits.surround(
+                e.span().byte_range(),
+                format!("{{let {name}=crate::__loops::Frame::new({site});"),
+                &format!("{name}.finish();}}"),
+            );
+            self.edits
+                .surround(e.expr.span().byte_range(), format!("{name}.items("), ")");
+            self.edits.surround(
+                e.body.span().byte_range(),
+                format!("{{{name}.enter();"),
+                "}",
+            );
+        }
+        visit::visit_expr_for_loop(self, e);
+    }
+}
+
+pub(super) fn prepare(
+    copy: &Path,
+    inv: &Value,
+    review: &Value,
+    obs: &Value,
+    target: &str,
+) -> (Vec<Case>, Vec<(PathBuf, String)>) {
+    let prefix = match target {
+        "xtask::xtask" => "xtask/src/",
+        "weekend-decision-inventory::weekend-decision-inventory" => "tools/decision-inventory/src/",
+        "weekend-db-fuzz::weekend_db_fuzz" => "fuzz/src/",
+        "weekend-sqlite-baseline::sqlite-comparator" => "tools/sqlite-baseline/src/",
+        _ => return (vec![], vec![]),
+    };
+    let mut cases = vec![];
+    let mut edits = BTreeMap::<&str, Instrument>::new();
+    let mut tests = BTreeSet::new();
+    for (site, d) in inv["decisions"].as_array().unwrap().iter().enumerate() {
+        let r = &review["records"][site];
+        assert_eq!(d["id"], r["id"]);
+        if d["target"] != target || d["kind"] != "for_iteration" || r["tooling_tier"] != "A" {
+            continue;
+        }
+        let pinned = bindings(r, LEDGER);
+        if pinned.is_none() && r["disposition"] != "G" {
+            continue;
+        }
+        let id = d["id"].as_str().unwrap();
+        let file = d["location"]["file"].as_str().unwrap();
+        let owner = d["owner"].as_str().unwrap();
+        let names = leads(obs, id, Some("5"));
+        let test = if let Some(p) = &pinned {
+            assert_eq!(p.len(), 1);
+            assert!(
+                names.iter().any(|n| n == p[0].1),
+                "lost natural exhaustion {id}"
+            );
+            p[0].1
+        } else {
+            let Some(name) = names.iter().find(|n| eligible(target, file, owner, n)) else {
+                continue;
+            };
+            name
+        };
+        assert!(eligible(target, file, owner, test));
+        tests.insert(test.rsplit("::").next().unwrap().to_owned());
+        edits
+            .entry(file)
+            .or_default()
+            .sites
+            .insert(span(&d["location"]).start, site);
+        cases.push(Case {
+            site,
+            slot: 0,
+            tests: vec![test.to_owned()],
+            change: "loop",
+            required: pinned.is_some(),
+        });
+    }
+    if cases.is_empty() {
+        return (cases, vec![]);
+    }
+    let entry = inv["targets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["target"] == target)
+        .unwrap()["entry"]
+        .as_str()
+        .unwrap();
+    let mut originals = vec![];
+    let mut bound = BTreeSet::new();
+    for file in inv["files"].as_object().unwrap().keys().filter(|f| {
+        f.starts_with(prefix)
+            || (target == super::super::FUZZ && f.starts_with(super::super::DERIVES))
+    }) {
+        let path = copy.join(file);
+        let src = fs::read_to_string(&path).unwrap();
+        let text = super::super::fixture_source(file, &src);
+        let mut edit = edits.remove(file.as_str()).unwrap_or_default();
+        edit.tests = tests.clone();
+        edit.visit_file(&syn::parse_file(&text).unwrap());
+        bound.extend(edit.bound);
+        if file != entry
+            && file != "fuzz/src/derive.rs"
+            && edit.edits.wraps.is_empty()
+            && text == src
+        {
+            continue;
+        }
+        let mut output = edit.edits.emit(&text);
+        if file == entry {
+            output.push_str("\n#[allow(dead_code)] mod __loops {\n");
+            output.push_str(include_str!("loop_probe.rs"));
+            output.push_str("\n}\n");
+        }
+        super::super::stage(copy, target, file, output);
+        originals.push((path, src));
+    }
+    cases.retain(|c| bound.contains(&c.site));
+    (cases, originals)
+}
+
+fn outcome(status: &str, err: &str, key: &str, mode: usize) -> Option<usize> {
+    let mut events = err.lines().filter(|l| l.starts_with("WDB_"));
+    if events.next()? != format!("WDB_REPLAY_APPLIED {key}") {
+        return None;
+    }
+    if mode == 6 {
+        return (status == "assertion"
+            && events.next().is_none()
+            && !err.contains("WDB_ITERATION"))
+        .then_some(0);
+    }
+    let detail = events.next()?.strip_prefix(&format!("WDB_LOOP {key} "))?;
+    if events.next().is_some() {
+        return None;
+    }
+    if mode <= 3 {
+        if status != "survived" || err.contains("panicked at ") {
+            return None;
+        }
+        if mode == 0 {
+            return detail
+                .parse::<usize>()
+                .ok()
+                .filter(|i| *i < usize::MAX / 10);
+        }
+    } else if status != "assertion"
+        || !err
+            .split_once(&format!("WDB_LOOP {key} {detail}"))?
+            .1
+            .lines()
+            .any(|l| l.starts_with("assertion ") && l.ends_with(&format!("WDB_ITERATION {key}")))
+    {
+        return None;
+    }
+    (detail == ["", "0/0/0", "1/1/1", "2/2/1", "2/1/2", "2/1/1"][mode]).then_some(0)
+}
+
+#[test]
+fn a_break_wrong_item_or_unrelated_failure_cannot_verify_a_loop() {
+    let real =
+        "WDB_REPLAY_APPLIED 31/4\nWDB_LOOP 31/4 2/1/2\nassertion failed: WDB_ITERATION 31/4\n";
+    assert_eq!(outcome("assertion", real, "31/4", 4), Some(0));
+    for bad in [
+        real.replace("2/1/2", "2/1/1"),
+        real.replace("WDB_ITERATION", "other"),
+        real.replace("WDB_LOOP", "break"),
+        real.repeat(2),
+    ] {
+        assert!(outcome("assertion", &bad, "31/4", 4).is_none())
+    }
+    assert!(outcome("survived", real, "31/4", 4).is_none());
+    assert!(outcome("assertion", real, "31/4", 6).is_none());
+    let omission = "WDB_REPLAY_APPLIED 31/6\n";
+    assert!(outcome("survived", omission, "31/6", 6).is_none());
+    assert!(outcome("unwrap", omission, "31/6", 6).is_none());
+    assert_eq!(outcome("assertion", omission, "31/6", 6), Some(0));
+}
+
+pub(super) fn exercise(runner: &Runner<'_>, c: &Case, inv: &Value, lane: usize) -> Value {
+    let site = c.site;
+    let test = &c.tests[0];
+    let mut trials = vec![];
+    let mut nth = 0;
+    for mode in 0..7 {
+        let key = format!("{site}/{}", nth * 10 + mode);
+        let (status, err) = runner.trial(test, Some(&key), &format!("loop{lane}"));
+        let value = outcome(status, &err, &key, mode);
+        trials.push(json!([status, value.is_some()]));
+        if c.required {
+            assert!(
+                value.is_some(),
+                "lost {key} {test}: {status} {}",
+                err.chars().take(300).collect::<String>()
+            );
+        }
+        let Some(v) = value else { break };
+        if mode == 0 {
+            nth = v
+        }
+    }
+    json!({"id":inv["decisions"][site]["id"],"binding":format!("prefix-{nth}"),"test":test,"outcomes":trials})
+}
+
+#[test]
+#[ignore = "compare both exploratory loop campaigns"]
+fn compare() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/r1");
+    let inv = read(&root.join("review/inventory.json"));
+    let rev = read(&root.join("review/review.json"));
+    assert_eq!(inv["source_set_sha256"], rev["source_set_sha256"]);
+    let [mut a, mut b] = ["debug", "release"].map(|p| {
+        let obs = read(&root.join(format!("observed/{p}/observations.json")));
+        let results = read(&root.join(format!("tier-a/{p}/loops.json")));
+        for report in [&obs, &results] {
+            assert_eq!(report["profile"], p);
+            assert_eq!(report["source"], inv["source_set_sha256"]);
+            assert_eq!(report["probe"], super::super::fingerprint());
+        }
+        assert_eq!(results["runner"], runner_hash());
+        assert_eq!(results["observations"], digest(&obs));
+        let mut map = BTreeMap::new();
+        for c in results["cases"].as_array().unwrap() {
+            let id = c["id"].as_str().unwrap();
+            let test = c["test"].as_str().unwrap();
+            assert!(leads(&obs, id, Some("5")).iter().any(|n| n == test));
+            assert!(map.insert(id.to_owned(), c.clone()).is_none());
+        }
+        map
+    });
+    let mut proposed = BTreeMap::new();
+    let mut checked = 0;
+    for (i, d) in inv["decisions"].as_array().unwrap().iter().enumerate() {
+        let id = d["id"].as_str().unwrap();
+        let r = &rev["records"][i];
+        assert_eq!(r["id"], id);
+        let pin = bindings(r, LEDGER);
+        if d["kind"] != "for_iteration"
+            || r["tooling_tier"] != "A"
+            || (pin.is_none() && r["disposition"] != "G")
+        {
+            continue;
+        }
+        let (x, y) = (a.remove(id), b.remove(id));
+        let found = x.as_ref().filter(|v| {
+            Some(*v) == y.as_ref()
+                && v["outcomes"]
+                    == json!([
+                        ["survived", true],
+                        ["survived", true],
+                        ["survived", true],
+                        ["survived", true],
+                        ["assertion", true],
+                        ["assertion", true],
+                        ["assertion", true]
+                    ])
+        });
+        if let Some(row) = found {
+            let op = row["binding"].as_str().unwrap();
+            let test = row["test"].as_str().unwrap();
+            assert!(eligible(
+                d["target"].as_str().unwrap(),
+                d["location"]["file"].as_str().unwrap(),
+                d["owner"].as_str().unwrap(),
+                test
+            ));
+            if let Some(entries) = pin {
+                assert_eq!(entries, [(op, test)]);
+                checked += 1
+            } else {
+                proposed.insert(id, format!("{op}={test}"));
+            }
+        } else {
+            assert!(pin.is_none(), "lost {id}")
+        }
+    }
+    assert!(a.is_empty() && b.is_empty());
+    println!("{checked} loops matched, {} proposed", proposed.len());
+    fs::write(
+        root.join("tier-a/loop-candidates.json"),
+        serde_json::to_vec_pretty(&proposed).unwrap(),
+    )
+    .unwrap()
+}

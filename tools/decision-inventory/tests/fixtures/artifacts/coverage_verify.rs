@@ -1,0 +1,256 @@
+#[cfg(test)]
+mod tests_artifacts {
+    use super::*;
+    use crate::support::Scratch;
+
+    #[test]
+    fn artifact_selection_requires_the_recorded_file_and_matching_manifest() -> Result<()> {
+        let temp = Scratch::new(&std::env::temp_dir(), "artifact-inventory")?;
+        let root = temp.path();
+        fs::create_dir(root.join("build"))?;
+        fs::write(root.join("Cargo.toml"), "[package]\nname='sample'\n")?;
+        let target =
+            json!({"name":"check","kind":["bin"],"test":true,"src_path":"/origin/src/main.rs"});
+        let mut metadata = json!({"workspace_root":"/origin","packages":[{"manifest_path":"/origin/Cargo.toml","name":"sample","id":"sample-id","targets":[target]}]});
+        fs::write(root.join("metadata.stdout.log"), metadata.to_string())?;
+        let targets = target_set(&metadata)?;
+        assert_eq!(targets.len(), 1);
+        assert_eq!(
+            targets[Path::new("Cargo.toml")][0]["src_path"],
+            "src/main.rs"
+        );
+        let file = root.join("build/check");
+        fs::write(&file, "executable bytes")?;
+        let pin = sha(&file)?;
+        let artifact = json!({"reason":"compiler-artifact","package_id":"sample-id","target":target,"profile":{"test":true},"executable":file});
+        let finished = json!({"reason":"build-finished","success":true});
+        let build = root.join("build.stdout.log");
+        fs::write(&build, format!("{artifact}\n{finished}\n"))?;
+        let row = json!({"object":file,"package_id":"sample-id","label":"sample::check","profile_test":true,"kind":["bin"],"selected":true,"eligible":true,"cwd":"/origin","object_sha256":pin});
+        let receipt = json!({"artifacts":[row],"results":[row]});
+        let labels = ["sample::check".to_owned()];
+        assert_eq!(inventory(root, root, &receipt, &labels)?, [file.clone()]);
+        assert!(inventory(root, root, &receipt, &["unknown".to_owned()]).is_err());
+        for key in [
+            "package_id",
+            "profile_test",
+            "label",
+            "kind",
+            "selected",
+            "eligible",
+            "cwd",
+            "object_sha256",
+        ] {
+            let mut bad = receipt.clone();
+            bad["artifacts"][0][key] = Value::Null;
+            assert!(inventory(root, root, &bad, &labels).is_err(), "{key}");
+        }
+        fs::create_dir(root.join("by-hash"))?;
+        let saved = root.join("by-hash").join(pin);
+        fs::rename(&file, &saved)?;
+        assert_eq!(inventory(root, root, &receipt, &[])?, [saved.clone()]);
+        fs::write(saved, "different")?;
+        assert!(inventory(root, root, &receipt, &[]).is_err());
+        fs::write(build, format!("{finished}\n{artifact}\n"))?;
+        assert!(inventory(root, root, &receipt, &[]).is_err());
+        let duplicate = metadata["packages"][0].clone();
+        metadata["packages"].as_array_mut().unwrap().push(duplicate);
+        assert!(target_set(&metadata).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn coverage_stages_follow_each_execution_status() -> Result<()> {
+        let rows = [
+            "unqualified-empty-tests",
+            "unqualified-empty-production-scope",
+            "measured-parent-object",
+        ]
+        .map(|status| json!({"status":status}));
+        let required = stages(&rows)?;
+        assert_eq!(required.len(), 27);
+        for (i, count) in [1, 4, 5].into_iter().enumerate() {
+            let group = format!("object-{i:03}-");
+            assert_eq!(
+                required.iter().filter(|s| s.starts_with(&group)).count(),
+                count
+            );
+            assert_eq!(required.contains(&format!("{group}html")), i == 2);
+        }
+        for wrong in [json!({"status":"unknown"}), json!({})] {
+            assert!(stages(&[rows[0].clone(), wrong]).is_err());
+        }
+        Ok(())
+    }
+
+    // The scripts only implement the merge and export interface. They never
+    // run the recorded executable or claim any LLVM measurements.
+    #[cfg(unix)]
+    fn replay_inputs(root: &Path, export: &Value) -> Result<PathBuf> {
+        use std::os::unix::fs::PermissionsExt;
+        let tools = root.join("standins");
+        fs::create_dir(&tools)?;
+        fs::write(tools.join("export.json"), export.to_string())?;
+        for (name, script) in [
+            (
+                "llvm-cov",
+                r#"test "$1" = export || exit 1
+exec cat "${0%/*}/export.json""#,
+            ),
+            (
+                "llvm-profdata",
+                r#"test "$1" = merge || exit 1
+while [ "$#" -gt 2 ]; do shift; done
+test "$1" = -o || exit 1
+printf merged > "$2""#,
+            ),
+        ] {
+            let file = tools.join(name);
+            fs::write(&file, format!("#!/bin/sh\nset -eu\n{script}\n"))?;
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o700))?;
+        }
+        Ok(tools)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn parent_replay_rechecks_the_execution_profile_and_source() -> Result<()> {
+        let temp = Scratch::new(&std::env::temp_dir(), "artifact-coverage")?;
+        let dir = temp.path();
+        let run = Run::new(dir.to_owned());
+        let mut campaign = Campaign::detached(&run, Path::new("campaign"), "fixture")?;
+        let object = dir.join("object-000");
+        fs::create_dir_all(object.join("profiles"))?;
+        let filename = "13-sample.profraw";
+        let raw = object.join("profiles").join(filename);
+        fs::write(&raw, "profile")?;
+        let profile = json!({"pid":13,"name_valid":true,"path":filename,"sha256":sha(&raw)?});
+        let totals = json!({"branches":{"count":4,"covered":3,"percent":75.0}});
+        let export = json!({"data":[{"totals":totals,"files":[{"filename":"/repo/src/lib.rs"}]}]});
+        let llvm = replay_inputs(dir, &export)?;
+        let saved = object.join("parent.profdata");
+        fs::write(&saved, "merged")?;
+        fs::write(object.join("export.json"), export.to_string())?;
+        fs::write(dir.join("object-000-export.stdout.log"), export.to_string())?;
+        fs::write(
+            dir.join("object-000-tests.stdout.log"),
+            "test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.1s\n",
+        )?;
+        let command = json!({"argv":["fixture"],"cwd":"/repo","supervision":{"pid":13}});
+        let merge =
+            json!({"argv":["llvm-profdata","merge","-sparse",filename,"-o","parent.profdata"]});
+        let replay = Replay {
+            dir,
+            llvm,
+            commands: BTreeMap::from([
+                ("object-000-tests", &command),
+                ("object-000-merge", &merge),
+            ]),
+            exclusions: "",
+            original: Path::new("/repo"),
+            inputs: &json!({"src/lib.rs":"pin"}),
+        };
+        let row = json!({"label":"fixture","object":"fixture","cwd":"/repo","pid":13,"status":"measured-parent-object","test_exit":0,"child_profiles_qualified":false,"tests_passed":2,"all_raw_profiles":[profile],"parent_profiles":[profile],"child_profiles_unqualified":[],"totals_for_this_object_only":totals,"measured_files":["/repo/src/lib.rs"],"profile_sha256":sha(&saved)?,"object_sha256":"test-digest"});
+        fs::write(object.join("evidence.json"), row.to_string())?;
+        let bin = dir.join("data");
+        assert_eq!(
+            replay.object(&mut campaign, 0, &row, &bin)?,
+            "fixture,measured-parent-object,2,1,1,0,3,4,test-digest\n"
+        );
+        for (key, value) in [
+            ("pid", json!(14)),
+            ("tests_passed", json!(1)),
+            ("parent_profiles", json!([])),
+            ("child_profiles_qualified", json!(true)),
+        ] {
+            let mut bad = row.clone();
+            bad[key] = value;
+            fs::write(object.join("evidence.json"), bad.to_string())?;
+            assert!(
+                replay.object(&mut campaign, 0, &bad, &bin).is_err(),
+                "{key}"
+            );
+        }
+        fs::write(object.join("evidence.json"), row.to_string())?;
+        fs::write(&raw, "changed profile")?;
+        assert!(replay.object(&mut campaign, 0, &row, &bin).is_err());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn child_and_tooling_reports_keep_separate_mappings() -> Result<()> {
+        for (program, label, count) in [
+            ("study-peer", "study-peer::cli", 11),
+            ("xtask", "xtask::commands", 12),
+        ] {
+            let temp = Scratch::new(&std::env::temp_dir(), "child-coverage")?;
+            let dir = temp.path();
+            let run = Run::new(dir.to_owned());
+            let mut campaign = Campaign::detached(&run, Path::new("campaign"), "fixture")?;
+            let object = dir.join("object-000");
+            let binary = dir.join(program);
+            fs::write(&binary, "data only")?;
+            let digest = sha(&binary)?;
+            let artifact = json!({"object":binary,"label":format!("{program}::{program}"),"profile_test":false,"kind":["bin"],"package_id":program,"object_sha256":digest});
+            fs::create_dir_all(object.join("launches"))?;
+            fs::create_dir(object.join("profiles"))?;
+            let mut records = json!({});
+            let mut profiles = vec![];
+            for pid in 1..=count {
+                let name = format!("{pid}-run.profraw");
+                let profile = object.join("profiles").join(&name);
+                fs::write(&profile, "child")?;
+                profiles.push(json!({"pid":pid,"path":name,"sha256":sha(&profile)?}));
+                fs::write(
+                    object.join("launches").join(pid.to_string()),
+                    binary.to_str().unwrap(),
+                )?;
+                records[pid.to_string()] = json!(binary);
+            }
+            let row = json!({"pid":99,"label":label,"package_id":program,"direct_launches":records,"child_profiles_unqualified":profiles});
+            let source = if program == "xtask" {
+                "xtask/src/main.rs"
+            } else {
+                "apps/study-peer/src/main.rs"
+            };
+            let totals = json!({"branches":{"count":3,"covered":2,"notcovered":1},"regions":{"count":5,"covered":4,"notcovered":1}});
+            let export = json!({"data":[{"totals":totals,"files":[{"filename":format!("/repo/{source}"),"summary":totals}]}]});
+            let llvm = replay_inputs(dir, &export)?;
+            let inputs = json!({(source):"pin"});
+            let replay = Replay {
+                dir,
+                llvm,
+                commands: BTreeMap::new(),
+                exclusions: "",
+                original: Path::new("/repo"),
+                inputs: &inputs,
+            };
+            let artifacts = [artifact];
+            let report = replay.children(&mut campaign, 0, &row, &artifacts)?;
+            assert_eq!(report["binary"], program);
+            assert_eq!(report["profiles"], count);
+            if program == "xtask" {
+                assert_eq!(report["scope"], "tooling only");
+                assert_eq!(report["tooling"]["covered_regions"], 4);
+                assert!(report.get("branches").is_none());
+                fs::write(campaign.output.join("object-000.profdata"), "parent")?;
+                let mut parent = json!({"label":"xtask::xtask","tests_passed":3,"status":"unqualified-empty-production-scope","object_sha256":digest});
+                let tooling = replay.tooling(&mut campaign, 0, &parent, &binary)?;
+                assert_eq!(tooling["covered_branches"], 2);
+                assert_eq!(tooling["tests_passed"], 3);
+                parent["status"] = json!("measured-parent-object");
+                assert!(replay.tooling(&mut campaign, 0, &parent, &binary).is_err());
+            } else {
+                assert_eq!(report["covered_branches"], 2);
+                assert_eq!(report["files"], json!([source]));
+                assert!(report.get("tooling").is_none());
+            }
+            fs::write(object.join("profiles/1-run.profraw"), "drift")?;
+            assert!(replay.children(&mut campaign, 0, &row, &artifacts).is_err());
+            fs::write(object.join("launches/00"), "duplicate")?;
+            assert!(children::launches(&object.join("launches")).is_err());
+        }
+        Ok(())
+    }
+}

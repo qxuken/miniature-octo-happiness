@@ -142,6 +142,43 @@ impl Model {
             .collect()
     }
 
+    // Suggest a small set of additional fixture outcomes, retaining every
+    // existing observation in this profile. These are inputs to design, never
+    // observations. Prefer pairs that can reuse an existing short-circuit row.
+    fn additions(&self, d: &Value, rows: &BTreeSet<u32>) -> BTreeSet<u32> {
+        let mut trial = rows.clone();
+        for obligation in &self.required {
+            let &(lo, hi) = obligation
+                .witnesses
+                .iter()
+                .min_by_key(|(a, b)| {
+                    usize::from(!trial.contains(a)) + usize::from(!trial.contains(b))
+                })
+                .unwrap();
+            trial.extend([lo, hi]);
+        }
+        // A later pair can make an earlier suggestion redundant. The result
+        // is irredundant, with no promise of a global minimum.
+        for row in trial.difference(rows).copied().collect::<Vec<_>>() {
+            trial.remove(&row);
+            if !self.missing(&trial).is_empty() {
+                trial.insert(row);
+            }
+        }
+        assert!(self.missing(&trial).is_empty());
+        let complete = |set: &BTreeSet<u32>| {
+            classify(d, &set.iter().copied().collect::<Vec<_>>()) == "complete"
+        };
+        assert!(complete(&trial));
+        let extra = trial.difference(rows).copied().collect::<BTreeSet<_>>();
+        for row in &extra {
+            trial.remove(row);
+            assert!(!complete(&trial));
+            trial.insert(*row);
+        }
+        extra
+    }
+
     // Remove every possible low or high witness for one obligation at a time.
     // Duplicating all surviving evidence must not restore independence.
     fn controls(&self, d: &Value, evidence: &BTreeSet<u32>) -> usize {
@@ -179,6 +216,40 @@ impl Model {
         }
         cuts.len()
     }
+}
+
+fn event(d: &Value, code: u32) -> String {
+    let width = d["conditions"].as_array().unwrap().len();
+    if width == 1 {
+        return code.to_string();
+    }
+    let mask: String = (0..width)
+        .map(|i| match (code >> (1 + 2 * i)) & 3 {
+            0 => '-',
+            1 => '0',
+            2 => '1',
+            _ => unreachable!(),
+        })
+        .collect();
+    format!("{mask}={}", code & 1)
+}
+
+#[test]
+fn fixture_plans_reuse_actual_rows_and_keep_skipped_inputs_unknown() {
+    let site = serde_json::json!({"kind":"if","conditions":[{},{}],"boolean_postfix":"xx&"});
+    let model = Model::new(&site);
+    assert_eq!(event(&site, 2), "0-=0");
+    assert_eq!(event(&site, 12), "10=0");
+    assert_eq!(event(&site, 21), "11=1");
+    assert_eq!(
+        model.additions(&site, &BTreeSet::from([2, 21])),
+        BTreeSet::from([12])
+    );
+    assert_eq!(
+        model.additions(&site, &BTreeSet::from([12, 21])),
+        BTreeSet::from([2])
+    );
+    assert!(model.additions(&site, &model.possible).is_empty());
 }
 
 fn observations(run: &Value, id: &str) -> BTreeSet<u32> {
@@ -246,6 +317,9 @@ fn audit_all() {
     let records = review["records"].as_array().unwrap();
     assert_eq!(records.len(), decisions.len());
     let mut report = String::from("id\twork\tcontrols\tdebug_missing\trelease_missing\n");
+    let mut plan =
+        String::from("id\towner\tprofile\tstate\tneeded\tproposed_events\tobserved_leads\n");
+    let mut additions = [0usize; 2];
     let (mut sites, mut open, mut cuts, mut complete) = (0, 0, 0, 0);
     let mut observed_cuts = [0usize; 2];
     let mut ids = BTreeSet::new();
@@ -285,6 +359,37 @@ fn audit_all() {
             if missing.is_empty() {
                 observed_cuts[index] += model.controls(d, &rows);
             }
+            if r["disposition"] == "G" {
+                let extra = model.additions(d, &rows);
+                additions[index] += extra.len();
+                let state = if run["suites"].get(d["target"].as_str().unwrap()).is_none() {
+                    "outside-suites"
+                } else if rows.is_empty() {
+                    "unseen"
+                } else if extra.is_empty() {
+                    "needs-control"
+                } else {
+                    "partial"
+                };
+                let proposed = extra.into_iter().map(|n| event(d, n)).collect::<Vec<_>>();
+                let leads = rows
+                    .iter()
+                    .map(|&n| {
+                        let key = n.to_string();
+                        let names = run["witnesses"][id][&key].as_array().unwrap();
+                        assert!(names.contains(&run["rows"][id][&key]));
+                        format!("{}@{}", event(d, n), names[0].as_str().unwrap())
+                    })
+                    .collect::<Vec<_>>();
+                plan.push_str(&format!(
+                    "{id}\t{}\t{}\t{state}\t{}\t{}\t{}\n",
+                    d["owner"].as_str().unwrap(),
+                    run["profile"].as_str().unwrap(),
+                    missing.join(","),
+                    proposed.join(","),
+                    leads.join(",")
+                ));
+            }
             missing.join(",")
         });
         if r["disposition"] == "G" {
@@ -310,4 +415,7 @@ fn audit_all() {
         "Missing-evidence controls on complete natural rows in debug and release {observed_cuts:?}"
     );
     std::fs::write(root.join("observed/obligations.tsv"), report).unwrap();
+    assert_eq!(plan.lines().count(), 1 + 2 * open);
+    println!("Additional fixture events proposed per profile {additions:?}");
+    std::fs::write(root.join("observed/fixture-plan.tsv"), plan).unwrap();
 }

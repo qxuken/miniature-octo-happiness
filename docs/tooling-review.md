@@ -135,8 +135,9 @@ probes. Each target gets its own edits. The next target starts with the
 original files. The exact-selector test reads source text, so it runs
 only in the unmodified workspace suite. The instrumented run excludes
 constant functions and the child setup inside `pre_exec`. It leaves
-cross-package includes of the fuzz library alone because the same files
-also compile as dependencies. Macro expansions, unsupported expressions,
+cross-package includes of the fuzz library alone except for the three
+derive modules. For these the runner points the fuzz harness at private
+copies, leaving the proc-macro dependency untouched. Macro expansions, unsupported expressions,
 platform-specific paths and unselected binaries can remain unobserved.
 The probes can affect timing and temporary lifetimes. Use the normal
 suite for acceptance and performance measurements.
@@ -144,7 +145,10 @@ suite for acceptance and performance measurements.
 A failed run leaves its checkout for diagnosis. Move that checkout aside
 before retrying. A successful run removes its copy and writes
 `observations.json` with source and probe fingerprints, suite counts and
-the first reporting thread for each outcome. The [independent comparison](../tools/decision-inventory/tests/trace/check.rs)
+the first reporting thread for each outcome. The `witnesses` map also
+records every distinct thread name observed for that outcome. A name
+is a lead until an exact test reproduces the event.
+The [independent comparison](../tools/decision-inventory/tests/trace/check.rs)
 requires matching fingerprints and evaluates each profile separately.
 It produces `target/r1/observed/comparison.tsv`, keyed by full decision ID.
 A row marked `complete` satisfies the observation rule below. A row
@@ -217,6 +221,32 @@ controls run on complete natural evidence within each profile. These
 controls test the classifier. Synthetic inputs never enter the observation
 report or qualify a site. Keep the generated TSV local.
 
+### Generate fixture inputs
+
+The same audit writes `target/r1/observed/fixture-plan.tsv`. Each open ID
+has separate debug and release rows. Sort by owner to find decisions that
+can share setup. The plan distinguishes targets outside the suite, unseen
+sites, partial inputs and sites ready for control review. The last column
+gives a reporting thread per existing event. For each obligation the
+planner prefers a pair that reuses observed inputs. It prunes redundant
+additions and checks that the classifier needs each remaining suggestion.
+Correlated inputs may make a suggested row infeasible.
+
+For a compound predicate, `0-=0` means the first atom is false, the second
+is skipped and the result is false. For a binary decision use 0 and 1.
+Match events are zero-based arm numbers. Loop events 1 through 5 mean
+first item, later item, exhausted empty, exhausted singleton and exhausted
+multiple. Use `needed` for their names. Only a rerun with real fixture
+inputs can change the observations.
+
+The runner appends [tracked fixtures](../tools/decision-inventory/tests/fixtures)
+after the original module in disposable builds. Put xtask test modules
+under `artifacts`, `planning` or `workloads` mirroring the path relative
+to `xtask/src`. Stage the file before observing. Both observation and
+mutation builds use the same fragments and fingerprint their contents.
+Use isolated directories and fixed transcripts for local decisions.
+A replayed transcript cannot qualify the recorded platform or executable.
+
 ## Tier A assertion replay
 
 The regular plan job [reparses Tier A source](../tools/decision-inventory/tests/plan/source.rs)
@@ -262,21 +292,53 @@ must pass. Unreached changes, surviving changes, unwraps and other failures
 earn no credit. For a reviewed row, losing any outcome or detection fails
 the replay even if another test would catch it.
 
-The exploratory run takes the first reporting thread per observed outcome
-as a test lead. The two profiles can select different leads. Review requires
+The exploratory run keeps the first reporting thread per observed outcome
+and tries up to four more eligible leads, preferring small local fixtures.
+It skips incomplete natural rows. A pattern control gates a successful
+binding without constructing a value. A test that changes a child process
+without reporting its activation in the parent needs its own fixture.
+The two profiles can select different leads. Review requires
 the same detecting test per slot, every input of a predicate, both directions
 of a fallible unit check and the independent observation rule in each
 profile. Review the actual expected effects before adding an E row. The
 runner never edits a ledger. Unobserved paths, unsupported error types,
-ambiguous return types, borrowed SQLite statement chains, pattern bindings,
+ambiguous return types, borrowed SQLite statement chains, unsupported bindings,
 live operations and process lifecycle code need separate fixtures.
 
 Reports live in `target/r1/tier-a/{debug,release}`. The short replay writes
 `reviewed.json`. The full replay writes `results.json`. The comparison checks
 the source, observation and runner fingerprints and writes suggestions to
 `target/r1/tier-a/candidates.json`. A failed run may leave a disposable
-`checkout` there for diagnosis. Inspect and remove only that copy before
-retrying. Keep raw results local. Neither replay runs on every PR.
+`checkout-assertions` there for diagnosis. Inspect and remove only the
+failed copy before retrying. Keep raw results local. Each family has
+separate checkout, build, supervisor and report paths. Different families
+can run in parallel after both observations finish. Run one invocation
+per family and profile at a time. On a busy machine run debug and release
+sequentially so the snapshot and resource fixtures do not contend for
+the same disk. Keep the deadline unchanged on retries.
+
+## Bounded loop replay
+
+The [loop ledger](decisions/tooling-loops.md) requires a natural multiple-item
+exhaustion, bounded prefix trials and a full run where the original test
+detects the omitted second item. The five prefix trials check the original
+body's entry counts and positions. They stop at loop completion. The final
+omission trial runs without this stop. A probe assertion alone cannot
+qualify a loop. Review empty and singleton reachability, malformed inputs
+and other effects independently.
+
+```sh
+manifest=tools/decision-inventory/Cargo.toml
+for flag in '' --release; do
+  cargo +1.100.0 test --offline --locked --manifest-path "$manifest" $flag \
+    --test trace tier_a::loops::replay_reviewed -- --ignored --exact --nocapture
+done
+```
+
+For exploration substitute `tier_a::loops::campaign` and then run
+`tier_a::loops::compare` once. It requires matching invocation ordinals,
+test names and results across profiles. Review the proposed bindings in
+`target/r1/tier-a/loop-candidates.json`. Failed copies use `checkout-loops`.
 
 ## Propagation at a function boundary
 
@@ -285,9 +347,8 @@ specific question. When a successful operand of `?` is replaced by an
 error, does this invocation return that diagnostic without continuing?
 
 Start with `cargo +1.100.0 r1-review` and both [source observations](#compare-executed-rows).
-Run the following in the same Unix checkout. The two replays share a
-working directory with the assertion replay for each profile. Run one
-campaign at a time per profile.
+Run the following in the same Unix checkout. Failed propagation copies
+use `checkout-flow`.
 
 ```sh
 set -e

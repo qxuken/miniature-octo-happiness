@@ -1,5 +1,130 @@
 # Work remaining after the first review checkpoints
 
+## Tier A fixture and mutation batch on 15 December 2026
+
+Starting from `a4eaf886` on #123, the [fixture planner](tooling-review.md#generate-fixture-inputs)
+processed all **6,604** remaining decisions. The evidence audit rejected
+16,999 removals from those decision models and checked duplicates as well.
+For each profile it proposed 12,360 additional events. Dropping any proposed
+event from its local plan left that decision incomplete. These generated
+inputs test the observation rules and never count as executed coverage.
+
+Thirty local fixtures in 22 xtask modules exercise artifact selection,
+receipt and command validation, planning, workload results and recovery
+transcripts. Private copies let the fuzz test target exercise three derive
+modules without changing the proc-macro dependency. On macOS the two
+profiles retained every one of the 1,780 previously reached open decisions
+and reached 583 more, including 108 in derive code. That left 756 with
+complete natural observations, 1,607 partial and 4,241 unseen before
+reviewing the controls.
+
+### What still needs real inputs
+
+For the 4,241 unseen macOS decisions, count the first applicable condition
+in this table. A target can require more than one kind of follow-up.
+
+| First missing prerequisite | Decisions | Follow-up |
+| --- | ---: | --- |
+| Target outside the 13 observed suites | 352 | Add an isolated executable or integration driver with a result oracle. |
+| Cross-package code outside the private macro copies | 74 | Separate the fuzz target from the library build before probing. |
+| Linux-only configuration | 589 | Exercise the native paths with their filesystem or quota prerequisites. |
+| Windows or non-Unix configuration | 506 | Exercise the Windows implementation on its native runner. |
+| No event on the other paths | 2,720 | Add bounded command fixtures or extract pure validation from launch, maintenance and cleanup code. |
+
+Among those unseen decisions, 2,698 are `?` sites. An injected residual
+requires a successful execution of the original operand. Calling a real
+quota driver, replacing a package or interrupting a live worker inside
+the local replay would also require a way to isolate its side effects.
+Synthetic Windows records check the host-side reader only.
+
+### Review of the new controls
+
+The [propagation replay](decisions/tooling-propagation.md) exercised 1,200
+sites in each macOS profile. The 818 previous bindings held. Of the
+322 new bindings, 316 continue to a successful return and six encounter
+a different pinned failure later. In every case the first injected error
+had to reach the function boundary without continuing. Only 47 new sites
+also observed both natural outcomes. A further 48 trials never activated
+and 12 failed the swallowed-error control.
+
+The [loop replay](decisions/tooling-loops.md) tried 258 loops. Of those,
+48 passed the full protocol in both profiles. Only one of those 48
+also saw all five natural iteration events. At 159 sites the original
+test passed despite losing its second item. Another 40 ended in an unwrap
+or other failure on that trial. Eleven failed an earlier bounded trial.
+All 210 remain unqualified by this protocol.
+
+The [assertion replay](decisions/tooling-observed-tier-a.md) tried 851
+changes at 617 naturally complete decisions, using 1,466 test invocations
+in each profile besides the baselines. Both profiles agreed on the 165
+existing bindings and proposed 62 more. One coordinator return already
+qualified through propagation. The `Record` derive field loop at
+`crates/weekend-db-macros/src/record.rs:67` detects losing the first field
+but missed the second. Keep that case open. The remaining 60 sites add
+71 controls, including 24 pattern gates.
+
+**430 new scoped entries** cover 398 xtask decisions, 25 in the fuzz
+test target and seven in the decision inventory. Of these, 108 also
+have complete natural inputs in both macOS profiles. All 13,593 IDs and
+the inventoried source set stayed fixed. After accounting for ledger
+line numbers, all 13,163 other records matched the previous review.
+The [current queue](qualification.md) has **6,174 open decisions**.
+
+### Verification on Rust 1.100.0
+
+| Check | Debug | Release |
+| --- | ---: | ---: |
+| macOS arm64 workspace, all features | 1,635 passed, 21 ignored | 1,635 passed, 21 ignored |
+| Inventory per OS, macOS arm64 and Docker Linux | 86 passed, 15 opt-in | 86 passed, 15 opt-in |
+| Full plan per OS | 1,413 named bindings, 2,786 pairs | 1,413 named bindings, 2,786 pairs |
+| Source checks per OS | 8,571 matched, 42,855 rejected | 8,571 matched, 42,855 rejected |
+| All Tier A models per OS, missing evidence and duplicates | 21,652 | 21,652 |
+| Natural evidence removal checks, macOS / Linux | 4,250 / 4,367 | 4,250 / 4,367 |
+| macOS propagation replay | 4,560 trials at 1,140 sites | 4,560 trials at 1,140 sites |
+| macOS bounded loop replay | 336 trials at 48 sites | 336 trials at 48 sites |
+| macOS assertion replay | 272 controls at 225 sites | 272 controls at 225 sites |
+
+The mutation results are for macOS. Both systems reproduced the source
+summary. Windows MSVC inventory tests were compile-checked only. No CI job
+was added.
+
+| Open decisions by natural inputs | Complete in both profiles | Partial | Unseen |
+| --- | ---: | ---: | ---: |
+| macOS arm64 | 648 | 1,285 | 4,241 |
+| Docker Linux | 676 | 1,359 | 4,139 |
+
+Linux observed two supervisor decisions in debug only, the guard and
+short-circuit expression at byte 18,652 in `xtask/src/supervise.rs`.
+They count as partial. Keep platforms and profiles separate.
+
+### Remaining behavioral work
+
+Start with the per-profile `target/r1/observed/fixture-plan.tsv`. On macOS
+it suggests 12,001 additional events per profile. Each of the 12,348
+remaining rows matches its pre-review plan. For the 3,138 open propagation
+sites, 2,717 lack a successful operand in at least one profile, 361 need
+a separate fixture and 60 had incomplete trials. The other gaps comprise
+1,801 predicates, 668 loops and 567 alternatives.
+
+Keep the scheduled checks separate from PR smoke tests. The mutation runs
+are opt-in. The first attempt to run all six campaigns alongside the
+workspace hit the snapshot fixture's 20-second deadline. The standalone
+debug snapshot baseline took 16.04 seconds under load. The copied resource
+proof fixture also exceeded the deadline in concurrent propagation runs
+and in a standalone debug baseline on a busy host. The same standalone
+debug fixture passed in 7.93 seconds under lower load. The standalone
+release baseline took 8.62 seconds. Stagger profiles and check the standalone
+baseline before retrying. A deadline failure earns no evidence. Retries
+kept the same source, 20-second limit, 1 MiB output cap and cleanup checks.
+
+Of the 648 open macOS decisions with complete natural inputs, 343 lack a
+detected assertion for at least one trial in one or both builds. Another
+304 lack a corresponding assertion trial in at least one build, including
+81 match expressions needing arm-specific checks. The last is the
+first-field-only detection in `Record`. Start there with an invalid
+attribute on a later field. Keep execution evidence distinct from compiler
+MC/DC and release qualification.
+
 ## Tier A batch across the remaining queue on 15 December 2026
 
 Starting at `730474ff` on #123, the [independent audit](tooling-review.md#find-the-missing-outcomes-for-every-tier-a-site)

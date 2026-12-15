@@ -8,6 +8,50 @@ use syn::{
     visit::{self, Visit},
 };
 
+// Discover only test fragments stored alongside the runner. Map a fragment
+// to its original module without modifying the checkout or its source spans.
+fn fixtures() -> &'static BTreeMap<String, Vec<String>> {
+    static FILES: std::sync::OnceLock<BTreeMap<String, Vec<String>>> = std::sync::OnceLock::new();
+    FILES.get_or_init(|| {
+        let mut map = BTreeMap::<String, Vec<String>>::new();
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let tracked = Command::new("git")
+            .current_dir(&base)
+            .args(["ls-files", "-z", "--", "."])
+            .output()
+            .unwrap();
+        assert!(tracked.status.success() && !tracked.stdout.is_empty());
+        for key in std::str::from_utf8(&tracked.stdout)
+            .unwrap()
+            .split_terminator('\0')
+        {
+            let path = base.join(key);
+            assert!(
+                path.symlink_metadata().unwrap().is_file()
+                    && path.extension().is_some_and(|s| s == "rs"),
+                "unexpected fixture {path:?}"
+            );
+            let (family, relative) = key.split_once('/').unwrap();
+            let file = match family {
+                "artifacts" | "planning" | "workloads" => format!("xtask/src/{relative}"),
+                "local" => relative.to_owned(),
+                _ => panic!("unexpected fixture directory {family}"),
+            };
+            assert!(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../..")
+                    .join(&file)
+                    .is_file(),
+                "missing module for {path:?}"
+            );
+            map.entry(file)
+                .or_default()
+                .push(fs::read_to_string(path).unwrap());
+        }
+        map
+    })
+}
+
 fn fingerprint() -> String {
     let mut sha = Sha256::new();
     for input in [
@@ -18,6 +62,7 @@ fn fingerprint() -> String {
     ] {
         sha.update(input.as_bytes());
     }
+    sha.update(serde_json::to_vec(fixtures()).unwrap());
     format!("{:x}", sha.finalize())
 }
 
@@ -258,7 +303,41 @@ fn fixture_source(file: &str, src: &str) -> String {
         out.push_str(include_str!("plan/catalog.rs"));
         out.push_str("\n}\n");
     }
+    if let Some(fragments) = fixtures().get(file) {
+        for fragment in fragments {
+            out.push('\n');
+            out.push_str(fragment);
+            out.push('\n');
+        }
+    }
     out
+}
+
+const FUZZ: &str = "weekend-db-fuzz::weekend_db_fuzz";
+const DERIVES: &str = "crates/weekend-db-macros/src/";
+
+// The fuzz test target imports the macro sources directly, while another
+// dependency compiles them as a proc macro. Only the former has our probes.
+fn stage(root: &Path, target: &str, file: &str, mut output: String) {
+    if target == FUZZ {
+        if let Some(name) = file.strip_prefix(DERIVES) {
+            fs::write(root.join(format!("fuzz/src/__r1_{name}")), output).unwrap();
+            return;
+        }
+        if file == "fuzz/src/derive.rs" {
+            for name in ["model.rs", "record.rs", "resolution.rs"] {
+                let from = format!("../../{DERIVES}{name}");
+                assert_eq!(output.matches(&from).count(), 1);
+                output = output.replace(&from, &format!("__r1_{name}"));
+                let path = root.join(format!("fuzz/src/__r1_{name}"));
+                // The order of the input modules must not matter.
+                if !path.exists() {
+                    fs::copy(root.join(DERIVES).join(name), path).unwrap();
+                }
+            }
+        }
+    }
+    fs::write(root.join(file), output).unwrap();
 }
 
 fn instrument(root: &Path, inventory: &Value, target: &str) -> Vec<(String, String)> {
@@ -275,7 +354,7 @@ fn instrument(root: &Path, inventory: &Value, target: &str) -> Vec<(String, Stri
         }
         let file = d["location"]["file"].as_str().unwrap();
         // Cross-package includes can also compile in an uninstrumented dependency.
-        if target == "weekend-db-fuzz::weekend_db_fuzz" && !file.starts_with("fuzz/src/") {
+        if target == FUZZ && !file.starts_with("fuzz/src/") && !file.starts_with(DERIVES) {
             continue;
         }
         changes.entry(file).or_default().add(id, d);
@@ -291,7 +370,7 @@ fn instrument(root: &Path, inventory: &Value, target: &str) -> Vec<(String, Stri
         edits.visit_file(&syn::parse_file(&instrumented).unwrap());
         let output = edits.emit(&instrumented);
         originals.push((file.to_owned(), src));
-        fs::write(root.join(file), output).unwrap();
+        stage(root, target, file, output);
     }
     let entry = inventory["targets"]
         .as_array()
@@ -435,6 +514,7 @@ fn observe_tooling() {
     }
     let raw = fs::read_to_string(&events).unwrap();
     let mut rows = BTreeMap::new();
+    let mut witnesses = BTreeMap::new();
     for line in raw.lines() {
         let mut fields = line.splitn(3, '\t');
         let id: usize = fields.next().unwrap().parse().unwrap();
@@ -442,6 +522,12 @@ fn observe_tooling() {
         let test = fields.next().unwrap().trim_matches('"');
         let d = &inventory["decisions"][id];
         assert!(suites.contains_key(d["target"].as_str().unwrap()));
+        witnesses
+            .entry(d["id"].as_str().unwrap())
+            .or_insert_with(BTreeMap::new)
+            .entry(code)
+            .or_insert_with(std::collections::BTreeSet::new)
+            .insert(test);
         rows.entry(d["id"].as_str().unwrap())
             .or_insert_with(BTreeMap::new)
             .entry(code)
@@ -458,7 +544,7 @@ fn observe_tooling() {
         "probe":fingerprint(),
         "profile": if cfg!(debug_assertions){"debug"}else{"release"},
         "suites":suites,
-        "rows":rows,
+        "rows":rows,"witnesses":witnesses,
     });
     let output = scratch.join("observations.json");
     fs::write(copy.join("complete"), serde_json::to_vec(&report).unwrap()).unwrap();

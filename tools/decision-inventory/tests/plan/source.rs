@@ -175,6 +175,20 @@ fn propagation(d: &Value, row: &str) -> bool {
             })
 }
 
+fn bounded_loop(d: &Value, row: &str) -> bool {
+    d["kind"] == "for_iteration"
+        && row
+            .strip_suffix(" |")
+            .and_then(|r| r.rsplit_once(" | "))
+            .and_then(|(_, op)| op.strip_prefix("prefix-"))
+            .and_then(|op| op.split_once('='))
+            .is_some_and(|(n, t)| {
+                qualified(t)
+                    && n.parse::<usize>()
+                        .is_ok_and(|i| i < usize::MAX / 10 && i.to_string() == n)
+            })
+}
+
 fn binding(d: &Value, row: &str) -> bool {
     let Some((_, evidence)) = row.strip_suffix(" |").and_then(|r| r.rsplit_once(" | ")) else {
         return false;
@@ -182,6 +196,7 @@ fn binding(d: &Value, row: &str) -> bool {
     let expected = match d["kind"].as_str().unwrap() {
         "try_propagation" => vec!["reject", "accept"],
         "for_iteration" => vec!["omit"],
+        "pattern_test" => vec!["gate"],
         "if" | "match_guard" | "short_circuit_and" | "short_circuit_or" => {
             vec!["invert"; d["conditions"].as_array().unwrap().len()]
         }
@@ -202,6 +217,19 @@ fn binding(d: &Value, row: &str) -> bool {
 #[test]
 fn evidence_needs_each_ordered_operator_and_a_qualified_test() {
     let site = serde_json::json!({"kind":"try_propagation"});
+    let loop_site = serde_json::json!({"kind":"for_iteration"});
+    assert!(bounded_loop(&loop_site, "| E | prefix-0=tests::two |"));
+    assert!(!bounded_loop(&site, "| E | prefix-0=tests::two |"));
+    assert!(!bounded_loop(&loop_site, "| E | prefix-02=tests::two |"));
+    assert!(!bounded_loop(&loop_site, "| E | prefix-2=two |"));
+    assert!(!bounded_loop(
+        &loop_site,
+        &format!("| E | prefix-{}=tests::two |", usize::MAX)
+    ));
+    let pattern = serde_json::json!({"kind":"pattern_test"});
+    assert!(binding(&pattern, "| E | gate/0=tests::matched |"));
+    assert!(!binding(&pattern, "| E | invert/0=tests::matched |"));
+    assert!(!binding(&pattern, "| E | gate/1=tests::matched |"));
     let valid = "| E | reject/0=tests::pass, accept/1=tests::reject |";
     assert!(binding(&site, valid));
     let flow = "| E | propagate=tests::pass |";
@@ -253,9 +281,10 @@ fn tier_a_source_bindings() {
         .collect::<BTreeSet<_>>();
     let mut ids = BTreeSet::new();
     const ASSERTIONS: &str = "docs/decisions/tooling-observed-tier-a.md";
+    const LOOPS: &str = "docs/decisions/tooling-loops.md";
     const FLOW: &str = "docs/decisions/tooling-propagation.md";
     let mut expected = BTreeSet::new();
-    for ledger in [ASSERTIONS, FLOW] {
+    for ledger in [ASSERTIONS, FLOW, LOOPS] {
         let text = fs::read_to_string(root.join(ledger)).unwrap();
         let before = expected.len();
         for line in text.lines().filter(|s| s.starts_with("| E | ")) {
@@ -273,12 +302,9 @@ fn tier_a_source_bindings() {
             assert_eq!(d["target"], r["target"]);
             assert!(targets.contains(d["target"].as_str().unwrap()));
             assert!(ids.insert(d["id"].as_str().unwrap()));
-            for entry in r["historical_rows"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|h| h["reference"] == ASSERTIONS || h["reference"] == FLOW)
-            {
+            for entry in r["historical_rows"].as_array().unwrap().iter().filter(|h| {
+                h["reference"] == ASSERTIONS || h["reference"] == FLOW || h["reference"] == LOOPS
+            }) {
                 let line = entry["row"].as_str().unwrap();
                 assert_eq!(entry["status"], "E");
                 let ledger = entry["reference"].as_str().unwrap();
@@ -286,7 +312,13 @@ fn tier_a_source_bindings() {
                     expected.remove(&(ledger, line.to_owned()))
                         && bound.insert(d["id"].as_str().unwrap())
                 );
-                let check = if ledger == FLOW { propagation } else { binding };
+                let check = if ledger == LOOPS {
+                    bounded_loop
+                } else if ledger == FLOW {
+                    propagation
+                } else {
+                    binding
+                };
                 assert!(check(d, line), "{line}");
             }
             files
