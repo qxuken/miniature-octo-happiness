@@ -104,7 +104,9 @@ impl<'a> Visit<'a> for Instrument {
 // Extra call sites are confined to local unit fixtures. Never unwind across a
 // running process, FFI boundary, pre-exec hook or native maintenance driver.
 fn allowed(target: &str, file: &str, owner: &str, test: &str) -> bool {
-    if owner.contains("visit_") {
+    if owner.contains("visit_")
+        || (file.ends_with("/discovery.rs") && !test.starts_with("catalog::"))
+    {
         return false;
     }
     if eligible(target, file, owner, test) {
@@ -114,6 +116,11 @@ fn allowed(target: &str, file: &str, owner: &str, test: &str) -> bool {
         return false;
     }
     match file {
+        "xtask/src/qualification_net.rs" => matches!(owner, "ready_line" | "loopback_address"),
+        "xtask/src/delivery.rs" => matches!(
+            owner,
+            "json" | "json_bytes" | "read_json" | "read_json_hashed"
+        ),
         "xtask/src/assurance.rs" => {
             matches!(owner, "fresh" | "new_private" | "create" | "from_directory")
         }
@@ -180,7 +187,7 @@ pub(super) fn prepare(
         };
         let test = if let Some(items) = &pinned {
             assert_eq!(items.len(), 1);
-            assert_eq!(items[0].0, "propagate");
+            assert!(items[0].0 == "propagate" || items[0].0.starts_with("later-"));
             items[0].1
         } else {
             debug["rows"][d["id"].as_str().unwrap()]["1"]
@@ -230,16 +237,22 @@ pub(super) fn prepare(
             tests: tests.clone(),
             ..Default::default()
         };
-        edit.visit_file(&syn::parse_file(&src).unwrap());
+        let instrumented = super::super::fixture_source(file, &src);
+        edit.visit_file(&syn::parse_file(&instrumented).unwrap());
         bound.extend(edit.bound);
         if edit.edits.wraps.is_empty() && file != entry {
             continue;
         }
-        let mut output = edit.edits.emit(&src);
+        let mut output = edit.edits.emit(&instrumented);
         if file == entry {
             output.push_str("\n#[allow(dead_code)] mod __flow {\n");
             output.push_str(include_str!("flow_probe.rs"));
-            output.push_str("fn other_error(text:&'static str)->Box<dyn std::any::Any>{");
+            output.push_str(
+                "fn other_error(_ty:std::any::TypeId,text:&'static str)->Box<dyn std::any::Any>{",
+            );
+            if target.starts_with("weekend-sqlite-") {
+                output.push_str("if _ty==std::any::TypeId::of::<rusqlite::Error>(){return Box::new(rusqlite::Error::ToSqlConversionFailure(text.into()))}");
+            }
             output.push_str(if target.starts_with("weekend-decision-") {
                 "Box::new(text)"
             } else {
@@ -278,17 +291,90 @@ fn verdict(status: &str, err: &str, site: usize, mode: usize) -> bool {
     }
 }
 
+// A later failure must be distinguishable from the injected error. Bind
+// the diagnostic in the ledger, without storing arbitrary fixture output.
+fn check_flow(status: &str, err: &str, site: usize, mode: usize, binding: &mut String) -> bool {
+    if mode == 0 || mode == 2 {
+        let prefix = format!("WDB_FLOW {site}/{mode} later ");
+        if let Some(raw) = err.lines().find_map(|l| l.strip_prefix(&prefix)) {
+            let Ok(message) = serde_json::from_str::<String>(raw) else {
+                return false;
+            };
+            if message.trim().is_empty()
+                || message.contains("WDB propagation sentinel")
+                || message.contains("WDB substituted residual")
+            {
+                return false;
+            }
+            let digest = format!("later-{:x}", Sha256::digest(message.as_bytes()));
+            if mode == 0 {
+                *binding = digest;
+            } else if digest != *binding {
+                return false;
+            }
+            let normalized = err.replacen(
+                &format!("{prefix}{raw}"),
+                &format!("WDB_FLOW {site}/{mode} continued"),
+                1,
+            );
+            return verdict(status, &normalized, site, mode);
+        }
+        if mode == 2 && binding != "propagate" {
+            return false;
+        }
+    }
+    verdict(status, err, site, mode)
+}
+
+#[test]
+fn later_failure_must_match_the_unmodified_return() {
+    let baseline = "WDB_REPLAY_APPLIED 12/0\nWDB_FLOW 12/0 later \"missing report\"\n";
+    let swallowed = "WDB_REPLAY_APPLIED 12/2\nWDB_FLOW 12/2 later \"missing report\"\nassertion failed: WDB_OWNER_RESIDUAL 12/2\n";
+    let mut op = "propagate".to_owned();
+    assert!(check_flow("survived", baseline, 12, 0, &mut op));
+    assert!(check_flow("assertion", swallowed, 12, 2, &mut op));
+    for bad in [
+        "different",
+        "",
+        "WDB propagation sentinel",
+        "WDB substituted residual",
+    ] {
+        assert!(!check_flow(
+            "assertion",
+            &swallowed.replace("missing report", bad),
+            12,
+            2,
+            &mut op
+        ));
+    }
+    assert!(!check_flow(
+        "assertion",
+        &swallowed.replace("later \"missing report\"", "continued"),
+        12,
+        2,
+        &mut op
+    ));
+    assert!(!check_flow(
+        "assertion",
+        swallowed,
+        12,
+        2,
+        &mut "propagate".to_owned()
+    ));
+}
+
 pub(super) fn exercise(runner: &Runner<'_>, case: &Case, inv: &Value, lane: usize) -> Value {
     let test = &case.tests[0];
     let site = case.site;
     let mut outcomes = vec![];
+    let mut binding = "propagate".to_owned();
     for mode in 0..4 {
         let (status, err) = runner.trial(
             test,
             Some(&format!("{site}/{mode}")),
             &format!("flow{lane}"),
         );
-        let ok = verdict(status, &err, site, mode);
+        let ok = check_flow(status, &err, site, mode, &mut binding);
         if case.required {
             assert!(
                 ok,
@@ -301,7 +387,7 @@ pub(super) fn exercise(runner: &Runner<'_>, case: &Case, inv: &Value, lane: usiz
             break;
         }
     }
-    json!({"id":inv["decisions"][site]["id"],"test":test,"outcomes":outcomes})
+    json!({"id":inv["decisions"][site]["id"],"test":test,"outcomes":outcomes,"binding":binding})
 }
 
 // The verdict parser and process supervisor must agree. An assertion from the
@@ -434,7 +520,7 @@ fn compare() {
         } else if let (Some(a), Some(b)) = (debug.remove(id), release.remove(id)) {
             if !complete(a) || !complete(b) {
                 "incomplete trial"
-            } else if a["test"] != b["test"] {
+            } else if a["test"] != b["test"] || a["binding"] != b["binding"] {
                 "different fixtures"
             } else {
                 let test = a["test"].as_str().unwrap();
@@ -445,10 +531,10 @@ fn compare() {
                     test
                 ));
                 if let Some(entries) = &pinned {
-                    assert_eq!(*entries, [("propagate", test)]);
+                    assert_eq!(*entries, [(a["binding"].as_str().unwrap(), test)]);
                     "reviewed"
                 } else {
-                    proposed.insert(id, test);
+                    proposed.insert(id, format!("{}={test}", a["binding"].as_str().unwrap()));
                     "review candidate"
                 }
             }

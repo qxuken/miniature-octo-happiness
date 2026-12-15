@@ -26,6 +26,8 @@ residual and `accept` ignores a failed unit check. Single-use changes test
 the fixture's sensitivity at that point. They cannot establish every error
 variant, later iteration, platform, cleanup path or compiler MC/DC.
 
+The extended replay requires the historical gap to stay open without a named control, notice inputs to stay within their package, and the replica helper to distinguish excess output from a timeout. The progress fixture checks that an unavailable sample cannot fabricate a durable revision.
+
 ## Source pins
 
 | Source | SHA-256 |
@@ -226,3 +228,13 @@ variant, later iteration, platform, cleanup path or compiler MC/DC.
 | E | xtask::xtask | xtask/src/trace_model.rs:175:25–175:27 | 6667..6669 | if | expected | invert/0=trace_model::tests::finite_v1_conflicts_and_durable_history |
 | E | xtask::xtask | xtask/src/trace_model.rs:178:25–178:27 | 6786..6788 | if | expected | invert/0=trace_model::tests::finite_v1_conflicts_and_durable_history |
 | E | xtask::xtask | xtask/src/trace_model.rs:239:21–239:23 | 9182..9184 | if | expected | invert/0=trace_model::tests::finite_v1_conflicts_and_durable_history |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/review.rs:678:9–678:11 | 26156..26158 | if | reconcile | invert/0=review::tests::a_historical_gap_row_remains_an_individual_gap |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/review.rs:713:17–713:19 | 28320..28322 | if | reconcile | invert/0=review::tests::a_historical_gap_row_remains_an_individual_gap |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/review.rs:715:17–715:170 | 28476..28629 | short_circuit_and | reconcile | invert/0=review::tests::a_historical_gap_row_remains_an_individual_gap, invert/1=review::tests::a_historical_gap_row_remains_an_individual_gap |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/review.rs:721:27–721:29 | 28970..28972 | if | reconcile | invert/0=review::tests::a_historical_gap_row_remains_an_individual_gap |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/review.rs:721:57–721:59 | 29000..29002 | if | reconcile | invert/0=review::tests::a_historical_gap_row_remains_an_individual_gap |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/review.rs:722:22–722:24 | 29213..29215 | if | reconcile | invert/0=review::tests::a_historical_gap_row_remains_an_individual_gap |
+| E | xtask::xtask | xtask/src/notices.rs:125:22–125:47 | 4348..4373 | match_guard | candidates | invert/0=notices::tests::actual_packages_not_unused_metadata_and_review_gates |
+| E | xtask::xtask | xtask/src/replica_progress.rs:674:9–674:11 | 21257..21259 | if | run_cli | invert/0=replica_progress::tests::excessive_output_is_rejected_before_the_child_deadline |
+| E | xtask::xtask | xtask/src/replica_progress.rs:680:9–680:11 | 21492..21494 | if | run_cli | invert/0=replica_progress::tests::excessive_output_is_rejected_before_the_child_deadline |
+| E | xtask::xtask | xtask/src/replica_progress.rs:169:16–169:18 | 4566..4568 | if | valid | invert/0=replica_progress::tests::relations_and_prior_never_fabricate_durable_progress |

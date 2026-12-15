@@ -317,8 +317,9 @@ fn prepare(
                 format!("{:x}", Sha256::digest(&src)),
                 inventory["files"][file]
             );
-            edits.visit_file(&syn::parse_file(&src).unwrap());
-            let mut output = edits.emit(&src);
+            let instrumented = super::fixture_source(file, &src);
+            edits.visit_file(&syn::parse_file(&instrumented).unwrap());
+            let mut output = edits.emit(&instrumented);
             if file == entry {
                 output.push_str("\n#[allow(dead_code)] mod __changes {\n");
                 output.push_str(include_str!("switches.rs"));
@@ -494,7 +495,22 @@ fn exercise_campaign(reviewed_only: bool, ledger: &str) {
         .collect::<BTreeSet<_>>();
     let mut checked = 0;
     for r in review["records"].as_array().unwrap() {
-        if bindings(r, ledger).is_some() {
+        if let Some(entries) = bindings(r, ledger) {
+            if flow {
+                let row = rows
+                    .iter()
+                    .find(|row| row["id"] == r["id"])
+                    .expect("missing propagation check");
+                assert_eq!(
+                    entries,
+                    [(
+                        row["binding"].as_str().unwrap(),
+                        row["test"].as_str().unwrap()
+                    )],
+                    "changed return at {}",
+                    r["id"]
+                );
+            }
             assert!(
                 seen.contains(r["id"].as_str().unwrap()),
                 "missing required control {}",

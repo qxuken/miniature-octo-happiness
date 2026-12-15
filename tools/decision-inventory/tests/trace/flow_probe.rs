@@ -32,7 +32,7 @@ fn error<E: 'static>(text: &'static str) -> Option<E> {
     } else if ty == TypeId::of::<serde_json::Error>() {
         Box::new(serde_json::Error::io(std::io::Error::other(text)))
     } else {
-        other_error(text)
+        other_error(ty, text)
     };
     e.downcast::<E>().ok().map(|v| *v)
 }
@@ -100,6 +100,10 @@ impl<T> Outcome for Option<T> {
     }
 }
 
+fn later(message: &str) -> bool {
+    !message.trim().is_empty() && !message.contains(EXPECTED) && !message.contains(OTHER)
+}
+
 struct Returned(usize, usize, bool, Option<String>);
 impl Frame {
     pub fn after<T>(&self, site: usize, value: T) -> T {
@@ -117,8 +121,12 @@ impl Frame {
                 // catches only our private payload, after unwinding its locals.
                 resume_unwind(Box::new(Returned(site, mode, continued, message)))
             }
-            if continued && message.is_none() {
-                eprintln!("WDB_FLOW {site}/0 continued");
+            if continued {
+                match message.as_deref() {
+                    None => eprintln!("WDB_FLOW {site}/0 continued"),
+                    Some(m) if later(m) => eprintln!("WDB_FLOW {site}/0 later {m:?}"),
+                    _ => {}
+                }
             }
         }
         result
@@ -149,10 +157,11 @@ pub fn fixture<T: Completion>(body: impl FnOnce() -> T + std::panic::UnwindSafe)
         .downcast::<Returned>()
         .unwrap_or_else(|other| resume_unwind(other));
     let observed = match (continued, message.as_deref()) {
-        (true, None) => "continued",
-        (false, Some(EXPECTED)) => "propagated",
-        (false, Some(OTHER)) => "substituted",
-        _ => "other",
+        (true, None) => "continued".to_owned(),
+        (true, Some(m)) if later(m) => format!("later {m:?}"),
+        (false, Some(EXPECTED)) => "propagated".to_owned(),
+        (false, Some(OTHER)) => "substituted".to_owned(),
+        _ => "other".to_owned(),
     };
     eprintln!("WDB_FLOW {site}/{mode} {observed}");
     assert_eq!(

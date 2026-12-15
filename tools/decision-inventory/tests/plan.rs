@@ -168,7 +168,7 @@ mod source;
 mod flow {
     include!("trace/flow_probe.rs");
 
-    fn other_error(text: &'static str) -> Box<dyn Any> {
+    fn other_error(_: std::any::TypeId, text: &'static str) -> Box<dyn Any> {
         Box::new(text)
     }
 
@@ -224,3 +224,15 @@ mod flow {
         assert!(error::<u8>(EXPECTED).is_none());
     }
 }
+
+// Exercise production discovery against tiny workspaces without scanning the
+// developer's checkout. The same fixtures run in the instrumented binary.
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+fn hash(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(bytes))
+}
+#[path = "plan/catalog.rs"]
+mod catalog;
+#[path = "../src/discovery.rs"]
+mod discovery;

@@ -176,6 +176,47 @@ witness references. Keep the raw profile outputs local.
 | [Inventory and comparator](decisions/tooling-observed-inventory.md) | Both profiles satisfy the source rule | G pending control review |
 | [Deterministic replay](decisions/tooling-observed-replay.md) | Both profiles satisfy the source rule | G pending control review |
 
+## Find the missing outcomes for every Tier A site
+
+After both source observations, run the [independent audit](../tools/decision-inventory/tests/trace/obligations.rs).
+It reads both profiles in a single invocation. Use `--release` before
+`--test` to repeat the audit with the optimized checker.
+
+```sh
+cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml \
+  --test trace obligations::audit_all -- --ignored --exact --nocapture
+head target/r1/observed/obligations.tsv
+```
+
+The file contains one row per open decision. Look up its ID in
+`target/r1/review/inventory.json` for the operand text and source location.
+Each profile has its own column. Two empty columns mean the source rule
+passed in both profiles. Review effects and mutation controls before
+recording a disposition.
+
+| Missing entry | Fixture to add |
+| --- | --- |
+| `continued`, `residual` | Reach a successful operand or the first real failure of the selected call. |
+| `first`, `later` | Yield an item, then a second item. |
+| `end-empty`, `end-one`, `end-many` | Exhaust the iterator after zero, one or at least two items. |
+| `arm-N` | Enter the zero-based match arm, including its guard. Repeated pattern text still identifies different arms. |
+| `true`, `false` | Exercise the missing binary outcome. |
+| `atom-N` | Supply an independent pair for that zero-based operand. |
+
+For compound conditions the audit builds an expression tree and enumerates
+Boolean inputs using Rust short circuiting. Two observed rows must admit
+full inputs that differ only at the selected atom and change the result.
+This cross-checks the observation classifier's mask arithmetic. A row with
+an impossible skip or result fails the audit. Each current decision fits
+the trace's 15-atom limit.
+
+The audit also tests the classifier with a complete set of possible rows,
+removes the evidence for each required outcome, and duplicates the surviving
+rows. Each distinct removal must prevent a complete verdict. The same
+controls run on complete natural evidence within each profile. These
+controls test the classifier. Synthetic inputs never enter the observation
+report or qualify a site. Keep the generated TSV local.
+
 ## Tier A assertion replay
 
 The regular plan job [reparses Tier A source](../tools/decision-inventory/tests/plan/source.rs)
@@ -278,14 +319,28 @@ pass with injection disabled. A new process then runs each trial under
 the same deadline, output and cleanup checks as the assertion replay.
 The debug xtask copy optimizes the SHA-256 dependency for large fixtures.
 
-1. Keep the first successful operand. Require the continuation, a
-   successful function return and a passing test.
+1. Keep the first successful operand. Require the continuation, the
+   pinned function outcome and a passing test.
 2. Replace that operand with a typed error. Require an early return and
    the exact sentinel diagnostic.
 3. Swallow the injected error by using the original success value.
-   Require the continuation, success and rejection by the return assertion.
+   Require the continuation, the pinned outcome and rejection by the
+   return assertion.
 4. Substitute a second error. Require an early return with the second
    diagnostic and rejection by the same assertion.
+
+For `propagate` the pinned outcome is success. A fixture may also
+deliberately reject a later step. In that case `later-<sha256>` binds
+the original diagnostic in both profiles, including when the injected
+error is swallowed. An empty, substituted or changing diagnostic cannot
+satisfy that contract. A different error later in the function can no
+longer stand in for the injected one.
+
+The [workspace fixtures](../tools/decision-inventory/tests/plan/catalog.rs)
+exercise the production discovery code against temporary Cargo projects.
+They run as ordinary plan tests. In a disposable copy the same tests are
+appended after the last inventoried byte of the inventory binary's entry
+point. This preserves all original source offsets.
 
 In the disposable copy, the original `?` still performs the conversion.
 The [probe](../tools/decision-inventory/tests/trace/flow_probe.rs) wraps
@@ -297,7 +352,8 @@ stops the fault trial at the function boundary. It cannot establish caller
 behavior, cleanup, rollback, concrete error identity or compiler MC/DC.
 
 Real failures remain untouched. The probe can construct I/O, string,
-static string slice, boxed error, JSON I/O and selected anyhow errors.
+static string slice, boxed error, JSON I/O, SQLite conversion and selected
+anyhow errors.
 It skips absence, unsupported conversions, closures with their own return
 boundary, async bodies and pre-exec hooks. Use dedicated fixtures for
 native operations and process lifetimes.

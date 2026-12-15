@@ -14,6 +14,7 @@ fn fingerprint() -> String {
         include_str!("trace.rs"),
         include_str!("trace/probes.rs"),
         include_str!("trace/check.rs"),
+        include_str!("plan/catalog.rs"),
     ] {
         sha.update(input.as_bytes());
     }
@@ -248,6 +249,18 @@ impl<'ast> Visit<'ast> for Edits {
     }
 }
 
+// Append only after all inventoried bytes. The normal plan suite exercises
+// these same fixtures without instrumentation.
+fn fixture_source(file: &str, src: &str) -> String {
+    let mut out = src.to_owned();
+    if file == "tools/decision-inventory/src/main.rs" {
+        out.push_str("\n#[cfg(test)] mod catalog {\n");
+        out.push_str(include_str!("plan/catalog.rs"));
+        out.push_str("\n}\n");
+    }
+    out
+}
+
 fn instrument(root: &Path, inventory: &Value, target: &str) -> Vec<(String, String)> {
     let mut originals = vec![];
     let mut changes = BTreeMap::<&str, Edits>::new();
@@ -274,8 +287,9 @@ fn instrument(root: &Path, inventory: &Value, target: &str) -> Vec<(String, Stri
             inventory["files"][file],
             "{file}"
         );
-        edits.visit_file(&syn::parse_file(&src).unwrap());
-        let output = edits.emit(&src);
+        let instrumented = fixture_source(file, &src);
+        edits.visit_file(&syn::parse_file(&instrumented).unwrap());
+        let output = edits.emit(&instrumented);
         originals.push((file.to_owned(), src));
         fs::write(root.join(file), output).unwrap();
     }
@@ -530,3 +544,6 @@ fn example(copy: &Path, name: &str, marker: &str, command: impl Fn() -> Command)
 #[cfg(unix)]
 #[path = "trace/tier_a.rs"]
 mod tier_a;
+
+#[path = "trace/obligations.rs"]
+mod obligations;

@@ -1,5 +1,76 @@
 # Work remaining after the first review checkpoints
 
+## Tier A batch across the remaining queue on 15 December 2026
+
+Starting at `730474ff` on #123, the [independent audit](tooling-review.md#find-the-missing-outcomes-for-every-tier-a-site)
+tested the evidence rules for **all 6,772 open sites**. It tried 17,336
+distinct ways of removing required outcomes from those sites and repeated
+each with duplicate evidence. The 8,571 Tier A sites together accounted
+for 21,652 such removals per profile. All incomplete sets were rejected.
+Only real execution with reviewed controls changes an individual disposition.
+
+The [propagation ledger](decisions/tooling-propagation.md) adds 158 sites
+and the [assertion ledger](decisions/tooling-observed-tier-a.md) adds ten.
+The 168 new entries cover 85 decisions in xtask, 56 in the inventory and
+27 in the SQLite comparator. The source set and all 13,593 IDs stayed
+fixed. The other records match the previous review after accounting for
+ledger line shifts. **6,604 decisions remain open** in the
+[current summary](qualification.md).
+
+Three temporary workspaces exercise discovery through Git, a filesystem
+walk and malformed catalogs. They reached 103 of 104 previously unseen
+discovery decisions. The SQLite comparator now accepts an injected
+conversion error. At 79 new propagation sites the enclosing function
+returned success. In the other 79 a later step failed. The latter require
+an identical pinned diagnostic on both continuation paths and across
+profiles. Only 20 of these 158 sites also saw both natural outcomes in
+the two macOS profiles.
+
+The assertion campaign tried 1,767 changes at 1,213 sites per macOS
+profile. Eleven new controls detected changes in inventory reconciliation,
+notice selection and replica progress. Both previously deferred output-limit
+guards failed the intended assertion on the fixed helper fixture.
+
+| Rust 1.100.0 check | Debug | Release |
+| --- | ---: | ---: |
+| macOS arm64 workspace, all features | 1,635 passed, 21 ignored | 1,635 passed, 21 ignored |
+| Inventory tests per OS on macOS arm64 and Docker Linux | 84 passed, 12 opt-in | 84 passed, 12 opt-in |
+| Full plan per OS | 983 bindings, 2,833 pairs | 983 bindings, 2,833 pairs |
+| Source checks per OS | 8,571 matched, 42,855 rejected | 8,571 matched, 42,855 rejected |
+| macOS natural evidence removal checks | 3,788 | 3,788 |
+| Docker Linux natural evidence removal checks | 3,905 | 3,905 |
+| macOS propagation exploration | 818 complete of 873 | 818 complete of 873 |
+| macOS propagation replay | 3,272 trials at 818 sites | 3,272 trials at 818 sites |
+| macOS named assertion replay | 201 controls at 165 sites | 201 controls at 165 sites |
+
+All three propagation test binaries matched the exploration hashes within
+each profile. The pinned tests reproduced all four outcomes by decision
+ID, including rejection of 818 swallowed and 818 substituted errors per
+profile.
+
+### Open behavioral work
+
+| Host | Complete natural observations in both profiles | Partial | Unseen |
+| --- | ---: | ---: | ---: |
+| macOS arm64 | 561 | 1,219 | 4,824 |
+| Docker Linux | 589 | 1,294 | 4,721 |
+
+Linux reached 144 sites that macOS missed, including 39 in the quota
+host, 36 in writeback and 33 in the quota oracle. macOS reached 41
+sites that Linux missed, including 36 in supervision. These are unit-test
+observations. They do not exercise actual volume exhaustion or physical
+power loss. The named mutation results above are macOS only. Windows
+MSVC inventory tests were compile-checked only.
+
+Use the local `target/r1/observed/obligations.tsv` per platform. Review
+the effect of each complete pair before accepting it. For the 3,460
+open propagation checks on macOS, 3,101 lack a successful operand in
+both builds, 304 need separate fixtures and 55 have incomplete trials.
+Of the latter, 43 never activated and 12 failed to reproduce the required
+return on the swallowed-error control. The other open decisions are 1,837
+predicates, 716 loops and 591 alternatives. Compiler MC/DC remains
+unmeasured.
+
 ## Tier A propagation on 15 December 2026
 
 Starting at `5290ae0f` on #122, the [comparison](tooling-review.md#propagation-at-a-function-boundary)

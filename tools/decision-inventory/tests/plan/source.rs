@@ -163,8 +163,16 @@ fn propagation(d: &Value, row: &str) -> bool {
         && row
             .strip_suffix(" |")
             .and_then(|s| s.rsplit_once(" | "))
-            .and_then(|(_, field)| field.strip_prefix("propagate="))
-            .is_some_and(qualified)
+            .and_then(|(_, field)| field.split_once('='))
+            .is_some_and(|(op, test)| {
+                qualified(test)
+                    && (op == "propagate"
+                        || op.strip_prefix("later-").is_some_and(|s| {
+                            s.len() == 64
+                                && s.bytes()
+                                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                        }))
+            })
 }
 
 fn binding(d: &Value, row: &str) -> bool {
@@ -198,6 +206,11 @@ fn evidence_needs_each_ordered_operator_and_a_qualified_test() {
     assert!(binding(&site, valid));
     let flow = "| E | propagate=tests::pass |";
     assert!(propagation(&site, flow));
+    assert!(!propagation(&site, "| E | later-123=tests::a |"));
+    assert!(propagation(
+        &site,
+        &format!("| E | later-{}=tests::a |", "b".repeat(64))
+    ));
     assert!(!binding(&site, flow));
     assert!(!propagation(&site, valid));
     assert!(!propagation(&serde_json::json!({"kind":"if"}), flow));
