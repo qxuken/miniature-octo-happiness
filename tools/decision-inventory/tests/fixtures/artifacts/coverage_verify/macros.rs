@@ -170,4 +170,43 @@ mod tests_artifacts {
         assert!(rejected.get("report").is_none());
         Ok(())
     }
+
+    #[test]
+    fn compiler_success_for_an_invalid_ui_case_stops_collection_at_that_case() -> Result<()> {
+        use crate::coverage::tests_artifacts::script;
+        let tmp = Scratch::new(&std::env::temp_dir(), "ui-collection")?;
+        let root = tmp.path();
+        let driver = fixture(root)?;
+        let rustc = root.join("bin/rustc");
+        script(
+            &root.join("bin/cargo"),
+            r#"test "$2 $3 $4 $5 $6" = 'build --locked --offline -p weekend-db-macros'
+/bin/mkdir -p "$CARGO_TARGET_DIR/debug"
+printf library > "$CARGO_TARGET_DIR/debug/$LIBRARY""#
+                .replace("$LIBRARY", library(Path::new("")).to_str().unwrap())
+                .as_str(),
+        )?;
+        script(
+            &rustc,
+            r#"case "$*" in *ui00.rs*) exit 1;; *ui01.rs*) exit 0;; *) exit 9;; esac"#,
+        )?;
+        let mut campaign =
+            Campaign::detached(&driver, Path::new("receipt"), "compiler transcript")?;
+        assert!(collect(&mut campaign, &rustc).is_err());
+        let rows = campaign.evidence["commands"].as_array().unwrap();
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[1]["name"], "ui00");
+        assert_eq!(rows[1]["exit_code"], 1);
+        assert_eq!(rows[2]["name"], "ui01");
+        assert_eq!(rows[2]["exit_code"], 0);
+        assert_eq!(fs::read_to_string(library(&campaign.output))?, "library");
+        for (i, (derive, src, ..)) in ui::CASES.iter().take(2).enumerate() {
+            assert_eq!(
+                fs::read_to_string(campaign.output.join(format!("ui{i:02}.rs")))?,
+                format!("#[derive(weekend_db_macros::{derive})]\n{src}\n")
+            );
+        }
+        assert!(!campaign.output.join("ui02.rs").exists());
+        Ok(())
+    }
 }

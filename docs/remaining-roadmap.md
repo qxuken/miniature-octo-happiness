@@ -1,5 +1,77 @@
 # Work remaining after the first review checkpoints
 
+## Tier A review across the 4,821 open decisions on 17 December 2026
+
+From `df5a8f8f`, the [queue](qualification.md) fell by **425** to
+**4,396**. The new rows cover 56 source files. Of these decisions, 343
+belong to xtask, 56 to the inventory and 26 to the compound resource
+binary. The source set and all 13,593 IDs stayed fixed. The other
+13,168 records matched after accounting for shifted ledger line numbers.
+
+| Reviewed contract | Added | Also complete on natural inputs in both macOS profiles |
+| --- | ---: | ---: |
+| [Function or callback return](decisions/tooling-propagation.md) | 295 | 27 |
+| [Bounded iteration and second-item omission](decisions/tooling-loops.md) | 47 | 10 |
+| [Assertions on conditions and arms](decisions/tooling-observed-tier-a.md) | 83 | 83 |
+| Total | 425 | 120 |
+
+On macOS the 54 additional tests use private Cargo projects, small resource databases,
+fixed digest expectations and offline command transcripts. They check
+decisions in the controllers, including the distinction between a local
+revision and a follower's durable receipt. They do not qualify the real
+tools, machines or system failures represented by those transcripts.
+Controlled returns and bounded loops do not supply missing natural
+outcomes. These counts do not measure compiler MC/DC.
+
+### Reuse and verification
+
+- Discovery can now try four eligible tests, restarting the entire
+  contract each time. Seventeen accepted loops needed another test
+  in both builds. No propagation credit depended on a retry. Previously
+  accepted controls remained bound to their exact fixtures.
+- Both macOS profiles reached 423 previously unseen open decisions
+  without losing a previously observed one. Of the new propagation
+  bindings, 256 expect normal continuation without a fault and 39 pin
+  a later error message. The function must return the injected error
+  immediately in either case.
+- Rust 1.100.0 on macOS arm64 passed 1,635 workspace tests with 21
+  ignored per profile. Formatting, inventory Clippy, the Windows MSVC
+  test compile check, the profile comparisons and the plan tests passed.
+  Docker Linux and macOS passed debug and release inventory tests,
+  observations and obligation audits. Their inventory and reconciliation
+  files matched byte for byte. Linux also passed the operational smoke
+  tests. The mutation campaigns ran on macOS.
+- Each profile reproduced 876 assertion controls at 545 decisions,
+  144 loop bindings in 1,026 trials and 2,502 propagation bindings in
+  10,008 trials. The receipt checks matched all six pinned runs to
+  discovery. They compare inputs, exact tests and outcomes. Discovery
+  can instrument additional witnesses, so the disposable binaries can
+  differ. The new report contains all 8,792 open decision/profile pairs.
+
+### Remaining decisions
+
+| Host | Complete natural observations | Partial | Unseen |
+| --- | ---: | ---: | ---: |
+| macOS | 648 | 1,325 | 2,423 |
+| Docker Linux | 680 | 1,319 | 2,397 |
+
+1. Use the [replay diagnostics](tooling-review.md#tier-a-assertion-replay)
+   with the fixture plan. Of 1,776 open propagation decisions, 1,445 need a successful
+   operand on macOS, 242 need a separate fixture and 89 had incomplete
+   trials. The remaining queue includes 572 loops, 1,523 predicates
+   and 525 other decisions. The planner proposes 7,792 missing events
+   per profile. It groups 3,924 observed events at 1,890 open sites
+   into 285 candidate setups.
+2. Review whether to admit the standalone
+   `weekend-resource-envelope::weekend-resource-envelope` target to the
+   manifest's historical evidence list. Four loop comparisons and one
+   predicate matched on both profiles but remain open outside that list.
+   Keep the compound binary's evidence separate.
+3. Design Linux-specific controls for the 153 sites reached on Linux
+   and absent from both macOS runs, including the quota host, writeback,
+   oracle and guest. Keep live process cleanup and real volume ownership
+   out of offline mutations.
+
 ## Tier A tooling and CI selection on 16 December 2026
 
 Starting at `ff9b9f54`, this batch audited all 5,338 open decisions. It

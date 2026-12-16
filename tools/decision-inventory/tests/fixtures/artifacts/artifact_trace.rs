@@ -376,4 +376,50 @@ esac"#,
         }
         Ok(())
     }
+    #[test]
+    fn vendor_overlay_checks_every_manifest_before_starting_tools() -> Result<()> {
+        for (contents, reason) in [
+            (
+                "[package]\npublish=true",
+                "packaged Rust crate must declare publish=false",
+            ),
+            ("[package", "unclosed table"),
+        ] {
+            let tmp = Scratch::new(&std::env::temp_dir(), "trace-overlay")?;
+            let root = tmp.path();
+            let (driver, pkg) = trace_package(root)?;
+            let work = root.join("work");
+            let mut campaign = Campaign::detached(&driver, &work, "overlay validation")?;
+            assert_eq!(
+                local(&mut campaign, &work, "fixture", None)
+                    .unwrap_err()
+                    .to_string(),
+                "package is not for the native platform"
+            );
+            copy_tree(&pkg, &work.join("relocated-package"))?;
+            copy_tree(&pkg, &work.join("relocated-source"))?;
+            copy_tree(&root.join("tools/artifact-trace"), &work.join("inputs"))?;
+            fs::create_dir_all(work.join("vendor"))?;
+            let source = work.join("relocated-source/rust-source");
+            fs::write(source.join("Cargo.toml"), "[workspace]")?;
+            fs::create_dir_all(source.join("z-unused"))?;
+            fs::write(source.join("z-unused/Cargo.toml"), contents)?;
+            let err = local(&mut campaign, &work, "fixture", None).unwrap_err();
+            assert!(err.to_string().contains(reason), "{err}");
+            let overlay = work.join("source-overlay");
+            let config: toml::Table =
+                toml::from_str(&fs::read_to_string(overlay.join(".cargo/config.toml"))?)?;
+            assert_eq!(
+                config["source"]["trace-vendor"]["directory"].as_str(),
+                work.join("vendor").to_str()
+            );
+            assert!(campaign.evidence["commands"].as_array().unwrap().is_empty());
+            assert!(!source.join(".cargo").exists());
+            assert_eq!(
+                fs::read_to_string(source.join("examples/rust_package/src/main.rs"))?,
+                "displaced source"
+            );
+        }
+        Ok(())
+    }
 }

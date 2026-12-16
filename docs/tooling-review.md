@@ -299,6 +299,17 @@ configuration still applies.
 
 Use isolated directories and fixed transcripts for local decisions.
 A replayed transcript cannot qualify the recorded platform or executable.
+The two resource-envelope binaries run their own unit tests. Their
+replays accept only `tests_local` witnesses. The fixtures use small
+databases, fixed digest expectations and private scratch directories.
+The near-cap benchmarks and quota campaigns still require separate runs.
+
+Loop and propagation discovery can try up to four eligible witnesses
+for each open site. Each attempt starts with a fresh contract. The first
+complete attempt supplies the whole row. If all attempts fail, the first
+row remains in the report. The campaign log records incomplete attempts.
+An invalid process result aborts the campaign. A reviewed site always
+uses exactly its pinned test, even during discovery.
 
 ## Tier A assertion replay
 
@@ -399,6 +410,17 @@ cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/
   --test trace obligations::receipts::check_replays -- --exact --ignored --nocapture
 ```
 
+After checking all six replay reports, this command writes
+`target/r1/tier-a/gap-trials.tsv`. Join it to `fixture-plan.tsv` by
+decision ID and profile. The historical target flag identifies which
+targets the current manifest admits for ledger reconciliation. For open
+loops and propagation sites the report distinguishes missing input from
+an unattempted control and gives the first failed trial number, counting
+from one. The last column lists the binding, test and trial count. For
+other decisions it lists each operator, operand slot, last test and
+verdict. An inspection flag calls for review even when a trial passed.
+The report cannot change the manifest or assign a disposition.
+
 The [receipt check](../tools/decision-inventory/tests/trace/receipts.rs)
 recomputes the observation digest and runner fingerprint. Each pin must
 have one short result and the same detection in the full campaign.
@@ -473,8 +495,9 @@ tail -n +2 target/r1/tier-a/open.tsv | cut -f2,5 | sort | uniq -c
 The [runner](../tools/decision-inventory/tests/trace/propagation.rs)
 uses standalone unit fixtures in xtask, the inventory, the SQLite
 comparator and private copies of the derive modules in the fuzz test
-target. For an unpinned site it tries the same eligible debug witness across both
-profiles, since scheduling can change which test reports first. Each
+target. For an unpinned site it tries the same ordered list of eligible
+debug witnesses across both profiles, since scheduling can change which
+test reports first. Both profiles must agree on the winning test. Each
 build must actually reach the site. Each named fixture first has to
 pass with injection disabled. A new process then runs each trial under
 the same deadline, output and cleanup checks as the assertion replay.
@@ -501,7 +524,11 @@ The [workspace fixtures](../tools/decision-inventory/tests/plan/catalog.rs)
 exercise the production discovery code against temporary Cargo projects.
 They run as ordinary plan tests. In a disposable copy the same tests are
 appended after the last inventoried byte of the inventory binary's entry
-point. This preserves all original source offsets.
+point. The [CLI fixture](../tools/decision-inventory/tests/fixtures/local/tools/decision-inventory/src/main.rs)
+also supplies arguments through a thread-local iterator. The runner replaces
+one `env::args()` call with an equal-length `cli::args()` call in that copy.
+Argument parsing, scope discovery and reporting still use the original
+functions and all source offsets stay fixed.
 
 In the disposable copy, the original `?` still performs the conversion.
 The [probe](../tools/decision-inventory/tests/trace/flow_probe.rs) wraps
@@ -513,8 +540,15 @@ stops the fault trial at the function boundary. It cannot establish caller
 behavior, cleanup, rollback, concrete error identity or compiler MC/DC.
 
 Real failures remain untouched. The probe can construct I/O, string,
-static string slice, boxed error, JSON I/O, SQLite conversion, syn and
-selected anyhow errors. Synchronous block closures with an explicit
+static string slice, boxed error, JSON I/O, SQLite conversion, TOML,
+regex, syn and selected anyhow errors. For integer parsing, UTF-8
+decoding and interior NUL errors, it obtains two real failures from the
+standard library. Their full messages must be distinct and nonempty.
+Only an exact match after conversion identifies either error. A later
+failure with the same message as either injected error disqualifies the
+trial.
+
+Synchronous block closures with an explicit
 `Result` return type, syn's `parse_nested_meta` callbacks and immediately
 invoked zero-argument closures ending in `Ok(...)` get their own return
 probe. An error inside one of these callbacks qualifies

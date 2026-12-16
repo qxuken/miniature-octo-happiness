@@ -180,4 +180,42 @@ esac"#,
         );
         Ok(())
     }
+
+    #[test]
+    fn wrong_native_architecture_stops_before_compiler_selection() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "msrv-host-mismatch")?;
+        let root = tmp.path();
+        let driver = fixture(root)?;
+        fs::write(root.join("Cargo.toml"), "[package]\nrust-version='1.100'")?;
+        script(
+            &root.join("bin/uname"),
+            r#"case "$1" in
+-a) printf kernel ;;
+-m) test -d "$TMPDIR";printf wrong ;;
+*) exit 8 ;;
+esac"#,
+        )?;
+        let out = root.join("receipt");
+        let err = run(
+            &driver,
+            Options {
+                output: out.clone(),
+                odin: false,
+                isolated: false,
+            },
+        )
+        .unwrap_err();
+        let expected = if cfg!(target_os = "macos") {
+            "native arm64 macOS required"
+        } else {
+            "native Linux architecture mismatch"
+        };
+        assert_eq!(err.to_string(), expected);
+        let report: Value = serde_json::from_slice(&fs::read(out.join("evidence.json"))?)?;
+        assert_eq!(report["passed"], false);
+        assert_eq!(report["kernel"], "kernel");
+        let cmds = report["commands"].as_array().unwrap();
+        assert_eq!(cmds.last().unwrap()["name"], "machine");
+        Ok(())
+    }
 }

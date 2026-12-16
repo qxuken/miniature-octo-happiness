@@ -76,12 +76,8 @@ pub(super) fn prepare(
     obs: &Value,
     target: &str,
 ) -> (Vec<Case>, Vec<(PathBuf, String)>) {
-    let prefix = match target {
-        "xtask::xtask" => "xtask/src/",
-        "weekend-decision-inventory::weekend-decision-inventory" => "tools/decision-inventory/src/",
-        "weekend-db-fuzz::weekend_db_fuzz" => "fuzz/src/",
-        "weekend-sqlite-baseline::sqlite-comparator" => "tools/sqlite-baseline/src/",
-        _ => return (vec![], vec![]),
+    let Some(prefix) = fixture_prefix(target) else {
+        return (vec![], vec![]);
     };
     let mut cases = vec![];
     let mut edits = BTreeMap::<&str, Instrument>::new();
@@ -124,7 +120,21 @@ pub(super) fn prepare(
             name
         };
         assert!(eligible(target, file, owner, test));
-        tests.insert(test.rsplit("::").next().unwrap().to_owned());
+        let mut selected = vec![test.to_owned()];
+        if pinned.is_none() {
+            selected.extend(
+                names
+                    .iter()
+                    .filter(|n| n.as_str() != test && eligible(target, file, owner, n))
+                    .take(3)
+                    .cloned(),
+            );
+        }
+        tests.extend(
+            selected
+                .iter()
+                .map(|t| t.rsplit("::").next().unwrap().to_owned()),
+        );
         edits
             .entry(file)
             .or_default()
@@ -133,7 +143,7 @@ pub(super) fn prepare(
         cases.push(Case {
             site,
             slot: 0,
-            tests: vec![test.to_owned()],
+            tests: selected,
             change: "loop",
             required: pinned.is_some(),
         });
@@ -240,9 +250,14 @@ fn a_break_wrong_item_or_unrelated_failure_cannot_verify_a_loop() {
     assert_eq!(outcome("assertion", omission, "31/6", 6), Some(0));
 }
 
-pub(super) fn exercise(runner: &Runner<'_>, c: &Case, inv: &Value, lane: usize) -> Value {
+pub(super) fn exercise(
+    runner: &Runner<'_>,
+    c: &Case,
+    inv: &Value,
+    lane: usize,
+    test: &str,
+) -> Value {
     let site = c.site;
-    let test = &c.tests[0];
     let mut trials = vec![];
     let mut nth = 0;
     let mut binding = "prefix";
@@ -283,7 +298,7 @@ fn clean_omission(err: &str, key: &str) -> bool {
             .eq([format!("WDB_REPLAY_APPLIED {key}")])
 }
 
-fn complete(row: &Value) -> bool {
+pub(super) fn complete(row: &Value) -> bool {
     let Some((op, n)) = row["binding"].as_str().and_then(|s| s.split_once('-')) else {
         return false;
     };

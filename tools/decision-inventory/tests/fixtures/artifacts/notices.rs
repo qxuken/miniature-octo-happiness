@@ -136,4 +136,51 @@ mod tests_artifacts {
         }
         Ok(())
     }
+    #[test]
+    fn workspace_and_package_notice_discovery_have_distinct_boundaries() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "notice-layout")?;
+        let workspace = tmp.path();
+        let package = workspace.join("packages/inner");
+        let destination = package.join("output");
+        for file in [
+            "LICENSE",
+            "other/NOTICE",
+            "packages/inner/COPYING",
+            "packages/inner/NOTICE/details",
+            "packages/inner/target/NOTICE",
+            "packages/inner/.git/COPYING",
+            "packages/inner/output/LICENSE",
+        ] {
+            let path = workspace.join(file);
+            fs::create_dir_all(path.parent().unwrap())?;
+            fs::write(path, file)?;
+        }
+        fs::write(package.join("NOTICE/empty"), "")?;
+        let manifest = package.join("Cargo.toml");
+        let meta = json!({"manifest_path":manifest,"license_file":"NOTICE/empty"});
+        let (paths, issues) = candidates(&meta, workspace, &destination)?;
+        assert_eq!(
+            paths,
+            [
+                (workspace.join("LICENSE"), workspace.to_owned()),
+                (package.join("COPYING"), package.clone()),
+                (package.join("NOTICE/details"), package.clone()),
+            ]
+        );
+        assert_eq!(
+            issues,
+            [format!(
+                "notice file is empty: {}",
+                Path::new("NOTICE").join("empty").display()
+            )]
+        );
+        let foreign = json!({"manifest_path":manifest,"source":"registry+fixture"});
+        let (registry, issues) = candidates(&foreign, workspace, &destination)?;
+        assert_eq!(registry, paths[1..]);
+        assert!(issues.is_empty());
+        assert_eq!(relative(workspace, &package), Path::new("../.."));
+        assert_eq!(relative(&package, &package), Path::new(""));
+        assert!(!nonempty_file(&package));
+        Ok(())
+    }
 }

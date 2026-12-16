@@ -35,6 +35,69 @@ fn error<E: 'static>(text: &'static str) -> Option<E> {
     e.downcast::<E>().ok().map(|v| *v)
 }
 
+// Some standard errors have no message constructor. Obtain two distinct
+// errors from real library operations. Compare the complete Display string
+// after the owner's conversion, and reject collisions with a later failure.
+struct Faults<E> {
+    expected: E,
+    substituted: E,
+    labels: [String; 2],
+}
+
+fn faults<E: 'static>() -> Option<Faults<E>> {
+    use std::any::TypeId;
+    fn pair<E: 'static, T: Display + 'static>(expected: T, substituted: T) -> Option<Faults<E>> {
+        let labels = [expected.to_string(), substituted.to_string()];
+        if labels[0] == labels[1] || !labels.iter().all(|s| later(s)) {
+            return None;
+        }
+        let convert = |v: T| {
+            (Box::new(v) as Box<dyn Any>)
+                .downcast::<E>()
+                .ok()
+                .map(|v| *v)
+        };
+        Some(Faults {
+            expected: convert(expected)?,
+            substituted: convert(substituted)?,
+            labels,
+        })
+    }
+    let ty = TypeId::of::<E>();
+    if ty == TypeId::of::<std::num::ParseIntError>() {
+        return pair(
+            "".parse::<u64>().unwrap_err(),
+            "x".parse::<u64>().unwrap_err(),
+        );
+    }
+    if ty == TypeId::of::<std::str::Utf8Error>() || ty == TypeId::of::<std::string::FromUtf8Error>()
+    {
+        let invalid = |n| {
+            let mut bytes = vec![b'x'; n];
+            bytes.push(0xff);
+            String::from_utf8(bytes).unwrap_err()
+        };
+        let (a, b) = (invalid(13), invalid(23));
+        return if ty == TypeId::of::<std::str::Utf8Error>() {
+            pair(a.utf8_error(), b.utf8_error())
+        } else {
+            pair(a, b)
+        };
+    }
+    if ty == TypeId::of::<std::ffi::NulError>() {
+        let invalid = |n| {
+            std::ffi::CString::new(vec![1; n].into_iter().chain([0]).collect::<Vec<_>>())
+                .unwrap_err()
+        };
+        return pair(invalid(13), invalid(23));
+    }
+    Some(Faults {
+        expected: error(EXPECTED)?,
+        substituted: error(OTHER)?,
+        labels: [EXPECTED.into(), OTHER.into()],
+    })
+}
+
 fn choice() -> Option<(usize, usize)> {
     static CHOICE: OnceLock<Option<(usize, usize)>> = OnceLock::new();
     *CHOICE.get_or_init(|| {
@@ -49,6 +112,7 @@ thread_local! { static FIXTURE: Cell<bool> = const { Cell::new(false) }; }
 pub struct Frame {
     selected: Cell<Option<(usize, usize)>>,
     continued: Cell<bool>,
+    labels: Cell<Option<[String; 2]>>,
 }
 impl<T, E: 'static> Operand for Result<T, E> {
     fn inject(self, frame: &Frame, site: usize) -> Self {
@@ -59,7 +123,7 @@ impl<T, E: 'static> Operand for Result<T, E> {
         if site != selected || self.is_err() || !FIXTURE.get() || USED.load(Ordering::Relaxed) {
             return self;
         }
-        let Some(fault) = error::<E>(EXPECTED) else {
+        let Some(fault) = faults::<E>() else {
             return self;
         };
         if USED.swap(true, Ordering::Relaxed) {
@@ -67,12 +131,13 @@ impl<T, E: 'static> Operand for Result<T, E> {
         }
         frame.selected.set(Some((site, mode)));
         eprintln!("WDB_REPLAY_APPLIED {site}/{mode}");
-        let failed = Err(fault);
+        frame.labels.set(Some(fault.labels));
+        let failed = Err(fault.expected);
         match mode {
             0 => self,
             1 => failed,
             2 => failed.or(self),
-            3 => failed.map_err(|_| error::<E>(OTHER).unwrap()),
+            3 => failed.map_err(|_| fault.substituted),
             _ => unreachable!(),
         }
     }
@@ -113,7 +178,16 @@ impl Frame {
     pub fn finish<T: Outcome>(&self, result: T) -> T {
         if let Some((site, mode)) = self.selected.get() {
             let continued = self.continued.get();
-            let message = result.message();
+            let [expected, substituted] = self.labels.take().unwrap();
+            let message = result.message().map(|s| {
+                if s == expected {
+                    EXPECTED.to_owned()
+                } else if s == substituted {
+                    OTHER.to_owned()
+                } else {
+                    s
+                }
+            });
             if mode != 0 {
                 // Stop this fault trial at the owner's return. The fixture
                 // catches only our private payload, after unwinding its locals.

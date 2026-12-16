@@ -329,13 +329,21 @@ fn nested_tests_cannot_move_inventoried_code() {
     assert_eq!(&src[at..], "} fn last(){ if true {} }");
 }
 
-// Append only after all inventoried bytes. The normal plan suite exercises
-// these same fixtures without instrumentation.
+// Preserve all decision locations. The normal plan suite exercises
+// the catalog fixtures without instrumentation.
 fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
     let mut out = src.to_owned();
     if file == "tools/decision-inventory/src/main.rs" {
+        // Unit tests cannot set argv. Swap only the iterator source in
+        // the disposable CLI, leaving all parsing and error handling intact.
+        let input = "env::args()";
+        let replacement = "cli::args()";
+        assert_eq!(input.len(), replacement.len());
+        assert_eq!(src.matches(input).count(), 1);
+        out = src.replace(input, replacement);
         out.push_str("\n#[cfg(test)] mod catalog {\n");
         out.push_str(include_str!("plan/catalog.rs"));
+        out.push_str("\npub(super) fn sample(label: &str) -> (impl Drop, PathBuf) { let s=Source::new(label); s.catalog(&[\"Cargo.toml\"]); let root=s.0.clone(); (s,root) }\n");
         out.push_str("\n}\n");
     }
     if let Some(fragments) = fixtures().get(file) {
@@ -471,6 +479,11 @@ const TARGETS: &[(&str, &str, &[&str])] = &[
         "weekend-resource-envelope::weekend-compound-resource",
         "tools/resource-envelope/Cargo.toml",
         &["--bin", "weekend-compound-resource"],
+    ),
+    (
+        "weekend-resource-envelope::weekend-resource-envelope",
+        "tools/resource-envelope/Cargo.toml",
+        &["--bin", "weekend-resource-envelope"],
     ),
 ];
 

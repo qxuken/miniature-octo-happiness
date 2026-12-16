@@ -1,5 +1,5 @@
 #[cfg(test)]
-mod tests_workloads {
+pub(crate) mod tests_workloads {
     use super::*;
     #[test]
     fn resource_observer_binds_the_raw_rows_and_group_measurements() {
@@ -113,6 +113,125 @@ mod tests_workloads {
             std::io::ErrorKind::NotFound
         );
         assert!(broken.evidence.get("driver_overlay").is_none());
+    }
+    // Replay the captured measurements with a tiny dependency-free Rust
+    // executable. The short marker images exercise byte identity only. They
+    // must be rejected by the separate near-cap image verifier.
+    pub(crate) fn driver_source(source: &Path) -> Value {
+        let driver = source.join(DRIVER);
+        fs::create_dir_all(driver.join("src")).unwrap();
+        fs::write(
+            driver.join("Cargo.toml"),
+            r#"[package]
+name="weekend-compound-resource"
+version="0.1.0"
+edition="2024"
+publish=false
+[features]
+compound=[]
+[workspace]
+"#,
+        )
+        .unwrap();
+        fs::write(
+            driver.join("Cargo.lock"),
+            "version=4\n[[package]]\nname=\"weekend-compound-resource\"\nversion=\"0.1.0\"\n",
+        )
+        .unwrap();
+        let corpus: Value =
+            serde_json::from_str(include_str!("../tests/resource-oracles.json")).unwrap();
+        for group in ["compound", "resilience"] {
+            for (name, rows) in corpus[group].as_object().unwrap() {
+                let output = rows
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(Value::to_string)
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                fs::write(driver.join(name), output).unwrap();
+            }
+        }
+        fs::write(driver.join("src/main.rs"),r#"
+use std::{fs,path::Path};
+fn main() {
+    let args:Vec<_>=std::env::args().collect();
+    let dir=Path::new(&args[1]);
+    fs::create_dir(dir).unwrap();
+    let mode=match &args[2..] {
+        []=>{
+            fs::write(dir.join("source.wdb"),"seed").unwrap();
+            fs::write(dir.join("backup.wdb"),"backup").unwrap();
+            "native".to_owned()
+        }
+        [source] if Path::new(source).is_file()=> "faults".to_owned(),
+        [source,label] if Path::new(source).is_file()=>{
+            if label.starts_with("maintenance-") {fs::write(dir.join("control.wdb"),"backup").unwrap();}
+            label.clone()
+        }
+        [_,label,n] if label=="resilience-recovery"=>format!("recovery-{n}"),
+        _=>panic!("unexpected worker phase")
+    };
+    let path=Path::new(env!("CARGO_MANIFEST_DIR")).join(&mode);
+    let rows=fs::read_to_string(path).unwrap();
+    println!("{}",rows.replace(&"a".repeat(40),env!("WEEKEND_DB_SOURCE_ID")));
+    if env!("WEEKEND_DB_SOURCE_ID").ends_with("-probe"){
+        eprintln!("GROWTH_DOMAIN cap=268435456 peak=2048 used=0 grows=3 old=128 new=320");
+        eprintln!("CACHE_WORK value_clones=2 data_clones=4 value_rebuild_entries=6 data_sort_entries=8 data_compares=10 value_slots_copied=12 data_positions_copied=14 data_shifted=16");
+    }
+    std::thread::sleep(std::time::Duration::from_millis(120));
+}
+"#).unwrap();
+        corpus
+    }
+
+    #[test]
+    fn recovery_driver_replays_all_phases_and_distinguishes_a_missing_control_image() {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "resource-cases").unwrap();
+        let root = tmp.path();
+        let source = root.join("archive");
+        let output = root.join("results");
+        let corpus = driver_source(&source);
+        let revision = corpus["source"].as_str().unwrap();
+        let context = Run::new(root.into());
+        let result = worker(
+            &context,
+            &source,
+            &output,
+            revision,
+            Profile::Resilience,
+            BreadthSchedule::default(),
+        );
+        assert!(result.is_ok(), "{result:?}");
+        let proof = delivery::read_json(&output.join("evidence.json")).unwrap();
+        assert_eq!(proof["passed"], true);
+        assert_eq!(proof["verified"], true);
+        assert_eq!(
+            proof["image_sha256"],
+            sha(&output.join("native-data/source.wdb")).unwrap()
+        );
+        for label in RESILIENCE_PROFILES {
+            assert_eq!(
+                proof["resilience_runs"][label]["rows"],
+                corpus["resilience"][label]
+            );
+        }
+        let verify = || {
+            check_compound_runs(
+                &output,
+                revision,
+                Profile::Resilience,
+                cfg!(target_os = "macos"),
+                &proof,
+            )
+        };
+        verify().unwrap();
+        assert!(check_compound_images(&output, &proof).is_err());
+        fs::remove_file(output.join("maintenance-publish-data/control.wdb")).unwrap();
+        assert_eq!(
+            verify().unwrap_err().to_string(),
+            "unexpected maintenance artifacts"
+        );
     }
 }
 

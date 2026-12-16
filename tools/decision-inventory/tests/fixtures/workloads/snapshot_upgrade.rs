@@ -191,10 +191,7 @@ echo '{row}'"#
 mod tests_local {
     use super::*;
     use crate::serialization_scale::offline_tools::{script, setup};
-    #[test]
-    fn duplicated_identity_blocks_the_upgrade_before_the_follower_is_initialized() {
-        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "mixed-identity").unwrap();
-        let root = tmp.path();
+    fn prepare(root: &Path) -> Run {
         let context = setup(
             root,
             r#"
@@ -220,11 +217,23 @@ cp "$FIXTURES/driver" "$2"
             r#"
 case "$1" in
 identity) echo "$WEEKEND_DB_SOURCE_ID" ;;
-create) printf primary > "$2" ;;
+create) echo 3 > "$2" ;;
+advance) echo "$3" > "$2" ;;
+check) read revision < "$2"; test "$revision" = "$3" ;;
 *) exit 1 ;;
 esac
 "#,
         );
+        fs::create_dir_all(root.join("tools")).unwrap();
+        fs::write(root.join(FIXTURE), "fn main() {}").unwrap();
+        context
+    }
+    #[test]
+    fn duplicated_identity_blocks_the_upgrade_before_the_follower_is_initialized() {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "mixed-identity").unwrap();
+        let root = tmp.path();
+        let context = prepare(root);
+        let bin = root.join("transcripts");
         script(
             &bin.join("cli"),
             r#"
@@ -232,8 +241,6 @@ test "$1" = describe
 echo "file_identity=$3 file_identity=$3"
 "#,
         );
-        fs::create_dir_all(root.join("tools")).unwrap();
-        fs::write(root.join(FIXTURE), "fn main() {}").unwrap();
         let output = root.join("result");
         let err = run(
             &context,
@@ -258,5 +265,95 @@ echo "file_identity=$3 file_identity=$3"
             fs::read_dir(output.join("work/follower")).unwrap().count(),
             0
         );
+    }
+    #[test]
+    fn retries_reopen_the_old_durable_revision_before_advancing_the_follower() {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "snapshot-retry").unwrap();
+        let root = tmp.path();
+        let context = prepare(root);
+        let bin = root.join("transcripts");
+        let expected = [3, 4, 5].map(|revision| {
+            let image = bin.join("example");
+            fs::write(&image, format!("{revision}\n")).unwrap();
+            let digest = sha(&image).unwrap();
+            fs::write(
+                bin.join(format!("receipt-{revision}")),
+                format!("follower durable_revision={revision} stream={STREAM} digest={digest}\n"),
+            )
+            .unwrap();
+            digest
+        });
+        // No network. The ready line exercises the supervisor protocol, and
+        // the stand-in process exits independently even if a trial aborts.
+        script(
+            &bin.join("cli"),
+            r#"
+case "$1" in
+describe) echo "file_identity=22222222222222222222222222222222" ;;
+follower-init) test -d "$2" ;;
+keygen) mkdir "$2"; echo discard > "$2/key.der" ;;
+serve) echo "ready 127.0.0.1:12345"; exec /bin/sleep 5 ;;
+ship)
+    read revision < "$2"
+    echo "local captured_revision=$revision stream=$3"
+    case "$7" in */wrong/cert.der) echo 'transfer not confirmed' >&2;exit 1;;esac
+    echo "$revision" > "$4"
+    echo "$revision" > "${2%/*}/follower/replica-1.wdb"
+    cat "$FIXTURES/receipt-$revision"
+    ;;
+poll)
+    read local < "$2"
+    read durable < "${2%/*}/follower/replica-1.wdb"
+    echo "local verified_revision=$local"
+    cat "$FIXTURES/receipt-$durable"
+    ;;
+status)
+    read revision < "$2/replica-1.wdb"
+    echo 'selected_slot=Some(1)'
+    cat "$FIXTURES/receipt-$revision"
+    ;;
+*) exit 2 ;;
+esac
+"#,
+        );
+        let output = root.join("results");
+        let result = run(
+            &context,
+            Options {
+                output: output.clone(),
+                historical: "HEAD".into(),
+                current: "HEAD".into(),
+                docker_image: None,
+            },
+        );
+        assert!(result.is_ok(), "{result:?}");
+        let proof = crate::delivery::read_json(&output.join("evidence.json")).unwrap();
+        assert_eq!(proof["verified"], true);
+        assert_eq!(
+            proof["wrong_pin"],
+            json!({"local_capture":4,"follower_durable_before_and_after":3,"follower_files_unchanged":true})
+        );
+        assert_eq!(proof["repeat_poll_files_unchanged"], true);
+        assert_eq!(proof["retained_revision"], 2);
+        assert_eq!(proof["private_credentials_retained"], false);
+        assert_eq!(proof["receipts"].as_array().unwrap().len(), 3);
+        for (i, digest) in expected.iter().enumerate() {
+            let rev = i + 3;
+            assert_eq!(
+                proof["receipts"][i],
+                json!({"revision":rev,"stream":STREAM,"digest":digest})
+            );
+            assert_eq!(
+                &sha(&output.join(format!("work/export-{rev}.wdb"))).unwrap(),
+                digest
+            );
+        }
+        assert_eq!(
+            sha(&output.join("work/follower/replica-1.wdb")).unwrap(),
+            expected[2]
+        );
+        let log = fs::read_to_string(output.join("poll-after-wrong-pin.stdout.log")).unwrap();
+        assert!(log.contains("local verified_revision=4"));
+        assert!(log.contains("follower durable_revision=3"));
     }
 }

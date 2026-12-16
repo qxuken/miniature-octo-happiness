@@ -214,15 +214,11 @@ pub(super) fn prepare(
     obs: &Value,
     target: &str,
 ) -> (Vec<Case>, Vec<(PathBuf, String)>) {
-    let prefix = match target {
-        "xtask::xtask" => "xtask/src/",
-        "weekend-decision-inventory::weekend-decision-inventory" => "tools/decision-inventory/src/",
-        "weekend-sqlite-baseline::sqlite-comparator" => "tools/sqlite-baseline/src/",
-        super::super::FUZZ => "fuzz/src/",
-        _ => return (vec![], vec![]),
+    let Some(prefix) = fixture_prefix(target) else {
+        return (vec![], vec![]);
     };
     // Scheduling can select different first witnesses in the two source
-    // observations. Use one lead but require a real activation in each build.
+    // observations. Use the same ordered leads and require real activation in each build.
     let debug = read(
         &copy
             .parent()
@@ -254,21 +250,22 @@ pub(super) fn prepare(
             assert!(pinned.is_none(), "missing success observation {}", d["id"]);
             continue;
         };
-        let selected = leads(&debug, d["id"].as_str().unwrap(), Some("1"))
+        let mut selected = leads(&debug, d["id"].as_str().unwrap(), Some("1"))
             .into_iter()
-            .find(|t| allowed(target, file, owner, t));
-        let test = if let Some(items) = &pinned {
+            .filter(|t| allowed(target, file, owner, t))
+            .take(4)
+            .collect::<Vec<_>>();
+        if let Some(items) = &pinned {
             assert_eq!(items.len(), 1);
             assert!(items[0].0 == "propagate" || items[0].0.starts_with("later-"));
-            items[0].1
-        } else if let Some(ref t) = selected {
-            t.as_str()
-        } else {
-            debug["rows"][d["id"].as_str().unwrap()]["1"]
+            selected = vec![items[0].1.to_owned()];
+        } else if selected.is_empty() {
+            let test = debug["rows"][d["id"].as_str().unwrap()]["1"]
                 .as_str()
-                .unwrap_or(first)
-        };
-        if !allowed(target, file, owner, test) {
+                .unwrap_or(first);
+            selected.push(test.to_owned());
+        }
+        if !selected.iter().all(|t| allowed(target, file, owner, t)) {
             assert!(pinned.is_none(), "unsupported site {}", d["id"]);
             continue;
         }
@@ -276,11 +273,15 @@ pub(super) fn prepare(
             .entry(file)
             .or_default()
             .insert(span(&d["location"]).start, site);
-        tests.insert(test.rsplit("::").next().unwrap().to_owned());
+        tests.extend(
+            selected
+                .iter()
+                .map(|t| t.rsplit("::").next().unwrap().to_owned()),
+        );
         cases.push(Case {
             site,
             slot: 0,
-            tests: vec![test.to_owned()],
+            tests: selected,
             change: "propagate",
             required: pinned.is_some(),
         });
@@ -326,19 +327,33 @@ pub(super) fn prepare(
             output.push_str(
                 "fn other_error(_ty:std::any::TypeId,text:&'static str)->Box<dyn std::any::Any>{",
             );
-            if target != super::super::FUZZ {
+            if target != super::super::FUZZ && prefix != RESOURCE {
                 output.push_str("if _ty==std::any::TypeId::of::<serde_json::Error>(){return Box::new(serde_json::Error::io(std::io::Error::other(text)))}");
+            }
+            if target == "xtask::xtask" {
+                output.push_str(
+                    r#"
+                    if _ty==std::any::TypeId::of::<toml::de::Error>() {
+                        return Box::new(<toml::de::Error as serde::de::Error>::custom(text));
+                    }
+                    if _ty==std::any::TypeId::of::<regex::Error>() {
+                        return Box::new(regex::Error::Syntax(text.into()));
+                    }
+                "#,
+                );
             }
             if target.starts_with("weekend-sqlite-") {
                 output.push_str("if _ty==std::any::TypeId::of::<rusqlite::Error>(){return Box::new(rusqlite::Error::ToSqlConversionFailure(text.into()))}");
             }
-            output.push_str(if target == super::super::FUZZ {
-                "Box::new(syn::Error::new(proc_macro2::Span::call_site(),text))"
-            } else if target.starts_with("weekend-decision-") {
-                "Box::new(text)"
-            } else {
-                "Box::new(anyhow::Error::msg(text))"
-            });
+            output.push_str(
+                if target == super::super::FUZZ || target.starts_with("weekend-decision-") {
+                    "Box::new(syn::Error::new(proc_macro2::Span::call_site(),text))"
+                } else if prefix == RESOURCE {
+                    "Box::new(text)"
+                } else {
+                    "Box::new(anyhow::Error::msg(text))"
+                },
+            );
             output.push_str("}\n}\n");
         }
         super::super::stage(copy, target, file, output);
@@ -444,8 +459,13 @@ fn later_failure_must_match_the_unmodified_return() {
     ));
 }
 
-pub(super) fn exercise(runner: &Runner<'_>, case: &Case, inv: &Value, lane: usize) -> Value {
-    let test = &case.tests[0];
+pub(super) fn exercise(
+    runner: &Runner<'_>,
+    case: &Case,
+    inv: &Value,
+    lane: usize,
+    test: &str,
+) -> Value {
     let site = case.site;
     let mut outcomes = vec![];
     let mut binding = "propagate".to_owned();
@@ -567,7 +587,7 @@ fn nested_try_sites_belong_to_their_own_return_boundary() {
     syn::parse_file(&output).unwrap();
 }
 
-fn complete(row: &Value) -> bool {
+pub(super) fn complete(row: &Value) -> bool {
     row["outcomes"]
         == json!([
             ["survived", true],
@@ -684,4 +704,29 @@ fn compare() {
     )
     .unwrap();
     fs::write(root.join("tier-a/open.tsv"), report).unwrap();
+}
+
+#[allow(dead_code)]
+mod standard_errors {
+    include!("flow_probe.rs");
+    fn other_error(_: std::any::TypeId, text: &'static str) -> Box<dyn std::any::Any> {
+        Box::new(text)
+    }
+
+    #[test]
+    fn real_error_pairs_remain_distinct_after_boxed_conversion() {
+        fn check<E: std::error::Error + 'static>() {
+            let pair = faults::<E>().unwrap();
+            let errors: [Box<dyn std::error::Error>; 2] =
+                [Box::new(pair.expected), Box::new(pair.substituted)];
+            assert_ne!(pair.labels[0], pair.labels[1]);
+            assert_eq!(errors.map(|e| e.to_string()), pair.labels);
+        }
+        check::<std::num::ParseIntError>();
+        check::<std::str::Utf8Error>();
+        check::<std::string::FromUtf8Error>();
+        check::<std::ffi::NulError>();
+        check::<std::io::Error>();
+        assert!(faults::<std::fmt::Error>().is_none());
+    }
 }

@@ -54,10 +54,7 @@ mod tests_workloads {
 #[cfg(all(test, unix))]
 mod tests_local {
     use super::*;
-    #[test]
-    fn worker_keeps_distinct_endpoint_receipts_and_retires_generated_inputs() {
-        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "study-mixed").unwrap();
-        let root = tmp.path();
+    fn setup_worker(root: &Path) -> Run {
         let context = crate::serialization_scale::offline_tools::setup(
             root,
             r#"
@@ -81,6 +78,13 @@ clippy) test -s apps/study-peer/tests/cli_upgrade.rs ;;
 esac
 "#,
         );
+        context
+    }
+    #[test]
+    fn worker_keeps_distinct_endpoint_receipts_and_retires_generated_inputs() {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "study-mixed").unwrap();
+        let root = tmp.path();
+        let context = setup_worker(root);
         let seed = root.join("seed");
         for endpoint in ["old", "new"] {
             let dir = seed.join(endpoint);
@@ -132,5 +136,87 @@ esac
                 id
             );
         }
+    }
+    #[test]
+    fn native_upgrade_binds_the_copied_report_to_both_archives_and_detects_a_changed_binary() {
+        use crate::serialization_scale::offline_tools::script;
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "study-archives").unwrap();
+        let root = tmp.path();
+        let context = setup_worker(root);
+        let bin = root.join("transcripts");
+        // Both synthetic revisions carry the same locked protocol inputs.
+        // Archive creation/extraction and lock object hashing are real.
+        let seed = bin.join("seed");
+        for file in [
+            "Cargo.lock",
+            "src/crdt.rs",
+            "examples/support/study.rs",
+            PROTOCOL_SOURCE,
+            "src/crdt/register.rs",
+        ] {
+            fs::create_dir_all(seed.join(file).parent().unwrap()).unwrap();
+            fs::write(seed.join(file), file).unwrap();
+        }
+        fs::create_dir_all(seed.join("apps/study-peer/tests")).unwrap();
+        fs::write(
+            seed.join("apps/study-peer/tests/credential_rotation.rs"),
+            include_str!("../../apps/study-peer/tests/credential_rotation.rs"),
+        )
+        .unwrap();
+        fs::create_dir_all(root.join("tools")).unwrap();
+        fs::write(root.join("tools").join(FIXTURE), "fn rehearsal() {}").unwrap();
+        script(
+            &bin.join("git"),
+            r#"
+case "$1" in
+    rev-parse)
+        case "$2" in
+        HEAD) /usr/bin/git rev-parse HEAD ;;
+        --verify)
+            case "$3" in
+            --end-of-options) echo "${4%%^*}" ;;
+            *:Cargo.lock) /usr/bin/git hash-object --no-filters "$FIXTURES/seed/Cargo.lock" ;;
+            *) exit 2 ;;
+            esac ;;
+        *) exit 2 ;;
+        esac ;;
+    status) exit 0 ;;
+    hash-object) /usr/bin/git "$@" ;;
+    ls-tree) echo '100644 blob fixture Cargo.lock' ;;
+    -c) test "$5" = archive;test "$7" = --output;tar -cf "$8" -C "$FIXTURES/seed" . ;;
+    *) exit 2 ;;
+esac
+"#,
+        );
+        let output = root.join("proof");
+        let result = run(
+            &context,
+            Options {
+                output: output.clone(),
+                new: CURRENT.into(),
+                worker: None,
+                docker_image: None,
+            },
+        );
+        assert!(result.is_ok(), "{result:?}");
+        let control = delivery::read_json(&output.join("evidence.json")).unwrap();
+        assert_eq!(control["verified"], true);
+        let copy = output.join("result");
+        let receipt = delivery::read_json(&copy.join("evidence.json")).unwrap();
+        let hash = receipt["fixture_sha256"].as_str().unwrap();
+        assert_eq!(
+            control["worker_sha256"],
+            verify_copy(&copy, &control["sources"], hash).unwrap()
+        );
+        assert_eq!(control["sources"]["old"]["revision"], HISTORICAL);
+        assert_eq!(control["sources"]["new"]["revision"], CURRENT);
+        let changed = copy.join("new-study-peer");
+        fs::write(changed, b"changed").unwrap();
+        assert_eq!(
+            verify_copy(&copy, &control["sources"], hash)
+                .unwrap_err()
+                .to_string(),
+            "copied artifact inventory differs"
+        );
     }
 }

@@ -84,6 +84,58 @@ fn leads(obs: &Value, id: &str, code: Option<&str>) -> Vec<String> {
     tests.into_iter().map(|(_, s)| s.to_owned()).collect()
 }
 
+// Only discovery can choose another witness. Each attempt restarts the
+// entire contract, including its baseline controls, in a fresh process per
+// trial. Never assemble one passing row from parts of different attempts.
+fn witness(
+    case: &Case,
+    complete: fn(&Value) -> bool,
+    mut attempt: impl FnMut(&str) -> Value,
+) -> Value {
+    assert!(!case.tests.is_empty());
+    if case.required {
+        assert_eq!(case.tests.len(), 1);
+    }
+    let mut first = None;
+    for test in &case.tests {
+        let row = attempt(test);
+        if complete(&row) {
+            return row;
+        }
+        println!("incomplete witness {row}");
+        first.get_or_insert(row);
+    }
+    first.unwrap()
+}
+
+#[test]
+fn witness_search_keeps_one_contract_and_stops_at_the_first_full_result() {
+    let mut c = Case {
+        site: 0,
+        slot: 0,
+        tests: vec!["a".into(), "b".into(), "c".into()],
+        change: "loop",
+        required: false,
+    };
+    let ok = |r: &Value| r["outcomes"] == json!([true, true]);
+    let mut calls = vec![];
+    let chosen = witness(&c, ok, |t| {
+        calls.push(t.to_owned());
+        json!({"test": t, "outcomes":[t=="b",true]})
+    });
+    assert_eq!(calls, ["a", "b"]);
+    assert_eq!(chosen["test"], "b");
+    let incomplete = witness(&c, ok, |t| json!({"test": t,"outcomes":[t=="a", t!="a"]}));
+    assert_eq!(incomplete["test"], "a");
+    assert!(!ok(&incomplete));
+    c.required = true;
+    assert!(
+        std::panic::catch_unwind(|| witness(&c, ok, |_| json!({"outcomes":[true,true]}))).is_err()
+    );
+}
+
+const RESOURCE: &str = "tools/resource-envelope/src/";
+
 fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
     // This test re-executes the test binary. A mutation in the child is
     // invisible in the parent transcript and cannot identify its assertion.
@@ -94,6 +146,10 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
         return false;
     }
     match target {
+        "weekend-resource-envelope::weekend-compound-resource"
+        | "weekend-resource-envelope::weekend-resource-envelope" => {
+            file.starts_with(RESOURCE) && test.split("::").any(|part| part == "tests_local")
+        }
         "weekend-decision-inventory::weekend-decision-inventory" => {
             file.starts_with("tools/decision-inventory/src/")
         }
@@ -319,7 +375,31 @@ fn supports_accept(d: &Value) -> bool {
     let expr = d["conditions"][0]["source"].as_str().unwrap();
     // The unit-check specialization can otherwise force an inferred
     // FromStr output to (), changing the type of an unmodified operand.
-    !expr.contains("serde_json::from") && !expr.contains(".collect") && !expr.contains("parse()")
+    !["serde_json::from", "toml::from", ".collect", "parse()"]
+        .iter()
+        .any(|op| expr.contains(op))
+}
+
+#[test]
+fn unit_acceptance_must_not_constrain_the_decoder_output_type() {
+    let allowed = |source: &str| supports_accept(&json!({"conditions":[{"source":source}]}));
+    assert!(!allowed("toml::from_str(&fs::read_to_string(path)?)"));
+    assert!(!allowed("serde_json::from_slice(bytes)"));
+    assert!(allowed("fs::write(path, bytes)"));
+}
+
+fn fixture_prefix(target: &str) -> Option<&'static str> {
+    match target {
+        "xtask::xtask" => Some("xtask/src/"),
+        "weekend-resource-envelope::weekend-compound-resource"
+        | "weekend-resource-envelope::weekend-resource-envelope" => Some(RESOURCE),
+        "weekend-decision-inventory::weekend-decision-inventory" => {
+            Some("tools/decision-inventory/src/")
+        }
+        "weekend-sqlite-baseline::sqlite-comparator" => Some("tools/sqlite-baseline/src/"),
+        super::FUZZ => Some("fuzz/src/"),
+        _ => None,
+    }
 }
 
 fn prepare(
@@ -457,11 +537,8 @@ fn prepare(
         if target == super::FUZZ {
             changes.entry("fuzz/src/derive.rs").or_default();
         }
-        if target == "xtask::xtask" {
-            for f in super::fixtures()
-                .keys()
-                .filter(|p| p.starts_with("xtask/src/"))
-            {
+        if let Some(prefix) = fixture_prefix(target) {
+            for f in super::fixtures().keys().filter(|p| p.starts_with(prefix)) {
                 assert!(inventory["files"][f].is_string(), "untracked module {f}");
                 changes.entry(f).or_default();
             }
@@ -881,11 +958,15 @@ impl Runner<'_> {
                     let mut rows = vec![];
                     for c in cases.iter().skip(lane).step_by(4) {
                         if c.change == "loop" {
-                            rows.push(loops::exercise(self, c, inv, lane));
+                            rows.push(witness(c, loops::complete, |test| {
+                                loops::exercise(self, c, inv, lane, test)
+                            }));
                             continue;
                         }
                         if flow {
-                            rows.push(propagation::exercise(self, c, inv, lane));
+                            rows.push(witness(c, propagation::complete, |test| {
+                                propagation::exercise(self, c, inv, lane, test)
+                            }));
                             continue;
                         }
                         let mut tests: Vec<_> = c.tests.iter().collect();

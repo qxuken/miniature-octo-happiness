@@ -123,4 +123,121 @@ path="tiny.rs"
         );
         assert_eq!(c.evidence["suites"]["no-skips-tiny"]["verified"], false);
     }
+
+    #[test]
+    fn helper_campaign_records_both_profiles_and_only_approved_skips() {
+        use crate::serialization_scale::offline_tools::{script, setup};
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "helper-coverage").unwrap();
+        let root = tmp.path();
+        let mut context = setup(
+            root,
+            r#"
+test "$1" = test
+while test "$1" != --manifest-path;do shift;done
+manifest=$2
+target=$4
+mkdir -p "$target"
+case "$manifest" in
+*/xtask/Cargo.toml) names='xtask commands supervise' ;;
+*/sqlite-baseline/Cargo.toml) names=sqlite-comparator ;;
+*) exit 2;;
+esac
+for name in $names;do
+  case "$name" in
+    xtask) source=xtask/src/main.rs ;;
+    sqlite-comparator) source=tools/sqlite-baseline/src/sqlite.rs ;;
+    *) source="xtask/tests/$name.rs" ;;
+  esac
+  cp "$FIXTURES/$name" "$target/$name"
+  printf '{"reason":"compiler-artifact","manifest_path":"%s","executable":"%s/%s","profile":{"test":true,"opt_level":"0","debug_assertions":true,"overflow_checks":true,"debuginfo":0},"target":{"name":"%s","src_path":"%s/%s"}}\n' "$manifest" "$target" "$name" "$name" "$PWD" "$source"
+done
+"#,
+        );
+        for name in OPTIONAL {
+            context
+                .env
+                .insert(name.into(), "must-not-be-inherited".into());
+        }
+        for name in INPUTS
+            .into_iter()
+            .chain(["xtask/Cargo.toml", "tools/sqlite-baseline/Cargo.toml"])
+            .chain(XTASK.into_iter().chain(SQLITE).map(|s| s.source))
+        {
+            let file = root.join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(&file, name).unwrap();
+        }
+        for suite in XTASK.into_iter().chain(SQLITE) {
+            let mut list = String::from("smoke: test\n");
+            let ignored = suite.ignores.len();
+            let mut transcript = format!("running {} tests\ntest smoke ... ok\n", ignored + 1);
+            for test in suite.ignores {
+                list.push_str(&format!("{test}: test\n"));
+                transcript.push_str(&format!("test {test} ... ignored\n"));
+            }
+            transcript.push_str(&format!("test result: ok. 1 passed; 0 failed; {ignored} ignored; 0 measured; 0 filtered out; finished in 0.01s"));
+            script(
+                &root.join("transcripts").join(suite.name),
+                &format!(
+                    r#"
+test -z "${{REPLICA_PROGRESS_BIN-}}"
+test -z "${{REPLICA_PROGRESS_FIXTURE-}}"
+case "$1" in
+--list) printf '%s' '{list}' ;;
+--test-threads=4) test -n "$HELPER_PROCESS_JOURNAL";printf '%s\n' '{transcript}' ;;
+*) exit 2 ;;
+esac
+"#
+                ),
+            );
+        }
+        let output = root.join("proof");
+        let result = run(
+            &context,
+            Options {
+                output: output.clone(),
+            },
+        );
+        assert!(result.is_ok(), "{result:?}");
+        let proof = delivery::read_json(&output.join("evidence.json")).unwrap();
+        assert_eq!(proof["verified"], true);
+        assert_eq!(proof["suites"].as_object().unwrap().len(), 8);
+        assert_eq!(
+            proof["external_inputs"],
+            json!(external(root, &INPUTS).unwrap())
+        );
+        for profile in ["debug", "release"] {
+            for suite in XTASK.into_iter().chain(SQLITE) {
+                let row = &proof["suites"][format!("{profile}-{}", suite.name)];
+                assert_eq!(row["verified"], true);
+                assert_eq!(row["result"]["passed"], 1);
+                assert_eq!(
+                    row["result"]["skipped"].as_array().unwrap().len(),
+                    suite.ignores.len()
+                );
+                assert_eq!(
+                    row["file_limit"],
+                    if suite.name == "xtask" {
+                        XTASK_UNIT_FILE_LIMIT
+                    } else {
+                        STREAM_LIMIT
+                    }
+                );
+            }
+        }
+        fs::remove_file(root.join(INPUTS[1])).unwrap();
+        let rejected = root.join("missing");
+        assert!(
+            run(
+                &context,
+                Options {
+                    output: rejected.clone()
+                }
+            )
+            .is_err()
+        );
+        let proof = delivery::read_json(&rejected.join("evidence.json")).unwrap();
+        assert_eq!(proof["verified"], false);
+        assert_eq!(proof["suites"], json!({}));
+    }
 }

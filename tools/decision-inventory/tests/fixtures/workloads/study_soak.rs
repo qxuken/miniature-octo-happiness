@@ -2,6 +2,46 @@
 mod tests_workloads {
     use super::*;
     #[test]
+    fn two_covering_replies_per_peer_are_required_after_the_last_change() {
+        let expected = (3, 201, 11, vec![2, 3]);
+        let valid = "state 5 3 [201] [11] [2, 3]";
+        let mut states = [valid, valid].map(|line| State::parse(line).unwrap());
+        assert_eq!(states[0].json(), json!([5, 3, [201], [11], [2, 3]]));
+        for invalid in [
+            "state 5 4 [201] [11] [2, 3]",
+            "state 5 3 [201,202] [11] [2, 3]",
+            "state 5 3 [201] [11,12] [2, 3]",
+            "state 5 3 [201] [11] [2]",
+        ] {
+            assert!(!State::parse(invalid).unwrap().matches(&expected));
+        }
+        for invalid in [
+            "state 18446744073709551616 3 [201] [11] [2]",
+            "state 5 18446744073709551616 [201] [11] [2]",
+            "state 5 3 [201,] [11] [2]",
+            "state 5 3 [201] [11,] [2]",
+            "state 5 3 [201] [11] [2,]",
+        ] {
+            assert!(State::parse(invalid).is_err());
+        }
+        let mut covering = Covering::default();
+        let ack = |a, b| [(a, Some(3)), (b, Some(3))];
+        assert!(!covering.observe(&states, ack(2, 7), &expected));
+        assert!(!covering.observe(&states, ack(4, 8), &expected));
+        assert!(!covering.observe(&states, ack(3, 9), &expected));
+        assert!(covering.observe(&states, ack(4, 9), &expected));
+        states[1].revision += 1;
+        assert!(!covering.observe(&states, ack(5, 10), &expected));
+        assert!(!covering.observe(&states, [(7, None), (12, Some(3))], &expected));
+        assert_eq!(covering.revisions, None);
+        assert!(!covering.observe(&states, ack(8, 13), &expected));
+        assert!(covering.observe(&states, ack(10, 15), &expected));
+        states[0].goals.clear();
+        assert!(!covering.observe(&states, ack(11, 16), &expected));
+        assert_eq!(covering.revisions, None);
+    }
+
+    #[test]
     fn replies_cannot_invent_progress_or_drop_changes_from_the_event_log() {
         assert_eq!(peer_ack("peer 3 ack 7").unwrap(), (3, Some(7)));
         assert_eq!(peer_ack("peer 0 idle").unwrap(), (0, None));

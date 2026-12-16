@@ -217,6 +217,7 @@ mod flow {
         let result: Result<(), String> = fixture(|| {
             let frame = Frame::default();
             frame.selected.set(Some((5, 1)));
+            frame.labels.set(Some(faults::<String>().unwrap().labels));
             frame.finish(Err(EXPECTED.into()))
         });
         assert!(result.is_ok());
@@ -239,6 +240,7 @@ mod flow {
                 fixture(|| {
                     let frame = Frame::default();
                     frame.selected.set(Some((7, 2)));
+                    frame.labels.set(Some(faults::<String>().unwrap().labels));
                     if continued {
                         frame.after(7, ());
                     }
@@ -247,6 +249,32 @@ mod flow {
             });
             let message = verdict.unwrap_err().downcast::<String>().unwrap();
             assert!(message.contains("WDB_OWNER_RESIDUAL 7/2"));
+        }
+    }
+
+    #[test]
+    fn a_concrete_parse_error_must_match_the_entire_returned_diagnostic() {
+        for mode in 1..=3 {
+            let verdict = catch_unwind(|| {
+                fixture(|| {
+                    let pair = faults::<std::num::ParseIntError>().unwrap();
+                    let frame = Frame::default();
+                    frame.selected.set(Some((8, mode)));
+                    frame.labels.set(Some(pair.labels));
+                    let text = match mode {
+                        1 => pair.expected.to_string(),
+                        2 => format!("context: {}", pair.expected),
+                        _ => pair.substituted.to_string(),
+                    };
+                    frame.finish(Err::<(), _>(text))
+                })
+            });
+            if mode == 1 {
+                assert_eq!(verdict.unwrap(), Ok(()));
+            } else {
+                let message = verdict.unwrap_err().downcast::<String>().unwrap();
+                assert!(message.contains(&format!("WDB_OWNER_RESIDUAL 8/{mode}")));
+            }
         }
     }
 
