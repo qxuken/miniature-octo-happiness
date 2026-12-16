@@ -157,7 +157,7 @@ pub(super) fn prepare(
     }) {
         let path = copy.join(file);
         let src = fs::read_to_string(&path).unwrap();
-        let text = super::super::fixture_source(file, &src);
+        let text = super::super::fixture_source(file, &src, inv);
         let mut edit = edits.remove(file.as_str()).unwrap_or_default();
         edit.tests = tests.clone();
         edit.visit_file(&syn::parse_file(&text).unwrap());

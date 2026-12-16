@@ -32,23 +32,49 @@ mod tests_artifacts {
         )
     }
 
-    #[test]
-    fn unix_lane_requires_every_relocation_and_isolated_package() -> Result<()> {
-        let temp = Scratch::new(&std::env::temp_dir(), "delivery-lane")?;
-        let source = temp.path().join("tree");
-        let root = temp.path().join("evidence");
+    fn windows_record(
+        trace: &Path,
+        revision: &str,
+        pin: &str,
+        library: &str,
+        compiler: &str,
+    ) -> Result<Value> {
+        let mut record = json!({"verified":true,"native_windows_verified":true,"manifest_sha256":pin,
+            "engine_source_id":revision,"trace_cells":134,"trace_sha256":TRACE_SHA256,"expected_sha256":EXPECTED_SHA256,
+            "odin":{"compiler_sha256":compiler},"commands":[{"report":{"cleanup_verified":true}}],"features":3});
+        let mut outcomes = vec![];
+        for lang in ["c", "cpp", "odin"] {
+            record[lang]["dll_sha256"] = json!(library);
+            for (n, name) in WINDOWS_CASES.iter().enumerate() {
+                let dir = trace.join(lang).join(name);
+                fs::create_dir_all(&dir)?;
+                let stdout = dir.join("run.stdout");
+                if n < 5 {
+                    if *name == "full-v2" {
+                        fs::copy(trace.join("trace.bin"), dir.join("trace.bin"))?;
+                        fs::copy(trace.join("expected.txt"), &stdout)?;
+                    } else {
+                        fs::write(&stdout, name)?;
+                    }
+                    fs::copy(&stdout, dir.join("expected.txt"))?;
+                } else {
+                    fs::write(&stdout, [])?;
+                    if matches!(*name, "invalid-mode" | "unknown-version") {
+                        fs::write(dir.join("before.json"), "{}")?;
+                    }
+                }
+                outcomes.push(json!({"language":lang,"case":name,"verified":true,"exit":u32::from(n>=5),"stdout_sha256":sha(&stdout)?}));
+            }
+        }
+        record["outcomes"] = json!(outcomes);
+        record["artifact_sha256"] = json!(qualification_inventory(trace, &[])?);
+        Ok(record)
+    }
+
+    fn write_lane(source: &Path, root: &Path, candidate: &Candidate, lane: Lane) -> Result<Value> {
         let package = root.join("package");
         let trace = root.join("trace");
-        fs::create_dir(&source)?;
-        fs::write(
-            source.join("Cargo.toml"),
-            "[package]\nrust-version='1.100'\n",
-        )?;
-        fs::write(source.join("Cargo.lock"), "lock")?;
-        let revision = "a".repeat(40);
-        let candidate = Candidate::from_tree(revision.clone(), &source)?;
-        assert_eq!(candidate.version, "1.100.0");
-        let lane = LANES[2];
+        let revision = &candidate.source;
         let lib = lane.platform.library();
         let compiler = format!("rustc 1.100.0\nhost: {}\nrelease: 1.100.0", lane.host);
         let odin = "b".repeat(64);
@@ -84,10 +110,13 @@ mod tests_artifacts {
             )?;
             transcripts[lang] = json!(EXPECTED_SHA256);
         }
-        let record = json!({"passed":true,"verified":true,"engine_source_id":revision,"trace_cells":134,"trace_sha256":TRACE_SHA256,"expected_sha256":EXPECTED_SHA256,
+        let mut record = json!({"passed":true,"verified":true,"engine_source_id":revision,"trace_cells":134,"trace_sha256":TRACE_SHA256,"expected_sha256":EXPECTED_SHA256,
             "native":{"languages":["rust","c","odin"],"library_sha256":lib_hash,"tool_binary_sha256":{"compiler":odin},"transcript_sha256":transcripts},
             "commands":[{"name":"odin-version","argv":["compiler","version"],"supervision":{"cleanup_verified":true,"returncode":0}}],
             "package_manifest_sha256":pin,"source_manifest_sha256":pin,"artifact_sha256":qualification_inventory(&trace,&[])?});
+        if lane.platform == Platform::Windows {
+            record = windows_record(&trace, &revision, &pin, &lib_hash, &odin)?;
+        }
         fs::write(trace.join("evidence.json"), record.to_string())?;
         let mut commands = vec![command(&root, "debug-1")?, command(&root, "release-1")?];
         let mut isolated = json!({});
@@ -107,8 +136,90 @@ mod tests_artifacts {
         let mut controller = json!({"passed":true,"dirty":false,"source":revision,"minimum_version":candidate.version,"rustc":compiler,"cargo":"cargo 1.100.0","volume":{"fstype":"ext4"},
             "delivery":{"package_manifest_sha256":pin,"trace_evidence_sha256":sha(&trace.join("evidence.json"))?,"library_sha256":lib_hash,"odin_verified":true,"rust_source_verified":true,"trace_cells":134},
             "artifact_sha256":qualification_inventory(&root,EVIDENCE_EXCLUSIONS)?,"lockfiles_sha256":candidate.locks,"isolated":isolated,"commands":commands});
+        if lane.platform == Platform::Mac {
+            controller["volume"] = json!({"filesystem":"apfs"});
+        }
+        if lane.platform == Platform::Windows {
+            controller["volume"] = json!({"filesystem":"NTFS","drive_type":3,"native_machine":0x8664,"process_machine":0});
+            controller["delivery"]["dll_sha256"] = json!(lib_hash);
+            controller["delivery"]
+                .as_object_mut()
+                .unwrap()
+                .remove("library_sha256");
+            for row in controller["commands"].as_array_mut().unwrap() {
+                let label = row["name"].as_str().unwrap();
+                let stdout = root.join(format!("{label}.stdout"));
+                let stderr = root.join(format!("{label}.stderr"));
+                fs::rename(root.join(format!("{label}.stdout.log")), &stdout)?;
+                fs::rename(root.join(format!("{label}.stderr.log")), &stderr)?;
+                fs::remove_file(root.join(format!("{label}.process.json")))?;
+                *row = json!({"label":label,"argv":row["argv"],"exit_code":0,"passed":true,"pid":9,
+                    "cleanup_verified":true,"expected_exit_code":0,"stdout_sha256":sha(&stdout)?,"stderr_sha256":sha(&stderr)?,
+                    "report":{"pid":9,"cleanup_verified":true,"timed_out":false,"stopped":false,"exit":0,"output_exceeded":false,"failure":null}});
+            }
+            controller["artifact_sha256"] =
+                json!(qualification_inventory(&root, EVIDENCE_EXCLUSIONS)?);
+        }
         let evidence = root.join("evidence.json");
         fs::write(&evidence, controller.to_string())?;
+
+        Ok(controller)
+    }
+
+    #[test]
+    fn each_controller_must_match_its_platform_and_original_tree() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "matrix")?;
+        let source = tmp.path().join("src");
+        fs::create_dir(&source)?;
+        fs::write(
+            source.join("Cargo.toml"),
+            "[package]\nrust-version='1.100'\n",
+        )?;
+        fs::write(source.join("Cargo.lock"), "locked")?;
+        let candidate = Candidate::from_tree("1".repeat(40), &source)?;
+        let matrix = tmp.path().join("lanes");
+        for lane in LANES {
+            write_lane(&source, &matrix.join(lane.name), &candidate, lane)?;
+        }
+        let report = verify(&matrix, &candidate, true)?;
+        let lanes = report["profiles"].as_object().unwrap();
+        assert_eq!(lanes.len(), 4);
+        assert_eq!(lanes["macos-arm64"]["volume"]["filesystem"], "apfs");
+        assert_eq!(lanes["windows-x64"]["volume"]["filesystem"], "NTFS");
+        for lane in LANES {
+            assert_eq!(lanes[lane.name]["host"], lane.host);
+            assert_eq!(lanes[lane.name]["isolated"].as_object().unwrap().len(), 3);
+        }
+        let windows = matrix.join("windows-x64");
+        fs::write(windows.join("trace/cpp/full-v2/run.stdout"), "changed")?;
+        assert_eq!(
+            verify(&matrix, &candidate, true).unwrap_err().to_string(),
+            "windows-x64 delivery"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn unix_lane_requires_every_relocation_and_isolated_package() -> Result<()> {
+        let temp = Scratch::new(&std::env::temp_dir(), "delivery-lane")?;
+        let source = temp.path().join("tree");
+        let root = temp.path().join("evidence");
+        let trace = root.join("trace");
+        fs::create_dir(&source)?;
+        fs::write(
+            source.join("Cargo.toml"),
+            "[package]\nrust-version='1.100'\n",
+        )?;
+        fs::write(source.join("Cargo.lock"), "lock")?;
+        let revision = "a".repeat(40);
+        let candidate = Candidate::from_tree(revision.clone(), &source)?;
+        assert_eq!(candidate.version, "1.100.0");
+        let lane = LANES[2];
+        let lib = lane.platform.library();
+        let mut controller = write_lane(&source, &root, &candidate, lane)?;
+        let isolated = controller["isolated"].clone();
+        let lib_hash = sha(&root.join("package").join(lib))?;
+        let evidence = root.join("evidence.json");
         let hash = sha(&evidence)?;
         let result = candidate.pinned_lane(&root, lane.name, &hash)?;
         assert_eq!(result["isolated"], isolated);

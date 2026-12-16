@@ -113,4 +113,135 @@ esac
         assert_eq!(prior.prior.state, PriorState::Rejected);
         assert_eq!(prior.follower.revision, None);
     }
+
+    #[test]
+    fn prior_payload_must_match_the_enrollment_state_and_individual_limits() {
+        let mut accepted = Record::new(STREAM, Action::Ship).unwrap();
+        accepted.enrollment.file_identity = Some(ID.into());
+        accepted.cli_sha256 = Some("a".repeat(64));
+        accepted.local = Local {
+            state: State::Verified,
+            revision: Some(8),
+        };
+        accepted.capture = Progress::observed(State::Verified, 7, "b".repeat(64));
+        accepted.follower = Progress::observed(State::Durable, 7, "b".repeat(64));
+        accepted.relation = Relation::ExactCapture;
+        assert!(accepted.valid());
+        let bytes = serde_json::to_value(&accepted).unwrap();
+        for (field, bad) in [
+            ("/schema", serde_json::json!("unknown")),
+            ("/version", serde_json::json!(2)),
+            ("/observed_at", serde_json::json!("tomorrow")),
+            ("/cli_sha256", serde_json::json!("z".repeat(64))),
+            ("/cli_sha256", serde_json::Value::Null),
+            ("/enrollment/stream", serde_json::json!("0".repeat(32))),
+            ("/enrollment/file_identity", serde_json::json!("x")),
+            ("/enrollment/file_identity", serde_json::Value::Null),
+            ("/local/state", serde_json::json!("unknown")),
+            ("/local/state", serde_json::json!("durable")),
+            ("/local/revision", serde_json::Value::Null),
+            ("/local/revision", serde_json::json!(6)),
+            ("/capture/state", serde_json::json!("durable")),
+            ("/capture/revision", serde_json::Value::Null),
+            ("/capture/digest", serde_json::json!("b".repeat(63))),
+            ("/follower/state", serde_json::json!("verified")),
+            ("/follower/digest", serde_json::Value::Null),
+            ("/prior/observed_at", serde_json::json!("never")),
+            ("/relation", serde_json::json!("unknown")),
+        ] {
+            let mut changed = bytes.clone();
+            *changed.pointer_mut(field).unwrap() = bad;
+            let candidate: Record = serde_json::from_value(changed).unwrap();
+            assert!(!candidate.valid(), "{field}");
+        }
+        for (revision, expected) in [
+            (6, Relation::BehindCapture),
+            (7, Relation::ExactCapture),
+            (8, Relation::NewerThanCapture),
+        ] {
+            let mut current = accepted.clone();
+            current.follower.revision = Some(revision);
+            assert_eq!(current.relation(), expected);
+            current.relation = expected;
+            assert!(current.valid());
+            match revision {
+                6 => assert_eq!(
+                    current.reconcile(Some(&accepted)),
+                    Err(Rejection::FollowerRegression)
+                ),
+                7 | 8 => {
+                    assert!(current.reconcile(Some(&accepted)).is_ok());
+                    assert_eq!(
+                        current.prior.state,
+                        if revision == 7 {
+                            PriorState::Consistent
+                        } else {
+                            PriorState::Superseded
+                        }
+                    );
+                }
+                _ => unreachable!(),
+            }
+        }
+        let mut conflict = accepted.clone();
+        conflict.follower.digest = Some("c".repeat(64));
+        assert_eq!(conflict.reconcile(None), Err(Rejection::DigestConflict));
+        assert_eq!(conflict.relation, Relation::DigestConflict);
+        assert!(!conflict.valid());
+        conflict.error = Some(Rejection::DigestConflict);
+        assert!(conflict.valid());
+        for (capture, follower, error) in [
+            (9, 7, Rejection::LocalRollback),
+            (7, 9, Rejection::FollowerRegression),
+        ] {
+            let mut ahead = accepted.clone();
+            ahead.capture.revision = Some(capture);
+            ahead.follower.revision = Some(follower);
+            ahead.relation = ahead.relation();
+            assert!(!ahead.valid());
+            assert_eq!(ahead.reconcile(None), Err(error));
+        }
+    }
+
+    #[test]
+    fn local_and_remote_revision_fields_require_the_same_canonical_decimal() {
+        let digest = "a".repeat(64);
+        for (raw, expected) in [
+            ("0", Some(0)),
+            ("7", Some(7)),
+            ("18446744073709551615", Some(u64::MAX)),
+            ("18446744073709551616", None),
+            ("100000000000000000000", None),
+            ("", None),
+            ("00", None),
+            ("09", None),
+            ("-1", None),
+            ("a", None),
+        ] {
+            let local = format!("local {raw} stream={STREAM} file_identity={ID}");
+            let remote = format!("follower durable_revision={raw} stream={STREAM} digest={digest}");
+            let result = expected.ok_or(Rejection::ParseError);
+            assert_eq!(revision(raw), result);
+            assert_eq!(
+                local_identity(&local, "local "),
+                result.map(|n| (n, STREAM, ID))
+            );
+            assert_eq!(
+                follower_receipt(&remote, STREAM),
+                result.map(|n| Progress::observed(State::Durable, n, digest.clone()))
+            );
+        }
+        for (stream, hash, reason) in [
+            ("a", digest.as_str(), Rejection::ParseError),
+            (STREAM, "00", Rejection::ParseError),
+            (ID, digest.as_str(), Rejection::IdentityMismatch),
+        ] {
+            let value = format!("follower durable_revision=1 stream={stream} digest={hash}");
+            assert_eq!(follower_receipt(&value, STREAM), Err(reason));
+        }
+        assert_eq!(
+            follower_receipt("follower empty", STREAM),
+            Ok(Progress::empty(State::Empty))
+        );
+    }
 }

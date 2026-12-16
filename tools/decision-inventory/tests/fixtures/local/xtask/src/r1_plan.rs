@@ -37,4 +37,40 @@ mod tests_local {
             }
         }
     }
+
+    #[test]
+    fn adjacent_shards_preserve_the_exact_stripe_and_both_profiles() {
+        let registry = Registry {
+            cases: (0..=128)
+                .map(|i| json!({"name":format!("r1-unix-{i}"),"os":"linux"}))
+                .collect(),
+        };
+        let ledger = Ledger {
+            native_macos_on_diff: true,
+            controls: vec![],
+            reference_files: BTreeMap::new(),
+        };
+        let selection = Selection {
+            full: true,
+            all_macos: false,
+            names: BTreeSet::new(),
+        };
+        let files = render(&registry, &ledger, &selection).unwrap();
+        let matrix: Value = serde_json::from_slice(&files["matrix.json"]).unwrap();
+        let jobs = matrix["include"].as_array().unwrap();
+        assert_eq!(jobs.len(), 4);
+        for shard in 0..2 {
+            let list = format!("ubuntu-latest-{shard}.txt");
+            let expected: String = (shard..=128)
+                .step_by(2)
+                .map(|i| format!("r1-unix-{i}\n"))
+                .collect();
+            assert_eq!(files.get(&list), Some(&expected.into_bytes()));
+            for p in ["debug", "release"] {
+                assert!(jobs.contains(
+                    &json!({"list":list,"os":"ubuntu-latest","shard":shard,"profile":p})
+                ));
+            }
+        }
+    }
 }

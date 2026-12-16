@@ -249,4 +249,131 @@ exec /bin/cat "$FIXTURE/transcript""#,
         assert!(receipt.get("native").is_none());
         Ok(())
     }
+
+    #[test]
+    fn detached_copyback_rechecks_the_seed_and_retires_both_private_names() -> Result<()> {
+        use crate::coverage::tests_artifacts::script;
+        let tmp = Scratch::new(&std::env::temp_dir(), "trace-seed")?;
+        let root = tmp.path();
+        let (driver, package) = trace_package(root)?;
+        // stage_runner uses Git directly. Restrict its input to the tiny local
+        // workspace; no credentials, remote, commit or running container.
+        fs::create_dir(root.join("xtask"))?;
+        fs::write(root.join("xtask/Cargo.toml"), "[package]")?;
+        fs::write(root.join("Cargo.lock"), "locked")?;
+        for args in [
+            &["init", "-q"][..],
+            &["add", "Cargo.toml", "Cargo.lock", "xtask"][..],
+        ] {
+            let status = std::process::Command::new("git")
+                .current_dir(root)
+                .args(args)
+                .status()?;
+            assert!(status.success());
+        }
+        let bin = root.join("bin");
+        script(
+            &bin.join("cargo"),
+            r#"test "$1 $2 $3" = 'vendor --offline --locked'
+while [ "$#" -gt 1 ];do shift;done
+/bin/mkdir "$1"
+printf vendor > "$1/crate""#,
+        )?;
+        // Replay the copyback protocol with a fixture directory as the
+        // worker's only filesystem. A real daemon is never contacted.
+        script(
+            &bin.join("docker"),
+            r#"case "$1" in
+image) test "$2" = inspect; printf '%s' "$4";;
+volume)
+    case "$2" in
+    create) printf '%s' "$3" > "$FIXTURE/volume";;
+    rm) test "$3" = "$(/bin/cat "$FIXTURE/volume")"; printf '%s' "$3" > "$FIXTURE/retired-volume";;
+    ls) printf 'unrelated-volume\n';;
+    *) exit 1;;
+    esac ;;
+run)
+    test "$2 $3 $5" = '--pull=never --name --network=none'
+    printf '%s' "$4" > "$FIXTURE/container" ;;
+cp)
+    test "$2" = "$(/bin/cat "$FIXTURE/container"):/private-volume/result"
+    seed="${3%/*}/seed"
+    /bin/cp -R "$seed" "$3"
+    /bin/mv "$3/seed-manifest.json" "$FIXTURE/received"
+    printf '{"passed":true,"verified":true,"frozen_inputs_verified":true,"native":{"original_checkout_available":false},"artifact_sha256":' > "$3/evidence.json"
+    /bin/cat "$FIXTURE/received" >> "$3/evidence.json"
+    printf '}\n' >> "$3/evidence.json" ;;
+rm) test "$2" = -f; test "$3" = "$(/bin/cat "$FIXTURE/container")"; printf '%s' "$3" > "$FIXTURE/retired-container";;
+ps) printf 'unrelated-container\n';;
+*) exit 1;;
+esac"#,
+        )?;
+        let work = root.join("replay");
+        let mut c = Campaign::detached(&driver, &work, "local transcript")?;
+        for dir in ["relocated-package", "relocated-source"] {
+            copy_tree(&package, &work.join(dir))?;
+        }
+        copy_tree(&root.join("tools/artifact-trace"), &work.join("inputs"))?;
+        for name in ["context.json", "trace.bin", "expected.txt"] {
+            fs::write(work.join(name), name)?;
+        }
+        let image = format!("sha256:{}", "a1".repeat(32));
+        for bad in ["latest", &format!("sha256:{}", "Z".repeat(64))] {
+            assert!(docker(&mut c, bad, "source").is_err());
+        }
+        let response = docker(&mut c, &image, "source")?;
+        assert_eq!(response, json!({"original_checkout_available":false}));
+        assert_eq!(c.evidence["docker"]["cleanup_verified"], true);
+        assert_eq!(c.evidence["docker"]["image"], image);
+        assert_eq!(
+            c.evidence["docker"]["seed_sha256"],
+            sha(&root.join("received"))?
+        );
+        assert_eq!(
+            c.evidence["worker_evidence_sha256"],
+            sha(&work.join("linux-result/evidence.json"))?
+        );
+        for kind in ["volume", "container"] {
+            let name = fs::read_to_string(root.join(format!("retired-{kind}")))?;
+            assert_eq!(c.evidence["docker"][kind], name);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn cleanup_needs_absence_even_when_both_removals_returned_success() -> Result<()> {
+        use crate::coverage::tests_artifacts::{fixture, script};
+        let tmp = Scratch::new(&std::env::temp_dir(), "trace-retirement")?;
+        let root = tmp.path();
+        let run = fixture(root)?;
+        script(
+            &root.join("bin/docker"),
+            r#"case "$1" in
+ps) printf '%s\n' "$CONTAINER";;
+volume) printf '%s\n' "$VOLUME";;
+*) exit 9 ;;
+esac"#,
+        )?;
+        for (index, (name, volume, rc, ok)) in [
+            ("trace", "other", 0, false),
+            ("other", "data", 0, false),
+            ("other", "other", 2, false),
+            ("other", "other", 1, true),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut c = Campaign::detached(&run, &root.join(index.to_string()), "offline cleanup")?;
+            c.env.insert(path("CONTAINER"), path(name));
+            c.env.insert(path("VOLUME"), path(volume));
+            let command = cmd(["/bin/sh", "-c", &format!("exit {rc}")]);
+            let observed = docker_retire(&mut c, "trace", "data", [command.clone(), command]);
+            assert_eq!(observed.is_ok(), ok, "{index} {observed:?}");
+            for label in ["cleanup-0", "cleanup-1"] {
+                assert_eq!(c.evidence[label]["returncode"], rc);
+                assert_eq!(c.evidence[label]["cleanup_verified"], true);
+            }
+        }
+        Ok(())
+    }
 }

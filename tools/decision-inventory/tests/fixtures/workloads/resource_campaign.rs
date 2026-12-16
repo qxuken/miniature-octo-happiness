@@ -115,3 +115,121 @@ mod tests_workloads {
         assert!(broken.evidence.get("driver_overlay").is_none());
     }
 }
+
+#[cfg(all(test, unix))]
+mod tests_local {
+    use super::*;
+    use crate::serialization_scale::offline_tools::{script, setup};
+
+    #[test]
+    fn profiles_keep_the_driver_cycles_and_pacing_mode_distinct() {
+        let cases = [
+            (Profile::Envelope, "envelope", None, &[][..]),
+            (Profile::Compound, "compound", None, &[]),
+            (
+                Profile::CompoundCycles,
+                "compound-cycles",
+                None,
+                &["cycles"],
+            ),
+            (
+                Profile::CompoundIsolation,
+                "compound-isolation",
+                None,
+                &["cycles", "cycles-isolated"],
+            ),
+            (
+                Profile::CompoundBreadth,
+                "compound-breadth",
+                Some("breadth"),
+                &[],
+            ),
+            (
+                Profile::CompoundBreadthSustained,
+                "compound-breadth-sustained",
+                Some("breadth-sustained"),
+                &[],
+            ),
+            (
+                Profile::CompoundBreadthArrivals,
+                "compound-breadth-arrivals",
+                Some("breadth-arrivals"),
+                &[],
+            ),
+            (Profile::Resilience, "resilience", None, &[]),
+            (Profile::NamespaceFailures, "namespace-failures", None, &[]),
+        ];
+        for (profile, name, mode, cycles) in cases {
+            assert_eq!(profile.name(), name);
+            assert_eq!(profile.breadth_mode(), mode);
+            assert_eq!(profile.cycles(), cycles);
+        }
+    }
+
+    #[test]
+    fn a_failed_worker_receipt_cannot_qualify_even_after_successful_copyback_and_cleanup() {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "resource-copyback").unwrap();
+        let root = tmp.path();
+        let context = setup(root, "exit 1");
+        fs::create_dir_all(root.join("xtask")).unwrap();
+        fs::write(root.join("xtask/main.rs"), "fixture").unwrap();
+        fs::write(root.join("Cargo.lock"), "lock").unwrap();
+        assert!(
+            std::process::Command::new("git")
+                .args(["add", "xtask", "Cargo.lock"])
+                .current_dir(root)
+                .env_clear()
+                .envs(&context.env)
+                .status()
+                .unwrap()
+                .success()
+        );
+        for name in BASE
+            .iter()
+            .chain(COMPOUND)
+            .map(|p| Path::new(DRIVER).join(p))
+            .chain([PathBuf::from("tests/support/allocator.rs")])
+        {
+            let dest = root.join(&name);
+            fs::create_dir_all(dest.parent().unwrap()).unwrap();
+            fs::write(dest, name.to_str().unwrap()).unwrap();
+        }
+        script(
+            &root.join("transcripts/docker"),
+            r#"
+case $1 in
+image) echo "$4" ;;
+volume|ps|rm) exit 0 ;;
+run) printf '%s\n' "$@" ;;
+cp) mkdir "$3";echo '{"verified":false,"passed":true}' >"$3/evidence.json";;
+*) exit 2 ;;
+esac
+"#,
+        );
+        let output = root.join("result");
+        let options = Options {
+            profile: Profile::CompoundBreadthArrivals,
+            output: output.clone(),
+            revision: "HEAD".into(),
+            docker_image: Some(format!("sha256:{}", "a".repeat(64))),
+            arrival_period_us: Some(500),
+            writer_period_us: Some(5000),
+            cycles: Some(8),
+            worker: None,
+        };
+        let result = run(&context, options);
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            "resource worker did not qualify"
+        );
+        let evidence = delivery::read_json(&output.join("evidence.json")).unwrap();
+        assert_eq!(evidence["verified"], false);
+        assert_eq!(evidence["docker"]["cleanup_verified"], true);
+        assert!(evidence.get("worker_sha256").is_none());
+        let args = fs::read_to_string(output.join("docker-run.stdout.log")).unwrap();
+        assert!(args.contains("\ncompound-breadth-arrivals\n"));
+        assert!(args.ends_with(
+            "/owned/result\n--arrival-period-us\n500\n--writer-period-us\n5000\n--cycles\n8\n"
+        ));
+    }
+}

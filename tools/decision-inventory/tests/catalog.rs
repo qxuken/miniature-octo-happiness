@@ -417,3 +417,6 @@ fn git_root_paths_preserve_spaces_including_unix_trailing_spaces() {
         assert_eq!(r["cargo_scope"]["manifest_basis"], "git-tracked");
     }
 }
+
+#[path = "catalog/impact.rs"]
+mod impact;

@@ -111,6 +111,31 @@ impl<'a> Visit<'a> for Instrument {
     fn visit_expr_try_block(&mut self, _: &'a syn::ExprTryBlock) {}
     fn visit_expr_const(&mut self, _: &'a syn::ExprConst) {}
     fn visit_expr_method_call(&mut self, e: &'a syn::ExprMethodCall) {
+        // A map directly collected into Result has its own return
+        // boundary. Do not attribute a failed element to the caller.
+        if e.method == "collect"
+            && let Some(args) = &e.turbofish
+            && let Some(syn::GenericArgument::Type(syn::Type::Path(ty))) = args.args.first()
+            && ty.path.segments.last().is_some_and(|s| s.ident == "Result")
+            && let syn::Expr::MethodCall(map) = e.receiver.as_ref()
+            && map.method == "map"
+            && map.args.len() == 1
+            && let syn::Expr::Closure(c) = &map.args[0]
+            && c.asyncness.is_none()
+        {
+            self.visit_expr(&map.receiver);
+            let count = self.bound.len();
+            self.visit_expr(&c.body);
+            if count != self.bound.len() {
+                self.edits.surround(
+                    c.body.span().byte_range(),
+                    "{let __wdb_frame=crate::__flow::Frame::default();__wdb_frame.finish((||{"
+                        .into(),
+                    "})())}",
+                );
+            }
+            return;
+        }
         // syn's attribute callback returns syn::Result<()> even when
         // there is no explicit return type in its source.
         if e.method == "parse_nested_meta"
@@ -284,7 +309,7 @@ pub(super) fn prepare(
             tests: tests.clone(),
             ..Default::default()
         };
-        let instrumented = super::super::fixture_source(file, &src);
+        let instrumented = super::super::fixture_source(file, &src, inv);
         edit.visit_file(&syn::parse_file(&instrumented).unwrap());
         bound.extend(edit.bound);
         if edit.edits.wraps.is_empty()
@@ -484,6 +509,24 @@ fn only_the_expected_return_and_named_failure_count() {
         12,
         1
     ));
+}
+
+#[test]
+fn collected_elements_have_a_different_boundary_from_the_caller() {
+    let src = "fn load()->Result<Vec<u8>> { let a=rows.map(|x| Ok(check(x)?)).collect::<Result<_>>()?; let _=it.map(|x| Some(read(x)?)).collect::<Vec<_>>(); Ok(a) }";
+    let mut edit = Instrument {
+        sites: src
+            .match_indices('?')
+            .enumerate()
+            .map(|(i, (at, _))| (at, i))
+            .collect(),
+        ..Default::default()
+    };
+    edit.visit_file(&syn::parse_file(src).unwrap());
+    assert_eq!(edit.bound, BTreeSet::from([0, 1]));
+    let out = edit.edits.emit(src);
+    assert_eq!(out.matches("Frame::default()").count(), 2);
+    syn::parse_file(&out).unwrap();
 }
 
 #[test]

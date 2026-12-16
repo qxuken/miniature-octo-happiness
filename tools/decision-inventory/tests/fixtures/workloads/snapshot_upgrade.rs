@@ -186,3 +186,77 @@ echo '{row}'"#
         assert!(!endpoint.unchanged().unwrap());
     }
 }
+
+#[cfg(all(test, unix))]
+mod tests_local {
+    use super::*;
+    use crate::serialization_scale::offline_tools::{script, setup};
+    #[test]
+    fn duplicated_identity_blocks_the_upgrade_before_the_follower_is_initialized() {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "mixed-identity").unwrap();
+        let root = tmp.path();
+        let context = setup(
+            root,
+            r#"
+if test "$1" = -V;then echo cargo-fixture;exit 0;fi
+while test "$1" != --target-dir;do shift;done
+mkdir -p "$2/release"
+cp "$FIXTURES/cli" "$2/release/weekend-replicate"
+printf library > "$2/libcore.rlib"
+printf '{"reason":"compiler-artifact","target":{"name":"weekend_db"},"filenames":["%s/libcore.rlib"]}\n' "$2"
+"#,
+        );
+        let bin = root.join("transcripts");
+        script(
+            &bin.join("rustc"),
+            r#"
+if test "$1" = -Vv;then echo compiler-fixture;exit 0;fi
+while test "$1" != -o;do shift;done
+cp "$FIXTURES/driver" "$2"
+"#,
+        );
+        script(
+            &bin.join("driver"),
+            r#"
+case "$1" in
+identity) echo "$WEEKEND_DB_SOURCE_ID" ;;
+create) printf primary > "$2" ;;
+*) exit 1 ;;
+esac
+"#,
+        );
+        script(
+            &bin.join("cli"),
+            r#"
+test "$1" = describe
+echo "file_identity=$3 file_identity=$3"
+"#,
+        );
+        fs::create_dir_all(root.join("tools")).unwrap();
+        fs::write(root.join(FIXTURE), "fn main() {}").unwrap();
+        let output = root.join("result");
+        let err = run(
+            &context,
+            Options {
+                output: output.clone(),
+                historical: "HEAD".into(),
+                current: "HEAD".into(),
+                docker_image: None,
+            },
+        )
+        .unwrap_err();
+        assert_eq!(err.to_string(), "invalid or duplicate CLI file identity");
+        let report = crate::delivery::read_json(&output.join("evidence.json")).unwrap();
+        for name in ["historical", "current"] {
+            assert_eq!(
+                report["binaries"][name]["lock_sha256"],
+                sha(&output.join(format!("{name}-Cargo.lock"))).unwrap()
+            );
+        }
+        assert_eq!(report["verified"], false);
+        assert_eq!(
+            fs::read_dir(output.join("work/follower")).unwrap().count(),
+            0
+        );
+    }
+}

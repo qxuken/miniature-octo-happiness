@@ -8,12 +8,14 @@ use syn::{
     visit::{self, Visit},
 };
 
+type Fragments = BTreeMap<String, Vec<(Option<&'static str>, String)>>;
+
 // Discover only test fragments stored alongside the runner. Map a fragment
 // to its original module without modifying the checkout or its source spans.
-fn fixtures() -> &'static BTreeMap<String, Vec<String>> {
-    static FILES: std::sync::OnceLock<BTreeMap<String, Vec<String>>> = std::sync::OnceLock::new();
+fn fixtures() -> &'static Fragments {
+    static FILES: std::sync::OnceLock<Fragments> = std::sync::OnceLock::new();
     FILES.get_or_init(|| {
-        let mut map = BTreeMap::<String, Vec<String>>::new();
+        let mut map = Fragments::new();
         let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
         let tracked = Command::new("git")
             .current_dir(&base)
@@ -32,6 +34,12 @@ fn fixtures() -> &'static BTreeMap<String, Vec<String>> {
                 "unexpected fixture {path:?}"
             );
             let (family, relative) = key.split_once('/').unwrap();
+            let (relative, nested) = match (family, relative) {
+                ("workloads", "maintenance_space/native.rs") => {
+                    ("maintenance_space.rs", Some("native"))
+                }
+                _ => (relative, None),
+            };
             let file = match family {
                 "artifacts" | "planning" | "workloads" => format!("xtask/src/{relative}"),
                 "local" => relative.to_owned(),
@@ -46,7 +54,7 @@ fn fixtures() -> &'static BTreeMap<String, Vec<String>> {
             );
             map.entry(file)
                 .or_default()
-                .push(fs::read_to_string(path).unwrap());
+                .push((nested, fs::read_to_string(path).unwrap()));
         }
         map
     })
@@ -294,9 +302,36 @@ impl<'ast> Visit<'ast> for Edits {
     }
 }
 
+fn inline_end(src: &str, name: &str) -> usize {
+    let parsed = syn::parse_file(src).unwrap();
+    let mut modules = parsed.items.iter().filter_map(|item| match item {
+        syn::Item::Mod(m) if m.ident == name => Some(
+            m.content
+                .as_ref()
+                .unwrap()
+                .0
+                .span
+                .close()
+                .byte_range()
+                .start,
+        ),
+        _ => None,
+    });
+    let at = modules.next().expect("missing inline module");
+    assert!(modules.next().is_none());
+    at
+}
+
+#[test]
+fn nested_tests_cannot_move_inventoried_code() {
+    let src = "mod native { fn first() { if true {} } } fn last(){ if true {} }";
+    let at = inline_end(src, "native");
+    assert_eq!(&src[at..], "} fn last(){ if true {} }");
+}
+
 // Append only after all inventoried bytes. The normal plan suite exercises
 // these same fixtures without instrumentation.
-fn fixture_source(file: &str, src: &str) -> String {
+fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
     let mut out = src.to_owned();
     if file == "tools/decision-inventory/src/main.rs" {
         out.push_str("\n#[cfg(test)] mod catalog {\n");
@@ -304,7 +339,25 @@ fn fixture_source(file: &str, src: &str) -> String {
         out.push_str("\n}\n");
     }
     if let Some(fragments) = fixtures().get(file) {
-        for fragment in fragments {
+        for (nested, fragment) in fragments {
+            if let Some(name) = nested {
+                let at = inline_end(src, name);
+                // Only trailing exports and tests may move. Refuse to shift any site.
+                for d in inv["decisions"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|d| d["location"]["file"] == file)
+                {
+                    for loc in
+                        std::iter::once(&d["location"]).chain(d["conditions"].as_array().unwrap())
+                    {
+                        assert!(span(loc).end <= at, "fixture would move {}", d["id"]);
+                    }
+                }
+                out.insert_str(at, &format!("\n{fragment}\n"));
+                continue;
+            }
             out.push('\n');
             out.push_str(fragment);
             out.push('\n');
@@ -366,7 +419,7 @@ fn instrument(root: &Path, inventory: &Value, target: &str) -> Vec<(String, Stri
             inventory["files"][file],
             "{file}"
         );
-        let instrumented = fixture_source(file, &src);
+        let instrumented = fixture_source(file, &src, inventory);
         edits.visit_file(&syn::parse_file(&instrumented).unwrap());
         let output = edits.emit(&instrumented);
         originals.push((file.to_owned(), src));

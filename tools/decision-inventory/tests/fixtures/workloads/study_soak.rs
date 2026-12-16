@@ -90,3 +90,71 @@ mod tests_workloads {
         }));
     }
 }
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests_local {
+    use super::*;
+    use crate::serialization_scale::offline_tools::{script, setup};
+
+    #[test]
+    fn wrong_filesystem_retires_the_staged_peer_without_claiming_a_round() {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "study-soak-layout").unwrap();
+        let root = tmp.path();
+        let context = setup(
+            root,
+            r#"
+while test "$1" != --target-dir;do shift;done
+mkdir -p "$2/release"
+cp "$FIXTURES/peer" "$2/release/study-peer"
+"#,
+        );
+        let bin = root.join("transcripts");
+        script(&bin.join("diskutil"), "echo fixture-volume");
+        script(
+            &bin.join("peer"),
+            r#"
+case "$1" in
+keygen) mkdir "$2" ;;
+init) echo original > "$2" ;;
+*) exit 1 ;;
+esac
+"#,
+        );
+        script(
+            &bin.join("docker"),
+            r#"
+case "$1" in
+image) echo "$4" ;;
+volume|ps|rm|run|cp) exit 0 ;;
+exec)
+    case "$3" in
+        sha256sum) echo '123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0  /data/build/release/study-peer' ;;
+        findmnt) echo 'tmpfs /data' ;;
+        *) echo fixture ;;
+    esac ;;
+*) exit 2 ;;
+esac
+"#,
+        );
+        let output = root.join("result");
+        let result = run(
+            &context,
+            Options {
+                output: output.clone(),
+                source: "HEAD".into(),
+                image: format!("sha256:{}", "a".repeat(64)),
+                rounds: 3,
+                restart_every: 1,
+            },
+        );
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            "Linux study data must use ext4"
+        );
+        let receipt = crate::delivery::read_json(&output.join("evidence.json")).unwrap();
+        assert_eq!(receipt["verified"], false);
+        assert_eq!(receipt["docker"]["cleanup_verified"], true);
+        assert_eq!(receipt["rounds"], json!([]));
+        assert_eq!(receipt["rounds_requested"], 3);
+    }
+}

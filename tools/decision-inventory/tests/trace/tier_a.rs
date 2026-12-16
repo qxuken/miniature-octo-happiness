@@ -114,8 +114,28 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
             else {
                 return false;
             };
+            // A #[path] file can have a different module name in libtest.
+            let fixture_module = match file {
+                "xtask/src/snapshot_upgrade_linux.rs" => "snapshot_upgrade::linux",
+                "xtask/src/mutations_windows.rs" => "mutations::windows",
+                "xtask/src/windows_faults.rs" => "windows_trace::faults",
+                _ => module,
+            };
+            if file == "xtask/src/supervise.rs" {
+                // Only the pure in-memory ancestry fixture. Never change
+                // process creation, signalling or cleanup under a live child.
+                return owner == "descendants"
+                    && test
+                        == "supervise::unix::controls::discovery_walks_known_ancestors_and_never_reuses_a_reaped_root_pid";
+            }
             if local_fixture(test)
-                && (test.starts_with(&format!("{module}::"))
+                && (test.starts_with(&format!("{fixture_module}::"))
+                    || (file == "xtask/src/mutations/receipt.rs"
+                        && owner == "source"
+                        && test.starts_with("r1_plan::qualify::"))
+                    || (module == "delivered_faults"
+                        && test.starts_with("faults::tests_workloads::")
+                        && matches!(owner, "package" | "self_check" | "phase_controls"))
                     || (module == "mutations"
                         && test.contains("::tests_planning::")
                         && matches!(
@@ -196,7 +216,7 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                         | "windows_trace"
                         | "windows_receipt"
                 ))
-                && test.starts_with(&format!("{module}::"))
+                && test.starts_with(&format!("{fixture_module}::"))
         }
         _ => false,
     }
@@ -453,7 +473,7 @@ fn prepare(
                 format!("{:x}", Sha256::digest(&src)),
                 inventory["files"][file]
             );
-            let instrumented = super::fixture_source(file, &src);
+            let instrumented = super::fixture_source(file, &src, inventory);
             edits.visit_file(&syn::parse_file(&instrumented).unwrap());
             let mut output = edits.emit(&instrumented);
             if file == entry {

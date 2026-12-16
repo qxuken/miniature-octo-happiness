@@ -29,6 +29,34 @@ get a tier. The planner adds suggestions to open records after strict
 reconciliation. It cannot issue a disposition, mark a case as executed,
 exclude a record or relax the CI plan. Changing tier never closes a gap.
 
+## Which CI jobs run on a pull request
+
+[Engine checks](../.github/workflows/check.yml) uses the complete Git
+diff from the merge base to the pull request head, including both sides
+of renames. The [selector](../tools/decision-inventory/tests/catalog/impact.rs)
+recognizes only the inventory test tree, the three Tier A replay ledgers,
+this review guide, the roadmap, the summary and the associated evidence
+references. It compares the rest of the scope manifest as structured data.
+
+| Diff | Engine checks |
+| --- | --- |
+| Review inputs only | Select the scope, then verify the review on Linux. |
+| Only the routing workflow and optionally review inputs | Run the engine jobs and the Linux review. |
+| Any other change | Run the ordinary engine and R1 selection, including the existing full fallback. |
+
+A change to a test binding, control definition, worker, R1 workflow,
+manifest source pin, target or unknown field keeps the ordinary route.
+A Git or parsing error fails selection. An absent output defaults to
+ordinary CI. Pushes to main, scheduled runs, manual dispatch, tags and
+the separate bounded fuzz workflow retain their existing selection.
+
+The Linux review checks CLI and worker preflight, both inventory builds,
+Clippy, strict reconciliation, the checked-in summary and the complete
+plan tests. It also runs the tracked fixtures in debug and release, audits
+the observations and exercises the operational smoke test. It uploads
+the compact reports. It never represents an omitted mutation campaign
+as a successful qualification. Use full R1 for release evidence.
+
 ## Work from a reproducible queue
 
 Run the following from the repository root. CI also compares the
@@ -263,6 +291,12 @@ under `artifacts`, `planning` or `workloads` mirroring the path relative
 to `xtask/src`. For other modules, mirror the full repository path under
 `local`. Stage the file before observing. Both observation and
 mutation builds use the same fragments and fingerprint their contents.
+A private inline module can use a dedicated fragment, currently
+`workloads/maintenance_space/native.rs`. The runner parses the module
+and inserts the fragment just inside its closing brace. It refuses to
+move any inventoried decision or operand. The module's original platform
+configuration still applies.
+
 Use isolated directories and fixed transcripts for local decisions.
 A replayed transcript cannot qualify the recorded platform or executable.
 
@@ -485,6 +519,9 @@ selected anyhow errors. Synchronous block closures with an explicit
 invoked zero-argument closures ending in `Ok(...)` get their own return
 probe. An error inside one of these callbacks qualifies
 only at its own boundary. The outer call needs a separate trial.
+For a synchronous `map` directly followed by
+`collect::<Result<_>>()`, an error inside the mapping closure is checked
+at the element return. The outer collection needs its own trial.
 The probe skips absence, unsupported conversions, other closures,
 async bodies and pre-exec hooks. Use dedicated fixtures for
 native operations and process lifetimes.
