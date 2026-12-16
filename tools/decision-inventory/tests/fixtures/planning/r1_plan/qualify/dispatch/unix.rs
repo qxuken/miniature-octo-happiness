@@ -14,6 +14,15 @@ mod tests_planning {
     // downloaded artifacts. No workers run and nothing contacts GitHub.
     #[test]
     fn pinned_retry_stages_both_unix_hosts_and_windows_without_certifying_contents() {
+        dispatch_fixture(false)
+    }
+
+    #[test]
+    fn offline_collection_plan_binds_the_archive_and_rejects_incomplete_replay() {
+        dispatch_fixture(true)
+    }
+
+    fn dispatch_fixture(capture: bool) {
         let dir = Scratch::new(&std::env::temp_dir(), "offline-dispatch").unwrap();
         let root = dir.path();
         let run = Run::new(root.to_owned());
@@ -145,6 +154,74 @@ mod tests_planning {
             pins_sha256: pin.clone(),
             output: root.join(name),
         };
+
+        if capture {
+            use clap::Parser;
+            #[derive(Parser)]
+            struct Request {
+                #[command(flatten)]
+                options: dispatch::capture::Options,
+            }
+            let artifacts = root.join("artifacts.json");
+            let payload=json!([{"name":"r1-ubuntu-latest-debug-0-2","id":8,"workflow_run":{"id":9,"head_sha":revision},
+                "expired":false,"digest":format!("sha256:{}", "d".repeat(64)),"size_in_bytes":100}]).to_string();
+            fs::write(&artifacts, &payload).unwrap();
+            let capture_options = || {
+                let d = dispatch();
+                Request::try_parse_from([
+                    "fixture",
+                    "--revision",
+                    &revision,
+                    "--plan",
+                    plan.to_str().unwrap(),
+                    "--plan-sha256",
+                    &d.plan_sha256,
+                    "--hosted-plan",
+                    hosted_plan.to_str().unwrap(),
+                    "--jobs",
+                    d.jobs.to_str().unwrap(),
+                    "--jobs-sha256",
+                    &d.jobs_sha256,
+                    "--run-id",
+                    "9",
+                    "--attempt",
+                    "1",
+                    "--retries",
+                    d.retries.as_ref().unwrap().to_str().unwrap(),
+                    "--retries-sha256",
+                    d.retries_sha256.as_ref().unwrap(),
+                    "--artifacts",
+                    artifacts.to_str().unwrap(),
+                    "--artifacts-sha256",
+                    &digest(payload.as_bytes()),
+                ])
+                .unwrap()
+                .options
+            };
+            dispatch::run(&run, dispatch()).unwrap();
+            dispatch::capture::run(&run, capture_options(), true).unwrap();
+            dispatch::capture::run(&run, capture_options(), false).unwrap();
+            fs::write(&artifacts, "[]").unwrap();
+            assert_eq!(
+                dispatch::capture::run(&run, capture_options(), true)
+                    .unwrap_err()
+                    .to_string(),
+                "artifacts pin mismatch"
+            );
+            assert_eq!(
+                super::run(&run, options("replay"), true)
+                    .unwrap_err()
+                    .to_string(),
+                "incomplete hosted campaign"
+            );
+            let summary: Value =
+                serde_json::from_slice(&fs::read(root.join("replay/evidence.json")).unwrap())
+                    .unwrap();
+            assert_eq!(summary["passed"], false);
+            assert_eq!(summary["replay"]["missing"].as_array().unwrap().len(), 3);
+            assert_eq!(summary["replay"]["rejected"].as_object().unwrap().len(), 4);
+            return;
+        }
         let archived = root.join("archived");
         fs::create_dir_all(archived.join("xtask/tests")).unwrap();
         fs::copy(root.join(REGISTRY), archived.join(REGISTRY)).unwrap();

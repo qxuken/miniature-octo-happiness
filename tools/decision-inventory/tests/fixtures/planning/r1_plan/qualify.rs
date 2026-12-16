@@ -12,7 +12,7 @@ mod tests_planning {
 
     // Build a small committed tree. Planning and receipt audits must not run
     // workers, and all generated evidence stays outside the checkout.
-    fn tree(root: &Path, real_registry: bool) -> String {
+    pub(super) fn tree(root: &Path, real_registry: bool) -> String {
         fs::create_dir(root).unwrap();
         git(root, &["init", "-q"]).unwrap();
         let registry = if real_registry {
@@ -25,6 +25,7 @@ mod tests_planning {
             (LEDGER, r#"{"controls":[],"reference_files":{}}"#),
             (LOGICAL, r#"{"cases":[{"name":"windows-logical-test"}]}"#),
             ("Cargo.lock", "fixture lock"),
+            ("xtask/tests/coordinator-windows-oracle.json", "{}"),
             ("xtask/src/r1_plan/qualify.rs", "policy"),
             ("xtask/src/r1_plan.rs", "selection"),
         ] {
@@ -205,8 +206,13 @@ mod tests_planning {
                 vec!["--publication-sha256", "p"],
                 "unreviewed publication fixture",
             ),
+            (
+                "verify-windows",
+                vec!["--debug-sha256", "d", "--release-sha256", "r"],
+                "unreviewed coordinator registry or oracle",
+            ),
         ] {
-            let output = tmp.path().join(command);
+            let output = tmp.path().join(format!("{command}-{}", extra.len()));
             let args = [
                 "fixture",
                 command,

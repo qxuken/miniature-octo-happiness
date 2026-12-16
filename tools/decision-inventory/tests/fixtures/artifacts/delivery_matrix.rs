@@ -129,4 +129,86 @@ mod tests_artifacts {
         assert!(candidate.pinned_lane(&root, lane.name, &hash).is_err());
         Ok(())
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn offline_archive_binds_candidate_tree_and_rejects_incomplete_matrix() -> Result<()> {
+        use crate::coverage::tests_artifacts::{fixture, script};
+        let temp = Scratch::new(&std::env::temp_dir(), "matrix-sources")?;
+        let root = temp.path();
+        let mut driver = fixture(root)?;
+        let revision = "a".repeat(40);
+        let bin = root.join("bin");
+        fs::write(root.join("Cargo.toml"), "[package]\nrust-version='1.100'\n")?;
+        fs::write(root.join("Cargo.lock"), "first")?;
+        fs::create_dir(root.join("nested"))?;
+        fs::write(root.join("nested/Cargo.lock"), "nested")?;
+        script(
+            &bin.join("git"),
+            r#"case "$1" in
+rev-parse) printf aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ;;
+ls-tree) printf '100644 blob manifest\n100644 blob lock\n' ;;
+-c) test "$7" = --output; printf archive > "$8" ;;
+*) exit 2 ;;
+esac"#,
+        )?;
+        script(
+            &bin.join("tar"),
+            r#"test "$1" = -xf; test "$3" = -C
+exec /bin/cp -R "$FIXTURE/Cargo.lock" "$FIXTURE/Cargo.toml" "$FIXTURE/nested" "$4""#,
+        )?;
+        for wrong in ["A".repeat(40), "x".repeat(40), "f".repeat(39)] {
+            assert!(
+                with_candidate(&mut driver, &wrong, |_, _| panic!("unexpected candidate")).is_err()
+            );
+        }
+        assert!(driver.commands.is_empty());
+        assert!(
+            with_candidate(&mut driver, &"b".repeat(40), |_, _| panic!(
+                "unexpected candidate"
+            ))
+            .unwrap_err()
+            .to_string()
+            .contains("source mismatch")
+        );
+        let mut tree = None;
+        with_candidate(&mut driver, &revision, |candidate, dir| {
+            assert_eq!(candidate.source, revision);
+            assert_eq!(candidate.version, "1.100.0");
+            assert_eq!(candidate.files.as_object().unwrap().len(), 3);
+            assert_eq!(candidate.locks.as_object().unwrap().len(), 2);
+            for path in ["Cargo.lock", "nested/Cargo.lock"] {
+                assert_eq!(candidate.locks[path], sha(&root.join(path))?);
+            }
+            tree = Some(dir.to_owned());
+            Ok(json!({"inspected":true}))
+        })?;
+        assert!(!tree.unwrap().exists());
+        let matrix = root.join("missing");
+        let absent = run(
+            &mut driver,
+            Options {
+                source: revision.clone(),
+                matrix: matrix.clone(),
+                benchmark: None,
+                fuzz: None,
+                require_isolated: true,
+            },
+        );
+        assert_eq!(
+            absent.unwrap_err().to_string(),
+            format!("{} delivery", LANES[0].name)
+        );
+        let invalid = run_lane(
+            &mut driver,
+            LaneOptions {
+                source: revision,
+                lane: "unknown".to_owned(),
+                input: matrix,
+                evidence_sha256: "a".repeat(64),
+            },
+        );
+        assert_eq!(invalid.unwrap_err().to_string(), "unknown delivery lane");
+        Ok(())
+    }
 }

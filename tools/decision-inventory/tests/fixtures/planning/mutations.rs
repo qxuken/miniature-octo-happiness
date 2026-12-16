@@ -1,5 +1,5 @@
 #[cfg(all(test, unix))]
-mod tests_planning {
+pub(crate) mod tests_planning {
     use super::*;
     use crate::support::Scratch;
     #[test]
@@ -71,5 +71,70 @@ mod tests_planning {
             assert!(run(&runner, options(0, 1)).is_err());
         }
         assert_eq!(fs::read_dir(root).unwrap().count(), 1);
+    }
+    // A disposable, dependency-free project accepts exactly one registry case.
+    // Its deliberately tiny test allows the whole compiler/receipt path to run
+    // offline. Neither the input nor Cargo outputs reference the real workspace.
+    pub(crate) fn tiny_project(dir: &Path, registry: bool) -> Run {
+        let parent = dunce::canonicalize(dir).unwrap();
+        let root = parent.join("toy");
+        let mut run = Run::new(root.clone());
+        for (name, value) in [
+            ("CARGO_HOME", parent.join("offline")),
+            ("CARGO_TARGET_DIR", parent.join("target")),
+        ] {
+            run.env.insert(path(name), path(value));
+        }
+        run.env.insert(path("CARGO_NET_OFFLINE"), path("true"));
+        for (name, text) in [
+            (
+                "Cargo.toml",
+                r#"[package]
+name="weekend-db"
+version="0.0.1"
+edition="2024"
+publish=false
+[workspace]
+"#,
+            ),
+            (
+                "Cargo.lock",
+                "version = 4\n[[package]]\nname = \"weekend-db\"\nversion = \"0.0.1\"\n",
+            ),
+            ("src/lib.rs", "mod memory; pub use memory::Depth;"),
+            (
+                "src/memory.rs",
+                "pub struct Depth { pub max_depth:usize } impl Depth { pub fn invalid(&self)->bool { self.max_depth == 0 } }",
+            ),
+            (
+                "tests/allocation.rs",
+                "#[test] fn allocation_limits_reject_each_independent_invalid_configuration(){ assert!(weekend_db::Depth{max_depth:0}.invalid());assert!(!weekend_db::Depth{max_depth:1}.invalid()); }",
+            ),
+            (".gitignore", "/target\n"),
+        ] {
+            let file = root.join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, text).unwrap();
+        }
+        if registry {
+            fs::create_dir_all(root.join("xtask/tests")).unwrap();
+            fs::write(root.join("xtask/tests/mutations.json"), FIXTURE).unwrap();
+        }
+        run.status(&cmd(["git", "init", "-q"])).unwrap();
+        run.status(&cmd(["git", "add", "-f", "."])).unwrap();
+        run.status(&cmd([
+            "git",
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@localhost",
+            "-c",
+            "commit.gpgSign=false",
+            "commit",
+            "-qm",
+            "tiny project",
+        ]))
+        .unwrap();
+        run
     }
 }

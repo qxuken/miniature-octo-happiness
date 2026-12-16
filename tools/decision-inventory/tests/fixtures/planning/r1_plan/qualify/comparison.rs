@@ -7,7 +7,8 @@ mod tests_planning {
     fn replay_cannot_swap_hosts_or_reuse_changed_collector_bytes() {
         let tmp = Scratch::new(&std::env::temp_dir(), "coverage-pair").unwrap();
         let root = tmp.path();
-        let revision = "a".repeat(40);
+        let tree = root.join("repo");
+        let revision = super::super::tests_planning::tree(&tree, false);
         let sources = json!({"tools/coverage-fixture.rs":"fixture"});
         let stage = |name: &str, triple: &str| {
             let host = root.join(name);
@@ -29,6 +30,19 @@ mod tests_planning {
         };
         let mac = stage("mac", "aarch64-apple-darwin");
         let linux = stage("linux", "aarch64-unknown-linux-gnu");
+        let compare = |mac: &str, linux: &str| {
+            run(
+                &Run::new(tree.clone()),
+                Options {
+                    revision: revision.clone(),
+                    input: root.to_owned(),
+                    mac_sha256: mac.to_owned(),
+                    linux_sha256: linux.to_owned(),
+                },
+            )
+        };
+        compare(&mac, &linux).unwrap();
+        assert!(compare(&linux, &mac).is_err());
         let report = pair(root, &revision, &mac, &linux, Some(&sources)).unwrap();
         assert_eq!(report["complete"], true);
         assert_eq!(report["labels"], 1);

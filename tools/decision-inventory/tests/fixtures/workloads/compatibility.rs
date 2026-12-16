@@ -115,4 +115,44 @@ mod tests_workloads {
         );
         assert!(bad.evidence["results"].is_null());
     }
+    #[test]
+    fn overlay_keeps_the_original_lock_and_reports_the_exact_snapshot_identity() {
+        let temp = Scratch::new(&std::env::temp_dir(), "compatibility-build").unwrap();
+        let root = temp.path();
+        let (run, head) = crate::source_archive::tests_workloads::frozen(root);
+        let mut campaign =
+            Campaign::detached(&run, &root.join("proof"), "frozen identity").unwrap();
+        let fixture = br#"fn main(){println!("{}",weekend_db::version::SOURCE_ID);}"#;
+        let endpoint =
+            build_endpoint(&mut campaign, "current", "HEAD", Profile::Snapshot, fixture).unwrap();
+        let build = &campaign.evidence["builds"]["current"];
+        assert_eq!(campaign.evidence["sources"]["current"], head);
+        assert_eq!(build["runtime_identity"]["source_id"], head);
+        assert_eq!(build["runtime_identity"]["features"], 1);
+        assert_eq!(
+            build["original_lock_sha256"],
+            sha(&campaign.output.join("current-Cargo.lock")).unwrap()
+        );
+        assert_ne!(
+            build["original_manifest_sha256"],
+            build["overlaid_manifest_sha256"]
+        );
+        assert_eq!(
+            build["overlaid_manifest_sha256"],
+            sha(&endpoint.source.join("Cargo.toml")).unwrap()
+        );
+        assert_eq!(endpoint.binary_sha256, sha(&endpoint.binary).unwrap());
+        assert_eq!(
+            endpoint.identity_sha256,
+            sha(&endpoint.identity_binary).unwrap()
+        );
+        assert_eq!(
+            fs::read(endpoint.source.join("tools/qualification-fixture.rs")).unwrap(),
+            fixture
+        );
+        let output = campaign
+            .command(vec![path(&endpoint.binary)], "linked-consumer", None, 10.)
+            .unwrap();
+        assert_eq!(output, head);
+    }
 }

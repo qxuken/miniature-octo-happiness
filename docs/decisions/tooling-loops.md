@@ -70,6 +70,10 @@ compiler MC/DC. Keep the natural event report separate.
 | `xtask/src/r1_plan/qualify/bundle.rs` | `84293b3abe6373f0423264440d848c38a7059c0bab09166ef956bc5e58ae4249` |
 | `xtask/src/snapshot_proof.rs` | `3a6f37f065f74bab278f2f6136cad970b979512f8daac485dabf77bc09811d0c` |
 | `xtask/src/toolchain.rs` | `a0e44e9f90a3d893fa9402a64e4c860e44f0e3029020ce9f8395978fa92fa7b5` |
+| `xtask/src/msrv.rs` | `d876ce05f0186880ecaccad0127023f48c865fccdd936665f47f4995be3e7910` |
+| `xtask/src/r1_plan/qualify.rs` | `f990f8e5692180f61d8f4fb28b21513b5335ef1f53ab30b30283a1e7a0ec1e96` |
+| `xtask/src/resource_campaign.rs` | `e4d14e6d1c316de2b553231802838ac9be62635ee70053e815b27af8adf2bf54` |
+| `xtask/src/support.rs` | `d64da26cd4d4d511db3767fbf1ff37873f0b884268bbe0b214e10ef253e4add7` |
 
 | Status | Target | Source span | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -142,3 +146,13 @@ compiler MC/DC. Keep the natural event report separate.
 | E | xtask::xtask | xtask/src/toolchain.rs:326:5–326:8 | 10423..10426 | for_iteration | consumers | prefix-1=toolchain::tests_artifacts::discovery_parses_private_utf16_and_only_plans_packaged_consumers |
 | E | xtask::xtask | xtask/src/toolchain.rs:393:5–393:8 | 13180..13183 | for_iteration | plan | prefix-0=toolchain::tests_artifacts::discovery_parses_private_utf16_and_only_plans_packaged_consumers |
 | E | xtask::xtask | xtask/src/toolchain.rs:464:9–464:12 | 15870..15873 | for_iteration | plan | prefix-0=toolchain::tests_artifacts::discovery_parses_private_utf16_and_only_plans_packaged_consumers |
+| E | weekend-db-fuzz::weekend_db_fuzz | crates/weekend-db-macros/src/record.rs:11:5–11:8 | 404..407 | for_iteration | expand | prefix-0=derive::record::tests_local::both_struct_attributes_supply_required_options |
+| E | xtask::xtask | xtask/src/artifact_trace.rs:298:5–298:8 | 10139..10142 | for_iteration | local | prefix-0=artifact_trace::tests_artifacts::offline_relocation_binds_overlaid_sources_all_consumers_and_library |
+| E | xtask::xtask | xtask/src/msrv.rs:357:5–357:8 | 12147..12150 | for_iteration | run_isolated | prefix-0=msrv::tests_artifacts::offline_minimum_delivery_checks_odin_and_every_isolated_library |
+| E | xtask::xtask | xtask/src/msrv.rs:105:9–105:12 | 3418..3421 | for_iteration | run_checks | prefix-0=msrv::tests_artifacts::offline_checks_split_the_locked_compile_and_execution_deadlines |
+| E | xtask::xtask | xtask/src/r1_plan.rs:157:5–157:8 | 4941..4944 | for_iteration | campaign_cases | prefix-0=r1_plan::tests_local::all_three_hosts_keep_both_profiles_for_their_first_shard |
+| E | xtask::xtask | xtask/src/r1_plan/qualify.rs:232:5–232:8 | 8466..8469 | for_iteration | save | prefix-0=r1_plan::qualify::tests_planning::archived_schedule_indexes_missing_and_rejected_receipts_separately |
+| E | xtask::xtask | xtask/src/r1_plan/qualify.rs:252:5–252:8 | 9025..9028 | for_iteration | verify_files | prefix-0=r1_plan::qualify::tests_planning::archived_schedule_indexes_missing_and_rejected_receipts_separately |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/worker.rs:207:9–207:12 | 6456..6459 | for_iteration | job | prefix-0=r1_plan::qualify::worker::tests_planning::isolated_worker_completes_the_next_attempt_and_audits_without_rerunning |
+| E | xtask::xtask | xtask/src/resource_campaign.rs:583:5–583:8 | 22478..22481 | for_iteration | archive | prefix-0=resource_campaign::tests_workloads::driver_overlay_tracks_each_current_input_while_pin_comes_from_the_archive |
+| E | xtask::xtask | xtask/src/support.rs:331:9–331:12 | 10760..10763 | for_iteration | hash_tree::visit | prefix-1=support::tests_local::copied_tree_preserves_nested_contents_and_rejects_aliases_before_creation |

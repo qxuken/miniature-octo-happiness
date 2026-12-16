@@ -108,7 +108,17 @@ pub(super) fn prepare(
             );
             p[0].1
         } else {
-            let Some(name) = names.iter().find(|n| eligible(target, file, owner, n)) else {
+            // Prefer a direct module fixture over a caller that only
+            // happens to exhaust this loop during its setup.
+            let direct = file
+                .strip_prefix("xtask/src/")
+                .and_then(|p| p.strip_suffix(".rs"))
+                .map(|p| format!("{}::tests_", p.replace('/', "::")));
+            let Some(name) = names
+                .iter()
+                .filter(|n| eligible(target, file, owner, n))
+                .min_by_key(|n| !direct.as_ref().is_some_and(|prefix| n.starts_with(prefix)))
+            else {
                 continue;
             };
             name

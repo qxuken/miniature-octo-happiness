@@ -157,4 +157,32 @@ echo '{row}'"#
             "{err}"
         );
     }
+    #[cfg(unix)]
+    #[test]
+    fn endpoint_binds_the_frozen_commit_lock_and_linked_library() {
+        let temp = crate::support::Scratch::new(&std::env::temp_dir(), "snapshot-build").unwrap();
+        let root = temp.path();
+        let (run, head) = crate::source_archive::tests_workloads::frozen(root);
+        let mut campaign =
+            Campaign::detached(&run, &root.join("proof"), "snapshot archive").unwrap();
+        let fixture = root.join("fixture.rs");
+        fs::write(&fixture,r#"fn main(){assert_eq!(std::env::args().nth(1).unwrap(),"identity"); println!("{}",weekend_db::version::SOURCE_ID);}"#).unwrap();
+        let endpoint = endpoint(&mut campaign, "old", "HEAD", &fixture).unwrap();
+        assert!(endpoint.unchanged().unwrap());
+        let build = &campaign.evidence["binaries"]["old"];
+        assert_eq!(campaign.evidence["sources"]["old"]["commit"], head);
+        assert_eq!(build["runtime_source_id"], head);
+        assert_eq!(
+            build["lock_sha256"],
+            sha(&campaign.output.join("old-Cargo.lock")).unwrap()
+        );
+        assert_eq!(build["cli"], sha(&endpoint.cli).unwrap());
+        assert_eq!(build["fixture"], sha(&endpoint.fixture).unwrap());
+        let output = campaign
+            .command(vec![path(&endpoint.cli)], "runtime-source", None, 10.)
+            .unwrap();
+        assert_eq!(output, head);
+        fs::write(endpoint.source.join("src/lib.rs"), "changed").unwrap();
+        assert!(!endpoint.unchanged().unwrap());
+    }
 }

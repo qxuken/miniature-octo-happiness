@@ -206,6 +206,12 @@ fn binding(d: &Value, row: &str) -> bool {
         return false;
     };
     let expected = match d["kind"].as_str().unwrap() {
+        "match" => {
+            let Some(arms) = d["alternatives"].as_array().filter(|a| a.len() >= 2) else {
+                return false;
+            };
+            vec!["redirect"; arms.len()]
+        }
         "try_propagation" => vec!["reject", "accept"],
         "for_iteration" => vec!["omit"],
         "if" if single_binding(d) => vec!["gate"],
@@ -243,6 +249,13 @@ fn evidence_needs_each_ordered_operator_and_a_qualified_test() {
         &format!("| E | prefix-{}=tests::two |", usize::MAX)
     ));
     let guard = serde_json::json!({"kind":"if","conditions":[{"source":"let Ok(x) = fetch()"}]});
+    let dispatch = serde_json::json!({"kind":"match","alternatives":["0","_"]});
+    let full = "| E | redirect/0=tests::zero, redirect/1=tests::fallback |";
+    assert!(binding(&dispatch, full));
+    assert!(!binding(&dispatch, "| E | redirect/0=tests::zero |"));
+    assert!(!binding(&dispatch, &full.replace("/1", "/0")));
+    assert!(!binding(&dispatch, &full.replace("redirect", "invert")));
+    assert!(!binding(&guard, full));
     assert!(binding(&guard, "| E | gate/0=tests::matched |"));
     assert!(!binding(&guard, "| E | invert/0=tests::matched |"));
     let boolean = serde_json::json!({"kind":"if","conditions":[{"source":"valid"}]});

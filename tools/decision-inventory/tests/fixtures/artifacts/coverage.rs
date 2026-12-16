@@ -190,4 +190,60 @@ esac"#,
         assert!(report.contains("--show-mcdc-summary"));
         Ok(())
     }
+
+    #[test]
+    fn offline_probe_separates_unsupported_instrumentation_from_compile_errors() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "coverage-probe")?;
+        let driver = fixture(tmp.path())?;
+        for (name, command, mode, unsupported) in [
+            (
+                "line",
+                r#"printf '%s\n' 'error: unknown codegen option: `instrument-coverage`' >&2; exit 1"#,
+                Mode::Line,
+                true,
+            ),
+            (
+                "branch",
+                r#"printf '%s\n' 'error: unknown unstable option: `coverage-options`' >&2; exit 1"#,
+                Mode::Branch,
+                true,
+            ),
+            (
+                "bad",
+                "printf 'error: compilation failed\n' >&2; exit 1",
+                Mode::Branch,
+                false,
+            ),
+            ("clean", "exit 0", Mode::Mcdc, false),
+        ] {
+            let mut c =
+                Campaign::detached(&driver, Path::new(name), "instrumentation classification")?;
+            let result = check_instrumentation(&mut c, cmd(["/bin/sh", "-c", command]), mode);
+            assert_eq!(result.is_ok(), name == "clean");
+            assert_eq!(c.evidence["status"] == "unsupported", unsupported);
+            let execution = &c.evidence["commands"][0];
+            assert_eq!(execution["name"], "instrumentation-probe");
+            assert_eq!(execution["supervision"]["cleanup_verified"], true);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn offline_report_rejects_mapping_warnings_and_failed_exports() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "llvm-status")?;
+        let driver = fixture(tmp.path())?;
+        for (status, command, code) in [
+            ("degraded", "printf 'Warning: ignored mapping' >&2", 0),
+            ("failed", "printf 'missing profile' >&2; exit 2", 2),
+        ] {
+            let mut c = Campaign::detached(&driver, Path::new(status), "report diagnostic")?;
+            assert!(checked_llvm(&mut c, cmd(["/bin/sh", "-c", command]), "export").is_err());
+            let report: Value = serde_json::from_slice(&fs::read(c.output.join("evidence.json"))?)?;
+            assert_eq!(report["status"], status);
+            assert_eq!(report["llvm_diagnostics"][0]["stage"], "export");
+            assert_eq!(report["llvm_diagnostics"][0]["returncode"], code);
+            assert_eq!(report["passed"], false);
+        }
+        Ok(())
+    }
 }

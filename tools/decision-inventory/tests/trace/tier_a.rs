@@ -16,6 +16,8 @@ use syn::visit::Visit;
 mod loops;
 #[path = "propagation.rs"]
 mod propagation;
+#[path = "redirect.rs"]
+mod redirect;
 
 fn profile() -> &'static str {
     if cfg!(debug_assertions) {
@@ -119,7 +121,11 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                         && matches!(
                             owner,
                             "parse_inventory" | "test_verdict" | "replay" | "test" | "check"
-                        )))
+                        ))
+                    || (module == "mutations"
+                        && test
+                            == "r1_plan::qualify::worker::tests_planning::isolated_worker_completes_the_next_attempt_and_audits_without_rerunning"
+                        && matches!(owner, "run_worker" | "campaign")))
             {
                 return true;
             }
@@ -304,6 +310,7 @@ fn prepare(
     target: &str,
 ) -> (Vec<Case>, Vec<(PathBuf, String)>) {
     let mut changes = BTreeMap::<&str, Edits>::new();
+    let mut arms = BTreeMap::new();
     let mut cases = vec![];
     for (site, d) in inventory["decisions"]
         .as_array()
@@ -353,12 +360,16 @@ fn prepare(
         if tests.is_empty() && pinned.is_none() {
             continue;
         }
-        if let Some((change, width)) = edit(
-            site,
-            d,
-            changes.entry(file).or_default(),
-            hits.contains_key("0") && supports_accept(d),
-        ) {
+        let edits = changes.entry(file).or_default();
+        let control = if d["kind"] == "match" {
+            let index = arms.entry(file).or_insert_with(|| {
+                redirect::Index::parse(fs::read_to_string(copy.join(file)).unwrap())
+            });
+            index.edit(site, d, edits)
+        } else {
+            edit(site, d, edits, hits.contains_key("0") && supports_accept(d))
+        };
+        if let Some((change, width)) = control {
             if let Some(entries) = &pinned {
                 assert_eq!(entries.len(), width, "{}", d["id"]);
             }
@@ -374,6 +385,17 @@ fn prepare(
                 } else {
                     change
                 };
+                let witnesses = if change == "redirect" {
+                    leads(observations, id, Some(&slot.to_string()))
+                        .into_iter()
+                        .filter(|t| allowed(t))
+                        .collect::<Vec<_>>()
+                } else {
+                    vec![]
+                };
+                if change == "redirect" && pinned.is_none() && witnesses.is_empty() {
+                    continue;
+                }
                 cases.push(Case {
                     site,
                     slot,
@@ -383,7 +405,15 @@ fn prepare(
                         let (operator, test) = entries[slot];
                         assert_eq!(operator, format!("{change}/{slot}"));
                         assert!(allowed(test));
+                        if change == "redirect" {
+                            assert!(
+                                witnesses.iter().any(|w| w == test),
+                                "lost arm witness {test}"
+                            );
+                        }
                         vec![test.to_owned()]
+                    } else if change == "redirect" {
+                        witnesses.into_iter().take(4).collect()
                     } else {
                         tests.iter().cloned().collect()
                     },
@@ -619,7 +649,7 @@ fn exercise_campaign(reviewed_only: bool, ledger: &str) {
     let mut checked = 0;
     for r in review["records"].as_array().unwrap() {
         if let Some(entries) = bindings(r, ledger) {
-            if flow || loops {
+            if flow {
                 let row = rows
                     .iter()
                     .find(|row| row["id"] == r["id"])
@@ -952,6 +982,7 @@ fn runner_hash() -> String {
     hash.update(include_bytes!("flow_probe.rs"));
     hash.update(include_bytes!("loop_probe.rs"));
     hash.update(include_bytes!("loops.rs"));
+    hash.update(include_bytes!("redirect.rs"));
     format!("{:x}", hash.finalize())
 }
 
@@ -980,6 +1011,7 @@ fn candidates(inv: &Value, obs: &Value, rows: &[Value]) -> BTreeMap<String, Stri
             continue;
         };
         let ops = match d["kind"].as_str().unwrap() {
+            "match" => vec!["redirect"; d["alternatives"].as_array().unwrap().len()],
             "try_propagation" => vec!["reject", "accept"],
             "for_iteration" => vec!["omit"],
             "if" if single_binding(d) => vec!["gate"],
@@ -999,6 +1031,13 @@ fn candidates(inv: &Value, obs: &Value, rows: &[Value]) -> BTreeMap<String, Stri
                     op
                 };
                 let test = detected.get(&(id, op, slot))?;
+                if op == "redirect"
+                    && !leads(obs, id, Some(&slot.to_string()))
+                        .iter()
+                        .any(|w| w == test)
+                {
+                    return None;
+                }
                 Some(format!("{op}/{slot}={test}"))
             })
             .collect::<Option<Vec<_>>>();

@@ -77,4 +77,41 @@ mod tests_workloads {
         assert_eq!(bad["failure"], "unverified count");
         assert!(bad.get("rows").is_none());
     }
+    #[test]
+    fn driver_overlay_tracks_each_current_input_while_pin_comes_from_the_archive() {
+        let temp = crate::support::Scratch::new(&std::env::temp_dir(), "resource-sources").unwrap();
+        let root = temp.path();
+        let (run, id) = crate::source_archive::tests_workloads::frozen(root);
+        let mut files = BTreeMap::new();
+        for name in BASE
+            .iter()
+            .chain(COMPOUND)
+            .map(|p| Path::new(DRIVER).join(p))
+            .chain([PathBuf::from("tests/support/allocator.rs")])
+        {
+            let path = root.join(&name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, name.to_str().unwrap()).unwrap();
+            files.insert(name, sha(&path).unwrap());
+        }
+        let mut campaign = Campaign::detached(&run, &root.join("out"), "resource archive").unwrap();
+        let (observed, source) = archive(&mut campaign, "HEAD").unwrap();
+        assert_eq!(observed, id);
+        assert_eq!(campaign.evidence["engine_revision"], id);
+        assert_eq!(campaign.evidence["driver_overlay"], json!(files));
+        for (file, expected) in files {
+            assert_eq!(sha(&source.join(&file)).unwrap(), expected);
+        }
+        assert_eq!(Profile::Envelope.binary(), "weekend-resource-envelope");
+        assert_eq!(Profile::Compound.binary(), "weekend-compound-resource");
+        fs::remove_file(root.join("tests/support/allocator.rs")).unwrap();
+        let mut broken =
+            Campaign::detached(&run, &root.join("incomplete"), "missing source").unwrap();
+        let err = archive(&mut broken, "HEAD").unwrap_err();
+        assert_eq!(
+            err.downcast_ref::<std::io::Error>().unwrap().kind(),
+            std::io::ErrorKind::NotFound
+        );
+        assert!(broken.evidence.get("driver_overlay").is_none());
+    }
 }

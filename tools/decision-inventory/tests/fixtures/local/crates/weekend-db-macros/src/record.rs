@@ -16,4 +16,11 @@ mod tests_local {
             matches!(model("#[record(key=1)]"), Err(e) if e.to_string() == "put #[record(...)] on the struct")
         );
     }
+
+    #[test]
+    fn both_struct_attributes_supply_required_options() {
+        let source =
+            r#"#[record(key=b"id")] #[record(format=b"12345678",fields(a))] struct Pair { a:u64 }"#;
+        assert!(expand(syn::parse_str(source).unwrap()).is_ok());
+    }
 }

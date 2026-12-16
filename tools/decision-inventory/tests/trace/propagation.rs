@@ -51,9 +51,9 @@ impl Instrument {
         }
     }
 
-    fn closure(&mut self, c: &syn::ExprClosure, nested_meta: bool) {
+    fn closure(&mut self, c: &syn::ExprClosure, known_result: bool) {
         if c.asyncness.is_none()
-            && (nested_meta || result_type(&c.output))
+            && (known_result || result_type(&c.output))
             && let syn::Expr::Block(body) = c.body.as_ref()
         {
             self.frame(&body.block);
@@ -89,6 +89,23 @@ impl<'a> Visit<'a> for Instrument {
     }
     fn visit_expr_closure(&mut self, c: &'a syn::ExprClosure) {
         self.closure(c, false)
+    }
+    fn visit_expr_call(&mut self, e: &'a syn::ExprCall) {
+        // The immediate closure is often used to collect an error before
+        // recording the final report. Its return precedes that cleanup.
+        if e.args.is_empty()
+            && let syn::Expr::Paren(f) = e.func.as_ref()
+            && let syn::Expr::Closure(c) = f.expr.as_ref()
+            && c.inputs.is_empty()
+            && let syn::Expr::Block(b) = c.body.as_ref()
+            && let Some(syn::Stmt::Expr(syn::Expr::Call(last), None)) = b.block.stmts.last()
+            && let syn::Expr::Path(p) = last.func.as_ref()
+            && p.path.is_ident("Ok")
+        {
+            self.closure(c, true);
+        } else {
+            visit::visit_expr_call(self, e)
+        }
     }
     fn visit_expr_async(&mut self, _: &'a syn::ExprAsync) {}
     fn visit_expr_try_block(&mut self, _: &'a syn::ExprTryBlock) {}
@@ -467,6 +484,24 @@ fn only_the_expected_return_and_named_failure_count() {
         12,
         1
     ));
+}
+
+#[test]
+fn immediate_result_closures_stop_before_the_callers_cleanup() {
+    let src = "fn job() -> Result<()> { let r = (|| { stage()?; Ok(()) })(); let _ = (|| { other()?; None })(); cleanup()?; r }";
+    let mut edit = Instrument {
+        sites: src
+            .match_indices('?')
+            .enumerate()
+            .map(|(i, (at, _))| (at, i))
+            .collect(),
+        ..Default::default()
+    };
+    edit.visit_file(&syn::parse_file(src).unwrap());
+    assert_eq!(edit.bound, BTreeSet::from([0, 2]));
+    let out = edit.edits.emit(src);
+    assert_eq!(out.matches("Frame::default()").count(), 2);
+    syn::parse_file(&out).unwrap();
 }
 
 #[test]

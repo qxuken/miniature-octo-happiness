@@ -4,6 +4,10 @@
 use super::check::classify;
 use serde_json::Value;
 use std::collections::BTreeSet;
+#[path = "receipts.rs"]
+mod receipts;
+#[path = "reuse.rs"]
+mod reuse;
 
 enum Tree {
     Leaf(usize),
@@ -320,6 +324,7 @@ fn audit_all() {
     let mut plan =
         String::from("id\towner\tprofile\tstate\tneeded\tproposed_events\tobserved_leads\n");
     let mut additions = [0usize; 2];
+    let mut reuse = reuse::Reuse::default();
     let (mut sites, mut open, mut cuts, mut complete) = (0, 0, 0, 0);
     let mut observed_cuts = [0usize; 2];
     let mut ids = BTreeSet::new();
@@ -394,6 +399,7 @@ fn audit_all() {
         });
         if r["disposition"] == "G" {
             open += 1;
+            reuse.add(d, &runs);
             complete += usize::from(missing.iter().all(String::is_empty));
             let work = r["suggestion"]["work"].as_str().unwrap();
             report.push_str(&format!(
@@ -418,4 +424,5 @@ fn audit_all() {
     assert_eq!(plan.lines().count(), 1 + 2 * open);
     println!("Additional fixture events proposed per profile {additions:?}");
     std::fs::write(root.join("observed/fixture-plan.tsv"), plan).unwrap();
+    std::fs::write(root.join("observed/fixture-reuse.tsv"), reuse.report()).unwrap();
 }

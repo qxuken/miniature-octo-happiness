@@ -245,10 +245,23 @@ first item, later item, exhausted empty, exhausted singleton and exhausted
 multiple. Use `needed` for their names. Only a rerun with real fixture
 inputs can change the observations.
 
+Use [fixture reuse](../tools/decision-inventory/tests/trace/reuse.rs)
+to find a smaller set of setups to extend. The audit writes
+`target/r1/observed/fixture-reuse.tsv` with one row per open decision and
+observed event, or a single unseen row. Within a target, a numbered
+batch shares a qualified thread name for that exact event in both builds.
+The planner takes the test covering the most remaining events, breaking
+ties by target and name. This is a greedy starting point. It does not
+establish a minimum or confirm that a thread is a runnable test.
+Single-profile events and events without a shared name stay unassigned.
+Join on the decision ID in `fixture-plan.tsv` for the missing inputs.
+A replay still has to verify each control separately.
+
 The runner appends [tracked fixtures](../tools/decision-inventory/tests/fixtures)
 after the original module in disposable builds. Put xtask test modules
 under `artifacts`, `planning` or `workloads` mirroring the path relative
-to `xtask/src`. Stage the file before observing. Both observation and
+to `xtask/src`. For other modules, mirror the full repository path under
+`local`. Stage the file before observing. Both observation and
 mutation builds use the same fragments and fingerprint their contents.
 Use isolated directories and fixed transcripts for local decisions.
 A replayed transcript cannot qualify the recorded platform or executable.
@@ -305,6 +318,13 @@ binding without constructing a value. An `if let` with a single binding
 and its nested pattern have separate site IDs. Each must activate and
 fail in its own process.
 
+For a [match with independent arm bodies](../tools/decision-inventory/tests/trace/redirect.rs),
+`redirect/i` runs the next arm's original expression once when arm `i`
+is selected. The last arm wraps to the first. The scrutinee still runs
+once. Each test must have witnessed its own arm in both profiles.
+A single surviving arm keeps the entire decision open. This check skips
+bindings, guards, attributed arms and unsupported patterns.
+
 For an ordinary Boolean the first trial inverts its first evaluation.
 If no test detects that change, surviving tests get one more trial.
 `transition` remembers the first value at the selected operand and inverts
@@ -333,6 +353,25 @@ can run in parallel after both observations finish. Run one invocation
 per family and profile at a time. On a busy machine run debug and release
 sequentially so the snapshot and resource fixtures do not contend for
 the same disk. Keep the deadline unchanged on retries.
+
+### Verify reviewed replays against exploration
+
+After all three comparisons, reconcile the ledgers and run the three
+short replays in debug and release. With those reports still in place,
+check them together from the repository root.
+
+```sh
+cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml \
+  --test trace obligations::receipts::check_replays -- --exact --ignored --nocapture
+```
+
+The [receipt check](../tools/decision-inventory/tests/trace/receipts.rs)
+recomputes the observation digest and runner fingerprint. Each pin must
+have one short result and the same detection in the full campaign.
+Exploration can try other witnesses before finding a detecting assertion.
+The short run must use only the pinned one. Propagation and loop trials
+must agree in order, activation and result. Run the source and ledger
+checks first so the review matches the current checkout.
 
 ## Bounded loop replay
 
@@ -442,8 +481,9 @@ behavior, cleanup, rollback, concrete error identity or compiler MC/DC.
 Real failures remain untouched. The probe can construct I/O, string,
 static string slice, boxed error, JSON I/O, SQLite conversion, syn and
 selected anyhow errors. Synchronous block closures with an explicit
-`Result` return type and syn's `parse_nested_meta` callbacks get
-their own return probe. An error inside one of these callbacks qualifies
+`Result` return type, syn's `parse_nested_meta` callbacks and immediately
+invoked zero-argument closures ending in `Ok(...)` get their own return
+probe. An error inside one of these callbacks qualifies
 only at its own boundary. The outer call needs a separate trial.
 The probe skips absence, unsupported conversions, other closures,
 async bodies and pre-exec hooks. Use dedicated fixtures for

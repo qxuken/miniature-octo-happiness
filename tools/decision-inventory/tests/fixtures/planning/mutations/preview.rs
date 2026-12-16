@@ -51,11 +51,13 @@ mod tests_planning {
         let options = |draft| Options {
             list: true,
             draft,
-            output: None,
+            // Listing ignores output. An accidental campaign must stop
+            // at the occupied path before starting a nested build.
+            output: Some(src.clone()),
             cold: false,
             prefixes: vec!["memory-depth-zero".into()],
         };
-        run(&runner, options(None)).unwrap();
+        assert!(run(&runner, options(None)).is_ok());
         let draft_options = || Options {
             prefixes: vec![],
             ..options(Some(draft.clone()))
@@ -75,5 +77,49 @@ mod tests_planning {
         }
         assert_eq!(fs::read_to_string(src).unwrap(), source);
         assert!(runner.commands.is_empty());
+    }
+    #[test]
+    fn incremental_preview_distinguishes_survival_and_restores_source() {
+        let tmp = Scratch::new(&std::env::temp_dir(), "tiny-preview").unwrap();
+        let runner = super::super::tests_planning::tiny_project(tmp.path(), false);
+        let src = runner.root.join("src/memory.rs");
+        let original = fs::read(&src).unwrap();
+        let draft = tmp.path().join("draft.toml");
+        fs::write(&draft,"[equivalent]\nlike='memory-depth-zero'\nold='self.max_depth == 0'\nnew='0 == self.max_depth'\n").unwrap();
+        for (i, detected) in [true, false].into_iter().enumerate() {
+            let output = tmp.path().join(format!("preview{i}"));
+            let result = run(
+                &runner,
+                Options {
+                    prefixes: if detected {
+                        vec!["memory-depth-zero".into()]
+                    } else {
+                        vec![]
+                    },
+                    output: Some(output.clone()),
+                    cold: false,
+                    list: false,
+                    draft: (!detected).then(|| draft.clone()),
+                },
+            );
+            assert_eq!(result.is_ok(), detected, "{result:?}");
+            let report: Value =
+                serde_json::from_slice(&fs::read(output.join("evidence.json")).unwrap()).unwrap();
+            assert_eq!(report["profile"], "preview");
+            assert_eq!(
+                report["preview_build"],
+                if detected { "initial" } else { "warm" }
+            );
+            assert_eq!(report["passed"], detected);
+            assert_eq!(report["results"][0]["caught"], detected);
+            assert_eq!(fs::read(&src).unwrap(), original);
+            assert!(!output.join("source").exists());
+            assert!(
+                !runner
+                    .root
+                    .join("target/debug/xtask-preview-v1/active")
+                    .exists()
+            );
+        }
     }
 }
