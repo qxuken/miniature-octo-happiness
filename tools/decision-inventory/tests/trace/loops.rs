@@ -195,7 +195,7 @@ fn outcome(status: &str, err: &str, key: &str, mode: usize) -> Option<usize> {
             return detail
                 .parse::<usize>()
                 .ok()
-                .filter(|i| *i < usize::MAX / 10);
+                .filter(|i| *i < usize::MAX / 10 - 1);
         }
     } else if status != "assertion"
         || !err
@@ -235,9 +235,19 @@ pub(super) fn exercise(runner: &Runner<'_>, c: &Case, inv: &Value, lane: usize) 
     let test = &c.tests[0];
     let mut trials = vec![];
     let mut nth = 0;
+    let mut binding = "prefix";
     for mode in 0..7 {
-        let key = format!("{site}/{}", nth * 10 + mode);
-        let (status, err) = runner.trial(test, Some(&key), &format!("loop{lane}"));
+        let mut key = format!("{site}/{}", nth * 10 + mode);
+        let (mut status, mut err) = runner.trial(test, Some(&key), &format!("loop{lane}"));
+        // A validation loop may only have an observable effect on invalid
+        // input, which exits early. Keep all exhaustion controls on the
+        // original input, then try exactly the next call in the same test.
+        if mode == 6 && status == "survived" && clean_omission(&err, &key) {
+            trials.push(json!([status, true]));
+            binding = "next";
+            key = format!("{site}/{}", (nth + 1) * 10 + mode);
+            (status, err) = runner.trial(test, Some(&key), &format!("loop{lane}"));
+        }
         let value = outcome(status, &err, &key, mode);
         trials.push(json!([status, value.is_some()]));
         if c.required {
@@ -252,7 +262,61 @@ pub(super) fn exercise(runner: &Runner<'_>, c: &Case, inv: &Value, lane: usize) 
             nth = v
         }
     }
-    json!({"id":inv["decisions"][site]["id"],"binding":format!("prefix-{nth}"),"test":test,"outcomes":trials})
+    json!({"id":inv["decisions"][site]["id"],"binding":format!("{binding}-{nth}"),"test":test,"outcomes":trials})
+}
+
+fn clean_omission(err: &str, key: &str) -> bool {
+    !err.contains("panicked at ")
+        && err
+            .lines()
+            .filter(|l| l.starts_with("WDB_"))
+            .eq([format!("WDB_REPLAY_APPLIED {key}")])
+}
+
+fn complete(row: &Value) -> bool {
+    let Some((op, n)) = row["binding"].as_str().and_then(|s| s.split_once('-')) else {
+        return false;
+    };
+    if !n
+        .parse::<usize>()
+        .is_ok_and(|i| i < usize::MAX / 10 - 1 && i.to_string() == n)
+    {
+        return false;
+    }
+    let mut expected = vec![json!(["survived", true]); 4];
+    expected.extend(vec![json!(["assertion", true]); 2]);
+    match op {
+        "prefix" => (),
+        "next" => expected.push(json!(["survived", true])),
+        _ => return false,
+    }
+    expected.push(json!(["assertion", true]));
+    row["outcomes"] == Value::Array(expected)
+}
+
+#[test]
+fn next_call_requires_an_activated_survivor_then_an_assertion() {
+    let marker = "WDB_REPLAY_APPLIED 31/6\n";
+    assert!(clean_omission(marker, "31/6"));
+    assert!(!clean_omission(marker, "31/16"));
+    assert!(!clean_omission(&marker.repeat(2), "31/6"));
+    assert!(!clean_omission(
+        &format!("{marker}panicked at site"),
+        "31/6"
+    ));
+    let mut row = json!({"binding":"next-0","outcomes":[
+        ["survived",true],["survived",true],["survived",true],["survived",true],
+        ["assertion",true],["assertion",true],["survived",true],["assertion",true]]});
+    assert!(complete(&row));
+    row["binding"] = json!("prefix-0");
+    assert!(!complete(&row));
+    row["binding"] = json!("next-0");
+    row["outcomes"][6][1] = json!(false);
+    assert!(!complete(&row));
+    row["outcomes"].as_array_mut().unwrap().remove(6);
+    assert!(!complete(&row));
+    row["binding"] = json!("prefix-0");
+    assert!(complete(&row));
 }
 
 #[test]
@@ -295,19 +359,7 @@ fn compare() {
             continue;
         }
         let (x, y) = (a.remove(id), b.remove(id));
-        let found = x.as_ref().filter(|v| {
-            Some(*v) == y.as_ref()
-                && v["outcomes"]
-                    == json!([
-                        ["survived", true],
-                        ["survived", true],
-                        ["survived", true],
-                        ["survived", true],
-                        ["assertion", true],
-                        ["assertion", true],
-                        ["assertion", true]
-                    ])
-        });
+        let found = x.as_ref().filter(|v| Some(*v) == y.as_ref() && complete(v));
         if let Some(row) = found {
             let op = row["binding"].as_str().unwrap();
             let test = row["test"].as_str().unwrap();

@@ -49,4 +49,112 @@ mod tests_workloads {
         );
         assert!(check_poll(&format!("{output}\nlocal verified_revision=11"), 11, &ack).is_err());
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn shipment_receipts_must_match_the_selected_reopened_image() {
+        // The shell only reads scripts from the owned campaign directory.
+        // The example address is a CLI argument. No socket is opened.
+        let temp = crate::support::Scratch::new(&std::env::temp_dir(), "offline-shipment").unwrap();
+        let root = temp.path();
+        let run = Run::new(root.to_owned());
+        let mut c = Campaign::detached(&run, &root.join("output"), "offline transfer").unwrap();
+        let cli = PathBuf::from("/bin/sh");
+        let source = c.output.join("primary.wdb");
+        fs::write(&source, "one").unwrap();
+        let digest = sha(&source).unwrap();
+        let row = format!("follower durable_revision=3 stream={STREAM} digest={digest}");
+        let ship = |body: &str| fs::write(root.join("ship"), body).unwrap();
+        let send = format!(
+            r#"echo "local captured_revision=3 stream=$2"
+case "$6" in */wrong/cert.der) echo 'transfer not confirmed' >&2; exit 1;; esac
+printf one > "$3"
+echo '{row}'"#
+        );
+        ship(&send);
+        fs::write(
+            root.join("poll"),
+            format!("echo 'local verified_revision=4'\necho '{row}'"),
+        )
+        .unwrap();
+        fs::write(
+            root.join("status"),
+            format!("echo 'selected_slot=Some(1)'\necho '{row}'"),
+        )
+        .unwrap();
+        fs::write(root.join("check"), r#"[ "$2" = 3 ] && [ -f "$1" ]"#).unwrap();
+        fs::write(root.join("keygen"), r#"printf prepared > "$1""#).unwrap();
+        let endpoint = Endpoint {
+            source: root.into(),
+            cli: cli.clone(),
+            fixture: cli,
+            inventory: Default::default(),
+            cli_hash: String::new(),
+            fixture_hash: String::new(),
+        };
+        let scenario = Scenario {
+            endpoints: [&endpoint, &endpoint],
+            source,
+            follower: c.output.join("replica"),
+            identity: "a".repeat(32),
+            client: c.output.join("client"),
+            server: c.output.join("server"),
+            wrong: c.output.join("wrong"),
+            linux: None,
+        };
+        scenario.prepare_credentials(&mut c).unwrap();
+        for p in [&scenario.client, &scenario.server, &scenario.wrong] {
+            assert_eq!(fs::read(p).unwrap(), b"prepared");
+        }
+        let address = "127.0.0.1:12345".parse().unwrap();
+        assert!(
+            scenario
+                .ship(&mut c, 0, address, 3, true)
+                .unwrap()
+                .is_none()
+        );
+        assert!(!c.output.join("unconfirmed-export").exists());
+        let (ack, export) = scenario
+            .ship(&mut c, 0, address, 3, false)
+            .unwrap()
+            .unwrap();
+        assert_eq!(ack.digest, digest);
+        let (repeat, second) = scenario
+            .ship_export(&mut c, 1, address, 3, false, true)
+            .unwrap()
+            .unwrap();
+        assert_eq!(repeat, ack);
+        assert_ne!(second, export);
+        assert_eq!(fs::read(second).unwrap(), b"one");
+        scenario
+            .poll(&mut c, 1, address, 4, &ack, "recheck")
+            .unwrap();
+        assert!(scenario.poll(&mut c, 0, address, 3, &ack, "stale").is_err());
+        fs::create_dir(&scenario.follower).unwrap();
+        let selected = scenario.follower.join("replica-1.wdb");
+        fs::write(scenario.follower.join("replica-0.wdb"), "ignored").unwrap();
+        fs::write(&selected, "one").unwrap();
+        scenario
+            .offline(&mut c, 1, &ack, &export, "reopen")
+            .unwrap();
+        fs::write(&selected, "two").unwrap();
+        let err = scenario
+            .offline(&mut c, 0, &ack, &export, "damaged")
+            .unwrap_err();
+        assert!(
+            err.to_string().contains("reopened follower image differs"),
+            "{err}"
+        );
+        ship(
+            &send
+                .replace("printf one", "printf two")
+                .replace("revision=3", "revision=5"),
+        );
+        let err = scenario.ship(&mut c, 0, address, 5, false).unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("export and durable receipt mismatch"),
+            "{err}"
+        );
+    }
 }

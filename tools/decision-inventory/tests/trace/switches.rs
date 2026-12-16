@@ -23,6 +23,13 @@ pub fn selected(site: usize, slot: usize) -> bool {
 }
 
 pub fn flip(site: usize, slot: usize, b: bool) -> bool {
+    // The upper half of the selector space is reserved for the first
+    // opposite outcome at this operand. Unrelated calls cannot seed it.
+    let transition = slot | (1 << (usize::BITS - 1));
+    if choice() == Some((site, transition)) {
+        static FIRST: OnceLock<bool> = OnceLock::new();
+        return b ^ (*FIRST.get_or_init(|| b) != b && selected(site, transition));
+    }
     b ^ selected(site, slot)
 }
 

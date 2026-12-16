@@ -40,4 +40,53 @@ mod tests_workloads {
         std::fs::create_dir(&path).unwrap();
         assert!(log_event(&campaign, &Value::Null).is_err());
     }
+    #[test]
+    fn container_exit_requires_exact_status_and_verified_cleanup() {
+        let make = || Report {
+            returncode: Some(137),
+            failure: Some("child exit Some(137)".into()),
+            cleanup_verified: true,
+            ..Default::default()
+        };
+        assert!(Exit::ContainerKill.accepts(&make()));
+        assert!(!Exit::Graceful.accepts(&make()));
+        assert!(!Exit::NativeKill.accepts(&make()));
+        for rejected in [
+            Report {
+                cleanup_verified: false,
+                ..make()
+            },
+            Report {
+                cleanup_failure: Some("timeout".into()),
+                ..make()
+            },
+            Report {
+                timed_out: true,
+                ..make()
+            },
+            Report {
+                cancelled: true,
+                ..make()
+            },
+            Report {
+                returncode: Some(1),
+                ..make()
+            },
+            Report {
+                failure: None,
+                ..make()
+            },
+            Report {
+                failure: Some("child exit Some(1)".into()),
+                ..make()
+            },
+        ] {
+            assert!(!Exit::ContainerKill.accepts(&rejected));
+        }
+        assert!(Exit::Graceful.accepts(&Report {
+            returncode: Some(0),
+            cleanup_verified: true,
+            ..Default::default()
+        }));
+    }
 }

@@ -129,6 +129,12 @@ cargo +1.100.0 test --locked --offline --manifest-path "$manifest" \
   --test trace check::compare_profiles -- --exact --ignored --nocapture
 ```
 
+The final command enforces the macOS ledger, including the APFS
+checks in `xtask/src/macos_volume.rs`. Linux excludes that module.
+To measure Linux, run both observations there and use
+[`obligations::audit_all`](#find-the-missing-outcomes-for-every-tier-a-site)
+for the last step. Keep its reports separate from the macOS run.
+
 The opt-in trace copies tracked files into a fresh directory under
 `target/r1/observed/<profile>` and checks source hashes before adding
 probes. Each target gets its own edits. The next target starts with the
@@ -295,7 +301,18 @@ the replay even if another test would catch it.
 The exploratory run keeps the first reporting thread per observed outcome
 and tries up to four more eligible leads, preferring small local fixtures.
 It skips incomplete natural rows. A pattern control gates a successful
-binding without constructing a value. A test that changes a child process
+binding without constructing a value. An `if let` with a single binding
+and its nested pattern have separate site IDs. Each must activate and
+fail in its own process.
+
+For an ordinary Boolean the first trial inverts its first evaluation.
+If no test detects that change, surviving tests get one more trial.
+`transition` remembers the first value at the selected operand and inverts
+only its first opposite value. A constant trace cannot activate it.
+The report retains both attempts. A reviewed row pins the detecting
+operator as well as the operand and test.
+
+A test that changes a child process
 without reporting its activation in the parent needs its own fixture.
 The two profiles can select different leads. Review requires
 the same detecting test per slot, every input of a predicate, both directions
@@ -326,6 +343,15 @@ body's entry counts and positions. They stop at loop completion. The final
 omission trial runs without this stop. A probe assertion alone cannot
 qualify a loop. Review empty and singleton reachability, malformed inputs
 and other effects independently.
+
+Some validation loops return early only for invalid input. For these,
+put a valid multiple-item input immediately before the invalid input
+in the same fixture. The `prefix-N` controls still require the full
+protocol at invocation N. If the unbounded omission at N activates
+and the fixture passes cleanly, `next-N` can try the same omission
+at N+1 in a fresh process. This eighth trial must fail the original
+fixture assertion. The later call supplies no exhaustion evidence.
+Both profiles must reproduce the same sequence.
 
 ```sh
 manifest=tools/decision-inventory/Cargo.toml
@@ -372,8 +398,9 @@ tail -n +2 target/r1/tier-a/open.tsv | cut -f2,5 | sort | uniq -c
 ```
 
 The [runner](../tools/decision-inventory/tests/trace/propagation.rs)
-uses standalone unit fixtures in xtask, the inventory and the SQLite
-comparator. For an unpinned site it tries the debug witness across both
+uses standalone unit fixtures in xtask, the inventory, the SQLite
+comparator and private copies of the derive modules in the fuzz test
+target. For an unpinned site it tries the same eligible debug witness across both
 profiles, since scheduling can change which test reports first. Each
 build must actually reach the site. Each named fixture first has to
 pass with injection disabled. A new process then runs each trial under
@@ -413,10 +440,13 @@ stops the fault trial at the function boundary. It cannot establish caller
 behavior, cleanup, rollback, concrete error identity or compiler MC/DC.
 
 Real failures remain untouched. The probe can construct I/O, string,
-static string slice, boxed error, JSON I/O, SQLite conversion and selected
-anyhow errors.
-It skips absence, unsupported conversions, closures with their own return
-boundary, async bodies and pre-exec hooks. Use dedicated fixtures for
+static string slice, boxed error, JSON I/O, SQLite conversion, syn and
+selected anyhow errors. Synchronous block closures with an explicit
+`Result` return type and syn's `parse_nested_meta` callbacks get
+their own return probe. An error inside one of these callbacks qualifies
+only at its own boundary. The outer call needs a separate trial.
+The probe skips absence, unsupported conversions, other closures,
+async bodies and pre-exec hooks. Use dedicated fixtures for
 native operations and process lifetimes.
 
 The short replay writes `propagation-reviewed.json` and exploration writes

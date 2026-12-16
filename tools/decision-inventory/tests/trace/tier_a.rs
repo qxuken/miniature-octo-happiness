@@ -205,6 +205,15 @@ struct Case {
     required: bool,
 }
 
+fn single_binding(d: &Value) -> bool {
+    d["conditions"].as_array().is_some_and(|inputs| {
+        inputs.len() == 1
+            && inputs[0]["source"]
+                .as_str()
+                .is_some_and(|s| s.trim_start().starts_with("let "))
+    })
+}
+
 fn edit(site: usize, d: &Value, e: &mut Edits, has_error: bool) -> Option<(&'static str, usize)> {
     let inputs = d["conditions"].as_array().unwrap();
     let first = span(&inputs[0]);
@@ -237,6 +246,14 @@ fn edit(site: usize, d: &Value, e: &mut Edits, has_error: bool) -> Option<(&'sta
         "for_iteration" => {
             e.surround(first, format!("crate::__changes::omit({site},"), ")");
             Some(("omit", 1))
+        }
+        "if" if single_binding(d) => {
+            e.surround(
+                first,
+                String::new(),
+                &format!(" && !crate::__changes::selected({site},0)"),
+            );
+            Some(("gate", 1))
         }
         "pattern_test" => {
             // Suppress a successful binding once. Its payload is never forged.
@@ -348,6 +365,12 @@ fn prepare(
             for slot in 0..width {
                 let change = if change == "reject" && slot == 1 {
                     "accept"
+                } else if change == "invert"
+                    && pinned
+                        .as_ref()
+                        .is_some_and(|p| p[slot].0 == format!("transition/{slot}"))
+                {
+                    "transition"
                 } else {
                     change
                 };
@@ -596,18 +619,18 @@ fn exercise_campaign(reviewed_only: bool, ledger: &str) {
     let mut checked = 0;
     for r in review["records"].as_array().unwrap() {
         if let Some(entries) = bindings(r, ledger) {
-            if flow {
+            if flow || loops {
                 let row = rows
                     .iter()
                     .find(|row| row["id"] == r["id"])
-                    .expect("missing propagation check");
+                    .expect("missing return or iteration check");
                 assert_eq!(
                     entries,
                     [(
                         row["binding"].as_str().unwrap(),
                         row["test"].as_str().unwrap()
                     )],
-                    "changed return at {}",
+                    "changed replay binding at {}",
                     r["id"]
                 );
             }
@@ -815,22 +838,39 @@ impl Runner<'_> {
                             rows.push(propagation::exercise(self, c, inv, lane));
                             continue;
                         }
-                        let mut trials = vec![];
-                        let key = format!("{}/{}", c.site, c.slot);
-                        for test in &c.tests {
-                            let status = self.run(test, Some(&key), &format!("case{lane}"));
-                            if c.required {
-                                assert_eq!(status, "assertion", "lost {key} for {test}");
+                        let mut tests: Vec<_> = c.tests.iter().collect();
+                        for change in [c.change, "transition"] {
+                            let slot = if change == "transition" {
+                                c.slot | (1 << (usize::BITS - 1))
+                            } else {
+                                c.slot
+                            };
+                            let key = format!("{}/{slot}", c.site);
+                            let mut trials = vec![];
+                            let mut survivors = vec![];
+                            for test in tests {
+                                let status = self.run(test, Some(&key), &format!("case{lane}"));
+                                if c.required {
+                                    assert_eq!(status, "assertion", "lost {key} for {test}");
+                                }
+                                trials.push(json!([test, status]));
+                                if status == "assertion" {
+                                    survivors.clear();
+                                    break;
+                                }
+                                if status == "survived" {
+                                    survivors.push(test);
+                                }
                             }
-                            trials.push(json!([test, status]));
-                            if status == "assertion" {
+                            rows.push(json!({
+                                "id":inv["decisions"][c.site]["id"],
+                                "slot":c.slot,"change":change,"trials":trials
+                            }));
+                            if change != "invert" || survivors.is_empty() {
                                 break;
                             }
+                            tests = survivors;
                         }
-                        rows.push(json!({
-                            "id":inv["decisions"][c.site]["id"],
-                            "slot":c.slot,"change":c.change,"trials":trials
-                        }));
                     }
                     rows
                 });
@@ -942,6 +982,7 @@ fn candidates(inv: &Value, obs: &Value, rows: &[Value]) -> BTreeMap<String, Stri
         let ops = match d["kind"].as_str().unwrap() {
             "try_propagation" => vec!["reject", "accept"],
             "for_iteration" => vec!["omit"],
+            "if" if single_binding(d) => vec!["gate"],
             "pattern_test" => vec!["gate"],
             "if" | "short_circuit_and" | "short_circuit_or" | "match_guard" => {
                 vec!["invert"; d["conditions"].as_array().unwrap().len()]
@@ -952,6 +993,11 @@ fn candidates(inv: &Value, obs: &Value, rows: &[Value]) -> BTreeMap<String, Stri
             .iter()
             .enumerate()
             .map(|(slot, &op)| {
+                let op = if op == "invert" && !detected.contains_key(&(id, op, slot)) {
+                    "transition"
+                } else {
+                    op
+                };
                 let test = detected.get(&(id, op, slot))?;
                 Some(format!("{op}/{slot}={test}"))
             })

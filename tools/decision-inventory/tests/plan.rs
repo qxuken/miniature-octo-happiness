@@ -163,6 +163,46 @@ fn replay_every_tooling_pair() {
 #[path = "plan/source.rs"]
 mod source;
 
+// The selector is process-wide. Run both directions in fresh test
+// processes so the parent never changes the environment of another test.
+#[allow(dead_code)]
+mod switches {
+    include!("trace/switches.rs");
+
+    fn other_error() -> Box<dyn std::any::Any> {
+        Box::new("unavailable")
+    }
+
+    #[test]
+    fn only_the_first_transition_at_the_selected_operand_changes() {
+        const NAME: &str = "switches::only_the_first_transition_at_the_selected_operand_changes";
+        const INPUT: &str = "WDB_TEST_TRANSITION_INITIAL";
+        if let Ok(raw) = std::env::var(INPUT) {
+            let b = raw.parse::<bool>().unwrap();
+            assert_eq!(flip(41, 1, !b), !b);
+            assert_eq!(flip(42, 0, !b), !b);
+            assert_eq!(flip(42, 1, b), b);
+            assert_eq!(flip(42, 1, b), b);
+            assert_eq!(flip(42, 1, !b), b);
+            assert_eq!(flip(42, 1, !b), !b);
+            assert_eq!(flip(42, 1, b), b);
+            return;
+        }
+        let key = format!("42/{}", 1usize | (1 << (usize::BITS - 1)));
+        for value in ["true", "false"] {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", NAME, "--nocapture"])
+                .env(INPUT, value)
+                .env("WDB_REPLAY_SITE", &key)
+                .output()
+                .unwrap();
+            let err = String::from_utf8(out.stderr).unwrap();
+            assert!(out.status.success(), "{err}");
+            assert_eq!(err.trim(), format!("WDB_REPLAY_APPLIED {key}"));
+        }
+    }
+}
+
 // Exercise the injected return checker itself on the normal CI path. These
 // fixtures do not depend on an observation report or a subprocess.
 mod flow {

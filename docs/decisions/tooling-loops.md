@@ -18,8 +18,13 @@ A final run omits the second item from the original iterator, leaves the
 remaining input intact and executes the original fixture without an
 early unwind. **The named test must detect the omission with its own
 assertion.** An unwrap, unrelated failure, timeout, missing activation
-or survived omission cannot qualify. The two profiles must agree on all
-seven trials and the exact binding.
+or survived omission cannot qualify on its own.
+
+For `prefix-N` all seven trials apply to the selected invocation N.
+For `next-N` the first omission activated and survived cleanly at N.
+An eighth process omits the second item at N+1 in the same test. This
+must trigger the fixture assertion. N+1 cannot supply the exhaustion
+evidence for N. Both profiles must reproduce every trial and binding.
 
 These rows cover bounded loop behavior and sensitivity to a lost later
 item. They do not establish natural empty or singleton inputs, the identity
@@ -59,6 +64,12 @@ compiler MC/DC. Keep the natural event report separate.
 | `xtask/src/rust_source.rs` | `5b2e70c6ca96494204ea94d1adf8be2205135815724c321aa9739a2100434e17` |
 | `xtask/src/sqlite_baseline.rs` | `ae7333775bfd88b326acd7a2dcf713ba3f756efb11d8cbced8c57a3413a2dc5f` |
 | `xtask/src/trace_model.rs` | `34b77532f317f1a3a0edae74e4c89150b7b709668b2a6ad9ffcdb7904350627c` |
+| `crates/weekend-db-macros/src/record.rs` | `328a45d7cfe315b3f1ff23e0627a8216ade91dcd265f62fae95a0c1b918e5ee8` |
+| `tools/sqlite-baseline/src/sqlite.rs` | `895ce1949577b7f732eefae4ee771ac916cd32f353520710dee4dfbee629d236` |
+| `xtask/src/clean.rs` | `6f6ee36687033547a9c1e1e47b1ba89091a51a76a0691a2a2b185866980bd241` |
+| `xtask/src/r1_plan/qualify/bundle.rs` | `84293b3abe6373f0423264440d848c38a7059c0bab09166ef956bc5e58ae4249` |
+| `xtask/src/snapshot_proof.rs` | `3a6f37f065f74bab278f2f6136cad970b979512f8daac485dabf77bc09811d0c` |
+| `xtask/src/toolchain.rs` | `a0e44e9f90a3d893fa9402a64e4c860e44f0e3029020ce9f8395978fa92fa7b5` |
 
 | Status | Target | Source span | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -110,3 +121,24 @@ compiler MC/DC. Keep the natural event report separate.
 | E | xtask::xtask | xtask/src/rust_source.rs:40:5–40:8 | 1313..1316 | for_iteration | copy_sources | prefix-0=rust_source::tests::source_inventory_is_explicit_private_and_in_tree |
 | E | xtask::xtask | xtask/src/sqlite_baseline.rs:223:17–223:20 | 7360..7363 | for_iteration | summarize | prefix-0=sqlite_baseline::tests::frozen_forward_digest_and_timing_sample_admission |
 | E | xtask::xtask | xtask/src/trace_model.rs:158:25–158:28 | 5913..5916 | for_iteration | expected | prefix-1=trace_model::tests::finite_v1_conflicts_and_durable_history |
+| E | weekend-db-fuzz::weekend_db_fuzz | crates/weekend-db-macros/src/record.rs:67:5–67:8 | 2679..2682 | for_iteration | expand | next-0=derive::record::tests_local::later_field_must_not_redeclare_record_options |
+| E | weekend-db-fuzz::weekend_db_fuzz | crates/weekend-db-macros/src/record.rs:82:5–82:8 | 3063..3066 | for_iteration | expand | prefix-0=derive::record::tests_local::later_field_must_not_redeclare_record_options |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/operations.rs:37:9–37:12 | 1190..1193 | for_iteration | logical_crc | next-0=operations::tests::replay_operations |
+| E | weekend-sqlite-baseline::sqlite-comparator | tools/sqlite-baseline/src/sqlite.rs:84:5–84:8 | 2206..2209 | for_iteration | sizes | next-0=tests::history_survives_reopen_gc_vacuum_backup_and_restore |
+| E | xtask::xtask | xtask/src/artifact_trace.rs:628:5–628:8 | 22609..22612 | for_iteration | verify_frozen | next-0=artifact_trace::tests_artifacts::frozen_consumers_require_all_three_unchanged_inputs |
+| E | xtask::xtask | xtask/src/clean.rs:49:5–49:8 | 1486..1489 | for_iteration | plan | next-0=clean::tests::cleanup_keeps_proofs_and_runner_until_explicitly_requested |
+| E | xtask::xtask | xtask/src/clean.rs:29:9–29:12 | 892..895 | for_iteration | plan | next-0=clean::tests::all_paths_are_validated_before_removing_any |
+| E | xtask::xtask | xtask/src/coverage.rs:290:5–290:8 | 9763..9766 | for_iteration | calibrate | prefix-0=coverage::tests_artifacts::independent_effects_are_calibrated_before_workspace_reporting |
+| E | xtask::xtask | xtask/src/coverage_verify.rs:126:5–126:8 | 3809..3812 | for_iteration | commands_with_exit | prefix-0=coverage_verify::macros::tests_artifacts::replay_rejects_changed_merged_profile_after_exact_diagnostic |
+| E | xtask::xtask | xtask/src/coverage_verify/tooling.rs:84:9–84:12 | 3362..3365 | for_iteration | aggregate | next-0=coverage_verify::tests_artifacts::child_and_tooling_reports_keep_separate_mappings |
+| E | xtask::xtask | xtask/src/delivery_matrix.rs:396:5–396:8 | 13382..13385 | for_iteration | verify_windows_trace | next-0=delivery_matrix::tests::delivery_windows_trace_requires_each_outcome_and_the_delivered_dll |
+| E | xtask::xtask | xtask/src/notices.rs:116:5–116:8 | 3982..3985 | for_iteration | candidates | prefix-0=notices::tests_artifacts::attribution_binds_locked_origin_workspace_and_package_notices |
+| E | xtask::xtask | xtask/src/notices.rs:203:5–203:8 | 7335..7338 | for_iteration | collect | prefix-0=notices::tests_artifacts::attribution_binds_locked_origin_workspace_and_package_notices |
+| E | xtask::xtask | xtask/src/notices.rs:231:9–231:12 | 8704..8707 | for_iteration | collect | prefix-0=notices::tests_artifacts::attribution_binds_locked_origin_workspace_and_package_notices |
+| E | xtask::xtask | xtask/src/r1_plan.rs:107:5–107:8 | 3105..3108 | for_iteration | affected | next-0=r1_plan::tests::ledger_bound_cases_survive_full_and_affected_planning |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/bundle.rs:119:5–119:8 | 3764..3767 | for_iteration | replay | prefix-0=r1_plan::qualify::tests_planning::archived_schedule_indexes_missing_and_rejected_receipts_separately |
+| E | xtask::xtask | xtask/src/rust_source.rs:250:13–250:16 | 8694..8697 | for_iteration | qualify | prefix-0=rust_source::tests_planning::compile_only_the_delivered_private_consumer_offline |
+| E | xtask::xtask | xtask/src/snapshot_proof.rs:76:5–76:8 | 2627..2630 | for_iteration | scrub_keys | prefix-1=snapshot_proof::tests_workloads::snapshot_artifacts_exclude_discarded_keys_and_combined_errors_are_preserved |
+| E | xtask::xtask | xtask/src/toolchain.rs:326:5–326:8 | 10423..10426 | for_iteration | consumers | prefix-1=toolchain::tests_artifacts::discovery_parses_private_utf16_and_only_plans_packaged_consumers |
+| E | xtask::xtask | xtask/src/toolchain.rs:393:5–393:8 | 13180..13183 | for_iteration | plan | prefix-0=toolchain::tests_artifacts::discovery_parses_private_utf16_and_only_plans_packaged_consumers |
+| E | xtask::xtask | xtask/src/toolchain.rs:464:9–464:12 | 15870..15873 | for_iteration | plan | prefix-0=toolchain::tests_artifacts::discovery_parses_private_utf16_and_only_plans_packaged_consumers |

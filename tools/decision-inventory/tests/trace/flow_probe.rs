@@ -29,8 +29,6 @@ fn error<E: 'static>(text: &'static str) -> Option<E> {
         Box::new(text)
     } else if ty == TypeId::of::<Box<dyn std::error::Error>>() {
         Box::new(Box::<dyn std::error::Error>::from(text))
-    } else if ty == TypeId::of::<serde_json::Error>() {
-        Box::new(serde_json::Error::io(std::io::Error::other(text)))
     } else {
         other_error(ty, text)
     };

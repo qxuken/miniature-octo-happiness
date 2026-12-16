@@ -176,7 +176,30 @@ mod tests_planning {
             let base = bundle.join("unix").join(key);
             let descriptor = fs::read(base.join("hosted.json")).unwrap();
             assert_eq!(receipts[format!("hosted_{key}")], digest(&descriptor));
+
+            let label = if key == "mac" {
+                "macos-latest"
+            } else {
+                "ubuntu-latest"
+            };
+            let replay = super::bundle(
+                &run,
+                &archived,
+                &revision,
+                &files,
+                label,
+                &base,
+                &digest(&descriptor),
+            )
+            .unwrap();
+            assert_eq!(replay["complete"], false);
+            assert_eq!(replay["missing"].as_array().unwrap().len(), 1);
+            assert_eq!(replay["rejected"].as_object().unwrap().len(), 1);
+            assert!(
+                super::bundle(&run, &archived, &revision, &files, label, &base, "bad-pin").is_err()
+            );
             let actual: Value = serde_json::from_slice(&descriptor).unwrap();
+
             assert_eq!(
                 actual["pins_sha256"],
                 digest(&fs::read(base.join("receipts/pins.json")).unwrap())
