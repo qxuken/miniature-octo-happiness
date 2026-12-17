@@ -23,6 +23,7 @@ struct Instrument {
     edits: Edits,
     bound: BTreeSet<usize>,
     tests: BTreeSet<String>,
+    infer_callbacks: bool,
 }
 
 impl Instrument {
@@ -61,9 +62,15 @@ impl Instrument {
     }
 }
 
+fn ends_in_ok(c: &syn::ExprClosure) -> bool {
+    matches!(c.body.as_ref(), syn::Expr::Block(b)
+            if matches!(b.block.stmts.last(), Some(syn::Stmt::Expr(syn::Expr::Call(last), None))
+            if matches!(last.func.as_ref(), syn::Expr::Path(p) if p.path.is_ident("Ok"))))
+}
+
 fn result_type(output: &syn::ReturnType) -> bool {
     matches!(output, syn::ReturnType::Type(_, ty)
-        if matches!(ty.as_ref(), syn::Type::Path(p) if p.path.segments.last().is_some_and(|s|s.ident=="Result")))
+        if matches!(ty.as_ref(), syn::Type::Path(p) if p.path.segments.last().is_some_and(|s| s.ident == "Result" || s.ident == "Observed")))
 }
 
 impl<'a> Visit<'a> for Instrument {
@@ -87,25 +94,22 @@ impl<'a> Visit<'a> for Instrument {
     fn visit_impl_item_fn(&mut self, f: &'a syn::ImplItemFn) {
         self.body(&f.sig, &f.block)
     }
-    fn visit_expr_closure(&mut self, c: &'a syn::ExprClosure) {
-        self.closure(c, false)
-    }
     fn visit_expr_call(&mut self, e: &'a syn::ExprCall) {
-        // The immediate closure is often used to collect an error before
-        // recording the final report. Its return precedes that cleanup.
+        // Immediate closures finish before the caller starts cleanup.
         if e.args.is_empty()
             && let syn::Expr::Paren(f) = e.func.as_ref()
             && let syn::Expr::Closure(c) = f.expr.as_ref()
             && c.inputs.is_empty()
-            && let syn::Expr::Block(b) = c.body.as_ref()
-            && let Some(syn::Stmt::Expr(syn::Expr::Call(last), None)) = b.block.stmts.last()
-            && let syn::Expr::Path(p) = last.func.as_ref()
-            && p.path.is_ident("Ok")
         {
-            self.closure(c, true);
+            self.closure(c, ends_in_ok(c));
         } else {
             visit::visit_expr_call(self, e)
         }
+    }
+    fn visit_expr_closure(&mut self, c: &'a syn::ExprClosure) {
+        // A return probe unwinds the callback. Never infer this boundary
+        // for process startup, readiness or live maintenance callbacks.
+        self.closure(c, self.infer_callbacks && ends_in_ok(c))
     }
     fn visit_expr_async(&mut self, _: &'a syn::ExprAsync) {}
     fn visit_expr_try_block(&mut self, _: &'a syn::ExprTryBlock) {}
@@ -176,6 +180,24 @@ fn allowed(target: &str, file: &str, owner: &str, test: &str) -> bool {
     }
     if eligible(target, file, owner, test) {
         return true;
+    }
+    if target == "xtask::xtask" && local_fixture(test) {
+        match file {
+            "xtask/src/trace_process.rs"
+                if test.starts_with("maintenance_space::native::tests_workloads::") =>
+            {
+                return true;
+            }
+            "xtask/src/assurance.rs"
+                if matches!(
+                    owner,
+                    "archive_source" | "new_private" | "unchanged" | "execute" | "pair"
+                ) =>
+            {
+                return true;
+            }
+            _ => {}
+        }
     }
     if target != "xtask::xtask" || !test.contains("::tests::") {
         return false;
@@ -311,6 +333,7 @@ pub(super) fn prepare(
         let src = fs::read_to_string(&path).unwrap();
         let mut edit = Instrument {
             sites: pending.remove(file.as_str()).unwrap_or_default(),
+            infer_callbacks: prefix == "examples/" || file == "xtask/src/coverage.rs",
             tests: tests.clone(),
             ..Default::default()
         };
@@ -325,13 +348,37 @@ pub(super) fn prepare(
             continue;
         }
         let mut output = edit.edits.emit(&instrumented);
+        if file == "xtask/src/replica_progress.rs" {
+            // Render the original unit variants only in the instrumented
+            // binary. Keep the enum private and compare the full variant.
+            output.push_str(
+                r#"
+                impl std::fmt::Display for Rejection {
+                    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                        std::fmt::Debug::fmt(self, f)
+                    }
+                }
+                pub(crate) fn replay_pair() -> [impl std::fmt::Display + 'static; 2] {
+                    [Rejection::Timeout, Rejection::DigestConflict]
+                }
+            "#,
+            );
+        }
         if file == entry {
             output.push_str("\n#[allow(dead_code)] mod __flow {\n");
             output.push_str(include_str!("flow_probe.rs"));
+            output.push_str("fn target_faults<E: 'static>() -> Option<Faults<E>> {");
+            output.push_str(match target {
+                "xtask::xtask" => "let [a,b] = crate::replica_progress::replay_pair(); pair(a,b)",
+                "weekend-db::typed" => "use weekend_db::schema::Error; pair(Error::ReservedField(909), Error::UnknownField(910))",
+                "weekend-db::crdt_policy_migration" | "weekend-db::study_progress" => "use weekend_db::Error; pair(Error::Exhausted, Error::ForeignStore)",
+                _ => "None",
+            });
+            output.push('}');
             output.push_str(
                 "fn other_error(_ty:std::any::TypeId,text:&'static str)->Box<dyn std::any::Any>{",
             );
-            if target != super::super::FUZZ && prefix != RESOURCE {
+            if target != super::super::FUZZ && prefix != RESOURCE && prefix != "examples/" {
                 output.push_str("if _ty==std::any::TypeId::of::<serde_json::Error>(){return Box::new(serde_json::Error::io(std::io::Error::other(text)))}");
             }
             if target == "xtask::xtask" {
@@ -352,7 +399,7 @@ pub(super) fn prepare(
             output.push_str(
                 if target == super::super::FUZZ || target.starts_with("weekend-decision-") {
                     "Box::new(syn::Error::new(proc_macro2::Span::call_site(),text))"
-                } else if prefix == RESOURCE {
+                } else if prefix == RESOURCE || prefix == "examples/" {
                     "Box::new(text)"
                 } else {
                     "Box::new(anyhow::Error::msg(text))"
@@ -572,6 +619,31 @@ fn immediate_result_closures_stop_before_the_callers_cleanup() {
 }
 
 #[test]
+fn inferred_callbacks_and_observed_alias_have_separate_return_frames() {
+    let src = "fn f() -> Observed<()> { write(tx, |t| { put(t)?; Ok(()) })?; let _ = |t| { other(t)?; None }; Ok(()) }";
+    let mut edit = Instrument {
+        infer_callbacks: true,
+        sites: src
+            .match_indices('?')
+            .enumerate()
+            .map(|(i, (at, _))| (at, i))
+            .collect(),
+        ..Default::default()
+    };
+    let mut restricted = Instrument {
+        sites: edit.sites.clone(),
+        ..Default::default()
+    };
+    restricted.visit_file(&syn::parse_file(src).unwrap());
+    assert_eq!(restricted.bound, BTreeSet::from([1]));
+    edit.visit_file(&syn::parse_file(src).unwrap());
+    assert_eq!(edit.bound, BTreeSet::from([0, 1]));
+    let out = edit.edits.emit(src);
+    assert_eq!(out.matches("Frame::default()").count(), 2);
+    syn::parse_file(&out).unwrap();
+}
+
+#[test]
 fn nested_try_sites_belong_to_their_own_return_boundary() {
     let src = "fn f() -> Result<()> { outer(inner()?)?; let _ = || other()?; let _ = async { later()? }; cmd.pre_exec(unsafe_call()?); let _ = || -> Result<()> { typed()?; Ok(()) }; attr.parse_nested_meta(|meta| { meta.value()?; Ok(()) })?; Ok(()) }";
     let sites = src
@@ -719,8 +791,20 @@ fn compare() {
 #[allow(dead_code)]
 mod standard_errors {
     include!("flow_probe.rs");
+    fn target_faults<E: 'static>() -> Option<Faults<E>> {
+        None
+    }
     fn other_error(_: std::any::TypeId, text: &'static str) -> Box<dyn std::any::Any> {
         Box::new(text)
+    }
+
+    #[test]
+    fn concrete_pairs_require_the_exact_type_and_distinct_labels() {
+        assert!(pair::<u16, _>(1u8, 2u8).is_none());
+        assert!(pair::<u8, _>(1u8, 1u8).is_none());
+        let f = pair::<u8, _>(1u8, 2u8).unwrap();
+        assert_eq!(f.labels, ["1", "2"]);
+        assert_eq!((f.expected, f.substituted), (1, 2));
     }
 
     #[test]

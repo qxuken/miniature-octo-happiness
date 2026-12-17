@@ -150,6 +150,17 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
         return false;
     }
     match target {
+        "weekend-db::typed" => {
+            file == "examples/support/users.rs"
+                && test == "tests_local::versions_and_lookup_survive_migration"
+        }
+        "weekend-db::study_progress" | "weekend-db::crdt_policy_migration" => {
+            file == format!(
+                "examples/{}.rs",
+                target.strip_prefix("weekend-db::").unwrap()
+            ) && owner != "exchange"
+                && test == "tests_local::convergence_scenario"
+        }
         "weekend-resource-envelope::weekend-compound-resource"
         | "weekend-resource-envelope::weekend-resource-envelope" => {
             file.starts_with(RESOURCE) && test.split("::").any(|part| part == "tests_local")
@@ -190,12 +201,30 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                     && (test.starts_with(&format!("{name}::tests_local::"))
                         || test.starts_with(&format!("{name}::tests::")));
             }
+            if file == "xtask/src/maintenance_space.rs"
+                && matches!(
+                    owner,
+                    "bounded_fill" | "bounded_fill_with_sync" | "free_space"
+                )
+            {
+                return false;
+            }
             if file == "xtask/src/supervise.rs" {
+                if matches!(owner, "success" | "exited_with_error" | "stopped_cleanly") {
+                    return test
+                        == "supervise::tests_local::classification_requires_the_matching_exit_and_complete_retirement";
+                }
                 // Only the pure in-memory ancestry fixture. Never change
                 // process creation, signalling or cleanup under a live child.
                 return owner == "descendants"
                     && test
                         == "supervise::unix::controls::discovery_walks_known_ancestors_and_never_reuses_a_reaped_root_pid";
+            }
+            if file == "xtask/src/probe.rs"
+                && test
+                    == "probe::tests_matrix::offline_probe_binds_both_profiles_and_requires_each_expected_failure"
+            {
+                return true;
             }
             if local_fixture(test)
                 && (test.starts_with(&format!("{fixture_module}::"))
@@ -402,6 +431,9 @@ fn unit_acceptance_must_not_constrain_the_decoder_output_type() {
 
 fn fixture_prefix(target: &str) -> Option<&'static str> {
     match target {
+        "weekend-db::typed"
+        | "weekend-db::study_progress"
+        | "weekend-db::crdt_policy_migration" => Some("examples/"),
         "xtask::xtask" => Some("xtask/src/"),
         "weekend-resource-envelope::weekend-compound-resource"
         | "weekend-resource-envelope::weekend-resource-envelope" => Some(RESOURCE),

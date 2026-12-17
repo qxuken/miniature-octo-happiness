@@ -65,4 +65,33 @@ mod tests_local {
         assert!(images[3] == images[4]);
         assert!(images[4] != images[5]);
     }
+
+    #[test]
+    fn namespace_control_preserves_the_current_root_and_failure_does_not_create_it() {
+        let scratch = crate::tests_local::Scratch::new("namespace");
+        let image = scratch.0.join("namespace.wdb");
+        namespace_child(&image, false);
+        assert!(!image.exists());
+        let db = Database::create_file(&image, limits(CORE)).unwrap();
+        let c = db.create_collection().unwrap();
+        for value in 1..=3 {
+            let mut tx = db.begin();
+            tx.put(c, b"root", &db.unsigned(value).unwrap()).unwrap();
+            assert_eq!(tx.commit(), Ok(value + 1));
+        }
+        drop(db);
+        let before = fs::metadata(&image).unwrap().len();
+        namespace_child(&image, true);
+        assert!(fs::metadata(&image).unwrap().len() < before);
+        let db = Database::open_file(&image, limits(CORE)).unwrap();
+        assert_eq!(db.snapshot().revision(), 4);
+        assert_eq!(
+            db.snapshot()
+                .get(db.collection_id(1), b"root")
+                .unwrap()
+                .unwrap()
+                .as_u64(),
+            Ok(3)
+        );
+    }
 }
