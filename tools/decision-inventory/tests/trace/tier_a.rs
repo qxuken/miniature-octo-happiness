@@ -16,6 +16,8 @@ use syn::visit::Visit;
 mod loops;
 #[path = "propagation.rs"]
 mod propagation;
+#[path = "redirect.rs"]
+mod redirect;
 
 fn profile() -> &'static str {
     if cfg!(debug_assertions) {
@@ -82,6 +84,58 @@ fn leads(obs: &Value, id: &str, code: Option<&str>) -> Vec<String> {
     tests.into_iter().map(|(_, s)| s.to_owned()).collect()
 }
 
+// Only discovery can choose another witness. Each attempt restarts the
+// entire contract, including its baseline controls, in a fresh process per
+// trial. Never assemble one passing row from parts of different attempts.
+fn witness(
+    case: &Case,
+    complete: fn(&Value) -> bool,
+    mut attempt: impl FnMut(&str) -> Value,
+) -> Value {
+    assert!(!case.tests.is_empty());
+    if case.required {
+        assert_eq!(case.tests.len(), 1);
+    }
+    let mut first = None;
+    for test in &case.tests {
+        let row = attempt(test);
+        if complete(&row) {
+            return row;
+        }
+        println!("incomplete witness {row}");
+        first.get_or_insert(row);
+    }
+    first.unwrap()
+}
+
+#[test]
+fn witness_search_keeps_one_contract_and_stops_at_the_first_full_result() {
+    let mut c = Case {
+        site: 0,
+        slot: 0,
+        tests: vec!["a".into(), "b".into(), "c".into()],
+        change: "loop",
+        required: false,
+    };
+    let ok = |r: &Value| r["outcomes"] == json!([true, true]);
+    let mut calls = vec![];
+    let chosen = witness(&c, ok, |t| {
+        calls.push(t.to_owned());
+        json!({"test": t, "outcomes":[t=="b",true]})
+    });
+    assert_eq!(calls, ["a", "b"]);
+    assert_eq!(chosen["test"], "b");
+    let incomplete = witness(&c, ok, |t| json!({"test": t,"outcomes":[t=="a", t!="a"]}));
+    assert_eq!(incomplete["test"], "a");
+    assert!(!ok(&incomplete));
+    c.required = true;
+    assert!(
+        std::panic::catch_unwind(|| witness(&c, ok, |_| json!({"outcomes":[true,true]}))).is_err()
+    );
+}
+
+const RESOURCE: &str = "tools/resource-envelope/src/";
+
 fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
     // This test re-executes the test binary. A mutation in the child is
     // invisible in the parent transcript and cannot identify its assertion.
@@ -92,6 +146,10 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
         return false;
     }
     match target {
+        "weekend-resource-envelope::weekend-compound-resource"
+        | "weekend-resource-envelope::weekend-resource-envelope" => {
+            file.starts_with(RESOURCE) && test.split("::").any(|part| part == "tests_local")
+        }
         "weekend-decision-inventory::weekend-decision-inventory" => {
             file.starts_with("tools/decision-inventory/src/")
         }
@@ -112,14 +170,38 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
             else {
                 return false;
             };
+            // A #[path] file can have a different module name in libtest.
+            let fixture_module = match file {
+                "xtask/src/snapshot_upgrade_linux.rs" => "snapshot_upgrade::linux",
+                "xtask/src/mutations_windows.rs" => "mutations::windows",
+                "xtask/src/windows_faults.rs" => "windows_trace::faults",
+                _ => module,
+            };
+            if file == "xtask/src/supervise.rs" {
+                // Only the pure in-memory ancestry fixture. Never change
+                // process creation, signalling or cleanup under a live child.
+                return owner == "descendants"
+                    && test
+                        == "supervise::unix::controls::discovery_walks_known_ancestors_and_never_reuses_a_reaped_root_pid";
+            }
             if local_fixture(test)
-                && (test.starts_with(&format!("{module}::"))
+                && (test.starts_with(&format!("{fixture_module}::"))
+                    || (file == "xtask/src/mutations/receipt.rs"
+                        && owner == "source"
+                        && test.starts_with("r1_plan::qualify::"))
+                    || (module == "delivered_faults"
+                        && test.starts_with("faults::tests_workloads::")
+                        && matches!(owner, "package" | "self_check" | "phase_controls"))
                     || (module == "mutations"
                         && test.contains("::tests_planning::")
                         && matches!(
                             owner,
                             "parse_inventory" | "test_verdict" | "replay" | "test" | "check"
-                        )))
+                        ))
+                    || (module == "mutations"
+                        && test
+                            == "r1_plan::qualify::worker::tests_planning::isolated_worker_completes_the_next_attempt_and_audits_without_rerunning"
+                        && matches!(owner, "run_worker" | "campaign")))
             {
                 return true;
             }
@@ -190,7 +272,7 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                         | "windows_trace"
                         | "windows_receipt"
                 ))
-                && test.starts_with(&format!("{module}::"))
+                && test.starts_with(&format!("{fixture_module}::"))
         }
         _ => false,
     }
@@ -203,6 +285,15 @@ struct Case {
     tests: Vec<String>,
     change: &'static str,
     required: bool,
+}
+
+fn single_binding(d: &Value) -> bool {
+    d["conditions"].as_array().is_some_and(|inputs| {
+        inputs.len() == 1
+            && inputs[0]["source"]
+                .as_str()
+                .is_some_and(|s| s.trim_start().starts_with("let "))
+    })
 }
 
 fn edit(site: usize, d: &Value, e: &mut Edits, has_error: bool) -> Option<(&'static str, usize)> {
@@ -237,6 +328,14 @@ fn edit(site: usize, d: &Value, e: &mut Edits, has_error: bool) -> Option<(&'sta
         "for_iteration" => {
             e.surround(first, format!("crate::__changes::omit({site},"), ")");
             Some(("omit", 1))
+        }
+        "if" if single_binding(d) => {
+            e.surround(
+                first,
+                String::new(),
+                &format!(" && !crate::__changes::selected({site},0)"),
+            );
+            Some(("gate", 1))
         }
         "pattern_test" => {
             // Suppress a successful binding once. Its payload is never forged.
@@ -276,7 +375,31 @@ fn supports_accept(d: &Value) -> bool {
     let expr = d["conditions"][0]["source"].as_str().unwrap();
     // The unit-check specialization can otherwise force an inferred
     // FromStr output to (), changing the type of an unmodified operand.
-    !expr.contains("serde_json::from") && !expr.contains(".collect") && !expr.contains("parse()")
+    !["serde_json::from", "toml::from", ".collect", "parse()"]
+        .iter()
+        .any(|op| expr.contains(op))
+}
+
+#[test]
+fn unit_acceptance_must_not_constrain_the_decoder_output_type() {
+    let allowed = |source: &str| supports_accept(&json!({"conditions":[{"source":source}]}));
+    assert!(!allowed("toml::from_str(&fs::read_to_string(path)?)"));
+    assert!(!allowed("serde_json::from_slice(bytes)"));
+    assert!(allowed("fs::write(path, bytes)"));
+}
+
+fn fixture_prefix(target: &str) -> Option<&'static str> {
+    match target {
+        "xtask::xtask" => Some("xtask/src/"),
+        "weekend-resource-envelope::weekend-compound-resource"
+        | "weekend-resource-envelope::weekend-resource-envelope" => Some(RESOURCE),
+        "weekend-decision-inventory::weekend-decision-inventory" => {
+            Some("tools/decision-inventory/src/")
+        }
+        "weekend-sqlite-baseline::sqlite-comparator" => Some("tools/sqlite-baseline/src/"),
+        super::FUZZ => Some("fuzz/src/"),
+        _ => None,
+    }
 }
 
 fn prepare(
@@ -287,6 +410,7 @@ fn prepare(
     target: &str,
 ) -> (Vec<Case>, Vec<(PathBuf, String)>) {
     let mut changes = BTreeMap::<&str, Edits>::new();
+    let mut arms = BTreeMap::new();
     let mut cases = vec![];
     for (site, d) in inventory["decisions"]
         .as_array()
@@ -336,21 +460,42 @@ fn prepare(
         if tests.is_empty() && pinned.is_none() {
             continue;
         }
-        if let Some((change, width)) = edit(
-            site,
-            d,
-            changes.entry(file).or_default(),
-            hits.contains_key("0") && supports_accept(d),
-        ) {
+        let edits = changes.entry(file).or_default();
+        let control = if d["kind"] == "match" {
+            let index = arms.entry(file).or_insert_with(|| {
+                redirect::Index::parse(fs::read_to_string(copy.join(file)).unwrap())
+            });
+            index.edit(site, d, edits)
+        } else {
+            edit(site, d, edits, hits.contains_key("0") && supports_accept(d))
+        };
+        if let Some((change, width)) = control {
             if let Some(entries) = &pinned {
                 assert_eq!(entries.len(), width, "{}", d["id"]);
             }
             for slot in 0..width {
                 let change = if change == "reject" && slot == 1 {
                     "accept"
+                } else if change == "invert"
+                    && pinned
+                        .as_ref()
+                        .is_some_and(|p| p[slot].0 == format!("transition/{slot}"))
+                {
+                    "transition"
                 } else {
                     change
                 };
+                let witnesses = if change == "redirect" {
+                    leads(observations, id, Some(&slot.to_string()))
+                        .into_iter()
+                        .filter(|t| allowed(t))
+                        .collect::<Vec<_>>()
+                } else {
+                    vec![]
+                };
+                if change == "redirect" && pinned.is_none() && witnesses.is_empty() {
+                    continue;
+                }
                 cases.push(Case {
                     site,
                     slot,
@@ -360,7 +505,15 @@ fn prepare(
                         let (operator, test) = entries[slot];
                         assert_eq!(operator, format!("{change}/{slot}"));
                         assert!(allowed(test));
+                        if change == "redirect" {
+                            assert!(
+                                witnesses.iter().any(|w| w == test),
+                                "lost arm witness {test}"
+                            );
+                        }
                         vec![test.to_owned()]
+                    } else if change == "redirect" {
+                        witnesses.into_iter().take(4).collect()
                     } else {
                         tests.iter().cloned().collect()
                     },
@@ -384,11 +537,8 @@ fn prepare(
         if target == super::FUZZ {
             changes.entry("fuzz/src/derive.rs").or_default();
         }
-        if target == "xtask::xtask" {
-            for f in super::fixtures()
-                .keys()
-                .filter(|p| p.starts_with("xtask/src/"))
-            {
+        if let Some(prefix) = fixture_prefix(target) {
+            for f in super::fixtures().keys().filter(|p| p.starts_with(prefix)) {
                 assert!(inventory["files"][f].is_string(), "untracked module {f}");
                 changes.entry(f).or_default();
             }
@@ -400,7 +550,7 @@ fn prepare(
                 format!("{:x}", Sha256::digest(&src)),
                 inventory["files"][file]
             );
-            let instrumented = super::fixture_source(file, &src);
+            let instrumented = super::fixture_source(file, &src, inventory);
             edits.visit_file(&syn::parse_file(&instrumented).unwrap());
             let mut output = edits.emit(&instrumented);
             if file == entry {
@@ -600,14 +750,14 @@ fn exercise_campaign(reviewed_only: bool, ledger: &str) {
                 let row = rows
                     .iter()
                     .find(|row| row["id"] == r["id"])
-                    .expect("missing propagation check");
+                    .expect("missing return or iteration check");
                 assert_eq!(
                     entries,
                     [(
                         row["binding"].as_str().unwrap(),
                         row["test"].as_str().unwrap()
                     )],
-                    "changed return at {}",
+                    "changed replay binding at {}",
                     r["id"]
                 );
             }
@@ -808,29 +958,50 @@ impl Runner<'_> {
                     let mut rows = vec![];
                     for c in cases.iter().skip(lane).step_by(4) {
                         if c.change == "loop" {
-                            rows.push(loops::exercise(self, c, inv, lane));
+                            rows.push(witness(c, loops::complete, |test| {
+                                loops::exercise(self, c, inv, lane, test)
+                            }));
                             continue;
                         }
                         if flow {
-                            rows.push(propagation::exercise(self, c, inv, lane));
+                            rows.push(witness(c, propagation::complete, |test| {
+                                propagation::exercise(self, c, inv, lane, test)
+                            }));
                             continue;
                         }
-                        let mut trials = vec![];
-                        let key = format!("{}/{}", c.site, c.slot);
-                        for test in &c.tests {
-                            let status = self.run(test, Some(&key), &format!("case{lane}"));
-                            if c.required {
-                                assert_eq!(status, "assertion", "lost {key} for {test}");
+                        let mut tests: Vec<_> = c.tests.iter().collect();
+                        for change in [c.change, "transition"] {
+                            let slot = if change == "transition" {
+                                c.slot | (1 << (usize::BITS - 1))
+                            } else {
+                                c.slot
+                            };
+                            let key = format!("{}/{slot}", c.site);
+                            let mut trials = vec![];
+                            let mut survivors = vec![];
+                            for test in tests {
+                                let status = self.run(test, Some(&key), &format!("case{lane}"));
+                                if c.required {
+                                    assert_eq!(status, "assertion", "lost {key} for {test}");
+                                }
+                                trials.push(json!([test, status]));
+                                if status == "assertion" {
+                                    survivors.clear();
+                                    break;
+                                }
+                                if status == "survived" {
+                                    survivors.push(test);
+                                }
                             }
-                            trials.push(json!([test, status]));
-                            if status == "assertion" {
+                            rows.push(json!({
+                                "id":inv["decisions"][c.site]["id"],
+                                "slot":c.slot,"change":change,"trials":trials
+                            }));
+                            if change != "invert" || survivors.is_empty() {
                                 break;
                             }
+                            tests = survivors;
                         }
-                        rows.push(json!({
-                            "id":inv["decisions"][c.site]["id"],
-                            "slot":c.slot,"change":c.change,"trials":trials
-                        }));
                     }
                     rows
                 });
@@ -912,6 +1083,7 @@ fn runner_hash() -> String {
     hash.update(include_bytes!("flow_probe.rs"));
     hash.update(include_bytes!("loop_probe.rs"));
     hash.update(include_bytes!("loops.rs"));
+    hash.update(include_bytes!("redirect.rs"));
     format!("{:x}", hash.finalize())
 }
 
@@ -940,8 +1112,10 @@ fn candidates(inv: &Value, obs: &Value, rows: &[Value]) -> BTreeMap<String, Stri
             continue;
         };
         let ops = match d["kind"].as_str().unwrap() {
+            "match" => vec!["redirect"; d["alternatives"].as_array().unwrap().len()],
             "try_propagation" => vec!["reject", "accept"],
             "for_iteration" => vec!["omit"],
+            "if" if single_binding(d) => vec!["gate"],
             "pattern_test" => vec!["gate"],
             "if" | "short_circuit_and" | "short_circuit_or" | "match_guard" => {
                 vec!["invert"; d["conditions"].as_array().unwrap().len()]
@@ -952,7 +1126,19 @@ fn candidates(inv: &Value, obs: &Value, rows: &[Value]) -> BTreeMap<String, Stri
             .iter()
             .enumerate()
             .map(|(slot, &op)| {
+                let op = if op == "invert" && !detected.contains_key(&(id, op, slot)) {
+                    "transition"
+                } else {
+                    op
+                };
                 let test = detected.get(&(id, op, slot))?;
+                if op == "redirect"
+                    && !leads(obs, id, Some(&slot.to_string()))
+                        .iter()
+                        .any(|w| w == test)
+                {
+                    return None;
+                }
                 Some(format!("{op}/{slot}={test}"))
             })
             .collect::<Option<Vec<_>>>();

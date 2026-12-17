@@ -24,8 +24,103 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  impact:
+    name: Select verification scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      scope: ${{ steps.select.outputs.scope || 'normal' }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - id: select
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -eo pipefail
+          rustup toolchain install 1.100.0 --profile minimal
+          cargo +1.100.0 test --locked --manifest-path tools/decision-inventory/Cargo.toml \
+            --test catalog impact:: -- --include-ignored --format=pretty --color=never --nocapture | tee "$RUNNER_TEMP/scope.log"
+          grep -Fq 'test result: ok. 2 passed; 0 failed;' "$RUNNER_TEMP/scope.log"
+          grep -Eq '^scope=(normal|engine|review)$' "$GITHUB_OUTPUT"
+
+  review-evidence:
+    needs: impact
+    if: needs.impact.outputs.scope == 'review' || needs.impact.outputs.scope == 'engine'
+    name: Verify review evidence (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Fetch the locked fixture targets
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal --component clippy --component rustfmt
+          rustup override set 1.100.0
+          if ! pkg-config --exists sqlite3; then
+            sudo apt-get update
+            sudo apt-get install --yes --no-install-recommends libsqlite3-dev pkg-config
+          fi
+          cargo fetch --locked
+          for manifest in tools/decision-inventory fuzz tools/resource-envelope tools/serialization-scale tools/sqlite-baseline; do
+            cargo fetch --locked --manifest-path "$manifest/Cargo.toml"
+          done
+          cargo fmt --manifest-path tools/decision-inventory/Cargo.toml -- --check
+      - name: Check the CLI, worker selection and receipt verifiers before dispatch
+        run: |
+          set -eo pipefail
+          cargo +1.100.0 test --offline --locked -p xtask --bin xtask -- \
+            tests::command_help_and_constraints_are_generated_by_clap mutations:: r1_plan:: \
+            --format=pretty --color=never --test-threads=4 | tee "$RUNNER_TEMP/r1-preflight.log"
+          grep -Fxq 'test tests::command_help_and_constraints_are_generated_by_clap ... ok' "$RUNNER_TEMP/r1-preflight.log"
+          for suite in mutations::tests r1_plan::tests r1_plan::qualify; do
+            grep -F "test $suite::" "$RUNNER_TEMP/r1-preflight.log" | grep -F ' ... ok' >/dev/null
+          done
+      - name: Check the complete registry and reconcile once
+        run: |
+          for profile in debug release; do
+            args=()
+            if [[ "$profile" == release ]]; then args+=(--release); fi
+            cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml "${args[@]}"
+          done
+          cargo +1.100.0 clippy --offline --locked --manifest-path tools/decision-inventory/Cargo.toml --all-targets -- -D warnings
+          cargo +1.100.0 r1-review
+          cmp target/r1/review/qualification.md docs/qualification.md
+          cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml --test plan -- --include-ignored --nocapture
+      - name: Exercise the tracked fixtures and check both observation profiles
+        run: |
+          set -eo pipefail
+          for profile in debug release; do
+            args=()
+            if [[ "$profile" == release ]]; then args+=(--release); fi
+            cargo test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml "${args[@]}" \
+              --test trace observe_tooling -- --exact --ignored --nocapture
+          done
+          for test in obligations::audit_all operations::smoke; do
+            cargo test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml \
+              --test trace "$test" -- --exact --ignored --nocapture | tee "$RUNNER_TEMP/$test.log"
+            grep -Fq 'test result: ok. 1 passed; 0 failed; 0 ignored;' "$RUNNER_TEMP/$test.log"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: review-summary-${{ github.run_attempt }}
+          path: |
+            target/r1/review/qualification.md
+            target/r1/observed/obligations.tsv
+            target/r1/observed/fixture-*.tsv
+          if-no-files-found: error
   operator-recovery:
-    if: github.ref_type == 'tag' || inputs.windows_candidate != '' || (!inputs.windows_msrv_only && !inputs.tsan_only)
+    needs: impact
+    if: needs.impact.outputs.scope != 'review' && (github.ref_type == 'tag' || inputs.windows_candidate != '' || (!inputs.windows_msrv_only && !inputs.tsan_only))
     permissions:
       actions: read
       contents: read
@@ -168,7 +263,8 @@ jobs:
             Test-OperatorReceipt 'candidate-operator/release' 'release' $revision
           }
   coordinator-package-recovery:
-    if: &full_matrix github.ref_type == 'tag' || (!inputs.windows_candidate && !inputs.windows_msrv_only && !inputs.tsan_only)
+    needs: impact
+    if: &full_matrix needs.impact.outputs.scope != 'review' && (github.ref_type == 'tag' || (!inputs.windows_candidate && !inputs.windows_msrv_only && !inputs.tsan_only))
     name: Packaged coordinator recovery (${{ matrix.os }})
     permissions:
       actions: read
@@ -248,12 +344,14 @@ jobs:
             --roundtrip target/coordinator-roundtrip-delivered --roundtrip-sha256 $roundtrip
           if ($LASTEXITCODE -ne 0) { throw 'Coordinator replay failed' }
   decision-inventory:
-    if: *full_matrix
+    needs: impact
+    if: needs.impact.outputs.scope == 'normal' && (github.ref_type == 'tag' || (!inputs.windows_candidate && !inputs.windows_msrv_only && !inputs.tsan_only))
     uses: ./.github/workflows/r1.yml
     with:
       revision: ${{ github.event.pull_request.head.sha || github.sha }}
       base: ${{ github.event.pull_request.base.sha || (github.event_name == 'push' && github.ref_type == 'branch' && github.event.before) || '' }}
   native:
+    needs: impact
     if: *full_matrix
     env:
       SNAPSHOT_OLD: 315068fc38b99d8ec616fdb5a8ee81107b471534
@@ -657,8 +755,9 @@ jobs:
         if: always() && runner.os == 'macOS' && steps.macos_maintenance_space.outcome == 'failure'
         run: exit 1
   candidate-compatibility:
+    needs: impact
     name: Candidate compatibility (${{ matrix.os }})
-    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && (inputs.windows_candidate != '' || (!inputs.windows_msrv_only && !inputs.tsan_only)))
+    if: needs.impact.outputs.scope != 'review' && (github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && (inputs.windows_candidate != '' || (!inputs.windows_msrv_only && !inputs.tsan_only))))
     strategy:
       fail-fast: false
       matrix:
@@ -725,6 +824,7 @@ jobs:
             !target/candidate-compatibility/study-cli/work/**
             !target/candidate-compatibility/**/key.der
   windows-maintenance-quota:
+    needs: impact
     if: *full_matrix
     name: Native Windows maintenance owner quota
     runs-on: windows-latest
@@ -758,7 +858,8 @@ jobs:
           if-no-files-found: warn
           path: target/windows-maintenance-quota/
   windows-msrv:
-    if: github.ref_type == 'tag' || (!inputs.windows_candidate && (inputs.windows_msrv_only || !inputs.tsan_only))
+    needs: impact
+    if: needs.impact.outputs.scope != 'review' && (github.ref_type == 'tag' || (!inputs.windows_candidate && (inputs.windows_msrv_only || !inputs.tsan_only)))
     name: Windows MSVC minimum Rust
     runs-on: windows-latest
     # Leave time for the separately bounded release build, tests and Odin
@@ -824,6 +925,7 @@ jobs:
             !target/windows-msrv/build/**
             !target/windows-msrv/.weekend-msrv-native-*/**
   linux-msrv:
+    needs: impact
     if: *full_matrix
     name: Linux x86_64 minimum Rust
     runs-on: ubuntu-24.04
@@ -892,6 +994,7 @@ jobs:
             !target/linux-msrv/trace/cargo-target/**
             !target/linux-msrv/.weekend-msrv-*/**
   helper-controls:
+    needs: impact
     if: *full_matrix
     name: POSIX qualification helper controls
     strategy:
@@ -926,6 +1029,7 @@ jobs:
             target/helper-controls/
             !target/helper-controls/cargo-target/**
   linux-quota:
+    needs: impact
     if: *full_matrix
     name: Native Linux quota exhaustion and recovery
     runs-on: ubuntu-24.04
@@ -1062,7 +1166,8 @@ jobs:
             target/maintenance-quota-build/release/weekend-compound-resource
             target/quota-build/release/examples/native_quota
   sanitizers:
-    if: github.ref_type == 'tag' || (!inputs.windows_candidate && !inputs.windows_msrv_only)
+    needs: impact
+    if: needs.impact.outputs.scope != 'review' && (github.ref_type == 'tag' || (!inputs.windows_candidate && !inputs.windows_msrv_only))
     name: sanitizers (${{ matrix.kind }})
     runs-on: ${{ (matrix.kind == 'thread' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && 'macos-latest' || 'ubuntu-latest' }}
     timeout-minutes: ${{ matrix.kind == 'thread' && 55 || 20 }}
@@ -1105,6 +1210,7 @@ jobs:
             target/macos-tsan-runtime/*.sha256
           if-no-files-found: warn
   c-address:
+    needs: impact
     if: *full_matrix
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -1130,6 +1236,7 @@ jobs:
             target/atomic-model-evidence/*.json
             target/atomic-model-evidence/*.log
   coverage:
+    needs: impact
     if: *full_matrix
     name: Engine library coverage
     runs-on: ${{ (github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && 'macos-latest' || 'ubuntu-latest' }}

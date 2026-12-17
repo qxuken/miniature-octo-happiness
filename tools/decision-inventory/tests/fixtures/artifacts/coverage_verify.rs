@@ -253,4 +253,137 @@ printf merged > "$2""#,
         }
         Ok(())
     }
+    #[test]
+    fn archived_test_selection_preserves_every_object_but_executes_only_matching_harnesses()
+    -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "coverage-harnesses")?;
+        let root = tmp.path();
+        let archive = root.join("by-hash");
+        fs::create_dir(&archive)?;
+        fs::create_dir(root.join("tools"))?;
+        fs::write(root.join("Cargo.toml"), "[package]\nname='core'\n")?;
+        fs::write(
+            root.join("tools/Cargo.toml"),
+            "[package]\nname='tools'\n[[bin]]\nname='worker'\nharness=false\n",
+        )?;
+        let target = |name: &str| json!({"name":name,"kind":["bin"],"test":true});
+        let meta = json!({"workspace_root":"/src","packages":[
+            {"id":"core","name":"core","manifest_path":"/src/Cargo.toml","targets":[target("reader")]},
+            {"id":"tools","name":"tools","manifest_path":"/src/tools/Cargo.toml","targets":[target("worker"),target("planner")]}
+        ]});
+        let metadata = root.join("metadata.stdout.log");
+        fs::write(&metadata, meta.to_string())?;
+        let mut lines = vec![json!({"reason":"compiler-artifact","executable":null}).to_string()];
+        let mut records = Vec::new();
+        let mut files = Vec::new();
+        for (pkg, name, cwd, eligible) in [
+            ("core", "reader", "/src", true),
+            ("tools", "worker", "/src/tools", false),
+            ("tools", "planner", "/src/tools", true),
+        ] {
+            let file = root.join(name);
+            fs::write(&file, name)?;
+            let digest = sha(&file)?;
+            files.push(archive.join(&digest));
+            fs::rename(file, archive.join(&digest))?;
+            let path = format!("/original/{name}");
+            let object = json!({"reason":"compiler-artifact","package_id":pkg,"target":target(name),"profile":{"test":true},"executable":path});
+            lines.push(object.to_string());
+            records.push(json!({"object":path,"profile_test":true,"package_id":pkg,"label":format!("{pkg}::{name}"),"kind":["bin"],"eligible":eligible,"selected":eligible,"cwd":cwd,"object_sha256":digest}));
+        }
+        let finish = json!({"reason":"build-finished","success":true});
+        let build = root.join("build.stdout.log");
+        let data = lines.join("\n");
+        fs::write(&build, format!("{data}\n{finish}"))?;
+        let all = json!({"artifacts":records,"results":[records[0],records[2]]});
+        assert_eq!(
+            inventory(root, root, &all, &[])?,
+            [files[0].clone(), files[2].clone()]
+        );
+        records[0]["selected"] = json!(false);
+        let only = json!({"artifacts":records,"results":[records[2]]});
+        let check = || inventory(root, root, &only, &["tools::planner".into()]);
+        assert_eq!(check()?, [files[2].clone()]);
+        for malformed in [
+            String::new(),
+            data.clone(),
+            format!("{data}\n{finish}\n{finish}"),
+            format!("{}\n{finish}", lines[..3].join("\n")),
+            format!(
+                "{data}\n{}",
+                json!({"reason":"build-finished","success":false})
+            ),
+        ] {
+            fs::write(&build, malformed)?;
+            assert!(check().is_err());
+        }
+        fs::write(&build, format!("{data}\n{finish}"))?;
+        let mut changed = meta.clone();
+        changed["packages"][1]["manifest_path"] = json!("/other/Cargo.toml");
+        fs::write(&metadata, changed.to_string())?;
+        assert!(check().is_err());
+        fs::write(&metadata, meta.to_string())?;
+        fs::write(&files[1], "different")?;
+        assert!(
+            check().is_err(),
+            "even harness=false output must stay bound"
+        );
+        Ok(())
+    }
+    #[test]
+    fn replay_relativizes_each_target_and_rejects_manifest_or_source_outside_checkout() -> Result<()>
+    {
+        let root = Path::new("/tree");
+        assert_eq!(checkout_key(root, root)?, PathBuf::new());
+        assert_eq!(
+            checkout_key(root, &root.join("entry"))?,
+            PathBuf::from("entry")
+        );
+        let mut metadata = json!({"workspace_root":root,"packages":[]});
+        assert!(target_set(&metadata)?.is_empty());
+        metadata["packages"] = json!([
+            {"manifest_path":"/tree/Cargo.toml","targets":[]},
+            {"manifest_path":"/tree/app/Cargo.toml","targets":[{"src_path":"/tree/app/lib.rs"},{"src_path":"/tree/app/main.rs"}]}
+        ]);
+        let set = target_set(&metadata)?;
+        assert_eq!(set.len(), 2);
+        assert_eq!(set[Path::new("Cargo.toml")], json!([]));
+        assert_eq!(
+            set[Path::new("app/Cargo.toml")],
+            json!([{"src_path":"app/lib.rs"},{"src_path":"app/main.rs"}])
+        );
+        let mut bad = metadata.clone();
+        bad["packages"][0]["manifest_path"] = json!("/other/Cargo.toml");
+        assert!(target_set(&bad).is_err());
+        metadata["packages"][1]["targets"][1]["src_path"] = json!("/other/main.rs");
+        assert!(target_set(&metadata).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn replay_preserves_raw_profile_order_and_rejects_overflowing_counts() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "raw-order")?;
+        let mut files = Vec::new();
+        let mut rows = Vec::new();
+        for pid in [21, 12] {
+            let file = tmp.path().join(format!("{pid}-object.profraw"));
+            fs::write(&file, pid.to_string())?;
+            rows.push(json!({"pid":pid,"path":file,"name_valid":true,"sha256":sha(&file)?}));
+            files.push(file);
+        }
+        assert_eq!(profiles(tmp.path(), &json!(rows))?, files);
+        assert!(
+            profile_name(
+                &json!({"path":"4294967296-x.profraw","pid":4294967296u64,"name_valid":true})
+            )
+            .is_err()
+        );
+        for (passed, ignored) in [("18446744073709551616", "0"), ("1", "18446744073709551616")] {
+            let line = format!(
+                "test result: ok. {passed} passed; 0 failed; {ignored} ignored; 0 measured; 0 filtered out; finished in 0.5s"
+            );
+            assert!(verdict(&line).unwrap_err().is::<std::num::ParseIntError>());
+        }
+        Ok(())
+    }
 }

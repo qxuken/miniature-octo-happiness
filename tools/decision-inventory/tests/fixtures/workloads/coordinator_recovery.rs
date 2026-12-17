@@ -1,0 +1,118 @@
+#[cfg(all(test, unix))]
+mod tests_workloads {
+    use super::*;
+    use crate::serialization_scale::offline_tools::{script, setup};
+
+    #[test]
+    fn replay_moves_both_products_out_of_each_build_and_refuses_incomplete_schedules() {
+        let temp =
+            crate::support::Scratch::new(&std::env::temp_dir(), "coordinator-replay").unwrap();
+        let root = temp.path();
+        let context = setup(
+            root,
+            r#"
+if test "$1" = -V;then echo 'cargo fixture';exit 0;fi
+test "$1" = test
+while test "$1" != --target-dir;do shift;done
+target=$2
+mkdir -p "$target"
+directory="$PWD/apps/write-coordinator"
+for name in write-coordinator writers; do
+  case "$name" in
+    write-coordinator) kind=bin; unit=false; src=src/main.rs ;;
+    writers) kind=test; unit=true; src=tests/writers.rs ;;
+  esac
+  cp "$FIXTURES/$name" "$target/$name"
+  printf '{"reason":"compiler-artifact","manifest_path":"%s/Cargo.toml","target":{"name":"%s","kind":["%s"],"src_path":"%s/%s"},"profile":{"test":%s},"executable":"%s/%s"}\n' "$directory" "$name" "$kind" "$directory" "$src" "$unit" "$target" "$name"
+done
+"#,
+        );
+        let bin = root.join("transcripts");
+        script(&bin.join("write-coordinator"), "exit 2");
+        script(
+            &bin.join("writers"),
+            r#"
+name=pending_restore::restored_pending_pairs_replay_once_and_preserve_retained_roots
+test -f "$WEEKEND_PENDING_RESTORE_BINARY"
+case "$1" in
+  --list) test "$4" = "$name";echo "$name: test";exit 0 ;;
+  --exact) test "$2" = "$name"; test "$3" = --nocapture ;;
+  *) exit 2 ;;
+esac
+echo 'running 1 test'
+for prefix in 0 1;do
+  case "$prefix" in
+    0) revision=5;value=42;sequence=1 ;;
+    1) revision=6;value=99;sequence=2 ;;
+  esac
+  for forwarded in 0 1;do
+    if test -e "$FIXTURES/incomplete" && test "$prefix$forwarded" = 11;then continue;fi
+    echo "pending-restore prefix=$prefix forwarded=$forwarded revision=$revision value=$value receipt_sequence=$sequence second_reply_lost=true local_replay_stable=true retained_roots=2 originals_preserved=true"
+  done
+done
+echo "test $name ... ok"
+echo 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 1.2s'
+"#,
+        );
+        let package = root.join("input");
+        let source = package.join("rust-source");
+        for (file, data) in FIXTURES {
+            let target = source.join(file);
+            fs::create_dir_all(target.parent().unwrap()).unwrap();
+            fs::write(target, data).unwrap();
+        }
+        let app = source.join("apps/write-coordinator");
+        fs::create_dir(app.join("src")).unwrap();
+        fs::write(app.join("src/main.rs"), "fn main() {}").unwrap();
+        fs::write(app.join("Cargo.toml"), "fixture").unwrap();
+        let id = "a".repeat(40);
+        let manifest = json!({"verified":true,"source":id,"source_id":id,"rust_source":{"native_compile_verified":true},"sha256":delivery::inventory(&package).unwrap()});
+        fs::write(package.join("manifest.json"), manifest.to_string()).unwrap();
+        let replay = |output: &Path| {
+            run(
+                &context,
+                Options {
+                    package: package.clone(),
+                    output: output.into(),
+                    expected_source: id.clone(),
+                },
+            )
+        };
+        let result = root.join("positive");
+        let success = replay(&result);
+        assert!(success.is_ok(), "{success:?}");
+        let record = delivery::read_json(&result.join("evidence.json")).unwrap();
+        assert_eq!(record["passed"], true);
+        assert_eq!(record["package_unchanged"], true);
+        assert_eq!(record["commands"].as_array().unwrap().len(), 10);
+        for profile in ["debug", "release"] {
+            let evidence = &record["profiles"][profile];
+            assert_eq!(evidence["verified"], true);
+            assert_eq!(evidence["build_paths_retired"], true);
+            for (role, name) in [("driver", "writers"), ("cli", "write-coordinator")] {
+                assert!(!result.join("cargo-target").join(name).exists());
+                assert_eq!(
+                    evidence[format!("{role}_sha256")],
+                    sha(&result.join("binaries").join(profile).join(name)).unwrap()
+                );
+            }
+            assert_eq!(
+                fs::read_dir(result.join(format!("runtime-{profile}")))
+                    .unwrap()
+                    .count(),
+                0
+            );
+        }
+        fs::write(bin.join("incomplete"), "").unwrap();
+        let rejected = root.join("incomplete");
+        assert_eq!(
+            replay(&rejected).unwrap_err().to_string(),
+            "unexpected recovery test output"
+        );
+        let receipt = delivery::read_json(&rejected.join("evidence.json")).unwrap();
+        assert_eq!(receipt["passed"], false);
+        assert_eq!(receipt["profiles"]["debug"]["verified"], false);
+        assert!(receipt["profiles"].get("release").is_none());
+        assert_eq!(delivery::verified(&package).unwrap(), manifest);
+    }
+}

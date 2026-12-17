@@ -163,6 +163,46 @@ fn replay_every_tooling_pair() {
 #[path = "plan/source.rs"]
 mod source;
 
+// The selector is process-wide. Run both directions in fresh test
+// processes so the parent never changes the environment of another test.
+#[allow(dead_code)]
+mod switches {
+    include!("trace/switches.rs");
+
+    fn other_error() -> Box<dyn std::any::Any> {
+        Box::new("unavailable")
+    }
+
+    #[test]
+    fn only_the_first_transition_at_the_selected_operand_changes() {
+        const NAME: &str = "switches::only_the_first_transition_at_the_selected_operand_changes";
+        const INPUT: &str = "WDB_TEST_TRANSITION_INITIAL";
+        if let Ok(raw) = std::env::var(INPUT) {
+            let b = raw.parse::<bool>().unwrap();
+            assert_eq!(flip(41, 1, !b), !b);
+            assert_eq!(flip(42, 0, !b), !b);
+            assert_eq!(flip(42, 1, b), b);
+            assert_eq!(flip(42, 1, b), b);
+            assert_eq!(flip(42, 1, !b), b);
+            assert_eq!(flip(42, 1, !b), !b);
+            assert_eq!(flip(42, 1, b), b);
+            return;
+        }
+        let key = format!("42/{}", 1usize | (1 << (usize::BITS - 1)));
+        for value in ["true", "false"] {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", NAME, "--nocapture"])
+                .env(INPUT, value)
+                .env("WDB_REPLAY_SITE", &key)
+                .output()
+                .unwrap();
+            let err = String::from_utf8(out.stderr).unwrap();
+            assert!(out.status.success(), "{err}");
+            assert_eq!(err.trim(), format!("WDB_REPLAY_APPLIED {key}"));
+        }
+    }
+}
+
 // Exercise the injected return checker itself on the normal CI path. These
 // fixtures do not depend on an observation report or a subprocess.
 mod flow {
@@ -177,6 +217,7 @@ mod flow {
         let result: Result<(), String> = fixture(|| {
             let frame = Frame::default();
             frame.selected.set(Some((5, 1)));
+            frame.labels.set(Some(faults::<String>().unwrap().labels));
             frame.finish(Err(EXPECTED.into()))
         });
         assert!(result.is_ok());
@@ -199,6 +240,7 @@ mod flow {
                 fixture(|| {
                     let frame = Frame::default();
                     frame.selected.set(Some((7, 2)));
+                    frame.labels.set(Some(faults::<String>().unwrap().labels));
                     if continued {
                         frame.after(7, ());
                     }
@@ -207,6 +249,32 @@ mod flow {
             });
             let message = verdict.unwrap_err().downcast::<String>().unwrap();
             assert!(message.contains("WDB_OWNER_RESIDUAL 7/2"));
+        }
+    }
+
+    #[test]
+    fn a_concrete_parse_error_must_match_the_entire_returned_diagnostic() {
+        for mode in 1..=3 {
+            let verdict = catch_unwind(|| {
+                fixture(|| {
+                    let pair = faults::<std::num::ParseIntError>().unwrap();
+                    let frame = Frame::default();
+                    frame.selected.set(Some((8, mode)));
+                    frame.labels.set(Some(pair.labels));
+                    let text = match mode {
+                        1 => pair.expected.to_string(),
+                        2 => format!("context: {}", pair.expected),
+                        _ => pair.substituted.to_string(),
+                    };
+                    frame.finish(Err::<(), _>(text))
+                })
+            });
+            if mode == 1 {
+                assert_eq!(verdict.unwrap(), Ok(()));
+            } else {
+                let message = verdict.unwrap_err().downcast::<String>().unwrap();
+                assert!(message.contains(&format!("WDB_OWNER_RESIDUAL 8/{mode}")));
+            }
         }
     }
 

@@ -201,4 +201,68 @@ mod tests_planning {
         .unwrap();
         assert!(set.hosted_worker(&worker, "linux", LIST, false).is_err());
     }
+    #[test]
+    fn isolated_worker_completes_the_next_attempt_and_audits_without_rerunning() {
+        let tmp = Scratch::new(&std::env::temp_dir(), "tiny-worker").unwrap();
+        let mut run = crate::mutations::tests_planning::tiny_project(tmp.path(), true);
+        let revision = run
+            .capture(&crate::support::cmd(["git", "rev-parse", "HEAD"]))
+            .unwrap();
+        let source = receipt::source(&run, &revision).unwrap();
+        let store = tmp.path().join("jobs");
+        let name = "tiny-debug";
+        let prior = store.join(name).join("1");
+        fs::create_dir(&store).unwrap();
+        let job = Job {
+            name: name.to_owned(),
+            list: "memory-depth-zero\n",
+            release: false,
+        };
+        let pin = digest(b"fixture plan");
+        let mut session = Session {
+            run: &run,
+            root: store.clone(),
+            source: receipt::Replay::local(source),
+            pin: &pin,
+            retry: None,
+            audit: false,
+        };
+
+        // Source drift between plan verification and the worker must leave
+        // an incomplete attempt and require an explicit retry.
+        let memory = run.root.join("src/memory.rs");
+        let original = fs::read(&memory).unwrap();
+        fs::write(&memory, "// missing operation").unwrap();
+        assert!(
+            session
+                .job(&job)
+                .unwrap_err()
+                .to_string()
+                .contains("source expression changed")
+        );
+        assert!(!prior.join("complete.json").exists());
+        let first = fs::read(prior.join("attempt.json")).unwrap();
+        fs::write(&memory, original).unwrap();
+        assert!(session.job(&job).is_err());
+        session.retry = Some("source restored");
+        let saved = session.job(&job).unwrap();
+        assert_eq!(saved["attempt"], 2);
+        let next = store.join(name).join("2");
+        assert_eq!(
+            saved["sha256"],
+            digest(&fs::read(next.join("complete.json")).unwrap())
+        );
+        let record: Value =
+            serde_json::from_slice(&fs::read(next.join("attempt.json")).unwrap()).unwrap();
+        assert_eq!(record["retry_reason"], "source restored");
+        assert!(record["prior_error"].is_string());
+        assert_eq!(fs::read(prior.join("attempt.json")).unwrap(), first);
+        assert!(!next.join("worker/build").exists() && !next.join("worker/source").exists());
+        session.retry = None;
+        session.audit = true;
+        assert_eq!(session.job(&job).unwrap(), saved);
+        fs::write(next.join("cases.txt"), "another\n").unwrap();
+        assert!(session.job(&job).is_err());
+        assert!(!store.join(name).join("3").exists());
+    }
 }

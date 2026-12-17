@@ -34,13 +34,12 @@ impl Instrument {
         {
             return;
         }
-        let syn::ReturnType::Type(_, ty) = &sig.output else {
-            return;
-        };
-        if !matches!(ty.as_ref(), syn::Type::Path(p) if p.path.segments.last().is_some_and(|s|s.ident=="Result"))
-        {
-            return;
+        if result_type(&sig.output) {
+            self.frame(block)
         }
+    }
+
+    fn frame(&mut self, block: &syn::Block) {
         let count = self.bound.len();
         self.visit_block(block);
         if self.bound.len() != count {
@@ -51,6 +50,20 @@ impl Instrument {
             );
         }
     }
+
+    fn closure(&mut self, c: &syn::ExprClosure, known_result: bool) {
+        if c.asyncness.is_none()
+            && (known_result || result_type(&c.output))
+            && let syn::Expr::Block(body) = c.body.as_ref()
+        {
+            self.frame(&body.block);
+        }
+    }
+}
+
+fn result_type(output: &syn::ReturnType) -> bool {
+    matches!(output, syn::ReturnType::Type(_, ty)
+        if matches!(ty.as_ref(), syn::Type::Path(p) if p.path.segments.last().is_some_and(|s|s.ident=="Result")))
 }
 
 impl<'a> Visit<'a> for Instrument {
@@ -74,12 +87,64 @@ impl<'a> Visit<'a> for Instrument {
     fn visit_impl_item_fn(&mut self, f: &'a syn::ImplItemFn) {
         self.body(&f.sig, &f.block)
     }
-    fn visit_expr_closure(&mut self, _: &'a syn::ExprClosure) {}
+    fn visit_expr_closure(&mut self, c: &'a syn::ExprClosure) {
+        self.closure(c, false)
+    }
+    fn visit_expr_call(&mut self, e: &'a syn::ExprCall) {
+        // The immediate closure is often used to collect an error before
+        // recording the final report. Its return precedes that cleanup.
+        if e.args.is_empty()
+            && let syn::Expr::Paren(f) = e.func.as_ref()
+            && let syn::Expr::Closure(c) = f.expr.as_ref()
+            && c.inputs.is_empty()
+            && let syn::Expr::Block(b) = c.body.as_ref()
+            && let Some(syn::Stmt::Expr(syn::Expr::Call(last), None)) = b.block.stmts.last()
+            && let syn::Expr::Path(p) = last.func.as_ref()
+            && p.path.is_ident("Ok")
+        {
+            self.closure(c, true);
+        } else {
+            visit::visit_expr_call(self, e)
+        }
+    }
     fn visit_expr_async(&mut self, _: &'a syn::ExprAsync) {}
     fn visit_expr_try_block(&mut self, _: &'a syn::ExprTryBlock) {}
     fn visit_expr_const(&mut self, _: &'a syn::ExprConst) {}
     fn visit_expr_method_call(&mut self, e: &'a syn::ExprMethodCall) {
-        if e.method != "pre_exec" {
+        // A map directly collected into Result has its own return
+        // boundary. Do not attribute a failed element to the caller.
+        if e.method == "collect"
+            && let Some(args) = &e.turbofish
+            && let Some(syn::GenericArgument::Type(syn::Type::Path(ty))) = args.args.first()
+            && ty.path.segments.last().is_some_and(|s| s.ident == "Result")
+            && let syn::Expr::MethodCall(map) = e.receiver.as_ref()
+            && map.method == "map"
+            && map.args.len() == 1
+            && let syn::Expr::Closure(c) = &map.args[0]
+            && c.asyncness.is_none()
+        {
+            self.visit_expr(&map.receiver);
+            let count = self.bound.len();
+            self.visit_expr(&c.body);
+            if count != self.bound.len() {
+                self.edits.surround(
+                    c.body.span().byte_range(),
+                    "{let __wdb_frame=crate::__flow::Frame::default();__wdb_frame.finish((||{"
+                        .into(),
+                    "})())}",
+                );
+            }
+            return;
+        }
+        // syn's attribute callback returns syn::Result<()> even when
+        // there is no explicit return type in its source.
+        if e.method == "parse_nested_meta"
+            && e.args.len() == 1
+            && let syn::Expr::Closure(c) = &e.args[0]
+        {
+            self.visit_expr(&e.receiver);
+            self.closure(c, true);
+        } else if e.method != "pre_exec" {
             visit::visit_expr_method_call(self, e)
         }
     }
@@ -149,14 +214,11 @@ pub(super) fn prepare(
     obs: &Value,
     target: &str,
 ) -> (Vec<Case>, Vec<(PathBuf, String)>) {
-    let prefix = match target {
-        "xtask::xtask" => "xtask/src/",
-        "weekend-decision-inventory::weekend-decision-inventory" => "tools/decision-inventory/src/",
-        "weekend-sqlite-baseline::sqlite-comparator" => "tools/sqlite-baseline/src/",
-        _ => return (vec![], vec![]),
+    let Some(prefix) = fixture_prefix(target) else {
+        return (vec![], vec![]);
     };
     // Scheduling can select different first witnesses in the two source
-    // observations. Use one lead but require a real activation in each build.
+    // observations. Use the same ordered leads and require real activation in each build.
     let debug = read(
         &copy
             .parent()
@@ -180,26 +242,30 @@ pub(super) fn prepare(
             continue;
         }
         let file = d["location"]["file"].as_str().unwrap();
+        if target == super::super::FUZZ && !file.starts_with(super::super::DERIVES) {
+            continue;
+        }
         let owner = d["owner"].as_str().unwrap();
         let Some(first) = obs["rows"][d["id"].as_str().unwrap()]["1"].as_str() else {
             assert!(pinned.is_none(), "missing success observation {}", d["id"]);
             continue;
         };
-        let selected = leads(&debug, d["id"].as_str().unwrap(), Some("1"))
+        let mut selected = leads(&debug, d["id"].as_str().unwrap(), Some("1"))
             .into_iter()
-            .find(|t| local_fixture(t) && allowed(target, file, owner, t));
-        let test = if let Some(items) = &pinned {
+            .filter(|t| allowed(target, file, owner, t))
+            .take(4)
+            .collect::<Vec<_>>();
+        if let Some(items) = &pinned {
             assert_eq!(items.len(), 1);
             assert!(items[0].0 == "propagate" || items[0].0.starts_with("later-"));
-            items[0].1
-        } else if let Some(ref t) = selected {
-            t.as_str()
-        } else {
-            debug["rows"][d["id"].as_str().unwrap()]["1"]
+            selected = vec![items[0].1.to_owned()];
+        } else if selected.is_empty() {
+            let test = debug["rows"][d["id"].as_str().unwrap()]["1"]
                 .as_str()
-                .unwrap_or(first)
-        };
-        if !allowed(target, file, owner, test) {
+                .unwrap_or(first);
+            selected.push(test.to_owned());
+        }
+        if !selected.iter().all(|t| allowed(target, file, owner, t)) {
             assert!(pinned.is_none(), "unsupported site {}", d["id"]);
             continue;
         }
@@ -207,11 +273,15 @@ pub(super) fn prepare(
             .entry(file)
             .or_default()
             .insert(span(&d["location"]).start, site);
-        tests.insert(test.rsplit("::").next().unwrap().to_owned());
+        tests.extend(
+            selected
+                .iter()
+                .map(|t| t.rsplit("::").next().unwrap().to_owned()),
+        );
         cases.push(Case {
             site,
             slot: 0,
-            tests: vec![test.to_owned()],
+            tests: selected,
             change: "propagate",
             required: pinned.is_some(),
         });
@@ -229,12 +299,10 @@ pub(super) fn prepare(
         .as_str()
         .unwrap();
     let mut bound = BTreeSet::new();
-    for file in inv["files"]
-        .as_object()
-        .unwrap()
-        .keys()
-        .filter(|f| f.starts_with(prefix))
-    {
+    for file in inv["files"].as_object().unwrap().keys().filter(|f| {
+        f.starts_with(prefix)
+            || (target == super::super::FUZZ && f.starts_with(super::super::DERIVES))
+    }) {
         let path = copy.join(file);
         let src = fs::read_to_string(&path).unwrap();
         let mut edit = Instrument {
@@ -242,10 +310,14 @@ pub(super) fn prepare(
             tests: tests.clone(),
             ..Default::default()
         };
-        let instrumented = super::super::fixture_source(file, &src);
+        let instrumented = super::super::fixture_source(file, &src, inv);
         edit.visit_file(&syn::parse_file(&instrumented).unwrap());
         bound.extend(edit.bound);
-        if edit.edits.wraps.is_empty() && file != entry && instrumented == src {
+        if edit.edits.wraps.is_empty()
+            && file != entry
+            && instrumented == src
+            && target != super::super::FUZZ
+        {
             continue;
         }
         let mut output = edit.edits.emit(&instrumented);
@@ -255,17 +327,36 @@ pub(super) fn prepare(
             output.push_str(
                 "fn other_error(_ty:std::any::TypeId,text:&'static str)->Box<dyn std::any::Any>{",
             );
+            if target != super::super::FUZZ && prefix != RESOURCE {
+                output.push_str("if _ty==std::any::TypeId::of::<serde_json::Error>(){return Box::new(serde_json::Error::io(std::io::Error::other(text)))}");
+            }
+            if target == "xtask::xtask" {
+                output.push_str(
+                    r#"
+                    if _ty==std::any::TypeId::of::<toml::de::Error>() {
+                        return Box::new(<toml::de::Error as serde::de::Error>::custom(text));
+                    }
+                    if _ty==std::any::TypeId::of::<regex::Error>() {
+                        return Box::new(regex::Error::Syntax(text.into()));
+                    }
+                "#,
+                );
+            }
             if target.starts_with("weekend-sqlite-") {
                 output.push_str("if _ty==std::any::TypeId::of::<rusqlite::Error>(){return Box::new(rusqlite::Error::ToSqlConversionFailure(text.into()))}");
             }
-            output.push_str(if target.starts_with("weekend-decision-") {
-                "Box::new(text)"
-            } else {
-                "Box::new(anyhow::Error::msg(text))"
-            });
+            output.push_str(
+                if target == super::super::FUZZ || target.starts_with("weekend-decision-") {
+                    "Box::new(syn::Error::new(proc_macro2::Span::call_site(),text))"
+                } else if prefix == RESOURCE {
+                    "Box::new(text)"
+                } else {
+                    "Box::new(anyhow::Error::msg(text))"
+                },
+            );
             output.push_str("}\n}\n");
         }
-        fs::write(&path, output).unwrap();
+        super::super::stage(copy, target, file, output);
         originals.push((path, src));
     }
     cases.retain(|c| bound.contains(&c.site));
@@ -368,8 +459,13 @@ fn later_failure_must_match_the_unmodified_return() {
     ));
 }
 
-pub(super) fn exercise(runner: &Runner<'_>, case: &Case, inv: &Value, lane: usize) -> Value {
-    let test = &case.tests[0];
+pub(super) fn exercise(
+    runner: &Runner<'_>,
+    case: &Case,
+    inv: &Value,
+    lane: usize,
+    test: &str,
+) -> Value {
     let site = case.site;
     let mut outcomes = vec![];
     let mut binding = "propagate".to_owned();
@@ -436,8 +532,44 @@ fn only_the_expected_return_and_named_failure_count() {
 }
 
 #[test]
+fn collected_elements_have_a_different_boundary_from_the_caller() {
+    let src = "fn load()->Result<Vec<u8>> { let a=rows.map(|x| Ok(check(x)?)).collect::<Result<_>>()?; let _=it.map(|x| Some(read(x)?)).collect::<Vec<_>>(); Ok(a) }";
+    let mut edit = Instrument {
+        sites: src
+            .match_indices('?')
+            .enumerate()
+            .map(|(i, (at, _))| (at, i))
+            .collect(),
+        ..Default::default()
+    };
+    edit.visit_file(&syn::parse_file(src).unwrap());
+    assert_eq!(edit.bound, BTreeSet::from([0, 1]));
+    let out = edit.edits.emit(src);
+    assert_eq!(out.matches("Frame::default()").count(), 2);
+    syn::parse_file(&out).unwrap();
+}
+
+#[test]
+fn immediate_result_closures_stop_before_the_callers_cleanup() {
+    let src = "fn job() -> Result<()> { let r = (|| { stage()?; Ok(()) })(); let _ = (|| { other()?; None })(); cleanup()?; r }";
+    let mut edit = Instrument {
+        sites: src
+            .match_indices('?')
+            .enumerate()
+            .map(|(i, (at, _))| (at, i))
+            .collect(),
+        ..Default::default()
+    };
+    edit.visit_file(&syn::parse_file(src).unwrap());
+    assert_eq!(edit.bound, BTreeSet::from([0, 2]));
+    let out = edit.edits.emit(src);
+    assert_eq!(out.matches("Frame::default()").count(), 2);
+    syn::parse_file(&out).unwrap();
+}
+
+#[test]
 fn nested_try_sites_belong_to_their_own_return_boundary() {
-    let src = "fn f() -> Result<()> { outer(inner()?)?; let _ = || other()?; let _ = async { later()? }; cmd.pre_exec(unsafe_call()?); Ok(()) }";
+    let src = "fn f() -> Result<()> { outer(inner()?)?; let _ = || other()?; let _ = async { later()? }; cmd.pre_exec(unsafe_call()?); let _ = || -> Result<()> { typed()?; Ok(()) }; attr.parse_nested_meta(|meta| { meta.value()?; Ok(()) })?; Ok(()) }";
     let sites = src
         .match_indices('?')
         .enumerate()
@@ -448,13 +580,14 @@ fn nested_try_sites_belong_to_their_own_return_boundary() {
         ..Default::default()
     };
     edit.visit_file(&syn::parse_file(src).unwrap());
-    assert_eq!(edit.bound, BTreeSet::from([0, 1]));
+    assert_eq!(edit.bound, BTreeSet::from([0, 1, 5, 6, 7]));
     let output = edit.edits.emit(src);
-    assert_eq!(output.matches("Operand::inject(").count(), 2);
+    assert_eq!(output.matches("Operand::inject(").count(), 5);
+    assert_eq!(output.matches("Frame::default()").count(), 3);
     syn::parse_file(&output).unwrap();
 }
 
-fn complete(row: &Value) -> bool {
+pub(super) fn complete(row: &Value) -> bool {
     row["outcomes"]
         == json!([
             ["survived", true],
@@ -571,4 +704,29 @@ fn compare() {
     )
     .unwrap();
     fs::write(root.join("tier-a/open.tsv"), report).unwrap();
+}
+
+#[allow(dead_code)]
+mod standard_errors {
+    include!("flow_probe.rs");
+    fn other_error(_: std::any::TypeId, text: &'static str) -> Box<dyn std::any::Any> {
+        Box::new(text)
+    }
+
+    #[test]
+    fn real_error_pairs_remain_distinct_after_boxed_conversion() {
+        fn check<E: std::error::Error + 'static>() {
+            let pair = faults::<E>().unwrap();
+            let errors: [Box<dyn std::error::Error>; 2] =
+                [Box::new(pair.expected), Box::new(pair.substituted)];
+            assert_ne!(pair.labels[0], pair.labels[1]);
+            assert_eq!(errors.map(|e| e.to_string()), pair.labels);
+        }
+        check::<std::num::ParseIntError>();
+        check::<std::str::Utf8Error>();
+        check::<std::string::FromUtf8Error>();
+        check::<std::ffi::NulError>();
+        check::<std::io::Error>();
+        assert!(faults::<std::fmt::Error>().is_none());
+    }
 }

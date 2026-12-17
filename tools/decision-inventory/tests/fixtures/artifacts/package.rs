@@ -84,4 +84,141 @@ mod tests_artifacts {
         assert_ne!(source_hashes(&mut run, &output)?, pins);
         Ok(())
     }
+
+    // Stop at the export check before ABI loading. The private process
+    // environment contains only tool stand-ins and a synthetic workspace.
+    #[cfg(unix)]
+    fn offline_package(root: &Path, features: &str, mode: &str) -> Result<(String, Value)> {
+        use crate::coverage::tests_artifacts::{fixture, script};
+        let mut driver = fixture(root)?;
+        let bin = root.join("bin");
+        let output = root.join("package");
+        let library = Platform::host()?.library();
+        driver.env.insert(path("HOME"), path(root));
+        driver.env.insert(path("LIBRARY"), path(library));
+        driver.env.insert(path("MODE"), path(mode));
+        fs::create_dir_all(root.join("include"))?;
+        fs::write(
+            root.join("include/weekend_db.h"),
+            "void wdb_required(void);",
+        )?;
+        fs::write(
+            root.join("Cargo.lock"),
+            "[[package]]\nname='sample'\nversion='1'\n",
+        )?;
+        fs::write(root.join("LICENSE-MIT"), "notice one")?;
+        fs::write(root.join("LICENSE-APACHE"), "notice two")?;
+        fs::create_dir_all(root.join("share/doc/rust"))?;
+        fs::write(root.join("share/doc/rust/COPYRIGHT-library.html"), "stdlib")?;
+        let metadata = json!({"workspace_root":root,"packages":[{"name":"sample","version":"1","id":"local","manifest_path":root.join("Cargo.toml"),"license":"MIT"}]});
+        fs::write(root.join("packages"), metadata.to_string())?;
+        let primary = json!({"reason":"compiler-artifact","package_id":"local","target":{"crate_types":["rlib","cdylib"]},"manifest_path":root.join("Cargo.toml"),"features":if features.is_empty(){json!([])}else{json!(["replication","crdt"])}});
+        let helper = json!({"reason":"compiler-artifact","package_id":"local","target":{"crate_types":["rlib"]}});
+        fs::write(
+            root.join("messages"),
+            format!("ignored line\n{helper}\n{primary}\n"),
+        )?;
+        script(
+            &bin.join("git"),
+            r#"case "$1" in
+status) : ;;
+rev-parse) printf fixture ;;
+ls-files) printf 'Cargo.lock\000Cargo.toml\000' ;;
+*) exit 4 ;;
+esac"#,
+        )?;
+        script(
+            &bin.join("rustc"),
+            r#"case "$1" in -Vv) printf compiler;; --print) printf '%s' "$FIXTURE";; *) exit 5;; esac"#,
+        )?;
+        script(
+            &bin.join("cargo"),
+            r#"case "$1" in
+-V) printf cargo ;;
+fetch) test "$2" = --locked ;;
+metadata) exec /bin/cat "$FIXTURE/packages" ;;
+rustc)
+    test "$7" = --target-dir
+    case "$*" in
+    *--print=cfg) printf 'panic="unwind"\n' ;;
+    *)
+        /bin/mkdir -p "$8/release"
+        printf inert > "$8/release/$LIBRARY"
+        /bin/cat "$FIXTURE/messages"
+        if [ "$MODE" = duplicate ]; then /bin/cat "$FIXTURE/messages"; fi ;;
+    esac ;;
+*) exit 7 ;;
+esac"#,
+        )?;
+        script(&bin.join("nm"), r#"printf 'T wdb_wrong\n'"#)?;
+        let result = run(
+            &mut driver,
+            Options {
+                output: output.clone(),
+                features: features.into(),
+                odin: false,
+                source: false,
+                dirty: false,
+                isolated: false,
+                image: "unused".into(),
+            },
+        );
+        let error = result.unwrap_err().to_string();
+        let record: Value = serde_json::from_slice(&fs::read(output.join("manifest.json"))?)?;
+        assert_eq!(record["verified"], false);
+        assert_eq!(record["candidate_eligible"], false);
+        assert_eq!(record["panic_strategy"], "unwind");
+        assert!(record.get("runtime_feature_mask").is_none());
+        assert!(
+            record["commands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|args| args[1] != "abi-smoke")
+        );
+        Ok((error, record))
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn offline_export_mismatch_preserves_inputs_and_rejects_candidate() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "pkg-exports")?;
+        let root = tmp.path();
+        let (error, e) = offline_package(root, "replication,crdt", "single")?;
+        assert!(error.contains("header/export mismatch"), "{error}");
+        assert_eq!(e["attribution_inputs_complete"], true);
+        assert_eq!(e["cargo_feature_mask"], 3);
+        assert_eq!(e["features"], "replication,crdt");
+        assert_eq!(
+            e["source_files_sha256"]["Cargo.lock"],
+            sha(&root.join("Cargo.lock"))?
+        );
+        for name in [
+            "Cargo.lock",
+            "LICENSE-MIT",
+            "LICENSE-APACHE",
+            "weekend_db.h",
+            "symbols.txt",
+            Platform::host()?.library(),
+        ] {
+            assert_eq!(e["sha256"][name], sha(&root.join("package").join(name))?);
+        }
+        assert_eq!(
+            fs::read_to_string(root.join("package/symbols.txt"))?,
+            "T wdb_wrong\n"
+        );
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn offline_duplicate_library_blocks_attribution_and_copy() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "pkg-duplicate")?;
+        let (error, e) = offline_package(tmp.path(), "", "duplicate")?;
+        assert_eq!(error, "multiple weekend-db library artifacts");
+        assert!(e.get("cargo_feature_mask").is_none());
+        assert!(e.get("attribution_inputs_complete").is_none());
+        assert!(!tmp.path().join("package/notices").exists());
+        Ok(())
+    }
 }

@@ -1,5 +1,338 @@
 # Work remaining after the first review checkpoints
 
+## Tier A review across the 4,821 open decisions on 17 December 2026
+
+From `df5a8f8f`, the [queue](qualification.md) fell by **425** to
+**4,396**. The new rows cover 56 source files. Of these decisions, 343
+belong to xtask, 56 to the inventory and 26 to the compound resource
+binary. The source set and all 13,593 IDs stayed fixed. The other
+13,168 records matched after accounting for shifted ledger line numbers.
+
+| Reviewed contract | Added | Also complete on natural inputs in both macOS profiles |
+| --- | ---: | ---: |
+| [Function or callback return](decisions/tooling-propagation.md) | 295 | 27 |
+| [Bounded iteration and second-item omission](decisions/tooling-loops.md) | 47 | 10 |
+| [Assertions on conditions and arms](decisions/tooling-observed-tier-a.md) | 83 | 83 |
+| Total | 425 | 120 |
+
+On macOS the 54 additional tests use private Cargo projects, small resource databases,
+fixed digest expectations and offline command transcripts. They check
+decisions in the controllers, including the distinction between a local
+revision and a follower's durable receipt. They do not qualify the real
+tools, machines or system failures represented by those transcripts.
+Controlled returns and bounded loops do not supply missing natural
+outcomes. These counts do not measure compiler MC/DC.
+
+### Reuse and verification
+
+- Discovery can now try four eligible tests, restarting the entire
+  contract each time. Seventeen accepted loops needed another test
+  in both builds. No propagation credit depended on a retry. Previously
+  accepted controls remained bound to their exact fixtures.
+- Both macOS profiles reached 423 previously unseen open decisions
+  without losing a previously observed one. Of the new propagation
+  bindings, 256 expect normal continuation without a fault and 39 pin
+  a later error message. The function must return the injected error
+  immediately in either case.
+- Rust 1.100.0 on macOS arm64 passed 1,635 workspace tests with 21
+  ignored per profile. Formatting, inventory Clippy, the Windows MSVC
+  test compile check, the profile comparisons and the plan tests passed.
+  Docker Linux and macOS passed debug and release inventory tests,
+  observations and obligation audits. Their inventory and reconciliation
+  files matched byte for byte. Linux also passed the operational smoke
+  tests. The mutation campaigns ran on macOS.
+- Each profile reproduced 876 assertion controls at 545 decisions,
+  144 loop bindings in 1,026 trials and 2,502 propagation bindings in
+  10,008 trials. The receipt checks matched all six pinned runs to
+  discovery. They compare inputs, exact tests and outcomes. Discovery
+  can instrument additional witnesses, so the disposable binaries can
+  differ. The new report contains all 8,792 open decision/profile pairs.
+
+### Remaining decisions
+
+| Host | Complete natural observations | Partial | Unseen |
+| --- | ---: | ---: | ---: |
+| macOS | 648 | 1,325 | 2,423 |
+| Docker Linux | 680 | 1,319 | 2,397 |
+
+1. Use the [replay diagnostics](tooling-review.md#tier-a-assertion-replay)
+   with the fixture plan. Of 1,776 open propagation decisions, 1,445 need a successful
+   operand on macOS, 242 need a separate fixture and 89 had incomplete
+   trials. The remaining queue includes 572 loops, 1,523 predicates
+   and 525 other decisions. The planner proposes 7,792 missing events
+   per profile. It groups 3,924 observed events at 1,890 open sites
+   into 285 candidate setups.
+2. Review whether to admit the standalone
+   `weekend-resource-envelope::weekend-resource-envelope` target to the
+   manifest's historical evidence list. Four loop comparisons and one
+   predicate matched on both profiles but remain open outside that list.
+   Keep the compound binary's evidence separate.
+3. Design Linux-specific controls for the 153 sites reached on Linux
+   and absent from both macOS runs, including the quota host, writeback,
+   oracle and guest. Keep live process cleanup and real volume ownership
+   out of offline mutations.
+
+## Tier A tooling and CI selection on 16 December 2026
+
+Starting at `ff9b9f54`, this batch audited all 5,338 open decisions. It
+added **517** reviewed execution records across 34 files and left
+**4,821** open in the [qualification summary](qualification.md).
+Of the additions, 514 belong to xtask and three to the inventory. The
+source set and all 13,593 IDs stayed fixed. The other 13,076 records
+matched after adjusting ledger line numbers.
+
+### What drove CI time
+
+[Engine checks #498](https://github.com/qxuken/miniature-octo-happiness/actions/runs/49769449706)
+took 2h 37m 24s. Of 101 jobs, 82 were R1 shards (76 Linux, four macOS
+and two Windows). They occupied about 2,271 runner-minutes summed across
+jobs. The last non-shard job finished about 37 minutes after the first
+jobs started. These figures describe the old run. They provide no timing
+guarantee for the new one.
+
+The prior #124 diff changed only test fixtures, review code and evidence.
+An inventory path used to select the entire native mutation suite.
+The [PR selector](tooling-review.md#which-ci-jobs-run-on-a-pull-request)
+now compares the complete merge-base diff and checks the rest of the
+manifest for changes. The previous diff selects two Linux jobs in
+Engine checks. One selects scope and the other exercises the affected
+tooling, including both source observations. This batch also changes
+the dispatch workflow, so it keeps the engine jobs. Neither route needs
+the unrelated 82 shards. The separate fuzz workflow still runs. Record
+hosted timings after the push. Weekly, manual and release qualification
+retain full R1 coverage.
+
+### What was exercised
+
+The [reuse plan](tooling-review.md#generate-fixture-inputs) grouped
+existing witnesses before fixture work split across packaging,
+workloads and storage. Fifty new tests in 29 fixture files cover ABI
+consumers, delivery receipts, quota and maintenance reports, archived
+workload pairs, follower backup, and the 128-case shard boundary.
+Both macOS profiles reached 594 previously unseen open sites and lost
+none. A private maintenance fixture runs within the original platform
+guard. Test insertion rejects layouts that would move inventoried spans.
+
+| Reviewed contract | New decisions | Required evidence in both macOS builds |
+| --- | ---: | --- |
+| [Propagation](decisions/tooling-propagation.md) | 420 | 280 successful returns and 140 stable later errors. Swallowing or replacing the injected error failed the return assertion. A mapping closure collected into a Result has its own boundary. |
+| [Loops](decisions/tooling-loops.md) | 18 | Each passed all seven prefix and omission trials. At `r1_plan.rs:256` the 129-case fixture checks both stripes and both profiles, catching the missing second shard by assertion. |
+| [Assertions](decisions/tooling-observed-tier-a.md) | 79 | 166 first inversions, six transition inversions, six pattern gates and 23 redirects across five matches. Two additional first-item controls coincided with reviewed loops and earned no second credit. |
+
+Only 91 of these additions also have complete unmodified observations.
+Controlled returns and bounded iteration do not supply missing natural
+inputs or prove compiler MC/DC. Offline commands, synthetic workers and
+a test C provider verify local decisions. They do not qualify real
+mounts, capacity failures, remote platforms or delivered binaries.
+
+### Local verification with Rust 1.100.0
+
+- macOS arm64 passed 1,635 workspace tests in each mode with all features
+  (21 ignored). Formatting, inventory Clippy with warnings denied and
+  Windows MSVC inventory test compilation passed. Native Windows remains
+  a hosted check.
+- macOS and Docker Linux ran debug and release observations, inventory
+  tests and the complete plan suite. Both checked 2,411 tooling pairs,
+  2,766 named decision bindings and all 8,571 Tier A models. Linux
+  reproduced the inventory, review and qualification summary byte for
+  byte and passed the 94-test worker preflight and operational smoke test.
+- macOS explored 2,331 propagation sites, 360 loops and 931 assertion
+  sites in each mode. The pinned replay checks 2,207 propagation
+  bindings, 97 loops and 741 assertion controls across 462 decisions
+  against the exact exploratory receipts.
+- The CI routing tests cover a changed manifest contract, worker, registry,
+  inventory source, unknown input and workflow change. Actionlint 1.7.12
+  checked the workflow. Moving the selector into the existing catalog
+  suite preserved the reviewed Cargo target list.
+
+### Remaining decisions
+
+| Natural inputs | Complete in both profiles | Partial | Unseen |
+| --- | ---: | ---: | ---: |
+| macOS arm64 | 625 | 1,350 | 2,846 |
+| Docker Linux | 659 | 1,337 | 2,825 |
+
+1. Of 2,071 open propagation sites, 1,709 still need a successful
+   operand on macOS, 238 need a separate fixture and 124 have incomplete
+   trials. In the last group 75 probes never activated, one natural
+   return failed the required observation and 48 swallowed errors
+   failed to reproduce the required return.
+2. The remaining 619 loops, 1,600 predicates and 531 other decisions
+   still need independent outcomes or controls. The audit retained
+   9,642 of the original 10,676 macOS fixture-plan rows unchanged and
+   proposes 8,884 additional events per profile. The reuse report groups
+   3,872 events at 1,891 open decisions into 266 candidate setups.
+3. Separate Linux-only controls from macOS-ledger replay. Both Linux
+   builds observed 152 sites absent from the macOS pair, including the
+   quota host, guest, writeback and oracle. Observing them earns no
+   mutation credit. Keep native resource ownership and live process
+   cleanup outside the offline mutation runner.
+
+## Tier A fixture reuse and replay on 16 December 2026
+
+On top of `f949d76d`, the [queue](qualification.md) fell from 5,701 to
+**5,338**. We audited every open decision. **363** gained reviewed
+execution evidence across 32 source files, including 357 in xtask and
+six in the fuzz test target. The source set and all 13,593 IDs stayed
+fixed. The other 13,230 records matched after resolving ledger line
+numbers. No runtime or driver dispositions changed.
+
+The 36 new tests in 29 fixture files exercise artifact selection, coverage
+reports, build plans, isolated workers, workload receipts, command output
+and derive parsing. Both macOS profiles reached 314 previously unseen
+open sites without losing any previously observed site. Only 76 of the
+363 additions also had complete natural observations. The rest rely on
+bounded intervention at a loop or return boundary. These results cannot
+establish compiler MC/DC or qualify the platforms simulated by a fixture.
+
+### New controls accepted in both macOS profiles
+
+| Contract | Decisions | Required result |
+| --- | ---: | --- |
+| [Propagation](decisions/tooling-propagation.md) | 297 | 278 normal returns and 19 reproducible later errors. Continuing after injection or returning a substitute had to fail the boundary assertion. An immediately invoked result closure returns before the caller's cleanup. |
+| [Iteration](decisions/tooling-loops.md) | 10 | The same invocation passed all seven prefix, exhaustion and omission trials. Prefer a direct module fixture for an unpinned loop. The two required struct attributes now detect omission of the second attribute at `record.rs:11`. |
+| [Assertions](decisions/tooling-observed-tier-a.md) | 56 | 57 individual redirects across 17 matches, 26 initial inversions, 12 transition inversions and 14 pattern gates. Each exact named test caught its own change. |
+
+For each supported match the runner replaces the selected arm's expression
+with the next arm's expression once, wrapping around at the end. One
+surviving arm leaves the entire decision open. This exposed differences
+in platform artifacts, library flags, compatibility endpoints, schedule
+outcomes and coverage metrics. Guarded, binding and attributed arms need
+separate controls.
+
+### Verification on Rust 1.100.0
+
+- macOS arm64 passed the all-feature workspace in debug and release
+  (1,635 passed, 21 ignored each), formatting, inventory Clippy with
+  warnings denied, and Windows MSVC inventory test compilation via
+  `cargo check`. Windows execution was not measured.
+- Both macOS and Docker Linux ran the inventory tests, all plan tests
+  including the ignored checks, 2,586 tooling pair replays, 2,249 named
+  bindings and the independent audit of 8,571 Tier A models. Linux also
+  passed the operational smoke test and reproduced the inventory, review
+  JSON and qualification summary byte for byte.
+- macOS explored 1,874 propagation sites, 308 loops and 812 assertion
+  sites per mode. The [receipt comparison](tooling-review.md#verify-reviewed-replays-against-exploration)
+  checked 1,787 propagation bindings, 79 loops and 540 assertion controls
+  across 383 decisions against their full campaigns in each mode.
+- Discarded an early run when a changed list-only preview tried to start
+  a build and child output joined a test verdict. An occupied output path
+  now stops unintended builds, and a trailing newline isolates the verdict.
+  Fresh observations and campaigns used those fixes. Simultaneous assertion
+  profiles also exceeded the snapshot deadline. Running them sequentially
+  kept the 20-second limit and all cleanup checks. No timeout counted as a
+  detection.
+
+### Remaining work
+
+| Open decisions by natural inputs | Complete in both profiles | Partial | Unseen |
+| --- | ---: | ---: | ---: |
+| macOS arm64 | 607 | 1,291 | 3,440 |
+| Docker Linux | 635 | 1,355 | 3,348 |
+
+The [fixture planner](tooling-review.md#generate-fixture-inputs) checked
+all 10,676 remaining macOS plan rows against the original 11,402.
+Both profiles need 10,214 additional events. The reuse report groups
+3,748 observed events at 1,814 decisions into 258 candidate setups.
+It leaves 98 events without a shared qualified name and two single-build
+events unassigned. These are leads for extending tests. They earn no
+review credit.
+
+1. Of 2,491 open propagation decisions on macOS, 2,149 need a successful
+   operand, 255 need separate fixtures and 87 had incomplete trials.
+   In 62 trials the probe never activated. In 25 the swallowed-error
+   trial did not establish the required return.
+2. For the 637 remaining loops, start with `xtask/src/r1_plan.rs:256`.
+   Supply at least 129 eligible cases to exercise a second shard. Assert
+   both list files and both build profiles. The first-item control alone
+   caught a loss, while the second omission still led to an unwrap.
+3. Use the named setups to extend the 1,671 predicates and 539 other
+   decisions. Separate real platform operations and process lifetimes
+   from the offline fixtures. Keep only exact, independently detected
+   changes in the ledgers.
+
+## Tier A after the stack merge on 16 December 2026
+
+Starting from `8dca51a8`, **473 more decisions** have reviewed execution
+evidence. The [open queue](qualification.md) fell from 6,174 to **5,701**.
+The source hashes and all 13,593 IDs stayed fixed. After adjusting ledger
+line numbers, all 13,120 other records matched the merged review.
+
+The batch adds 37 tests across 23 fixture files. They cover package input
+identity, coverage reports, worker receipts, offline recovery transcripts,
+workload results and derive parsing. The two macOS profiles each reached
+487 previously unseen open sites and retained all 1,933 previously reached
+sites. Of the 473 new entries, 403 belong to xtask, 62 to the fuzz test
+target including its private derive copies, seven to the inventory and
+one to the SQLite comparator. **148** also had complete natural inputs
+in both macOS profiles. Controlled trials do not fill missing natural
+outcomes or establish compiler MC/DC.
+
+### How the controls earned credit
+
+| Replay | New decisions | Evidence required in both macOS profiles |
+| --- | ---: | --- |
+| [Propagation](decisions/tooling-propagation.md) | 350 | 216 successful returns and 134 matching later errors. Swallowing or substituting the injected error must fail the return assertion. A callback has a separate return boundary. |
+| [Iteration](decisions/tooling-loops.md) | 21 | 12 tests detected the lost second item at the selected invocation. Nine detected it at the next invocation after a clean survivor. The original invocation must still pass all exhaustion and prefix checks. |
+| [Assertions](decisions/tooling-observed-tier-a.md) | 102 | 159 controls detected by the named tests, comprising 88 first inversions, 39 inversions at the first change of value and 32 pattern gates. |
+
+The `Record` field loop at `record.rs:67` now checks a valid two-field
+struct followed by one with a misplaced attribute on the second field.
+Skipping that field must lose the exact expected diagnostic. Both profiles
+reproduced all eight trials. Two other first-item detections at
+`record.rs:11` and `xtask/src/r1_plan.rs:256` remain open. Omitting the
+second item reached an unwrap in each case. Four more assertion candidates
+already qualified through iteration or propagation and count only once.
+
+### Verification on Rust 1.100.0
+
+| Check | Debug | Release |
+| --- | ---: | ---: |
+| macOS arm64 workspace, all features | 1,635 passed, 21 ignored | 1,635 passed, 21 ignored |
+| Inventory tests per OS, macOS and Docker Linux | 88 passed, 15 opt-in | 88 passed, 15 opt-in |
+| Full plan per OS | 1,886 named bindings, 2,631 pairs | 1,886 named bindings, 2,631 pairs |
+| Source checks per OS | 8,571 matched, 42,855 rejected | 8,571 matched, 42,855 rejected |
+| Missing evidence and duplicate controls per OS | 21,652 | 21,652 |
+| Natural evidence removal checks, macOS / Linux | 4,523 / 4,638 | 4,523 / 4,642 |
+| macOS propagation replay | 5,960 trials at 1,490 sites | 5,960 trials at 1,490 sites |
+| macOS iteration replay | 492 trials at 69 sites | 492 trials at 69 sites |
+| macOS assertion replay | 431 controls at 327 sites | 431 controls at 327 sites |
+
+The first release propagation run timed out at the copied resource proof
+baseline after 20.10 seconds under concurrent load. Cleanup was verified.
+The same binary passed that test separately in 19.16 seconds. The full
+retry passed with the 20-second deadline and 1 MiB limit unchanged.
+Stagger the heavy campaigns. The initial timeout supplied no evidence.
+
+Linux reproduced the final inventory and qualification summary byte for
+byte and passed the operational smoke test. An additional attempt to
+enforce the macOS observation ledger on Linux stopped at the APFS-only
+match in `macos_volume.rs`. The [Linux audit](tooling-review.md#compare-executed-rows)
+keeps those inputs unseen. Windows MSVC inventory tests were cross-compiled
+with `cargo check`. Synthetic toolchain and command transcripts cover
+local acceptance logic only. No CI jobs were added.
+
+### Next batch
+
+| Open decisions by natural inputs | Complete in both profiles | Partial | Unseen |
+| --- | ---: | ---: | ---: |
+| macOS arm64 | 606 | 1,341 | 3,754 |
+| Docker Linux | 633 | 1,406 | 3,662 |
+
+1. Start with the 86 naturally complete macOS match expressions. Check
+   the observable effect of each arm with a named test. Of all 606 complete
+   sites, 347 have assertion trials in both builds and 259 still need them.
+2. Of the 2,788 open propagation sites, 2,368 need a successful operand
+   on macOS, 355 need separate fixtures and 65 had incomplete trials.
+   At 53 the probe never activated. At 12 the swallowed-error control
+   failed to establish the required return. Keep process lifetimes and
+   native operations isolated.
+3. Use the [fixture plan](tooling-review.md#generate-fixture-inputs) to
+   target the remaining 647 loops, 1,703 predicates and 563 alternatives.
+   The 11,402 remaining macOS plan rows matched the pre-review rows.
+   They propose 10,959 additional events per profile across all four
+   categories, including propagation.
+
 ## Tier A fixture and mutation batch on 15 December 2026
 
 Starting from `a4eaf886` on #123, the [fixture planner](tooling-review.md#generate-fixture-inputs)

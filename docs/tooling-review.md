@@ -29,6 +29,34 @@ get a tier. The planner adds suggestions to open records after strict
 reconciliation. It cannot issue a disposition, mark a case as executed,
 exclude a record or relax the CI plan. Changing tier never closes a gap.
 
+## Which CI jobs run on a pull request
+
+[Engine checks](../.github/workflows/check.yml) uses the complete Git
+diff from the merge base to the pull request head, including both sides
+of renames. The [selector](../tools/decision-inventory/tests/catalog/impact.rs)
+recognizes only the inventory test tree, the three Tier A replay ledgers,
+this review guide, the roadmap, the summary and the associated evidence
+references. It compares the rest of the scope manifest as structured data.
+
+| Diff | Engine checks |
+| --- | --- |
+| Review inputs only | Select the scope, then verify the review on Linux. |
+| Only the routing workflow and optionally review inputs | Run the engine jobs and the Linux review. |
+| Any other change | Run the ordinary engine and R1 selection, including the existing full fallback. |
+
+A change to a test binding, control definition, worker, R1 workflow,
+manifest source pin, target or unknown field keeps the ordinary route.
+A Git or parsing error fails selection. An absent output defaults to
+ordinary CI. Pushes to main, scheduled runs, manual dispatch, tags and
+the separate bounded fuzz workflow retain their existing selection.
+
+The Linux review checks CLI and worker preflight, both inventory builds,
+Clippy, strict reconciliation, the checked-in summary and the complete
+plan tests. It also runs the tracked fixtures in debug and release, audits
+the observations and exercises the operational smoke test. It uploads
+the compact reports. It never represents an omitted mutation campaign
+as a successful qualification. Use full R1 for release evidence.
+
 ## Work from a reproducible queue
 
 Run the following from the repository root. CI also compares the
@@ -128,6 +156,12 @@ done
 cargo +1.100.0 test --locked --offline --manifest-path "$manifest" \
   --test trace check::compare_profiles -- --exact --ignored --nocapture
 ```
+
+The final command enforces the macOS ledger, including the APFS
+checks in `xtask/src/macos_volume.rs`. Linux excludes that module.
+To measure Linux, run both observations there and use
+[`obligations::audit_all`](#find-the-missing-outcomes-for-every-tier-a-site)
+for the last step. Keep its reports separate from the macOS run.
 
 The opt-in trace copies tracked files into a fresh directory under
 `target/r1/observed/<profile>` and checks source hashes before adding
@@ -239,13 +273,43 @@ first item, later item, exhausted empty, exhausted singleton and exhausted
 multiple. Use `needed` for their names. Only a rerun with real fixture
 inputs can change the observations.
 
+Use [fixture reuse](../tools/decision-inventory/tests/trace/reuse.rs)
+to find a smaller set of setups to extend. The audit writes
+`target/r1/observed/fixture-reuse.tsv` with one row per open decision and
+observed event, or a single unseen row. Within a target, a numbered
+batch shares a qualified thread name for that exact event in both builds.
+The planner takes the test covering the most remaining events, breaking
+ties by target and name. This is a greedy starting point. It does not
+establish a minimum or confirm that a thread is a runnable test.
+Single-profile events and events without a shared name stay unassigned.
+Join on the decision ID in `fixture-plan.tsv` for the missing inputs.
+A replay still has to verify each control separately.
+
 The runner appends [tracked fixtures](../tools/decision-inventory/tests/fixtures)
 after the original module in disposable builds. Put xtask test modules
 under `artifacts`, `planning` or `workloads` mirroring the path relative
-to `xtask/src`. Stage the file before observing. Both observation and
+to `xtask/src`. For other modules, mirror the full repository path under
+`local`. Stage the file before observing. Both observation and
 mutation builds use the same fragments and fingerprint their contents.
+A private inline module can use a dedicated fragment, currently
+`workloads/maintenance_space/native.rs`. The runner parses the module
+and inserts the fragment just inside its closing brace. It refuses to
+move any inventoried decision or operand. The module's original platform
+configuration still applies.
+
 Use isolated directories and fixed transcripts for local decisions.
 A replayed transcript cannot qualify the recorded platform or executable.
+The two resource-envelope binaries run their own unit tests. Their
+replays accept only `tests_local` witnesses. The fixtures use small
+databases, fixed digest expectations and private scratch directories.
+The near-cap benchmarks and quota campaigns still require separate runs.
+
+Loop and propagation discovery can try up to four eligible witnesses
+for each open site. Each attempt starts with a fresh contract. The first
+complete attempt supplies the whole row. If all attempts fail, the first
+row remains in the report. The campaign log records incomplete attempts.
+An invalid process result aborts the campaign. A reviewed site always
+uses exactly its pinned test, even during discovery.
 
 ## Tier A assertion replay
 
@@ -295,7 +359,25 @@ the replay even if another test would catch it.
 The exploratory run keeps the first reporting thread per observed outcome
 and tries up to four more eligible leads, preferring small local fixtures.
 It skips incomplete natural rows. A pattern control gates a successful
-binding without constructing a value. A test that changes a child process
+binding without constructing a value. An `if let` with a single binding
+and its nested pattern have separate site IDs. Each must activate and
+fail in its own process.
+
+For a [match with independent arm bodies](../tools/decision-inventory/tests/trace/redirect.rs),
+`redirect/i` runs the next arm's original expression once when arm `i`
+is selected. The last arm wraps to the first. The scrutinee still runs
+once. Each test must have witnessed its own arm in both profiles.
+A single surviving arm keeps the entire decision open. This check skips
+bindings, guards, attributed arms and unsupported patterns.
+
+For an ordinary Boolean the first trial inverts its first evaluation.
+If no test detects that change, surviving tests get one more trial.
+`transition` remembers the first value at the selected operand and inverts
+only its first opposite value. A constant trace cannot activate it.
+The report retains both attempts. A reviewed row pins the detecting
+operator as well as the operand and test.
+
+A test that changes a child process
 without reporting its activation in the parent needs its own fixture.
 The two profiles can select different leads. Review requires
 the same detecting test per slot, every input of a predicate, both directions
@@ -317,6 +399,36 @@ per family and profile at a time. On a busy machine run debug and release
 sequentially so the snapshot and resource fixtures do not contend for
 the same disk. Keep the deadline unchanged on retries.
 
+### Verify reviewed replays against exploration
+
+After all three comparisons, reconcile the ledgers and run the three
+short replays in debug and release. With those reports still in place,
+check them together from the repository root.
+
+```sh
+cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml \
+  --test trace obligations::receipts::check_replays -- --exact --ignored --nocapture
+```
+
+After checking all six replay reports, this command writes
+`target/r1/tier-a/gap-trials.tsv`. Join it to `fixture-plan.tsv` by
+decision ID and profile. The historical target flag identifies which
+targets the current manifest admits for ledger reconciliation. For open
+loops and propagation sites the report distinguishes missing input from
+an unattempted control and gives the first failed trial number, counting
+from one. The last column lists the binding, test and trial count. For
+other decisions it lists each operator, operand slot, last test and
+verdict. An inspection flag calls for review even when a trial passed.
+The report cannot change the manifest or assign a disposition.
+
+The [receipt check](../tools/decision-inventory/tests/trace/receipts.rs)
+recomputes the observation digest and runner fingerprint. Each pin must
+have one short result and the same detection in the full campaign.
+Exploration can try other witnesses before finding a detecting assertion.
+The short run must use only the pinned one. Propagation and loop trials
+must agree in order, activation and result. Run the source and ledger
+checks first so the review matches the current checkout.
+
 ## Bounded loop replay
 
 The [loop ledger](decisions/tooling-loops.md) requires a natural multiple-item
@@ -326,6 +438,15 @@ body's entry counts and positions. They stop at loop completion. The final
 omission trial runs without this stop. A probe assertion alone cannot
 qualify a loop. Review empty and singleton reachability, malformed inputs
 and other effects independently.
+
+Some validation loops return early only for invalid input. For these,
+put a valid multiple-item input immediately before the invalid input
+in the same fixture. The `prefix-N` controls still require the full
+protocol at invocation N. If the unbounded omission at N activates
+and the fixture passes cleanly, `next-N` can try the same omission
+at N+1 in a fresh process. This eighth trial must fail the original
+fixture assertion. The later call supplies no exhaustion evidence.
+Both profiles must reproduce the same sequence.
 
 ```sh
 manifest=tools/decision-inventory/Cargo.toml
@@ -372,9 +493,11 @@ tail -n +2 target/r1/tier-a/open.tsv | cut -f2,5 | sort | uniq -c
 ```
 
 The [runner](../tools/decision-inventory/tests/trace/propagation.rs)
-uses standalone unit fixtures in xtask, the inventory and the SQLite
-comparator. For an unpinned site it tries the debug witness across both
-profiles, since scheduling can change which test reports first. Each
+uses standalone unit fixtures in xtask, the inventory, the SQLite
+comparator and private copies of the derive modules in the fuzz test
+target. For an unpinned site it tries the same ordered list of eligible
+debug witnesses across both profiles, since scheduling can change which
+test reports first. Both profiles must agree on the winning test. Each
 build must actually reach the site. Each named fixture first has to
 pass with injection disabled. A new process then runs each trial under
 the same deadline, output and cleanup checks as the assertion replay.
@@ -401,7 +524,11 @@ The [workspace fixtures](../tools/decision-inventory/tests/plan/catalog.rs)
 exercise the production discovery code against temporary Cargo projects.
 They run as ordinary plan tests. In a disposable copy the same tests are
 appended after the last inventoried byte of the inventory binary's entry
-point. This preserves all original source offsets.
+point. The [CLI fixture](../tools/decision-inventory/tests/fixtures/local/tools/decision-inventory/src/main.rs)
+also supplies arguments through a thread-local iterator. The runner replaces
+one `env::args()` call with an equal-length `cli::args()` call in that copy.
+Argument parsing, scope discovery and reporting still use the original
+functions and all source offsets stay fixed.
 
 In the disposable copy, the original `?` still performs the conversion.
 The [probe](../tools/decision-inventory/tests/trace/flow_probe.rs) wraps
@@ -413,10 +540,24 @@ stops the fault trial at the function boundary. It cannot establish caller
 behavior, cleanup, rollback, concrete error identity or compiler MC/DC.
 
 Real failures remain untouched. The probe can construct I/O, string,
-static string slice, boxed error, JSON I/O, SQLite conversion and selected
-anyhow errors.
-It skips absence, unsupported conversions, closures with their own return
-boundary, async bodies and pre-exec hooks. Use dedicated fixtures for
+static string slice, boxed error, JSON I/O, SQLite conversion, TOML,
+regex, syn and selected anyhow errors. For integer parsing, UTF-8
+decoding and interior NUL errors, it obtains two real failures from the
+standard library. Their full messages must be distinct and nonempty.
+Only an exact match after conversion identifies either error. A later
+failure with the same message as either injected error disqualifies the
+trial.
+
+Synchronous block closures with an explicit
+`Result` return type, syn's `parse_nested_meta` callbacks and immediately
+invoked zero-argument closures ending in `Ok(...)` get their own return
+probe. An error inside one of these callbacks qualifies
+only at its own boundary. The outer call needs a separate trial.
+For a synchronous `map` directly followed by
+`collect::<Result<_>>()`, an error inside the mapping closure is checked
+at the element return. The outer collection needs its own trial.
+The probe skips absence, unsupported conversions, other closures,
+async bodies and pre-exec hooks. Use dedicated fixtures for
 native operations and process lifetimes.
 
 The short replay writes `propagation-reviewed.json` and exploration writes

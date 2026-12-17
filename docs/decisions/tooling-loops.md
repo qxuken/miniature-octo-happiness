@@ -18,8 +18,13 @@ A final run omits the second item from the original iterator, leaves the
 remaining input intact and executes the original fixture without an
 early unwind. **The named test must detect the omission with its own
 assertion.** An unwrap, unrelated failure, timeout, missing activation
-or survived omission cannot qualify. The two profiles must agree on all
-seven trials and the exact binding.
+or survived omission cannot qualify on its own.
+
+For `prefix-N` all seven trials apply to the selected invocation N.
+For `next-N` the first omission activated and survived cleanly at N.
+An eighth process omits the second item at N+1 in the same test. This
+must trigger the fixture assertion. N+1 cannot supply the exhaustion
+evidence for N. Both profiles must reproduce every trial and binding.
 
 These rows cover bounded loop behavior and sensitivity to a lost later
 item. They do not establish natural empty or singleton inputs, the identity
@@ -59,6 +64,39 @@ compiler MC/DC. Keep the natural event report separate.
 | `xtask/src/rust_source.rs` | `5b2e70c6ca96494204ea94d1adf8be2205135815724c321aa9739a2100434e17` |
 | `xtask/src/sqlite_baseline.rs` | `ae7333775bfd88b326acd7a2dcf713ba3f756efb11d8cbced8c57a3413a2dc5f` |
 | `xtask/src/trace_model.rs` | `34b77532f317f1a3a0edae74e4c89150b7b709668b2a6ad9ffcdb7904350627c` |
+| `crates/weekend-db-macros/src/record.rs` | `328a45d7cfe315b3f1ff23e0627a8216ade91dcd265f62fae95a0c1b918e5ee8` |
+| `tools/sqlite-baseline/src/sqlite.rs` | `895ce1949577b7f732eefae4ee771ac916cd32f353520710dee4dfbee629d236` |
+| `xtask/src/clean.rs` | `6f6ee36687033547a9c1e1e47b1ba89091a51a76a0691a2a2b185866980bd241` |
+| `xtask/src/r1_plan/qualify/bundle.rs` | `84293b3abe6373f0423264440d848c38a7059c0bab09166ef956bc5e58ae4249` |
+| `xtask/src/snapshot_proof.rs` | `3a6f37f065f74bab278f2f6136cad970b979512f8daac485dabf77bc09811d0c` |
+| `xtask/src/toolchain.rs` | `a0e44e9f90a3d893fa9402a64e4c860e44f0e3029020ce9f8395978fa92fa7b5` |
+| `xtask/src/msrv.rs` | `d876ce05f0186880ecaccad0127023f48c865fccdd936665f47f4995be3e7910` |
+| `xtask/src/r1_plan/qualify.rs` | `f990f8e5692180f61d8f4fb28b21513b5335ef1f53ab30b30283a1e7a0ec1e96` |
+| `xtask/src/resource_campaign.rs` | `e4d14e6d1c316de2b553231802838ac9be62635ee70053e815b27af8adf2bf54` |
+| `xtask/src/support.rs` | `d64da26cd4d4d511db3767fbf1ff37873f0b884268bbe0b214e10ef253e4add7` |
+| `xtask/src/faults.rs` | `03fa8f55b5f08c20217d81f76ad25c615adb69bc875147dd1a59b7b7406c92c1` |
+| `xtask/src/monthly_workload.rs` | `71ac19554b3062ff652d998987b1581f0ff47b948d26ae267b85b96f5c7e43a2` |
+| `xtask/src/quota_enospc.rs` | `43bd939ce215ae97035dfed92fb610e0e2dd7c88ef18caa7255bdcc9bd4ccd34` |
+| `xtask/src/snapshot_upgrade_linux.rs` | `daf6113e3e0039b56478371ec341d472f582c7fa5efb675cc59d46dc6c1ae853` |
+| `xtask/src/supervise.rs` | `38dfdc2d4277992317fb1f675abc0ad57bb18059fa7ba6a8e7b26a4215bdf175` |
+| `xtask/src/windows_trace.rs` | `4f34977a84b584686fd4182f4bac0e59a1aadcd9fba7419d991cf9214e7770d2` |
+| `tools/decision-inventory/src/discovery.rs` | `a429a53f3a115e3e9727a90d9f14016efe220502268f2a3d6a9c3a03f34a6ffb` |
+| `tools/decision-inventory/src/main.rs` | `7982a75a38267925a6e393346aa1518056abd1844f05abbd3a61eb5fc5542d0c` |
+| `tools/resource-envelope/src/breadth.rs` | `d2e74da6de36c084220ec8667cd1217d780c6e9b095346fb4d99ec1016173007` |
+| `tools/resource-envelope/src/breadth_sustained.rs` | `15f71391ac4aa121ed8c042c19019d6bf85c49e62cf8830e9dfd0da429e62284` |
+| `tools/resource-envelope/src/compound.rs` | `8d34a9c2288017ceee1908099c6933e5519228d377c8062952d56af2f7f6e624` |
+| `xtask/src/atomic_model.rs` | `50448779f151c6fa1e422f2cb26b4c849d97bdaacfbfb0384af531fe33da7084` |
+| `xtask/src/c_sanitizers.rs` | `3382c0606e6bf6190b6f2899a9daee640f05ee981f08806644c6207f313bdb21` |
+| `xtask/src/check.rs` | `3bb7eb71500eb443f0b2289608e3ae82eae5f196e97c7259629355c4d7cc445a` |
+| `xtask/src/coverage_verify/children.rs` | `c3074f0b8bc18e754afe5ea8ce6c1e26a1a4856af332897b803c11f919825ed7` |
+| `xtask/src/fuzz.rs` | `c49a25a0031ab3cbeaa6b4d303e0c396e2f7c2df8bf2825646403dcd41988680` |
+| `xtask/src/helper_controls.rs` | `49040ad27c589978b71c5a956206dea29c0f5c2425d429e2389ada5604fecb37` |
+| `xtask/src/mutations_windows.rs` | `975752a2f4a406e8ad1909b2a72a13de5a208cce1c0324e8dbbd3d21fc14b3c8` |
+| `xtask/src/proof_set.rs` | `1c699f7f270eda5e1d46313c84de2d05a3acf37d3c68614f6afdc7ed307695d4` |
+| `xtask/src/r1_plan/qualify/bundle/candidate.rs` | `d609688bb080b05c9688bdb2fd0d32eb1a7b2625cc971a019074e0de72f1f90c` |
+| `xtask/src/resource_probe.rs` | `4b65da88f64119524ce2fe0257917214b1993625c022e07b131287eea1d2594d` |
+| `xtask/src/sanitizers.rs` | `628faa18b3cdda609095732c491cb4b7d6da858440832c0a61c22feed421c6d7` |
+| `xtask/src/source_inventory.rs` | `e62886bfb78ec71d344f598e85b065028c32ce1d77fe8896739cffdc52bda02d` |
 
 | Status | Target | Source span | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -110,3 +148,99 @@ compiler MC/DC. Keep the natural event report separate.
 | E | xtask::xtask | xtask/src/rust_source.rs:40:5–40:8 | 1313..1316 | for_iteration | copy_sources | prefix-0=rust_source::tests::source_inventory_is_explicit_private_and_in_tree |
 | E | xtask::xtask | xtask/src/sqlite_baseline.rs:223:17–223:20 | 7360..7363 | for_iteration | summarize | prefix-0=sqlite_baseline::tests::frozen_forward_digest_and_timing_sample_admission |
 | E | xtask::xtask | xtask/src/trace_model.rs:158:25–158:28 | 5913..5916 | for_iteration | expected | prefix-1=trace_model::tests::finite_v1_conflicts_and_durable_history |
+| E | weekend-db-fuzz::weekend_db_fuzz | crates/weekend-db-macros/src/record.rs:67:5–67:8 | 2679..2682 | for_iteration | expand | next-0=derive::record::tests_local::later_field_must_not_redeclare_record_options |
+| E | weekend-db-fuzz::weekend_db_fuzz | crates/weekend-db-macros/src/record.rs:82:5–82:8 | 3063..3066 | for_iteration | expand | prefix-0=derive::record::tests_local::later_field_must_not_redeclare_record_options |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/operations.rs:37:9–37:12 | 1190..1193 | for_iteration | logical_crc | next-0=operations::tests::replay_operations |
+| E | weekend-sqlite-baseline::sqlite-comparator | tools/sqlite-baseline/src/sqlite.rs:84:5–84:8 | 2206..2209 | for_iteration | sizes | next-0=tests::history_survives_reopen_gc_vacuum_backup_and_restore |
+| E | xtask::xtask | xtask/src/artifact_trace.rs:628:5–628:8 | 22609..22612 | for_iteration | verify_frozen | next-0=artifact_trace::tests_artifacts::frozen_consumers_require_all_three_unchanged_inputs |
+| E | xtask::xtask | xtask/src/clean.rs:49:5–49:8 | 1486..1489 | for_iteration | plan | next-0=clean::tests::cleanup_keeps_proofs_and_runner_until_explicitly_requested |
+| E | xtask::xtask | xtask/src/clean.rs:29:9–29:12 | 892..895 | for_iteration | plan | next-0=clean::tests::all_paths_are_validated_before_removing_any |
+| E | xtask::xtask | xtask/src/coverage.rs:290:5–290:8 | 9763..9766 | for_iteration | calibrate | prefix-0=coverage::tests_artifacts::independent_effects_are_calibrated_before_workspace_reporting |
+| E | xtask::xtask | xtask/src/coverage_verify.rs:126:5–126:8 | 3809..3812 | for_iteration | commands_with_exit | prefix-0=coverage_verify::macros::tests_artifacts::replay_rejects_changed_merged_profile_after_exact_diagnostic |
+| E | xtask::xtask | xtask/src/coverage_verify/tooling.rs:84:9–84:12 | 3362..3365 | for_iteration | aggregate | next-0=coverage_verify::tests_artifacts::child_and_tooling_reports_keep_separate_mappings |
+| E | xtask::xtask | xtask/src/delivery_matrix.rs:396:5–396:8 | 13382..13385 | for_iteration | verify_windows_trace | next-0=delivery_matrix::tests::delivery_windows_trace_requires_each_outcome_and_the_delivered_dll |
+| E | xtask::xtask | xtask/src/notices.rs:116:5–116:8 | 3982..3985 | for_iteration | candidates | prefix-0=notices::tests_artifacts::attribution_binds_locked_origin_workspace_and_package_notices |
+| E | xtask::xtask | xtask/src/notices.rs:203:5–203:8 | 7335..7338 | for_iteration | collect | prefix-0=notices::tests_artifacts::attribution_binds_locked_origin_workspace_and_package_notices |
+| E | xtask::xtask | xtask/src/notices.rs:231:9–231:12 | 8704..8707 | for_iteration | collect | prefix-0=notices::tests_artifacts::attribution_binds_locked_origin_workspace_and_package_notices |
+| E | xtask::xtask | xtask/src/r1_plan.rs:107:5–107:8 | 3105..3108 | for_iteration | affected | next-0=r1_plan::tests::ledger_bound_cases_survive_full_and_affected_planning |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/bundle.rs:119:5–119:8 | 3764..3767 | for_iteration | replay | prefix-0=r1_plan::qualify::tests_planning::archived_schedule_indexes_missing_and_rejected_receipts_separately |
+| E | xtask::xtask | xtask/src/rust_source.rs:250:13–250:16 | 8694..8697 | for_iteration | qualify | prefix-0=rust_source::tests_planning::compile_only_the_delivered_private_consumer_offline |
+| E | xtask::xtask | xtask/src/snapshot_proof.rs:76:5–76:8 | 2627..2630 | for_iteration | scrub_keys | prefix-1=snapshot_proof::tests_workloads::snapshot_artifacts_exclude_discarded_keys_and_combined_errors_are_preserved |
+| E | xtask::xtask | xtask/src/toolchain.rs:326:5–326:8 | 10423..10426 | for_iteration | consumers | prefix-1=toolchain::tests_artifacts::discovery_parses_private_utf16_and_only_plans_packaged_consumers |
+| E | xtask::xtask | xtask/src/toolchain.rs:393:5–393:8 | 13180..13183 | for_iteration | plan | prefix-0=toolchain::tests_artifacts::discovery_parses_private_utf16_and_only_plans_packaged_consumers |
+| E | xtask::xtask | xtask/src/toolchain.rs:464:9–464:12 | 15870..15873 | for_iteration | plan | prefix-0=toolchain::tests_artifacts::discovery_parses_private_utf16_and_only_plans_packaged_consumers |
+| E | weekend-db-fuzz::weekend_db_fuzz | crates/weekend-db-macros/src/record.rs:11:5–11:8 | 404..407 | for_iteration | expand | prefix-0=derive::record::tests_local::both_struct_attributes_supply_required_options |
+| E | xtask::xtask | xtask/src/artifact_trace.rs:298:5–298:8 | 10139..10142 | for_iteration | local | prefix-0=artifact_trace::tests_artifacts::offline_relocation_binds_overlaid_sources_all_consumers_and_library |
+| E | xtask::xtask | xtask/src/msrv.rs:357:5–357:8 | 12147..12150 | for_iteration | run_isolated | prefix-0=msrv::tests_artifacts::offline_minimum_delivery_checks_odin_and_every_isolated_library |
+| E | xtask::xtask | xtask/src/msrv.rs:105:9–105:12 | 3418..3421 | for_iteration | run_checks | prefix-0=msrv::tests_artifacts::offline_checks_split_the_locked_compile_and_execution_deadlines |
+| E | xtask::xtask | xtask/src/r1_plan.rs:157:5–157:8 | 4941..4944 | for_iteration | campaign_cases | prefix-0=r1_plan::tests_local::all_three_hosts_keep_both_profiles_for_their_first_shard |
+| E | xtask::xtask | xtask/src/r1_plan/qualify.rs:232:5–232:8 | 8466..8469 | for_iteration | save | prefix-0=r1_plan::qualify::tests_planning::archived_schedule_indexes_missing_and_rejected_receipts_separately |
+| E | xtask::xtask | xtask/src/r1_plan/qualify.rs:252:5–252:8 | 9025..9028 | for_iteration | verify_files | prefix-0=r1_plan::qualify::tests_planning::archived_schedule_indexes_missing_and_rejected_receipts_separately |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/worker.rs:207:9–207:12 | 6456..6459 | for_iteration | job | prefix-0=r1_plan::qualify::worker::tests_planning::isolated_worker_completes_the_next_attempt_and_audits_without_rerunning |
+| E | xtask::xtask | xtask/src/resource_campaign.rs:583:5–583:8 | 22478..22481 | for_iteration | archive | prefix-0=resource_campaign::tests_workloads::driver_overlay_tracks_each_current_input_while_pin_comes_from_the_archive |
+| E | xtask::xtask | xtask/src/support.rs:331:9–331:12 | 10760..10763 | for_iteration | hash_tree::visit | prefix-1=support::tests_local::copied_tree_preserves_nested_contents_and_rejects_aliases_before_creation |
+| E | xtask::xtask | xtask/src/artifact_trace.rs:418:5–418:8 | 14655..14658 | for_iteration | docker_retire | prefix-0=artifact_trace::tests_artifacts::cleanup_needs_absence_even_when_both_removals_returned_success |
+| E | xtask::xtask | xtask/src/delivery_matrix.rs:773:5–773:8 | 26897..26900 | for_iteration | verify | prefix-0=delivery_matrix::tests_artifacts::each_controller_must_match_its_platform_and_original_tree |
+| E | xtask::xtask | xtask/src/faults.rs:828:9–828:12 | 28079..28082 | for_iteration | exercise_package | prefix-0=faults::tests_workloads::relocated_package_rejects_a_failed_build_before_running_a_consumer |
+| E | xtask::xtask | xtask/src/faults.rs:864:9–864:12 | 29795..29798 | for_iteration | exercise_package | prefix-0=faults::tests_workloads::relocated_package_rejects_a_failed_build_before_running_a_consumer |
+| E | xtask::xtask | xtask/src/monthly_workload.rs:701:13–701:16 | 24803..24806 | for_iteration | run | prefix-0=monthly_workload::tests_local::incomplete_first_day_cannot_publish_a_month_for_either_driver |
+| E | xtask::xtask | xtask/src/monthly_workload.rs:270:9–270:12 | 9017..9020 | for_iteration | run | prefix-0=monthly_workload::tests_local::incomplete_first_day_cannot_publish_a_month_for_either_driver |
+| E | xtask::xtask | xtask/src/quota_enospc.rs:113:9–113:12 | 3440..3443 | for_iteration | run | prefix-0=quota_enospc::tests_workloads::offline_worker_copyback_requires_a_complete_receipt_and_unchanged_driver |
+| E | xtask::xtask | xtask/src/r1_plan.rs:256:9–256:12 | 7937..7940 | for_iteration | render | prefix-0=r1_plan::tests_local::adjacent_shards_preserve_the_exact_stripe_and_both_profiles |
+| E | xtask::xtask | xtask/src/resource_campaign.rs:680:9–680:12 | 26092..26095 | for_iteration | docker | prefix-0=resource_campaign::tests_local::a_failed_worker_receipt_cannot_qualify_even_after_successful_copyback_and_cleanup |
+| E | xtask::xtask | xtask/src/snapshot_upgrade_linux.rs:297:13–297:16 | 10252..10255 | for_iteration | prepare | prefix-0=snapshot_upgrade::linux::tests_local::preparation_tracks_both_copied_executables_and_the_archived_lock |
+| E | xtask::xtask | xtask/src/snapshot_upgrade_linux.rs:207:9–207:12 | 6796..6799 | for_iteration | prepare | prefix-0=snapshot_upgrade::linux::tests_local::preparation_tracks_both_copied_executables_and_the_archived_lock |
+| E | xtask::xtask | xtask/src/sqlite_baseline.rs:332:9–332:12 | 11972..11975 | for_iteration | run | prefix-0=sqlite_baseline::tests_workloads::alternating_rounds_pin_the_runtime_and_pool_raw_timings |
+| E | xtask::xtask | xtask/src/sqlite_baseline.rs:219:5–219:8 | 7200..7203 | for_iteration | summarize | prefix-0=sqlite_baseline::tests_workloads::alternating_rounds_pin_the_runtime_and_pool_raw_timings |
+| E | xtask::xtask | xtask/src/sqlite_baseline.rs:222:13–222:16 | 7322..7325 | for_iteration | summarize | prefix-0=sqlite_baseline::tests_workloads::alternating_rounds_pin_the_runtime_and_pool_raw_timings |
+| E | xtask::xtask | xtask/src/supervise.rs:743:13–743:16 | 25755..25758 | for_iteration | descendants | prefix-0=supervise::unix::controls::discovery_walks_known_ancestors_and_never_reuses_a_reaped_root_pid |
+| E | xtask::xtask | xtask/src/windows_trace.rs:91:5–91:8 | 2842..2845 | for_iteration | verified | prefix-0=windows_trace::tests_artifacts::only_declared_features_and_all_three_payloads_can_pass |
+| E | xtask::xtask | xtask/src/windows_trace.rs:124:9–124:12 | 4066..4069 | for_iteration | verified | prefix-2=windows_trace::tests_artifacts::only_declared_features_and_all_three_payloads_can_pass |
+| E | xtask::xtask | xtask/src/windows_trace.rs:154:5–154:8 | 5159..5162 | for_iteration | canonical_windows | prefix-0=windows_trace::tests_artifacts::loader_aliases_stay_within_the_selected_drive_or_unc_share |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/discovery.rs:326:5–326:8 | 12559..12562 | for_iteration | discover | prefix-0=catalog::pins_exact_workspace_and_separates_test_targets |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/discovery.rs:252:13–252:16 | 9156..9159 | for_iteration | discover | prefix-0=catalog::pins_exact_workspace_and_separates_test_targets |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/main.rs:553:5–553:8 | 19359..19362 | for_iteration | markdown | prefix-0=cli::explicit_test_scope_and_parse_failures_are_visible_in_both_reports |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/main.rs:577:9–577:12 | 20893..20896 | for_iteration | markdown | prefix-1=cli::explicit_test_scope_and_parse_failures_are_visible_in_both_reports |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/main.rs:594:5–594:8 | 21569..21572 | for_iteration | markdown | next-2=cli::legacy_and_empty_scopes_keep_module_totals_and_ledger_links |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/main.rs:649:5–649:8 | 24041..24044 | for_iteration | main | prefix-1=cli::explicit_test_scope_and_parse_failures_are_visible_in_both_reports |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/review.rs:42:5–42:8 | 1260..1263 | for_iteration | pins | prefix-1=review::tests::cached_test_names_are_scoped_to_the_pinned_file_and_current_review |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/review.rs:515:5–515:8 | 19557..19560 | for_iteration | reconcile | prefix-0=review::tests::cached_test_names_are_scoped_to_the_pinned_file_and_current_review |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/breadth.rs:53:5–53:8 | 1337..1340 | for_iteration | dag | prefix-0=breadth::tests_local::seed_and_two_disjoint_writes_leave_the_early_views_intact |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/breadth.rs:67:5–67:8 | 1686..1689 | for_iteration | dag | prefix-0=breadth::tests_local::seed_and_two_disjoint_writes_leave_the_early_views_intact |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/breadth.rs:81:5–81:8 | 2166..2169 | for_iteration | check_transaction_budget | prefix-0=breadth::tests_local::seed_and_two_disjoint_writes_leave_the_early_views_intact |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/breadth.rs:100:5–100:8 | 2813..2816 | for_iteration | stage | prefix-2=breadth::tests_local::drafts_write_exactly_the_half_open_key_range |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/breadth.rs:198:5–198:8 | 5647..5650 | for_iteration | verify_values | next-0=breadth::tests_local::seed_and_two_disjoint_writes_leave_the_early_views_intact |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/breadth.rs:207:9–207:12 | 5991..5994 | for_iteration | verify_values | prefix-0=breadth::tests_local::seed_and_two_disjoint_writes_leave_the_early_views_intact |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/breadth.rs:212:9–212:12 | 6175..6178 | for_iteration | verify_values | next-0=breadth::tests_local::seed_and_two_disjoint_writes_leave_the_early_views_intact |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/breadth.rs:255:5–255:8 | 7553..7556 | for_iteration | verify_retained | prefix-0=breadth::tests_local::seed_and_two_disjoint_writes_leave_the_early_views_intact |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/breadth_sustained.rs:51:5–51:8 | 1463..1466 | for_iteration | snapshot_sample | prefix-0=breadth::sustained::tests_local::samples_distinguish_seeded_and_advanced_lane_boundaries |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/compound.rs:56:5–56:8 | 1489..1492 | for_iteration | hash | prefix-2=tests_local::byte_oracle_is_incremental_and_order_sensitive |
+| E | xtask::xtask | xtask/src/artifact_trace.rs:800:9–800:12 | 29274..29277 | for_iteration | run | prefix-0=artifact_trace::tests_artifacts::offline_relocation_rejects_mismatched_package_and_publishable_manifest |
+| E | xtask::xtask | xtask/src/atomic_model.rs:38:9–38:12 | 1201..1204 | for_iteration | run | prefix-0=atomic_model::tests_artifacts::both_models_require_their_own_failures_under_the_selected_toolchain |
+| E | xtask::xtask | xtask/src/benchmark.rs:51:5–51:8 | 1622..1625 | for_iteration | parse | prefix-12=benchmark::tests::malformed_incomplete_and_inconsistent_samples_reject |
+| E | xtask::xtask | xtask/src/c_sanitizers.rs:135:9–135:12 | 4945..4948 | for_iteration | run | prefix-0=c_sanitizers::tests_artifacts::shared_runtime_transcript_requires_four_calibrations_before_all_consumers |
+| E | xtask::xtask | xtask/src/c_sanitizers.rs:176:9–176:12 | 6257..6260 | for_iteration | run | prefix-0=c_sanitizers::tests_artifacts::shared_runtime_transcript_requires_four_calibrations_before_all_consumers |
+| E | xtask::xtask | xtask/src/check.rs:183:5–183:8 | 5849..5852 | for_iteration | run | prefix-2=check::tests_artifacts::failed_prelude_or_first_profile_prevents_further_checks |
+| E | xtask::xtask | xtask/src/clean.rs:10:5–10:8 | 205..208 | for_iteration | no_symlinks | next-1=clean::tests_artifacts::dry_plan_and_cleanup_agree_on_cache_files_nested_builds_and_proofs |
+| E | xtask::xtask | xtask/src/clean.rs:87:5–87:8 | 2779..2782 | for_iteration | run | next-0=clean::tests_artifacts::dry_plan_and_cleanup_agree_on_cache_files_nested_builds_and_proofs |
+| E | xtask::xtask | xtask/src/coordinator_recovery.rs:240:9–240:12 | 8768..8771 | for_iteration | run | prefix-0=coordinator_recovery::tests_workloads::replay_moves_both_products_out_of_each_build_and_refuses_incomplete_schedules |
+| E | xtask::xtask | xtask/src/coverage_verify.rs:432:5–432:8 | 14784..14787 | for_iteration | target_set | prefix-1=coverage_verify::tests_artifacts::replay_relativizes_each_target_and_rejects_manifest_or_source_outside_checkout |
+| E | xtask::xtask | xtask/src/coverage_verify.rs:437:9–437:12 | 15018..15021 | for_iteration | target_set | prefix-1=coverage_verify::tests_artifacts::replay_relativizes_each_target_and_rejects_manifest_or_source_outside_checkout |
+| E | xtask::xtask | xtask/src/coverage_verify/children.rs:78:5–78:8 | 2739..2742 | for_iteration | bind | next-0=coverage_verify::children::tests::every_launch_needs_one_distinct_child_profile_for_the_exact_binary |
+| E | xtask::xtask | xtask/src/fuzz.rs:192:9–192:12 | 7210..7213 | for_iteration | run | prefix-0=fuzz::tests_artifacts::clean_exit_cannot_hide_an_artifact_or_zero_completed_runs |
+| E | xtask::xtask | xtask/src/helper_controls.rs:441:5–441:8 | 14784..14787 | for_iteration | test_package | prefix-0=helper_controls::tests_workloads::helper_campaign_records_both_profiles_and_only_approved_skips |
+| E | xtask::xtask | xtask/src/helper_controls.rs:471:5–471:8 | 15865..15868 | for_iteration | qualify | prefix-0=helper_controls::tests_workloads::helper_campaign_records_both_profiles_and_only_approved_skips |
+| E | xtask::xtask | xtask/src/mutations.rs:336:5–336:8 | 11359..11362 | for_iteration | copy_source | prefix-0=mutations::preview::tests_planning::incremental_preview_distinguishes_survival_and_restores_source |
+| E | xtask::xtask | xtask/src/mutations_windows.rs:180:5–180:8 | 6804..6807 | for_iteration | artifact_path | prefix-2=mutations::windows::tests::windows_artifact_requires_one_real_owned_test_executable |
+| E | xtask::xtask | xtask/src/notices.rs:46:5–46:8 | 1497..1500 | for_iteration | relative | prefix-7=notices::tests_artifacts::workspace_and_package_notice_discovery_have_distinct_boundaries |
+| E | xtask::xtask | xtask/src/notices.rs:49:5–49:8 | 1551..1554 | for_iteration | relative | next-2=notices::tests_artifacts::workspace_and_package_notice_discovery_have_distinct_boundaries |
+| E | xtask::xtask | xtask/src/proof_set.rs:109:5–109:8 | 3214..3217 | for_iteration | verify_files | prefix-2=proof_set::tests::copy_stops_at_the_first_failed_file_or_readback |
+| E | xtask::xtask | xtask/src/r1_plan/qualify.rs:163:5–163:8 | 5641..5644 | for_iteration | plan_for | prefix-0=r1_plan::qualify::tests::committed_inputs_ignore_worktree_and_later_head |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/bundle/candidate.rs:79:5–79:8 | 2732..2735 | for_iteration | check | prefix-0=r1_plan::qualify::bundle::candidate::tests::every_candidate_receipt_is_required_even_after_schedule_success |
+| E | xtask::xtask | xtask/src/resource_campaign.rs:491:17–491:20 | 18423..18426 | for_iteration | worker | prefix-0=resource_campaign::tests_workloads::recovery_driver_replays_all_phases_and_distinguishes_a_missing_control_image |
+| E | xtask::xtask | xtask/src/resource_probe.rs:369:9–369:12 | 12444..12447 | for_iteration | run | prefix-0=resource_probe::tests_workloads::cache_measurements_bind_the_unmodified_reference_to_the_instrumented_copy |
+| E | xtask::xtask | xtask/src/sanitizers.rs:124:5–124:8 | 3184..3187 | for_iteration | calibrate_runtime | prefix-0=sanitizers::tests_artifacts::recorded_runtime_and_both_calibration_diagnostics_precede_workspace_tests |
+| E | xtask::xtask | xtask/src/source_inventory.rs:32:5–32:8 | 1064..1067 | for_iteration | snapshot | next-0=source_inventory::tests_local::source_and_seed_snapshots_hash_different_scopes |
+| E | xtask::xtask | xtask/src/source_inventory.rs:8:5–8:8 | 300..303 | for_iteration | snapshot | next-0=source_inventory::tests_local::source_and_seed_snapshots_hash_different_scopes |
+| E | xtask::xtask | xtask/src/trace_model.rs:61:9–61:12 | 2004..2007 | for_iteration | encode | prefix-0=trace_model::tests::v2_validation_matrix_and_v1_prefix_are_frozen |
+| E | xtask::xtask | xtask/src/trace_model.rs:62:13–62:16 | 2042..2045 | for_iteration | encode | prefix-0=trace_model::tests::v2_validation_matrix_and_v1_prefix_are_frozen |

@@ -49,4 +49,311 @@ mod tests_workloads {
         );
         assert!(check_poll(&format!("{output}\nlocal verified_revision=11"), 11, &ack).is_err());
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn shipment_receipts_must_match_the_selected_reopened_image() {
+        // The shell only reads scripts from the owned campaign directory.
+        // The example address is a CLI argument. No socket is opened.
+        let temp = crate::support::Scratch::new(&std::env::temp_dir(), "offline-shipment").unwrap();
+        let root = temp.path();
+        let run = Run::new(root.to_owned());
+        let mut c = Campaign::detached(&run, &root.join("output"), "offline transfer").unwrap();
+        let cli = PathBuf::from("/bin/sh");
+        let source = c.output.join("primary.wdb");
+        fs::write(&source, "one").unwrap();
+        let digest = sha(&source).unwrap();
+        let row = format!("follower durable_revision=3 stream={STREAM} digest={digest}");
+        let ship = |body: &str| fs::write(root.join("ship"), body).unwrap();
+        let send = format!(
+            r#"echo "local captured_revision=3 stream=$2"
+case "$6" in */wrong/cert.der) echo 'transfer not confirmed' >&2; exit 1;; esac
+printf one > "$3"
+echo '{row}'"#
+        );
+        ship(&send);
+        fs::write(
+            root.join("poll"),
+            format!("echo 'local verified_revision=4'\necho '{row}'"),
+        )
+        .unwrap();
+        fs::write(
+            root.join("status"),
+            format!("echo 'selected_slot=Some(1)'\necho '{row}'"),
+        )
+        .unwrap();
+        fs::write(root.join("check"), r#"[ "$2" = 3 ] && [ -f "$1" ]"#).unwrap();
+        fs::write(root.join("keygen"), r#"printf prepared > "$1""#).unwrap();
+        let endpoint = Endpoint {
+            source: root.into(),
+            cli: cli.clone(),
+            fixture: cli,
+            inventory: Default::default(),
+            cli_hash: String::new(),
+            fixture_hash: String::new(),
+        };
+        let scenario = Scenario {
+            endpoints: [&endpoint, &endpoint],
+            source,
+            follower: c.output.join("replica"),
+            identity: "a".repeat(32),
+            client: c.output.join("client"),
+            server: c.output.join("server"),
+            wrong: c.output.join("wrong"),
+            linux: None,
+        };
+        scenario.prepare_credentials(&mut c).unwrap();
+        for p in [&scenario.client, &scenario.server, &scenario.wrong] {
+            assert_eq!(fs::read(p).unwrap(), b"prepared");
+        }
+        let address = "127.0.0.1:12345".parse().unwrap();
+        assert!(
+            scenario
+                .ship(&mut c, 0, address, 3, true)
+                .unwrap()
+                .is_none()
+        );
+        assert!(!c.output.join("unconfirmed-export").exists());
+        let (ack, export) = scenario
+            .ship(&mut c, 0, address, 3, false)
+            .unwrap()
+            .unwrap();
+        assert_eq!(ack.digest, digest);
+        let (repeat, second) = scenario
+            .ship_export(&mut c, 1, address, 3, false, true)
+            .unwrap()
+            .unwrap();
+        assert_eq!(repeat, ack);
+        assert_ne!(second, export);
+        assert_eq!(fs::read(second).unwrap(), b"one");
+        scenario
+            .poll(&mut c, 1, address, 4, &ack, "recheck")
+            .unwrap();
+        assert!(scenario.poll(&mut c, 0, address, 3, &ack, "stale").is_err());
+        fs::create_dir(&scenario.follower).unwrap();
+        let selected = scenario.follower.join("replica-1.wdb");
+        fs::write(scenario.follower.join("replica-0.wdb"), "ignored").unwrap();
+        fs::write(&selected, "one").unwrap();
+        scenario
+            .offline(&mut c, 1, &ack, &export, "reopen")
+            .unwrap();
+        fs::write(&selected, "two").unwrap();
+        let err = scenario
+            .offline(&mut c, 0, &ack, &export, "damaged")
+            .unwrap_err();
+        assert!(
+            err.to_string().contains("reopened follower image differs"),
+            "{err}"
+        );
+        ship(
+            &send
+                .replace("printf one", "printf two")
+                .replace("revision=3", "revision=5"),
+        );
+        let err = scenario.ship(&mut c, 0, address, 5, false).unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("export and durable receipt mismatch"),
+            "{err}"
+        );
+    }
+    #[cfg(unix)]
+    #[test]
+    fn endpoint_binds_the_frozen_commit_lock_and_linked_library() {
+        let temp = crate::support::Scratch::new(&std::env::temp_dir(), "snapshot-build").unwrap();
+        let root = temp.path();
+        let (run, head) = crate::source_archive::tests_workloads::frozen(root);
+        let mut campaign =
+            Campaign::detached(&run, &root.join("proof"), "snapshot archive").unwrap();
+        let fixture = root.join("fixture.rs");
+        fs::write(&fixture,r#"fn main(){assert_eq!(std::env::args().nth(1).unwrap(),"identity"); println!("{}",weekend_db::version::SOURCE_ID);}"#).unwrap();
+        let endpoint = endpoint(&mut campaign, "old", "HEAD", &fixture).unwrap();
+        assert!(endpoint.unchanged().unwrap());
+        let build = &campaign.evidence["binaries"]["old"];
+        assert_eq!(campaign.evidence["sources"]["old"]["commit"], head);
+        assert_eq!(build["runtime_source_id"], head);
+        assert_eq!(
+            build["lock_sha256"],
+            sha(&campaign.output.join("old-Cargo.lock")).unwrap()
+        );
+        assert_eq!(build["cli"], sha(&endpoint.cli).unwrap());
+        assert_eq!(build["fixture"], sha(&endpoint.fixture).unwrap());
+        let output = campaign
+            .command(vec![path(&endpoint.cli)], "runtime-source", None, 10.)
+            .unwrap();
+        assert_eq!(output, head);
+        fs::write(endpoint.source.join("src/lib.rs"), "changed").unwrap();
+        assert!(!endpoint.unchanged().unwrap());
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests_local {
+    use super::*;
+    use crate::serialization_scale::offline_tools::{script, setup};
+    fn prepare(root: &Path) -> Run {
+        let context = setup(
+            root,
+            r#"
+if test "$1" = -V;then echo cargo-fixture;exit 0;fi
+while test "$1" != --target-dir;do shift;done
+mkdir -p "$2/release"
+cp "$FIXTURES/cli" "$2/release/weekend-replicate"
+printf library > "$2/libcore.rlib"
+printf '{"reason":"compiler-artifact","target":{"name":"weekend_db"},"filenames":["%s/libcore.rlib"]}\n' "$2"
+"#,
+        );
+        let bin = root.join("transcripts");
+        script(
+            &bin.join("rustc"),
+            r#"
+if test "$1" = -Vv;then echo compiler-fixture;exit 0;fi
+while test "$1" != -o;do shift;done
+cp "$FIXTURES/driver" "$2"
+"#,
+        );
+        script(
+            &bin.join("driver"),
+            r#"
+case "$1" in
+identity) echo "$WEEKEND_DB_SOURCE_ID" ;;
+create) echo 3 > "$2" ;;
+advance) echo "$3" > "$2" ;;
+check) read revision < "$2"; test "$revision" = "$3" ;;
+*) exit 1 ;;
+esac
+"#,
+        );
+        fs::create_dir_all(root.join("tools")).unwrap();
+        fs::write(root.join(FIXTURE), "fn main() {}").unwrap();
+        context
+    }
+    #[test]
+    fn duplicated_identity_blocks_the_upgrade_before_the_follower_is_initialized() {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "mixed-identity").unwrap();
+        let root = tmp.path();
+        let context = prepare(root);
+        let bin = root.join("transcripts");
+        script(
+            &bin.join("cli"),
+            r#"
+test "$1" = describe
+echo "file_identity=$3 file_identity=$3"
+"#,
+        );
+        let output = root.join("result");
+        let err = run(
+            &context,
+            Options {
+                output: output.clone(),
+                historical: "HEAD".into(),
+                current: "HEAD".into(),
+                docker_image: None,
+            },
+        )
+        .unwrap_err();
+        assert_eq!(err.to_string(), "invalid or duplicate CLI file identity");
+        let report = crate::delivery::read_json(&output.join("evidence.json")).unwrap();
+        for name in ["historical", "current"] {
+            assert_eq!(
+                report["binaries"][name]["lock_sha256"],
+                sha(&output.join(format!("{name}-Cargo.lock"))).unwrap()
+            );
+        }
+        assert_eq!(report["verified"], false);
+        assert_eq!(
+            fs::read_dir(output.join("work/follower")).unwrap().count(),
+            0
+        );
+    }
+    #[test]
+    fn retries_reopen_the_old_durable_revision_before_advancing_the_follower() {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "snapshot-retry").unwrap();
+        let root = tmp.path();
+        let context = prepare(root);
+        let bin = root.join("transcripts");
+        let expected = [3, 4, 5].map(|revision| {
+            let image = bin.join("example");
+            fs::write(&image, format!("{revision}\n")).unwrap();
+            let digest = sha(&image).unwrap();
+            fs::write(
+                bin.join(format!("receipt-{revision}")),
+                format!("follower durable_revision={revision} stream={STREAM} digest={digest}\n"),
+            )
+            .unwrap();
+            digest
+        });
+        // No network. The ready line exercises the supervisor protocol, and
+        // the stand-in process exits independently even if a trial aborts.
+        script(
+            &bin.join("cli"),
+            r#"
+case "$1" in
+describe) echo "file_identity=22222222222222222222222222222222" ;;
+follower-init) test -d "$2" ;;
+keygen) mkdir "$2"; echo discard > "$2/key.der" ;;
+serve) echo "ready 127.0.0.1:12345"; exec /bin/sleep 5 ;;
+ship)
+    read revision < "$2"
+    echo "local captured_revision=$revision stream=$3"
+    case "$7" in */wrong/cert.der) echo 'transfer not confirmed' >&2;exit 1;;esac
+    echo "$revision" > "$4"
+    echo "$revision" > "${2%/*}/follower/replica-1.wdb"
+    cat "$FIXTURES/receipt-$revision"
+    ;;
+poll)
+    read local < "$2"
+    read durable < "${2%/*}/follower/replica-1.wdb"
+    echo "local verified_revision=$local"
+    cat "$FIXTURES/receipt-$durable"
+    ;;
+status)
+    read revision < "$2/replica-1.wdb"
+    echo 'selected_slot=Some(1)'
+    cat "$FIXTURES/receipt-$revision"
+    ;;
+*) exit 2 ;;
+esac
+"#,
+        );
+        let output = root.join("results");
+        let result = run(
+            &context,
+            Options {
+                output: output.clone(),
+                historical: "HEAD".into(),
+                current: "HEAD".into(),
+                docker_image: None,
+            },
+        );
+        assert!(result.is_ok(), "{result:?}");
+        let proof = crate::delivery::read_json(&output.join("evidence.json")).unwrap();
+        assert_eq!(proof["verified"], true);
+        assert_eq!(
+            proof["wrong_pin"],
+            json!({"local_capture":4,"follower_durable_before_and_after":3,"follower_files_unchanged":true})
+        );
+        assert_eq!(proof["repeat_poll_files_unchanged"], true);
+        assert_eq!(proof["retained_revision"], 2);
+        assert_eq!(proof["private_credentials_retained"], false);
+        assert_eq!(proof["receipts"].as_array().unwrap().len(), 3);
+        for (i, digest) in expected.iter().enumerate() {
+            let rev = i + 3;
+            assert_eq!(
+                proof["receipts"][i],
+                json!({"revision":rev,"stream":STREAM,"digest":digest})
+            );
+            assert_eq!(
+                &sha(&output.join(format!("work/export-{rev}.wdb"))).unwrap(),
+                digest
+            );
+        }
+        assert_eq!(
+            sha(&output.join("work/follower/replica-1.wdb")).unwrap(),
+            expected[2]
+        );
+        let log = fs::read_to_string(output.join("poll-after-wrong-pin.stdout.log")).unwrap();
+        assert!(log.contains("local verified_revision=4"));
+        assert!(log.contains("follower durable_revision=3"));
+    }
 }

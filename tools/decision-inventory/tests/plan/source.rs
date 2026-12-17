@@ -180,13 +180,25 @@ fn bounded_loop(d: &Value, row: &str) -> bool {
         && row
             .strip_suffix(" |")
             .and_then(|r| r.rsplit_once(" | "))
-            .and_then(|(_, op)| op.strip_prefix("prefix-"))
+            .and_then(|(_, op)| {
+                op.strip_prefix("prefix-")
+                    .or_else(|| op.strip_prefix("next-"))
+            })
             .and_then(|op| op.split_once('='))
             .is_some_and(|(n, t)| {
                 qualified(t)
                     && n.parse::<usize>()
-                        .is_ok_and(|i| i < usize::MAX / 10 && i.to_string() == n)
+                        .is_ok_and(|i| i < usize::MAX / 10 - 1 && i.to_string() == n)
             })
+}
+
+fn single_binding(d: &Value) -> bool {
+    d["conditions"].as_array().is_some_and(|inputs| {
+        inputs.len() == 1
+            && inputs[0]["source"]
+                .as_str()
+                .is_some_and(|s| s.trim_start().starts_with("let "))
+    })
 }
 
 fn binding(d: &Value, row: &str) -> bool {
@@ -194,8 +206,15 @@ fn binding(d: &Value, row: &str) -> bool {
         return false;
     };
     let expected = match d["kind"].as_str().unwrap() {
+        "match" => {
+            let Some(arms) = d["alternatives"].as_array().filter(|a| a.len() >= 2) else {
+                return false;
+            };
+            vec!["redirect"; arms.len()]
+        }
         "try_propagation" => vec!["reject", "accept"],
         "for_iteration" => vec!["omit"],
+        "if" if single_binding(d) => vec!["gate"],
         "pattern_test" => vec!["gate"],
         "if" | "match_guard" | "short_circuit_and" | "short_circuit_or" => {
             vec!["invert"; d["conditions"].as_array().unwrap().len()]
@@ -207,7 +226,8 @@ fn binding(d: &Value, row: &str) -> bool {
         let Some((op, test)) = entries.next().and_then(|v| v.split_once('=')) else {
             return false;
         };
-        if op != format!("{operation}/{slot}") || !qualified(test) {
+        let alternate = *operation == "invert" && op == format!("transition/{slot}");
+        if (!alternate && op != format!("{operation}/{slot}")) || !qualified(test) {
             return false;
         }
     }
@@ -219,6 +239,8 @@ fn evidence_needs_each_ordered_operator_and_a_qualified_test() {
     let site = serde_json::json!({"kind":"try_propagation"});
     let loop_site = serde_json::json!({"kind":"for_iteration"});
     assert!(bounded_loop(&loop_site, "| E | prefix-0=tests::two |"));
+    assert!(bounded_loop(&loop_site, "| E | next-0=tests::two |"));
+    assert!(!bounded_loop(&loop_site, "| E | next-01=tests::two |"));
     assert!(!bounded_loop(&site, "| E | prefix-0=tests::two |"));
     assert!(!bounded_loop(&loop_site, "| E | prefix-02=tests::two |"));
     assert!(!bounded_loop(&loop_site, "| E | prefix-2=two |"));
@@ -226,6 +248,20 @@ fn evidence_needs_each_ordered_operator_and_a_qualified_test() {
         &loop_site,
         &format!("| E | prefix-{}=tests::two |", usize::MAX)
     ));
+    let guard = serde_json::json!({"kind":"if","conditions":[{"source":"let Ok(x) = fetch()"}]});
+    let dispatch = serde_json::json!({"kind":"match","alternatives":["0","_"]});
+    let full = "| E | redirect/0=tests::zero, redirect/1=tests::fallback |";
+    assert!(binding(&dispatch, full));
+    assert!(!binding(&dispatch, "| E | redirect/0=tests::zero |"));
+    assert!(!binding(&dispatch, &full.replace("/1", "/0")));
+    assert!(!binding(&dispatch, &full.replace("redirect", "invert")));
+    assert!(!binding(&guard, full));
+    assert!(binding(&guard, "| E | gate/0=tests::matched |"));
+    assert!(!binding(&guard, "| E | invert/0=tests::matched |"));
+    let boolean = serde_json::json!({"kind":"if","conditions":[{"source":"valid"}]});
+    assert!(binding(&boolean, "| E | transition/0=tests::later |"));
+    assert!(!binding(&boolean, "| E | transition/1=tests::later |"));
+    assert!(!binding(&guard, "| E | transition/0=tests::later |"));
     let pattern = serde_json::json!({"kind":"pattern_test"});
     assert!(binding(&pattern, "| E | gate/0=tests::matched |"));
     assert!(!binding(&pattern, "| E | invert/0=tests::matched |"));

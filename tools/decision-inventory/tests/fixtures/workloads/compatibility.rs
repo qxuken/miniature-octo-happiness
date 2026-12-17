@@ -115,4 +115,105 @@ mod tests_workloads {
         );
         assert!(bad.evidence["results"].is_null());
     }
+    #[test]
+    fn overlay_keeps_the_original_lock_and_reports_the_exact_snapshot_identity() {
+        let temp = Scratch::new(&std::env::temp_dir(), "compatibility-build").unwrap();
+        let root = temp.path();
+        let (run, head) = crate::source_archive::tests_workloads::frozen(root);
+        let mut campaign =
+            Campaign::detached(&run, &root.join("proof"), "frozen identity").unwrap();
+        let fixture = br#"fn main(){println!("{}",weekend_db::version::SOURCE_ID);}"#;
+        let endpoint =
+            build_endpoint(&mut campaign, "current", "HEAD", Profile::Snapshot, fixture).unwrap();
+        let build = &campaign.evidence["builds"]["current"];
+        assert_eq!(campaign.evidence["sources"]["current"], head);
+        assert_eq!(build["runtime_identity"]["source_id"], head);
+        assert_eq!(build["runtime_identity"]["features"], 1);
+        assert_eq!(
+            build["original_lock_sha256"],
+            sha(&campaign.output.join("current-Cargo.lock")).unwrap()
+        );
+        assert_ne!(
+            build["original_manifest_sha256"],
+            build["overlaid_manifest_sha256"]
+        );
+        assert_eq!(
+            build["overlaid_manifest_sha256"],
+            sha(&endpoint.source.join("Cargo.toml")).unwrap()
+        );
+        assert_eq!(endpoint.binary_sha256, sha(&endpoint.binary).unwrap());
+        assert_eq!(
+            endpoint.identity_sha256,
+            sha(&endpoint.identity_binary).unwrap()
+        );
+        assert_eq!(
+            fs::read(endpoint.source.join("tools/qualification-fixture.rs")).unwrap(),
+            fixture
+        );
+        let output = campaign
+            .command(vec![path(&endpoint.binary)], "linked-consumer", None, 10.)
+            .unwrap();
+        assert_eq!(output, head);
+    }
+
+    #[test]
+    fn archived_storage_runs_publish_each_writer_after_both_readers_preserve_bytes() {
+        use crate::serialization_scale::offline_tools::{script, setup};
+        let tmp = Scratch::new(&std::env::temp_dir(), "storage-agreement").unwrap();
+        let root = tmp.path();
+        let context = setup(
+            root,
+            r#"
+if test "$1" = -V; then echo fixture;exit 0;fi
+test "$1" = build
+while test "$1" != --target-dir;do shift;done
+mkdir -p "$2/debug/examples"
+cp "$FIXTURES/consumer" "$2/debug/examples/qualification_fixture"
+cp "$FIXTURES/identity" "$2/debug/examples/qualification_identity"
+"#,
+        );
+        let bin = root.join("transcripts");
+        script(
+            &bin.join("identity"),
+            r#"printf '{"identity_kind":"engine_version_api","source_id":"%s","features":0,"abi_version":1,"format_version":2}\n' "$WEEKEND_DB_SOURCE_ID""#,
+        );
+        script(
+            &bin.join("consumer"),
+            r#"
+case "$1" in
+write) printf '12345678GOOD' > "$2" ;;
+read) test "$(cat "$2")" = 12345678GOOD ;;
+reject) test "$(cat "$2")" != 12345678GOOD ;;
+*) exit 2 ;;
+esac
+"#,
+        );
+        fs::create_dir_all(root.join("tools")).unwrap();
+        fs::write(root.join("tools/compatibility-driver.rs"), "fixture").unwrap();
+        let output = root.join("proof");
+        let result = run(
+            &context,
+            Options {
+                profile: Profile::Storage,
+                historical: Some("HEAD".into()),
+                current: "HEAD".into(),
+                output: output.clone(),
+            },
+        );
+        assert!(result.is_ok(), "{result:?}");
+        let report = delivery::read_json(&output.join("evidence.json")).unwrap();
+        assert_eq!(report["verified"], true);
+        assert_eq!(report["qualification_profile"], "storage");
+        for writer in ["historical-writer", "current-writer"] {
+            let case = &report["results"][writer];
+            assert_eq!(case["readers"], json!(["historical", "current"]));
+            assert_eq!(
+                case["image_sha256"],
+                sha(&output.join(writer).join("current.wdb")).unwrap()
+            );
+            let bytes = fs::read(output.join(writer).join("unsupported.wdb")).unwrap();
+            assert_eq!(bytes, b"12345678\xff\xff\xff\xff");
+            assert_ne!(case["unsupported_image_sha256"], case["image_sha256"]);
+        }
+    }
 }

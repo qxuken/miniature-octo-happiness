@@ -1,0 +1,272 @@
+#[cfg(test)]
+mod tests_workloads {
+    use super::*;
+    #[test]
+    fn serialization_observer_rejects_a_skipped_phase_and_attests_the_original_log() {
+        let temp = crate::support::Scratch::new(&std::env::temp_dir(), "scale-log").unwrap();
+        let root = temp.path();
+        let run = Run::new(root.to_owned());
+        let mut c =
+            Campaign::detached(&run, &root.join("output"), "observed serialization").unwrap();
+        let input = root.join("unused");
+        let shell = Path::new("/bin/sh");
+        for case in [
+            Case {
+                width: 8,
+                shared: true,
+                roots: Some(1),
+            },
+            Case {
+                width: 2048,
+                shared: false,
+                roots: None,
+            },
+        ] {
+            let mut steps = vec!["create"];
+            let epochs = if case.shared { 1 } else { 7 };
+            for _ in 0..epochs {
+                steps.extend(["commit", "retain", "verify"]);
+            }
+            if !case.shared {
+                steps.extend(["commit", "verify-limit"]);
+            }
+            steps.extend([
+                "reopen",
+                "verify-reopen",
+                "backup",
+                "restore",
+                "reopen-copy",
+                "verify-copy",
+                "reopen-copy",
+                "verify-copy",
+                "compact",
+                "reopen-compact",
+                "verify-compact",
+            ]);
+            let mut events = Vec::new();
+            for phase in steps {
+                events.push(json!({"event":"start","phase":phase}));
+                events.push(json!({"event":"end","phase":phase,"ns":4}));
+            }
+            events.push(json!({"event":"complete","verified":true,"epochs":epochs,"shared":case.shared,"width":case.width,"limited_at":if case.shared{0}else{8},"limit_headroom":512}));
+            let label = case.label();
+            let script = root.join(case.shape());
+            let write = |events: &[Value]| {
+                let text = events
+                    .iter()
+                    .map(Value::to_string)
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                // Leave the synchronous child alive for at least one RSS sample.
+                fs::write(
+                    &script,
+                    format!("printf '%s\\n' '{text}'\nexec /bin/sleep 0.2\n"),
+                )
+                .unwrap();
+            };
+            write(&events);
+            let observed = observe(&mut c, shell, case, &input, &label).unwrap();
+            assert!(!c.sample_rss);
+            assert_eq!(observed["events"], json!(events));
+            assert_eq!(observed["requested_roots"], json!(case.roots));
+            let file = c.output.join(format!("{label}.stdout.log"));
+            assert_eq!(observed["log_sha256"], sha(&file).unwrap());
+            assert_eq!(observed["exit"], 0);
+            assert!(
+                observed["rss_samples_kib"]
+                    .as_array()
+                    .is_some_and(|s| !s.is_empty())
+            );
+            write(&events[2..]);
+            let result = observe(&mut c, shell, case, &input, &format!("truncated-{label}"));
+            assert!(
+                result
+                    .unwrap_err()
+                    .to_string()
+                    .contains("missing or extra workload phases")
+            );
+            assert!(!c.sample_rss);
+        }
+    }
+    #[test]
+    fn axes_have_distinct_case_labels_and_only_breadth_can_exhaust() {
+        let mut names = std::collections::BTreeSet::new();
+        for (axis, label, count) in [(Axis::Breadth, "breadth", 6), (Axis::History, "history", 8)] {
+            assert_eq!(axis.name(), label);
+            let rows = cases(axis);
+            assert_eq!(rows.len(), count);
+            for case in rows {
+                assert!(names.insert(case.label()));
+                assert_eq!(case.roots.is_some(), axis == Axis::History);
+                assert_eq!(case.limited(), case.label() == "distinct-2048");
+            }
+        }
+    }
+    #[cfg(unix)]
+    use offline_tools::{script, setup};
+    #[cfg(unix)]
+    #[test]
+    fn paired_driver_replays_all_six_shapes_from_an_archived_revision() {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "scale-pairs").unwrap();
+        let root = tmp.path();
+        let context = setup(
+            root,
+            r#"
+if test "$1" = -V; then echo cargo-fixture; exit 0;fi
+test "$1" = build
+while test "$1" != --target-dir; do shift; done
+mkdir -p "$2/release"
+cp "$FIXTURES/emit" "$2/release/weekend-serialization-scale"
+"#,
+        );
+        fs::create_dir_all(root.join("src/storage")).unwrap();
+        fs::write(
+            root.join("src/storage/codec.rs"),
+            format!("{VALUE}\n{LINEAR}\n"),
+        )
+        .unwrap();
+        fs::write(root.join("src/storage/mod.rs"), "mod codec;").unwrap();
+        let git = |args: &[&str]| {
+            assert!(
+                std::process::Command::new("git")
+                    .current_dir(root)
+                    .env_clear()
+                    .envs(&context.env)
+                    .args(args)
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        };
+        git(&["add", "src/storage"]);
+        git(&[
+            "-c",
+            "user.name=fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "-q",
+            "-m",
+            "codec",
+        ]);
+        for name in OVERLAY {
+            let file = root.join(DRIVER).join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, name).unwrap();
+        }
+        let bin = root.join("transcripts");
+        script(
+            &bin.join("emit"),
+            r#"
+case $0 in
+*/instrumented/*) variant=instrumented ;;
+*/clean/*) variant=clean ;;
+*) exit 1 ;;
+esac
+cat "$FIXTURES/$variant-$1-$2"
+exec /bin/sleep 0.15
+"#,
+        );
+        for (variant, count) in [("clean", 0), ("instrumented", 3)] {
+            for width in [128, 512, 2048] {
+                for (shape, shared) in [("shared", true), ("distinct", false)] {
+                    let limited = width == 2048 && !shared;
+                    let epochs = if limited { 7 } else { 8 };
+                    let mut events = String::new();
+                    let mut phase = |name: &str| {
+                        events.push_str(&format!("{{\"event\":\"start\",\"phase\":\"{name}\"}}\n{{\"event\":\"end\",\"phase\":\"{name}\",\"ns\":9}}\n"));
+                    };
+                    phase("create");
+                    for _ in 0..epochs {
+                        phase("commit");
+                        phase("retain");
+                        phase("verify");
+                    }
+                    if limited {
+                        phase("commit");
+                        phase("verify-limit");
+                    }
+                    for name in [
+                        "reopen",
+                        "verify-reopen",
+                        "backup",
+                        "restore",
+                        "reopen-copy",
+                        "verify-copy",
+                        "reopen-copy",
+                        "verify-copy",
+                        "compact",
+                        "reopen-compact",
+                        "verify-compact",
+                    ] {
+                        phase(name);
+                    }
+                    let summary = json!({"event":"complete","verified":true,"epochs":epochs,"shared":shared,"width":width,"limited_at":if limited{8}else{0},"limit_headroom":128,"before_bytes":4096,"after_bytes":2048,"value_comparisons":count,"data_comparisons":count});
+                    events.push_str(&format!("{summary}\n"));
+                    fs::write(bin.join(format!("{variant}-{shape}-{width}")), events).unwrap();
+                }
+            }
+        }
+        let output = root.join("result");
+        let result = run(
+            &context,
+            Options {
+                output: output.clone(),
+                revision: "HEAD".into(),
+                axis: Axis::Breadth,
+                worker: None,
+                docker_image: None,
+            },
+        );
+        assert!(result.is_ok(), "{result:?}");
+        let proof = delivery::read_json(&output.join("evidence.json")).unwrap();
+        assert_eq!(proof["verified"], true);
+        assert_eq!(
+            proof["run_evidence_sha256"],
+            sha(&output.join("run/evidence.json")).unwrap()
+        );
+        let runs = proof["workload"]["runs"].as_array().unwrap();
+        assert_eq!(runs.len(), 12);
+        for (index, row) in runs.iter().enumerate() {
+            let clean = index < 6;
+            assert_eq!(row["variant"], if clean { "clean" } else { "instrumented" });
+            let end = row["events"].as_array().unwrap().last().unwrap();
+            assert_eq!(end["value_comparisons"], if clean { 0 } else { 3 });
+            assert_eq!(end["limited_at"], if index % 6 == 4 { 8 } else { 0 });
+        }
+    }
+}
+
+// The worker under test really archives files and supervises commands. Replace
+// only expensive producer tools with deterministic, local transcripts.
+#[cfg(all(test, unix))]
+pub(crate) mod offline_tools {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    pub(crate) fn script(file: &Path, body: &str) {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, format!("#!/bin/sh\nset -eu\n{body}\n")).unwrap();
+        fs::set_permissions(file, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+
+    pub(crate) fn setup(root: &Path, cargo: &str) -> Run {
+        let (mut runner, _) = crate::source_archive::tests_workloads::frozen(root);
+        let bin = root.join("transcripts");
+        script(&bin.join("cargo"), cargo);
+        script(&bin.join("rustc"), "echo 'rustc 1.100.0 (fixture)'");
+        for name in ["df", "findmnt"] {
+            script(&bin.join(name), "echo 'fixture filesystem'");
+        }
+        runner.env.insert(
+            "PATH".into(),
+            std::env::join_paths([bin.as_path(), Path::new("/bin"), Path::new("/usr/bin")])
+                .unwrap(),
+        );
+        runner
+            .env
+            .insert("CARGO_HOME".into(), path(root.join("home")));
+        runner.env.insert("FIXTURES".into(), path(&bin));
+        runner
+    }
+}
