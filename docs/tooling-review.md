@@ -162,6 +162,8 @@ checks in `xtask/src/macos_volume.rs`. Linux excludes that module.
 To measure Linux, run both observations there and use
 [`obligations::audit_all`](#find-the-missing-outcomes-for-every-tier-a-site)
 for the last step. Keep its reports separate from the macOS run.
+For the four Linux quota modules, also run the
+[quota comparison and replays](#linux-quota-replay).
 
 The opt-in trace copies tracked files into a fresh directory under
 `target/r1/observed/<profile>` and checks source hashes before adding
@@ -310,6 +312,54 @@ complete attempt supplies the whole row. If all attempts fail, the first
 row remains in the report. The campaign log records incomplete attempts.
 An invalid process result aborts the campaign. A reviewed site always
 uses exactly its pinned test, even during discovery.
+
+## Linux quota replay
+
+The [replay selector](../tools/decision-inventory/tests/trace/scope.rs)
+assigns four files in the `xtask::xtask` target to Linux. They are
+`xtask/src/quota_guest.rs`, `quota_host.rs`, `quota_oracle.rs` and
+`quota_writeback.rs` in the same directory. The default replay keeps
+all other bindings, including `quota_append.rs` and `quota_enospc.rs`.
+To verify all three ledgers, run both partitions. Each needs its own
+observations in **both** profiles from the same checkout and host.
+The full inventory and obligation audit still include every site.
+
+On Linux, reconcile the ledger with `cargo r1-review` and run the two
+source observations above. Then run the following in a subshell.
+
+```sh
+(
+  set -eu
+  export WDB_R1_REPLAY=linux-quota
+  manifest=tools/decision-inventory/Cargo.toml
+  trace() {
+    cargo +1.100.0 test --offline --locked --manifest-path "$manifest" "$@" \
+      -- --exact --ignored --nocapture
+  }
+  trace --test trace check::compare_profiles
+  for flag in '' --release; do
+    for suite in tier_a tier_a::loops tier_a::propagation; do
+      trace $flag --test trace "${suite}::campaign"
+      trace $flag --test trace "${suite}::replay_reviewed"
+    done
+  done
+  for test in tier_a::compare_campaigns tier_a::loops::compare \
+      tier_a::propagation::compare obligations::receipts::check_replays; do
+    trace --test trace "$test"
+  done
+)
+```
+
+Linux writes these reports to `target/r1/tier-a-linux-quota/`. The
+default replay uses `target/r1/tier-a/`. Join their `gap-trials.tsv`
+rows by decision ID and profile when reviewing the entire queue. Reports
+with another OS, architecture, partition or a mixed set of sites fail
+verification. Unknown selectors and Linux selection on other hosts fail.
+
+The fixtures use private files, scripted command transcripts and
+in-memory inputs. They test how the controller interprets receipts,
+orders retries and checks ownership. They do not mount a filesystem,
+install quotas or qualify kernel writeback behavior.
 
 ## Tier A assertion replay
 

@@ -8,6 +8,7 @@ use syn::{Pat, spanned::Spanned, visit};
 fn independent(pat: &Pat) -> bool {
     match pat {
         Pat::Lit(_) | Pat::Wild(_) | Pat::Path(_) | Pat::Range(_) => true,
+        Pat::TupleStruct(t) => t.elems.iter().all(independent),
         Pat::Tuple(t) => t.elems.iter().all(independent),
         Pat::Or(o) => o.cases.iter().all(independent),
         Pat::Paren(p) => independent(&p.pat),
@@ -92,6 +93,7 @@ fn redirected_bodies_wrap_around_without_repeating_the_scrutinee() {
 fn guards_bindings_and_conditional_arms_need_separate_fixtures() {
     for arms in [
         "Some(x)=>x,None=>0",
+        "Some((_, x))=>x,None=>0",
         "1 if ok()=>1,_=>0",
         "#[cfg(test)] 1=>1,_=>0",
         "(_, y)=>y,_=>1",
@@ -100,4 +102,10 @@ fn guards_bindings_and_conditional_arms_need_separate_fixtures() {
         let i = Index::parse(format!("fn eval(){{match read(){{{arms}}}}}"));
         assert!(i.bodies.is_empty());
     }
+}
+
+#[test]
+fn ignored_tuple_payloads_can_be_redirected() {
+    let i = Index::parse("fn eval() {match read() { Space::Writeback(_) => 1, _ => 0 }}".into());
+    assert_eq!(i.bodies.len(), 1);
 }

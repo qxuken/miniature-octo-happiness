@@ -134,6 +134,7 @@ fn compare_profiles() {
     let runs = ["debug", "release"].map(|mode| {
         let run = read(&format!("observed/{mode}/observations.json"));
         assert_eq!(run["profile"], mode);
+        assert_eq!(run["host"], super::scope::host());
         assert_eq!(run["probe"], super::fingerprint());
         assert_eq!(run["source"], inventory["source_set_sha256"]);
         run
@@ -176,7 +177,7 @@ fn compare_profiles() {
             .unwrap()
             .iter()
             .any(|name| name.as_str().unwrap().starts_with("BATCH-"));
-        if ledger || controlled {
+        if (ledger || controlled) && super::scope::scope().contains(id) {
             for outcome in [debug, release] {
                 if ledger && tier == "C" {
                     assert_ne!(outcome, "unseen", "{id}");
