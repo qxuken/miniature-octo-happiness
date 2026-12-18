@@ -208,6 +208,9 @@ mod switches {
 mod flow {
     include!("trace/flow_probe.rs");
 
+    fn target_faults<E: 'static>() -> Option<Faults<E>> {
+        None
+    }
     fn other_error(_: std::any::TypeId, text: &'static str) -> Box<dyn Any> {
         Box::new(text)
     }

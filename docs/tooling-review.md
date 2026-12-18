@@ -449,6 +449,40 @@ per family and profile at a time. On a busy machine run debug and release
 sequentially so the snapshot and resource fixtures do not contend for
 the same disk. Keep the deadline unchanged on retries.
 
+### Triage a whole replay partition
+
+After all three discovery comparisons, before changing any ledger, run
+this command on each host with the same selector used for discovery.
+
+```sh
+cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml \
+  --test trace obligations::receipts::queue::review_queue -- --exact --ignored --nocapture
+```
+
+The [queue builder](../tools/decision-inventory/tests/trace/queue.rs)
+writes `review-queue.tsv` beside the candidate files. Each open decision
+has one row with its owner, both trial states, missing natural outcomes
+in each build and any proposed binding. For loops it takes only the
+bounded second-item contract. For `?` it takes only the owner-return
+contract. An assertion candidate for either site cannot replace that
+evidence or earn duplicate credit.
+
+| Action | Next step |
+| --- | --- |
+| `reach-site` | Find a fixture that enters this code in each build. |
+| `add-input` | Use `fixture-plan.tsv` to supply the missing outcome or loop length. |
+| `add-control` | Check why the runner could not instrument an observed site. |
+| `inspect-trial` | Review the failed control or the disagreement between builds. |
+| `check-witness` | Recheck the proposed test, operand slots and its trial in each build. |
+| `review-target` | Check whether the manifest admits this target before reviewing its bindings. |
+| `review-binding` | Inspect the actual assertion and return boundary before adding a row. |
+
+The queue checks the source, probe, runner, host and observation digests
+and matches each proposal to its exact test in both sets of trials.
+For arm redirects it requires the corresponding arm, for propagation a
+successful operand and for loops exhaustion after multiple items. It has
+no authority to edit ledgers. Reconciliation and exact replay still apply.
+
 ### Verify reviewed replays against exploration
 
 After all three comparisons, reconcile the ledgers and run the three
@@ -598,6 +632,13 @@ Only an exact match after conversion identifies either error. A later
 failure with the same message as either injected error disqualifies the
 trial.
 
+For the typed example, CRDT examples and replica progress controller,
+the runner uses pairs of distinct existing error variants. The disposable
+controller renders its private `Rejection` enum with its debug variant
+name. The return probe recognizes the controller's `Observed<T>` result
+alias. A change of type or an unexpected wrapper can prevent identification
+and leaves the check open.
+
 Synchronous block closures with an explicit
 `Result` return type, syn's `parse_nested_meta` callbacks and immediately
 invoked zero-argument closures ending in `Ok(...)` get their own return
@@ -606,6 +647,9 @@ only at its own boundary. The outer call needs a separate trial.
 For a synchronous `map` directly followed by
 `collect::<Result<_>>()`, an error inside the mapping closure is checked
 at the element return. The outer collection needs its own trial.
+In the example and coverage fixtures the probe also recognizes block
+callbacks ending in `Ok(...)` without an explicit result annotation.
+This inference stays disabled for process and maintenance controllers.
 The probe skips absence, unsupported conversions, other closures,
 async bodies and pre-exec hooks. Use dedicated fixtures for
 native operations and process lifetimes.

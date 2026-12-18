@@ -44,7 +44,7 @@ mod tests_local {
         let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             check_cell(&db.snapshot(), &db, 2, Some(8));
         }));
-        assert!(failure.is_err(), "accepted a stale sequence");
+        assert!(failure.is_err());
         let panic = failure.unwrap_err();
         let message = panic.downcast_ref::<String>().unwrap();
         assert!(message.contains("left: 7") && message.contains("right: 8"));
@@ -63,5 +63,82 @@ mod tests_local {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn local_cycle_copies_report_the_actual_budget_and_preserve_bookmarks() {
+        let scratch = Scratch::new("local-cycle");
+        let source = scratch.0.join("source.wdb");
+        let backup = scratch.0.join("backup.wdb");
+        let restored = scratch.0.join("restored.wdb");
+        let db = Database::create_file(&source, limits(CORE)).unwrap();
+        let c = db.create_collection().unwrap();
+        for value in 1..=3 {
+            let mut tx = db.begin();
+            tx.put(c, b"key", &db.unsigned(value).unwrap()).unwrap();
+            assert_eq!(tx.commit(), Ok(value * 2));
+            assert_eq!(db.retain_snapshot(&db.snapshot()), Ok(value));
+        }
+        drop(db);
+        for (phase, from, to) in [
+            ("cycle_backup", &source, &backup),
+            ("cycle_restore", &backup, &restored),
+            ("cycle_compact", &source, &source),
+        ] {
+            assert_eq!(
+                maintenance_detail(phase, from, to, false),
+                r#"{"copy_budget":268435456}"#
+            );
+            let reopened = Database::open_file(to, limits(CORE)).unwrap();
+            assert_eq!(reopened.snapshot().revision(), 7);
+            assert_eq!(reopened.retained_ids().unwrap(), [1, 2, 3]);
+            for id in 1..=3 {
+                let view = reopened.retained_snapshot(id).unwrap();
+                assert_eq!(view.revision(), id * 2);
+                assert_eq!(
+                    view.get(reopened.collection_id(1), b"key")
+                        .unwrap()
+                        .unwrap()
+                        .as_u64(),
+                    Ok(id)
+                );
+            }
+        }
+        verify_file_bytes(&source, &backup);
+        verify_file_bytes(&source, &restored);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn expected_limit_rejection_does_not_accept_a_successful_small_backup() {
+        let scratch = Scratch::new("short-cycle");
+        let source = scratch.0.join("source.wdb");
+        let output = scratch.0.join("backup.wdb");
+        drop(Database::create_file(&source, limits(CORE)).unwrap());
+        let result = std::panic::catch_unwind(|| {
+            maintenance_detail("cycle_backup_rejected", &source, &output, false)
+        });
+        assert!(result.is_err());
+        let failure = result.unwrap_err();
+        let detail = failure.downcast_ref::<String>().unwrap();
+        assert!(detail.contains("left: Ok(") && detail.contains("right: Err(Limit)"));
+        let copy = Database::open_file(&output, limits(CORE)).unwrap();
+        assert_eq!(copy.snapshot().revision(), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unknown_cycle_phase_cannot_create_a_destination() {
+        let scratch = Scratch::new("unknown-cycle");
+        let source = scratch.0.join("source.wdb");
+        let output = scratch.0.join("unused.wdb");
+        let result = std::panic::catch_unwind(|| maintenance("cycle", &source, &output));
+        assert!(result.is_err());
+        assert_eq!(
+            result.unwrap_err().downcast_ref::<&str>(),
+            Some(&"invalid maintenance phase")
+        );
+        assert_eq!(fs::read_dir(&scratch.0).unwrap().count(), 0);
     }
 }

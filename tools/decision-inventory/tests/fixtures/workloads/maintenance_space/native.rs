@@ -183,4 +183,482 @@ printf '%s\n' '{advanced}' '{completion}'
         assert!(!output.join("volume").exists());
         assert!(run(&r, options(source)).is_err());
     }
+    // The standalone fixture is a transcript, not a database. It emits
+    // known state rows and makes the private names the controller checks.
+    fn transcript(root: &Path, completed: bool) -> Result<Options> {
+        let () = super::super::PRIVATE_TRANSCRIPT;
+        let fixture: Value = serde_json::from_str(include_str!("../tests/resource-oracles.json"))?;
+        let inputs = root.join("tools/resource-envelope");
+        fs::create_dir_all(inputs.join("src"))?;
+        for name in [
+            "src/compound.rs",
+            "src/space.rs",
+            "Cargo.toml",
+            "Cargo.lock",
+        ] {
+            fs::write(inputs.join(name), name)?;
+        }
+        let body = r#"
+cd "$1"
+partial=.wdb-compact-local
+case "$3" in
+  space-cleanup|space-exchange)
+    if test "$3" = space-cleanup; then
+        mv source.wdb "$partial"
+        cp backup.wdb source.wdb
+        chmod 640 source.wdb
+        step=cleanup
+    else
+        cp backup.wdb "$partial"
+        chmod 640 "$partial"
+        step=exchange
+    fi
+    echo "ready $step $$"
+    count=0
+    while ! test -d "$5"; do
+        count=$((count+1))
+        test "$count" -lt 400
+        sleep 0.02
+    done
+    if test "$step" = cleanup; then
+        rm "$partial"
+    elif test @completed@ = yes; then
+        mv "$partial" source.wdb
+        step=exchange-completed
+    fi
+    if test "$step" = exchange; then
+        printf '{"stage":"exchange","operation":"compact","pid":%s,"error":15,"native_operation":"Exchange","category":"DiskFull","raw":28}\n' "$$"
+    else
+        printf '{"stage":"%s","operation":"compact","pid":%s,"before_bytes":66154496,"after_bytes":63074304}\n' "$step" "$$"
+    fi ;;
+  *) exit 2 ;;
+esac
+printf '{"complete":true,"profile":"%s","source_id":@source@,"features":4,"abi":1,"format":2}\n' "$3"
+"#.replace("@completed@", if completed {"yes"}else{"no"})
+.replace("@source@", &fixture["source"].to_string());
+        Ok(Options {
+            fixture: script(root, &body),
+            source: fixture["source"].as_str().unwrap().into(),
+            output: root.join("output"),
+            namespace_enospc: false,
+            cleanup_enospc: false,
+        })
+    }
+
+    #[test]
+    fn admission_and_missing_seed_files_leave_no_volume() -> Result<()> {
+        let root = Scratch::new(&std::env::temp_dir(), "maintenance-inputs")?;
+        let fixture = script(root.path(), "exit 1");
+        let output = root.path().join("proof");
+        let request = |id: String, fixture: &Path| {
+            run(
+                &Run::new(root.path().into()),
+                Options {
+                    source: id,
+                    fixture: fixture.to_owned(),
+                    output: output.clone(),
+                    namespace_enospc: false,
+                    cleanup_enospc: false,
+                },
+            )
+        };
+        for wrong in ["a".repeat(39), "F".repeat(40), "z".repeat(40)] {
+            assert_eq!(
+                request(wrong, &fixture).unwrap_err().to_string(),
+                "exact source SHA-1 required"
+            );
+            assert!(!output.exists());
+        }
+        assert!(request("1".repeat(40), &root.path().join("absent")).is_err());
+        assert!(request("1".repeat(40), root.path()).is_err());
+        assert!(!output.exists());
+        assert!(request("1".repeat(40), &fixture).is_err());
+        let proof = delivery::read_json(&output.join("evidence.json"))?;
+        assert_eq!(proof["verified"], false);
+        assert_eq!(proof["commands"], json!([]));
+        assert!(proof["failure"].as_str().unwrap().contains("compound.rs"));
+        assert!(!output.join("volume").exists());
+        Ok(())
+    }
+
+    fn check_seed_retirement(output: &Path) {
+        for name in ["rejected-backup.wdb", "restored.wdb", "compact.wdb"] {
+            assert!(!output.join("seed").join(name).try_exists().unwrap());
+        }
+    }
+
+    #[test]
+    fn protected_images_survive_all_three_partial_copies_and_retries() -> Result<()> {
+        let root = Scratch::new(&std::env::temp_dir(), "retry-receipts")?;
+        let opts = transcript(root.path(), false)?;
+        let output = opts.output.clone();
+        let result = offline_disk::replay(&Run::new(root.path().into()), opts);
+        assert!(result.is_ok(), "{result:#?}");
+        let proof = delivery::read_json(&output.join("evidence.json"))?;
+        assert_eq!(proof["verified"], true);
+        assert_eq!(
+            proof["scope"],
+            "near-cap copy exhaustion on private APFS disk image"
+        );
+        check_seed_retirement(&output);
+        assert_eq!(proof["private_volume"]["fixture"], "directory");
+        assert_eq!(proof["negative_control"]["exit"], 101);
+        assert_eq!(proof["maintenance_records"].as_array().unwrap().len(), 24);
+        let cases = proof["maintenance_cases"].as_array().unwrap();
+        assert_eq!(cases.len(), 3);
+        for (case, op) in cases.iter().zip(["backup", "restore", "compact"]) {
+            assert_eq!(case["operation"], op);
+            assert_eq!(case["failure"]["observation"]["partial_bytes"], oracle::MIB);
+            assert_eq!(case["copy_headroom"], 8 * oracle::MIB);
+            assert_eq!(case["free_after_copy"], 7 * oracle::MIB);
+            assert_eq!(case["free_after_removal"], 96 * oracle::MIB);
+            assert_eq!(
+                case["retry"]["observation"]["existing_rejected"],
+                op != "compact"
+            );
+            assert_eq!(case["full_source"]["observation"]["revision"], 212);
+            assert_eq!(case["full_backup"]["observation"]["roots"], 64);
+        }
+        assert_eq!(fs::metadata(output.join("backup.wdb"))?.len(), COPY_BYTES);
+        assert_eq!(
+            fs::metadata(output.join("advanced.wdb"))?.len(),
+            COPY_BYTES + 1
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn failed_exchange_retries_without_retiring_the_earlier_scratch() -> Result<()> {
+        let root = Scratch::new(&std::env::temp_dir(), "exchange-receipts")?;
+        let mut opts = transcript(root.path(), false)?;
+        opts.namespace_enospc = true;
+        let output = opts.output.clone();
+        let result = offline_disk::replay(&Run::new(root.path().into()), opts);
+        assert!(result.is_ok(), "{result:#?}");
+        let proof = delivery::read_json(&output.join("evidence.json"))?;
+        assert_eq!(proof["verified"], true);
+        assert_eq!(proof["scope"], "kernel ENOSPC at APFS compaction exchange");
+        check_seed_retirement(&output);
+        assert_eq!(proof["retry_mount"]["fixture"], "reopen");
+        let case = &proof["maintenance_cases"][0];
+        assert_eq!(case["exchange"]["stage"], "exchange");
+        assert_eq!(case["scratch_preserved_after_remount"], true);
+        assert_ne!(case["scratch_inode"], case["retried_inode"]);
+        assert_ne!(case["original_inode"], case["retried_inode"]);
+        assert_eq!(case["scratch_sha256"], sha(&output.join("backup.wdb"))?);
+        assert_eq!(case["scratch_sha256"], sha(&output.join("scratch.wdb"))?);
+        Ok(())
+    }
+
+    #[test]
+    fn cleanup_checks_publication_while_ballast_stays_present() -> Result<()> {
+        let root = Scratch::new(&std::env::temp_dir(), "cleanup-receipts")?;
+        let mut opts = transcript(root.path(), false)?;
+        opts.cleanup_enospc = true;
+        let output = opts.output.clone();
+        let result = offline_disk::replay(&Run::new(root.path().into()), opts);
+        assert!(result.is_ok(), "{result:#?}");
+        let proof = delivery::read_json(&output.join("evidence.json"))?;
+        assert_eq!(proof["verified"], true);
+        assert_eq!(
+            proof["scope"],
+            "APFS compaction cleanup after allocation reaches ENOSPC"
+        );
+        check_seed_retirement(&output);
+        assert_eq!(proof["cleanup_mount"]["fixture"], "reopen");
+        let case = &proof["maintenance_cases"][0];
+        assert_eq!(case["cleanup"]["stage"], "cleanup");
+        assert_eq!(case["advanced_with_ballast"], true);
+        assert_eq!(case["scratch_absent_after_remount"], true);
+        assert_ne!(case["old_inode"], case["canonical_inode"]);
+        assert_eq!(case["canonical_sha256"], sha(&output.join("backup.wdb"))?);
+        assert_eq!(
+            fs::metadata(output.join("advanced.wdb"))?.len(),
+            COPY_BYTES + 1
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn successful_exchange_at_capacity_cannot_count_as_refusal() -> Result<()> {
+        let root = Scratch::new(&std::env::temp_dir(), "no-refusal")?;
+        let mut opts = transcript(root.path(), true)?;
+        opts.namespace_enospc = true;
+        let output = opts.output.clone();
+        let result = offline_disk::replay(&Run::new(root.path().into()), opts);
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            "APFS exchange completed at capacity without the required kernel ENOSPC"
+        );
+        let proof = delivery::read_json(&output.join("evidence.json"))?;
+        assert_eq!(proof["verified"], false);
+        assert_eq!(proof["maintenance_cases"], json!([]));
+        assert_eq!(
+            proof["exchange_completed_at_capacity"]["observation"]["stage"],
+            "exchange-completed"
+        );
+        assert_eq!(
+            proof["exchange_completed_at_capacity"]["advanced_with_ballast"],
+            true
+        );
+        Ok(())
+    }
 }
+
+// The runner redirects only controller calls, never a production build.
+// The ballast is one block. No path here represents a mount or a device.
+#[cfg(all(test, target_os = "macos"))]
+mod offline_disk {
+    use super::*;
+    use crate::support::Scratch;
+
+    use crate::trace_process::Report;
+    use std::cell::Cell;
+
+    thread_local! {
+        static TRANSCRIPT: Cell<bool> = const { Cell::new(false) };
+    }
+
+    pub(super) fn replay(controller: &Run, opts: Options) -> Result<()> {
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                TRANSCRIPT.set(false);
+            }
+        }
+        assert!(!TRANSCRIPT.replace(true));
+        let _reset = Reset;
+        run(controller, opts)
+    }
+
+    // Keep the readiness gate as a supervised child. Reproduce the short
+    // commands locally to avoid launching a separate process per state row.
+    pub(super) fn feed(
+        proof: &mut Value,
+        output: &Path,
+        argv: Vec<OsString>,
+        cwd: &Path,
+        label: &str,
+        env: &BTreeMap<OsString, OsString>,
+        any_exit: bool,
+    ) -> Result<Report> {
+        if !TRANSCRIPT.get() {
+            return call(proof, output, argv, cwd, label, env, any_exit);
+        }
+        let fixture: Value = serde_json::from_str(include_str!("../tests/resource-oracles.json"))?;
+        let source = fixture["source"].as_str().unwrap();
+        let commands = proof["commands"].as_array_mut().unwrap();
+        let pid = 1_000_000 + u32::try_from(commands.len())?;
+        ensure!(cwd == output.join("runs") && argv.first() == Some(&path(output.join("fixture"))));
+        ensure!(any_exit == (label == "ample-space-control"));
+        let stdout = cwd.join(format!("{label}.stdout"));
+        let mut bytes = Vec::new();
+        if label == "near-cap-seed" {
+            let seed = output.join("seed");
+            ensure!(argv[1..] == [path(&seed)]);
+            fs::create_dir(&seed)?;
+            for (name, len) in [
+                ("source.wdb", 66_154_496),
+                ("backup.wdb", 63_074_304),
+                ("restored.wdb", 0),
+                ("compact.wdb", 0),
+                ("rejected-backup.wdb", 0),
+            ] {
+                fs::File::create_new(seed.join(name))?.set_len(len)?;
+            }
+            for row in fixture["compound"]["native"].as_array().unwrap() {
+                writeln!(bytes, "{row}")?;
+            }
+        } else {
+            let [_, dir, image, mode, op, tail @ ..] = argv.as_slice() else {
+                anyhow::bail!("missing phase arguments")
+            };
+            let data = Path::new(dir);
+            ensure!(data.parent() == Some(output) && Path::new(image).parent() == Some(data));
+            let mode = mode.to_str().unwrap();
+            let op = op.to_str().unwrap();
+            match label {
+                "retry-exchange" => ensure!((mode, op) == ("namespace-failure-child", "0")),
+                "ample-space-control" => ensure!((mode, op) == ("space-fail", "backup")),
+                _ => ensure!(label == format!("{mode}-{op}")),
+            }
+            if op == "advanced-source" {
+                ensure!(tail == ["changed"]);
+            } else {
+                ensure!(tail.is_empty());
+            }
+            let source_file = data.join("source.wdb");
+            let backup = data.join("backup.wdb");
+            let partial = if op == "compact" {
+                data.join(".wdb-compact-local")
+            } else {
+                data.join(format!("failed-{op}.wdb"))
+            };
+            let expected = if mode == "space-check" {
+                match op {
+                    "initial-source"
+                    | "full-source"
+                    | "retry-source"
+                    | "cleaned-source"
+                    | "advanced-source"
+                    | "retried-compact"
+                    | "full-source-backup"
+                    | "full-source-restore"
+                    | "full-source-compact" => "source.wdb",
+                    "initial-backup"
+                    | "full-backup"
+                    | "final-backup"
+                    | "cleaned-backup"
+                    | "full-backup-backup"
+                    | "full-backup-restore"
+                    | "full-backup-compact" => "backup.wdb",
+                    "full-scratch" | "retry-preserved-scratch" => ".wdb-compact-local",
+                    "ample-space-backup" => "failed-backup.wdb",
+                    "retried-backup" => "retry-backup.wdb",
+                    "retried-restore" => "retry-restore.wdb",
+                    _ => anyhow::bail!("unexpected check label {op}"),
+                }
+            } else {
+                "source.wdb"
+            };
+            ensure!(Path::new(image) == data.join(expected));
+            let row = match (mode, op) {
+                ("space-check", _) | ("space-advance", "advanced") => {
+                    ensure!(Path::new(image).is_file());
+                    if mode == "space-advance" {
+                        OpenOptions::new()
+                            .append(true)
+                            .open(&source_file)?
+                            .write_all(b"X")?;
+                    }
+                    let state = if matches!(op, "advanced" | "advanced-source") {
+                        "faults"
+                    } else {
+                        "inspect"
+                    };
+                    let mut row = fixture["compound"][state][0].clone();
+                    row["phase"] = json!(format!("space_{op}"));
+                    row["detail"] = json!({"fresh_process":true});
+                    Some(row)
+                }
+                ("space-fail", "backup") if any_exit => {
+                    ensure!(!data.join("ballast").exists());
+                    fs::copy(&backup, &partial)?;
+                    fs::write(
+                        cwd.join(format!("{label}.stderr")),
+                        "Result::unwrap_err() CompactionStats",
+                    )?;
+                    None
+                }
+                ("space-fail", "backup" | "restore" | "compact") => {
+                    ensure!(data.join("ballast").exists());
+                    fs::File::create_new(&partial)?.set_len(oracle::MIB)?;
+                    Some(
+                        json!({"stage":"fail","operation":op,"pid":pid,"error":14,"category":"DiskFull","raw":28,"native_operation":"Write","partial_bytes":1048576,"source_unchanged":true,"backup_unchanged":true}),
+                    )
+                }
+                ("space-retry", "backup" | "restore" | "compact") => {
+                    ensure!(!data.join("ballast").exists() && partial.exists());
+                    let dest = if op == "compact" {
+                        source_file
+                    } else {
+                        data.join(format!("retry-{op}.wdb"))
+                    };
+                    fs::copy(&backup, &dest)?;
+                    Some(
+                        json!({"stage":"retry","operation":op,"pid":pid,"partial_rejected":true,"existing_rejected":op!="compact","partial_preserved":true,"matches_backup":true}),
+                    )
+                }
+                ("space-retire", "backup" | "restore" | "compact") => {
+                    fs::remove_file(partial)?;
+                    if op != "compact" {
+                        fs::remove_file(data.join(format!("retry-{op}.wdb")))?;
+                    }
+                    Some(
+                        json!({"stage":"retire","operation":op,"pid":pid,"owned_outputs_removed":true}),
+                    )
+                }
+                ("namespace-failure-child", "0") if label == "retry-exchange" => {
+                    use std::os::unix::fs::PermissionsExt;
+                    ensure!(!data.join("ballast").exists());
+                    let dest = data.join("replacement");
+                    fs::copy(&backup, &dest)?;
+                    fs::set_permissions(&dest, fs::Permissions::from_mode(0o640))?;
+                    fs::rename(dest, source_file)?;
+                    writeln!(bytes, "namespace compaction completed")?;
+                    None
+                }
+                _ => anyhow::bail!("unexpected transcript phase {mode} {op}"),
+            };
+            if let Some(row) = row {
+                writeln!(bytes, "{row}\n{}", oracle::completion(mode, source))?;
+            }
+        }
+        fs::write(stdout, bytes)?;
+        commands.push(json!({"transcript":label,"pid":pid}));
+        write_proof(output, proof)?;
+        Ok(Report {
+            pid: Some(pid),
+            exit: Some(if any_exit { 101 } else { 0 }),
+            cleanup_verified: true,
+            ..Report::default()
+        })
+    }
+
+    pub(super) fn host_volume(root: &Path) -> Result<Value> {
+        ensure!(root.is_dir());
+        Ok(json!({"fixture":"host"}))
+    }
+
+    pub(super) fn with_volume(
+        proof: &mut Value,
+        output: &Path,
+        _: &BTreeMap<OsString, OsString>,
+        body: impl FnOnce(&mut Value, &Path) -> Result<()>,
+    ) -> Result<()> {
+        let dir = Scratch::new(output, "pressure-transcript")?;
+        proof["private_volume"] = json!({"fixture":"directory"});
+        body(proof, dir.path())
+    }
+
+    pub(super) fn remount(
+        proof: &mut Value,
+        _: &Path,
+        _: &BTreeMap<OsString, OsString>,
+    ) -> Result<Value> {
+        ensure!(proof["private_volume"]["fixture"] == "directory");
+        Ok(json!({"fixture":"reopen"}))
+    }
+
+    pub(super) fn fill(data: &Path, path: &Path, new: bool) -> Result<(u64, u64)> {
+        ensure!(path == data.join("ballast"));
+        if new {
+            OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(path)?
+                .write_all(&[42; 4096])?;
+        }
+        ensure!(fs::read(path)? == [42; 4096]);
+        Ok((4096, 0))
+    }
+
+    pub(super) fn space(data: &Path) -> Result<u64> {
+        ensure!(data.is_dir());
+        if !data.join("ballast").exists() {
+            return Ok(96 * oracle::MIB);
+        }
+        let mut available = 8 * oracle::MIB;
+        for entry in fs::read_dir(data)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with("failed-") || name.starts_with(".wdb-compact-") {
+                available = available.saturating_sub(entry.metadata()?.len());
+            }
+        }
+        Ok(available)
+    }
+}
+#[cfg(all(test, target_os = "macos"))]
+use offline_disk::{feed, fill as fixture_fill, space as fixture_fs};

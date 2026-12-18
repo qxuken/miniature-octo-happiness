@@ -51,6 +51,22 @@ fn key(row: &Value) -> (String, String) {
     (row["id"].as_str().unwrap().into(), op)
 }
 
+fn completed(op: &str, name: &str, row: &Value) -> bool {
+    let pass = json!(["survived", true]);
+    let fail = json!(["assertion", true]);
+    let trials = if op.starts_with("next-") {
+        json!([pass, pass, pass, pass, fail, fail, pass, fail])
+    } else if op.starts_with("prefix-") {
+        json!([pass, pass, pass, pass, fail, fail, fail])
+    } else if op == "propagate" || op.starts_with("later-") {
+        json!([pass, pass, fail, fail])
+    } else {
+        return false;
+    };
+
+    row["test"] == name && row["outcomes"] == trials
+}
+
 // The two negative propagation controls and the loop omissions must be
 // activated assertions. A next-call omission also needs its first survivor.
 fn agrees(expected: &Pins, full: &[Value], short: &[Value]) -> bool {
@@ -74,21 +90,8 @@ fn agrees(expected: &Pins, full: &[Value], short: &[Value]) -> bool {
             {
                 return false;
             }
-        } else {
-            let pass = json!(["survived", true]);
-            let fail = json!(["assertion", true]);
-            let trials = if k.1.starts_with("next-") {
-                json!([pass, pass, pass, pass, fail, fail, pass, fail])
-            } else if k.1.starts_with("prefix-") {
-                json!([pass, pass, pass, pass, fail, fail, fail])
-            } else if k.1 == "propagate" || k.1.starts_with("later-") {
-                json!([pass, pass, fail, fail])
-            } else {
-                return false;
-            };
-            if row != explored || row["test"] != name || row["outcomes"] != trials {
-                return false;
-            }
+        } else if row != explored || !completed(&k.1, &name, row) {
+            return false;
         }
     }
     pending.is_empty()
@@ -256,23 +259,7 @@ fn check_replays() {
     let dir = scope().directory();
     let mut gaps = String::from("id\tprofile\thistorical_target\tstate\ttrials\n");
     let probe = super::super::fingerprint();
-    // Independently pin the runner inputs so two equally stale reports fail.
-    let mut runner = Sha256::new();
-    for name in [
-        "tier_a",
-        "switches",
-        "propagation",
-        "flow_probe",
-        "loop_probe",
-        "loops",
-        "redirect",
-    ] {
-        runner.update(
-            fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/trace/{name}.rs")))
-                .unwrap(),
-        );
-    }
-    let runner = format!("{:x}", runner.finalize());
+    let runner = runner_digest();
     for mode in ["debug", "release"] {
         let obs = read(&format!("observed/{mode}/observations.json"));
         assert_eq!(obs["profile"], mode);
@@ -329,3 +316,26 @@ fn check_replays() {
     assert_eq!(gaps.lines().count(), 1 + open * 2);
     fs::write(root.join(dir).join("gap-trials.tsv"), gaps).unwrap();
 }
+
+fn runner_digest() -> String {
+    // Independently pin the runner inputs so two equally stale reports fail.
+    let mut runner = Sha256::new();
+    for name in [
+        "tier_a",
+        "switches",
+        "propagation",
+        "flow_probe",
+        "loop_probe",
+        "loops",
+        "redirect",
+    ] {
+        runner.update(
+            fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/trace/{name}.rs")))
+                .unwrap(),
+        );
+    }
+    format!("{:x}", runner.finalize())
+}
+
+#[path = "queue.rs"]
+mod queue;

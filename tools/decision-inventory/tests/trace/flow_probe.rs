@@ -44,26 +44,29 @@ struct Faults<E> {
     labels: [String; 2],
 }
 
+fn pair<E: 'static, T: Display + 'static>(expected: T, substituted: T) -> Option<Faults<E>> {
+    let labels = [expected.to_string(), substituted.to_string()];
+    if labels[0] == labels[1] || !labels.iter().all(|s| later(s)) {
+        return None;
+    }
+    let convert = |v: T| {
+        (Box::new(v) as Box<dyn Any>)
+            .downcast::<E>()
+            .ok()
+            .map(|v| *v)
+    };
+    Some(Faults {
+        expected: convert(expected)?,
+        substituted: convert(substituted)?,
+        labels,
+    })
+}
 fn faults<E: 'static>() -> Option<Faults<E>> {
     use std::any::TypeId;
-    fn pair<E: 'static, T: Display + 'static>(expected: T, substituted: T) -> Option<Faults<E>> {
-        let labels = [expected.to_string(), substituted.to_string()];
-        if labels[0] == labels[1] || !labels.iter().all(|s| later(s)) {
-            return None;
-        }
-        let convert = |v: T| {
-            (Box::new(v) as Box<dyn Any>)
-                .downcast::<E>()
-                .ok()
-                .map(|v| *v)
-        };
-        Some(Faults {
-            expected: convert(expected)?,
-            substituted: convert(substituted)?,
-            labels,
-        })
-    }
     let ty = TypeId::of::<E>();
+    if let Some(values) = target_faults::<E>() {
+        return Some(values);
+    }
     if ty == TypeId::of::<std::num::ParseIntError>() {
         return pair(
             "".parse::<u64>().unwrap_err(),

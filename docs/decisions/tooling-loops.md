@@ -36,6 +36,8 @@ item. They do not establish natural empty or singleton inputs, the identity
 of every value, rejection of malformed items, all cleanup effects, or
 compiler MC/DC. Keep the natural event report separate.
 
+The macOS pressure controller uses scripted command receipts and private files. Resource campaign fixtures replay copy and observation rows. Only the selected iterator is shortened. A passing trial says nothing about a live volume or peer.
+
 ## Source pins
 
 | Source | SHA-256 |
@@ -106,6 +108,7 @@ compiler MC/DC. Keep the natural event report separate.
 | `xtask/src/quota_host.rs` | `a10d5cdb3722771de8b5a4e683b90fdc7e772dd3c13e2a25d8f408999de656c9` |
 | `xtask/src/quota_oracle.rs` | `2e2be7f19cfd404eabe99e716a53f5eb97558b68431da95f1ba29b4ecc5c9bf9` |
 | `xtask/src/quota_writeback.rs` | `946fba589218567fc275f45e648b8fed8cb87a91ef1dcc3a3bbf071b0fe2d4b4` |
+| `xtask/src/maintenance_space.rs` | `402ec5e967227f12fc6e901e393fdedb253bef1bb235b510a94f8948753b43a0` |
 
 | Status | Target | Source span | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -262,3 +265,7 @@ compiler MC/DC. Keep the natural event report separate.
 | E | xtask::xtask | xtask/src/quota_oracle.rs:305:5–305:8 | 12201..12204 | for_iteration | owned_loops | prefix-0=quota_oracle::tests_local::loop_inventory_requires_every_owner_in_order_and_exact_mount_identity |
 | E | xtask::xtask | xtask/src/quota_oracle.rs:134:5–134:8 | 4461..4464 | for_iteration | verify_probe | next-0=quota_oracle::tests_local::identity_probe_needs_headroom_in_both_space_measurements |
 | E | xtask::xtask | xtask/src/quota_writeback.rs:596:9–596:12 | 19180..19183 | for_iteration | qualify | prefix-0=quota_host::writeback::tests_local::offline_publication_distinguishes_retry_from_witness_repair |
+| E | xtask::xtask | xtask/src/maintenance_space.rs:1122:9–1122:12 | 41038..41041 | for_iteration | qualify | prefix-0=maintenance_space::native::tests_workloads::protected_images_survive_all_three_partial_copies_and_retries |
+| E | xtask::xtask | xtask/src/maintenance_space.rs:1419:13–1419:16 | 53215..53218 | for_iteration | run | prefix-0=maintenance_space::native::tests_workloads::cleanup_checks_publication_while_ballast_stays_present |
+| E | xtask::xtask | xtask/src/resource_campaign.rs:753:5–753:8 | 28493..28496 | for_iteration | check_breadth | next-0=resource_campaign::tests_planning::breadth_copies_must_match_the_backup_and_the_concurrent_reopen_size |
+| E | xtask::xtask | xtask/src/resource_campaign.rs:203:5–203:8 | 6930..6933 | for_iteration | observe_with | next-0=resource_campaign::tests_planning::existing_observation_report_is_rejected_before_dispatch |

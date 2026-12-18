@@ -330,10 +330,62 @@ fn nested_tests_cannot_move_inventoried_code() {
     assert_eq!(&src[at..], "} fn last(){ if true {} }");
 }
 
+// Feed private pressure transcripts to the APFS controller only. Keep the
+// actual native helpers, the ignored native ballast test and all spans intact.
+fn maintenance_transcript(src: &str) -> String {
+    let (helpers, controller) = src.split_once("    fn headroom(").unwrap();
+    let mut out = controller.to_owned();
+    for (from, to, count) in [
+        (
+            "macos_volume::with_volume(",
+            "offline_disk::with_volume(",
+            1,
+        ),
+        ("macos_volume::remount(", "offline_disk::remount(", 2),
+        (
+            "macos_volume::host_volume(",
+            "offline_disk::host_volume(",
+            1,
+        ),
+        ("bounded_fill(data,", "fixture_fill(data,", 5),
+        ("free_space(data)", "fixture_fs(data)", 4),
+    ] {
+        assert_eq!(from.len(), to.len());
+        assert_eq!(out.matches(from).count(), count, "{from}");
+        out = out.replace(from, to);
+    }
+    // The trailing public re-export is outside the inline module.
+    let body = out.split_once("pub use native::bounded_fill;").unwrap().0;
+    for native in ["macos_volume::", "bounded_fill", "free_space"] {
+        assert!(!body.contains(native), "unadapted {native}");
+    }
+    // Only the scripted workloads supply command replies. The other
+    // maintenance fixtures still execute the original bounded process call.
+    assert_eq!(helpers.matches("let report = call(").count(), 1);
+    let helpers = helpers.replace("let report = call(", "let report = feed(");
+    format!("{helpers}    fn headroom({out}")
+}
+
+#[test]
+fn maintenance_adapter_requires_the_exact_controller_calls() {
+    let src = include_str!("../../../xtask/src/maintenance_space.rs");
+    let out = maintenance_transcript(src);
+    assert_eq!(out.len(), src.len());
+    assert_eq!(out.find("fn run("), src.find("fn run("));
+    assert_eq!(out.matches("offline_disk::remount(").count(), 2);
+    assert_eq!(out.matches("let report = feed(").count(), 1);
+    let stale = src.replacen("macos_volume::remount(", "changed::remount(", 1);
+    assert!(std::panic::catch_unwind(|| maintenance_transcript(&stale)).is_err());
+}
+
 // Preserve all decision locations. The normal plan suite exercises
 // the catalog fixtures without instrumentation.
 fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
     let mut out = src.to_owned();
+    if cfg!(target_os = "macos") && file == "xtask/src/maintenance_space.rs" {
+        out = maintenance_transcript(src);
+        out.push_str("\n#[cfg(test)] const PRIVATE_TRANSCRIPT: () = ();\n");
+    }
     if file == "tools/decision-inventory/src/main.rs" {
         // Unit tests cannot set argv. Swap only the iterator source in
         // the disposable CLI, leaving all parsing and error handling intact.
@@ -456,6 +508,22 @@ fn instrument(root: &Path, inventory: &Value, target: &str) -> Vec<(String, Stri
 }
 
 const TARGETS: &[(&str, &str, &[&str])] = &[
+    // Run named fixtures in addition to the original CLI examples below.
+    (
+        "weekend-db::typed",
+        "Cargo.toml",
+        &["-p", "weekend-db", "--example", "typed"],
+    ),
+    (
+        "weekend-db::study_progress",
+        "Cargo.toml",
+        &["-p", "weekend-db", "--example", "study_progress"],
+    ),
+    (
+        "weekend-db::crdt_policy_migration",
+        "Cargo.toml",
+        &["-p", "weekend-db", "--example", "crdt_policy_migration"],
+    ),
     (
         "xtask::xtask",
         "Cargo.toml",
@@ -574,7 +642,7 @@ fn observe_tooling() {
         let originals = instrument(&copy, &inventory, &target);
         let runs = example(&copy, name, marker, || command("Cargo.toml", "run"));
         println!("{target} {runs} passed");
-        suites.insert(target, runs);
+        *suites.entry(target).or_default() += runs;
         for (path, src) in originals {
             fs::write(copy.join(path), src).unwrap();
         }

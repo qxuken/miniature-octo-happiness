@@ -1,5 +1,80 @@
 # Work remaining after the first review checkpoints
 
+## Tier A replay across the 4,126 open sites on 18 December 2026
+
+Starting at #125 (`7168d870`), the two partitions covered every open
+ID exactly once in the [review queue](tooling-review.md#triage-a-whole-replay-partition).
+The [qualification summary](qualification.md) now records **3,804 open**
+after 322 new bindings across 16 files. All 13,593 IDs and the source set
+stayed fixed. Reconciliation matched the other 13,271 records after
+adjusting ledger line numbers.
+
+| Evidence | New decisions | Complete natural outcomes in both macOS builds |
+| --- | ---: | ---: |
+| [Propagation at the owner return](decisions/tooling-propagation.md) | 261 | 37 |
+| [Bounded iteration and omitted second item](decisions/tooling-loops.md) | 4 | 0 |
+| [Assertion controls](decisions/tooling-observed-tier-a.md) | 57 | 57 |
+| Total | 322 | 94 |
+
+Both macOS profiles reached 190 previously unseen sites and retained
+every earlier observation at the site level. Of the new bindings, 142
+used newly reached sites. The rest reused existing reach with new
+controls or witnesses. There are 255 additions in xtask, 43 in the
+typed and CRDT examples, 23 in the compound resource binary and one in
+the fuzz library. The Linux quota partition reproduced its reviewed
+bindings and added none.
+
+The maintenance fixtures use private files of the expected lengths and
+check SHA-256 digests. The test copy redirects pressure readings, mounts,
+remounts and command replies to scripts or in-memory transcripts while
+preserving source spans. A supervised child still supplies the namespace
+readiness gate. The resource fixtures feed typed storage errors to the
+controller and use small real databases for retries. No physical storage
+fault or live volume is qualified by these results. These controls do
+not measure compiler MC/DC.
+
+### Verification
+
+- Rust 1.100.0 on macOS arm64 passed 1,635 workspace tests with 21
+  ignored per profile, formatting, inventory Clippy and the Windows MSVC
+  compile check. The full assertion runs each hit a 20-second baseline
+  timeout during concurrent work. The same binaries passed isolated
+  reruns in 11.87 seconds for resource evidence and 16.88 seconds for
+  partial-copy maintenance. Both full campaigns then passed separately
+  with the original deadline and output limit. Avoid overlapping these
+  disk-heavy runs with compilation.
+- macOS arm64 and Docker Linux arm64 passed the inventory and plan suites
+  in debug and release. Both checked 3,783 named bindings, 2,141 tooling
+  pairs and all 8,571 Tier A models. Inventory and reconciliation files
+  matched byte for byte. Linux passed the operational smoke tests.
+- All 12 pinned runs matched discovery. In each profile macOS verified
+  962 assertion controls at 602 decisions, 148 loops in 1,056 trials
+  and 2,763 propagation bindings in 11,052 trials. Linux verified 129
+  assertion controls at 56 decisions, nine loops and 205 propagation
+  bindings. The two final gap reports contained 7,036 and 572 rows
+  respectively, covering all 3,804 remaining IDs in both profiles
+  without a duplicate or missing pair.
+
+### Next fixtures and controls
+
+The queue classifies each open site once. Target admission takes priority
+over missing observations. A failed trial retains its exact profile and
+outcome for inspection.
+
+| Next step | Sites | Where to start |
+| --- | ---: | --- |
+| Reach the site in a fixture | 1,610 | Linux quota host, Windows trace and platform fault controllers |
+| Supply a missing natural input | 940 | Supervisor reports, replica progress and inventory discovery |
+| Inspect failed or inconsistent trials | 823 | 290 loops and 71 propagation sites, including failures observed outside the selected assertion |
+| Review target admission | 263 | 16 targets outside the historical list, including the standalone resource binary |
+| Add an eligible control | 168 | Process lifecycle boundaries and unsupported match arms |
+
+The standalone resource binary still has four successful loop proposals
+and one predicate proposal outside the admitted targets. An assertion
+that detects omission of the first item alone cannot close a loop.
+The remaining contracts include 1,310 propagation sites, 559 loops,
+1,430 predicates and 505 other decisions.
+
 ## Linux quota controllers on 17 December 2026
 
 Starting at the merge of #124 (`48311cd7`), the [Tier A queue](qualification.md)
