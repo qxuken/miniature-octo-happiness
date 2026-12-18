@@ -1,5 +1,71 @@
 # Work remaining after the first review checkpoints
 
+## Tier A replay after stack #127 on 18 December 2026
+
+Starting from merged main `9bb27220`, the [review queue](tooling-review.md#triage-a-whole-replay-partition)
+covered all 3,804 open decisions. **191 new bindings across 66 files
+leave [3,613 open](qualification.md)**. The source set and all 13,593
+decision IDs stayed fixed. Reconciliation matched the other 13,402
+records after accounting for ledger line numbers.
+
+| Evidence | New decisions | Complete natural outcomes in both profiles |
+| --- | ---: | ---: |
+| [Assertion controls](decisions/tooling-observed-tier-a.md) | 125 | 125 |
+| [Propagation at the owner return](decisions/tooling-propagation.md) | 34 | 8 |
+| [Bounded iteration and omitted second item](decisions/tooling-loops.md) | 32 | 3 |
+| Total | 191 | 136 |
+
+The new assertions use 160 controls. Of these, 24 flip the second
+evaluation and ten suppress the second successful pattern binding.
+Fourteen loops needed a later invocation to catch a lost second item.
+For example, the benchmark workload survived separate omissions on
+calls 0, 1 and 2 before its assertion failed on call 5. Each attempt
+ran in a fresh process. The other 18 loops detected the first omission.
+The [replay protocol](tooling-review.md#bounded-loop-replay) keeps the
+survivors and their call indices in the evidence.
+
+The 55 bindings with incomplete natural outcomes cover injected errors
+or bounded iterator inputs. Those missing natural cases remain visible
+in the observation reports. These are tooling tests. Compiler MC/DC,
+native storage faults and release qualification remain separate.
+
+### Verification
+
+- Rust 1.100.0 on macOS arm64 passed 1,635 workspace tests per profile
+  with 21 ignored, formatting, inventory Clippy and a Windows MSVC
+  cross-compile of the inventory tests. The portable receipt parser now
+  builds without the Unix subprocess runner.
+- macOS and Docker Linux arm64 passed the inventory and plan suites in
+  debug and release. Both checked 3,974 named decisions, 1,999 tooling
+  pairs and 8,571 Tier A models. The inventories matched byte for byte.
+  macOS reused the matching source observations from #126. Linux ran
+  fresh observations and operational smoke tests.
+- All 12 pinned runs matched discovery. Per profile macOS verified 1,120
+  assertion controls at 725 decisions, 180 loops in 1,305 trials and
+  2,795 propagation bindings in 11,180 trials. Linux verified 131
+  assertion controls at 58 decisions, nine loops and 207 propagation
+  bindings. Linux contributed four of the 191 additions.
+- Discarded macOS runs hit the 20-second deadline during maintenance
+  and offline compiler fixtures. Isolated propagation trials on the
+  same binaries passed in 4.90, 4.72 and 6.18 seconds. Complete runs
+  passed separately with the original timeout and 1 MiB output limit.
+  Schedule the heavy campaigns separately on a quiet host.
+
+### Next work
+
+The two queues partition all 3,613 remaining IDs. The gap reports
+contain 6,662 macOS and 564 Linux rows, exactly one per ID and profile.
+Start with missing inputs and previously unreached paths. Replaying
+the same fixtures cannot reach them.
+
+| Next step | Sites |
+| --- | ---: |
+| Reach a site in a fixture | 1,610 |
+| Supply a missing natural input | 927 |
+| Inspect failed or inconsistent trials | 653 |
+| Review target admission | 263 |
+| Add an eligible control | 160 |
+
 ## Tier A replay across the 4,126 open sites on 18 December 2026
 
 Starting at #125 (`7168d870`), the two partitions covered every open

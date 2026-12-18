@@ -37,7 +37,7 @@ impl Frame {
         if site == chosen && ACTIVE.get() && !DONE.get() {
             let n = NEXT.get();
             NEXT.set(n + 1);
-            if slot == 0 || slot / 10 == n {
+            if slot == 0 || slot / 10 == n || (slot % 10 == 7 && n > slot / 10) {
                 frame.selected = Some((site, slot, n));
             }
         }
@@ -53,17 +53,22 @@ impl Frame {
             eprintln!("WDB_REPLAY_APPLIED {site}/{slot}");
         }
         std::iter::from_fn(move || {
-            let Some((site, slot, _)) = self.selected else {
+            let Some((site, slot, n)) = self.selected else {
                 return iter.next();
             };
             let mode = slot % 10;
             // The final trial runs the entire fixture. No prefix bound,
             // synthetic return or assertion in the probe can kill it.
-            if mode == 6 {
+            if mode == 6 || mode == 7 {
                 let item = iter.next()?;
                 self.pulled.set(self.pulled.get() + 1);
-                if self.pulled.get() == 2 {
+                // Mode 7 skips short calls. Even with recursive calls, only
+                // the first frame to pull a second item may omit it.
+                if self.pulled.get() == 2 && !DONE.replace(true) {
                     eprintln!("WDB_REPLAY_APPLIED {site}/{slot}");
+                    if mode == 7 {
+                        eprintln!("WDB_LOOP {site}/{slot} {n}");
+                    }
                     return iter.next();
                 }
                 return Some(item);

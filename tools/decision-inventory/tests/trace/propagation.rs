@@ -24,6 +24,7 @@ struct Instrument {
     bound: BTreeSet<usize>,
     tests: BTreeSet<String>,
     infer_callbacks: bool,
+    result_tail: Option<usize>,
 }
 
 impl Instrument {
@@ -42,7 +43,17 @@ impl Instrument {
 
     fn frame(&mut self, block: &syn::Block) {
         let count = self.bound.len();
+        // A direct tail expression inherits this frame's Result type.
+        // Do not infer the type of other collect() calls in the same body.
+        let outer = self.result_tail;
+        self.result_tail = match block.stmts.last() {
+            Some(syn::Stmt::Expr(syn::Expr::MethodCall(call), None)) => {
+                Some(call.method.span().byte_range().start)
+            }
+            _ => None,
+        };
         self.visit_block(block);
+        self.result_tail = outer;
         if self.bound.len() != count {
             self.edits.surround(
                 block.span().byte_range(),
@@ -118,9 +129,12 @@ impl<'a> Visit<'a> for Instrument {
         // A map directly collected into Result has its own return
         // boundary. Do not attribute a failed element to the caller.
         if e.method == "collect"
-            && let Some(args) = &e.turbofish
-            && let Some(syn::GenericArgument::Type(syn::Type::Path(ty))) = args.args.first()
-            && ty.path.segments.last().is_some_and(|s| s.ident == "Result")
+            && match &e.turbofish {
+                Some(args) => matches!(args.args.first(),
+                    Some(syn::GenericArgument::Type(syn::Type::Path(ty)))
+                    if ty.path.segments.last().is_some_and(|s| s.ident == "Result")),
+                None => self.result_tail == Some(e.method.span().byte_range().start),
+            }
             && let syn::Expr::MethodCall(map) = e.receiver.as_ref()
             && map.method == "map"
             && map.args.len() == 1
@@ -183,6 +197,11 @@ fn allowed(target: &str, file: &str, owner: &str, test: &str) -> bool {
     }
     if target == "xtask::xtask" && local_fixture(test) {
         match file {
+            "xtask/src/mutations/windows_receipt.rs"
+                if owner == "coordinator" && test.starts_with("r1_plan::qualify::") =>
+            {
+                return true;
+            }
             "xtask/src/trace_process.rs"
                 if test.starts_with("maintenance_space::native::tests_workloads::") =>
             {
@@ -203,6 +222,21 @@ fn allowed(target: &str, file: &str, owner: &str, test: &str) -> bool {
         return false;
     }
     match file {
+        "xtask/src/macos_volume.rs" => {
+            owner == "retry_detach"
+                && test
+                    == "macos_volume::tests::detach_retries_only_clean_busy_and_requires_a_clean_success"
+        }
+        "xtask/src/monthly_workload.rs" => {
+            owner == "row"
+                && test
+                    == "monthly_workload::tests::revised_day_records_distinguish_receipt_resume_from_full_replay"
+        }
+        "xtask/src/study_upgrade.rs" => {
+            owner == "fixture"
+                && test
+                    == "study_upgrade::tests::fixture_requires_one_native_binary_seam_and_preserves_public_oracles"
+        }
         "xtask/src/qualification_net.rs" => matches!(owner, "ready_line" | "loopback_address"),
         "xtask/src/delivery.rs" => matches!(
             owner,
@@ -333,7 +367,11 @@ pub(super) fn prepare(
         let src = fs::read_to_string(&path).unwrap();
         let mut edit = Instrument {
             sites: pending.remove(file.as_str()).unwrap_or_default(),
-            infer_callbacks: prefix == "examples/" || file == "xtask/src/coverage.rs",
+            infer_callbacks: prefix == "examples/"
+                || matches!(
+                    file.as_str(),
+                    "xtask/src/coverage.rs" | "xtask/src/delivery_matrix.rs"
+                ),
             tests: tests.clone(),
             ..Default::default()
         };
@@ -369,9 +407,34 @@ pub(super) fn prepare(
             output.push_str(include_str!("flow_probe.rs"));
             output.push_str("fn target_faults<E: 'static>() -> Option<Faults<E>> {");
             output.push_str(match target {
-                "xtask::xtask" => "let [a,b] = crate::replica_progress::replay_pair(); pair(a,b)",
-                "weekend-db::typed" => "use weekend_db::schema::Error; pair(Error::ReservedField(909), Error::UnknownField(910))",
-                "weekend-db::crdt_policy_migration" | "weekend-db::study_progress" => "use weekend_db::Error; pair(Error::Exhausted, Error::ForeignStore)",
+                // TOML's Display includes a trailing newline. Compare every
+                // byte of the real rendering instead of trimming a residual.
+                "xtask::xtask" => {
+                    r#"
+                    if std::any::TypeId::of::<E>() == std::any::TypeId::of::<toml::de::Error>() {
+                        let error = <toml::de::Error as serde::de::Error>::custom::<&str>;
+                        return pair(error("first TOML trial"), error("second TOML trial"));
+                    }
+                    let [a,b] = crate::replica_progress::replay_pair();
+                    pair(a,b)
+                "#
+                }
+                // The typed record's accessors return engine errors. Their
+                // owner wraps those variants in schema::Error::Engine via ?.
+                "weekend-db::typed" => {
+                    r#"
+                    use weekend_db::{Error as Engine, schema::Error};
+                    if let Some(mut faults) = pair::<E,_>(Engine::Exhausted, Engine::ForeignStore) {
+                        faults.labels = [Engine::Exhausted, Engine::ForeignStore]
+                            .map(|e| Error::Engine(e).to_string());
+                        return Some(faults);
+                    }
+                    pair(Error::ReservedField(909), Error::UnknownField(910))
+                "#
+                }
+                "weekend-db::crdt_policy_migration" | "weekend-db::study_progress" => {
+                    "use weekend_db::Error; pair(Error::Exhausted, Error::ForeignStore)"
+                }
                 _ => "None",
             });
             output.push('}');
@@ -384,9 +447,6 @@ pub(super) fn prepare(
             if target == "xtask::xtask" {
                 output.push_str(
                     r#"
-                    if _ty==std::any::TypeId::of::<toml::de::Error>() {
-                        return Box::new(<toml::de::Error as serde::de::Error>::custom(text));
-                    }
                     if _ty==std::any::TypeId::of::<regex::Error>() {
                         return Box::new(regex::Error::Syntax(text.into()));
                     }
@@ -598,6 +658,42 @@ fn collected_elements_have_a_different_boundary_from_the_caller() {
     let out = edit.edits.emit(src);
     assert_eq!(out.matches("Frame::default()").count(), 2);
     syn::parse_file(&out).unwrap();
+}
+
+#[test]
+fn only_the_direct_result_tail_infers_an_untyped_collection() {
+    let src = r#"
+        fn load() -> Result<Vec<u8>> {
+            let ignored: Option<Vec<_>> = xs.map(|x| Some(optional(x)?)).collect();
+            let _ = || { xs.map(|x| Some(optional(x)?)).collect() };
+            let _ = (|| -> Result<_> { xs.map(|x| Ok(inner(x)?)).collect() })();
+            rows.map(|x| { let value = check(x)?; Ok(value) }).collect()
+        }
+        fn skip() -> Option<Vec<u8>> { rows.map(|x| Some(optional(x)?)).collect() }
+    "#;
+    let mut edit = Instrument {
+        sites: src
+            .match_indices('?')
+            .enumerate()
+            .map(|(i, (at, _))| (at, i))
+            .collect(),
+        ..Default::default()
+    };
+    edit.visit_file(&syn::parse_file(src).unwrap());
+    assert_eq!(edit.bound, BTreeSet::from([2, 3]));
+    let out = edit.edits.emit(src);
+    assert_eq!(out.matches("Frame::default()").count(), 4);
+    syn::parse_file(&out).unwrap();
+}
+
+#[test]
+fn detach_replay_only_admits_the_scripted_retry_callback() {
+    let check = |owner, test| allowed("xtask::xtask", "xtask/src/macos_volume.rs", owner, test);
+    let fixture =
+        "macos_volume::tests::detach_retries_only_clean_busy_and_requires_a_clean_success";
+    assert!(check("retry_detach", fixture));
+    assert!(!check("detach", fixture));
+    assert!(!check("retry_detach", "macos_volume::tests::another"));
 }
 
 #[test]

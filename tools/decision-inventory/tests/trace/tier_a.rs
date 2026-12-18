@@ -13,6 +13,10 @@ use std::{
 };
 use syn::visit::Visit;
 
+#[path = "diagnostics.rs"]
+mod diagnostics;
+#[path = "loop_binding.rs"]
+pub(super) mod loop_binding;
 #[path = "loops.rs"]
 mod loops;
 #[path = "propagation.rs"]
@@ -328,6 +332,29 @@ struct Case {
     required: bool,
 }
 
+// One selector per process. Discovery may try alternative occurrences.
+// A pin must name exactly one of the selectors allowed for its operand.
+fn operators(first: &str) -> impl Iterator<Item = &str> {
+    let alternatives: &[&str] = match first {
+        "invert" => &["transition", "second"],
+        "gate" => &["second-gate"],
+        _ => &[],
+    };
+    std::iter::once(first).chain(alternatives.iter().copied())
+}
+
+fn selector(change: &str, slot: usize) -> usize {
+    let second = 1 << (usize::BITS - 2);
+    assert!(slot < second);
+    match change {
+        "transition" => slot | (1 << (usize::BITS - 1)),
+        "second" | "second-gate" => slot | second,
+        _ => slot,
+    }
+}
+
+const ASSERTION_WITNESSES: usize = 8;
+
 fn single_binding(d: &Value) -> bool {
     d["conditions"].as_array().is_some_and(|inputs| {
         inputs.len() == 1
@@ -374,7 +401,7 @@ fn edit(site: usize, d: &Value, e: &mut Edits, has_error: bool) -> Option<(&'sta
             e.surround(
                 first,
                 String::new(),
-                &format!(" && !crate::__changes::selected({site},0)"),
+                &format!(" && !crate::__changes::gate({site},0)"),
             );
             Some(("gate", 1))
         }
@@ -383,7 +410,7 @@ fn edit(site: usize, d: &Value, e: &mut Edits, has_error: bool) -> Option<(&'sta
             e.surround(
                 first,
                 String::new(),
-                &format!(" && !crate::__changes::selected({site},0)"),
+                &format!(" && !crate::__changes::gate({site},0)"),
             );
             Some(("gate", 1))
         }
@@ -496,7 +523,7 @@ fn prepare(
         let tests = leads(observations, id, None)
             .into_iter()
             .filter(|t| allowed(t))
-            .take(4)
+            .take(ASSERTION_WITNESSES)
             .chain(
                 hits.values()
                     .map(|v| v.as_str().unwrap())
@@ -523,15 +550,14 @@ fn prepare(
             for slot in 0..width {
                 let change = if change == "reject" && slot == 1 {
                     "accept"
-                } else if change == "invert"
-                    && pinned
-                        .as_ref()
-                        .is_some_and(|p| p[slot].0 == format!("transition/{slot}"))
-                {
-                    "transition"
                 } else {
                     change
                 };
+                let change = pinned.as_ref().map_or(change, |entries| {
+                    operators(change)
+                        .find(|op| entries[slot].0 == format!("{op}/{slot}"))
+                        .unwrap_or_else(|| panic!("unknown operator for {id} slot {slot}"))
+                });
                 let witnesses = if change == "redirect" {
                     leads(observations, id, Some(&slot.to_string()))
                         .into_iter()
@@ -560,7 +586,7 @@ fn prepare(
                         }
                         vec![test.to_owned()]
                     } else if change == "redirect" {
-                        witnesses.into_iter().take(4).collect()
+                        witnesses.into_iter().take(ASSERTION_WITNESSES).collect()
                     } else {
                         tests.iter().cloned().collect()
                     },
@@ -584,9 +610,19 @@ fn prepare(
         if target == super::FUZZ {
             changes.entry("fuzz/src/derive.rs").or_default();
         }
+        let tests = cases
+            .iter()
+            .flat_map(|c| &c.tests)
+            .map(|test| test.rsplit("::").next().unwrap().to_owned())
+            .collect::<BTreeSet<_>>();
         if let Some(prefix) = fixture_prefix(target) {
             for f in super::fixtures().keys().filter(|p| p.starts_with(prefix)) {
                 assert!(inventory["files"][f].is_string(), "untracked module {f}");
+            }
+            // A test may live in a different module from the operand it exercises.
+            for f in inventory["files"].as_object().unwrap().keys().filter(|p| {
+                p.starts_with(prefix) || (target == super::FUZZ && p.starts_with(super::DERIVES))
+            }) {
                 changes.entry(f).or_default();
             }
         }
@@ -598,7 +634,16 @@ fn prepare(
                 inventory["files"][file]
             );
             let instrumented = super::fixture_source(file, &src, inventory);
-            edits.visit_file(&syn::parse_file(&instrumented).unwrap());
+            let tree = syn::parse_file(&instrumented).unwrap();
+            edits.visit_file(&tree);
+            diagnostics::mark(&tree, &tests, &mut edits);
+            if file != entry
+                && file != "fuzz/src/derive.rs"
+                && edits.wraps.is_empty()
+                && instrumented == src
+            {
+                continue;
+            }
             let mut output = edits.emit(&instrumented);
             if file == entry {
                 output.push_str("\n#[allow(dead_code)] mod __changes {\n");
@@ -1019,38 +1064,39 @@ impl Runner<'_> {
                             }));
                             continue;
                         }
-                        let mut tests: Vec<_> = c.tests.iter().collect();
-                        for change in [c.change, "transition"] {
-                            let slot = if change == "transition" {
-                                c.slot | (1 << (usize::BITS - 1))
-                            } else {
-                                c.slot
-                            };
+                        let mut inactive = BTreeSet::new();
+                        for change in operators(c.change) {
+                            let slot = selector(change, c.slot);
                             let key = format!("{}/{slot}", c.site);
                             let mut trials = vec![];
-                            let mut survivors = vec![];
-                            for test in tests {
+                            let mut detected = false;
+                            for test in &c.tests {
+                                if inactive.contains(test) {
+                                    continue;
+                                }
                                 let status = self.run(test, Some(&key), &format!("case{lane}"));
                                 if c.required {
                                     assert_eq!(status, "assertion", "lost {key} for {test}");
                                 }
                                 trials.push(json!([test, status]));
                                 if status == "assertion" {
-                                    survivors.clear();
+                                    detected = true;
                                     break;
                                 }
-                                if status == "survived" {
-                                    survivors.push(test);
+                                // A constant trace can still have a second
+                                // evaluation. Exclude only tests that never
+                                // reached the operand in the first trial.
+                                if change == c.change && status == "inactive" {
+                                    inactive.insert(test);
                                 }
                             }
                             rows.push(json!({
                                 "id":inv["decisions"][c.site]["id"],
                                 "slot":c.slot,"change":change,"trials":trials
                             }));
-                            if change != "invert" || survivors.is_empty() {
+                            if detected || inactive.len() == c.tests.len() {
                                 break;
                             }
-                            tests = survivors;
                         }
                     }
                     rows
@@ -1133,6 +1179,8 @@ fn runner_hash() -> String {
     hash.update(include_bytes!("flow_probe.rs"));
     hash.update(include_bytes!("loop_probe.rs"));
     hash.update(include_bytes!("loops.rs"));
+    hash.update(include_bytes!("loop_binding.rs"));
+    hash.update(include_bytes!("diagnostics.rs"));
     hash.update(include_bytes!("redirect.rs"));
     format!("{:x}", hash.finalize())
 }
@@ -1176,11 +1224,7 @@ fn candidates(inv: &Value, obs: &Value, rows: &[Value]) -> BTreeMap<String, Stri
             .iter()
             .enumerate()
             .map(|(slot, &op)| {
-                let op = if op == "invert" && !detected.contains_key(&(id, op, slot)) {
-                    "transition"
-                } else {
-                    op
-                };
+                let op = operators(op).find(|&op| detected.contains_key(&(id, op, slot)))?;
                 let test = detected.get(&(id, op, slot))?;
                 if op == "redirect"
                     && !leads(obs, id, Some(&slot.to_string()))
@@ -1200,6 +1244,23 @@ fn candidates(inv: &Value, obs: &Value, rows: &[Value]) -> BTreeMap<String, Stri
         }
     }
     result
+}
+
+#[test]
+fn later_controls_still_require_a_typed_operand_and_a_named_detection() {
+    let inv = json!({"decisions":[{"id":"site","kind":"if","conditions":[{"source":"ok"}]}]});
+    let obs = json!({"rows":{"site":{"0":"t::a","1":"t::b"}}});
+    let trial = |change: &str, result: &str| json!({"id":"site","change":change,"slot":0,"trials":[["t::a",result]]});
+    let trials = [
+        trial("invert", "unwrap"),
+        trial("transition", "inactive"),
+        trial("second-gate", "assertion"),
+        trial("second", "assertion"),
+    ];
+    assert!(candidates(&inv, &obs, &trials[..3]).is_empty());
+    assert_eq!(candidates(&inv, &obs, &trials)["site"], "second/0=t::a");
+    assert_ne!(selector("transition", 0), selector("second", 0));
+    assert_ne!(selector("gate", 0), selector("second-gate", 0));
 }
 
 #[test]

@@ -22,6 +22,17 @@ pub fn selected(site: usize, slot: usize) -> bool {
     true
 }
 
+// Call only on a successful binding or a real operand evaluation. An
+// unrelated selector cannot advance the counter, even within this site.
+pub fn gate(site: usize, slot: usize) -> bool {
+    let second = slot | (1 << (usize::BITS - 2));
+    if choice() == Some((site, second)) {
+        static SEEN: AtomicBool = AtomicBool::new(false);
+        return SEEN.swap(true, Ordering::Relaxed) && selected(site, second);
+    }
+    selected(site, slot)
+}
+
 pub fn flip(site: usize, slot: usize, b: bool) -> bool {
     // The upper half of the selector space is reserved for the first
     // opposite outcome at this operand. Unrelated calls cannot seed it.
@@ -30,7 +41,7 @@ pub fn flip(site: usize, slot: usize, b: bool) -> bool {
         static FIRST: OnceLock<bool> = OnceLock::new();
         return b ^ (*FIRST.get_or_init(|| b) != b && selected(site, transition));
     }
-    b ^ selected(site, slot)
+    b ^ gate(site, slot)
 }
 
 pub fn omit<I: IntoIterator>(site: usize, iter: I) -> impl Iterator<Item = I::Item> {
