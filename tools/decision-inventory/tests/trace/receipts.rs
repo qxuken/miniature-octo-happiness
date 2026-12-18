@@ -2,6 +2,12 @@
 //! candidates. Discovery may try other tests first. A pin may not substitute
 //! one of those tests when the reviewed test no longer catches the change.
 use super::super::scope::{host, scope};
+// Receipts are portable even where the subprocess runner isn't built.
+#[cfg(unix)]
+use super::super::tier_a::loop_binding;
+#[cfg(not(unix))]
+#[path = "loop_binding.rs"]
+mod loop_binding;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::Path};
@@ -54,10 +60,12 @@ fn key(row: &Value) -> (String, String) {
 fn completed(op: &str, name: &str, row: &Value) -> bool {
     let pass = json!(["survived", true]);
     let fail = json!(["assertion", true]);
-    let trials = if op.starts_with("next-") {
-        json!([pass, pass, pass, pass, fail, fail, pass, fail])
-    } else if op.starts_with("prefix-") {
-        json!([pass, pass, pass, pass, fail, fail, fail])
+    let trials = if let Some(n) = loop_binding::survivors(op) {
+        let mut trials = vec![pass.clone(); 4];
+        trials.extend([fail.clone(), fail.clone()]);
+        trials.extend(std::iter::repeat_n(pass, n));
+        trials.push(fail);
+        Value::Array(trials)
     } else if op == "propagate" || op.starts_with("later-") {
         json!([pass, pass, fail, fail])
     } else {
@@ -68,7 +76,7 @@ fn completed(op: &str, name: &str, row: &Value) -> bool {
 }
 
 // The two negative propagation controls and the loop omissions must be
-// activated assertions. A next-call omission also needs its first survivor.
+// activated assertions. Later omissions also need all prior survivors.
 fn agrees(expected: &Pins, full: &[Value], short: &[Value]) -> bool {
     let index = full
         .iter()
@@ -327,6 +335,8 @@ fn runner_digest() -> String {
         "flow_probe",
         "loop_probe",
         "loops",
+        "loop_binding",
+        "diagnostics",
         "redirect",
     ] {
         runner.update(
@@ -339,3 +349,22 @@ fn runner_digest() -> String {
 
 #[path = "queue.rs"]
 mod queue;
+
+#[test]
+fn calls_need_every_activated_survivor_and_the_same_invocations() {
+    let pin = Pins::from([(("site".into(), "calls-0-2-4".into()), "t::a".into())]);
+    let rows = [json!({"id":"site","binding":"calls-0-2-4","test":"t::a",
+        "outcomes":[["survived",true],["survived",true],["survived",true],["survived",true],
+        ["assertion",true],["assertion",true],["survived",true],["survived",true],["assertion",true]]})];
+    assert!(agrees(&pin, &rows, &rows));
+    let mut other = rows.clone();
+    other[0]["binding"] = json!("calls-0-2-5");
+    assert!(!agrees(&pin, &rows, &other));
+    for i in 6..=8 {
+        let mut incomplete = rows.clone();
+        incomplete[0]["outcomes"][i][1] = json!(false);
+        assert!(!agrees(&pin, &incomplete, &incomplete));
+        incomplete[0]["outcomes"].as_array_mut().unwrap().remove(i);
+        assert!(!agrees(&pin, &incomplete, &incomplete));
+    }
+}

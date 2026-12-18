@@ -175,21 +175,16 @@ fn propagation(d: &Value, row: &str) -> bool {
             })
 }
 
+#[path = "../trace/loop_binding.rs"]
+mod loop_binding;
+
 fn bounded_loop(d: &Value, row: &str) -> bool {
     d["kind"] == "for_iteration"
         && row
             .strip_suffix(" |")
             .and_then(|r| r.rsplit_once(" | "))
-            .and_then(|(_, op)| {
-                op.strip_prefix("prefix-")
-                    .or_else(|| op.strip_prefix("next-"))
-            })
-            .and_then(|op| op.split_once('='))
-            .is_some_and(|(n, t)| {
-                qualified(t)
-                    && n.parse::<usize>()
-                        .is_ok_and(|i| i < usize::MAX / 10 - 1 && i.to_string() == n)
-            })
+            .and_then(|(_, op)| op.split_once('='))
+            .is_some_and(|(op, t)| qualified(t) && loop_binding::survivors(op).is_some())
 }
 
 fn single_binding(d: &Value) -> bool {
@@ -226,7 +221,11 @@ fn binding(d: &Value, row: &str) -> bool {
         let Some((op, test)) = entries.next().and_then(|v| v.split_once('=')) else {
             return false;
         };
-        let alternate = *operation == "invert" && op == format!("transition/{slot}");
+        let alternate = match *operation {
+            "invert" => op == format!("transition/{slot}") || op == format!("second/{slot}"),
+            "gate" => op == format!("second-gate/{slot}"),
+            _ => false,
+        };
         if (!alternate && op != format!("{operation}/{slot}")) || !qualified(test) {
             return false;
         }
@@ -240,6 +239,8 @@ fn evidence_needs_each_ordered_operator_and_a_qualified_test() {
     let loop_site = serde_json::json!({"kind":"for_iteration"});
     assert!(bounded_loop(&loop_site, "| E | prefix-0=tests::two |"));
     assert!(bounded_loop(&loop_site, "| E | next-0=tests::two |"));
+    assert!(bounded_loop(&loop_site, "| E | calls-0-1-7=tests::two |"));
+    assert!(!bounded_loop(&loop_site, "| E | calls-0-1-7=two |"));
     assert!(!bounded_loop(&loop_site, "| E | next-01=tests::two |"));
     assert!(!bounded_loop(&site, "| E | prefix-0=tests::two |"));
     assert!(!bounded_loop(&loop_site, "| E | prefix-02=tests::two |"));
@@ -264,6 +265,12 @@ fn evidence_needs_each_ordered_operator_and_a_qualified_test() {
     assert!(!binding(&guard, "| E | transition/0=tests::later |"));
     let pattern = serde_json::json!({"kind":"pattern_test"});
     assert!(binding(&pattern, "| E | gate/0=tests::matched |"));
+    assert!(binding(&guard, "| E | second-gate/0=tests::matched |"));
+    assert!(binding(&pattern, "| E | second-gate/0=tests::matched |"));
+    assert!(binding(&boolean, "| E | second/0=tests::later |"));
+    assert!(!binding(&boolean, "| E | second-gate/0=tests::later |"));
+    assert!(!binding(&pattern, "| E | second/0=tests::matched |"));
+    assert!(!binding(&boolean, "| E | second/1=tests::later |"));
     assert!(!binding(&pattern, "| E | invert/0=tests::matched |"));
     assert!(!binding(&pattern, "| E | gate/1=tests::matched |"));
     let valid = "| E | reject/0=tests::pass, accept/1=tests::reject |";

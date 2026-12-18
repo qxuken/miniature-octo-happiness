@@ -407,7 +407,7 @@ earn no credit. For a reviewed row, losing any outcome or detection fails
 the replay even if another test would catch it.
 
 The exploratory run keeps the first reporting thread per observed outcome
-and tries up to four more eligible leads, preferring small local fixtures.
+and tries up to eight more eligible leads, preferring small local fixtures.
 It skips incomplete natural rows. A pattern control gates a successful
 binding without constructing a value. An `if let` with a single binding
 and its nested pattern have separate site IDs. Each must activate and
@@ -421,11 +421,25 @@ A single surviving arm keeps the entire decision open. This check skips
 bindings, guards, attributed arms and unsupported patterns.
 
 For an ordinary Boolean the first trial inverts its first evaluation.
-If no test detects that change, surviving tests get one more trial.
+If no test detects that change, discovery can try other evaluations
+in fresh processes for tests that reached the operand.
 `transition` remembers the first value at the selected operand and inverts
 only its first opposite value. A constant trace cannot activate it.
-The report retains both attempts. A reviewed row pins the detecting
-operator as well as the operand and test.
+The `second` control instead counts evaluations of that exact operand
+and flips only the second. For patterns, `second-gate` counts successful
+bindings only. A second evaluation can expose a missing check even if
+the first change broke fixture setup. The report retains all attempts.
+A reviewed row pins just the detecting operator, operand and test.
+
+A custom message on `assert!` replaces the standard panic text. In
+disposable builds the [diagnostic pass](../tools/decision-inventory/tests/trace/diagnostics.rs)
+prefixes a literal message inside selected tests with `assertion failed: `.
+The pass leaves the condition, arguments and formatting intact and skips
+closures, nested functions and files with potentially conflicting macro
+imports or declarations. This relies on the reviewed modules using the
+standard macro, including through `super::*` imports. The baseline and
+mutation run with the same diagnostics. Generic panics and unwraps
+remain ineligible.
 
 A test that changes a child process
 without reporting its activation in the parent needs its own fixture.
@@ -530,7 +544,12 @@ protocol at invocation N. If the unbounded omission at N activates
 and the fixture passes cleanly, `next-N` can try the same omission
 at N+1 in a fresh process. This eighth trial must fail the original
 fixture assertion. The later call supplies no exhaustion evidence.
-Both profiles must reproduce the same sequence.
+If short calls intervene or an omission survives, discovery can try
+up to six later calls that actually pull two items. Each trial changes
+one call in a fresh process. A `calls-0-3-5` binding means that omissions
+at calls zero and three activated and survived separately, and an
+omission at call five triggered the named assertion. Every survivor
+must be clean. Both profiles must reproduce the same sequence.
 
 ```sh
 manifest=tools/decision-inventory/Cargo.toml
@@ -632,6 +651,11 @@ Only an exact match after conversion identifies either error. A later
 failure with the same message as either injected error disqualifies the
 trial.
 
+For a TOML parse error the sentinel includes its full rendered text,
+including the trailing newline. The typed example can inject an engine
+error before conversion and check its exact schema error wrapper at
+the return boundary.
+
 For the typed example, CRDT examples and replica progress controller,
 the runner uses pairs of distinct existing error variants. The disposable
 controller renders its private `Rejection` enum with its debug variant
@@ -646,8 +670,11 @@ probe. An error inside one of these callbacks qualifies
 only at its own boundary. The outer call needs a separate trial.
 For a synchronous `map` directly followed by
 `collect::<Result<_>>()`, an error inside the mapping closure is checked
-at the element return. The outer collection needs its own trial.
-In the example and coverage fixtures the probe also recognizes block
+at the element return. The same rule applies when a plain `collect()`
+is the direct tail expression of a known Result frame. A local variable
+or a nested, untyped closure does not inherit this inference.
+The outer collection needs its own trial.
+In the example, delivery matrix and coverage fixtures the probe also recognizes block
 callbacks ending in `Ok(...)` without an explicit result annotation.
 This inference stays disabled for process and maintenance controllers.
 The probe skips absence, unsupported conversions, other closures,

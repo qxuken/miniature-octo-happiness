@@ -29,7 +29,17 @@ For `prefix-N` all seven trials apply to the selected invocation N.
 For `next-N` the first omission activated and survived cleanly at N.
 An eighth process omits the second item at N+1 in the same test. This
 must trigger the fixture assertion. N+1 cannot supply the exhaustion
-evidence for N. Both profiles must reproduce every trial and binding.
+evidence for N.
+
+For `calls-N-I-…-J` the test survives an omission at N. Each subsequent
+trial starts a fresh process and waits for the first call after the
+previous index to pull a second item. Empty calls, singletons and calls
+that stop after one item cannot activate the change. The probe drops
+just that second item and reports the absolute call index. All attempts
+before J must activate and pass cleanly. J must trigger the named
+assertion. Stop after six additional attempts or any inconclusive trial.
+Use `next-N` for a detection at N+1. Both profiles must reproduce the
+same ordered indices and outcomes, including every survivor.
 
 These rows cover bounded loop behavior and sensitivity to a lost later
 item. They do not establish natural empty or singleton inputs, the identity
@@ -109,6 +119,12 @@ The macOS pressure controller uses scripted command receipts and private files. 
 | `xtask/src/quota_oracle.rs` | `2e2be7f19cfd404eabe99e716a53f5eb97558b68431da95f1ba29b4ecc5c9bf9` |
 | `xtask/src/quota_writeback.rs` | `946fba589218567fc275f45e648b8fed8cb87a91ef1dcc3a3bbf071b0fe2d4b4` |
 | `xtask/src/maintenance_space.rs` | `402ec5e967227f12fc6e901e393fdedb253bef1bb235b510a94f8948753b43a0` |
+| `fuzz/src/crdt.rs` | `d1e4d28b8725696dea685c90c8bc19961e07b8cc23b03c62acdb1b2902b57ad0` |
+| `xtask/src/incident_recovery.rs` | `31caed485012a32064b678a8813c2536b8af550f3396bab2cc9acde893397cdb` |
+| `xtask/src/mutations/receipt.rs` | `90d205e2a5b63fa25d149f7f2f1a4f65d5e0309d886f59bdf4e79f5ba65276ee` |
+| `xtask/src/mutations/windows_receipt.rs` | `63446c8e6801230d98b1502df2ae43b4f65223c42bb76e3036adaca215a07b9b` |
+| `xtask/src/serialization_scale.rs` | `396f0888a76395d2878c189d3a5a922206b0d055fa3b673cdaa84b88e36a78be` |
+| `xtask/src/study_upgrade.rs` | `7624ba2e3597701b188598d0619a48560c4c512c12c0ff84838cedaeb7734782` |
 
 | Status | Target | Source span | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -269,3 +285,35 @@ The macOS pressure controller uses scripted command receipts and private files. 
 | E | xtask::xtask | xtask/src/maintenance_space.rs:1419:13–1419:16 | 53215..53218 | for_iteration | run | prefix-0=maintenance_space::native::tests_workloads::cleanup_checks_publication_while_ballast_stays_present |
 | E | xtask::xtask | xtask/src/resource_campaign.rs:753:5–753:8 | 28493..28496 | for_iteration | check_breadth | next-0=resource_campaign::tests_planning::breadth_copies_must_match_the_backup_and_the_concurrent_reopen_size |
 | E | xtask::xtask | xtask/src/resource_campaign.rs:203:5–203:8 | 6930..6933 | for_iteration | observe_with | next-0=resource_campaign::tests_planning::existing_observation_report_is_rejected_before_dispatch |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/crdt.rs:150:9–150:12 | 5006..5009 | for_iteration | merge | calls-0-1-2=crdt::deterministic_crdt_inputs_replay |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/review.rs:357:9–357:12 | 13295..13298 | for_iteration | reconcile | calls-0-2=review::tests::catalog_review_keeps_zero_record_targets_and_pins_every_cargo_input |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/review.rs:385:9–385:12 | 14360..14363 | for_iteration | reconcile | prefix-1=review::tests::catalog_review_rejects_target_omissions_unknown_scopes_and_zero_count_changes |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/breadth.rs:215:13–215:16 | 6342..6345 | for_iteration | verify_values | calls-0-1-2=breadth::tests_local::seed_and_two_disjoint_writes_leave_the_early_views_intact |
+| E | xtask::xtask | xtask/src/benchmark.rs:112:5–112:8 | 3864..3867 | for_iteration | workload | calls-0-1-2-5=benchmark::tests::workload_requires_each_case_and_the_final_history_size_in_both_modes |
+| E | xtask::xtask | xtask/src/compatibility.rs:94:5–94:8 | 3001..3004 | for_iteration | overlay | prefix-0=compatibility::tests_workloads::archived_storage_runs_publish_each_writer_after_both_readers_preserve_bytes |
+| E | xtask::xtask | xtask/src/coordinator_recovery.rs:65:5–65:8 | 2028..2031 | for_iteration | artifacts | prefix-0=coordinator_recovery::tests_workloads::replay_moves_both_products_out_of_each_build_and_refuses_incomplete_schedules |
+| E | xtask::xtask | xtask/src/coverage_verify/tooling.rs:125:5–125:8 | 4971..4974 | for_iteration | receipt | calls-0-2=coverage_verify::tooling::tests::pinned_tooling_reports_bind_all_parents_and_recompute_file_totals |
+| E | xtask::xtask | xtask/src/helper_controls.rs:456:5–456:8 | 15400..15403 | for_iteration | run | prefix-0=helper_controls::tests_workloads::helper_campaign_records_both_profiles_and_only_approved_skips |
+| E | xtask::xtask | xtask/src/helper_controls.rs:109:5–109:8 | 3280..3283 | for_iteration | integration_registry | prefix-0=helper_controls::tests_workloads::helper_campaign_records_both_profiles_and_only_approved_skips |
+| E | xtask::xtask | xtask/src/helper_controls.rs:153:5–153:8 | 4647..4650 | for_iteration | discover | prefix-0=helper_controls::tests_workloads::helper_campaign_records_both_profiles_and_only_approved_skips |
+| E | xtask::xtask | xtask/src/helper_controls.rs:201:5–201:8 | 6323..6326 | for_iteration | test_list | prefix-0=helper_controls::tests_workloads::helper_campaign_records_both_profiles_and_only_approved_skips |
+| E | xtask::xtask | xtask/src/incident_recovery.rs:557:17–557:20 | 20073..20076 | for_iteration | handoff | prefix-0=incident_recovery::tests_workloads::handoff_replays_both_journals_and_preserves_the_stale_precondition |
+| E | xtask::xtask | xtask/src/incident_recovery.rs:621:9–621:12 | 22655..22658 | for_iteration | handoff | prefix-0=incident_recovery::tests_workloads::handoff_replays_both_journals_and_preserves_the_stale_precondition |
+| E | xtask::xtask | xtask/src/maintenance_space.rs:637:9–637:12 | 22488..22491 | for_iteration | partial_path | prefix-0=maintenance_space::native::tests_workloads::cleanup_checks_publication_while_ballast_stays_present |
+| E | xtask::xtask | xtask/src/mutations/receipt.rs:83:9–83:12 | 3187..3190 | for_iteration | check | calls-0-2=mutations::receipt::tests::recheck_requires_matching_command_streams_and_exact_exit_reason |
+| E | xtask::xtask | xtask/src/mutations/windows_receipt.rs:433:13–433:16 | 15274..15277 | for_iteration | receipt | calls-0-1-2=mutations::windows_receipt::tests_artifacts::publication_rechecks_patches_streams_and_binary_digests_across_profiles |
+| E | xtask::xtask | xtask/src/package.rs:297:5–297:8 | 10429..10432 | for_iteration | qualify | prefix-0=package::tests_artifacts::offline_export_mismatch_preserves_inputs_and_rejects_candidate |
+| E | xtask::xtask | xtask/src/r1_plan.rs:99:5–99:8 | 2827..2830 | for_iteration | affected | calls-0-1-2-3=r1_plan::tests::selection_tracks_case_content_source_and_oracles |
+| E | xtask::xtask | xtask/src/resource_probe.rs:292:5–292:8 | 9783..9786 | for_iteration | validate_reference | calls-0-3=resource_probe::tests::clean_reference_requires_exact_source_and_every_successful_profile |
+| E | xtask::xtask | xtask/src/serialization_scale.rs:331:9–331:12 | 11400..11403 | for_iteration | workload | prefix-0=serialization_scale::tests_workloads::paired_driver_replays_all_six_shapes_from_an_archived_revision |
+| E | xtask::xtask | xtask/src/serialization_scale.rs:89:5–89:8 | 2368..2371 | for_iteration | phases | prefix-0=serialization_scale::tests_workloads::paired_driver_replays_all_six_shapes_from_an_archived_revision |
+| E | xtask::xtask | xtask/src/serialization_scale.rs:127:5–127:8 | 3522..3525 | for_iteration | validate_events | calls-0-1-2-3-4=serialization_scale::tests::breadth_rejects_early_limit_skipped_maintenance_and_wrong_result_types |
+| E | xtask::xtask | xtask/src/snapshot_upgrade_linux.rs:118:9–118:12 | 3868..3871 | for_iteration | prepare | prefix-0=snapshot_upgrade::linux::tests_local::preparation_tracks_both_copied_executables_and_the_archived_lock |
+| E | xtask::xtask | xtask/src/source_inventory.rs:64:5–64:8 | 1785..1788 | for_iteration | walk | calls-1-4=source_inventory::tests_local::source_and_seed_snapshots_hash_different_scopes |
+| E | xtask::xtask | xtask/src/sqlite_baseline.rs:339:13–339:16 | 12220..12223 | for_iteration | run | prefix-0=sqlite_baseline::tests_workloads::alternating_rounds_pin_the_runtime_and_pool_raw_timings |
+| E | xtask::xtask | xtask/src/study_upgrade.rs:309:9–309:12 | 11069..11072 | for_iteration | worker | prefix-0=study_upgrade::tests_local::native_upgrade_binds_the_copied_report_to_both_archives_and_detects_a_changed_binary |
+| E | xtask::xtask | xtask/src/study_upgrade.rs:533:9–533:12 | 19122..19125 | for_iteration | run | prefix-0=study_upgrade::tests_local::native_upgrade_binds_the_copied_report_to_both_archives_and_detects_a_changed_binary |
+| E | xtask::xtask | xtask/src/study_upgrade.rs:135:5–135:8 | 4490..4493 | for_iteration | source_locks | calls-0-2=study_upgrade::tests_workloads::generated_scenario_and_source_locks_detect_drift_before_execution |
+| E | xtask::xtask | xtask/src/study_upgrade.rs:242:9–242:12 | 8160..8163 | for_iteration | worker | prefix-0=study_upgrade::tests_local::native_upgrade_binds_the_copied_report_to_both_archives_and_detects_a_changed_binary |
+| E | xtask::xtask | xtask/src/toolchain.rs:58:5–58:8 | 1821..1824 | for_iteration | configuration | calls-0-2-3=toolchain::tests_artifacts::overrides_require_utf8_and_distinct_config_precedence |
+| E | xtask::xtask | xtask/src/windows_trace.rs:28:5–28:8 | 695..698 | for_iteration | relative_name | calls-0-5=windows_trace::tests::windows_path_escapes_devices_and_aliases_reject |
