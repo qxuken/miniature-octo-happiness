@@ -1,5 +1,6 @@
 //! Replay individual changes against exact unit tests in a disposable checkout.
 //! This is separate from source observations and the ordinary mutation registry.
+use super::scope::{Scope, host, quota_module, scope};
 use super::{Edits, TARGETS, copy_sources, span};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -38,6 +39,9 @@ fn required(r: &Value) -> Option<Vec<(&str, &str)>> {
     bindings(r, LEDGER)
 }
 fn bindings<'a>(r: &'a Value, ledger: &str) -> Option<Vec<(&'a str, &'a str)>> {
+    if !scope().includes(r) {
+        return None;
+    }
     let mut rows = r["historical_rows"]
         .as_array()
         .unwrap()
@@ -177,6 +181,15 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                 "xtask/src/windows_faults.rs" => "windows_trace::faults",
                 _ => module,
             };
+            // Quota replays only call local fixtures and explicitly reviewed
+            // unit tests. Never launch an administrative command or a guest.
+            if let Some(name) = quota_module(file) {
+                return !matches!(owner, "run" | "enospc_worker")
+                    && test
+                        != "quota_host::tests::existing_and_dangling_outputs_reject_before_external_admission"
+                    && (test.starts_with(&format!("{name}::tests_local::"))
+                        || test.starts_with(&format!("{name}::tests::")));
+            }
             if file == "xtask/src/supervise.rs" {
                 // Only the pure in-memory ancestry fixture. Never change
                 // process creation, signalling or cleanup under a live child.
@@ -258,7 +271,6 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                         | "mutations_windows"
                         | "notices"
                         | "proof_set"
-                        | "quota_oracle"
                         | "r1_plan"
                         | "replica_progress"
                         | "resource_oracle"
@@ -420,6 +432,9 @@ fn prepare(
     {
         let r = &review["records"][site];
         assert_eq!(r["id"], d["id"]);
+        if !scope().includes(r) {
+            continue;
+        }
         if d["target"] != target || r["tooling_tier"] != "A" {
             continue;
         }
@@ -645,7 +660,8 @@ fn exercise_campaign(reviewed_only: bool, ledger: &str) {
         inv["decisions"].as_array().unwrap().len(),
         review["records"].as_array().unwrap().len()
     );
-    let dir = r1.join("tier-a").join(profile());
+    assert_eq!(obs["host"], host());
+    let dir = r1.join(scope().directory()).join(profile());
     fs::create_dir_all(&dir).unwrap();
     // Independent campaigns may run in parallel. Never execute a test binary
     // from a target directory another campaign can rebuild.
@@ -769,7 +785,7 @@ fn exercise_campaign(reviewed_only: bool, ledger: &str) {
             checked += 1;
         }
     }
-    if reviewed_only || root.join(ledger).exists() {
+    if reviewed_only || scope() == Scope::Standard {
         assert!(checked > 0, "no reviewed Tier A controls");
     }
     println!(
@@ -777,10 +793,12 @@ fn exercise_campaign(reviewed_only: bool, ledger: &str) {
         seen.len()
     );
     let completed = json!({
+        "host":host(),"scope":scope().directory(),
         "profile":profile(), "source":inv["source_set_sha256"],
         "binaries":binaries, "probe":super::fingerprint(),
         "runner":runner_hash(), "observations":digest(&obs), "cases":rows
     });
+    scope().verify(&completed);
     fs::remove_dir_all(copy).unwrap();
     fs::write(
         dir.join(format!("complete{suffix}")),
@@ -1160,13 +1178,20 @@ fn compare_campaigns() {
     let review = read(&root.join("review/review.json"));
     assert_eq!(inv["source_set_sha256"], review["source_set_sha256"]);
     let [mut common, release] = ["debug", "release"].map(|mode| {
-        let run = read(&root.join("tier-a").join(mode).join("results.json"));
+        let run = read(
+            &root
+                .join(scope().directory())
+                .join(mode)
+                .join("results.json"),
+        );
         let obs = read(&root.join("observed").join(mode).join("observations.json"));
         for data in [&run, &obs] {
             assert_eq!(data["profile"], mode);
             assert_eq!(data["probe"], super::fingerprint());
             assert_eq!(data["source"], inv["source_set_sha256"]);
         }
+        scope().verify(&run);
+        assert_eq!(obs["host"], host());
         assert_eq!(run["runner"], runner_hash());
         assert_eq!(run["observations"], digest(&obs));
         println!("{mode}");
@@ -1190,13 +1215,13 @@ fn compare_campaigns() {
             checked += 1;
         }
     }
-    assert!(checked > 0);
+    assert!(checked > 0 || scope() == Scope::LinuxQuota);
     println!(
         "{checked} reviewed bindings matched, {} proposed for review",
         common.len()
     );
     fs::write(
-        root.join("tier-a/candidates.json"),
+        root.join(scope().directory()).join("candidates.json"),
         serde_json::to_vec_pretty(&common).unwrap(),
     )
     .unwrap();
@@ -1204,4 +1229,21 @@ fn compare_campaigns() {
 
 fn digest(value: &Value) -> String {
     format!("{:x}", Sha256::digest(serde_json::to_vec(value).unwrap()))
+}
+
+#[test]
+fn quota_mutations_stay_with_their_own_offline_fixtures() {
+    let allow = |owner, name| eligible("xtask::xtask", "xtask/src/quota_host.rs", owner, name);
+    let fixture = "quota_host::tests_local::transcript";
+    assert!(allow("command", fixture));
+    assert!(!allow("run", fixture));
+    assert!(!allow("enospc_worker", fixture));
+    assert!(!allow(
+        "command",
+        "quota_host::writeback::tests_local::transcript"
+    ));
+    assert!(!allow(
+        "command",
+        "quota_host::tests::existing_and_dangling_outputs_reject_before_external_admission"
+    ));
 }

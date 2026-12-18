@@ -85,6 +85,9 @@ pub(super) fn prepare(
     for (site, d) in inv["decisions"].as_array().unwrap().iter().enumerate() {
         let r = &review["records"][site];
         assert_eq!(d["id"], r["id"]);
+        if !scope().includes(r) {
+            continue;
+        }
         if d["target"] != target || d["kind"] != "for_iteration" || r["tooling_tier"] != "A" {
             continue;
         }
@@ -353,12 +356,14 @@ fn compare() {
     assert_eq!(inv["source_set_sha256"], rev["source_set_sha256"]);
     let [mut a, mut b] = ["debug", "release"].map(|p| {
         let obs = read(&root.join(format!("observed/{p}/observations.json")));
-        let results = read(&root.join(format!("tier-a/{p}/loops.json")));
+        let results = read(&root.join(scope().directory()).join(p).join("loops.json"));
         for report in [&obs, &results] {
             assert_eq!(report["profile"], p);
             assert_eq!(report["source"], inv["source_set_sha256"]);
             assert_eq!(report["probe"], super::super::fingerprint());
         }
+        scope().verify(&results);
+        assert_eq!(obs["host"], host());
         assert_eq!(results["runner"], runner_hash());
         assert_eq!(results["observations"], digest(&obs));
         let mut map = BTreeMap::new();
@@ -376,6 +381,9 @@ fn compare() {
         let id = d["id"].as_str().unwrap();
         let r = &rev["records"][i];
         assert_eq!(r["id"], id);
+        if !scope().includes(r) {
+            continue;
+        }
         let pin = bindings(r, LEDGER);
         if d["kind"] != "for_iteration"
             || r["tooling_tier"] != "A"
@@ -407,7 +415,7 @@ fn compare() {
     assert!(a.is_empty() && b.is_empty());
     println!("{checked} loops matched, {} proposed", proposed.len());
     fs::write(
-        root.join("tier-a/loop-candidates.json"),
+        root.join(scope().directory()).join("loop-candidates.json"),
         serde_json::to_vec_pretty(&proposed).unwrap(),
     )
     .unwrap()

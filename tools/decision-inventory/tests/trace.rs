@@ -66,6 +66,7 @@ fn fingerprint() -> String {
         include_str!("trace.rs"),
         include_str!("trace/probes.rs"),
         include_str!("trace/check.rs"),
+        include_str!("trace/scope.rs"),
         include_str!("plan/catalog.rs"),
     ] {
         sha.update(input.as_bytes());
@@ -606,6 +607,7 @@ fn observe_tooling() {
         );
     }
     let report = serde_json::json!({
+        "host": scope::host(),
         "source": inventory["source_set_sha256"],
         "probe":fingerprint(),
         "profile": if cfg!(debug_assertions){"debug"}else{"release"},
@@ -620,6 +622,8 @@ fn observe_tooling() {
 
 #[path = "trace/check.rs"]
 mod check;
+#[path = "trace/scope.rs"]
+mod scope;
 
 #[test]
 fn constant_and_child_setup_code_are_left_untouched() {

@@ -1,7 +1,12 @@
 # Tier A bounded iteration and omitted second item
 
+Rows for `quota_guest.rs`, `quota_host.rs`, `quota_oracle.rs` and
+`quota_writeback.rs` use the [Linux quota replay](../tooling-review.md#linux-quota-replay).
+All other rows use the macOS replay. Each requires both debug and release
+on its own host.
+
 Each E row binds a target, original source span, zero-based invocation
-ordinal and exact unit test. Both macOS profiles must naturally exhaust
+ordinal and exact unit test. Both build profiles must naturally exhaust
 that loop after at least two items in the selected test. An unmodified
 baseline must pass. Replay selects the first such invocation by ordinal.
 
@@ -97,6 +102,10 @@ compiler MC/DC. Keep the natural event report separate.
 | `xtask/src/resource_probe.rs` | `4b65da88f64119524ce2fe0257917214b1993625c022e07b131287eea1d2594d` |
 | `xtask/src/sanitizers.rs` | `628faa18b3cdda609095732c491cb4b7d6da858440832c0a61c22feed421c6d7` |
 | `xtask/src/source_inventory.rs` | `e62886bfb78ec71d344f598e85b065028c32ce1d77fe8896739cffdc52bda02d` |
+| `xtask/src/quota_guest.rs` | `82ac24eb28590eb30de368270d622418d0d190e4f2ba1968b9df9c1f3f5565a9` |
+| `xtask/src/quota_host.rs` | `a10d5cdb3722771de8b5a4e683b90fdc7e772dd3c13e2a25d8f408999de656c9` |
+| `xtask/src/quota_oracle.rs` | `2e2be7f19cfd404eabe99e716a53f5eb97558b68431da95f1ba29b4ecc5c9bf9` |
+| `xtask/src/quota_writeback.rs` | `946fba589218567fc275f45e648b8fed8cb87a91ef1dcc3a3bbf071b0fe2d4b4` |
 
 | Status | Target | Source span | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -244,3 +253,12 @@ compiler MC/DC. Keep the natural event report separate.
 | E | xtask::xtask | xtask/src/source_inventory.rs:8:5–8:8 | 300..303 | for_iteration | snapshot | next-0=source_inventory::tests_local::source_and_seed_snapshots_hash_different_scopes |
 | E | xtask::xtask | xtask/src/trace_model.rs:61:9–61:12 | 2004..2007 | for_iteration | encode | prefix-0=trace_model::tests::v2_validation_matrix_and_v1_prefix_are_frozen |
 | E | xtask::xtask | xtask/src/trace_model.rs:62:13–62:16 | 2042..2045 | for_iteration | encode | prefix-0=trace_model::tests::v2_validation_matrix_and_v1_prefix_are_frozen |
+| E | xtask::xtask | xtask/src/quota_guest.rs:61:5–61:8 | 1670..1673 | for_iteration | identity | next-0=quota_guest::tests_local::identity_needs_both_credential_rows_and_all_four_ids |
+| E | xtask::xtask | xtask/src/quota_guest.rs:75:5–75:8 | 2201..2204 | for_iteration | identity | next-0=quota_guest::tests_local::identity_checks_each_capability_and_requires_empty_groups |
+| E | xtask::xtask | xtask/src/quota_host.rs:592:9–592:12 | 19506..19509 | for_iteration | cleanup_with | prefix-0=quota_host::tests_local::cleanup_observes_absence_together_and_detaches_only_original_devices |
+| E | xtask::xtask | xtask/src/quota_host.rs:602:5–602:8 | 19778..19781 | for_iteration | cleanup_with | prefix-1=quota_host::tests::cleanup_requires_both_absences_in_one_observation |
+| E | xtask::xtask | xtask/src/quota_host.rs:739:9–739:12 | 24055..24058 | for_iteration | normal | prefix-0=quota_host::tests_local::guest_calibrates_then_preserves_revision_three_until_retry |
+| E | xtask::xtask | xtask/src/quota_host.rs:1288:9–1288:12 | 45206..45209 | for_iteration | maintenance | prefix-0=quota_host::tests_local::maintenance_replays_failures_reopens_and_retries_across_all_three_operations |
+| E | xtask::xtask | xtask/src/quota_oracle.rs:305:5–305:8 | 12201..12204 | for_iteration | owned_loops | prefix-0=quota_oracle::tests_local::loop_inventory_requires_every_owner_in_order_and_exact_mount_identity |
+| E | xtask::xtask | xtask/src/quota_oracle.rs:134:5–134:8 | 4461..4464 | for_iteration | verify_probe | next-0=quota_oracle::tests_local::identity_probe_needs_headroom_in_both_space_measurements |
+| E | xtask::xtask | xtask/src/quota_writeback.rs:596:9–596:12 | 19180..19183 | for_iteration | qualify | prefix-0=quota_host::writeback::tests_local::offline_publication_distinguishes_retry_from_witness_repair |

@@ -226,6 +226,7 @@ pub(super) fn prepare(
             .join("../../observed/debug/observations.json"),
     );
     assert_eq!(debug["profile"], "debug");
+    assert_eq!(debug["host"], host());
     assert_eq!(debug["source"], obs["source"]);
     assert_eq!(debug["probe"], obs["probe"]);
     let mut pending = BTreeMap::<&str, BTreeMap<usize, usize>>::new();
@@ -234,6 +235,9 @@ pub(super) fn prepare(
     for (site, d) in inv["decisions"].as_array().unwrap().iter().enumerate() {
         let r = &review["records"][site];
         assert_eq!(r["id"], d["id"]);
+        if !scope().includes(r) {
+            continue;
+        }
         if d["target"] != target || r["tooling_tier"] != "A" || d["kind"] != "try_propagation" {
             continue;
         }
@@ -605,7 +609,7 @@ fn compare() {
     let rev = read(&root.join("review/review.json"));
     assert_eq!(inv["source_set_sha256"], rev["source_set_sha256"]);
     let runs = ["debug", "release"].map(|profile| {
-        let dir = root.join("tier-a").join(profile);
+        let dir = root.join(scope().directory()).join(profile);
         let obs = read(
             &root
                 .join("observed")
@@ -619,6 +623,8 @@ fn compare() {
             assert_eq!(report["source"], inv["source_set_sha256"]);
         }
         assert_eq!(results["observations"], digest(&obs));
+        scope().verify(&results);
+        assert_eq!(obs["host"], host());
         assert_eq!(results["runner"], runner_hash());
         (obs, results)
     });
@@ -639,6 +645,9 @@ fn compare() {
     assert_eq!(decisions.len(), records.len());
     for (d, r) in decisions.iter().zip(records) {
         assert_eq!(d["id"], r["id"]);
+        if !scope().includes(r) {
+            continue;
+        }
         let pinned = bindings(r, LEDGER);
         if r["tooling_tier"] != "A" || (r["disposition"] != "G" && pinned.is_none()) {
             continue;
@@ -699,11 +708,12 @@ fn compare() {
     );
     println!("Propagation comparison {counts:?}");
     fs::write(
-        root.join("tier-a/propagation-candidates.json"),
+        root.join(scope().directory())
+            .join("propagation-candidates.json"),
         serde_json::to_vec_pretty(&proposed).unwrap(),
     )
     .unwrap();
-    fs::write(root.join("tier-a/open.tsv"), report).unwrap();
+    fs::write(root.join(scope().directory()).join("open.tsv"), report).unwrap();
 }
 
 #[allow(dead_code)]

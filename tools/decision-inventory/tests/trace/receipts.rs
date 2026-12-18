@@ -1,6 +1,7 @@
 //! Cross-check the short replay against the exploration which supplied its
 //! candidates. Discovery may try other tests first. A pin may not substitute
 //! one of those tests when the reviewed test no longer catches the change.
+use super::super::scope::{host, scope};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, path::Path};
@@ -247,7 +248,12 @@ fn check_replays() {
     let read = |file: &str| -> Value {
         serde_json::from_slice(&fs::read(root.join(file)).unwrap()).unwrap()
     };
-    let review = read("review/review.json");
+    let mut review = read("review/review.json");
+    review["records"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|r| scope().includes(r));
+    let dir = scope().directory();
     let mut gaps = String::from("id\tprofile\thistorical_target\tstate\ttrials\n");
     let probe = super::super::fingerprint();
     // Independently pin the runner inputs so two equally stale reports fail.
@@ -270,6 +276,7 @@ fn check_replays() {
     for mode in ["debug", "release"] {
         let obs = read(&format!("observed/{mode}/observations.json"));
         assert_eq!(obs["profile"], mode);
+        assert_eq!(obs["host"], host());
         assert_eq!(obs["probe"], probe);
         assert_eq!(obs["source"], review["source_set_sha256"]);
         let hash = format!("{:x}", Sha256::digest(serde_json::to_vec(&obs).unwrap()));
@@ -283,7 +290,8 @@ fn check_replays() {
                 &format!("docs/decisions/tooling-{ledger}.md"),
             );
             let [a, b] = [full, short].map(|name| {
-                let report = read(&format!("tier-a/{mode}/{name}.json"));
+                let report = read(&format!("{dir}/{mode}/{name}.json"));
+                scope().verify(&report);
                 for field in ["profile", "probe", "source"] {
                     assert_eq!(report[field], obs[field]);
                 }
@@ -319,5 +327,5 @@ fn check_replays() {
         .filter(|r| r["tooling_tier"] == "A" && r["disposition"] == "G")
         .count();
     assert_eq!(gaps.lines().count(), 1 + open * 2);
-    fs::write(root.join("tier-a/gap-trials.tsv"), gaps).unwrap();
+    fs::write(root.join(dir).join("gap-trials.tsv"), gaps).unwrap();
 }

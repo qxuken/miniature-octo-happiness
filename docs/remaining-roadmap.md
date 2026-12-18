@@ -1,5 +1,66 @@
 # Work remaining after the first review checkpoints
 
+## Linux quota controllers on 17 December 2026
+
+Starting at the merge of #124 (`48311cd7`), the [Tier A queue](qualification.md)
+fell from 4,396 to **4,126**. The [Linux replay](tooling-review.md#linux-quota-replay)
+uses the same source set and decision IDs as the default replay. All
+13,323 other records matched after adjusting ledger line numbers.
+
+| Linux module | Open before | Observed in both builds | New bindings | Still open |
+| --- | ---: | ---: | ---: | ---: |
+| Host | 255 | 146 | 97 | 158 |
+| Writeback | 201 | 184 | 134 | 67 |
+| Guest | 64 | 5 | 5 | 59 |
+| Oracle | 36 | 36 | 34 | 2 |
+| Total | 556 | 371 | 270 | 286 |
+
+Thirty new offline tests use private files and recorded or scripted
+inputs. They check source and ownership evidence, guest identity,
+publication and retry receipts, and backup, restore and compaction
+outcomes. They establish controller behavior only. Actual quota
+exhaustion, kernel writeback errors and remounts need separate system
+tests. No live administration or guest entry point ran under mutation.
+
+### Evidence and limits
+
+- [205 propagation bindings](decisions/tooling-propagation.md) checked
+  success, injected return and two negative controls. Nine pin an error
+  later in the unmodified function. Of 206 attempted sites, the probe
+  at `quota_writeback.rs:653` in `qualify_case` did not activate.
+- [Nine loops](decisions/tooling-loops.md) detected omission of the second
+  item with their own assertions. Four others stayed open after an
+  inactive probe, an unrelated failure or an unwrap. Two successful
+  loops also passed simpler checks and count only once.
+- [56 decisions](decisions/tooling-observed-tier-a.md) required 129
+  assertion controls. Each selected test had to witness its own input
+  on both builds. Across all 270 additions, 88 also had complete natural
+  outcomes. Injected errors and bounded loops do not add natural rows.
+  The ledger records execution evidence, not compiler MC/DC.
+- On Rust 1.100.0, macOS arm64 and Docker Linux arm64 passed debug and
+  release inventory and plan tests, 2,221 tooling pairs, 3,461 named
+  bindings and the audit of 8,571 Tier A models. The inventory and
+  reconciliation files matched byte for byte. Linux also passed the
+  operational smoke tests. macOS passed 1,635 workspace tests with 21
+  ignored per profile, formatting, inventory Clippy and the Windows MSVC
+  test compile check.
+- Linux matched all six pinned reports to discovery. Each profile
+  reproduced 129 assertion controls, 66 loop trials and 820 propagation
+  trials. The gap report contained both profiles for each of the 286
+  open quota sites. On macOS the six pinned runs reproduced the existing
+  876 assertion controls at 545 decisions, 144 loops and 2,502 propagation
+  bindings per profile. Only Linux ran new discovery in this batch.
+
+### Next fixtures
+
+Of the 286 remaining quota sites, 185 had no observation in either
+Linux profile. Prioritize the 101 reached sites, including the loops in
+`mapped_block`, `finish`, `qualify` and `compare_tree`. Keep device
+administration and process teardown outside the mutation runner.
+Across all targets, 1,571 propagation sites, 563 loops, 1,482 predicates
+and 510 other decisions remain open. The historical target admission
+question from the preceding checkpoint is still open.
+
 ## Tier A review across the 4,821 open decisions on 17 December 2026
 
 From `df5a8f8f`, the [queue](qualification.md) fell by **425** to

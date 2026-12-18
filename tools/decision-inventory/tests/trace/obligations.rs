@@ -315,6 +315,7 @@ fn audit_all() {
         assert_eq!(run["source"], inv["source_set_sha256"]);
         assert_eq!(run["probe"], super::fingerprint());
         assert_eq!(run["profile"], profile);
+        assert_eq!(run["host"], super::scope::host());
         run
     });
     let decisions = inv["decisions"].as_array().unwrap();
