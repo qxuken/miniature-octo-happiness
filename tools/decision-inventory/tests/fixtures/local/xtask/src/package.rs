@@ -170,4 +170,289 @@ esac"#,
         }
         Ok(())
     }
+
+    // Only the package controller runs. Synthetic tools create an inert file
+    // and argument-checking clients. This exercises no compiler, linker or ABI.
+    #[cfg(unix)]
+    fn package_receipt(root: &Path, mode: &str, odin: bool, source: bool) -> Result<Value> {
+        let mut driver = crate::coverage::tests_artifacts::fixture(root)?;
+        let bin = root.join("bin");
+        let output = root.join("out");
+        let library = Platform::host()?.library();
+        driver.env.insert(path("HOME"), path(root));
+        driver.env.insert(path("LIBRARY"), path(library));
+        driver.env.insert(path("MODE"), path(mode));
+
+        let header = "uint32_t wdb_demo(void);";
+        for name in [
+            "include",
+            "share/doc/rust",
+            "bindings/odin",
+            "examples/odin_package",
+            "examples/rust_package/src",
+            "odin",
+        ] {
+            fs::create_dir_all(root.join(name))?;
+        }
+        fs::write(root.join("include/weekend_db.h"), header)?;
+        fs::write(
+            root.join("bindings/odin/weekend_db.odin"),
+            crate::odin::generate(header)?,
+        )?;
+        fs::write(root.join("examples/odin_package/main.odin"), "consumer")?;
+        if mode != "missing-license" {
+            fs::write(root.join("odin/LICENSE"), "runtime")?;
+        }
+        fs::write(root.join("share/doc/rust/COPYRIGHT-library.html"), "std")?;
+        for file in ["LICENSE-MIT", "LICENSE-APACHE"] {
+            fs::write(root.join(file), file)?;
+        }
+        let names = [
+            "Cargo.toml",
+            "Cargo.lock",
+            "LICENSE-MIT",
+            "LICENSE-APACHE",
+            "examples/rust_package/Cargo.toml",
+            "examples/rust_package/Cargo.lock",
+            "examples/rust_package/src/main.rs",
+        ];
+        fs::write(root.join("tracked"), names.join("\0"))?;
+        fs::write(root.join(names[6]), "example")?;
+        for dir in [root.to_owned(), root.join("examples/rust_package")] {
+            fs::write(
+                dir.join("Cargo.toml"),
+                "[package]\nname='sample'\npublish=false",
+            )?;
+            fs::write(
+                dir.join("Cargo.lock"),
+                "[[package]]\nname='sample'\nversion='1'",
+            )?;
+        }
+        for (file, dir) in [
+            ("metadata", root.to_owned()),
+            ("source-meta", output.join("rust-source")),
+        ] {
+            let data = json!({"workspace_root":dir,"packages":[{"name":"sample","version":"1",
+                "id":"local","manifest_path":dir.join("Cargo.toml"),"license":"MIT","publish":[]}]});
+            fs::write(root.join(file), data.to_string())?;
+        }
+        let artifact = json!({"reason":"compiler-artifact","package_id":"local",
+            "target":{"crate_types":["cdylib"]},"manifest_path":root.join("Cargo.toml"),
+            "features":["replication","crdt"]});
+        fs::write(root.join("artifact"), artifact.to_string())?;
+        script(
+            &bin.join("git"),
+            r#"case "$1" in
+status) : ;;
+rev-parse) if [ "$MODE" = revision ] && [ -f after ]; then printf changed; else printf demo; fi ;;
+ls-files) /bin/cat tracked ;;
+*) exit 4 ;;
+esac"#,
+        )?;
+        script(
+            &bin.join("rustc"),
+            r#"case "$1" in
+-Vv) printf fixture ;;
+--print) printf '%s' "$FIXTURE" ;;
+*) exit 5 ;;
+esac"#,
+        )?;
+        script(
+            &bin.join("cargo"),
+            r#"case "$1" in
+-V) printf fixture ;;
+fetch) test "$2" = --locked ;;
+metadata)
+    case "$*" in
+    *--manifest-path*) /bin/cat "$FIXTURE/source-meta" ;;
+    *) /bin/cat "$FIXTURE/metadata" ;;
+    esac ;;
+rustc)
+    test "$7" = --target-dir
+    case "$*" in
+    *--print=cfg) printf 'panic="unwind"\n' ;;
+    *) /bin/mkdir -p "$8/release"
+       printf inert > "$8/release/$LIBRARY"
+       /bin/cat artifact ;;
+    esac ;;
+build)
+    test "$8" = --target-dir
+    /bin/cp "$FIXTURE/bin/client" "$9/source-client"
+    printf '{"reason":"compiler-artifact","package_id":"local","target":{"name":"private-rust-consumer"},"executable":"%s/source-client"}' "$9" ;;
+*) exit 7 ;;
+esac"#,
+        )?;
+        script(&bin.join("nm"), "printf 'T wdb_demo\\n'")?;
+        script(
+            &bin.join("client"),
+            r#"case "$0" in
+*/consumer-odin) test "$2" = demo ;;
+*/source-client) test "$1" = demo ;;
+*/consumer-c|*/consumer-cpp) test "$1" = --file-allocator ;;
+*) exit 9 ;;
+esac
+printf '%s\n' "${0##*/}" >> "$FIXTURE/runs""#,
+        )?;
+        for compiler in ["cc", "c++"] {
+            script(
+                &bin.join(compiler),
+                r#"if [ "$1" = --version ]; then printf '%s' "${0##*/}"; exit 0; fi
+while [ "$#" -gt 2 ]; do shift; done
+test "$1" = -o
+/bin/cp "$FIXTURE/bin/client" "$2""#,
+            )?;
+        }
+        script(
+            &bin.join("odin"),
+            r#"case "$1" in
+version) printf odin ;;
+root) printf '%s/odin' "$FIXTURE" ;;
+build) /bin/cp "$FIXTURE/bin/client" "${3#-out:}" ;;
+*) exit 8 ;;
+esac"#,
+        )?;
+        for tool in ["otool", "readelf"] {
+            script(
+                &bin.join(tool),
+                r#"test -f "$2"
+printf '%s' "${2##*/}"
+: > after
+case "$MODE" in
+bytes) printf changed > Cargo.lock ;;
+config) /bin/mkdir -p .cargo; printf config > .cargo/config.toml ;;
+esac"#,
+            )?;
+        }
+        let result = run(
+            &mut driver,
+            Options {
+                output: output.clone(),
+                features: "replication,crdt".into(),
+                odin,
+                source,
+                dirty: false,
+                isolated: false,
+                image: "unused".into(),
+            },
+        );
+        let record: Value = serde_json::from_slice(&fs::read(output.join("manifest.json"))?)?;
+        if matches!(mode, "bytes" | "revision" | "config") {
+            assert_eq!(
+                result.unwrap_err().to_string(),
+                "source or build configuration changed during packaging"
+            );
+        } else {
+            assert!(result.is_ok(), "{result:#?}");
+        }
+        Ok(record)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn package_checks_each_relocated_consumer_and_source_identity() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "pkg-consumers")?;
+        let root = dunce::canonicalize(tmp.path())?;
+        let e = package_receipt(&root, "valid", true, true)?;
+        assert_eq!(e["candidate_eligible"], true);
+        assert_eq!(e["verified"], true);
+        assert_eq!(e["relocation_verified"], true);
+        assert_eq!(e["runtime_feature_mask"], 3);
+        assert_eq!(e["consumer-c_compiler"], "cc");
+        assert_eq!(e["consumer-cpp_compiler"], "c++");
+        assert_eq!(e["odin"]["verified"], true);
+        assert_eq!(
+            e["odin"]["license_sha256"],
+            sha(&root.join("odin/LICENSE"))?
+        );
+        assert_eq!(e["rust_source"]["native_compile_verified"], true);
+        assert_eq!(
+            e["rust_source"]["source_files_sha256"],
+            e["source_files_sha256"]
+        );
+        let lib = Platform::host()?.library();
+        for artifact in [lib, "consumer-c", "consumer-cpp", "consumer-odin"] {
+            assert_eq!(
+                fs::read_to_string(root.join(format!("out/{artifact}-dependencies.txt")))?,
+                artifact
+            );
+        }
+        assert_eq!(
+            fs::read_to_string(root.join("runs"))?,
+            "consumer-c\nconsumer-cpp\nconsumer-odin\nconsumer-c\nconsumer-cpp\nconsumer-odin\nsource-client\n"
+        );
+        let checks = e["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row[0] == "abi-smoke")
+            .collect::<Vec<_>>();
+        assert_eq!(checks.len(), 3);
+        assert_eq!(checks[0], checks[2]);
+        assert_eq!(checks[0][1], json!(root.join("out").join(lib)));
+        assert_ne!(checks[1][1], checks[0][1]);
+        assert!(!Path::new(text(&checks[1][1])?).exists());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn missing_odin_notice_keeps_qualification_ineligible() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "pkg-missing")?;
+        let e = package_receipt(
+            &dunce::canonicalize(tmp.path())?,
+            "missing-license",
+            true,
+            false,
+        )?;
+        assert_eq!(e["verified"], true);
+        assert_eq!(e["candidate_eligible"], false);
+        assert_eq!(e["attribution_inputs_complete"], false);
+        assert!(e["odin"].get("license_sha256").is_none());
+        assert_eq!(e["attribution_review_items"].as_array().unwrap().len(), 1);
+        assert!(text(&e["attribution_review_items"][0])?.contains("consumer-odin"));
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn package_rechecks_bytes_revision_and_build_configuration() -> Result<()> {
+        for mode in ["bytes", "revision", "config"] {
+            let tmp = Scratch::new(&std::env::temp_dir(), "pkg-drift")?;
+            let e = package_receipt(&dunce::canonicalize(tmp.path())?, mode, false, false)?;
+            assert_eq!(e["relocation_verified"], true);
+            assert_eq!(e["verified"], false);
+            assert_eq!(e["candidate_eligible"], false);
+            assert!(e.get("runtime_feature_mask").is_none());
+        }
+        Ok(())
+    }
+}
+
+// Only injected into the private test copy. The controller still constructs
+// all six ABI arguments, but this fixture must never load the inert library.
+trait FixtureTask {
+    fn mock(&mut self, args: [OsString; 6]) -> Result<()>;
+}
+
+impl FixtureTask for Run {
+    fn mock(&mut self, args: [OsString; 6]) -> Result<()> {
+        ensure!(
+            args[0] == "abi-smoke"
+                && args[2] == "--expected-source"
+                && args[3] == "demo"
+                && args[4] == "--expected-features"
+                && args[5] == "3",
+            "unexpected smoke arguments"
+        );
+        let lib = Path::new(&args[1]);
+        ensure!(
+            lib.file_name() == Some(std::ffi::OsStr::new(Platform::host()?.library()))
+                && lib.parent() == self.log_dir.as_deref()
+                && fs::read(lib)? == b"inert",
+            "unexpected smoke input"
+        );
+        self.commands
+            .push(json!(args.map(|v| v.into_string().unwrap())));
+        Ok(())
+    }
 }

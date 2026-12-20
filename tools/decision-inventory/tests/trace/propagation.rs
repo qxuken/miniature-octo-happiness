@@ -188,7 +188,10 @@ impl<'a> Visit<'a> for Instrument {
 // running process, FFI boundary, pre-exec hook or native maintenance driver.
 fn allowed(target: &str, file: &str, owner: &str, test: &str) -> bool {
     if owner.contains("visit_")
-        || (file.ends_with("/discovery.rs") && !test.starts_with("catalog::"))
+        || (file.ends_with("/discovery.rs")
+            && !test.starts_with("catalog::")
+            && !(target == "weekend-decision-inventory::weekend-decision-inventory"
+                && test.starts_with("discovery::tests_local::")))
     {
         return false;
     }

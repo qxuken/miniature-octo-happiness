@@ -378,10 +378,61 @@ fn maintenance_adapter_requires_the_exact_controller_calls() {
     assert!(std::panic::catch_unwind(|| maintenance_transcript(&stale)).is_err());
 }
 
+// Substitute individual external inputs only in disposable test copies.
+// Pad at the end so even the final '?' stays at its original offset.
+fn offline_inputs(file: &str, src: &str) -> String {
+    let inputs: &[(&str, &str, usize)] = match file {
+        "xtask/src/faults.rs" => &[
+            ("supervise::run(&request)", "simulated::run(&request)", 2),
+            (
+                r#"PathBuf::from("/faults/case")"#,
+                r#"output.join("private-case")"#,
+                1,
+            ),
+        ],
+        "xtask/src/package.rs" => &[("run.task([", "run.mock([", 1)],
+        "xtask/src/replica_progress.rs" => &[("supervise::run(", "transcript::go(", 1)],
+        "xtask/src/msrv.rs" => &[
+            ("std::env::current_exe()", "fixture_task(&run.root)", 1),
+            (
+                "crate::macos_volume::host_volume(runtime.path())",
+                "offline_volume(runtime.path())",
+                1,
+            ),
+        ],
+        _ => return src.to_owned(),
+    };
+    let mut out = src.to_owned();
+    for &(from, to, count) in inputs {
+        assert_eq!(out.matches(from).count(), count, "{file}: {from}");
+        assert!(to.len() <= from.len());
+        out = out.replace(from, &format!("{to:width$}", width = from.len()));
+    }
+    assert_eq!(src.len(), out.len());
+    out
+}
+
+#[test]
+fn offline_faults_redirect_both_dispatches_and_the_full_volume_path() {
+    let src = include_str!("../../../xtask/src/faults.rs");
+    let adapt = |s| offline_inputs("xtask/src/faults.rs", s);
+    let out = adapt(src);
+    assert_eq!(out.matches("simulated::run(&request)").count(), 2);
+    assert!(!out.contains("supervise::run("));
+    assert!(!out.contains("/faults/case"));
+    assert_eq!(out.find("let exercise_pid"), src.find("let exercise_pid"));
+    for needle in ["supervise::run(", "/faults/case"] {
+        let changed = src.replacen(needle, "changed", 1);
+        assert!(
+            std::panic::catch_unwind(|| offline_inputs("xtask/src/faults.rs", &changed)).is_err()
+        );
+    }
+}
+
 // Preserve all decision locations. The normal plan suite exercises
 // the catalog fixtures without instrumentation.
 fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
-    let mut out = src.to_owned();
+    let mut out = offline_inputs(file, src);
     if cfg!(target_os = "macos") && file == "xtask/src/maintenance_space.rs" {
         out = maintenance_transcript(src);
         out.push_str("\n#[cfg(test)] const PRIVATE_TRANSCRIPT: () = ();\n");

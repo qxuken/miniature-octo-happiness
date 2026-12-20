@@ -28,6 +28,8 @@ mod tests_local {
             "2024-01-01T01:00:60.000000Z",
             "2024-02-2XT01:00:00.000000Z",
             "0000-01-01T01:00:00.000000Z",
+            "2024-02-29T01:00:00.000000z",
+            "2024-02-29 01:00:00.000000Z",
         ] {
             assert!(!valid_timestamp(sample), "{sample}");
         }
@@ -153,5 +155,382 @@ mod tests_local {
             digest_file(&path, 3, Instant::now(), invalid),
             Err(Rejection::Timeout)
         );
+    }
+
+    #[test]
+    fn historical_availability_is_distinct_from_a_fresh_receipt() {
+        let mut prior = Record::new(&"12".repeat(16), Action::Poll).unwrap();
+        prior.local = Local {
+            state: State::Verified,
+            revision: Some(7),
+        };
+        prior.cli_sha256 = Some("34".repeat(32));
+        prior.enrollment.file_identity = Some("56".repeat(16));
+        prior.follower = Progress::empty(State::Empty);
+        assert!(prior.valid());
+        let mut fresh = prior.clone();
+        fresh.follower = Progress::observed(State::Durable, 6, "78".repeat(32));
+        assert_eq!(fresh.reconcile(Some(&prior)), Ok(()));
+        assert_eq!(fresh.prior.state, PriorState::HistoricalOnly);
+        assert_eq!(fresh.relation, Relation::NoCapture);
+        assert!(fresh.valid());
+        let mut next = fresh.clone();
+        next.follower = Progress::empty(State::Unavailable);
+        assert_eq!(next.reconcile(Some(&fresh)), Ok(()));
+        assert_eq!(next.prior.state, PriorState::HistoricalOnly);
+        assert!(!next.valid());
+        next.error = Some(Rejection::Timeout);
+        assert!(next.valid());
+        next.follower = Progress::empty(State::Empty);
+        assert_eq!(
+            next.reconcile(Some(&fresh)),
+            Err(Rejection::FollowerRegression)
+        );
+        assert_eq!(next.prior.state, PriorState::Rejected);
+    }
+
+    #[test]
+    fn rejected_records_cannot_smuggle_a_payload_without_an_identity() {
+        let mut empty = Record::new(&"12".repeat(16), Action::Poll).unwrap();
+        empty.error = Some(Rejection::CliFailure);
+        assert!(empty.valid());
+        let digest = "aa".repeat(32);
+        let mut record = empty.clone();
+        record.capture.digest = Some(digest.clone());
+        assert!(!record.valid());
+        record.capture.digest = None;
+        record.capture.revision = Some(5);
+        assert!(!record.valid());
+        record.capture = Progress::observed(State::Verified, 5, digest.clone());
+        assert!(!record.valid());
+        record.enrollment.file_identity = Some("34".repeat(16));
+        assert!(record.valid());
+
+        let mut durable = empty;
+        durable.follower = Progress::observed(State::Durable, 5, digest);
+        assert!(!durable.valid());
+        durable.enrollment.file_identity = Some("34".repeat(16));
+        assert!(durable.valid());
+        durable.relation = Relation::ExactCapture;
+        assert!(!durable.valid());
+        durable.relation = Relation::Unknown;
+        durable.local = Local {
+            state: State::Verified,
+            revision: Some(8),
+        };
+        durable.cli_sha256 = Some("aa".repeat(32));
+        durable.error = None;
+        assert!(!durable.valid());
+        durable.relation = Relation::NoCapture;
+        assert!(durable.valid());
+    }
+
+    #[test]
+    fn accepted_receipts_need_verified_local_state_and_file_even_without_revisions() {
+        let mut record = Record::new(&"12".repeat(16), Action::Poll).unwrap();
+        record.follower = Progress::empty(State::Empty);
+        record.cli_sha256 = Some("56".repeat(32));
+        assert!(!record.valid());
+        record.enrollment.file_identity = Some("34".repeat(16));
+        assert!(!record.valid());
+        record.local = Local {
+            state: State::Verified,
+            revision: Some(0),
+        };
+        assert!(record.valid());
+        for state in [State::Unknown, State::Error, State::Unavailable] {
+            record.follower = Progress::empty(state);
+            assert!(!record.valid());
+        }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod transcript {
+    use super::*;
+    use crate::supervise::Report;
+    use std::{cell::RefCell, collections::VecDeque};
+
+    // Only the disposable observer redirects its supervisor call here.
+    // A script that runs out of replies is a failure, never a real command.
+    type Reply = (Report, String);
+    thread_local! {
+        static REPLIES: RefCell<Option<VecDeque<Reply>>> = const { RefCell::new(None) };
+    }
+
+    pub(super) fn go(request: &Request) -> Result<Report> {
+        REPLIES.with(|cell| {
+            let mut pending = cell.borrow_mut();
+            let Some(queue) = pending.as_mut() else {
+                return supervise::run(request);
+            };
+            let (report, text) = queue.pop_front().context("unexpected observer request")?;
+            fs::write(&request.stdout, text)?;
+            Ok(report)
+        })
+    }
+
+    fn scripted<T>(replies: impl IntoIterator<Item = Reply>, f: impl FnOnce() -> T) -> T {
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                REPLIES.take();
+            }
+        }
+        let _reset = Reset;
+        REPLIES.set(Some(replies.into_iter().collect()));
+        f()
+    }
+
+    mod tests_local {
+        use super::*;
+        const STREAM: &str = "11111111111111111111111111111111";
+        const ID: &str = "22222222222222222222222222222222";
+        const OTHER: &str = "33333333333333333333333333333333";
+        const DIGEST: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+
+        fn options(root: &Path) -> Options {
+            let binary = root.join("inert");
+            fs::write(&binary, b"abc").unwrap();
+            Options {
+                binary,
+                source: root.join("source"),
+                stream: STREAM.into(),
+                peer: "offline".into(),
+                credentials: root.join("unused"),
+                pin: root.join("unused"),
+                ship: None,
+                poll: true,
+                capture: None,
+                previous: None,
+                save: None,
+                attempts: 1,
+                timeout: 10.,
+                samples: None,
+                interval_ms: None,
+            }
+        }
+
+        fn clean() -> Report {
+            Report {
+                returncode: Some(0),
+                cleanup_verified: true,
+                ..Default::default()
+            }
+        }
+
+        fn description(rev: u64, id: &str) -> String {
+            format!(
+                "local verified_revision={rev} stream={STREAM} file_identity={id}\nweekend-replicate follower-init EMPTY_DIR {STREAM} {id}\n"
+            )
+        }
+
+        fn observe_lines(opts: &Options, replies: Vec<String>) -> Record {
+            scripted(replies.into_iter().map(|text| (clean(), text)), || {
+                observe(opts)
+            })
+            .unwrap()
+        }
+
+        #[test]
+        fn command_results_require_full_cleanup_and_consistent_exit_status() {
+            let temp = Scratch::new(&std::env::temp_dir(), "offline-status").unwrap();
+            let opts = options(temp.path());
+            let mut probe = Probe {
+                options: &opts,
+                directory: temp.path(),
+                deadline: Instant::now(),
+                command: 0,
+            };
+            let invoke = |p: &mut Probe<'_>, report: Report| {
+                scripted([(report, "sample".into())], || p.invoke(&["poll".as_ref()]))
+            };
+            assert_eq!(invoke(&mut probe, clean()), Err(Rejection::Timeout));
+            assert_eq!(probe.command, 0);
+            probe.deadline = Instant::now() + Duration::from_secs(10);
+            let nonzero = || Report {
+                returncode: Some(2),
+                failure: Some("child exit Some(2)".into()),
+                ..clean()
+            };
+            assert_eq!(invoke(&mut probe, clean()), Ok((0, vec!["sample".into()])));
+            assert_eq!(
+                invoke(&mut probe, nonzero()),
+                Ok((2, vec!["sample".into()]))
+            );
+            for report in [
+                Report {
+                    cleanup_verified: false,
+                    ..clean()
+                },
+                Report {
+                    cleanup_failure: Some("reap".into()),
+                    ..clean()
+                },
+                Report {
+                    cancelled: true,
+                    ..nonzero()
+                },
+                Report {
+                    stopped: true,
+                    ..clean()
+                },
+                Report {
+                    returncode: None,
+                    ..clean()
+                },
+                Report {
+                    failure: None,
+                    ..nonzero()
+                },
+                Report {
+                    failure: Some("child exit Some(3)".into()),
+                    ..nonzero()
+                },
+            ] {
+                assert_eq!(invoke(&mut probe, report), Err(Rejection::CliFailure));
+            }
+            assert_eq!(
+                scripted([(clean(), "λ".into())], || probe
+                    .invoke(&["poll".as_ref()])),
+                Err(Rejection::ParseError)
+            );
+        }
+
+        #[test]
+        fn description_requires_two_lines_one_stream_and_the_exact_bootstrap_command() {
+            let temp = Scratch::new(&std::env::temp_dir(), "offline-description").unwrap();
+            let opts = options(temp.path());
+            let mut probe = Probe {
+                options: &opts,
+                directory: temp.path(),
+                deadline: Instant::now() + Duration::from_secs(10),
+                command: 0,
+            };
+            let mut describe =
+                |report, text| scripted([(report, text)], || probe.describe(&opts.source));
+            let good = description(7, ID);
+            assert_eq!(describe(clean(), good.clone()), Ok((7, ID.into())));
+            assert_eq!(
+                describe(
+                    Report {
+                        returncode: Some(1),
+                        failure: Some("child exit Some(1)".into()),
+                        ..clean()
+                    },
+                    good.clone()
+                ),
+                Err(Rejection::CliFailure)
+            );
+            for bad in [
+                good.lines().next().unwrap().into(),
+                format!("{good}extra\n"),
+                good.replacen(STREAM, OTHER, 1),
+                description(7, &"0".repeat(32)),
+                good.replace("EMPTY_DIR", "OTHER_DIR"),
+            ] {
+                assert_eq!(describe(clean(), bad), Err(Rejection::ParseError));
+            }
+        }
+
+        #[test]
+        fn polling_binds_the_prior_capture_and_checks_the_source_after_the_receipt() {
+            let temp = Scratch::new(&std::env::temp_dir(), "offline-poll").unwrap();
+            let mut opts = options(temp.path());
+            opts.capture = Some(opts.binary.clone());
+            let poll = format!(
+                "local verified_revision=8\nfollower durable_revision=6 stream={STREAM} digest={DIGEST}"
+            );
+            let check = |capture: String, reply: &str, latest: String| {
+                observe_lines(
+                    &opts,
+                    vec![description(7, ID), capture, reply.into(), latest],
+                )
+            };
+            let accepted = check(description(6, ID), &poll, description(9, ID));
+            assert_eq!(accepted.error, None);
+            assert_eq!(accepted.local.revision, Some(8));
+            assert_eq!(
+                accepted.capture,
+                Progress::observed(State::Verified, 6, DIGEST.into())
+            );
+            assert_eq!(
+                accepted.follower,
+                Progress::observed(State::Durable, 6, DIGEST.into())
+            );
+            assert_eq!(accepted.relation, Relation::ExactCapture);
+            for (capture, latest) in [
+                (description(6, OTHER), description(9, ID)),
+                (description(6, ID), description(9, OTHER)),
+                (description(6, ID), description(7, ID)),
+            ] {
+                assert_eq!(
+                    check(capture, &poll, latest).error,
+                    Some(Rejection::IdentityMismatch)
+                );
+            }
+            for reply in ["", "local verified_revision=8", &format!("{poll}\nextra")] {
+                assert_eq!(
+                    check(description(6, ID), reply, description(9, ID)).error,
+                    Some(Rejection::ParseError)
+                );
+            }
+        }
+
+        #[test]
+        fn shipment_requires_matching_capture_header_file_and_revision() {
+            let temp = Scratch::new(&std::env::temp_dir(), "offline-ship").unwrap();
+            let mut opts = options(temp.path());
+            opts.poll = false;
+            opts.ship = Some(opts.binary.clone());
+            let check = |stream: &str, file: &str, rev| {
+                observe_lines(
+                    &opts,
+                    vec![
+                        description(5, ID),
+                        format!(
+                            "local captured_revision=6 stream={stream} file_identity={file}\nfollower durable_revision=5 stream={STREAM} digest={DIGEST}"
+                        ),
+                        description(rev, ID),
+                        description(7, ID),
+                    ],
+                )
+            };
+            let result = check(STREAM, ID, 6);
+            assert_eq!(result.error, None);
+            assert_eq!(result.local.revision, Some(6));
+            assert_eq!(
+                result.capture,
+                Progress::observed(State::Verified, 6, DIGEST.into())
+            );
+            assert_eq!(result.follower.revision, Some(5));
+            assert_eq!(result.relation, Relation::BehindCapture);
+            assert_eq!(check(OTHER, ID, 6).error, Some(Rejection::IdentityMismatch));
+            assert_eq!(
+                check(STREAM, OTHER, 6).error,
+                Some(Rejection::IdentityMismatch)
+            );
+            assert_eq!(check(STREAM, ID, 5).error, Some(Rejection::CaptureInvalid));
+        }
+
+        #[test]
+        fn sampled_and_single_poll_errors_have_distinct_reports() {
+            let temp = Scratch::new(&std::env::temp_dir(), "offline-observer").unwrap();
+            let mut opts = options(temp.path());
+            opts.save = Some(PathBuf::from(format!(
+                "absent-sample-{}",
+                std::process::id()
+            )));
+            assert!(admit(&opts).is_ok());
+            for (samples, expected) in [
+                (None, "replica observation failed"),
+                (Some(1), "last replica observation failed"),
+            ] {
+                let mut opts = options(temp.path());
+                opts.samples = samples;
+                let error = scripted([(clean(), String::new())], || run(opts)).unwrap_err();
+                assert_eq!(error.to_string(), format!("{expected}: \"parse_error\""));
+            }
+        }
     }
 }

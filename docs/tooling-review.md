@@ -306,6 +306,28 @@ replays accept only `tests_local` witnesses. The fixtures use small
 databases, fixed digest expectations and private scratch directories.
 The near-cap benchmarks and quota campaigns still require separate runs.
 
+### Offline controller inputs
+
+The [adapter](../tools/decision-inventory/tests/trace.rs) checks each
+call site's spelling and multiplicity before replacing it in a disposable
+copy. Padding keeps byte offsets fixed, including a trailing `?`. The
+controller and its error handling run with these inputs in both the
+baseline and the changed binary.
+
+| Controller | Scripted input | What the test checks |
+| --- | --- | --- |
+| [Fault delivery](../tools/decision-inventory/tests/fixtures/workloads/faults.rs) | Host and worker command reports, private files for full volume and retry | Reject missing phases, changed bytes, repeated process identity and invalid cleanup or package evidence. Check all six expected modes for both consumers. |
+| [Package](../tools/decision-inventory/tests/fixtures/local/xtask/src/package.rs) | Private tools, package contents and ABI invocation recorder | Bind the build configuration, revision, notices and consumer inputs to the relocated tree. |
+| [Minimum Rust](../tools/decision-inventory/tests/fixtures/local/xtask/src/msrv.rs) | Local scripts for the toolchain and child tasks, private filesystem description | Require both build profiles and a final lock check. |
+| [Replica observations](../tools/decision-inventory/tests/fixtures/local/xtask/src/replica_progress.rs) | Per-thread CLI replies and exit records | Distinguish the local revision from the follower receipt. Reject stale identities and incomplete cleanup. |
+
+These fixtures check the controller's reaction to a report. Native
+qualification must still establish the loader, storage, compiler and
+transport behavior behind that report. An admission change to the
+historical target list must first reproduce all existing decision records
+without transferring evidence between binaries. Only then review the
+new target's exact witnesses and repeat its pinned campaigns.
+
 Loop and propagation discovery can try up to four eligible witnesses
 for each open site. Each attempt starts with a fresh contract. The first
 complete attempt supplies the whole row. If all attempts fail, the first

@@ -1,5 +1,70 @@
 # Work remaining after the first review checkpoints
 
+## Offline controllers and the standalone resource benchmark on 20 December 2026
+
+At `2f55f351` the queue had 3,613 open Tier A decisions. The
+[qualification summary](qualification.md) now has **3,337 open**.
+The new fixtures reached 153 previously unseen sites in both macOS
+profiles. No previously reached open site disappeared in either profile.
+The source set and all 13,593 IDs stayed fixed. Reconciliation matched
+the other 13,317 records after adjusting ledger line numbers.
+
+| Evidence | New decisions | Complete natural outcomes in both profiles |
+| --- | ---: | ---: |
+| [Assertion controls](decisions/tooling-observed-tier-a.md) | 122 | 122 |
+| [Propagation at the owner return](decisions/tooling-propagation.md) | 127 | 7 |
+| [Bounded iteration and omitted second item](decisions/tooling-loops.md) | 27 | 7 |
+| Total | 276 | 136 |
+
+These include 191 decisions in xtask and 79 in the inventory tool.
+The [offline fixtures](tooling-review.md#offline-controller-inputs) cover
+host and worker fault reports, package relocation, the minimum compiler
+controller and replica progress. They exercise validators with supplied
+command results. They cannot establish real platform or follower behavior.
+The 140 incomplete natural rows still need their missing inputs for
+natural coverage. All counts describe source review, not compiler MC/DC.
+
+The other six decisions belong to the standalone
+`weekend-resource-envelope::weekend-resource-envelope` binary. Its only
+inventoried file, `tools/resource-envelope/src/main.rs`, belongs to that
+target alone. Adding it to the historical target list before attaching
+any rows left every decision record unchanged. Both profiles then
+reproduced two checks for nested retained roots and four loop omissions
+using the standalone binary's own tests. The remaining 24 sites on that
+target stay open.
+
+### Verification
+
+- Rust 1.100.0 on macOS arm64 passed 1,635 workspace tests per build
+  with 21 ignored. Formatting, strict inventory Clippy and the Windows
+  MSVC cross-compile of inventory tests passed.
+- macOS and Docker Linux arm64 passed fresh observations, inventory
+  and plan tests in debug and release. Both inventories matched byte
+  for byte. Both verified 4,250 named decisions, 1,777 tooling pairs
+  and 8,571 Tier A models. Linux passed the operational smoke tests.
+- All 12 pinned campaigns matched discovery. Per profile macOS verified
+  1,355 assertion controls at 847 decisions, 207 loops in 1,499 trials
+  and 2,922 propagation bindings in 11,688 trials. Linux verified 131
+  assertion controls at 58 decisions, nine loops and 207 propagation
+  bindings. Both profiles repeated the affected macOS campaigns after
+  admitting the standalone target.
+
+### Remaining work toward zero
+
+The two [review queues](tooling-review.md#triage-a-whole-replay-partition)
+contain every open ID once and the gap reports have exactly 6,674
+profile rows. Prioritize platform controllers and the supervisor.
+Keep process ownership and cleanup assertions independent of the
+component under test.
+
+| Next action | Sites |
+| --- | ---: |
+| Reach a site in a fixture | 1,476 |
+| Supply a missing natural input | 798 |
+| Inspect failed or inconsistent trials | 665 |
+| Review target admission | 233 |
+| Add an eligible control | 165 |
+
 ## Tier A replay after stack #127 on 18 December 2026
 
 Starting from merged main `9bb27220`, the [review queue](tooling-review.md#triage-a-whole-replay-partition)

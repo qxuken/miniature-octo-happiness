@@ -125,6 +125,8 @@ The macOS pressure controller uses scripted command receipts and private files. 
 | `xtask/src/mutations/windows_receipt.rs` | `63446c8e6801230d98b1502df2ae43b4f65223c42bb76e3036adaca215a07b9b` |
 | `xtask/src/serialization_scale.rs` | `396f0888a76395d2878c189d3a5a922206b0d055fa3b673cdaa84b88e36a78be` |
 | `xtask/src/study_upgrade.rs` | `7624ba2e3597701b188598d0619a48560c4c512c12c0ff84838cedaeb7734782` |
+| `tools/resource-envelope/src/main.rs` | `509a7f9b4dab43c6b2d79c3fe30f19df84ca76d5f5cd132891f7dcc74040eba6` |
+| `xtask/src/snapshot_upgrade.rs` | `acf857f2c4cc8a40b9a1f64651cdb39fcda163aa42e792b6d9e4479edf60b73f` |
 
 | Status | Target | Source span | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -317,3 +319,30 @@ The macOS pressure controller uses scripted command receipts and private files. 
 | E | xtask::xtask | xtask/src/study_upgrade.rs:242:9–242:12 | 8160..8163 | for_iteration | worker | prefix-0=study_upgrade::tests_local::native_upgrade_binds_the_copied_report_to_both_archives_and_detects_a_changed_binary |
 | E | xtask::xtask | xtask/src/toolchain.rs:58:5–58:8 | 1821..1824 | for_iteration | configuration | calls-0-2-3=toolchain::tests_artifacts::overrides_require_utf8_and_distinct_config_precedence |
 | E | xtask::xtask | xtask/src/windows_trace.rs:28:5–28:8 | 695..698 | for_iteration | relative_name | calls-0-5=windows_trace::tests::windows_path_escapes_devices_and_aliases_reject |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/discovery.rs:318:5–318:8 | 12306..12309 | for_iteration | discover | prefix-0=discovery::tests_local::duplicate_target_names_require_workspace_and_kind_and_stable_sorting |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/discovery.rs:132:5–132:8 | 4546..4549 | for_iteration | lock_pins | prefix-0=discovery::tests_local::duplicate_target_names_require_workspace_and_kind_and_stable_sorting |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/discovery.rs:166:9–166:12 | 5831..5834 | for_iteration | discover | prefix-0=discovery::tests_local::duplicate_target_names_require_workspace_and_kind_and_stable_sorting |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/discovery.rs:195:5–195:8 | 7033..7036 | for_iteration | discover | prefix-0=discovery::tests_local::duplicate_target_names_require_workspace_and_kind_and_stable_sorting |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/main.rs:452:13–452:16 | 15427..15430 | for_iteration | visit_item_mod | prefix-0=cli::scanner_keeps_module_context_and_excludes_test_only_syntax |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/main.rs:703:9–703:12 | 26867..26870 | for_iteration | main | prefix-0=cli::review_writes_both_scopes_and_relocation_does_not_copy_controls |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/relocate.rs:41:5–41:8 | 1642..1645 | for_iteration | propose | calls-0-1-2=relocate::tests_local::malformed_baselines_and_ambiguous_candidates_cannot_propose_moves |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/relocate.rs:51:5–51:8 | 2040..2043 | for_iteration | propose | prefix-0=relocate::tests_local::two_offsets_require_matching_production_context_and_exact_start |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/review.rs:775:5–775:8 | 32336..32339 | for_iteration | coordinator_source_pins | calls-0-2-4=review::tests_local::coordinator_oracle_needs_all_and_only_current_mutation_sources |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/review.rs:795:5–795:8 | 33195..33198 | for_iteration | markdown | prefix-0=review::tests_local::legacy_markdown_preserves_independent_scope_counts_without_cargo_table |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/review.rs:811:5–811:8 | 33963..33966 | for_iteration | markdown | prefix-0=review::tests_local::legacy_markdown_preserves_independent_scope_counts_without_cargo_table |
+| E | weekend-resource-envelope::weekend-resource-envelope | tools/resource-envelope/src/main.rs:101:5–101:8 | 3411..3414 | for_iteration | digest | prefix-1=tests_local::digest_hashes_every_byte_in_current_then_retained_key_order |
+| E | weekend-resource-envelope::weekend-resource-envelope | tools/resource-envelope/src/main.rs:103:9–103:12 | 3495..3498 | for_iteration | digest | prefix-1=tests_local::digest_hashes_every_byte_in_current_then_retained_key_order |
+| E | weekend-resource-envelope::weekend-resource-envelope | tools/resource-envelope/src/main.rs:114:13–114:16 | 3891..3894 | for_iteration | digest | prefix-0=tests_local::digest_hashes_every_byte_in_current_then_retained_key_order |
+| E | weekend-resource-envelope::weekend-resource-envelope | tools/resource-envelope/src/main.rs:27:5–27:8 | 883..886 | for_iteration | nested | prefix-0=tests_local::nested_root_is_the_same_with_or_without_catalog_enumeration |
+| E | xtask::xtask | xtask/src/faults.rs:894:9–894:12 | 30830..30833 | for_iteration | exercise_package | prefix-0=faults::tests_workloads::delivered_worker_records_six_modes_and_separate_full_reopen |
+| E | xtask::xtask | xtask/src/faults.rs:972:9–972:12 | 33620..33623 | for_iteration | exercise_package | prefix-0=faults::tests_workloads::delivered_worker_records_six_modes_and_separate_full_reopen |
+| E | xtask::xtask | xtask/src/faults.rs:978:9–978:12 | 33900..33903 | for_iteration | exercise_package | prefix-0=faults::tests_workloads::delivered_worker_records_six_modes_and_separate_full_reopen |
+| E | xtask::xtask | xtask/src/msrv.rs:65:5–65:8 | 1943..1946 | for_iteration | committed_locks | prefix-0=msrv::tests_local::changed_checkout_after_release_rejects_a_valid_trace |
+| E | xtask::xtask | xtask/src/msrv.rs:125:5–125:8 | 4362..4365 | for_iteration | run_checks | prefix-0=msrv::tests_local::minimum_uses_both_profiles_and_binds_the_last_lock_check |
+| E | xtask::xtask | xtask/src/notices.rs:32:5–32:8 | 1058..1061 | for_iteration | resolve | prefix-0=notices::tests_local::unresolved_suffix_stays_below_the_canonical_ancestor |
+| E | xtask::xtask | xtask/src/package.rs:375:5–375:8 | 14042..14045 | for_iteration | qualify | prefix-0=package::tests_local::package_rechecks_bytes_revision_and_build_configuration |
+| E | xtask::xtask | xtask/src/snapshot_upgrade.rs:83:9–83:12 | 2359..2362 | for_iteration | from_build | prefix-0=snapshot_upgrade::tests_artifacts::cargo_inputs_keep_both_library_paths_and_both_search_directories |
+| E | xtask::xtask | xtask/src/snapshot_upgrade.rs:89:13–89:16 | 2635..2638 | for_iteration | from_build | prefix-1=snapshot_upgrade::tests_artifacts::cargo_inputs_keep_both_library_paths_and_both_search_directories |
+| E | xtask::xtask | xtask/src/snapshot_upgrade.rs:104:9–104:12 | 3330..3333 | for_iteration | from_build | next-0=snapshot_upgrade::tests_artifacts::cargo_inputs_keep_both_library_paths_and_both_search_directories |
+| E | xtask::xtask | xtask/src/snapshot_upgrade.rs:115:9–115:12 | 3623..3626 | for_iteration | flags | prefix-0=snapshot_upgrade::tests_artifacts::cargo_inputs_keep_both_library_paths_and_both_search_directories |
+| E | xtask::xtask | xtask/src/snapshot_upgrade.rs:120:9–120:12 | 3836..3839 | for_iteration | flags | prefix-0=snapshot_upgrade::tests_artifacts::cargo_inputs_keep_both_library_paths_and_both_search_directories |

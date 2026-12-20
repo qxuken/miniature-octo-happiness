@@ -168,4 +168,192 @@ mod cli {
             );
         }
     }
+
+    fn report(root: &Path, path: &str) -> Value {
+        serde_json::from_slice(&fs::read(root.join(path)).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn review_writes_both_scopes_and_relocation_does_not_copy_controls() {
+        let (_guard, dir) = catalog::sample("modes");
+        let root = dir.to_str().unwrap();
+        let source = "fn check(ok:bool){if ok {} }";
+        fs::write(dir.join("src/lib.rs"), source).unwrap();
+        fs::write(dir.join("src/main.rs"), "fn main(){if false {} }").unwrap();
+        fs::write(dir.join("Cargo.toml"),"[package]\nname='witness'\nversion='0.0.0'\nedition='2024'\n[[bin]]\nname='driver'\npath='src/main.rs'\n[workspace]\n").unwrap();
+        let output = |name: &str| dir.join(name).to_str().unwrap().to_owned();
+        assert!(invoke(&[root, &output("base")]).is_ok());
+        let base = report(&dir, "base/inventory.json");
+        assert_eq!(base["decisions"].as_array().unwrap().len(), 2);
+        fs::create_dir_all(dir.join("xtask/tests")).unwrap();
+        let mutation = "xtask/tests/mutations.json";
+        let bytes = br#"{"cases":[]}"#;
+        fs::write(dir.join(mutation), bytes).unwrap();
+        let mut manifest = json!({
+            "schema_version":2,"baseline":"two-targets","source_files":base["files"],
+            "cargo_scope":base["cargo_scope"],"targets":base["targets"],
+            "reference_files":{(mutation):hash(bytes)},
+            "groups":[{"name":"all","paths":["src/"],"scope":"runtime","residual":"no trials","references":[mutation]}],
+            "target_records":{"witness::driver":1,"witness::witness":1},
+            "target_scopes":{"witness::driver":"tooling","witness::witness":"runtime"},
+            "historical_targets":["witness::driver","witness::witness"],"controls":[]
+        });
+        let pin = serde_json::to_vec(&manifest).unwrap();
+        fs::write(dir.join("manifest.json"), &pin).unwrap();
+        let review = output("review");
+        assert!(invoke(&[root, &review, "--review", "manifest.json"]).is_ok());
+        let r = report(&dir, "review/review.json");
+        assert_eq!(r["record_counts"], json!({"tooling":1,"runtime":1}));
+        assert_eq!(r["individual_gap_counts"], r["record_counts"]);
+        assert_eq!(r["manifest_sha256"], hash(&pin));
+        assert_eq!(r["compiler_mcdc_measured"], false);
+        let md = fs::read_to_string(dir.join("review/review.md")).unwrap();
+        let summary = fs::read_to_string(dir.join("review/qualification.md")).unwrap();
+        for (file, target, scope) in [("lib", "witness", "runtime"), ("main", "driver", "tooling")]
+        {
+            assert!(md.contains(&format!(
+                "| witness::{target} | {scope} | src/{file}.rs | 1 |"
+            )));
+            assert!(md.contains(&format!("| src/{file}.rs | all | false | no trials |")));
+            assert!(md.contains(&format!("| {scope} | 1 |")));
+            assert!(summary.contains(&format!("| {scope} | 1 | 1 |")));
+        }
+        assert!(summary.contains("| A | 1 | 1 | 0 | 0 | 1 | 0 |"));
+        assert_eq!(
+            report(&dir, "review/inventory.json")["reconciliation_sha256"],
+            hash(&serde_json::to_vec(&r).unwrap())
+        );
+        let from = source.find("if").unwrap();
+        manifest["controls"] = json!([{"name":"check","selector":{
+            "target":"witness::witness","owner":"check","kind":"if",
+            "file":"src/lib.rs","conditions":["ok"],"start_byte":from
+        }}]);
+        fs::write(dir.join("relocate.json"), manifest.to_string()).unwrap();
+        fs::write(dir.join("src/lib.rs"), format!("\n\n{source}")).unwrap();
+        let moved = output("moved");
+        assert!(
+            invoke(&[
+                root,
+                &moved,
+                "--relocate",
+                "base/inventory.json",
+                "relocate.json"
+            ])
+            .is_ok()
+        );
+        let proposal = report(&dir, "moved/relocations.json");
+        assert_eq!(
+            proposal["offsets"],
+            json!([{"name":"check","file":"src/lib.rs","from":from,"to":from+2}])
+        );
+        assert_eq!(proposal["manual"], json!([]));
+        assert_eq!(proposal["baseline"], base["source_set_sha256"]);
+        assert_ne!(proposal["current"], proposal["baseline"]);
+        assert_eq!(
+            report(&dir, "moved/inventory.json")["source_set_sha256"],
+            proposal["current"]
+        );
+        assert!(!dir.join("moved/review.json").exists());
+        assert!(!dir.join("moved/qualification.md").exists());
+        let rejected = output("stale");
+        assert_eq!(
+            invoke(&[root, &rejected, "--review", "manifest.json"])
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("stale file pin: src/lib.rs")
+        );
+        assert!(!Path::new(&rejected).exists());
+    }
+
+    #[test]
+    fn scanner_keeps_module_context_and_excludes_test_only_syntax() {
+        let (_guard, root) = catalog::sample("scan");
+        let src = root.join("src");
+        fs::create_dir(src.join("branch")).unwrap();
+        fs::write(
+            src.join("lib.rs"),
+            r#"
+            mod branch;
+            mod nested { fn one(){ if true {} } fn two(){ if false {} } }
+            #[path="other.rs"] mod side;
+            #[cfg(test)] fn excluded(){ if false {} }
+            fn locals(v: Option<i32>) {
+                let uninitialized: bool;
+                let normal = 1;
+                let Some(x) = v else {return};
+                #[cfg(test)] let Some(y) = v else { return };
+                match x { #[cfg(test)] h if h > 0 => (), _ => () }
+            }
+            "#,
+        )
+        .unwrap();
+        fs::write(src.join("branch/mod.rs"), "mod leaf;").unwrap();
+        fs::write(src.join("branch/leaf.rs"), "fn leaf(){ if true {} }").unwrap();
+        fs::write(
+            src.join("other.rs"),
+            "#![cfg(test)] fn hidden(){ if true {} }",
+        )
+        .unwrap();
+        let mut scan = Audit {
+            root,
+            ..Default::default()
+        };
+        scan.file(&src.join("lib.rs"), src.clone(), vec![], "unit");
+        assert_eq!(scan.failures, Vec::<String>::new());
+        assert!(scan.blind_spots.is_empty());
+        let kinds = scan
+            .decisions
+            .iter()
+            .map(|d| (d["owner"].as_str().unwrap(), d["kind"].as_str().unwrap()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            kinds,
+            [
+                ("leaf", "if"),
+                ("one", "if"),
+                ("two", "if"),
+                ("locals", "let_else"),
+                ("locals", "match")
+            ]
+        );
+        assert_eq!(scan.exclusions.len(), 4);
+        assert_eq!(scan.files.len(), 4);
+        fs::write(src.join("lib.rs"), "fn changed() {}").unwrap();
+        scan.file(&src.join("lib.rs"), src.clone(), vec![], "second");
+        assert_eq!(
+            scan.failures,
+            ["source changed between target contexts: src/lib.rs"]
+        );
+    }
+
+    #[test]
+    fn scanner_preserves_errors_for_missing_ambiguous_recursive_and_external_modules() {
+        let (_guard, root) = catalog::sample("boundaries");
+        let src = root.join("src");
+        fs::write(src.join("lib.rs"), "mod ambiguous; mod missing;").unwrap();
+        fs::write(src.join("ambiguous.rs"), "").unwrap();
+        fs::create_dir(src.join("ambiguous")).unwrap();
+        fs::write(src.join("ambiguous/mod.rs"), "").unwrap();
+        let mut scan = Audit {
+            root: src.clone(),
+            ..Default::default()
+        };
+        scan.file(&src.join("lib.rs"), src.clone(), vec![], "unit");
+        assert_eq!(scan.blind_spots.len(), 2);
+        assert!(
+            scan.blind_spots
+                .iter()
+                .all(|b| b["kind"] == "unresolved_module")
+        );
+        scan.active.push(src.join("ambiguous.rs"));
+        scan.file(&src.join("ambiguous.rs"), src.clone(), vec![], "unit");
+        scan.file(&root.join("tests/smoke.rs"), src.clone(), vec![], "unit");
+        scan.file(&src.join("missing.rs"), src.clone(), vec![], "unit");
+        assert_eq!(scan.failures.len(), 3);
+        assert!(scan.failures[0].starts_with("recursive module inclusion:"));
+        assert!(scan.failures[1].starts_with("module outside source root:"));
+        assert!(scan.failures[2].contains("missing.rs"));
+        assert_eq!(scan.files.len(), 1);
+    }
 }

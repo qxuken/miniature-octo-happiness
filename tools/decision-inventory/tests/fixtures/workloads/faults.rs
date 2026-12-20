@@ -308,4 +308,356 @@ mod tests_workloads {
             inventory(&output.join("relocated-package")).unwrap()
         );
     }
+
+    fn seed(root: &Path) -> Result<(PathBuf, PathBuf, PathBuf)> {
+        let package = root.join("package");
+        let inputs = root.join("tools/delivered-faults");
+        fs::create_dir_all(&inputs)?;
+        fs::create_dir(&package)?;
+        fs::write(package.join("libweekend_db.so"), "library")?;
+        let source = "a".repeat(40);
+        let manifest = json!({"verified":true,"source":source,"source_id":source,
+            "features":"crdt,replication","sha256":crate::delivery::inventory(&package)?});
+        fs::write(package.join("manifest.json"), manifest.to_string())?;
+        for name in [
+            "consumer.odin",
+            "consumer_posix.odin",
+            "consumer.c",
+            "faults.c",
+        ] {
+            fs::write(inputs.join(name), name)?;
+        }
+        let odin = root.join("fixture-compiler");
+        fs::write(&odin, "compiler")?;
+        Ok((package, inputs, odin))
+    }
+
+    #[test]
+    fn delivered_worker_records_six_modes_and_separate_full_reopen() -> Result<()> {
+        let tmp = crate::support::Scratch::new(&env::temp_dir(), "worker-transcript")?;
+        let root = tmp.path();
+        let (package, inputs, odin) = seed(root)?;
+        for (language, compiler, code) in [("C", None, -6), ("Odin", Some(odin.as_path()), 65)] {
+            let out = fresh(&root.join(language))?;
+            let trial = simulated::with("valid", || {
+                exercise_package(
+                    &Run::new(root.into()),
+                    out.clone(),
+                    &package,
+                    &inputs,
+                    false,
+                    false,
+                    compiler,
+                )
+            });
+            assert!(trial.is_ok(), "{trial:?}");
+            let proof = crate::delivery::read_json(&out.join("evidence.json"))?;
+            assert_eq!(proof["verified"], true);
+            assert_eq!(proof["consumer_language"], language);
+            assert_eq!(proof["disabled_injector"]["returncode"], code);
+            assert_eq!(proof["binary_sha256"].as_object().unwrap().len(), 3);
+            let rows = proof["results"].as_array().unwrap();
+            assert_eq!(rows.len(), 6);
+            for (i, r) in rows.iter().enumerate() {
+                assert_eq!(r["mode"], i);
+                assert_eq!(r["retained_revision"], 2);
+                assert_eq!(r["reopened"], [4, 3, 4, 4, 3, 3][i]);
+            }
+            let full = &proof["tmpfs_exhaustion"];
+            assert_eq!(full["verified"], true);
+            assert_eq!(full["full_reopen"]["reopened"], 3);
+            assert_eq!(full["available_kib_after_ballast"], 8192);
+            assert_ne!(full["full_sha256"], full["retry_sha256"]);
+            for (name, bytes) in [("tmpfs-full.wdb", "old"), ("tmpfs-retry.wdb", "new")] {
+                assert_eq!(
+                    fs::read_to_string(out.join(name)).as_deref().ok(),
+                    Some(bytes)
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn delivered_worker_rejects_inconsistent_recovery_and_pressure() -> Result<()> {
+        let tmp = crate::support::Scratch::new(&env::temp_dir(), "bad-worker")?;
+        let root = tmp.path();
+        let (package, inputs, _) = seed(root)?;
+        for (case, reason) in [
+            ("space", "tmpfs still has available space"),
+            ("same", "full-space reopen process or loader mismatch"),
+            (
+                "changed",
+                "full-space reopen changed database bytes or free space",
+            ),
+            ("bound", "ballast removal did not restore headroom"),
+            ("loader", "loader/injector mismatch"),
+            ("retry", "retried or archived database bytes"),
+            (
+                "diagnostic",
+                "disabled injector did not fail at ABI status assertion",
+            ),
+        ] {
+            let out = fresh(&root.join(case))?;
+            let result = simulated::with(case, || {
+                exercise_package(
+                    &Run::new(root.into()),
+                    out.clone(),
+                    &package,
+                    &inputs,
+                    false,
+                    false,
+                    None,
+                )
+            });
+            assert_eq!(result.err().map(|e| e.to_string()).as_deref(), Some(reason));
+            let proof = crate::delivery::read_json(&out.join("evidence.json"))?;
+            assert_eq!(proof["verified"], false);
+            assert_eq!(proof["failure"], reason);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn delivered_host_checks_relocated_receipt_then_retires_both_resources() -> Result<()> {
+        let tmp = crate::support::Scratch::new(&env::temp_dir(), "host-transcript")?;
+        let root = tmp.path();
+        let (package, _, odin) = seed(root)?;
+        fs::create_dir(root.join("xtask"))?;
+        fs::write(root.join("xtask/build.rs"), "source")?;
+        fs::write(root.join("Cargo.lock"), "locked")?;
+        for (case, reason) in [
+            ("C", None),
+            ("Odin", None),
+            ("artifact", Some("copied proof mismatch")),
+            ("short", Some("missing cases")),
+            ("full", Some("missing tmpfs exhaustion reopen evidence")),
+            ("compiler", Some("Odin compiler identity changed")),
+        ] {
+            let output = root.join(case);
+            let opts = Delivered {
+                package: Some(package.clone()),
+                output: output.clone(),
+                image: format!("sha256:{}", "d".repeat(64)),
+                macos: false,
+                apfs_full: false,
+                worker: false,
+                odin: matches!(case, "Odin" | "compiler").then(|| odin.clone()),
+            };
+            let result = simulated::with(case, || delivered(&Run::new(root.into()), opts));
+            assert_eq!(result.err().map(|e| e.to_string()).as_deref(), reason);
+            let proof = crate::delivery::read_json(&output.join("evidence.json"))?;
+            assert_eq!(proof["verified"], reason.is_none());
+            assert_eq!(proof["owned_resources_absent"], true);
+            assert_eq!(
+                proof["result_evidence_sha256"].is_string(),
+                reason.is_none()
+            );
+            let commands = proof["commands"].as_array().unwrap();
+            let labels = commands
+                .iter()
+                .map(|c| c["label"].as_str().unwrap())
+                .collect::<Vec<_>>();
+            assert_eq!(
+                labels,
+                [
+                    "image",
+                    "create-volume",
+                    "docker",
+                    "copy-result",
+                    "remove-container",
+                    "remove-volume",
+                    "container-absence",
+                    "volume-absence"
+                ]
+            );
+            let command = commands[2]["command"].as_array().unwrap();
+            for flag in ["--network=none", "--pull=never", "--pids-limit=128"] {
+                assert!(command.contains(&json!(flag)));
+            }
+        }
+        Ok(())
+    }
+}
+
+// A transcript is active only on the calling thread. Existing git, shell
+// and compiler fixtures retain their supervised commands. No command from
+// a scripted host or worker is ever passed to the real supervisor.
+#[cfg(test)]
+mod simulated {
+    use super::*;
+    use std::cell::Cell;
+    thread_local! { static CASE: Cell<Option<&'static str>> = const { Cell::new(None) }; }
+
+    pub(super) fn with<T>(case: &'static str, run: impl FnOnce() -> T) -> T {
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                CASE.set(None)
+            }
+        }
+        assert!(CASE.replace(Some(case)).is_none());
+        let _reset = Reset;
+        run()
+    }
+
+    fn copy_result(out: &Path, case: &str) -> Result<()> {
+        let result = out.join("result");
+        fs::create_dir(&result)?;
+        let pkg = out.join("package");
+        copy_tree(&pkg, &result.join("relocated-package"))?;
+        let odin = matches!(case, "Odin" | "compiler");
+        let compiler = out.parent().unwrap().join("fixture-compiler");
+        let digest = sha(&compiler)?;
+        fs::write(
+            result.join("receipt"),
+            if case == "artifact" {
+                "broken"
+            } else {
+                "compiler"
+            },
+        )?;
+        let proof = json!({"verified":true,"consumer_language":if odin {"Odin"} else {"C"},
+            "odin":{"compiler_sha256":if case=="compiler" {"bad"}else{&digest}},
+            "package_manifest_sha256":sha(&pkg.join("manifest.json"))?,
+            "artifact_sha256":{"receipt":digest},"inputs_sha256":inventory(&out.join("inputs"))?,
+            "tmpfs_exhaustion":{"verified":case!="full"},"results":vec![0;if case=="short" {5}else{6}]});
+        fs::write(result.join("evidence.json"), proof.to_string())?;
+        Ok(())
+    }
+
+    pub(super) fn run(req: &Request) -> Result<supervise::Report> {
+        let Some(case) = CASE.get() else {
+            return supervise::run(req);
+        };
+        let out = req.stdout.parent().unwrap();
+        let mut report = supervise::Report {
+            cleanup_verified: true,
+            returncode: Some(0),
+            ..Default::default()
+        };
+        if req.argv == ["git", "ls-files", "-z"] {
+            fs::write(&req.stdout, b"xtask/build.rs\0Cargo.lock\0")?;
+            return Ok(report);
+        }
+        let log = req.stdout.file_stem().unwrap().to_str().unwrap();
+        let (ordinal, label) = log.split_once('-').unwrap();
+        let pid = ordinal.parse::<u32>()?;
+        report.pid = Some(pid);
+        let text = match label {
+            "image" => format!("sha256:{}", "d".repeat(64)),
+            "create-volume" | "docker" | "remove-container" | "remove-volume"
+            | "container-absence" | "volume-absence" => String::new(),
+            "copy-result" => {
+                copy_result(out, case)?;
+                String::new()
+            }
+            "kernel" | "cc" | "odin-version" => label.into(),
+            "filesystem" => "ext4 private fixture".into(),
+            "build-shim" | "build-consumer" => {
+                let dest = req
+                    .argv
+                    .iter()
+                    .find_map(|arg| arg.strip_prefix("-out:"))
+                    .or_else(|| {
+                        req.argv
+                            .windows(2)
+                            .find(|a| a[0] == "-o")
+                            .map(|a| a[1].as_str())
+                    })
+                    .context("missing output")?;
+                ensure!(Path::new(dest).parent() == Some(out), "fixture output");
+                fs::write(dest, label)?;
+                String::new()
+            }
+            "exercise" | "recover" | "verify-while-full" => {
+                phase(req, out, label, case, &mut report)?
+            }
+            "space-after-enospc" if case == "space" => "avail\n1".into(),
+            "space-after-enospc" | "space-after-full-reopen" => "avail\n0".into(),
+            "space-after-ballast" => {
+                assert!(!out.join("private-case/ballast").exists());
+                if case == "bound" {
+                    "avail\n4096"
+                } else {
+                    "avail\n8192"
+                }
+                .into()
+            }
+            "disabled-injector" => {
+                let odin = out.join("inputs/consumer.odin").exists();
+                let code = if odin { 65 } else { -6 };
+                report.returncode = Some(code);
+                report.failure = Some(format!("child exit Some({code})"));
+                if case == "diagnostic" {
+                    "unrelated failure"
+                } else if odin {
+                    "unexpected ABI commit status"
+                } else {
+                    "status==expected"
+                }
+                .into()
+            }
+            other => anyhow::bail!("unexpected transcript step {other}"),
+        };
+        fs::write(&req.stdout, text)?;
+        Ok(report)
+    }
+
+    fn phase(
+        req: &Request,
+        out: &Path,
+        label: &str,
+        case: &str,
+        report: &mut supervise::Report,
+    ) -> Result<String> {
+        let mode = if label == "exercise" {
+            &req.argv[1]
+        } else {
+            req.argv.last().unwrap()
+        }
+        .parse::<usize>()?;
+        let mut log = format!(
+            "calling init: {}/relocated-package/libweekend_db.so\n",
+            out.display()
+        );
+        let shim = out.join("faults.so");
+        let env = req.env.as_ref().context("phase environment")?;
+        if label == "exercise" {
+            ensure!(env.get("LD_PRELOAD") == Some(&s(&shim)), "exercise shim");
+            log.push_str(&format!("calling init: {}\n", shim.display()));
+        } else {
+            ensure!(!env.contains_key("LD_PRELOAD"), "unexpected replay shim");
+            if case == "loader" && label == "recover" {
+                log.push_str(&format!("calling init: {}\n", shim.display()));
+            }
+        }
+        let dir = out.join("private-case");
+        let db = dir.join("database.wdb");
+        if mode == 5 {
+            ensure!(Path::new(&req.argv[2]) == dir, "escaped private fixture");
+            match label {
+                "exercise" => {
+                    fs::write(dir.join("ballast"), "full")?;
+                    fs::write(&db, "old")?;
+                }
+                "verify-while-full" if case == "same" => report.pid = report.pid.map(|n| n - 2),
+                "verify-while-full" if case == "changed" => fs::write(&db, "changed")?,
+                "recover" if case != "retry" => fs::write(&db, "new")?,
+                _ => {}
+            }
+        }
+        let observation = match label {
+            "exercise" => {
+                json!({"mode":mode,"status":([0,14,15,15,15,14][mode]),"visible":([4,3,3,3,3,3][mode]),
+                "hits":([0,1,1,1,1,0][mode]),"syncs":([3,1,2,3,1,0][mode]),"root_writes":([1,0,1,1,1,0][mode]),
+                "witness_writes":([1,0,0,1,0,0][mode]),"native_errno":([0,0,0,0,0,28][mode]),"verified":true})
+            }
+            "recover" => {
+                json!({"mode":mode,"reopened":([4,3,4,4,3,3][mode]),"final":4,"retained_revision":2,"verified":true})
+            }
+            _ => json!({"mode":5,"reopened":3,"retained_revision":2,"verified":true}),
+        };
+        Ok(format!("{log}{observation}\n"))
+    }
 }
