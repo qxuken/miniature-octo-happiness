@@ -127,6 +127,7 @@ The macOS pressure controller uses scripted command receipts and private files. 
 | `xtask/src/study_upgrade.rs` | `7624ba2e3597701b188598d0619a48560c4c512c12c0ff84838cedaeb7734782` |
 | `tools/resource-envelope/src/main.rs` | `509a7f9b4dab43c6b2d79c3fe30f19df84ca76d5f5cd132891f7dcc74040eba6` |
 | `xtask/src/snapshot_upgrade.rs` | `acf857f2c4cc8a40b9a1f64651cdb39fcda163aa42e792b6d9e4479edf60b73f` |
+| `xtask/src/windows_faults.rs` | `eb3b485757058424ab0cb8f6a22eaba8f60bbbce0b50986eb04dc0788aea5e2d` |
 
 | Status | Target | Source span | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -346,3 +347,10 @@ The macOS pressure controller uses scripted command receipts and private files. 
 | E | xtask::xtask | xtask/src/snapshot_upgrade.rs:104:9–104:12 | 3330..3333 | for_iteration | from_build | next-0=snapshot_upgrade::tests_artifacts::cargo_inputs_keep_both_library_paths_and_both_search_directories |
 | E | xtask::xtask | xtask/src/snapshot_upgrade.rs:115:9–115:12 | 3623..3626 | for_iteration | flags | prefix-0=snapshot_upgrade::tests_artifacts::cargo_inputs_keep_both_library_paths_and_both_search_directories |
 | E | xtask::xtask | xtask/src/snapshot_upgrade.rs:120:9–120:12 | 3836..3839 | for_iteration | flags | prefix-0=snapshot_upgrade::tests_artifacts::cargo_inputs_keep_both_library_paths_and_both_search_directories |
+| E | xtask::xtask | xtask/src/mutations_windows.rs:469:17–469:20 | 17395..17398 | for_iteration | run | prefix-0=mutations::windows::tests_local::offline_windows_replays_original_and_mutated_bytes_in_each_selected_profile |
+| E | xtask::xtask | xtask/src/mutations_windows.rs:471:21–471:24 | 17519..17522 | for_iteration | run | calls-0-1-2=mutations::windows::tests_local::offline_windows_rejects_drift_false_detections_and_incomplete_cleanup |
+| E | xtask::xtask | xtask/src/quota_guest.rs:209:13–209:16 | 7054..7057 | for_iteration | run | prefix-0=quota_guest::tests_local::offline_inode_denials_and_release_are_distinct |
+| E | xtask::xtask | xtask/src/supervise.rs:605:9–605:12 | 19903..19906 | for_iteration | table | prefix-6=supervise::unix::tests_local::parse_observer_rows_and_sample_group |
+| E | xtask::xtask | xtask/src/supervise.rs:674:9–674:12 | 22710..22713 | for_iteration | group_rss | prefix-13=supervise::unix::tests_local::parse_observer_rows_and_sample_group |
+| E | xtask::xtask | xtask/src/supervise.rs:914:13–914:16 | 32656..32659 | for_iteration | retire | prefix-0=supervise::unix::tests_local::retire_attests_identity_before_signalling_survivors |
+| E | xtask::xtask | xtask/src/windows_faults.rs:352:13–352:16 | 12732..12735 | for_iteration | run | prefix-0=windows_trace::tests_artifacts::offline_injection_requires_distinct_recovery_and_disabled_control |

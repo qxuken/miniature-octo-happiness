@@ -6,7 +6,7 @@ mod tests_local {
     const SOURCE: &str = "0123456789abcdef0123456789abcdef01234567";
     const HASH: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
-    fn context(root: &Path) -> Run {
+    pub(super) fn context(root: &Path) -> Run {
         let mut run = Run::new(root.to_owned());
         run.env = BTreeMap::from([(path("PATH"), path(root)), (path("HERE"), path(root))]);
         run
@@ -835,5 +835,338 @@ printf '{"complete":true,"profile":"%s","source_id":"%s","features":4,"abi":1,"f
             }
         }
         Ok(())
+    }
+
+    fn controller(profile: &str) -> Result<Value> {
+        let tmp = Temp::new(&std::env::temp_dir(), "quota-dispatch")?;
+        let root = tmp.path();
+        let context = context(root);
+        for name in [
+            "Cargo.lock",
+            "xtask/Cargo.toml",
+            "xtask/src/main.rs",
+            "xtask/src/quota_host.rs",
+            "xtask/src/quota_guest.rs",
+            "xtask/src/quota_oracle.rs",
+            "xtask/src/quota_append.rs",
+            "xtask/src/quota_writeback.rs",
+            "xtask/src/supervise.rs",
+            "xtask/src/assurance.rs",
+            "tools/quota/fixture.rs",
+            "xtask/src/resource_oracle.rs",
+            "tools/resource-envelope/Cargo.toml",
+            "tools/resource-envelope/Cargo.lock",
+            "tools/resource-envelope/src/compound.rs",
+            "tools/resource-envelope/src/resilience.rs",
+            "tools/resource-envelope/src/space.rs",
+            writeback::GATE_SOURCE,
+            "fixture",
+            "runner",
+        ] {
+            let file = root.join(name);
+            fs::create_dir_all(file.parent().unwrap())?;
+            fs::write(file, b"abc")?;
+        }
+        for tool in HOST_TOOLS.into_iter().chain([
+            "dmsetup",
+            "fallocate",
+            "filefrag",
+            "mknod",
+            "cc",
+            "env",
+            "debugfs",
+        ]) {
+            script(&root.join(tool), "exit 99")?;
+        }
+        let output = root.join("proof");
+        fs::write(root.join("profile"), profile)?;
+        let opts = Options {
+            fixture: root.join("fixture"),
+            source: SOURCE.into(),
+            output: output.clone(),
+            probe_only: matches!(profile, "probe" | "unsupported"),
+            maintenance: matches!(profile, "inode" | "quota" | "journal"),
+            inode_quota: profile == "quota",
+            inode_enospc: profile == "inode",
+            namespace_enospc: false,
+            writeback: profile == "journal",
+            copy_barrier: (profile == "journal").then_some(CopyBarrier::FileMetadata),
+        };
+        let result = super::run(&context, opts);
+        // Read-only credential query. Unprivileged runners stop at the original gate.
+        if unsafe { libc::geteuid() } != 0 {
+            assert_eq!(
+                result.unwrap_err().to_string(),
+                "requires Linux root controller; elevate only this entrypoint"
+            );
+            assert!(!output.try_exists()?);
+            return Ok(Value::Null);
+        }
+        if matches!(profile, "inode" | "quota" | "journal") {
+            assert!(result.is_err());
+        } else {
+            assert!(result.is_ok(), "{result:?}");
+        }
+        let evidence: Value = serde_json::from_slice(&fs::read(output.join("evidence.json"))?)?;
+        assert_eq!(evidence["cleanup"]["verified"], true, "{result:?}");
+        assert_eq!(evidence["cleanup"]["mount_absent"], true);
+        assert_eq!(evidence["cleanup"]["loops_absent"], true);
+        assert!(!scratch_path(root).try_exists()?);
+        assert_eq!(evidence["kernel"], "fixture-kernel");
+        assert_eq!(
+            evidence["image_bytes"],
+            if matches!(profile, "inode" | "quota" | "journal") {
+                512 * MIB
+            } else {
+                64 * MIB
+            }
+        );
+        Ok(evidence)
+    }
+
+    #[test]
+    fn offline_controller_probes_and_detaches_only_the_owned_loop() -> Result<()> {
+        let row = controller("probe")?;
+        if row.is_null() {
+            return Ok(());
+        }
+        assert_eq!(row["status"], "capability-only");
+        assert_eq!(row["verified"], false);
+        assert_eq!(row["quota"]["hard_kib"], 4096);
+        assert_eq!(
+            row["guest_identity"]["identity"],
+            quota_oracle::identity(73)
+        );
+        assert_eq!(row["calibration_full"]["errno"], 122);
+        assert_eq!(row["calibration_control"]["fsynced_bytes"], 4096);
+        assert_eq!(row["guest_runner_sha256"], HASH);
+        assert_eq!(row["fixture_sha256"], HASH);
+        assert_eq!(row["cleanup"]["errors"], json!([]));
+        let actions = row["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| {
+                Path::new(r["argv"][0].as_str().unwrap())
+                    .file_name()
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            actions,
+            [
+                "uname",
+                "mkfs.ext4",
+                "losetup",
+                "losetup",
+                "mount",
+                "losetup",
+                "findmnt",
+                "losetup",
+                "findmnt",
+                "setquota",
+                "setpriv",
+                "setpriv",
+                "setpriv",
+                "setpriv",
+                "losetup",
+                "findmnt",
+                "umount",
+                "losetup",
+                "losetup",
+                "findmnt",
+                "losetup"
+            ]
+        );
+        Ok(())
+    }
+    #[test]
+    fn offline_controller_retires_failed_format_and_distinguishes_probe_only() -> Result<()> {
+        for profile in ["unsupported", "journal"] {
+            let row = controller(profile)?;
+            if row.is_null() {
+                continue;
+            }
+            assert_eq!(row["status"], "unsupported");
+            assert_eq!(row["verified"], false);
+            assert_eq!(row["passed"], profile == "unsupported");
+            if profile == "journal" {
+                assert_eq!(row["commands"][1]["argv"][6], "^quota,^fast_commit");
+            }
+        }
+        Ok(())
+    }
+    #[test]
+    fn offline_controller_keeps_global_and_user_inode_profiles_separate() -> Result<()> {
+        for profile in ["inode", "quota"] {
+            let row = controller(profile)?;
+            if row.is_null() {
+                continue;
+            }
+            assert_eq!(row["status"], "failed");
+            assert_eq!(row["verified"], false);
+            assert_eq!(
+                row["guest_identity"]["identity"],
+                quota_oracle::identity(73)
+            );
+            if profile == "inode" {
+                assert_eq!(row["inode_limit"]["quota_enabled"], false);
+                assert_eq!(row["inode_mount"]["options"], EXT4_NO_QUOTA);
+                assert!(row.get("quota").is_none());
+            } else {
+                assert_eq!(row["quota"]["inode_hard"], 4);
+                assert_eq!(row["quota"]["hard_kib"], 0);
+                assert!(row.get("inode_limit").is_none());
+            }
+        }
+        Ok(())
+    }
+}
+
+// All controller data lives under a Temp guard, including the sparse file.
+// There is no mount or loop device. The mock below interprets requests in
+// memory and never launches any executable from a controller transcript.
+fn fixture_context(root: &Path, _: &str) -> Result<Run> {
+    ensure!(simulated::is_controller(root), "outside quota replay");
+    Ok(tests_local::context(root))
+}
+fn fixture_source(c: &mut Campaign<'_>, source: &str) -> Result<BTreeMap<String, String>> {
+    let archive = c.output.join("source.tar");
+    fs::write(&archive, source)?;
+    c.evidence["source_binding"] = json!({"archive_sha256":sha(&archive)?});
+    Ok(BTreeMap::from([(
+        "Cargo.lock".into(),
+        sha(&c.run.root.join("Cargo.lock"))?,
+    )]))
+}
+fn fixture_task(root: &Path) -> Result<PathBuf> {
+    Ok(root.join("runner"))
+}
+fn dummy_uid() -> Result<u32> {
+    Ok(73)
+}
+fn fixture_directory(path: &Path, uid: u32) -> Result<()> {
+    ensure!(uid == 73, "unexpected guest");
+    fs::create_dir(path)?;
+    Ok(())
+}
+fn scratch_path(root: &Path) -> PathBuf {
+    root.join(format!("weekend-quota-{}-73", "b".repeat(32)))
+}
+fn trial(root: &Path) -> Result<Scratch> {
+    let directory = scratch_path(root);
+    fs::create_dir(&directory)?;
+    Ok(Scratch {
+        image: directory.join("image.ext4"),
+        mount: directory.join("mount"),
+        directory,
+        image_identity: None,
+    })
+}
+mod simulated {
+    use super::*;
+    pub(super) fn is_controller(root: &Path) -> bool {
+        root.file_name()
+            .and_then(OsStr::to_str)
+            .is_some_and(|s| s.starts_with(".weekend-quota-dispatch-"))
+    }
+    pub(super) fn run(req: &Request) -> Result<supervise::Report> {
+        let root = req.cwd.as_deref().context("missing root")?;
+        // Pre-existing transcript tests use private child scripts. They do
+        // not call fixture_context and keep their original dispatch.
+        if !is_controller(root) {
+            return supervise::run(req);
+        }
+        let tool = Path::new(&req.argv[0]);
+        ensure!(tool.parent() == Some(root), "tool outside replay: {tool:?}");
+        let args = &req.argv[1..];
+        let profile = fs::read_to_string(root.join("profile"))?;
+        let scratch = scratch_path(root);
+        let mount = scratch.join("mount");
+        let image = scratch.join("image.ext4");
+        let attached = root.join("attached");
+        let mounted = root.join("mounted");
+        let dev = "/dev/loop7";
+        let mut exit = 0;
+        let mut stdout = String::new();
+        match tool.file_name().and_then(OsStr::to_str).unwrap() {
+            "uname" => stdout = "fixture-kernel".into(),
+            "mkfs.ext4" => {
+                ensure!(
+                    args.last().map(Path::new) == Some(image.as_path()),
+                    "wrong image"
+                );
+                if matches!(profile.as_str(), "unsupported" | "journal") {
+                    exit = 1;
+                }
+            }
+            "losetup" => match args[0].as_str() {
+                "--find" => {
+                    ensure!(args[3] == image.to_str().unwrap(), "wrong image");
+                    fs::write(&attached, [])?;
+                    stdout = dev.into();
+                }
+                "--detach" => {
+                    ensure!(args[1] == dev && !mounted.try_exists()?, "wrong detach");
+                    fs::remove_file(&attached)?;
+                }
+                "--json" => {
+                    stdout = if attached.try_exists()? {
+                        json!({"loopdevices":[{"name":dev,"back-file":image}]})
+                    } else {
+                        json!({"loopdevices":[]})
+                    }
+                    .to_string()
+                }
+                _ => anyhow::bail!("unexpected loop request"),
+            },
+            "mount" => {
+                ensure!(
+                    args[4] == dev && Path::new(&args[5]) == mount && attached.try_exists()?,
+                    "wrong mount"
+                );
+                fs::write(&mounted, &args[3])?;
+            }
+            "findmnt" => {
+                if mounted.try_exists()? {
+                    stdout=json!({"filesystems":[{"source":dev,"target":mount,"fstype":"ext4","options":fs::read_to_string(&mounted)?}]}).to_string();
+                } else {
+                    exit = 1
+                }
+            }
+            "umount" => {
+                ensure!(Path::new(&args[0]) == mount, "wrong unmount");
+                fs::remove_file(&mounted)?;
+            }
+            "setquota" => {
+                ensure!(
+                    args[1] == "73" && Path::new(&args[6]) == mount,
+                    "wrong quota target"
+                );
+            }
+            "setpriv" => {
+                if let Some(i) = args.iter().position(|s| s == "quota-guest") {
+                    ensure!(
+                        Path::new(&args[i + 2]) == mount.join("data") && args[i + 3] == "73",
+                        "unexpected probe"
+                    );
+                    stdout=json!({"pid":17,"mode":args[i+1],"identity":quota_oracle::identity(73),"global_free_bytes":32*MIB,"available_bytes":32*MIB,"errno":122,"written":4096,"ceiling":CHUNK,"fsynced_bytes":4096,"removed":true}).to_string();
+                } else {
+                    exit = 1;
+                }
+            }
+            other => anyhow::bail!("unexpected transcript tool {other}"),
+        }
+        fs::write(&req.stdout, &stdout)?;
+        fs::write(&req.stderr, [])?;
+        Ok(supervise::Report {
+            pid: Some(17),
+            returncode: Some(exit),
+            cleanup_verified: true,
+            stdout_bytes: stdout.len() as u64,
+            ..Default::default()
+        })
     }
 }

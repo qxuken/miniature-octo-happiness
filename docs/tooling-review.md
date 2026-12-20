@@ -320,6 +320,10 @@ baseline and the changed binary.
 | [Package](../tools/decision-inventory/tests/fixtures/local/xtask/src/package.rs) | Private tools, package contents and ABI invocation recorder | Bind the build configuration, revision, notices and consumer inputs to the relocated tree. |
 | [Minimum Rust](../tools/decision-inventory/tests/fixtures/local/xtask/src/msrv.rs) | Local scripts for the toolchain and child tasks, private filesystem description | Require both build profiles and a final lock check. |
 | [Replica observations](../tools/decision-inventory/tests/fixtures/local/xtask/src/replica_progress.rs) | Per-thread CLI replies and exit records | Distinguish the local revision from the follower receipt. Reject stale identities and incomplete cleanup. |
+| [Unix supervisor](../tools/decision-inventory/tests/fixtures/workloads/supervise/unix.rs) | Per-thread process table, scripted clock, child, memory samples and signal log | Track ownership across PID reuse, expiry, partial output, failed observation and failed cleanup. |
+| [Linux quota guest](../tools/decision-inventory/tests/fixtures/local/xtask/src/quota_guest.rs) and [host](../tools/decision-inventory/tests/fixtures/local/xtask/src/quota_host.rs) | Synthetic space, inode, credential and command reports in a private directory | Distinguish quota from device exhaustion, require cleanup of owned resources and reject incomplete trials. |
+| [Windows consumers](../tools/decision-inventory/tests/fixtures/artifacts/windows_trace.rs) | Inert packages and scripted consumer, fault and volume replies | Require complete language traces, a disabled control, recovery and retry. A simulated receipt cannot attest to native execution. |
+| [Windows mutations](../tools/decision-inventory/tests/fixtures/artifacts/mutations_windows.rs) | Tracked sources copied into scratch, scripted Git and compiler reports, inert test files | Check selection, profile binding, changed bytes, assertion identity and restoration. Write only a private simulation report. |
 
 These fixtures check the controller's reaction to a report. Native
 qualification must still establish the loader, storage, compiler and
@@ -382,6 +386,13 @@ The fixtures use private files, scripted command transcripts and
 in-memory inputs. They test how the controller interprets receipts,
 orders retries and checks ownership. They do not mount a filesystem,
 install quotas or qualify kernel writeback behavior.
+
+The host transcript keeps the controller's effective UID check. For
+the complete Linux partition use an isolated container running as its
+default root user, with no host devices or elevated capabilities. An
+unprivileged run exercises the rejection path and cannot reproduce
+bindings beyond that gate. The guest's synthetic status and ownership
+inputs are confined to the disposable test copy.
 
 ## Tier A assertion replay
 

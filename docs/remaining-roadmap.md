@@ -1,5 +1,61 @@
 # Work remaining after the first review checkpoints
 
+## Supervision, Linux quotas and Windows controllers on 20 December 2026
+
+Starting at `69c4d891`, this batch closed **383 of 3,337** open Tier A
+decisions. [Qualification](qualification.md) now lists **2,954 open**.
+All 13,593 decision IDs and the source set stayed fixed. Reconciliation
+matched the other 13,210 records after accounting for ledger line numbers.
+
+| Controller | Newly verified | Still open |
+| --- | ---: | ---: |
+| Unix process supervision | 114 | 92 |
+| Linux quota guest and host | 92 | 122 |
+| Windows consumer traces and fault campaigns | 125 | 43 |
+| Windows mutation runner | 52 | 36 |
+
+The [offline inputs](tooling-review.md#offline-controller-inputs) exercise
+the controllers in disposable copies. They cannot qualify real signal
+delivery, kernel enforcement, DLL loading or durability. A failed loop
+replay caught an ambiguous import in the Windows fixture. Explicit
+imports restored the pinned assertion diagnostic. Propagation probes
+now track the return of supported default trait methods. Regression
+tests cover both issues and the boundaries of the scripted inputs.
+
+| Evidence | New decisions | Complete natural outcomes in both profiles |
+| --- | ---: | ---: |
+| [Assertion controls](decisions/tooling-observed-tier-a.md) | 92 | 92 |
+| [Propagation at the owner return](decisions/tooling-propagation.md) | 284 | 41 |
+| [Bounded iteration and omitted second item](decisions/tooling-loops.md) | 7 | 1 |
+| Total | 383 | 134 |
+
+The other 249 rows still need natural outcomes. These are reviewed
+source decisions. Compiler MC/DC remains a separate qualification.
+
+### Verification
+
+- Rust 1.100.0 on macOS arm64 passed 1,635 workspace tests per profile
+  with 21 ignored. Formatting, strict inventory Clippy and the Windows
+  MSVC inventory test compile check passed.
+- macOS and Docker Linux arm64 passed debug and release observations,
+  inventory and plan tests. Both inventories matched byte for byte.
+  Both profiles verified 4,633 named bindings, 1,674 tooling pairs and
+  8,571 Tier A models. Linux also passed the operational smoke tests.
+- All 12 pinned campaigns matched discovery. Per profile macOS verified
+  1,466 assertion controls at 932 decisions, 213 loops in 1,543 trials
+  and 3,122 propagation bindings in 12,488 trials. Linux verified 138
+  assertion controls at 65 decisions, 10 loops and 291 propagation
+  bindings. The unprivileged quota tests also checked rejection at
+  the host credential gate.
+
+### Remaining work toward zero
+
+The [review queues](tooling-review.md#triage-a-whole-replay-partition)
+cover each open ID exactly once and have 5,908 matching profile rows.
+Reach 1,134 sites, add inputs for 753, inspect 712 incomplete trials,
+review target ownership for 233 and add controls for 122. No proposed
+binding remains unreviewed in either queue.
+
 ## Offline controllers and the standalone resource benchmark on 20 December 2026
 
 At `2f55f351` the queue had 3,613 open Tier A decisions. The

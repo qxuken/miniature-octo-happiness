@@ -1,0 +1,95 @@
+//! Test-only Linux transcripts. Keep the original branch, call-site and `?` byte
+//! positions for the inventory. Only the disposable instrumented copy is edited.
+pub(super) fn adapt(file: &str, src: &str) -> String {
+    let mut out = src.to_owned();
+    let mut patch = |start: &str, end: &str, replacements: &[(&str, &str, usize)]| {
+        let a = src.find(start).unwrap();
+        let b = a + src[a..].find(end).unwrap();
+        let mut body = out[a..b].to_owned();
+        for &(before, after, count) in replacements {
+            assert_eq!(body.matches(before).count(), count, "{file}: {before}");
+            assert!(after.len() <= before.len(), "{file}: {after}");
+            body = body.replace(before, &format!("{after:width$}", width = before.len()));
+        }
+        out.replace_range(a..b, &body);
+    };
+    match file {
+        "xtask/src/quota_guest.rs" => patch(
+            "fn inode_ballast(",
+            "#[cfg(test)]",
+            &[
+                (
+                    r#"fs::read_to_string("/proc/self/status")"#,
+                    "status(&opts.directory)",
+                    1,
+                ),
+                (".uid()", ".who()", 8),
+                ("statvfs(data)", "stats(data)", 7),
+                ("output(&", "create(&", 9),
+                ("fill(&mut file,", "feed(&mut file,", 2),
+                ("space(data)", "avail(data)", 2),
+                ("println!(\"{row}\")", "capture(row)", 1),
+            ],
+        ),
+        "xtask/src/quota_host.rs" => {
+            patch(
+                "impl Calls<",
+                "fn mount_state(",
+                &[("supervise::run(&Request", "simulated::run(&Request", 1)],
+            );
+            patch(
+                "pub fn run(",
+                "fn finish_qualification(",
+                &[
+                    ("command_context(", "fixture_context(", 1),
+                    ("source_binding(", "fixture_source(", 1),
+                    ("Scratch::create()", "trial(&run.root)", 1),
+                    ("guest_uid()", "dummy_uid()", 1),
+                    ("private_directory(", "fixture_directory(", 3),
+                    ("std::env::current_exe()", "fixture_task(&run.root)", 1),
+                ],
+            );
+        }
+        _ => panic!("unexpected quota module {file}"),
+    }
+    assert_eq!(out.len(), src.len());
+    out
+}
+
+#[test]
+fn quota_replay_substitutes_bounded_inputs_at_stable_offsets() {
+    for (file, src) in [
+        (
+            "xtask/src/quota_guest.rs",
+            include_str!("../../../../xtask/src/quota_guest.rs"),
+        ),
+        (
+            "xtask/src/quota_host.rs",
+            include_str!("../../../../xtask/src/quota_host.rs"),
+        ),
+    ] {
+        let out = adapt(file, src);
+        for token in ["?", "if ", "ensure!(", "for ", "\n"] {
+            assert!(
+                src.match_indices(token).eq(out.match_indices(token)),
+                "{file} token {token}"
+            );
+        }
+        let run = out
+            .split_once("pub fn run(")
+            .unwrap()
+            .1
+            .split_once("\n}")
+            .unwrap()
+            .0;
+        if file.ends_with("quota_host.rs") {
+            assert!(out.contains("simulated::run(&Request"));
+            assert!(!out.contains("supervise::run(&Request"));
+            assert!(!run.contains("private_directory("));
+            assert!(!run.contains("Scratch::create()"));
+        } else {
+            assert!(!run.contains("fill(&mut"));
+            assert!(!run.contains("statvfs("));
+        }
+    }
+}

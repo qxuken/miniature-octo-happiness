@@ -10,6 +10,13 @@ use syn::{
 
 type Fragments = BTreeMap<String, Vec<(Option<&'static str>, String)>>;
 
+#[path = "trace/quota_inputs.rs"]
+mod quota_inputs;
+#[path = "trace/supervisor_inputs.rs"]
+mod supervisor_inputs;
+#[path = "trace/windows_inputs.rs"]
+mod windows_inputs;
+
 // Discover only test fragments stored alongside the runner. Map a fragment
 // to its original module without modifying the checkout or its source spans.
 fn fixtures() -> &'static Fragments {
@@ -35,6 +42,7 @@ fn fixtures() -> &'static Fragments {
             );
             let (family, relative) = key.split_once('/').unwrap();
             let (relative, nested) = match (family, relative) {
+                ("workloads", "supervise/unix.rs") => ("supervise.rs", Some("unix")),
                 ("workloads", "maintenance_space/native.rs") => {
                     ("maintenance_space.rs", Some("native"))
                 }
@@ -67,6 +75,9 @@ fn fingerprint() -> String {
         include_str!("trace/probes.rs"),
         include_str!("trace/check.rs"),
         include_str!("trace/scope.rs"),
+        include_str!("trace/quota_inputs.rs"),
+        include_str!("trace/supervisor_inputs.rs"),
+        include_str!("trace/windows_inputs.rs"),
         include_str!("plan/catalog.rs"),
     ] {
         sha.update(input.as_bytes());
@@ -382,6 +393,28 @@ fn maintenance_adapter_requires_the_exact_controller_calls() {
 // Pad at the end so even the final '?' stays at its original offset.
 fn offline_inputs(file: &str, src: &str) -> String {
     let inputs: &[(&str, &str, usize)] = match file {
+        "xtask/src/supervise.rs" if cfg!(unix) => return supervisor_inputs::adapt(src),
+        "xtask/src/quota_guest.rs" | "xtask/src/quota_host.rs" if cfg!(target_os = "linux") => {
+            return quota_inputs::adapt(file, src);
+        }
+        "xtask/src/mutations_windows.rs" if cfg!(unix) => &[
+            (
+                "#[cfg(windows)]\nfn invoke(",
+                "#[cfg(test)]   \nfn invoke(",
+                1,
+            ),
+            (
+                "#[cfg(windows)]\npub(super) fn run(",
+                "#[cfg(test)]   \npub(super) fn run(",
+                1,
+            ),
+            ("crate::trace_process::run(", "offline::reply(", 1),
+            (
+                "crate::trace_process::write_proof(",
+                "offline::write_proof(",
+                5,
+            ),
+        ],
         "xtask/src/faults.rs" => &[
             ("supervise::run(&request)", "simulated::run(&request)", 2),
             (
@@ -413,6 +446,27 @@ fn offline_inputs(file: &str, src: &str) -> String {
 }
 
 #[test]
+#[cfg(unix)]
+fn windows_mutations_route_every_command_and_proof_to_the_transcript() {
+    let src = include_str!("../../../xtask/src/mutations_windows.rs");
+    let adapt = |s| offline_inputs("xtask/src/mutations_windows.rs", s);
+    let out = adapt(src);
+    assert_eq!(out.len(), src.len());
+    assert_eq!(out.find("let result = "), src.find("let result = "));
+    for call in [
+        "crate::trace_process::run(",
+        "crate::trace_process::write_proof(",
+    ] {
+        assert!(!out.contains(call));
+        let changed = src.replacen(call, "changed(", 1);
+        assert!(
+            std::panic::catch_unwind(|| offline_inputs("xtask/src/mutations_windows.rs", &changed))
+                .is_err()
+        );
+    }
+}
+
+#[test]
 fn offline_faults_redirect_both_dispatches_and_the_full_volume_path() {
     let src = include_str!("../../../xtask/src/faults.rs");
     let adapt = |s| offline_inputs("xtask/src/faults.rs", s);
@@ -432,7 +486,7 @@ fn offline_faults_redirect_both_dispatches_and_the_full_volume_path() {
 // Preserve all decision locations. The normal plan suite exercises
 // the catalog fixtures without instrumentation.
 fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
-    let mut out = offline_inputs(file, src);
+    let mut out = windows_inputs::adapt(file, src).unwrap_or_else(|| offline_inputs(file, src));
     if cfg!(target_os = "macos") && file == "xtask/src/maintenance_space.rs" {
         out = maintenance_transcript(src);
         out.push_str("\n#[cfg(test)] const PRIVATE_TRANSCRIPT: () = ();\n");

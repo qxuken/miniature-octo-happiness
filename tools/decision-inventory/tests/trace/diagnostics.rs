@@ -100,6 +100,27 @@ pub(super) fn mark(file: &syn::File, tests: &BTreeSet<String>, edits: &mut Edits
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
+    #[test]
+    fn windows_transcript_keeps_the_pinned_path_assertion_unambiguous() {
+        let src = include_str!("../../../../xtask/src/windows_trace.rs");
+        let copy = super::super::super::fixture_source(
+            "xtask/src/windows_trace.rs",
+            src,
+            &serde_json::Value::Null,
+        );
+        let mut edits = Edits::default();
+        mark(
+            &syn::parse_file(&copy).unwrap(),
+            &BTreeSet::from(["windows_path_escapes_devices_and_aliases_reject".into()]),
+            &mut edits,
+        );
+        let output = edits.emit(&copy);
+        assert!(
+            output.contains(r#"assert!(relative_name(path).is_err(), "assertion failed: {path}")"#)
+        );
+    }
+
     fn edited(src: &str) -> String {
         let mut edits = Edits::default();
         mark(

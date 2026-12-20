@@ -199,7 +199,11 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
             // Quota replays only call local fixtures and explicitly reviewed
             // unit tests. Never launch an administrative command or a guest.
             if let Some(name) = quota_module(file) {
-                return !matches!(owner, "run" | "enospc_worker")
+                if owner == "run" {
+                    return matches!(file, "xtask/src/quota_guest.rs" | "xtask/src/quota_host.rs")
+                        && test.starts_with(&format!("{name}::tests_local::offline_"));
+                }
+                return owner != "enospc_worker"
                     && test
                         != "quota_host::tests::existing_and_dangling_outputs_reject_before_external_admission"
                     && (test.starts_with(&format!("{name}::tests_local::"))
@@ -214,15 +218,36 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                 return false;
             }
             if file == "xtask/src/supervise.rs" {
+                if test.starts_with("supervise::unix::tests_local::") {
+                    return matches!(
+                        owner,
+                        "run_controlled"
+                            | "probe"
+                            | "drain"
+                            | "table"
+                            | "add_group_member"
+                            | "group_rss"
+                            | "journal"
+                            | "descendants"
+                            | "retire"
+                            | "execute_with"
+                            | "rss"
+                    );
+                }
                 if matches!(owner, "success" | "exited_with_error" | "stopped_cleanly") {
                     return test
                         == "supervise::tests_local::classification_requires_the_matching_exit_and_complete_retirement";
                 }
-                // Only the pure in-memory ancestry fixture. Never change
+                // Outside the transcript, only the in-memory ancestry fixture. Never change
                 // process creation, signalling or cleanup under a live child.
                 return owner == "descendants"
                     && test
                         == "supervise::unix::controls::discovery_walks_known_ancestors_and_never_reuses_a_reaped_root_pid";
+            }
+            if file == "xtask/src/windows_faults.rs"
+                && test.starts_with("windows_trace::tests_artifacts::offline_")
+            {
+                return true;
             }
             if file == "xtask/src/probe.rs"
                 && test
@@ -1330,6 +1355,15 @@ fn quota_mutations_stay_with_their_own_offline_fixtures() {
     let fixture = "quota_host::tests_local::transcript";
     assert!(allow("command", fixture));
     assert!(!allow("run", fixture));
+    assert!(allow("run", "quota_host::tests_local::offline_transcript"));
+    assert!(!allow(
+        "run",
+        "quota_guest::tests_local::offline_transcript"
+    ));
+    assert!(!allow(
+        "enospc_worker",
+        "quota_host::tests_local::offline_transcript"
+    ));
     assert!(!allow("enospc_worker", fixture));
     assert!(!allow(
         "command",
@@ -1339,4 +1373,27 @@ fn quota_mutations_stay_with_their_own_offline_fixtures() {
         "command",
         "quota_host::tests::existing_and_dangling_outputs_reject_before_external_admission"
     ));
+}
+
+#[test]
+fn supervisor_and_windows_faults_replays_stay_inside_their_transcripts() {
+    let allow = |owner, test| eligible("xtask::xtask", "xtask/src/supervise.rs", owner, test);
+    let offline = "supervise::unix::tests_local::example";
+    for op in ["retire", "execute_with", "run_controlled"] {
+        assert!(allow(op, offline));
+        assert!(!allow(op, "supervise::unix::controls::example"));
+        assert!(!allow(op, "supervise::tests_local::example"));
+    }
+    assert!(!allow("signal", offline));
+    let faults = |name| {
+        eligible(
+            "xtask::xtask",
+            "xtask/src/windows_faults.rs",
+            "disk_full",
+            name,
+        )
+    };
+    assert!(faults("windows_trace::tests_artifacts::offline_example"));
+    assert!(!faults("windows_trace::tests_artifacts::example"));
+    assert!(!faults("windows_trace::tests::offline_example"));
 }

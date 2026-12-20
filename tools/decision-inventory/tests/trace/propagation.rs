@@ -105,6 +105,11 @@ impl<'a> Visit<'a> for Instrument {
     fn visit_impl_item_fn(&mut self, f: &'a syn::ImplItemFn) {
         self.body(&f.sig, &f.block)
     }
+    fn visit_trait_item_fn(&mut self, f: &'a syn::TraitItemFn) {
+        if let Some(block) = &f.default {
+            self.body(&f.sig, block);
+        }
+    }
     fn visit_expr_call(&mut self, e: &'a syn::ExprCall) {
         // Immediate closures finish before the caller starts cleanup.
         if e.args.is_empty()
@@ -373,7 +378,9 @@ pub(super) fn prepare(
             infer_callbacks: prefix == "examples/"
                 || matches!(
                     file.as_str(),
-                    "xtask/src/coverage.rs" | "xtask/src/delivery_matrix.rs"
+                    "xtask/src/coverage.rs"
+                        | "xtask/src/delivery_matrix.rs"
+                        | "xtask/src/windows_faults.rs"
                 ),
             tests: tests.clone(),
             ..Default::default()
@@ -697,6 +704,29 @@ fn detach_replay_only_admits_the_scripted_retry_callback() {
     assert!(check("retry_detach", fixture));
     assert!(!check("detach", fixture));
     assert!(!check("retry_detach", "macos_volume::tests::another"));
+}
+
+#[test]
+fn trait_defaults_bind_only_inside_supported_return_frames() {
+    let src = "trait Inspect {
+        fn required(&self) -> Result<()>;
+        fn rss(&self) -> Result<u64> { Ok(read()?.parse()?) }
+        fn optional(&self) -> Option<u64> { Some(read()?) }
+        async fn deferred(&self) -> Result<()> { poll()?; Ok(()) }
+    }";
+    let mut edit = Instrument {
+        sites: src
+            .match_indices('?')
+            .enumerate()
+            .map(|(i, (at, _))| (at, i))
+            .collect(),
+        ..Default::default()
+    };
+    edit.visit_file(&syn::parse_file(src).unwrap());
+    assert_eq!(edit.bound, BTreeSet::from([0, 1]));
+    let out = edit.edits.emit(src);
+    assert_eq!(out.matches("Frame::default()").count(), 1);
+    syn::parse_file(&out).unwrap();
 }
 
 #[test]
