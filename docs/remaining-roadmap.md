@@ -1,5 +1,78 @@
 # Work remaining after the first review checkpoints
 
+## Grouped Tier A fixtures on 22 December 2026
+
+Starting at `f1848664`, the macOS and Linux partitions examined all
+**2,395** open decisions. This batch closed **477** across 43 source
+files. [Qualification](qualification.md) lists **1,918 still open**.
+The source set and all 13,593 decision IDs stayed fixed. Reconciliation
+matched the other 13,116 records after accounting for ledger line numbers.
+
+| Evidence | New decisions | Complete natural outcomes in both profiles |
+| --- | ---: | ---: |
+| [Assertion controls](decisions/tooling-observed-tier-a.md) | 196 | 196 |
+| [Propagation at the owner return](decisions/tooling-propagation.md) | 201 | 18 |
+| [Bounded iteration and omissions](decisions/tooling-loops.md) | 80 | 10 |
+| Total | 477 | 224 |
+
+The other 253 decisions rely on injected errors or bounded iteration.
+Natural outcomes remain incomplete for those rows. The new rows cover
+375 xtask decisions, 43 in the inventory, 32 across the SQLite comparison
+binaries, 14 resource checks and 13 consumer or replica fixtures.
+Admitting four additional targets in isolation transferred zero historical
+records. The [fixture descriptions](tooling-review.md) distinguish real
+local operations from scripted controller inputs. These results do not
+qualify native device faults, remote services or compiler MC/DC.
+
+### Verification
+
+- Rust 1.100.0 on macOS arm64 passed 1,635 workspace tests per profile
+  with 21 ignored. Formatting, strict inventory Clippy and the Windows
+  MSVC inventory test compile check passed.
+- macOS and Docker Linux arm64 passed debug and release observations,
+  inventory tests, plans and audits. Their inventories matched byte for
+  byte. Each plan checked 5,669 named Tier A bindings, replayed 1,213
+  draft pairs and rejected 42,855 altered records across 8,571 models.
+  Linux also passed operational smoke tests.
+- All 12 pinned campaigns matched discovery. Per profile macOS verified
+  1,981 assertion controls at 1,284 decisions, 321 loops in 2,313 trials
+  and 3,613 propagation bindings in 14,452 trials. Linux verified 165
+  assertion controls at 85 decisions, 12 loops and 354 propagation
+  bindings. Each of the 477 ledger rows matched its original draft.
+- Extracting shared helpers initially hid the assertion diagnostics for
+  three existing SQLite and study upgrade controls. The helpers now
+  compare the actual error with the expected absence of an error. A
+  separate reserve test checks all 8 MiB at fill and unlink after fill.
+- Concurrent maintenance, snapshot and resource trials hit the 20-second
+  child deadline under load. The runner now queues those fixtures before
+  launch. In the final series, release propagation discovery timed out in
+  the offline probe and debug loop replay timed out in maintenance.
+  Cleanup was verified. Both complete reruns passed with the original
+  deadline. No partial run supplied evidence.
+
+### Remaining work toward zero
+
+The two final queues have no eligible drafts. Their 788 fixture groups
+contain each remaining decision once, with 3,836 profile rows. Of 18
+additional assertion suggestions for loops or propagation, 12 already
+have dedicated evidence and six remain open. An assertion alone cannot
+establish their iteration or return behavior.
+
+| Next action | Decisions | Largest group |
+| --- | ---: | --- |
+| Inspect incomplete trials | 641 | `quota_host.rs` maintenance (19) |
+| Add missing inputs | 612 | `mutations.rs` campaign (14) |
+| Reach unobserved sites | 394 | Native soak main (18) |
+| Review target ownership | 114 | Monthly workload main (19) |
+| Add controls | 157 | `assurance.rs` ready_process (7) |
+
+Start with `quota_writeback.rs` in `fail`. The same owner has 14
+incomplete trials and 12 missing inputs. Review the five nested
+conditions at [review.rs:594](../tools/decision-inventory/src/review.rs#L594)
+separately. The scope lookup already selects by target, file and owner,
+so a well-formed selector cannot vary those three equalities independently
+inside the filter. All five decisions remain open.
+
 ## Tier A replay across 51 source files on 21 December 2026
 
 Starting at `24f9b9bb`, the two replay partitions examined **2,954**

@@ -233,6 +233,38 @@ CapAmb: 0000
     }
 
     #[test]
+    fn offline_seed_installation_binds_both_names_sizes_and_contents() -> Result<()> {
+        let m = Mount::new()?;
+        let mut expected = BTreeMap::new();
+        for (name, bytes) in [("source.wdb", 60 * MIB + 1), ("backup.wdb", 64 * MIB)] {
+            let path = m.inodes.join(name);
+            let mut image = File::create(&path)?;
+            image.write_all(name.as_bytes())?;
+            image.set_len(bytes)?;
+            drop(image);
+            expected.insert(name, json!({"bytes":bytes,"sha256":sha(&path)?}));
+        }
+        let row = m.invoke(Mode::InstallSeed, CHUNK, Some(m.inodes.clone()))?;
+        assert_eq!(row["installed"], json!(expected));
+        for (name, entry) in expected {
+            assert_eq!(entry["sha256"], sha(&m.data.join(name))?);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn offline_inode_tail_rejects_an_unexpected_free_inode() -> Result<()> {
+        let m = Mount::new()?;
+        m.probe(Mode::InodeExhaust);
+        fs::write(m.data.join("available"), "0")?;
+        fs::write(m.inodes.join("allow-create"), [])?;
+        let error = m.invoke(Mode::FillInodeBallast, CHUNK, None).unwrap_err();
+        assert_eq!(error.to_string(), "exclusive create unexpectedly succeeded");
+        assert!(m.inodes.join("calibration-inode").is_file());
+        Ok(())
+    }
+
+    #[test]
     fn offline_unexpected_creates_retire_the_candidate_and_bad_seeds_stay_uninstalled() -> Result<()>
     {
         for mode in [Mode::InodeFill, Mode::InodeExhaust] {

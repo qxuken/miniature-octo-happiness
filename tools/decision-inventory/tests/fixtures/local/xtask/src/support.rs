@@ -2,6 +2,23 @@
 mod tests_local {
     use super::*;
     #[test]
+    fn fallback_capture_kills_and_waits_only_on_timeout() {
+        let tmp = Scratch::new(&env::temp_dir(), "fallback").unwrap();
+        let mut run = Run::new(tmp.path().to_owned());
+        run.log_dir = Some(tmp.path().to_owned());
+        for mode in ["done", "refused", "late"] {
+            let (result, events) = shot::capture(&mut run, mode);
+            assert_eq!(result.is_ok(), mode == "done");
+            if mode == "late" {
+                assert_eq!(events, ["start", "poll", "kill", "wait"]);
+            } else {
+                assert_eq!(events, ["start", "poll"]);
+            }
+        }
+        assert_eq!(run.commands.len(), 3);
+        assert_eq!(fs::read(tmp.path().join("checks.log")).ok(), Some(vec![]));
+    }
+    #[test]
     fn copied_tree_preserves_nested_contents_and_rejects_aliases_before_creation() {
         let dir = Scratch::new(&env::temp_dir(), "source-copy").unwrap();
         let root = dir.path().join("tree");
@@ -10,15 +27,16 @@ mod tests_local {
         for file in ["manifest.json", "nested/one", "nested/two"] {
             fs::write(root.join(file), file).unwrap();
         }
-        copy_qualification_tree(&root, &dest).unwrap();
-        assert_eq!(fs::read(dest.join("nested/one")).unwrap(), b"nested/one");
-        assert_eq!(fs::read(dest.join("nested/two")).unwrap(), b"nested/two");
-        assert_eq!(
-            fs::read(dest.join("manifest.json")).unwrap(),
-            b"manifest.json"
-        );
-        let hashed = hash_tree(&dest).unwrap();
-        assert_eq!(hashed.len(), 2);
+        assert!(copy_qualification_tree(&root, &dest).is_ok());
+        for file in ["manifest.json", "nested/one", "nested/two"] {
+            assert_eq!(
+                fs::read(dest.join(file)).ok().as_deref(),
+                Some(file.as_bytes())
+            );
+        }
+        let result = hash_tree(&dest);
+        assert!(matches!(&result, Ok(tree) if tree.len() == 2), "{result:?}");
+        let hashed = result.unwrap();
         assert!(!hashed.contains_key("manifest.json"));
         assert!(copy_qualification_tree(&root, &dest).is_err());
         let refused = dir.path().join("refused");
@@ -96,5 +114,79 @@ mod tests_local {
             assert_eq!(clean[OsStr::new(key)], "sample");
         }
         assert_eq!(clean[OsStr::new("CARGO_INCREMENTAL")], "0");
+    }
+}
+
+// Script the non-Unix fallback without executing the command. The capture
+// path still creates, reads and closes its real scratch file.
+#[cfg(all(test, unix))]
+use shot::{Trial, fake};
+#[cfg(all(test, unix))]
+mod shot {
+    use super::*;
+    use std::{
+        cell::{Cell, RefCell},
+        io,
+        os::unix::process::ExitStatusExt,
+        process::ExitStatus,
+    };
+    thread_local! {
+        static PLAN: Cell<Option<&'static str>> = const { Cell::new(None) };
+        static LOG: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+    }
+    pub(super) fn fake() -> bool {
+        PLAN.get().is_some()
+    }
+    pub(super) struct Child(&'static str);
+    pub(super) trait Trial {
+        fn trial(&self) -> io::Result<Child>;
+    }
+    impl Trial for Command {
+        fn trial(&self) -> io::Result<Child> {
+            assert_eq!(self.get_program(), "fixture-tool");
+            LOG.with_borrow_mut(|events| events.push("start"));
+            Ok(Child(PLAN.get().unwrap()))
+        }
+    }
+    pub(super) struct Clock;
+    pub(super) fn time() -> Clock {
+        Clock
+    }
+    impl Clock {
+        pub(super) fn elapsed(&self) -> std::time::Duration {
+            std::time::Duration::from_secs(2)
+        }
+    }
+    impl Child {
+        pub(super) fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
+            let polls = LOG.with_borrow_mut(|v| {
+                v.push("poll");
+                v.len()
+            });
+            assert!(polls <= 3, "unbounded poll");
+            Ok(match self.0 {
+                "late" => None,
+                "refused" => Some(ExitStatus::from_raw(256)),
+                "done" => Some(ExitStatus::from_raw(0)),
+                _ => unreachable!(),
+            })
+        }
+        pub(super) fn kill(&mut self) -> io::Result<()> {
+            LOG.with_borrow_mut(|v| v.push("kill"));
+            Ok(())
+        }
+        pub(super) fn wait(&mut self) -> io::Result<()> {
+            LOG.with_borrow_mut(|v| v.push("wait"));
+            Ok(())
+        }
+    }
+    pub(super) fn capture(
+        run: &mut Run,
+        mode: &'static str,
+    ) -> (Result<String>, Vec<&'static str>) {
+        assert!(PLAN.replace(Some(mode)).is_none());
+        let result = run.bounded_capture(&cmd(["fixture-tool", mode]), 1.);
+        PLAN.take();
+        (result, LOG.take())
     }
 }

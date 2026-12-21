@@ -2,6 +2,94 @@
 mod tests_artifacts {
     use super::*;
     use crate::{coverage::tests_artifacts::fixture, support::Scratch};
+    // Exercise every case with a private compiler transcript. No actual
+    // macro library is loaded or instrumented by these stand-ins.
+    #[test]
+    fn collection_records_all_inputs_but_rejects_the_first_missing_diagnostic() -> Result<()> {
+        use crate::coverage::tests_artifacts::script;
+        let tmp = Scratch::new(&std::env::temp_dir(), "ui-complete")?;
+        let root = tmp.path();
+        let driver = fixture(root)?;
+        let case_file = root.join("crates/weekend-db-macros/tests/ui/cases.rs");
+        fs::create_dir_all(case_file.parent().unwrap())?;
+        fs::write(
+            &case_file,
+            include_bytes!("../../../crates/weekend-db-macros/tests/ui/cases.rs"),
+        )?;
+        let out = root.join("collect");
+        script(
+            &root.join("bin/cargo"),
+            r#"test "$2 $3 $4 $5 $6" = 'build --locked --offline -p weekend-db-macros'
+/bin/mkdir -p "$CARGO_TARGET_DIR/debug"
+printf library > "$CARGO_TARGET_DIR/debug/$LIBRARY""#
+                .replace("$LIBRARY", library(Path::new("")).to_str().unwrap())
+                .as_str(),
+        )?;
+        let mut rustc = String::from(
+            r#"case "$*" in
+*-vV) printf 'synthetic compiler\nhost: fixture' ;;
+*'--print sysroot') printf '%s' "$FIXTURE" ;;
+"#,
+        );
+        for (i, (derive, _, message, line, col)) in ui::CASES.into_iter().take(2).enumerate() {
+            let name = format!("ui{i:02}");
+            let primary = json!({"level":"error","message":message,"spans":[{"is_primary":true,"file_name":out.join(format!("{name}.rs")),"line_start":line,"column_start":col}]});
+            let summary =
+                json!({"level":"error","message":"aborting due to 1 previous error","spans":[]});
+            fs::write(
+                root.join(format!("{name}-diag")),
+                format!("{primary}\n{summary}\n"),
+            )?;
+            fs::write(
+                root.join(format!("{name}-mapping")),
+                export(root, &derive.to_ascii_lowercase()).to_string(),
+            )?;
+            rustc.push_str(&format!(
+                r#"*{name}.rs*)
+    printf profile > "${{LLVM_PROFILE_FILE%/*}}/$$.profraw"
+    /bin/cat "$FIXTURE/{name}-diag" >&2
+    exit 1 ;;
+"#
+            ));
+        }
+        rustc.push_str("*ui??.rs*) exit 1 ;;\n*) exit 9 ;;\nesac");
+        script(&root.join("bin/rustc"), &rustc)?;
+        script(
+            &root.join("lib/rustlib/fixture/bin/llvm-cov"),
+            r#"test "$1" = export
+name=${4##*/}
+exec /bin/cat "$FIXTURE/${name%.profdata}-mapping""#,
+        )?;
+        let collected = run(
+            &driver,
+            Options {
+                output: out.clone(),
+                input: None,
+                evidence_sha256: None,
+            },
+        );
+        assert_eq!(
+            collected.err().map(|e| e.to_string()).as_deref(),
+            Some("ui02")
+        );
+        let evidence: Value = serde_json::from_slice(&fs::read(out.join("evidence.json"))?)?;
+        assert_eq!(evidence["collection"], true);
+        assert_eq!(evidence["passed"], false);
+        assert!(evidence.get("report").is_none());
+        let logs = evidence["commands"].as_array().unwrap();
+        for (i, (derive, src, ..)) in ui::CASES.into_iter().enumerate() {
+            let name = format!("ui{i:02}");
+            let command = logs.iter().find(|row| row["name"] == name);
+            assert!(command.is_some(), "{name}");
+            assert_eq!(command.unwrap()["exit_code"], 1);
+            assert_eq!(
+                fs::read_to_string(out.join(format!("{name}.rs")))?,
+                format!("#[derive(weekend_db_macros::{derive})]\n{src}\n")
+            );
+            assert_eq!(out.join(format!("{name}.profdata")).exists(), i < 2);
+        }
+        Ok(())
+    }
 
     fn export(root: &Path, active: &str) -> Value {
         let module = |name: &str| {

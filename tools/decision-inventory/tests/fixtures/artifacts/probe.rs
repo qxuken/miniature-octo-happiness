@@ -49,14 +49,15 @@ esac"#,
         script(&bin.join("ok"), "exit 0")?;
         script(&bin.join("reject"), "echo heap-use-after-free >&2;exit 1")?;
         let out = root.join("probe-results");
-        run(
+        let status = run(
             &driver,
             Options {
                 skip_odin: true,
                 skip_wgpu: true,
                 output: out.clone(),
             },
-        )?;
+        );
+        assert!(status.is_ok(), "{status:?}");
         let receipt: serde_json::Value =
             serde_json::from_slice(&fs::read(out.join("evidence.json"))?)?;
         assert_eq!(receipt["passed"], true);
@@ -101,6 +102,247 @@ esac"#,
 }
 #[cfg(all(test, unix))]
 mod tests_artifacts {
+    // The full compiler matrix costs dozens of child executions. Here, only
+    // an opted-in local test gets recorded command replies and inert files.
+    // The earlier end-to-end fixtures still use the real command supervisor.
+    thread_local! { static SCRIPT:std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+    impl Campaign<'_> {
+        pub(super) fn toolcmd(
+            &mut self,
+            args: Vec<OsString>,
+            name: &str,
+            expected: Option<&str>,
+            timeout: f64,
+        ) -> Result<String> {
+            if !SCRIPT.get() {
+                return self.command(args, name, expected, timeout);
+            }
+            ensure!(expected.is_none(), "unexpected scripted assertion");
+            let argv = args
+                .iter()
+                .map(|arg| arg.to_str().unwrap())
+                .collect::<Vec<_>>();
+            let mut stdout = String::new();
+            let mut stderr = "";
+            match argv.as_slice() {
+                ["odin", "root"] => stdout = self.run.root.to_str().unwrap().to_string(),
+                [tool, "--version" | "version" | "-a" | "-vV"] => stdout = (*tool).into(),
+                ["ar", "rcs", dest, object] => {
+                    ensure!(Path::new(object).is_file(), "missing compiler output");
+                    ensure!(Path::new(dest).starts_with(&self.output));
+                    fs::write(dest, "C archive")?;
+                }
+                [
+                    "cargo",
+                    "build",
+                    "--offline",
+                    "--locked",
+                    "--manifest-path",
+                    _,
+                    flags @ ..,
+                ] => {
+                    let mode = match flags {
+                        [] => "debug",
+                        ["--release"] => "release",
+                        _ => anyhow::bail!("unsupported build options"),
+                    };
+                    let dest = self.output.join("rust-target").join(mode);
+                    fs::create_dir_all(&dest)?;
+                    for file in ["libweekend_probe.a", "libweekend_probe.dylib"] {
+                        fs::write(dest.join(file), format!("{mode}/{file}"))?;
+                    }
+                }
+                ["odin", "build", source, out, define, _] => {
+                    let source = Path::new(source);
+                    let library = define
+                        .strip_prefix("-define:PROBE_LIB=")
+                        .context("missing integration input")?;
+                    ensure!(source.join(library).is_file(), "missing staged library");
+                    let stage = fs::read_to_string(source.join("integration.odin"))?;
+                    if stage == "wgpu" && library.contains("rust-target") && library.ends_with(".a")
+                    {
+                        stderr = "duplicate symbol";
+                    } else {
+                        let binary =
+                            Path::new(out.strip_prefix("-out:").context("missing Odin output")?);
+                        ensure!(binary.starts_with(&self.output));
+                        fs::write(binary, "Odin output")?;
+                    }
+                }
+                ["rustc", ..] if name == "rust-lifetime-mistake" => {
+                    stderr = "does not live long enough"
+                }
+                ["rustc" | "cc", ..] => {
+                    let dest = argv
+                        .windows(2)
+                        .find(|w| w[0] == "-o")
+                        .context("missing output path")?[1];
+                    ensure!(Path::new(dest).starts_with(&self.output));
+                    fs::write(dest, name)?;
+                }
+                [file] if Path::new(file).is_file() => {
+                    if name == "c-lifetime-mistake" {
+                        stderr = "heap-use-after-free";
+                    }
+                }
+                _ => anyhow::bail!("unexpected command {name}"),
+            }
+            let code = i32::from(!stderr.is_empty());
+            let report = crate::supervise::Report {
+                returncode: Some(code),
+                cleanup_verified: true,
+                failure: (code != 0).then(|| format!("child exit Some({code})")),
+                stdout_bytes: stdout.len() as u64,
+                stderr_bytes: stderr.len() as u64,
+                ..Default::default()
+            };
+            fs::write(self.output.join(format!("{name}.stdout.log")), &stdout)?;
+            fs::write(self.output.join(format!("{name}.stderr.log")), stderr)?;
+            self.evidence["commands"].as_array_mut().unwrap().push(json!({"name":name,"argv":argv,"supervision":report,"scripted":true,"passed":code==0,"exit_code":code}));
+            ensure!(code == 0, "scripted diagnostic");
+            Ok(stdout)
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn archive_bound_matrix_checks_every_odin_and_wgpu_outcome() -> Result<()> {
+        let temp = Scratch::new(&std::env::temp_dir(), "matrix")?;
+        let root = temp.path();
+        let driver = fixture(root)?;
+        for tool in ["cc", "ar", "odin", "uname"] {
+            script(&root.join("bin").join(tool), "exit 7")?;
+        }
+        let arch = std::env::consts::ARCH;
+        let archive = root.join(format!(
+            "vendor/wgpu/lib/wgpu-macos-{arch}-release/lib/libwgpu_native.a"
+        ));
+        fs::create_dir_all(archive.parent().unwrap())?;
+        fs::write(&archive, "fixture archive")?;
+        for (file, contents) in [
+            ("include/weekend_probe.h", "header"),
+            ("c/weekend_probe.c", "body"),
+            ("consumers/odin/main.odin", "main"),
+            ("consumers/integration/wgpu.odin", "wgpu"),
+            ("consumers/integration/plain.odin", "plain"),
+        ] {
+            let file = root.join("probe").join(file);
+            fs::create_dir_all(file.parent().unwrap())?;
+            fs::write(file, contents)?;
+        }
+        for skip_wgpu in [false, true] {
+            let output = root.join(if skip_wgpu { "plain" } else { "integrated" });
+            SCRIPT.set(true);
+            let result = run(
+                &driver,
+                Options {
+                    skip_odin: false,
+                    skip_wgpu,
+                    output: output.clone(),
+                },
+            );
+            SCRIPT.set(false);
+            assert!(result.is_ok(), "{result:?}");
+            let proof: serde_json::Value =
+                serde_json::from_slice(&fs::read(output.join("evidence.json"))?)?;
+            assert_eq!(proof["passed"], true);
+            let env = &proof["environment"];
+            assert_eq!(env["odin"], "odin");
+            assert_eq!(env["platform"], "uname");
+            for name in ["rustc", "cargo", "cc"] {
+                assert_eq!(env[name], name);
+            }
+            if skip_wgpu {
+                assert_eq!(env["skipped"], json!(["wgpu"]));
+                assert!(env.get("wgpu_sha256").is_none());
+            } else {
+                assert_eq!(env["skipped"], json!([]));
+                assert_eq!(env["wgpu_sha256"], sha(&archive)?);
+            }
+            let rows = proof["results"].as_array().unwrap();
+            let stride = if skip_wgpu { 1 } else { 2 };
+            assert_eq!(rows.len(), 13 + 8 * stride);
+            for (i, base) in rows[..8].iter().enumerate() {
+                let label = base["case"].as_str().unwrap();
+                let index = 13 + i * stride;
+                assert_eq!(rows[index]["case"], format!("{label}-plain"));
+                assert_eq!(rows[index]["odin"], "pass");
+                if !skip_wgpu {
+                    assert_eq!(rows[index + 1]["case"], format!("{label}-wgpu"));
+                    assert_eq!(
+                        rows[index + 1]["odin"],
+                        if label.starts_with("rust-static-") {
+                            "duplicate-symbol failure"
+                        } else {
+                            "pass"
+                        }
+                    );
+                }
+            }
+            let commands = proof["commands"].as_array().unwrap();
+            let failures = commands.iter().filter(|r| r["exit_code"] == 1).count();
+            assert_eq!(failures, if skip_wgpu { 2 } else { 4 });
+            let builds = commands
+                .iter()
+                .filter(|r| r["argv"][0] == "cargo" && r["argv"][1] == "build")
+                .collect::<Vec<_>>();
+            assert_eq!(builds.len(), 2);
+            assert_eq!(builds[0]["argv"].as_array().unwrap().len(), 6);
+            assert_eq!(builds[1]["argv"][6], "--release");
+        }
+        Ok(())
+    }
+    #[test]
+    fn static_rust_consumers_bind_exact_native_libraries_in_both_languages() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "probe-flags")?;
+        let root = tmp.path();
+        let driver = fixture(root)?;
+        let bin = root.join("bin");
+        for name in ["cc", "rustc"] {
+            script(
+                &bin.join(name),
+                r#"while [ "$1" != -o ]; do shift; done
+exec /bin/cp "$FIXTURE/bin/ok" "$2""#,
+            )?;
+        }
+        script(&bin.join("ok"), "exit 0")?;
+        let mut c = Campaign::detached(&driver, &root.join("probe-commands"), "probe flags")?;
+        c.evidence["results"] = json!([]);
+        let lib = c.output.join("library");
+        fs::write(&lib, "data")?;
+        let native = [
+            "-framework",
+            "Security",
+            "-framework",
+            "CoreFoundation",
+            "-liconv",
+        ];
+        for (index, label) in ["rust-static", "rust-shared"].into_iter().enumerate() {
+            let static_link = index == 0;
+            let status = consumers(&mut c, root, label, &lib, static_link);
+            assert!(status.is_ok(), "{status:?}");
+            let c_args = c.evidence["commands"][index * 4]["argv"]
+                .as_array()
+                .unwrap();
+            let rust_args = c.evidence["commands"][index * 4 + 2]["argv"]
+                .as_array()
+                .unwrap();
+            let expected = if static_link { &native[..] } else { &[] };
+            let after_lib = c_args.iter().position(|s| s == &json!(lib)).unwrap() + 1;
+            assert_eq!(
+                &c_args[after_lib..c_args.len() - 3],
+                json!(expected).as_array().unwrap()
+            );
+            let links = rust_args
+                .iter()
+                .filter_map(|s| s.as_str()?.strip_prefix("link-arg="))
+                .collect::<Vec<_>>();
+            assert_eq!(links[0], lib.to_str().unwrap());
+            assert_eq!(&links[2..], expected);
+            assert_eq!(c.evidence["results"][index]["library_sha256"], sha(&lib)?);
+        }
+        Ok(())
+    }
     use super::*;
     use crate::coverage::tests_artifacts::{fixture, script};
     use crate::support::Scratch;
@@ -163,6 +405,34 @@ esac"#,
         assert!(header.starts_with("header\n"));
         assert!(header.contains("\nbody\n"));
         assert!(!header.contains("#include"));
+        for name in ["platform", "rustc", "cargo", "cc", "odin"] {
+            assert!(
+                receipt["environment"][name]
+                    .as_str()
+                    .is_some_and(|s| !s.is_empty()),
+                "{name}"
+            );
+        }
+        fs::remove_file(&archive)?;
+        let out = root.join("plain-stop");
+        let rejected = run(
+            &driver,
+            Options {
+                output: out.clone(),
+                skip_odin: false,
+                skip_wgpu: true,
+            },
+        );
+        assert!(rejected.is_err());
+        let plain: serde_json::Value =
+            serde_json::from_slice(&fs::read(out.join("evidence.json"))?)?;
+        assert_eq!(plain["environment"]["skipped"], json!(["wgpu"]));
+        assert_eq!(plain["environment"]["odin"], "odin");
+        assert!(plain["environment"].get("wgpu_archive").is_none());
+        assert_eq!(
+            plain["commands"].as_array().unwrap().last().unwrap()["name"],
+            "c-debug-archive"
+        );
         Ok(())
     }
 

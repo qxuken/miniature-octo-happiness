@@ -55,4 +55,155 @@ mod tests_local {
         let message = panic.downcast_ref::<String>().unwrap();
         assert!(message.contains("left: [1]") && message.contains("right: []"));
     }
+    struct Scratch(std::path::PathBuf);
+    impl Scratch {
+        fn new(name: &str) -> Self {
+            let path = std::env::temp_dir().join(format!("resource-{name}-{}", std::process::id()));
+            fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+    }
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    thread_local! {
+        pub(super) static REPORT: std::cell::RefCell<Vec<String>>=const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    fn assert_row(row: &str, phase: &str, revision: u64, roots: u64, kind: &str, expected: u64) {
+        assert!(row.starts_with(&format!("{{\"phase\":\"{phase}\",")));
+        assert!(row.contains(&format!("\"retained_count\":{roots},\"current_count\":1,\"revision\":{revision},\"oracle_kind\":\"{kind}\",\"oracle_digest\":{expected},")));
+    }
+    // Independent FNV-1a expectations over the current leaf followed by
+    // leaves in bookmark order. Root 64 occurs twice until release.
+    #[test]
+    fn nested_pressure_rejects_the_draft_and_compacts_the_other_copy() {
+        let scratch = Scratch::new("nested-pressure");
+        nested_case(&scratch.0);
+        let rows = REPORT.take();
+        assert_eq!(rows.len(), 12);
+        assert_row(
+            &rows[0],
+            "nested_first_root",
+            3,
+            1,
+            "nested",
+            11_582_251_074_155_391_637,
+        );
+        let pinned = 10_593_364_300_825_519_773;
+        for (row, phase) in rows[1..8].iter().zip([
+            "nested_64_roots",
+            "nested_reopen",
+            "nested_reopen",
+            "nested_reopen",
+            "draft_pressure",
+            "core_limit_rejected",
+            "drafts_released_admission_recovers",
+        ]) {
+            assert_row(row, phase, 129, 64, "nested", pinned);
+        }
+        for i in 0..3 {
+            assert!(rows[2 + i].contains(&format!("\"sample\":{i},")));
+        }
+        for (row, phase) in rows[8..10].iter().zip([
+            "pins_released_admission_recovers",
+            "pins_released_reopen_reclaims_cache",
+        ]) {
+            assert_row(row, phase, 193, 0, "nested", 5_387_462_891_761_944_309);
+        }
+        assert_row(
+            &rows[10],
+            "synthetic_exact_image_boundary",
+            130,
+            64,
+            "nested",
+            pinned,
+        );
+        assert!(rows[10].contains("\"file_bytes\":67108864,"));
+        assert_row(
+            &rows[11],
+            "synthetic_compact_reopens_admission",
+            130,
+            64,
+            "nested",
+            pinned,
+        );
+        let original = Database::open_file(scratch.0.join("nested.wdb"), limits(CORE)).unwrap();
+        assert_eq!(original.snapshot().revision(), 193);
+        assert!(original.retained_ids().unwrap().is_empty());
+        assert!(
+            original
+                .snapshot()
+                .get(original.collection_id(1), b"must-not-publish")
+                .unwrap()
+                .is_none()
+        );
+        let compacted = Database::open_file(scratch.0.join("zero-tail.wdb"), limits(CORE)).unwrap();
+        assert_eq!(compacted.snapshot().revision(), 130);
+        for id in 1..=64 {
+            assert_eq!(compacted.retained_snapshot(id).unwrap().revision(), 2 * id);
+        }
+        assert_eq!(compacted.begin().commit(), Ok(131));
+    }
+    #[test]
+    fn bounded_stack_report_keeps_the_first_leaf() {
+        let scratch = Scratch::new("stack-row");
+        let path = scratch.0.join("depth.wdb");
+        let db = Database::create_file(&path, limits(CORE)).unwrap();
+        let c = db.create_collection().unwrap();
+        let mut tx = db.begin();
+        tx.put(c, b"nested", &nested(&db, 1)).unwrap();
+        assert_eq!(tx.commit(), Ok(2));
+        db.retain_snapshot(&db.snapshot()).unwrap();
+        event("bounded_stack_depth64", &db, &path, 0, "{}");
+        let rows = REPORT.take();
+        assert_eq!(rows.len(), 1);
+        assert_row(
+            &rows[0],
+            "bounded_stack_depth64",
+            3,
+            1,
+            "stack",
+            11_582_251_074_155_391_637,
+        );
+    }
+    #[test]
+    fn large_report_includes_all_eight_retained_prefixes() {
+        let scratch = Scratch::new("large-row");
+        let path = scratch.0.join("reachable.wdb");
+        let db = Database::create_file(&path, limits(LARGE_CORE)).unwrap();
+        let c = db.create_collection().unwrap();
+        for n in 1..=8u64 {
+            let mut tx = db.begin();
+            tx.put(
+                c,
+                &n.to_le_bytes(),
+                &db.bytes(&bytes(n, 896 * 1024)).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(tx.commit(), Ok(n * 2));
+            assert_eq!(db.retain_snapshot(&db.snapshot()), Ok(n));
+        }
+        drop(db);
+        let db = Database::open_file(&path, limits(LARGE_CORE)).unwrap();
+        verify_large(&db, 8, 17);
+        event("reachable_reopen", &db, &path, 0, "{}");
+        let rows = REPORT.take();
+        assert_eq!(rows.len(), 1);
+        // FNV-1a over keys 1..8 then 1, 1..2, ... 1..8, in that order.
+        assert!(rows[0].contains(r#""retained_count":8,"current_count":8,"revision":17,"oracle_kind":"large","oracle_digest":15391325994958771881,"#));
+    }
 }
+
+// Capture only the disposable binary's line-oriented metrics. Formatting,
+// digests and all storage operations stay in the original event path.
+#[cfg(test)]
+macro_rules! resource_report {
+    ($($arg:tt)*) => {
+        crate::tests_local::REPORT.with_borrow_mut(|rows| rows.push(format!($($arg)*)))
+    };
+}
+#[cfg(test)]
+use resource_report as println;

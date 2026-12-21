@@ -98,6 +98,7 @@ mod offline {
                 return Err(io::Error::other("script exhausted"));
             }
             match self.mode.as_str() {
+                "pending" if self.polls == 1 || self.polls == 3 => Ok(None),
                 "active" if !self.killed => Ok(None),
                 "active" => Ok(Some(Exit(JOB_TERMINATION_EXIT as i32))),
                 "wait" => Err(io::Error::other("poll error")),
@@ -145,7 +146,7 @@ mod tests_artifacts {
             env: &BTreeMap::new(),
             stdout: &stdout,
             stderr: &stderr,
-            timeout: if stop { 1. } else { 0. },
+            timeout: if stop || mode == "pending" { 1. } else { 0. },
             maximum: max,
         };
         if name == "existing" {
@@ -180,6 +181,14 @@ mod tests_artifacts {
         assert!(create_private_directory(&file, "S-1-5-21").is_ok());
         assert!(file.is_dir());
         assert!(create_private_directory(&file, "S-1-5-21").is_err());
+        Ok(())
+    }
+    #[test]
+    fn offline_delayed_exit_is_observed_before_and_after_retirement() -> Result<()> {
+        let report = observe("pending", "pending", 6, false)?;
+        assert!(report.qualifies(false));
+        assert_eq!(report.exit, Some(0));
+        assert!(!report.stopped && !report.timed_out);
         Ok(())
     }
     #[test]

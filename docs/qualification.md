@@ -2,19 +2,19 @@
 
 Source set `28be2a50a5ba751f09c0591c5b80ae014040577faff5f1a0fae5ca1321627b54`
 
-Manifest `34c6bf8e106a98f0232c48c9d87a9b767f73c6b53efe5c7c9e24a1b012562315`
+Manifest `10b3bdd74c5aa7bd1fcb91e55f61a1b7c382855bb83e170d2e4902d011dd06f5`
 
 | Scope | Decisions | Awaiting individual review |
 |---|---:|---:|
 | driver | 348 | 0 |
 | runtime | 4143 | 0 |
-| tooling | 9102 | 2395 |
+| tooling | 9102 | 1918 |
 
 [Tooling review plan](tooling-review.md) · Suggestions carry no execution credit.
 
 | Tier | Decisions | Open | Propagation | Iteration | Predicates | Other |
 |---|---:|---:|---:|---:|---:|---:|
-| A | 8571 | 2395 | 512 | 463 | 994 | 426 |
+| A | 8571 | 1918 | 311 | 383 | 827 | 397 |
 | B | 322 | 0 | 0 | 0 | 0 | 0 |
 | C | 209 | 0 | 0 | 0 | 0 | 0 |
 

@@ -357,3 +357,143 @@ mod cli {
         assert_eq!(scan.files.len(), 1);
     }
 }
+
+#[cfg(test)]
+mod tests_local {
+    use super::*;
+
+    #[test]
+    fn ledger_routes_each_module_to_its_exact_review_series() {
+        for (file, labels) in [
+            ("engine.rs", "tx/v1 tx/v2 pub/v1"),
+            (
+                "storage/codec.rs",
+                "rec/v1 rec/v3 rec/v4 rec/v5 rec/v6 rec/v7",
+            ),
+            ("memory.rs", "mem/v1 mem/v2 mem/v3"),
+            ("ffi.rs", "ffi/v1 ffi/v2"),
+            ("tree.rs", "tree/v1"),
+            ("value.rs", "val/v1"),
+            ("storage/mod.rs", "io/v1 pub/v1 rec/v2"),
+            ("storage/simulator.rs", "sim/v1"),
+            ("storage/replacement.rs", "replace/v1"),
+            ("replication/follower.rs", "fol/v1 fol/v2 fol/v3"),
+            ("replication/mod.rs", "pri/v1 pri/v2"),
+            ("mod.rs", ""),
+        ] {
+            let ids = ledger(&format!("src/{file}"))
+                .into_iter()
+                .map(|link| link.split('-').take(2).collect::<Vec<_>>().join("/"))
+                .collect::<Vec<_>>();
+            assert_eq!(ids.join(" "), labels, "{file}");
+        }
+    }
+
+    #[test]
+    fn markdown_counts_all_kinds_and_each_target_independently() {
+        let report = json!({"source_set_sha256":"test","files":{"a.rs":"first","b.rs":"second"},
+            "targets":[{"entry":"a.rs","target":"a","kinds":["bin"]},{"entry":"b.rs","target":"b","kinds":["lib"]}],
+            "decisions":[{"kind":"if","target":"a","location":{"file":"a.rs"}},
+                {"kind":"match","target":"b","location":{"file":"b.rs"}},
+                {"kind":"if","target":"b","location":{"file":"b.rs"}}],
+            "exclusions":[],"blind_spots":[],"failures":[]});
+        let out = markdown(&report);
+        for expected in [
+            "| if | 2 |",
+            "| match | 1 |",
+            "| a | bin | a.rs | 1 |",
+            "| b | lib | b.rs | 2 |",
+        ] {
+            assert!(out.lines().any(|line| line == expected), "{expected}");
+        }
+    }
+
+    #[test]
+    fn cfg_and_derive_attributes_do_not_leak_into_the_next_expression() {
+        let (_guard, root) = catalog::sample("cfg-context");
+        let file = root.join("src/lib.rs");
+        fs::write(
+            &file,
+            r#"
+            #[derive(Debug)]
+            #[cfg_attr(windows,derive(Copy))]
+            struct Event;
+            #[test]
+            fn marked(){ if true {} }
+            fn scan(a:bool,b:bool) {
+                #[cfg(test)]
+                if a { if false {} }
+                if a && b {}
+                if a || b {}
+                let z = 1 + 2;
+            }
+        "#,
+        )
+        .unwrap();
+        for include_tests in [false, true] {
+            let mut audit = Audit {
+                root: root.clone(),
+                include_tests,
+                ..Default::default()
+            };
+            audit.file(&file, root.join("src"), vec![], "unit");
+            assert!(audit.failures.is_empty());
+            assert_eq!(audit.blind_spots.len(), 2);
+            assert_eq!(audit.blind_spots[0]["kind"], "unexpanded_derive");
+            assert_eq!(audit.blind_spots[1]["kind"], "conditional_attribute");
+            assert_eq!(audit.exclusions.len(), if include_tests { 0 } else { 2 });
+            assert_eq!(audit.decisions.len(), if include_tests { 7 } else { 4 });
+            let tail = &audit.decisions[audit.decisions.len() - 4..];
+            for (row, kind) in
+                tail.iter()
+                    .zip(["if", "short_circuit_and", "if", "short_circuit_or"])
+            {
+                assert_eq!(row["cfg"], json!([]));
+                assert_eq!(row["kind"], kind);
+                assert_eq!(row["owner"], "scan");
+            }
+        }
+    }
+    #[test]
+    fn non_string_paths_fall_back_to_the_module_name_and_invalid_utf8_is_reported() {
+        let (_guard, root) = catalog::sample("non-string-path");
+        let src = root.join("src");
+        let file = src.join("lib.rs");
+        fs::write(
+            &file,
+            r#"
+            #[path] mod unit;
+            #[path = alternate] mod symbol;
+            #[path = 17] mod number;
+            #[path = "other.rs"] mod explicit;
+        "#,
+        )
+        .unwrap();
+        for name in ["unit", "symbol", "number", "other"] {
+            fs::write(
+                src.join(format!("{name}.rs")),
+                format!("fn {name}() {{ if true {{}} }}"),
+            )
+            .unwrap();
+        }
+        let mut audit = Audit {
+            root,
+            ..Default::default()
+        };
+        audit.file(&file, src.clone(), vec![], "unit");
+        assert!(audit.failures.is_empty());
+        assert!(audit.blind_spots.is_empty());
+        assert_eq!(
+            audit
+                .decisions
+                .iter()
+                .map(|d| d["owner"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["unit", "symbol", "number", "other"]
+        );
+        fs::write(src.join("bad.rs"), [0xff]).unwrap();
+        audit.file(&src.join("bad.rs"), src, vec![], "unit");
+        assert_eq!(audit.failures.len(), 1);
+        assert_eq!(audit.files.len(), 5);
+    }
+}

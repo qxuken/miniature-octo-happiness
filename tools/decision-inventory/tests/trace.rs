@@ -14,6 +14,8 @@ type Fragments = BTreeMap<String, Vec<(Option<&'static str>, String)>>;
 mod artifact_inputs;
 #[path = "trace/peer_inputs.rs"]
 mod peer_inputs;
+#[path = "trace/probe_inputs.rs"]
+mod probe_inputs;
 #[path = "trace/quota_inputs.rs"]
 mod quota_inputs;
 #[path = "trace/resource_inputs.rs"]
@@ -82,8 +84,10 @@ fn fingerprint() -> String {
         include_str!("trace.rs"),
         include_str!("trace/probes.rs"),
         include_str!("trace/check.rs"),
+        include_str!("trace/comparison.rs"),
         include_str!("trace/scope.rs"),
         include_str!("trace/peer_inputs.rs"),
+        include_str!("trace/probe_inputs.rs"),
         include_str!("trace/artifact_inputs.rs"),
         include_str!("trace/snapshot_inputs.rs"),
         include_str!("trace/resource_inputs.rs"),
@@ -429,7 +433,11 @@ fn offline_inputs(file: &str, src: &str) -> String {
             &[("std::env::args()", "fixture_args()", 1)]
         }
         "xtask/src/supervise.rs" if cfg!(unix) => return supervisor_inputs::adapt(src),
-        "xtask/src/quota_guest.rs" | "xtask/src/quota_host.rs" if cfg!(target_os = "linux") => {
+        "xtask/src/probe.rs" if cfg!(unix) => return probe_inputs::adapt(src),
+        "xtask/src/support.rs" if cfg!(unix) => return supervisor_inputs::capture(src),
+        "xtask/src/quota_guest.rs" | "xtask/src/quota_host.rs" | "xtask/src/quota_writeback.rs"
+            if cfg!(target_os = "linux") =>
+        {
             return quota_inputs::adapt(file, src);
         }
         "xtask/src/mutations_windows.rs" if cfg!(unix) => &[
@@ -545,6 +553,41 @@ fn offline_faults_redirect_both_dispatches_and_the_full_volume_path() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn consumer_and_controller_boundaries_reject_stale_inputs() {
+    for (file, input) in [
+        ("xtask/src/check.rs", "std::env::current_exe()"),
+        ("xtask/src/fuzz.rs", r#"cfg!(target_os = "linux")"#),
+        (
+            "tools/replica-progress-fixture/src/main.rs",
+            "std::env::args()",
+        ),
+        (
+            "tools/decision-inventory/src/discovery.rs",
+            r#"Command::new("cargo")"#,
+        ),
+        ("tools/sqlite-baseline/src/main.rs", "std::env::var("),
+        ("tools/sqlite-baseline/src/sqlite.rs", "std::env::args_os()"),
+    ] {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(file);
+        let src = fs::read_to_string(path).unwrap();
+        let out = fixture_source(file, &src, &Value::Null);
+        assert!(syn::parse_file(&out).is_ok(), "{file}");
+        let prefix = &out[..src.len()];
+        for token in ["?", "\n", "match ", "if ", "for "] {
+            assert!(
+                src.match_indices(token).eq(prefix.match_indices(token)),
+                "{file} {token}"
+            );
+        }
+        let stale = src.replacen(input, "changed", 1);
+        assert!(std::panic::catch_unwind(|| fixture_source(file, &stale, &Value::Null)).is_err());
+    }
+}
+
 // Preserve all decision locations. The normal plan suite exercises
 // the catalog fixtures without instrumentation.
 fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
@@ -555,6 +598,38 @@ fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
     if cfg!(target_os = "macos") && file == "xtask/src/maintenance_space.rs" {
         out = resource_inputs::pressure(&maintenance_transcript(src));
         out.push_str("\n#[cfg(test)] const PRIVATE_TRANSCRIPT: () = ();\n");
+    }
+    let mut replace = |input: &str, replacement: &str| {
+        assert_eq!(out.matches(input).count(), 1, "{file} {input}");
+        assert!(replacement.len() <= input.len());
+        out = out.replace(input, &format!("{replacement:width$}", width = input.len()));
+    };
+    match file {
+        "xtask/src/check.rs" if cfg!(unix) => {
+            replace("std::env::current_exe()", "tests_artifacts::tool()")
+        }
+        "xtask/src/fuzz.rs" if cfg!(unix) => {
+            replace(r#"cfg!(target_os = "linux")"#, "tests_artifacts::linux()")
+        }
+        "tools/replica-progress-fixture/src/main.rs" => {
+            replace("std::env::args()", "fixture_args()")
+        }
+        "tools/decision-inventory/src/discovery.rs" => {
+            replace(r#"Command::new("cargo")"#, "tests_local::cargo()")
+        }
+        "tools/sqlite-baseline/src/main.rs" | "tools/sqlite-baseline/src/sqlite.rs" => {
+            if file.ends_with("/main.rs") {
+                replace("std::env::args()", "sim::args()");
+                replace("std::env::var(", "sim::var(");
+            } else {
+                replace("std::env::args_os()", "sim::args_os()");
+            }
+            replace("println!", "record!");
+            assert_eq!(out.len(), src.len());
+            out.push('\n');
+            out.push_str(include_str!("trace/comparison.rs"));
+        }
+        _ => {}
     }
     if file == "tools/decision-inventory/src/main.rs" {
         // Unit tests cannot set argv. Swap only the iterator source in
@@ -696,6 +771,26 @@ fn features(manifest: &str) -> Option<&'static str> {
 }
 
 const TARGETS: &[(&str, &str, &[&str])] = &[
+    (
+        "typed-renamed-consumer::typed-renamed-consumer",
+        "crates/weekend-db-typed/tests/renamed/Cargo.toml",
+        &["--bin", "typed-renamed-consumer"],
+    ),
+    (
+        "incident-recovery-consumer::incident-recovery-consumer",
+        "tools/incident-recovery/Cargo.toml",
+        &["--bin", "incident-recovery-consumer"],
+    ),
+    (
+        "replica-progress-fixture::replica-progress-fixture",
+        "tools/replica-progress-fixture/Cargo.toml",
+        &["--bin", "replica-progress-fixture"],
+    ),
+    (
+        "weekend-sqlite-baseline::weekend-sqlite-baseline",
+        "tools/sqlite-baseline/Cargo.toml",
+        &["--bin", "weekend-sqlite-baseline"],
+    ),
     (
         "weekend-replicate::live_month",
         "Cargo.toml",

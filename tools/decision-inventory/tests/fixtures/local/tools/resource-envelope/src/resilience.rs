@@ -64,6 +64,13 @@ mod tests_local {
         assert!(images[2] != images[3]);
         assert!(images[3] == images[4]);
         assert!(images[4] != images[5]);
+        let unsupported = std::panic::catch_unwind(|| first(&image, 6, &syncs));
+        assert!(unsupported.is_err());
+        let message = unsupported.err().unwrap();
+        assert_eq!(
+            message.downcast_ref::<&str>(),
+            Some(&"internal error: entered unreachable code")
+        );
     }
 
     #[test]

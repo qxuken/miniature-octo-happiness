@@ -298,8 +298,141 @@ pub(super) fn harness(
     }
     execute_with(request, stdout, stderr, report, execution, &mut Observer)
 }
+#[cfg(target_os = "macos")]
+use proc_rows::read_stat;
+#[cfg(target_os = "macos")]
+mod proc_rows {
+    use super::*;
+    use std::{
+        ffi::OsString,
+        path::{Path, PathBuf},
+    };
+    pub(super) struct Entry(String);
+    impl Entry {
+        pub(super) fn file_name(&self) -> OsString {
+            self.0.clone().into()
+        }
+        pub(super) fn path(&self) -> PathBuf {
+            PathBuf::from(&self.0)
+        }
+    }
+    thread_local! {
+        static ROWS:RefCell<Vec<(String,io::Result<Vec<u8>>)>>=const {RefCell::new(Vec::new())};
+    }
+    pub(super) fn install(rows: Vec<(String, io::Result<Vec<u8>>)>) {
+        ROWS.set(rows)
+    }
+    pub(super) fn entries() -> io::Result<Vec<io::Result<Entry>>> {
+        ROWS.with_borrow(|rows| Ok(rows.iter().map(|(n, _)| Ok(Entry(n.clone()))).collect()))
+    }
+    pub(super) fn read_stat(path: &Path) -> io::Result<io::Cursor<Vec<u8>>> {
+        ROWS.with_borrow(|rows| {
+            let (_, bytes) = rows
+                .iter()
+                .find(|(n, _)| Path::new(n).join("stat") == path)
+                .expect("unknown stat file");
+            match bytes {
+                Ok(b) => Ok(io::Cursor::new(b.clone())),
+                Err(e) => Err(io::Error::from_raw_os_error(e.raw_os_error().unwrap())),
+            }
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests_local {
+    #[cfg(target_os = "macos")]
+    fn stat_row(
+        pid: i32,
+        state: &str,
+        parent: i32,
+        group: i32,
+        pages: &str,
+    ) -> (String, io::Result<Vec<u8>>) {
+        (
+            pid.to_string(),
+            Ok(format!(
+                "{pid} (nested (name)) {state} {parent} {group} {}77 0 {pages}\n",
+                "0 ".repeat(16)
+            )
+            .into_bytes()),
+        )
+    }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn linux_rows_account_for_disappearing_processes_and_live_group_pages() {
+        let me = std::process::id() as i32;
+        proc_rows::install(vec![
+            ("self".into(), Ok(vec![])),
+            stat_row(me, "S", 1, me, "3"),
+            stat_row(me + 1, "D", me, me, "2"),
+            stat_row(me + 2, "Z", me, me, "18"),
+            stat_row(me + 3, "R", 1, me + 3, "27"),
+            stat_row(me + 4, "R", 0, -1, "91"),
+            ((me + 5).to_string(), Ok(vec![])),
+            (
+                (me + 6).to_string(),
+                Err(io::Error::from_raw_os_error(libc::ENOENT)),
+            ),
+            (
+                (me + 7).to_string(),
+                Err(io::Error::from_raw_os_error(libc::ESRCH)),
+            ),
+        ]);
+        let table = linux();
+        assert!(table.is_ok(), "{table:?}");
+        let rows = table.unwrap();
+        assert_eq!(
+            rows.keys().copied().collect::<Vec<_>>(),
+            [me, me + 1, me + 2, me + 3]
+        );
+        assert_eq!(rows[&(me + 1)].parent, me);
+        assert_eq!(rows[&me].start, "77");
+        assert_eq!(rows[&(me + 2)].state, "Z");
+        let sample = linux_rss(me);
+        assert!(matches!(sample, Ok(Some(_))), "{sample:?}");
+        let sample = sample.unwrap().unwrap();
+        // SAFETY: sysconf only queries the host's constant page size.
+        let kib = unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as u64 / 1024;
+        assert_eq!(
+            (sample.members, sample.leader_kib, sample.group_kib),
+            (2, 3 * kib, 5 * kib)
+        );
+        assert!(matches!(linux_rss(me + 6), Ok(None)));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn linux_rows_reject_bad_identity_io_and_rss_independently() {
+        let me = std::process::id() as i32;
+        for (bad, why) in [
+            (Ok(b"malformed".to_vec()), "missing comm"),
+            (
+                Err(io::Error::from_raw_os_error(libc::EACCES)),
+                "read process",
+            ),
+            (Ok(vec![0; 4097]), "process stat length limit"),
+        ] {
+            proc_rows::install(vec![
+                stat_row(me, "R", 1, me, "1"),
+                ((me + 1).to_string(), bad),
+            ]);
+            let result = linux();
+            assert!(result.is_err());
+            assert!(format!("{:#}", result.unwrap_err()).contains(why));
+        }
+        for pages in ["", "not-a-number", "18446744073709551615"] {
+            proc_rows::install(vec![stat_row(me, "S", 1, me, pages)]);
+            assert!(linux().is_ok());
+            assert!(linux_rss(me).is_err());
+        }
+        for invalid in [b"42 (x) R -1 1 ".as_slice(), b"42 (x) R 1 -2 "] {
+            let mut bytes = invalid.to_vec();
+            bytes.extend("0 ".repeat(17).bytes());
+            assert!(proc_identity(&bytes, 42).is_err());
+        }
+    }
+
     use super::*;
     use crate::support::Scratch;
     struct Reset;

@@ -296,3 +296,228 @@ esac"#,
         }
     }
 }
+
+// A stateful file transcript for the combined run. Prior subprocess tests
+// still use their real supervision, reporting and bounded readiness paths.
+#[cfg(all(test, unix))]
+mod tests_local {
+    use super::*;
+    use std::{ffi::OsString, net::SocketAddr};
+
+    fn pair(path: &str) -> Result<(u64, u64)> {
+        let bytes = fs::read_to_string(path)?;
+        let (a, b) = bytes.split_once(' ').unwrap();
+        Ok((a.parse()?, b.parse()?))
+    }
+
+    impl Campaign<'_> {
+        fn scripted(&self) -> bool {
+            self.run.root.join("offline-drill.fixture").is_file()
+        }
+        pub(super) fn recovery<T>(
+            &mut self,
+            args: Vec<OsString>,
+            label: &str,
+            limits: (Duration, f64),
+            wait: bool,
+            body: impl FnOnce(&mut Self, SocketAddr) -> Result<T>,
+        ) -> Result<T> {
+            if !self.scripted() {
+                return self.loopback(args, label, limits, wait, body);
+            }
+            ensure!(
+                args[1] == "serve-sequenced"
+                    && Path::new(&args[2]).is_file()
+                    && Path::new(&args[5]).is_file()
+            );
+            self.evidence["offline_service"] =
+                json!({"database":args[2].to_str(),"secret":args[5].to_str()});
+            let result = body(self, SocketAddr::from(([127, 0, 0, 1], 6543)));
+            self.evidence["offline_service"] = serde_json::Value::Null;
+            result
+        }
+        pub(super) fn consult(
+            &mut self,
+            args: Vec<OsString>,
+            label: &str,
+            expected: Option<&str>,
+            timeout: f64,
+        ) -> Result<String> {
+            if !self.scripted() {
+                return self.command(args, label, expected, timeout);
+            }
+            self.rehearse(args, label, 0)
+        }
+        pub(super) fn rejected(
+            &mut self,
+            args: Vec<OsString>,
+            label: &str,
+            code: i32,
+            timeout: f64,
+        ) -> Result<String> {
+            if !self.scripted() {
+                return self.command_exit(args, label, code, timeout);
+            }
+            self.rehearse(args, label, code)
+        }
+        fn rehearse(&self, args: Vec<OsString>, label: &str, expected: i32) -> Result<String> {
+            let call = args
+                .iter()
+                .skip(1)
+                .map(|v| v.to_str().unwrap())
+                .collect::<Vec<_>>();
+            let active = &self.evidence["offline_service"];
+            let database = || active["database"].as_str().unwrap();
+            let mut reply = String::new();
+            let mut error = String::new();
+            let mut code = 1;
+            match call.as_slice() {
+                ["import", src, dst] => {
+                    if fs::read(src)? == FIXTURE {
+                        fs::write(dst, "current 4 21 retained 1 2 11")?;
+                    } else {
+                        error = "Corrupt".into();
+                    }
+                }
+                ["check" | "restore", src, ..] if src.ends_with("/damaged.wdb") => {
+                    error = "UnsupportedFormat".into()
+                }
+                ["check", src] => {
+                    ensure!(fs::metadata(src)?.len() > 0);
+                    reply =
+                        "format 2 revision 4 data 4 witnessed true\nretained 1 revision 2 data 2"
+                            .into();
+                }
+                ["backup" | "restore", src, dst] => {
+                    if Path::new(dst).exists() {
+                        error = "AlreadyExists".into();
+                    } else {
+                        fs::copy(src, dst)?;
+                    }
+                }
+                ["export", _, dst] => fs::write(dst, FIXTURE)?,
+                [file] => reply = fs::read_to_string(file)?,
+                ["init-sequenced", file] => fs::write(file, "3 0")?,
+                ["journal", "init", file, _, slot, ..] => fs::write(file, format!("{slot} 0"))?,
+                ["journal", "status", file] => {
+                    let (slot, rev) = pair(file)?;
+                    reply = if file.contains("/handoff-") {
+                        format!("{slot} {rev}")
+                    } else {
+                        format!("receipt 1 3 42 {rev}")
+                    };
+                }
+                ["journal", "resume", file, ..] => reply = format!("committed {}", pair(file)?.1),
+                ["journal", "set", file, _, expected, next, ..] => {
+                    let db = database();
+                    let (rev, value) = pair(db)?;
+                    if rev != expected.parse::<u64>()? {
+                        reply = format!("conflict {rev} {value}");
+                    } else {
+                        let (slot, _) = pair(file)?;
+                        fs::write(db, format!("{} {next}", rev + 1))?;
+                        fs::write(file, format!("{slot} {}", rev + 1))?;
+                        reply = format!("committed {}", rev + 1);
+                    }
+                }
+                ["journal", "check", file, _, "--secret-file", credential] => {
+                    let (rev, value) = pair(database())?;
+                    let (_, ack) = pair(file)?;
+                    if active["secret"] != *credential {
+                        error = "Unauthorized".into();
+                    } else if ack > rev {
+                        error = format!("behind {rev} {value}");
+                    } else if ack == 0 {
+                        error = format!("receipt-mismatch {rev} {value}");
+                    } else {
+                        reply = format!("aligned {rev} {value}");
+                    }
+                }
+                ["journals", _, db, left, right] => {
+                    let (rev, value) = pair(db)?;
+                    let (a, x) = pair(left)?;
+                    let (b, y) = pair(right)?;
+                    if x + 1 != rev || y != rev {
+                        code = 101;
+                        error = "journal revision mismatch".into();
+                    } else {
+                        reply = format!("coordinator {rev} {value} journals 2 slots {a} {b}");
+                    }
+                }
+                _ => anyhow::bail!("unexpected transcript command {label}"),
+            }
+            let observed = if error.is_empty() { 0 } else { code };
+            ensure!(
+                observed == expected,
+                "{label}: expected {expected}, observed {observed}"
+            );
+            fs::write(self.output.join(stderr_name(label)), &error)?;
+            fs::write(self.output.join(format!("{label}.stdout.log")), &reply)?;
+            Ok(reply)
+        }
+    }
+
+    #[test]
+    fn offline_combined_drill_keeps_receipts_and_retires_temporary_files() -> Result<()> {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "incident-check")?;
+        let root = tmp.path();
+        let context = crate::serialization_scale::offline_tools::setup(
+            root,
+            r#"
+if test "$1" = -V; then echo fixture;exit 0;fi
+test "$1" = build
+while test "$1" != --target-dir;do shift;done
+mkdir -p "$2/debug"
+echo inert > "$2/debug/incident-recovery-consumer"
+"#,
+        );
+        fs::write(root.join("offline-drill.fixture"), "transcript")?;
+        fs::create_dir_all(root.join("tests/fixtures"))?;
+        fs::write(root.join("tests/fixtures/logical-v1.bin"), FIXTURE)?;
+        fs::create_dir_all(root.join("tools/incident-recovery"))?;
+        fs::write(root.join("tools/incident-recovery/Cargo.lock"), "fixture")?;
+        let output = root.join("recovery");
+        let admin = root.join("admin");
+        let coordinator = root.join("coordinator");
+        fs::write(&admin, "admin")?;
+        fs::write(&coordinator, "coordinator")?;
+        let result = run(
+            &context,
+            Options {
+                output: output.clone(),
+                admin,
+                coordinator,
+                artifact_source: "1".repeat(40),
+            },
+        );
+        assert!(result.is_ok(), "{result:#?}");
+        let evidence = crate::delivery::read_json(&output.join("evidence.json"))?;
+        assert_eq!(evidence["passed"], true);
+        assert_eq!(evidence["selected_binaries_unchanged"], true);
+        assert_eq!(evidence["physical"]["retained"]["revision"], 2);
+        assert_eq!(
+            evidence["coordinator_reconciliation"]["checkpoint_status"],
+            "receipt 1 3 42 4"
+        );
+        assert_eq!(
+            evidence["coordinator_handoff"]["offline_local_acknowledgments"],
+            json!([6, 7])
+        );
+        assert_eq!(fs::read(output.join("handoff-restored.wdb"))?, b"7 111");
+        assert_eq!(fs::read(output.join("coordinator-restored.wdb"))?, b"5 99");
+        for name in [
+            "synthetic.secret",
+            "handoff-old.secret",
+            "handoff-new.secret",
+        ] {
+            assert!(!output.join(name).try_exists()?);
+        }
+        for name in ["admin", "coordinator", "consumer"] {
+            assert_eq!(
+                evidence[name]["sha256"],
+                sha(&output.join("binaries").join(name))?
+            );
+        }
+        Ok(())
+    }
+}

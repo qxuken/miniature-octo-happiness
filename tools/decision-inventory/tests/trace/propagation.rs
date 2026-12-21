@@ -442,10 +442,20 @@ pub(super) fn prepare(
                     pair(Error::ReservedField(909), Error::UnknownField(910))
                 "#
                 }
+                "typed-renamed-consumer::typed-renamed-consumer" => {
+                    "pair(db::Error::UniqueViolation(17),db::Error::UniqueViolation(19))"
+                }
+                "private-rust-consumer::private-rust-consumer" => {
+                    r#"
+                    use weekend_db::Error;
+                    use weekend_db_typed::Error::UniqueViolation;
+                    pair(UniqueViolation(17),UniqueViolation(19))
+                        .or_else(||pair(Error::Exhausted,Error::ForeignStore))
+                    "#
+                }
                 "weekend-db::crdt_policy_migration"
                 | "weekend-db::study_progress"
                 | "weekend-db::recovery_scale"
-                | "private-rust-consumer::private-rust-consumer"
                 | "weekend-replicate::live_month"
                 | super::super::FUZZ => {
                     "use weekend_db::Error; pair(Error::Exhausted, Error::ForeignStore)"
@@ -459,6 +469,7 @@ pub(super) fn prepare(
             let standalone = matches!(
                 prefix,
                 RESOURCE
+                    | "crates/weekend-db-typed/tests/renamed/src/"
                     | "examples/"
                     | "apps/weekend-replicate/examples/"
                     | "tools/soak/src/"

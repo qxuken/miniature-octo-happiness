@@ -29,7 +29,8 @@ mod offline {
                 ensure!(request.argv[4] == "*S-1-5-21:(OI)(CI)F", "invalid owner");
                 "restricted"
             }
-            "refuse" => {
+            "refuse" | "refuse-leak" => {
+                report.cleanup_verified = request.argv[0] != "refuse-leak";
                 report.exit = Some(1);
                 error = "missing fixture";
                 ""
@@ -74,7 +75,7 @@ mod offline {
             } else {
                 0
             }),
-            cleanup_verified: req.argv[0] != "leak",
+            cleanup_verified: req.argv[0] != "leak" && req.argv[0] != "double",
             stopped,
             ..Default::default()
         })
@@ -189,6 +190,26 @@ mod tests_artifacts {
         assert_eq!(rows[8]["passed"], false);
         assert_eq!(rows[9]["passed"], true);
         assert_eq!(proof["error"], "rejected");
+        Ok(())
+    }
+    #[test]
+    fn offline_matching_error_text_cannot_hide_a_cleanup_failure() -> Result<()> {
+        let (_temp, run) = setup()?;
+        let mut c = Campaign::new(&run, Path::new("reject-leak"), "scripted")?;
+        for (mode, expected) in [("refuse", true), ("refuse-leak", false)] {
+            let accepted = c.command(cmd([mode]), mode, Some("missing fixture"), 1.);
+            assert_eq!(accepted.is_ok(), expected);
+        }
+        let result = c.loopback(
+            cmd(["double"]),
+            "double",
+            (Duration::from_secs(1), 2.),
+            false,
+            |_, _| -> Result<()> { anyhow::bail!("client refused") },
+        );
+        assert!(result.is_err());
+        let message = format!("{:#}", result.unwrap_err());
+        assert!(message.starts_with("client refused; "), "{message}");
         Ok(())
     }
     #[test]

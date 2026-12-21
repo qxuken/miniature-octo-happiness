@@ -349,6 +349,39 @@ receipt and retry. This test keeps the local commit and the follower's
 durable receipt separate. It makes no claim about TLS or a month of uptime.
 Coordinator code included by the fuzz target retains that target's identity.
 
+### Reuse a fixture group
+
+Start from one action, target, file and owner in
+[`review-batches.tsv`](#triage-a-whole-replay-partition). Look up each
+ID in `review-queue.tsv` for its missing natural outcomes and in
+`gap-trials.tsv` for the failed operator or test. Share the setup and
+check the result of each operation independently. A common setup does
+not transfer credit, even between binaries compiled from shared code.
+
+The [comparison fixture](../tools/decision-inventory/tests/trace/comparison.rs)
+uses the same five commits, three-key writes, five-key space and two
+reopens in both the engine and SQLite binaries. It checks scheduled
+and immediate writes. The expected digest covers the current state at
+epoch 5 and retained states at epochs 2, 4 and 5. Both binaries must
+report `7356208835827641349` and the correct number of samples. These
+tests supply local arguments and capture the output. They do not measure
+performance or establish the provenance of a delivered package.
+
+| Fixture group | Input and independent check |
+| --- | --- |
+| [Quota maintenance](../tools/decision-inventory/tests/fixtures/local/xtask/src/quota_host.rs) | Script block and inode exhaustion, recovery and retry. Check published revision, scratch ownership and cleanup after faults at separate journal barriers. |
+| [Inventory](../tools/decision-inventory/tests/fixtures/local/tools/decision-inventory/src/discovery.rs) | Change a metadata input between snapshots, check that the controller detects drift and keep actual Cargo discovery for unscripted calls. |
+| [Windows fallback](../tools/decision-inventory/tests/fixtures/local/xtask/src/support.rs) and [process table](../tools/decision-inventory/tests/fixtures/workloads/supervise/unix.rs) | A private child transcript distinguishes timeout from exit. On macOS, replay Linux stat rows for missing, dead, malformed and unrelated processes. Check the exact member count and resident pages. |
+| [Incident observer](../tools/decision-inventory/tests/fixtures/local/tools/incident-recovery/src/main.rs) | Build databases for slots 0 and 1023 with separately encoded journal bytes. Check checkpoint and handoff identities, values and revisions. |
+| [Replica progress](../tools/decision-inventory/tests/fixtures/local/tools/replica-progress-fixture/src/main.rs) | Reopen at revisions 3 and 4 and verify the retained value at revision 2 after replacing the current value. |
+| [Renamed dependency](../tools/decision-inventory/tests/fixtures/local/crates/weekend-db-typed/tests/renamed/src/main.rs) | Exercise the consumer's own unique lookup. For propagation, distinguish two different typed errors by their field IDs after conversion. |
+
+The controller fixtures also check archived coverage, tooling and child
+reports, command plans, upgrades and soak results. Scripted success here
+cannot qualify LLVM coverage, a compiler, a filesystem or a remote peer.
+Mutation eligibility excludes the native `statvfs` status guard in
+`soak::block_size`. Reading the output requires a successful system call.
+
 Loop and propagation discovery can try up to four eligible witnesses
 for each open site. Each attempt starts with a fresh contract. The first
 complete attempt supplies the whole row. If all attempts fail, the first
@@ -515,8 +548,12 @@ the source, observation and runner fingerprints and writes suggestions to
 `checkout-assertions` there for diagnosis. Inspect and remove only the
 failed copy before retrying. Keep raw results local. Each family has
 separate checkout, build, supervisor and report paths. Different families
-can run in parallel after both observations finish. Run one invocation
-per family and profile at a time. On a busy machine run debug and release
+can run in parallel after both observations finish. Within a single runner,
+the four lanes take turns launching the snapshot schedule replay, resource
+space tests and native maintenance workloads. The wait happens before launch. Each
+child keeps the same deadline and cleanup checks. This coordination does
+not extend across processes. Run one invocation per family and profile
+at a time. On a busy machine run debug and release
 sequentially so the snapshot and resource fixtures do not contend for
 the same disk. Keep the deadline unchanged on retries.
 

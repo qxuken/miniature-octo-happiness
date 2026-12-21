@@ -328,6 +328,73 @@ printf '{"complete":true,"profile":"%s","source_id":@source@,"features":4,"abi":
     }
 
     #[test]
+    fn offline_namespace_rejects_bad_readiness_and_absent_scratch_before_release() -> Result<()> {
+        for (line, reason) in [
+            ("ready cleanup 5", "wrong APFS namespace boundary"),
+            ("ready exchange bad", "invalid digit"),
+            ("ready exchange 0", "invalid APFS namespace PID"),
+            ("ready exchange 5", "in-place compaction scratch missing"),
+        ] {
+            let root = Scratch::new(&std::env::temp_dir(), "gate-rejection")?;
+            let data = root.path();
+            let binary = script(data, &format!("echo '{line}'\nexec /bin/sleep 3"));
+            let source = data.join("original");
+            fs::write(&source, "protected")?;
+            let images = NamespaceImages {
+                original_meta: fs::metadata(&source)?,
+                source_hash: sha(&source)?,
+                source,
+                backup: data.join("copy"),
+                backup_hash: String::new(),
+                ballast: data.join("ballast"),
+            };
+            let mut f = runner(&binary, data, data, "unused");
+            let mut proof = json!({"maintenance_records":[]});
+            let err = namespace_pressure(
+                &Run::new(data.into()),
+                &mut f,
+                &mut proof,
+                data,
+                &images,
+                NamespacePhase::Exchange,
+            )
+            .err()
+            .context("invalid gate accepted")?;
+            assert!(format!("{err:#}").contains(reason), "{err:#}");
+            assert!(f.processes.is_empty());
+            assert_eq!(proof["maintenance_records"], json!([]));
+            let campaign = data.join("exchange-child");
+            assert!(!campaign.join("release").try_exists()?);
+            assert!(!images.ballast.try_exists()?);
+            let evidence = delivery::read_json(&campaign.join("evidence.json"))?;
+            assert_eq!(evidence["passed"], false);
+            assert_eq!(
+                evidence["commands"][0]["supervision"]["cleanup_verified"],
+                true
+            );
+            assert_eq!(fs::read(&images.source)?, b"protected");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn offline_failed_seed_surfaces_both_command_and_inventory_failures() -> Result<()> {
+        let root = Scratch::new(&std::env::temp_dir(), "maintenance-rejection")?;
+        let opts = transcript(root.path(), false)?;
+        let output = opts.output.clone();
+        script(root.path(), "ln -s ./missing alias\nexit 2");
+        let result = run(&Run::new(root.path().into()), opts);
+        assert!(result.is_err());
+        let proof = delivery::read_json(&output.join("evidence.json"))?;
+        assert_eq!(proof["verified"], false);
+        assert!(proof["failure"].is_string());
+        assert_eq!(proof["inventory_failure"], "package symlink/reparse input");
+        assert!(proof["artifact_sha256"].is_null());
+        assert!(!output.join("seed").try_exists()?);
+        Ok(())
+    }
+
+    #[test]
     fn failed_exchange_retries_without_retiring_the_earlier_scratch() -> Result<()> {
         let root = Scratch::new(&std::env::temp_dir(), "exchange-receipts")?;
         let mut opts = transcript(root.path(), false)?;
@@ -417,6 +484,7 @@ mod offline_disk {
 
     thread_local! {
         static TRANSCRIPT: Cell<bool> = const { Cell::new(false) };
+        pub(super) static RESERVE: Cell<Option<fs::File>> = const { Cell::new(None) };
     }
 
     pub(super) fn replay(controller: &Run, opts: Options) -> Result<()> {
@@ -633,6 +701,8 @@ mod offline_disk {
     pub(super) fn fill(data: &Path, path: &Path, new: bool) -> Result<(u64, u64)> {
         ensure!(path == data.join("ballast"));
         if new {
+            // Preserve a view of the reserve across unlink for the headroom test.
+            RESERVE.set(fs::File::open(data.join("copy-reserve")).ok());
             OpenOptions::new()
                 .create_new(true)
                 .write(true)
@@ -671,6 +741,27 @@ mod tests_local {
     use super::*;
     use crate::support::Scratch;
     use std::{cell::RefCell, collections::VecDeque, io};
+
+    #[test]
+    fn copy_reserve_is_fully_written_before_fill_and_released_afterwards() -> Result<()> {
+        use std::io::Read;
+        let scratch = Scratch::new(&std::env::temp_dir(), "copy-reserve")?;
+        let data = scratch.path();
+        let measured = headroom(data, &data.join("ballast"))?;
+        assert_eq!(measured, (4096, 0, 8 * oracle::MIB));
+        assert!(!data.join("copy-reserve").try_exists()?);
+        let mut file = offline_disk::RESERVE
+            .take()
+            .context("reserve missing at fill")?;
+        assert_eq!(file.metadata()?.len(), 8 * oracle::MIB);
+        let mut block = [0; 64 * 1024];
+        for _ in 0..128 {
+            file.read_exact(&mut block)?;
+            assert!(block.iter().all(|&byte| byte == 0x4b));
+        }
+        Ok(())
+    }
+
     #[derive(Default)]
     struct Steps {
         sizes: Vec<usize>,

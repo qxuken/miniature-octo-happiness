@@ -442,8 +442,11 @@ esac"#,
         for bad in ["latest", &format!("sha256:{}", "Z".repeat(64))] {
             assert!(docker(&mut c, bad, "source").is_err());
         }
-        let response = docker(&mut c, &image, "source")?;
-        assert_eq!(response, json!({"original_checkout_available":false}));
+        let response = docker(&mut c, &image, "source");
+        assert!(
+            matches!(&response, Ok(row) if row == &json!({"original_checkout_available":false})),
+            "{response:?}"
+        );
         assert_eq!(c.evidence["docker"]["cleanup_verified"], true);
         assert_eq!(c.evidence["docker"]["image"], image);
         assert_eq!(

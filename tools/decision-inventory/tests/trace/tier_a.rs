@@ -201,11 +201,28 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                 || (file.starts_with(super::DERIVES) && test.starts_with("derive::"))
                 || (file.starts_with(super::COORD) && test.starts_with("coordinator::protocol::"))
         }
+        "typed-renamed-consumer::typed-renamed-consumer" => {
+            file == "crates/weekend-db-typed/tests/renamed/src/main.rs"
+                && test == "tests_local::renamed_unique_lookup"
+        }
+        "incident-recovery-consumer::incident-recovery-consumer" => {
+            file == "tools/incident-recovery/src/main.rs" && test.starts_with("tests_local::")
+        }
+        "replica-progress-fixture::replica-progress-fixture" => {
+            file == "tools/replica-progress-fixture/src/main.rs"
+                && test == "tests_local::current_and_retained_rows"
+        }
+        "weekend-sqlite-baseline::weekend-sqlite-baseline" => {
+            file == "tools/sqlite-baseline/src/main.rs"
+                && test == "sim::exact_history_and_samples_with_and_without_pacing"
+        }
         "weekend-sqlite-baseline::sqlite-comparator" => {
             // query_map borrows a temporary Statement through a chain of ? calls.
             owner != "items"
                 && file.starts_with("tools/sqlite-baseline/src/")
-                && test.starts_with("tests::")
+                && (test.starts_with("tests::")
+                    || (file != "tools/sqlite-baseline/src/arrivals.rs"
+                        && test == "sim::exact_history_and_samples_with_and_without_pacing"))
         }
         "xtask::xtask" => {
             let Some(module) = file
@@ -225,13 +242,22 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
             // Quota replays only call local fixtures and explicitly reviewed
             // unit tests. Never launch an administrative command or a guest.
             if let Some(name) = quota_module(file) {
+                if owner == "enospc_worker" {
+                    return file == "xtask/src/quota_host.rs"
+                        && test
+                            == "quota_host::tests_local::offline_tmpfs_worker_rechecks_source_and_guest_after_partial_writes";
+                }
+                if file == "xtask/src/quota_writeback.rs"
+                    && test.starts_with("quota_host::tests_local::offline_mapped_")
+                {
+                    return true;
+                }
                 if owner == "run" {
                     return matches!(file, "xtask/src/quota_guest.rs" | "xtask/src/quota_host.rs")
                         && test.starts_with(&format!("{name}::tests_local::offline_"));
                 }
-                return owner != "enospc_worker"
-                    && test
-                        != "quota_host::tests::existing_and_dangling_outputs_reject_before_external_admission"
+                return test
+                    != "quota_host::tests::existing_and_dangling_outputs_reject_before_external_admission"
                     && (test.starts_with(&format!("{name}::tests_local::"))
                         || test.starts_with(&format!("{name}::tests::")));
             }
@@ -255,6 +281,8 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                             | "table"
                             | "add_group_member"
                             | "group_rss"
+                            | "proc_stats"
+                            | "proc_identity"
                             | "journal"
                             | "descendants"
                             | "retire"
@@ -285,6 +313,11 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
             if file == "xtask/src/probe.rs"
                 && test
                     == "probe::tests_matrix::offline_probe_binds_both_profiles_and_requires_each_expected_failure"
+            {
+                return true;
+            }
+            if file == "xtask/src/check.rs"
+                && test == "check::tests::baseline_python_command_plans_are_preserved"
             {
                 return true;
             }
@@ -521,6 +554,15 @@ fn unit_acceptance_must_not_constrain_the_decoder_output_type() {
 
 fn fixture_prefix(target: &str) -> Option<&'static str> {
     match target {
+        "typed-renamed-consumer::typed-renamed-consumer" => {
+            Some("crates/weekend-db-typed/tests/renamed/src/")
+        }
+        "incident-recovery-consumer::incident-recovery-consumer" => {
+            Some("tools/incident-recovery/src/")
+        }
+        "replica-progress-fixture::replica-progress-fixture" => {
+            Some("tools/replica-progress-fixture/src/")
+        }
         "weekend-replicate::live_month" => Some("apps/weekend-replicate/examples/"),
         "weekend-native-soak::weekend-native-soak" => Some("tools/soak/src/"),
         "weekend-serialization-scale::weekend-serialization-scale" => {
@@ -537,7 +579,8 @@ fn fixture_prefix(target: &str) -> Option<&'static str> {
         "weekend-decision-inventory::weekend-decision-inventory" => {
             Some("tools/decision-inventory/src/")
         }
-        "weekend-sqlite-baseline::sqlite-comparator" => Some("tools/sqlite-baseline/src/"),
+        "weekend-sqlite-baseline::sqlite-comparator"
+        | "weekend-sqlite-baseline::weekend-sqlite-baseline" => Some("tools/sqlite-baseline/src/"),
         super::FUZZ => Some("fuzz/src/"),
         _ => None,
     }
@@ -572,6 +615,11 @@ fn prepare(
             continue;
         }
         let file = d["location"]["file"].as_str().unwrap();
+        // Keep the native status check in front of assume_init intact.
+        if file == "xtask/src/soak.rs" && d["owner"] == "block_size" {
+            assert!(pinned.is_none());
+            continue;
+        }
         let allowed = |t: &str| eligible(target, file, d["owner"].as_str().unwrap(), t);
         let Some(hits) = observations["rows"][d["id"].as_str().unwrap()].as_object() else {
             assert!(pinned.is_none(), "lost observed site {}", d["id"]);
@@ -1064,6 +1112,13 @@ impl Runner<'_> {
         self.trial(test, choice, name).0
     }
     fn trial(&self, test: &str, choice: Option<&str>, name: &str) -> (&'static str, String) {
+        // Multiple lanes can select the same disk-heavy witness. Queue before
+        // starting the supervised child so each still has its own deadline.
+        static DISK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _disk = (test == "snapshot::snapshot_cases_replay"
+            || test.starts_with("space::tests_local::")
+            || test.starts_with("maintenance_space::native::tests_workloads::"))
+        .then(|| DISK.lock().unwrap());
         let out = self.scratch.join(format!("{name}.stdout"));
         let err = self.scratch.join(format!("{name}.stderr"));
         let req = json!({"argv":[self.exe,"--exact",test,"--nocapture","--test-threads=2","--color=never","--format=pretty"],
@@ -1410,6 +1465,20 @@ fn quota_mutations_stay_with_their_own_offline_fixtures() {
         "quota_host::tests_local::offline_transcript"
     ));
     assert!(!allow("enospc_worker", fixture));
+    assert!(allow(
+        "enospc_worker",
+        "quota_host::tests_local::offline_tmpfs_worker_rechecks_source_and_guest_after_partial_writes"
+    ));
+    let mapped = |name| {
+        eligible(
+            "xtask::xtask",
+            "xtask/src/quota_writeback.rs",
+            "drive",
+            name,
+        )
+    };
+    assert!(mapped("quota_host::tests_local::offline_mapped_transcript"));
+    assert!(!mapped("quota_host::tests_local::offline_transcript"));
     assert!(!allow(
         "command",
         "quota_host::writeback::tests_local::transcript"

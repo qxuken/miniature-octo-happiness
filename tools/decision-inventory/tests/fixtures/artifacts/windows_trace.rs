@@ -293,17 +293,22 @@ mod offline {
             features,
             campaign,
         );
-        let proof = delivery::read_json(&output.join("evidence.json"))?;
-        assert_eq!(proof["offline_fixture"], true);
+        let record = delivery::read_json(&output.join("evidence.json"));
+        assert!(
+            matches!(&record, Ok(row) if row["offline_fixture"] == true),
+            "{case}: {record:?}"
+        );
+        let proof = record?;
         assert_eq!(proof["verified"], false);
         assert_eq!(proof["native_windows_verified"], false);
         assert!(!output.join("volume").exists());
         if let Some(message) = error {
+            assert!(result.is_err(), "accepted invalid case {case}");
             let reason = format!("{:#}", result.unwrap_err());
             assert!(reason.contains(message), "{case}: {reason}");
             assert_eq!(proof["failure"], reason);
         } else {
-            result?;
+            assert!(result.is_ok(), "rejected valid campaign {case}: {result:?}");
             assert!(proof["failure"].is_null());
         }
         assert_eq!(proof["controller_result"], error.is_none());

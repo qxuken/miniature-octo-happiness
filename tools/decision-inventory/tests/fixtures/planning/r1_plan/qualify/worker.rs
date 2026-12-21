@@ -245,8 +245,12 @@ mod tests_planning {
         fs::write(&memory, original).unwrap();
         assert!(session.job(&job).is_err());
         session.retry = Some("source restored");
-        let saved = session.job(&job).unwrap();
-        assert_eq!(saved["attempt"], 2);
+        let retry = session.job(&job);
+        assert!(
+            matches!(&retry, Ok(row) if row["attempt"] == 2),
+            "{retry:?}"
+        );
+        let saved = retry.unwrap();
         let next = store.join(name).join("2");
         assert_eq!(
             saved["sha256"],
@@ -260,7 +264,7 @@ mod tests_planning {
         assert!(!next.join("worker/build").exists() && !next.join("worker/source").exists());
         session.retry = None;
         session.audit = true;
-        assert_eq!(session.job(&job).unwrap(), saved);
+        assert_eq!(session.job(&job).ok(), Some(saved));
         fs::write(next.join("cases.txt"), "another\n").unwrap();
         assert!(session.job(&job).is_err());
         assert!(!store.join(name).join("3").exists());

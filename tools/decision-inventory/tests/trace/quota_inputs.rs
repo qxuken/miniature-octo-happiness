@@ -44,12 +44,43 @@ pub(super) fn adapt(file: &str, src: &str) -> String {
                     ("command_context(", "fixture_context(", 1),
                     ("source_binding(", "fixture_source(", 1),
                     ("Scratch::create()", "trial(&run.root)", 1),
-                    ("guest_uid()", "dummy_uid()", 1),
+                    ("guest_uid()", "uid(&run)", 1),
                     ("private_directory(", "fixture_directory(", 3),
                     ("std::env::current_exe()", "fixture_task(&run.root)", 1),
                 ],
             );
+            patch(
+                "pub fn enospc_worker(",
+                "#[cfg(test)]",
+                &[
+                    (r#"Path::new("/faults")"#, r#"&run.root.join("v")"#, 1),
+                    (
+                        "crate::quota_guest::space(volume)",
+                        "fixture_capacity(volume)",
+                        1,
+                    ),
+                    ("guest_uid()", "uid(run)", 1),
+                    ("private_directory(", "fixture_directory(", 2),
+                    ("std::env::current_exe()", "fixture_task(&run.root)", 1),
+                ],
+            );
         }
+        "xtask/src/quota_writeback.rs" => patch(
+            "impl Mapping {",
+            "fn mount(",
+            &[
+                (
+                    "fs::symlink_metadata(loop_device)",
+                    "loop_meta(scratch,loop_device)",
+                    1,
+                ),
+                (
+                    "fs::symlink_metadata(&self.node)",
+                    "node_meta(&self.node)",
+                    1,
+                ),
+            ],
+        ),
         _ => panic!("unexpected quota module {file}"),
     }
     assert_eq!(out.len(), src.len());
@@ -67,6 +98,10 @@ fn quota_replay_substitutes_bounded_inputs_at_stable_offsets() {
             "xtask/src/quota_host.rs",
             include_str!("../../../../xtask/src/quota_host.rs"),
         ),
+        (
+            "xtask/src/quota_writeback.rs",
+            include_str!("../../../../xtask/src/quota_writeback.rs"),
+        ),
     ] {
         let out = adapt(file, src);
         for token in ["?", "if ", "ensure!(", "for ", "\n"] {
@@ -74,6 +109,12 @@ fn quota_replay_substitutes_bounded_inputs_at_stable_offsets() {
                 src.match_indices(token).eq(out.match_indices(token)),
                 "{file} token {token}"
             );
+        }
+        if file.ends_with("quota_writeback.rs") {
+            assert!(out.contains("loop_meta(scratch,loop_device)"));
+            assert!(out.contains("node_meta(&self.node)"));
+            assert_eq!(out.matches(".is_block_device()").count(), 2);
+            continue;
         }
         let run = out
             .split_once("pub fn run(")
@@ -87,6 +128,16 @@ fn quota_replay_substitutes_bounded_inputs_at_stable_offsets() {
             assert!(!out.contains("supervise::run(&Request"));
             assert!(!run.contains("private_directory("));
             assert!(!run.contains("Scratch::create()"));
+            let worker = out
+                .split_once("pub fn enospc_worker(")
+                .unwrap()
+                .1
+                .split_once("#[cfg(test)]")
+                .unwrap()
+                .0;
+            assert!(!worker.contains("private_directory("));
+            assert!(!worker.contains(r#"Path::new("/faults")"#));
+            assert!(!worker.contains("crate::quota_guest::space("));
         } else {
             assert!(!run.contains("fill(&mut"));
             assert!(!run.contains("statvfs("));

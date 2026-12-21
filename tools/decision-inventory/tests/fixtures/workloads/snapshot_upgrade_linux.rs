@@ -171,3 +171,108 @@ esac
         }
     }
 }
+
+// Only the remote upgrade fixture opts into these replies. Reuse the original
+// command runner for the existing single-stage transcripts.
+#[cfg(all(test, target_os = "macos"))]
+impl Campaign<'_> {
+    fn replica(
+        &mut self,
+        args: Vec<OsString>,
+        label: &str,
+        expected: Option<&str>,
+        timeout: f64,
+    ) -> Result<String> {
+        let bin = self.run.root.join("transcripts");
+        let follower = bin.join("remote");
+        if self.env.get(std::ffi::OsStr::new("WDB_FIXTURE_REMOTE")) != Some(&path(&follower)) {
+            return self.command(args, label, expected, timeout);
+        }
+        let argv = args.iter().map(|v| v.to_str().unwrap()).collect::<Vec<_>>();
+        let sources = self.output.join("source");
+        let slot = follower.join("replica-1.wdb");
+        let payload = bin.join("app");
+        match argv.as_slice(){
+            ["uname",..]|["df",..]=>return Ok("fixture client".into()),
+            ["docker","image","inspect",_,id]=>return Ok((*id).into()),
+            ["docker","volume","create",_]|["docker","run","--pull=never",..]=>{},
+            ["docker","cp",from,to]=>{
+                if let Some((_,file))=from.split_once(":/data/"){
+                    match file {
+                        "follower"=>crate::support::copy_qualification_tree(&follower,Path::new(to))?,
+                        "source/current"|"source/historical"=>crate::support::copy_qualification_tree(&self.output.join(file),Path::new(to))?,
+                        _ if file.starts_with("bin/")=>{fs::copy(&payload,to)?;},
+                        _=>anyhow::bail!("unexpected copy {file}"),
+                    }
+                }else{
+                    ensure!(Path::new(from).exists());
+                }
+            }
+            ["docker","exec","--workdir",..]=>return Ok(json!({"reason":"compiler-artifact","target":{"name":"weekend_db"},"filenames":["/data/core.rlib"]}).to_string()),
+            ["docker","exec",_,op,tail @ ..]=>match *op{
+                "findmnt"=>return Ok("ext4 private fixture".into()),
+                "sha256sum"=>{
+                    let file=tail[0];
+                    let local=match file{
+                        "/seed/fixture.rs"|"/seed/historical.tar"|"/seed/current.tar"=>self.output.join("linux-seed").join(file.strip_prefix("/seed/").unwrap()),
+                        "/data/source/current/Cargo.lock"=>sources.join("current/Cargo.lock"),
+                        "/data/source/historical/Cargo.lock"=>sources.join("historical/Cargo.lock"),
+                        "/data/follower/replica-1.wdb"=>slot,
+                        "/data/core.rlib"=>payload,
+                        _ if file.starts_with("/data/bin/")=>payload,
+                        _=>anyhow::bail!("unexpected digest {file}"),
+                    };
+                    return Ok(format!("{}  {file}",sha(&local)?));
+                }
+                "uname"|"rustc"|"cargo"=>return Ok("fixture linux".into()),
+                "tar"|"cp"|"mkdir"=>{},
+                executable if executable.ends_with("-fixture")=>match tail{
+                    ["identity"]=>{
+                        let name=if executable.ends_with("historical-fixture"){"historical"}else{"current"};
+                        return Ok(self.evidence["sources"][name]["commit"].as_str().unwrap().into());
+                    }
+                    ["check","/data/follower/replica-1.wdb",rev]=>ensure!(fs::read_to_string(slot)?.trim()==*rev),
+                    _=>anyhow::bail!("unexpected fixture command"),
+                }
+                executable if executable.ends_with("-weekend-replicate")=>match tail{
+                    ["follower-init","/data/follower",STREAM,_]=>fs::create_dir(follower)?,
+                    ["status","/data/follower",STREAM,_]=>{
+                        let rev=fs::read_to_string(slot)?;
+                        let receipt=fs::read_to_string(bin.join(format!("receipt-{}",rev.trim())))?;
+                        return Ok(format!("selected_slot=Some(1)\n{receipt}"));
+                    }
+                    _=>anyhow::bail!("unexpected follower command"),
+                }
+                _=>anyhow::bail!("unexpected command {op}"),
+            },
+            _=>anyhow::bail!("unexpected upgrade request {label}"),
+        }
+        Ok(String::new())
+    }
+
+    fn finite_reply<T, R>(
+        &mut self,
+        args: Vec<OsString>,
+        _label: &str,
+        _limits: (Duration, f64),
+        wait: bool,
+        parse: impl FnOnce(&str) -> Result<R>,
+        action: impl FnOnce(&mut Self, R) -> Result<T>,
+    ) -> Result<T> {
+        ensure!(
+            wait && args[4] == "serve"
+                && args[5] == "/data/follower"
+                && args[6] == STREAM
+                && args[8] == "0.0.0.0:43179"
+        );
+        let exchanges = args.last().unwrap().to_str().unwrap().parse::<usize>()?;
+        if self.evidence["offline_servers"].is_null() {
+            self.evidence["offline_servers"] = json!([]);
+        }
+        self.evidence["offline_servers"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!(exchanges));
+        action(self, parse("ready 0.0.0.0:43179")?)
+    }
+}

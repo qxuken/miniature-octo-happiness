@@ -314,6 +314,54 @@ mod reply {
         }
     }
 
+    // Feed both complete transcripts through the observer and the copied
+    // artifact verifier. The compacted length matches the frozen native row.
+    const COMPACTED: u64 = 63_074_304;
+    fn cycle_rows(revision: &str, isolated: bool) -> Vec<Value> {
+        use resource_oracle::{CORE, MIB, digests};
+        let mut rows = Vec::new();
+        let mut previous = digests(4, false);
+        for n in 1..=24_u64 {
+            let after = digests(4 + 4 * n, false);
+            for (phase, bytes, mut detail) in [
+                ("cycle_open", COMPACTED, json!({"cycle":n})),
+                (
+                    "contended_commits",
+                    63 * MIB,
+                    json!({"writers":8,"rounds":4,"commit_ns":vec![2;32],"reader_ns":vec![3;256]}),
+                ),
+                (
+                    "image_limit_rejected",
+                    63 * MIB,
+                    json!({"error":"Limit","new_payload_bytes":4*MIB}),
+                ),
+                (
+                    "cycle_backup_rejected",
+                    63 * MIB,
+                    json!({"error":"Limit","copy_budget":CORE}),
+                ),
+                ("cycle_backup", COMPACTED, json!({"copy_budget":256*MIB})),
+                ("cycle_restore", COMPACTED, json!({"copy_budget":256*MIB})),
+                ("cycle_compact", COMPACTED, json!({"copy_budget":256*MIB})),
+            ] {
+                let before = phase == "cycle_open";
+                if isolated && phase.starts_with("cycle_") && !before {
+                    detail["maintenance_peak_rss_bytes"] = json!(4096);
+                }
+                let completed = n - u64::from(before);
+                rows.push(
+                    json!({"phase":phase,"revision":212+32*completed,"seq":4+4*completed,
+                    "changed":false,"roots":64,"digests":if before {previous}else{after},
+                    "live_bytes":1,"peak_bytes":2,"cap_bytes":CORE,"rss_kib":3,"elapsed_ns":5,
+                    "file_bytes":bytes,"detail":detail}),
+                );
+            }
+            previous = after;
+        }
+        rows.push(resource_oracle::completion("cycles", revision));
+        rows
+    }
+
     fn stream(req: &Request, group: bool) -> Result<Report> {
         let root = req.cwd.as_deref().context("worker root")?;
         if !root.join(MARKER).is_file() {
@@ -374,7 +422,12 @@ mod reply {
             "native" | "inspect" | "faults" => {
                 if name == "native" {
                     fs::write(data.join("source.wdb"), b"seed")?;
-                    fs::write(data.join("compact.wdb"), b"small")?;
+                    if mode == "complete-cycles" {
+                        ensure!(corpus["compound"]["native"][10]["file_bytes"] == COMPACTED);
+                        sparse("compact.wdb", COMPACTED)?;
+                    } else {
+                        fs::write(data.join("compact.wdb"), b"small")?;
+                    }
                 }
                 serde_json::from_value(corpus["compound"][name].clone())?
             }
@@ -392,6 +445,14 @@ mod reply {
                     }
                 }
                 rows
+            }
+            "cycles" | "cycles-isolated" if mode == "complete-cycles" => {
+                ensure!(req.argv[3] == name && group, "unexpected cycle request");
+                sparse("cycles.wdb", COMPACTED)?;
+                cycle_rows(
+                    corpus["source"].as_str().unwrap(),
+                    name == "cycles-isolated",
+                )
             }
             "cycles" => {
                 ensure!(
@@ -418,6 +479,16 @@ mod reply {
             returncode: Some(0),
             cleanup_verified: true,
             rss_samples_kib: vec![3],
+            group_rss_samples: if group && mode == "complete-cycles" {
+                let isolated = name == "cycles-isolated";
+                vec![GroupRssSample {
+                    leader_kib: 3,
+                    group_kib: if isolated { 7 } else { 3 },
+                    members: if isolated { 2 } else { 1 },
+                }]
+            } else {
+                Vec::new()
+            },
             sampled_peak_rss_kib: 3,
             elapsed_seconds: 1.,
             stdout_bytes: bytes.len() as u64,
@@ -473,6 +544,26 @@ mod reply {
             assert_eq!(proof["passed"], error.is_none());
             assert_eq!(proof["profile"], profile.name());
             assert_eq!(proof["binary_sha256"], sha(&output.join("driver"))?);
+            if mode == "complete-cycles" {
+                assert_eq!(proof["runs"].as_object().unwrap().len(), 5);
+                assert!(output.join("cycles-isolated-data/cycles.wdb").is_file());
+                let verify = || {
+                    check_compound_runs(
+                        &output,
+                        revision,
+                        profile,
+                        cfg!(target_os = "macos"),
+                        &proof,
+                    )
+                };
+                let checked = verify();
+                assert!(checked.is_ok(), "{checked:#?}");
+                fs::write(output.join("cycles-isolated-data/stale.wdb"), "unexpected")?;
+                assert_eq!(
+                    verify().err().map(|e| e.to_string()).as_deref(),
+                    Some("compound cycle seed or compacted file changed")
+                );
+            }
             Ok(proof)
         }
         #[test]
@@ -529,6 +620,31 @@ mod reply {
             assert_eq!(
                 proof["image_sha256"],
                 proof["artifacts"]["native-data/source.wdb"]
+            );
+            Ok(())
+        }
+        #[test]
+        fn offline_cycle_copy_binds_complete_transcript_and_rejects_stale_outputs() -> Result<()> {
+            let proof = replay(
+                "complete-cycles",
+                Profile::CompoundIsolation,
+                &"a".repeat(40),
+                None,
+            )?;
+            let rows = proof["runs"]["cycles"]["rows"].as_array().unwrap();
+            assert_eq!(rows.len(), 24 * 7 + 1);
+            assert_eq!(rows[0]["revision"], 212);
+            assert_eq!(rows[167]["revision"], 980);
+            assert_eq!(rows[167]["file_bytes"], COMPACTED);
+            let isolated = &proof["runs"]["cycles-isolated"];
+            assert_eq!(isolated["group_rss"]["overlap_samples"], 1);
+            assert_eq!(
+                isolated["rows"][167]["detail"]["maintenance_peak_rss_bytes"],
+                4096
+            );
+            assert_eq!(
+                proof["cycle_seed_sha256"],
+                proof["artifacts"]["native-data/compact.wdb"]
             );
             Ok(())
         }
