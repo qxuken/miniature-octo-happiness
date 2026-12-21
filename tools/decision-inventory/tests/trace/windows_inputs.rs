@@ -3,12 +3,112 @@
 //! A scripted receipt can never stand in for native evidence.
 const TRACE: &str = "xtask/src/windows_trace.rs";
 const FAULTS: &str = "xtask/src/windows_faults.rs";
+const PROCESS: &str = "xtask/src/windows_process.rs";
+const COMPAT: &str = "xtask/src/windows_compatibility.rs";
+const QUOTA: &str = "xtask/src/windows_quota.rs";
+const VOLUME: &str = "xtask/src/windows_volume.rs";
+
+// Suppress whole native-only blocks, retaining their original byte positions.
+// The observation pass has already scheduled some probes by byte range.
+// Keep those inside a comment so skipped sites never record observations.
+fn exclude(out: &mut String, start: &str, end: &str) {
+    assert_eq!(out.matches(start).count(), 1, "{start}");
+    let a = out.find(start).unwrap();
+    let b = if end.is_empty() {
+        out.len()
+    } else {
+        a + out[a..].find(end).unwrap()
+    };
+    assert!(!out[a..b].contains("*/") && !out[a..b].contains("/*"));
+    out.replace_range(a..a + 2, "/*");
+    out.replace_range(b - 2..b, "*/");
+}
+
+// Substitute a single OS input, retaining the original enclosing expression.
+fn input(out: &mut String, start: &str, end: &str, replacement: &str) {
+    assert_eq!(out.matches(start).count(), 1, "{start}");
+    let a = out.find(start).unwrap();
+    let b = a + out[a..].find(end).unwrap();
+    assert!(replacement.len() <= b - a && !out[a..b].contains('?'));
+    out.replace_range(a..b, &format!("{replacement:width$}", width = b - a));
+}
 
 pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
     if !cfg!(unix) {
         return None;
     }
     let (gates, calls): (&[&str], &[(&str, &str, usize)]) = match file {
+        "xtask/src/main.rs" => (
+            &[
+                "mod windows_compatibility;",
+                "mod windows_process;",
+                "mod windows_quota;",
+                "mod windows_volume;",
+            ],
+            &[],
+        ),
+        COMPAT => (
+            &[],
+            &[
+                ("std::env::current_exe()", "offline::runner(run)", 1),
+                ("trace_process::write_proof(", "offline::save(", 1),
+                ("trace_process::run_stoppable(", "offline::server(", 1),
+                ("trace_process::run(", "offline::invoke(", 1),
+            ],
+        ),
+        PROCESS => (
+            &[],
+            &[
+                (
+                    "use crate::trace_process::{Report, Request};",
+                    "use crate::trace_process::Request;",
+                    1,
+                ),
+                ("process::{Child, Command, Stdio},", "", 1),
+                ("    ptr,", "", 1),
+            ],
+        ),
+        VOLUME => (
+            &[],
+            &[
+                (
+                    "use crate::{support::path, trace_process::call};",
+                    "use crate::support::path;",
+                    1,
+                ),
+                ("ffi::{OsStr, OsString},", "ffi::OsString,", 1),
+                ("ptr::{null, null_mut},", "", 1),
+                (
+                    "fn physical_disk(handle: HANDLE)",
+                    "fn physical_disk(handle: &Disk)",
+                    1,
+                ),
+                (
+                    r#"PathBuf::from(format!("{letter}:\\"))"#,
+                    r#"output.join("drive")"#,
+                    1,
+                ),
+            ],
+        ),
+        QUOTA => (
+            &[],
+            &[
+                ("ptr::{null, null_mut},", "", 1),
+                (
+                    "trace_process::{admission, call, write_proof},",
+                    "trace_process::admission,",
+                    1,
+                ),
+                ("file.write(&block[..count])", "feed(&mut file,count)", 1),
+                ("root.to_str().context(", "alias(root).context(", 1),
+                ("std::env::current_exe()", "runner(run)", 1),
+                (
+                    r#"println!("{}", output.join("evidence.json").display());"#,
+                    "",
+                    1,
+                ),
+            ],
+        ),
         TRACE => (
             &[
                 "fn odin_command(",
@@ -57,6 +157,94 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
         _ => return None,
     };
     let mut out = src.to_owned();
+    match file {
+        COMPAT => exclude(&mut out, "#[cfg(test)]\nmod tests {", ""),
+        QUOTA => {
+            exclude(&mut out, "#[path =", "use crate::{");
+            exclude(&mut out, "os::windows::", "path::{Path,");
+            exclude(&mut out, "use windows_sys::", "const MIB");
+            exclude(&mut out, "pub(crate) struct Owner", "pub(crate) fn exhaust");
+        }
+        VOLUME => {
+            exclude(&mut out, "os::windows::", "path::{Path,");
+            exclude(&mut out, "use windows_sys::", "pub const CLUSTER");
+            exclude(&mut out, "fn wide(", "fn status(");
+            exclude(&mut out, "fn query_space(", "pub fn space(");
+            exclude(&mut out, "fn drives(", "fn disk_number(");
+            input(
+                &mut out,
+                "unsafe { GetVirtualDiskPhysicalPath(",
+                ",\n        \"locate attached VHD\"",
+                "disk_path(handle, &mut name, &mut bytes)",
+            );
+            exclude(&mut out, "fn create(image:", "pub fn with_volume(");
+            input(
+                &mut out,
+                "unsafe {\n                AttachVirtualDisk(",
+                ",\n            \"attach private VHD\"",
+                "attach(handle)",
+            );
+            input(
+                &mut out,
+                "unsafe {\n                DetachVirtualDisk(",
+                ",\n            \"detach private VHD\"",
+                "detach_disk(handle.as_ref())",
+            );
+            input(
+                &mut out,
+                "unsafe {\n            GetDiskFreeSpaceW(",
+                ";\n        ensure!(",
+                "geometry(&mut sectors,&mut sector_bytes)",
+            );
+        }
+        PROCESS => {
+            exclude(&mut out, "os::windows::", "path::Path,");
+            exclude(&mut out, "\nuse windows_sys::", "pub(crate) const JOB");
+            exclude(&mut out, "struct Handle(", "fn drain(");
+            exclude(
+                &mut out,
+                "    use windows_sys::Win32::",
+                "    volume(directory.parent()",
+            );
+            input(
+                &mut out,
+                "let mut name: Vec<u16> = directory.",
+                ";\n    let result = if created",
+                "let created=std::fs::create_dir(directory).is_ok() as i32",
+            );
+            exclude(
+                &mut out,
+                "// SAFETY: descriptor is the unique",
+                "    result\n}",
+            );
+            input(
+                &mut out,
+                "let name: Vec<u16> = directory.",
+                "let root_name = String::from_utf16",
+                "let (root,filesystem,serial,flags,process,native)=offline::metadata(directory); ",
+            );
+            input(
+                &mut out,
+                "unsafe { GetDriveTypeW(",
+                ";\n    ensure!(",
+                "offline::drive(directory)",
+            );
+            exclude(&mut out, "#[cfg(test)]\nmod tests {", "");
+            input(
+                &mut out,
+                "Command::new(&request.argv[0])",
+                ".context(\"spawn suspended",
+                "launch(request)",
+            );
+            input(
+                &mut out,
+                "let (mut created,",
+                "report.creation_time_100ns =",
+                "let created=child.created();\n",
+            );
+        }
+        _ => {}
+    }
     for gate in gates {
         let needle = format!("#[cfg(windows)]\n{gate}");
         assert_eq!(out.matches(&needle).count(), 1, "{file}: {gate}");
@@ -97,6 +285,55 @@ fn adapters_require_known_platform_boundaries_and_preserve_offsets() {
             assert!(!updated[start..].starts_with('&'));
         }
         let stale = src.replacen(needle, "changed", 1);
+        assert!(std::panic::catch_unwind(|| adapt(file, &stale)).is_err());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn platform_transcripts_are_inert_and_keep_original_try_sites() {
+    use quote::ToTokens;
+    for (file, source, boundary) in [
+        (
+            COMPAT,
+            include_str!("../../../../xtask/src/windows_compatibility.rs"),
+            "trace_process::run_stoppable(",
+        ),
+        (
+            PROCESS,
+            include_str!("../../../../xtask/src/windows_process.rs"),
+            "Command::new(&request.argv[0])",
+        ),
+        (
+            VOLUME,
+            include_str!("../../../../xtask/src/windows_volume.rs"),
+            "AttachVirtualDisk(",
+        ),
+        (
+            QUOTA,
+            include_str!("../../../../xtask/src/windows_quota.rs"),
+            "file.write(&block[..count])",
+        ),
+    ] {
+        let adapted = adapt(file, source).unwrap();
+        let text = syn::parse_file(&adapted)
+            .unwrap()
+            .into_token_stream()
+            .to_string();
+        for forbidden in [
+            "windows_sys",
+            "unsafe {",
+            "Command :: new",
+            "trace_process :: run",
+            "trace_process :: call",
+            "trace_process :: write_proof",
+        ] {
+            assert!(!text.contains(forbidden), "{file}: {forbidden}");
+        }
+        for (i, _) in adapted.match_indices('?') {
+            assert_eq!(source.as_bytes()[i], b'?');
+        }
+        let stale = source.replacen(boundary, "changed", 1);
         assert!(std::panic::catch_unwind(|| adapt(file, &stale)).is_err());
     }
 }

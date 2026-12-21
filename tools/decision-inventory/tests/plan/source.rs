@@ -210,7 +210,7 @@ fn binding(d: &Value, row: &str) -> bool {
         "try_propagation" => vec!["reject", "accept"],
         "for_iteration" => vec!["omit"],
         "if" if single_binding(d) => vec!["gate"],
-        "pattern_test" => vec!["gate"],
+        "pattern_test" | "let_else" => vec!["gate"],
         "if" | "match_guard" | "short_circuit_and" | "short_circuit_or" => {
             vec!["invert"; d["conditions"].as_array().unwrap().len()]
         }
@@ -222,8 +222,12 @@ fn binding(d: &Value, row: &str) -> bool {
             return false;
         };
         let alternate = match *operation {
-            "invert" => op == format!("transition/{slot}") || op == format!("second/{slot}"),
-            "gate" => op == format!("second-gate/{slot}"),
+            "invert" => ["transition", "second", "third", "fourth", "eighth"]
+                .iter()
+                .any(|name| op == format!("{name}/{slot}")),
+            "gate" => ["second", "third", "fourth", "eighth"]
+                .iter()
+                .any(|name| op == format!("{name}-gate/{slot}")),
             _ => false,
         };
         if (!alternate && op != format!("{operation}/{slot}")) || !qualified(test) {
@@ -267,6 +271,18 @@ fn evidence_needs_each_ordered_operator_and_a_qualified_test() {
     assert!(binding(&pattern, "| E | gate/0=tests::matched |"));
     assert!(binding(&guard, "| E | second-gate/0=tests::matched |"));
     assert!(binding(&pattern, "| E | second-gate/0=tests::matched |"));
+    let fallback = serde_json::json!({"kind":"let_else"});
+    for name in ["third", "fourth", "eighth"] {
+        assert!(binding(&boolean, &format!("| E | {name}/0=tests::later |")));
+        assert!(binding(
+            &fallback,
+            &format!("| E | {name}-gate/0=tests::later |")
+        ));
+        assert!(!binding(
+            &fallback,
+            &format!("| E | {name}/0=tests::later |")
+        ));
+    }
     assert!(binding(&boolean, "| E | second/0=tests::later |"));
     assert!(!binding(&boolean, "| E | second-gate/0=tests::later |"));
     assert!(!binding(&pattern, "| E | second/0=tests::matched |"));

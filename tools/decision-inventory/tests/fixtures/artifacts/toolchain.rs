@@ -1,5 +1,63 @@
 #[cfg(all(test, unix))]
 mod tests_artifacts {
+    fn recorded_consumers(fail: usize) -> Result<()> {
+        let temp = Scratch::new(&std::env::temp_dir(), "private-consumers")?;
+        let root = temp.path();
+        let mut run = Run::new(root.to_owned());
+        run.env = BTreeMap::from([
+            (path("PATH"), path(root)),
+            (path("PRIVATE_CONSUMERS"), path(root)),
+            (path("FAIL_STEP"), path(fail.to_string())),
+        ]);
+        fs::create_dir(root.join("include"))?;
+        fs::write(root.join("include/weekend_db.h"), "header")?;
+        fs::write(root.join("weekend_db.dll"), "library")?;
+        fs::write(root.join("weekend_db.dll.lib"), "import")?;
+        script(&root.join("cl.exe"), "exit 97")?;
+        let opts = WindowsConsumers {
+            library: root.join("weekend_db.dll"),
+        };
+        let result = windows_consumers(&mut run, opts);
+        assert_eq!(result.is_ok(), fail == 0, "{result:?}");
+        assert_eq!(run.commands.len(), if fail == 0 { 4 } else { fail });
+        for (i, command) in run.commands.iter().enumerate() {
+            let args = command.as_array().unwrap();
+            let c = i < 2;
+            let exe = if c {
+                "consumer-c.exe"
+            } else {
+                "consumer-cpp.exe"
+            };
+            if i % 2 == 0 {
+                assert_eq!(args[0], json!(root.join("cl.exe")));
+                assert_eq!(args[5], if c { "/TC" } else { "/TP" });
+                assert_eq!(args[6], if c { "/std:c11" } else { "/std:c++17" });
+                assert!(args[10].as_str().unwrap().ends_with(exe));
+                let imports = Path::new(args.last().unwrap().as_str().unwrap());
+                assert!(imports.ends_with("weekend_db.dll.lib"));
+                assert!(!imports.parent().unwrap().try_exists()?);
+            } else {
+                assert_eq!(args.len(), 1);
+                assert_eq!(
+                    run.commands[i - 1][10],
+                    format!("/Fe{}", args[0].as_str().unwrap())
+                );
+            }
+        }
+        Ok(())
+    }
+    #[test]
+    fn offline_windows_consumers_stage_each_build_then_execute_in_order() -> Result<()> {
+        recorded_consumers(0)
+    }
+    #[test]
+    fn offline_windows_consumers_stop_after_first_unsuccessful_step() -> Result<()> {
+        for n in 1..=4 {
+            recorded_consumers(n)?;
+        }
+        Ok(())
+    }
+
     use super::*;
     use crate::coverage::tests_artifacts::script;
 
@@ -124,5 +182,49 @@ mod tests_artifacts {
             assert!(configuration(root, &invalid).is_err());
         }
         Ok(())
+    }
+}
+
+#[cfg(all(test, unix))]
+use offline::Record;
+#[cfg(all(test, unix))]
+mod offline {
+    use super::*;
+    pub(super) fn allowed(run: &Run) -> bool {
+        run.env
+            .get(OsStr::new("PRIVATE_CONSUMERS"))
+            .is_some_and(|dir| Path::new(dir) == run.root)
+    }
+    pub(super) fn env(run: &Run, dir: &Path) -> Result<BTreeMap<OsString, OsString>> {
+        ensure!(
+            allowed(run) && dir.is_dir(),
+            "unexpected consumer environment"
+        );
+        Ok(run.env.clone())
+    }
+    pub(super) trait Record {
+        fn record(&mut self, args: &[OsString]) -> Result<()>;
+    }
+    impl Record for Run {
+        fn record(&mut self, args: &[OsString]) -> Result<()> {
+            self.commands.push(command_json(args)?);
+            let step = self.commands.len();
+            ensure!(allowed(self) && step <= 4, "unexpected command");
+            if step % 2 == 1 {
+                let imports = Path::new(args.last().unwrap());
+                let dir = imports.parent().unwrap();
+                ensure!(
+                    fs::read(imports)? == b"import"
+                        && fs::read(dir.join("weekend_db.dll"))? == b"library"
+                        && fs::read(dir.join("weekend_db.h"))? == b"header",
+                    "wrong consumer inputs"
+                );
+            }
+            ensure!(
+                self.env.get(OsStr::new("FAIL_STEP")) != Some(&path(step.to_string())),
+                "synthetic rejection at {step}"
+            );
+            Ok(())
+        }
     }
 }

@@ -662,3 +662,120 @@ mod offline_disk {
 }
 #[cfg(all(test, target_os = "macos"))]
 use offline_disk::{feed, fill as fixture_fill, space as fixture_fs};
+
+#[cfg(all(test, target_os = "macos"))]
+use tests_local::{Offer, free_bytes};
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests_local {
+    use super::*;
+    use crate::support::Scratch;
+    use std::{cell::RefCell, collections::VecDeque, io};
+    #[derive(Default)]
+    struct Steps {
+        sizes: Vec<usize>,
+        replies: VecDeque<i32>,
+        space: VecDeque<u64>,
+    }
+    thread_local! {
+        static INPUT: RefCell<Option<Steps>>= const { RefCell::new(None) };
+    }
+    pub(super) fn free_bytes(path: &Path) -> Result<u64> {
+        INPUT.with_borrow_mut(|active| match active {
+            Some(s) => s.space.pop_front().context("unplanned measurement"),
+            None => free_space(path),
+        })
+    }
+    pub(super) trait Offer {
+        fn offer(&mut self, block: &[u8]) -> io::Result<usize>;
+    }
+    impl Offer for fs::File {
+        fn offer(&mut self, block: &[u8]) -> io::Result<usize> {
+            INPUT.with_borrow_mut(|active| {
+                let Some(s) = active else {
+                    return self.write(block);
+                };
+                s.sizes.push(block.len());
+                let reply = s
+                    .replies
+                    .pop_front()
+                    .ok_or_else(|| io::Error::other("unplanned write"))?;
+                if reply < 0 {
+                    return Err(io::Error::from_raw_os_error(-reply));
+                }
+                self.write(&block[..reply as usize])
+            })
+        }
+    }
+
+    fn trial(replies: &[i32], errno: i32) -> (Result<(u64, u64)>, Vec<usize>, Vec<u8>) {
+        struct Guard;
+        impl Drop for Guard {
+            fn drop(&mut self) {
+                INPUT.take();
+            }
+        }
+        let scratch = Scratch::new(&std::env::temp_dir(), "ballast-blocks").unwrap();
+        let ballast = scratch.path().join("ballast");
+        let _guard = Guard;
+        INPUT.replace(Some(Steps {
+            replies: replies.iter().copied().collect(),
+            space: [12288, 4096].into(),
+            ..Steps::default()
+        }));
+        let status = bounded_fill_with_sync(scratch.path(), &ballast, true, |_| {
+            if errno == 0 {
+                Ok(())
+            } else {
+                Err(io::Error::from_raw_os_error(errno))
+            }
+        });
+        (
+            status,
+            INPUT.take().unwrap().sizes,
+            fs::read(&ballast).unwrap(),
+        )
+    }
+
+    #[test]
+    fn offline_ballast_sync_refusal_requires_a_new_cluster_probe() {
+        let full = libc::ENOSPC;
+        for errno in [0, full] {
+            let (result, sizes, bytes) = trial(&[4096, -full, 4096, -full, -full], errno);
+            assert_eq!(result.unwrap(), (8192, 4096));
+            let mut expected = vec![65536, 65536, 4096, 4096];
+            if errno == full {
+                expected.push(4096);
+            }
+            assert_eq!(sizes, expected);
+            assert_eq!(bytes, vec![0x5a; 8192]);
+        }
+    }
+
+    #[test]
+    fn offline_ballast_rejects_zero_progress_other_errors_and_successful_retry() {
+        let full = libc::ENOSPC;
+        for reply in [0, -libc::EIO] {
+            let (out, sizes, bytes) = trial(&[reply], 0);
+            assert!(
+                out.unwrap_err()
+                    .to_string()
+                    .contains("unexpected ballast write")
+            );
+            assert_eq!(sizes, [65536]);
+            assert!(bytes.is_empty());
+        }
+        let (out, sizes, bytes) = trial(&[-full, -full, 4096], full);
+        assert!(
+            out.unwrap_err()
+                .to_string()
+                .contains("did not confirm exhaustion")
+        );
+        assert_eq!(sizes, [65536, 4096, 4096]);
+        assert_eq!(bytes.len(), 4096);
+        let (out, sizes, bytes) = trial(&[-full, -full], libc::EIO);
+        assert_eq!(out.unwrap_err().to_string(), "sync exhausted ballast");
+        assert_eq!(sizes, [65536, 4096]);
+        assert!(bytes.is_empty());
+    }
+}

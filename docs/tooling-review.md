@@ -324,6 +324,10 @@ baseline and the changed binary.
 | [Linux quota guest](../tools/decision-inventory/tests/fixtures/local/xtask/src/quota_guest.rs) and [host](../tools/decision-inventory/tests/fixtures/local/xtask/src/quota_host.rs) | Synthetic space, inode, credential and command reports in a private directory | Distinguish quota from device exhaustion, require cleanup of owned resources and reject incomplete trials. |
 | [Windows consumers](../tools/decision-inventory/tests/fixtures/artifacts/windows_trace.rs) | Inert packages and scripted consumer, fault and volume replies | Require complete language traces, a disabled control, recovery and retry. A simulated receipt cannot attest to native execution. |
 | [Windows mutations](../tools/decision-inventory/tests/fixtures/artifacts/mutations_windows.rs) | Tracked sources copied into scratch, scripted Git and compiler reports, inert test files | Check selection, profile binding, changed bytes, assertion identity and restoration. Write only a private simulation report. |
+| [Windows compatibility](../tools/decision-inventory/tests/fixtures/artifacts/windows_compatibility.rs), [processes](../tools/decision-inventory/tests/fixtures/artifacts/windows_process.rs), [volumes](../tools/decision-inventory/tests/fixtures/artifacts/windows_volume.rs) and [quota](../tools/decision-inventory/tests/fixtures/artifacts/windows_quota.rs) | Scripted job, identity, volume and command results | Check ownership, distinguish quota from volume capacity, retry after raising the limit and preserve failed images. |
+| [Artifact relocation](../tools/decision-inventory/tests/fixtures/artifacts/artifact_trace.rs) and [toolchain](../tools/decision-inventory/tests/fixtures/artifacts/toolchain.rs) | Private manifests, library bytes and compiler transcripts | Reject a mismatched seed or publishable manifest. Check build order and cleanup. |
+| [APFS exhaustion](../tools/decision-inventory/tests/fixtures/workloads/apfs_exhaustion.rs) and [volume lifecycle](../tools/decision-inventory/tests/fixtures/workloads/macos_volume.rs) | Scripted geometry, device identities and remounts | Check exact block counts, retry after releasing space and reject drift before cleanup. |
+| [Study](../tools/decision-inventory/tests/fixtures/workloads/study_soak.rs), [snapshot](../tools/decision-inventory/tests/fixtures/workloads/snapshot_month.rs) and [resource campaigns](../tools/decision-inventory/tests/fixtures/local/xtask/src/resource_campaign.rs) | Private files, scripted peer replies, clocks and command records | Check restart state, selected image bytes, complete sample rows and retirement. |
 
 These fixtures check the controller's reaction to a report. Native
 qualification must still establish the loader, storage, compiler and
@@ -331,6 +335,19 @@ transport behavior behind that report. An admission change to the
 historical target list must first reproduce all existing decision records
 without transferring evidence between binaries. Only then review the
 new target's exact witnesses and repeat its pinned campaigns.
+
+The private Rust consumer, recovery scale, serialization scale and
+native soak targets passed that admission check. Recovery uses sizes
+1, 2, 4, 8 and 16. Serialization checks eight retained epochs with
+eight keys through backup, restore and compaction using default features.
+The counter probe needs a separately patched engine. Native soak evidence
+is limited to the exercised helper code.
+
+The live month fixture actually transfers database snapshots over a local
+Unix socket pair. Seven days of three 64-byte rows exercise a lost follower
+receipt and retry. This test keeps the local commit and the follower's
+durable receipt separate. It makes no claim about TLS or a month of uptime.
+Coordinator code included by the fuzz target retains that target's identity.
 
 Loop and propagation discovery can try up to four eligible witnesses
 for each open site. Each attempt starts with a fresh contract. The first
@@ -464,6 +481,13 @@ bindings only. A second evaluation can expose a missing check even if
 the first change broke fixture setup. The report retains all attempts.
 A reviewed row pins just the detecting operator, operand and test.
 
+Discovery can also try `third`, `fourth` and `eighth` and their
+`-gate` forms. Each counts only its selected site and operand. A
+`let … else` gate runs the original diverging fallback immediately after
+a successful binding. A mismatch still takes the original path. The
+initializer runs once. Skip the edit if the fallback shares a name
+with the pattern, since the binding could change what that name means.
+
 A custom message on `assert!` replaces the standard panic text. In
 disposable builds the [diagnostic pass](../tools/decision-inventory/tests/trace/diagnostics.rs)
 prefixes a literal message inside selected tests with `assertion failed: `.
@@ -529,6 +553,17 @@ and matches each proposal to its exact test in both sets of trials.
 For arm redirects it requires the corresponding arm, for propagation a
 successful operand and for loops exhaustion after multiple items. It has
 no authority to edit ledgers. Reconciliation and exact replay still apply.
+
+The same command writes two more files for each partition.
+
+- `review-drafts.tsv` contains one proposed ledger row per
+  `review-binding` decision, its ledger name, source digest and missing
+  natural outcomes in each profile. Inspect the witness and its
+  assertion or return boundary before recording the row.
+- `review-batches.tsv` groups every other open ID by action, target,
+  file and owner. Larger groups come first, with lexical ties. Use
+  the IDs to look up the individual trials before sharing a fixture.
+  Two targets compiling the same file stay separate.
 
 ### Verify reviewed replays against exploration
 

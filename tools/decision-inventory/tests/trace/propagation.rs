@@ -81,7 +81,7 @@ fn ends_in_ok(c: &syn::ExprClosure) -> bool {
 
 fn result_type(output: &syn::ReturnType) -> bool {
     matches!(output, syn::ReturnType::Type(_, ty)
-        if matches!(ty.as_ref(), syn::Type::Path(p) if p.path.segments.last().is_some_and(|s| s.ident == "Result" || s.ident == "Observed")))
+        if matches!(ty.as_ref(), syn::Type::Path(p) if p.path.segments.last().is_some_and(|s| matches!(s.ident.to_string().as_str(), "Result" | "Observed" | "AppResult" | "DbResult"))))
 }
 
 impl<'a> Visit<'a> for Instrument {
@@ -310,7 +310,7 @@ pub(super) fn prepare(
             continue;
         }
         let file = d["location"]["file"].as_str().unwrap();
-        if target == super::super::FUZZ && !file.starts_with(super::super::DERIVES) {
+        if target == super::super::FUZZ && !super::super::fuzz_include(file) {
             continue;
         }
         let owner = d["owner"].as_str().unwrap();
@@ -368,8 +368,7 @@ pub(super) fn prepare(
         .unwrap();
     let mut bound = BTreeSet::new();
     for file in inv["files"].as_object().unwrap().keys().filter(|f| {
-        f.starts_with(prefix)
-            || (target == super::super::FUZZ && f.starts_with(super::super::DERIVES))
+        f.starts_with(prefix) || (target == super::super::FUZZ && super::super::fuzz_include(f))
     }) {
         let path = copy.join(file);
         let src = fs::read_to_string(&path).unwrap();
@@ -381,6 +380,7 @@ pub(super) fn prepare(
                     "xtask/src/coverage.rs"
                         | "xtask/src/delivery_matrix.rs"
                         | "xtask/src/windows_faults.rs"
+                        | "xtask/src/apfs_exhaustion.rs"
                 ),
             tests: tests.clone(),
             ..Default::default()
@@ -442,7 +442,12 @@ pub(super) fn prepare(
                     pair(Error::ReservedField(909), Error::UnknownField(910))
                 "#
                 }
-                "weekend-db::crdt_policy_migration" | "weekend-db::study_progress" => {
+                "weekend-db::crdt_policy_migration"
+                | "weekend-db::study_progress"
+                | "weekend-db::recovery_scale"
+                | "private-rust-consumer::private-rust-consumer"
+                | "weekend-replicate::live_month"
+                | super::super::FUZZ => {
                     "use weekend_db::Error; pair(Error::Exhausted, Error::ForeignStore)"
                 }
                 _ => "None",
@@ -451,7 +456,15 @@ pub(super) fn prepare(
             output.push_str(
                 "fn other_error(_ty:std::any::TypeId,text:&'static str)->Box<dyn std::any::Any>{",
             );
-            if target != super::super::FUZZ && prefix != RESOURCE && prefix != "examples/" {
+            let standalone = matches!(
+                prefix,
+                RESOURCE
+                    | "examples/"
+                    | "apps/weekend-replicate/examples/"
+                    | "tools/soak/src/"
+                    | "tools/serialization-scale/src/"
+            );
+            if target != super::super::FUZZ && !standalone {
                 output.push_str("if _ty==std::any::TypeId::of::<serde_json::Error>(){return Box::new(serde_json::Error::io(std::io::Error::other(text)))}");
             }
             if target == "xtask::xtask" {
@@ -469,7 +482,7 @@ pub(super) fn prepare(
             output.push_str(
                 if target == super::super::FUZZ || target.starts_with("weekend-decision-") {
                     "Box::new(syn::Error::new(proc_macro2::Span::call_site(),text))"
-                } else if prefix == RESOURCE || prefix == "examples/" {
+                } else if standalone {
                     "Box::new(text)"
                 } else {
                     "Box::new(anyhow::Error::msg(text))"

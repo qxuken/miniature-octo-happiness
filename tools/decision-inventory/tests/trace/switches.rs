@@ -2,7 +2,7 @@
 // exactly one site and one operand. The ordinary baseline selects none.
 use std::sync::{
     OnceLock,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
 fn choice() -> Option<(usize, usize)> {
@@ -25,12 +25,23 @@ pub fn selected(site: usize, slot: usize) -> bool {
 // Call only on a successful binding or a real operand evaluation. An
 // unrelated selector cannot advance the counter, even within this site.
 pub fn gate(site: usize, slot: usize) -> bool {
-    let second = slot | (1 << (usize::BITS - 2));
-    if choice() == Some((site, second)) {
-        static SEEN: AtomicBool = AtomicBool::new(false);
-        return SEEN.swap(true, Ordering::Relaxed) && selected(site, second);
+    const SHIFT: u32 = usize::BITS - 4;
+    let Some((id, key)) = choice() else {
+        return false;
+    };
+    if site != id || key & ((1 << SHIFT) - 1) != slot {
+        return false;
     }
-    selected(site, slot)
+    let index = match key >> SHIFT {
+        0 => return selected(site, slot),
+        4 => 1,
+        5 => 2,
+        6 => 3,
+        7 => 7,
+        _ => return false,
+    };
+    static SEEN: AtomicUsize = AtomicUsize::new(0);
+    SEEN.fetch_add(1, Ordering::Relaxed) == index && selected(site, key)
 }
 
 pub fn flip(site: usize, slot: usize, b: bool) -> bool {

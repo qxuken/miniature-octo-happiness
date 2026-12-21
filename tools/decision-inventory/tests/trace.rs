@@ -10,8 +10,16 @@ use syn::{
 
 type Fragments = BTreeMap<String, Vec<(Option<&'static str>, String)>>;
 
+#[path = "trace/artifact_inputs.rs"]
+mod artifact_inputs;
+#[path = "trace/peer_inputs.rs"]
+mod peer_inputs;
 #[path = "trace/quota_inputs.rs"]
 mod quota_inputs;
+#[path = "trace/resource_inputs.rs"]
+mod resource_inputs;
+#[path = "trace/snapshot_inputs.rs"]
+mod snapshot_inputs;
 #[path = "trace/supervisor_inputs.rs"]
 mod supervisor_inputs;
 #[path = "trace/windows_inputs.rs"]
@@ -75,6 +83,10 @@ fn fingerprint() -> String {
         include_str!("trace/probes.rs"),
         include_str!("trace/check.rs"),
         include_str!("trace/scope.rs"),
+        include_str!("trace/peer_inputs.rs"),
+        include_str!("trace/artifact_inputs.rs"),
+        include_str!("trace/snapshot_inputs.rs"),
+        include_str!("trace/resource_inputs.rs"),
         include_str!("trace/quota_inputs.rs"),
         include_str!("trace/supervisor_inputs.rs"),
         include_str!("trace/windows_inputs.rs"),
@@ -393,6 +405,29 @@ fn maintenance_adapter_requires_the_exact_controller_calls() {
 // Pad at the end so even the final '?' stays at its original offset.
 fn offline_inputs(file: &str, src: &str) -> String {
     let inputs: &[(&str, &str, usize)] = match file {
+        "xtask/src/artifact_trace.rs" | "xtask/src/toolchain.rs" if cfg!(unix) => {
+            return artifact_inputs::adapt(file, src);
+        }
+        "tools/resource-envelope/src/resilience.rs" if cfg!(unix) => {
+            return resource_inputs::namespace(src);
+        }
+        "xtask/src/apfs_exhaustion.rs" if cfg!(target_os = "macos") => &[
+            ("maintenance_space::bounded_fill,", "", 1),
+            ("trace_process::{call, write_proof},", "", 1),
+        ],
+        "xtask/src/macos_volume.rs" if cfg!(target_os = "macos") => &[
+            ("trace_process::{call, execute},", "", 1),
+            ("fn stat(path:", "fn real(path:", 1),
+        ],
+        "xtask/src/monthly_workload.rs" | "xtask/src/resource_campaign.rs" if cfg!(unix) => {
+            return resource_inputs::adapt(file, src);
+        }
+        "examples/recovery_scale.rs" => {
+            &[("[1000, 2000, 4000, 8000, 16000]", "[1, 2, 4, 8, 16]", 1)]
+        }
+        "examples/rust_package/src/main.rs" | "tools/serialization-scale/src/main.rs" => {
+            &[("std::env::args()", "fixture_args()", 1)]
+        }
         "xtask/src/supervise.rs" if cfg!(unix) => return supervisor_inputs::adapt(src),
         "xtask/src/quota_guest.rs" | "xtask/src/quota_host.rs" if cfg!(target_os = "linux") => {
             return quota_inputs::adapt(file, src);
@@ -424,7 +459,6 @@ fn offline_inputs(file: &str, src: &str) -> String {
             ),
         ],
         "xtask/src/package.rs" => &[("run.task([", "run.mock([", 1)],
-        "xtask/src/replica_progress.rs" => &[("supervise::run(", "transcript::go(", 1)],
         "xtask/src/msrv.rs" => &[
             ("std::env::current_exe()", "fixture_task(&run.root)", 1),
             (
@@ -443,6 +477,34 @@ fn offline_inputs(file: &str, src: &str) -> String {
     }
     assert_eq!(src.len(), out.len());
     out
+}
+
+#[test]
+#[cfg(target_os = "macos")]
+fn apfs_transcripts_own_all_commands_and_ballast_inputs() {
+    for (file, src, calls) in [
+        (
+            "xtask/src/macos_volume.rs",
+            include_str!("../../../xtask/src/macos_volume.rs"),
+            ["trace_process::{call, execute},", "fn stat(path:"],
+        ),
+        (
+            "xtask/src/apfs_exhaustion.rs",
+            include_str!("../../../xtask/src/apfs_exhaustion.rs"),
+            [
+                "maintenance_space::bounded_fill,",
+                "trace_process::{call, write_proof},",
+            ],
+        ),
+    ] {
+        let out = offline_inputs(file, src);
+        assert!(out.match_indices('?').eq(src.match_indices('?')));
+        for call in calls {
+            assert!(!out.contains(call));
+            let changed = src.replacen(call, "changed", 1);
+            assert!(std::panic::catch_unwind(|| offline_inputs(file, &changed)).is_err());
+        }
+    }
 }
 
 #[test]
@@ -486,9 +548,12 @@ fn offline_faults_redirect_both_dispatches_and_the_full_volume_path() {
 // Preserve all decision locations. The normal plan suite exercises
 // the catalog fixtures without instrumentation.
 fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
-    let mut out = windows_inputs::adapt(file, src).unwrap_or_else(|| offline_inputs(file, src));
+    let mut out = windows_inputs::adapt(file, src)
+        .or_else(|| peer_inputs::adapt(file, src))
+        .or_else(|| snapshot_inputs::adapt(file, src))
+        .unwrap_or_else(|| offline_inputs(file, src));
     if cfg!(target_os = "macos") && file == "xtask/src/maintenance_space.rs" {
-        out = maintenance_transcript(src);
+        out = resource_inputs::pressure(&maintenance_transcript(src));
         out.push_str("\n#[cfg(test)] const PRIVATE_TRANSCRIPT: () = ();\n");
     }
     if file == "tools/decision-inventory/src/main.rs" {
@@ -534,6 +599,13 @@ fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
 
 const FUZZ: &str = "weekend-db-fuzz::weekend_db_fuzz";
 const DERIVES: &str = "crates/weekend-db-macros/src/";
+const COORD: &str = "apps/write-coordinator/src/native/";
+
+// Only modules included directly in the fuzz library can refer to a
+// probe in that crate. Keep the linked engine and other packages intact.
+fn fuzz_include(file: &str) -> bool {
+    file.starts_with(DERIVES) || file.starts_with(COORD)
+}
 
 // The fuzz test target imports the macro sources directly, while another
 // dependency compiles them as a proc macro. Only the former has our probes.
@@ -573,7 +645,12 @@ fn instrument(root: &Path, inventory: &Value, target: &str) -> Vec<(String, Stri
         }
         let file = d["location"]["file"].as_str().unwrap();
         // Cross-package includes can also compile in an uninstrumented dependency.
-        if target == FUZZ && !file.starts_with("fuzz/src/") && !file.starts_with(DERIVES) {
+        if target == FUZZ && !file.starts_with("fuzz/src/") && !fuzz_include(file) {
+            continue;
+        }
+        if target == "weekend-replicate::live_month"
+            && !file.starts_with("apps/weekend-replicate/examples/")
+        {
             continue;
         }
         changes.entry(file).or_default().add(id, d);
@@ -612,7 +689,38 @@ fn instrument(root: &Path, inventory: &Value, target: &str) -> Vec<(String, Stri
     originals
 }
 
+// The serialization experiment's optional counters require a separate
+// patched engine. Exercise its ordinary consumer against this checkout.
+fn features(manifest: &str) -> Option<&'static str> {
+    (manifest != "tools/serialization-scale/Cargo.toml").then_some("--all-features")
+}
+
 const TARGETS: &[(&str, &str, &[&str])] = &[
+    (
+        "weekend-replicate::live_month",
+        "Cargo.toml",
+        &["-p", "weekend-replicate", "--example", "live_month"],
+    ),
+    (
+        "weekend-db::recovery_scale",
+        "Cargo.toml",
+        &["-p", "weekend-db", "--example", "recovery_scale"],
+    ),
+    (
+        "private-rust-consumer::private-rust-consumer",
+        "examples/rust_package/Cargo.toml",
+        &["--bin", "private-rust-consumer"],
+    ),
+    (
+        "weekend-native-soak::weekend-native-soak",
+        "tools/soak/Cargo.toml",
+        &["--bin", "weekend-native-soak"],
+    ),
+    (
+        "weekend-serialization-scale::weekend-serialization-scale",
+        "tools/serialization-scale/Cargo.toml",
+        &["--bin", "weekend-serialization-scale"],
+    ),
     // Run named fixtures in addition to the original CLI examples below.
     (
         "weekend-db::typed",
@@ -699,14 +807,9 @@ fn observe_tooling() {
         cmd.current_dir(&copy)
             .env("R1_EVENTS", &events)
             .env("CARGO_TARGET_DIR", scratch.join("build"))
-            .args([
-                action,
-                "--offline",
-                "--locked",
-                "--all-features",
-                "--manifest-path",
-                manifest,
-            ]);
+            .arg(action)
+            .args(features(manifest))
+            .args(["--offline", "--locked", "--manifest-path", manifest]);
         if !cfg!(debug_assertions) {
             cmd.arg("--release");
         }

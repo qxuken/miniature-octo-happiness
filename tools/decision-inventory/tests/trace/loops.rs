@@ -165,8 +165,7 @@ pub(super) fn prepare(
     let mut originals = vec![];
     let mut bound = BTreeSet::new();
     for file in inv["files"].as_object().unwrap().keys().filter(|f| {
-        f.starts_with(prefix)
-            || (target == super::super::FUZZ && f.starts_with(super::super::DERIVES))
+        f.starts_with(prefix) || (target == super::super::FUZZ && super::super::fuzz_include(f))
     }) {
         let path = copy.join(file);
         let src = fs::read_to_string(&path).unwrap();

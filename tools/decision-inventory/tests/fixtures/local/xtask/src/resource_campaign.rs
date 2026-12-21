@@ -5,7 +5,7 @@ mod tests_planning {
 
     // The recorded revision digests are the independent expectations used
     // in the breadth oracle's golden workload. No engine runs in this test.
-    fn breadth_rows() -> Vec<Value> {
+    pub(super) fn breadth_rows() -> Vec<Value> {
         const MIB: u64 = 1 << 20;
         // Use a small copy for the controller-only transcript. Its length
         // determines the exact fit and torn-append lengths below.
@@ -242,5 +242,312 @@ mod tests_planning {
             assert_eq!(receipt["failure"], json!(expected));
         }
         Ok(())
+    }
+}
+
+// Supply the original observers and oracles with explicit tool responses.
+// The worker still selects its own binary, phases and cleanup checks.
+#[cfg(all(unix, test))]
+mod reply {
+    use super::*;
+    use crate::support::Scratch;
+    const MARKER: &str = "offline-resource-mode";
+    impl Campaign<'_> {
+        pub(super) fn capture(
+            &mut self,
+            args: Vec<OsString>,
+            label: &str,
+            expected: Option<&str>,
+            timeout: f64,
+        ) -> Result<String> {
+            if !self.run.root.join(MARKER).is_file() {
+                return self.command(args, label, expected, timeout);
+            }
+            self.evidence["offline_fixture"] = json!(true);
+            match label {
+                "rustc" => Ok("transcript".into()),
+                "filesystem" => Ok("private fixture".into()),
+                _ => anyhow::bail!("unexpected command {label}"),
+            }
+        }
+        pub(super) fn capture_at(
+            &mut self,
+            args: Vec<OsString>,
+            label: &str,
+            expected: Option<&str>,
+            timeout: f64,
+            cwd: &Path,
+        ) -> Result<String> {
+            if !self.run.root.join(MARKER).is_file() {
+                return self.command_at(args, label, expected, timeout, cwd);
+            }
+            let arg = |name: &str| {
+                args.windows(2)
+                    .find(|w| w[0] == name)
+                    .map(|w| &w[1])
+                    .context("missing build argument")
+            };
+            match label {
+                "fixture-build" => {
+                    let binary = arg("--bin")?;
+                    let target = Path::new(arg("--target-dir")?).join("release");
+                    ensure!(
+                        target == self.output.join("cargo-target/release"),
+                        "wrong target"
+                    );
+                    ensure!(
+                        args.iter().any(|x| x == "compound")
+                            == (binary == "weekend-compound-resource"),
+                        "wrong features"
+                    );
+                    fs::create_dir_all(&target)?;
+                    fs::write(target.join(binary), b"inert driver")?;
+                }
+                "namespace-build" => {
+                    let shim = self.output.join("namespace-shim");
+                    ensure!(arg("-o")? == shim.as_os_str(), "wrong linker output");
+                    fs::write(shim, b"inert shim")?;
+                }
+                _ => anyhow::bail!("unexpected build {label}"),
+            }
+            Ok(String::new())
+        }
+    }
+
+    fn stream(req: &Request, group: bool) -> Result<Report> {
+        let root = req.cwd.as_deref().context("worker root")?;
+        if !root.join(MARKER).is_file() {
+            return if group {
+                supervise::run_group_rss(req)
+            } else {
+                supervise::run(req)
+            };
+        }
+        let mode = fs::read_to_string(root.join(MARKER))?;
+        let name = req.stdout.file_stem().unwrap().to_str().unwrap();
+        let data = Path::new(&req.argv[1]);
+        ensure!(data.starts_with(root), "non-private worker data");
+        fs::create_dir(data)?;
+        let corpus: Value = serde_json::from_str(include_str!("../tests/resource-oracles.json"))?;
+        let sparse = |name: &str, n: u64| fs::File::create(data.join(name))?.set_len(n);
+        let rows: Vec<Value> = match name {
+            "run" => match mode.as_str() {
+                "envelope" => {
+                    serde_json::from_str(include_str!("../tests/resource-envelope-rows.json"))?
+                }
+                "breadth" => {
+                    ensure!(req.argv[2..] == ["--", "breadth"], "wrong breadth args");
+                    let rows = tests_planning::breadth_rows();
+                    for (name, i) in [
+                        ("source", 0),
+                        ("backup", 3),
+                        ("restored", 4),
+                        ("compact", 5),
+                        ("concurrent", 9),
+                    ] {
+                        sparse(
+                            &format!("{name}.wdb"),
+                            rows[i]["file_bytes"].as_u64().unwrap(),
+                        )?;
+                    }
+                    rows
+                }
+                "sustained" => {
+                    ensure!(
+                        req.argv[2..] == ["--", "breadth-sustained"],
+                        "wrong sustained args"
+                    );
+                    sparse("seed.wdb", 58_523_648)?;
+                    sparse("sustained.wdb", 58_654_720)?;
+                    resource_oracle::tests::sustained_fixture()
+                }
+                "arrivals" => {
+                    ensure!(
+                        req.argv[2..] == ["--", "breadth-arrivals", "500", "2000", "8"],
+                        "wrong scheduling args"
+                    );
+                    // A paced transcript must never certify fixed arrivals.
+                    resource_oracle::tests::sustained_fixture()
+                }
+                _ => anyhow::bail!("unexpected profile {mode}"),
+            },
+            "native" | "inspect" | "faults" => {
+                if name == "native" {
+                    fs::write(data.join("source.wdb"), b"seed")?;
+                    fs::write(data.join("compact.wdb"), b"small")?;
+                }
+                serde_json::from_value(corpus["compound"][name].clone())?
+            }
+            "namespace" => {
+                ensure!(
+                    req.argv[3] == "namespace-failures" && fs::read(&req.argv[4])? == b"inert shim",
+                    "wrong shim"
+                );
+                let mut rows = resource_oracle::tests::namespace_rows();
+                if cfg!(target_os = "linux") {
+                    for row in &mut rows {
+                        if row["raw"] == 69 {
+                            row["raw"] = json!(122);
+                        }
+                    }
+                }
+                rows
+            }
+            "cycles" => {
+                ensure!(
+                    req.argv[3] == "cycles" && group == (mode == "isolated"),
+                    "wrong RSS mode"
+                );
+                // An incomplete transcript and a short seed must be rejected.
+                vec![resource_oracle::completion(
+                    "cycles",
+                    corpus["source"].as_str().unwrap(),
+                )]
+            }
+            _ => anyhow::bail!("unexpected worker phase {name}"),
+        };
+        let mut bytes = vec![];
+        for row in rows {
+            serde_json::to_writer(&mut bytes, &row)?;
+            bytes.push(b'\n');
+        }
+        fs::write(&req.stdout, &bytes)?;
+        fs::write(&req.stderr, [])?;
+        Ok(Report {
+            pid: Some(80_000_001),
+            returncode: Some(0),
+            cleanup_verified: true,
+            rss_samples_kib: vec![3],
+            sampled_peak_rss_kib: 3,
+            elapsed_seconds: 1.,
+            stdout_bytes: bytes.len() as u64,
+            ..Default::default()
+        })
+    }
+    pub(super) fn collect(req: &Request) -> Result<Report> {
+        stream(req, false)
+    }
+    pub(super) fn collect_group_rss(req: &Request) -> Result<Report> {
+        stream(req, true)
+    }
+
+    #[cfg(test)]
+    mod tests_local {
+        use super::*;
+        fn replay(
+            mode: &str,
+            profile: Profile,
+            revision: &str,
+            error: Option<&str>,
+        ) -> Result<Value> {
+            let temp = Scratch::new(&std::env::temp_dir(), "resource-reply")?;
+            let root = temp.path();
+            let context = Run::new(root.into());
+            fs::write(root.join(MARKER), mode)?;
+            let source = root.join("fixture");
+            fs::create_dir(&source)?;
+            fs::write(source.join("driver"), "unchanged")?;
+            let output = root.join("report");
+            let schedule = mode == "arrivals";
+            let result = run(
+                &context,
+                Options {
+                    profile,
+                    revision: revision.into(),
+                    output: output.clone(),
+                    docker_image: None,
+                    arrival_period_us: schedule.then_some(500),
+                    writer_period_us: schedule.then_some(2000),
+                    cycles: schedule.then_some(8),
+                    worker: Some(source),
+                },
+            );
+            assert_eq!(
+                result.as_ref().err().map(ToString::to_string).as_deref(),
+                error,
+                "{result:?}"
+            );
+            let proof = delivery::read_json(&output.join("evidence.json"))?;
+            assert_eq!(proof["offline_fixture"], true);
+            assert_eq!(proof["verified"], error.is_none());
+            assert_eq!(proof["passed"], error.is_none());
+            assert_eq!(proof["profile"], profile.name());
+            assert_eq!(proof["binary_sha256"], sha(&output.join("driver"))?);
+            Ok(proof)
+        }
+        #[test]
+        fn offline_breadth_files_and_envelope_are_bound_to_their_profile() -> Result<()> {
+            let proof = replay("envelope", Profile::Envelope, "fixture", None)?;
+            assert_eq!(proof["run"]["rows"].as_array().unwrap().len(), 21);
+            let proof = replay("breadth", Profile::CompoundBreadth, "fixture", None)?;
+            assert_eq!(proof["run"]["rows"], json!(tests_planning::breadth_rows()));
+            Ok(())
+        }
+        #[test]
+        fn offline_sustained_breadth_keeps_the_raw_sample_log() -> Result<()> {
+            let proof = replay(
+                "sustained",
+                Profile::CompoundBreadthSustained,
+                "sample",
+                None,
+            )?;
+            assert!(proof["run"].get("rows").is_none());
+            assert_eq!(
+                proof["run"]["sample_log_sha256"],
+                proof["artifacts"]["run.jsonl"]
+            );
+            assert!(proof["summary"].is_object());
+            Ok(())
+        }
+        #[test]
+        fn offline_arrivals_reject_paced_reader_rows() -> Result<()> {
+            let proof = replay(
+                "arrivals",
+                Profile::CompoundBreadthArrivals,
+                "sample",
+                Some("incomplete sustained breadth cycles or wrong build identity"),
+            )?;
+            assert_eq!(proof["writer_period_us"], 2000);
+            assert_eq!(proof["arrival_period_us"], 500);
+            assert_eq!(proof["cycles"], 8);
+            Ok(())
+        }
+        #[test]
+        fn offline_namespace_requires_control_and_each_reopened_image() -> Result<()> {
+            let proof = replay(
+                "namespace",
+                Profile::NamespaceFailures,
+                &"a".repeat(40),
+                None,
+            )?;
+            assert_eq!(proof["runs"].as_object().unwrap().len(), 3);
+            assert_eq!(proof["namespace_run"]["rows"].as_array().unwrap().len(), 31);
+            assert_eq!(
+                proof["namespace_shim_sha256"],
+                proof["artifacts"]["namespace-shim"]
+            );
+            assert_eq!(
+                proof["image_sha256"],
+                proof["artifacts"]["native-data/source.wdb"]
+            );
+            Ok(())
+        }
+        #[test]
+        fn offline_cycle_dispatch_requires_complete_rows_in_both_rss_modes() -> Result<()> {
+            for (name, profile) in [
+                ("cycles", Profile::CompoundCycles),
+                ("isolated", Profile::CompoundIsolation),
+            ] {
+                let proof = replay(
+                    name,
+                    profile,
+                    &"a".repeat(40),
+                    Some("incomplete cycle sequence or wrong build identity"),
+                )?;
+                assert_eq!(proof["runs"].as_object().unwrap().len(), 3);
+                assert!(proof["runs"].get("cycles").is_none());
+            }
+            Ok(())
+        }
     }
 }

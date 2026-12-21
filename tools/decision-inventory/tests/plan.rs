@@ -174,6 +174,33 @@ mod switches {
     }
 
     #[test]
+    fn later_controls_ignore_other_sites_and_operands_and_fire_once() {
+        const NAME: &str = "switches::later_controls_ignore_other_sites_and_operands_and_fire_once";
+        const INPUT: &str = "WDB_TEST_ORDINAL";
+        if let Ok(n) = std::env::var(INPUT) {
+            let n = n.parse::<usize>().unwrap();
+            for i in 1..=10 {
+                assert!(!gate(41, 1));
+                assert!(!gate(42, 0));
+                assert_eq!(flip(42, 1, true), n != i);
+            }
+            return;
+        }
+        for (tag, n) in [(5usize, 3), (6, 4), (7, 8)] {
+            let key = format!("42/{}", 1 | (tag << (usize::BITS - 4)));
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", NAME, "--nocapture"])
+                .env(INPUT, n.to_string())
+                .env("WDB_REPLAY_SITE", &key)
+                .output()
+                .unwrap();
+            let err = String::from_utf8(out.stderr).unwrap();
+            assert!(out.status.success(), "{err}");
+            assert_eq!(err.trim(), format!("WDB_REPLAY_APPLIED {key}"));
+        }
+    }
+
+    #[test]
     fn second_control_counts_only_matching_evaluations() {
         const NAME: &str = "switches::second_control_counts_only_matching_evaluations";
         const INPUT: &str = "WDB_TEST_SECOND_CONTROL";

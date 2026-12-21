@@ -154,6 +154,30 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
         return false;
     }
     match target {
+        "weekend-replicate::live_month" => {
+            file == "apps/weekend-replicate/examples/live_month/native.rs"
+                && test.starts_with("native::tests_local::")
+        }
+        "weekend-db::recovery_scale" => {
+            file == "examples/recovery_scale.rs"
+                && test == "tests_local::scaling_reopens_each_shape"
+        }
+        "private-rust-consumer::private-rust-consumer" => {
+            file == "examples/rust_package/src/main.rs"
+                && owner == "main"
+                && test == "tests_local::consumer_round_trip"
+        }
+        "weekend-native-soak::weekend-native-soak" => {
+            file == "tools/soak/src/main.rs"
+                && test.starts_with("tests::")
+                && matches!(
+                    owner,
+                    "expected" | "payload" | "record" | "read_record" | "pair" | "verify_rows"
+                )
+        }
+        "weekend-serialization-scale::weekend-serialization-scale" => {
+            file == "tools/serialization-scale/src/main.rs" && test.starts_with("tests_local::")
+        }
         "weekend-db::typed" => {
             file == "examples/support/users.rs"
                 && test == "tests_local::versions_and_lookup_survive_migration"
@@ -175,6 +199,7 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
         "weekend-db-fuzz::weekend_db_fuzz" => {
             (file.starts_with("fuzz/src/") && !file.ends_with("/foreign.rs"))
                 || (file.starts_with(super::DERIVES) && test.starts_with("derive::"))
+                || (file.starts_with(super::COORD) && test.starts_with("coordinator::protocol::"))
         }
         "weekend-sqlite-baseline::sqlite-comparator" => {
             // query_map borrows a temporary Statement through a chain of ? calls.
@@ -194,6 +219,7 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                 "xtask/src/snapshot_upgrade_linux.rs" => "snapshot_upgrade::linux",
                 "xtask/src/mutations_windows.rs" => "mutations::windows",
                 "xtask/src/windows_faults.rs" => "windows_trace::faults",
+                "xtask/src/apfs_exhaustion.rs" => "faults::apfs_exhaustion",
                 _ => module,
             };
             // Quota replays only call local fixtures and explicitly reviewed
@@ -215,7 +241,9 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                     "bounded_fill" | "bounded_fill_with_sync" | "free_space"
                 )
             {
-                return false;
+                return owner == "bounded_fill_with_sync"
+                    && test
+                        .starts_with("maintenance_space::native::tests_local::offline_ballast_");
             }
             if file == "xtask/src/supervise.rs" {
                 if test.starts_with("supervise::unix::tests_local::") {
@@ -243,6 +271,11 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                 return owner == "descendants"
                     && test
                         == "supervise::unix::controls::discovery_walks_known_ancestors_and_never_reuses_a_reaped_root_pid";
+            }
+            if file == "xtask/src/macos_volume.rs"
+                && test.starts_with("faults::apfs_exhaustion::tests_local::offline_")
+            {
+                return true;
             }
             if file == "xtask/src/windows_faults.rs"
                 && test.starts_with("windows_trace::tests_artifacts::offline_")
@@ -361,21 +394,26 @@ struct Case {
 // A pin must name exactly one of the selectors allowed for its operand.
 fn operators(first: &str) -> impl Iterator<Item = &str> {
     let alternatives: &[&str] = match first {
-        "invert" => &["transition", "second"],
-        "gate" => &["second-gate"],
+        "invert" => &["transition", "second", "third", "fourth", "eighth"],
+        "gate" => &["second-gate", "third-gate", "fourth-gate", "eighth-gate"],
         _ => &[],
     };
     std::iter::once(first).chain(alternatives.iter().copied())
 }
 
 fn selector(change: &str, slot: usize) -> usize {
-    let second = 1 << (usize::BITS - 2);
-    assert!(slot < second);
-    match change {
-        "transition" => slot | (1 << (usize::BITS - 1)),
-        "second" | "second-gate" => slot | second,
-        _ => slot,
-    }
+    let shift = usize::BITS - 4;
+    assert!(slot < 1 << shift);
+    let tag = match change {
+        // Preserve the original two selectors in the high bits.
+        "transition" => 8,
+        "second" | "second-gate" => 4,
+        "third" | "third-gate" => 5,
+        "fourth" | "fourth-gate" => 6,
+        "eighth" | "eighth-gate" => 7,
+        _ => 0,
+    };
+    slot | (tag << shift)
 }
 
 const ASSERTION_WITNESSES: usize = 8;
@@ -483,7 +521,14 @@ fn unit_acceptance_must_not_constrain_the_decoder_output_type() {
 
 fn fixture_prefix(target: &str) -> Option<&'static str> {
     match target {
-        "weekend-db::typed"
+        "weekend-replicate::live_month" => Some("apps/weekend-replicate/examples/"),
+        "weekend-native-soak::weekend-native-soak" => Some("tools/soak/src/"),
+        "weekend-serialization-scale::weekend-serialization-scale" => {
+            Some("tools/serialization-scale/src/")
+        }
+        "private-rust-consumer::private-rust-consumer"
+        | "weekend-db::recovery_scale"
+        | "weekend-db::typed"
         | "weekend-db::study_progress"
         | "weekend-db::crdt_policy_migration" => Some("examples/"),
         "xtask::xtask" => Some("xtask/src/"),
@@ -560,9 +605,10 @@ fn prepare(
             continue;
         }
         let edits = changes.entry(file).or_default();
-        let control = if d["kind"] == "match" {
+        let control = if d["kind"] == "match" || d["kind"] == "let_else" {
             let index = arms.entry(file).or_insert_with(|| {
-                redirect::Index::parse(fs::read_to_string(copy.join(file)).unwrap())
+                let source = fs::read_to_string(copy.join(file)).unwrap();
+                redirect::Index::parse(super::fixture_source(file, &source, inventory))
             });
             index.edit(site, d, edits)
         } else {
@@ -646,7 +692,7 @@ fn prepare(
             }
             // A test may live in a different module from the operand it exercises.
             for f in inventory["files"].as_object().unwrap().keys().filter(|p| {
-                p.starts_with(prefix) || (target == super::FUZZ && p.starts_with(super::DERIVES))
+                p.starts_with(prefix) || (target == super::FUZZ && super::fuzz_include(p))
             }) {
                 changes.entry(f).or_default();
             }
@@ -693,9 +739,9 @@ fn build_tests(copy: &Path, build: &Path, manifest: &str, args: &[&str]) -> Path
     let mut cmd = Command::new("cargo");
     cmd.current_dir(copy)
         .env("CARGO_TARGET_DIR", build)
+        .arg("test")
+        .args(super::features(manifest))
         .args([
-            "test",
-            "--all-features",
             "--offline",
             "--locked",
             "--no-run",
@@ -1108,10 +1154,9 @@ impl Runner<'_> {
                                     detected = true;
                                     break;
                                 }
-                                // A constant trace can still have a second
-                                // evaluation. Exclude only tests that never
-                                // reached the operand in the first trial.
-                                if change == c.change && status == "inactive" {
+                                // Missing an ordinal rules out every later
+                                // ordinal. A constant trace can still repeat.
+                                if change != "transition" && status == "inactive" {
                                     inactive.insert(test);
                                 }
                             }
@@ -1239,7 +1284,7 @@ fn candidates(inv: &Value, obs: &Value, rows: &[Value]) -> BTreeMap<String, Stri
             "try_propagation" => vec!["reject", "accept"],
             "for_iteration" => vec!["omit"],
             "if" if single_binding(d) => vec!["gate"],
-            "pattern_test" => vec!["gate"],
+            "pattern_test" | "let_else" => vec!["gate"],
             "if" | "short_circuit_and" | "short_circuit_or" | "match_guard" => {
                 vec!["invert"; d["conditions"].as_array().unwrap().len()]
             }

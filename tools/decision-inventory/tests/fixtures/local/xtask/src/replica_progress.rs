@@ -534,3 +534,82 @@ mod transcript {
         }
     }
 }
+
+#[cfg(all(test, unix))]
+mod inert {
+    use super::*;
+    // Keep the portable report's exit qualification and supply the three
+    // extra native flags independently. Never run the supplied argv.
+    pub(super) struct Status {
+        result: crate::trace_process::Report,
+        pub stopped: bool,
+        pub timed_out: bool,
+        pub output_exceeded: bool,
+    }
+    impl std::ops::Deref for Status {
+        type Target = crate::trace_process::Report;
+        fn deref(&self) -> &Self::Target {
+            &self.result
+        }
+    }
+    pub(super) fn report(req: &crate::trace_process::Request<'_>) -> Result<Status> {
+        let kind = req.argv[0].to_str().context("invalid input")?;
+        anyhow::ensure!(
+            req.maximum == TEXT_MAX && req.timeout == 2. && req.stdout != req.stderr,
+            "unexpected request"
+        );
+        let failure = match kind {
+            "output" | "unconfirmed" => "command output limit",
+            "other" | "different" => "other",
+            "error" => anyhow::bail!("inert report unavailable"),
+            _ => "",
+        };
+        Ok(Status {
+            result: crate::trace_process::Report {
+                cleanup_verified: kind != "dirty",
+                failure: (!failure.is_empty()).then(|| failure.into()),
+                exit: match kind {
+                    "missing" => None,
+                    "overflow" => Some(i64::MAX),
+                    "exit" => Some(23),
+                    _ => Some(0),
+                },
+                ..Default::default()
+            },
+            stopped: kind == "stopped",
+            timed_out: kind == "timeout",
+            output_exceeded: matches!(kind, "output" | "different"),
+        })
+    }
+
+    mod tests_local {
+        use super::*;
+        #[test]
+        fn windows_reports_distinguish_output_exhaustion_and_rejected_cleanup() {
+            let invoke = |label: &str| {
+                Probe::win_cli(
+                    &[label.into()],
+                    Path::new("out"),
+                    Path::new("err"),
+                    Duration::from_secs(2),
+                )
+            };
+            assert_eq!(invoke("ok"), Ok(0));
+            assert_eq!(invoke("exit"), Ok(23));
+            assert_eq!(invoke("timeout"), Err(Rejection::Timeout));
+            assert_eq!(invoke("output"), Err(Rejection::ParseError));
+            for label in [
+                "dirty",
+                "stopped",
+                "error",
+                "overflow",
+                "missing",
+                "other",
+                "different",
+                "unconfirmed",
+            ] {
+                assert_eq!(invoke(label), Err(Rejection::CliFailure));
+            }
+        }
+    }
+}
