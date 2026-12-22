@@ -49,3 +49,156 @@ mod tests_workloads {
         assert!(space(root.path()).is_err());
     }
 }
+// Inputs to the real attachment, ownership, remount and cleanup logic.
+// No device commands or native filesystem queries run here.
+use crate::trace_process::Report;
+
+fn stat(dir: &Path) -> Result<Volume> {
+    if !dir.ends_with("apfs-exhaustion") && !dir.components().any(|c| c.as_os_str() == "volume") {
+        return real(dir);
+    }
+    let mount = if dir.ends_with("data") {
+        dir.parent().unwrap()
+    } else {
+        dir
+    };
+    let attached = mount.ends_with("mount") && mount.with_file_name("attached").try_exists()?;
+    let host = 4 * SIZE;
+    Ok(Volume {
+        device: if attached {
+            "/dev/disk91s1"
+        } else {
+            "/dev/disk90s1"
+        }
+        .into(),
+        mount: mount.to_string_lossy().into_owned(),
+        filesystem: "apfs".into(),
+        capacity: if attached { SIZE } else { host },
+        available: if attached {
+            if dir.join("full").exists() {
+                0
+            } else {
+                SIZE / 2
+            }
+        } else {
+            host
+        },
+        block: BLOCK,
+    })
+}
+
+fn execute(
+    argv: Vec<OsString>,
+    cwd: &Path,
+    label: &str,
+    _: &BTreeMap<OsString, OsString>,
+    _: &mut Vec<Value>,
+    _: bool,
+) -> Result<Report> {
+    let root = cwd.parent().unwrap();
+    ensure!(root.ends_with("volume"));
+    match label {
+        "images" => {
+            ensure!(argv == cmd([HDIUTIL, "info", "-plist"]));
+            fs::write(cwd.join("images.stdout"), "fixture")?;
+        }
+        "parse" => {
+            ensure!(argv[0] == PLUTIL && fs::read(cwd.join("images.stdout"))? == b"fixture");
+            let mut rows = vec![json!({"image-path":"unrelated"})];
+            if root.join("attached").try_exists()? {
+                let wrong = root
+                    .parent()
+                    .unwrap()
+                    .parent()
+                    .unwrap()
+                    .join("geometry")
+                    .exists();
+                rows.push(
+                    json!({"image-path":root.join("owned.dmg"),"blocksize":BLOCK,
+                    "blockcount":if wrong {1}else{SIZE/BLOCK},"system-entities":[
+                        {"content-hint":"GUID_partition_scheme","dev-entry":"/dev/disk91"},
+                        {"mount-point":root.join("mount"),"dev-entry":"/dev/disk91s1"}]}),
+                );
+            }
+            fs::write(
+                cwd.join("parse.stdout"),
+                serde_json::to_vec(&json!({"images":rows}))?,
+            )?;
+        }
+        _ => anyhow::bail!("unknown inventory step"),
+    }
+    Ok(Report {
+        exit: Some(0),
+        cleanup_verified: true,
+        ..Default::default()
+    })
+}
+fn call(
+    proof: &mut Value,
+    output: &Path,
+    argv: Vec<OsString>,
+    cwd: &Path,
+    label: &str,
+    _: &BTreeMap<OsString, OsString>,
+    _: bool,
+) -> Result<Report> {
+    ensure!(cwd == output.join("volume") && argv[0] == HDIUTIL);
+    let image = cwd.join("owned.dmg");
+    let active = cwd.join("attached");
+    match argv[1].to_str().unwrap() {
+        "create" => {
+            fs::File::create_new(image)?;
+        }
+        "attach" => {
+            ensure!(image.is_file() && argv.last().unwrap() == image.as_os_str());
+            fs::File::create_new(active)?;
+        }
+        "detach" => {
+            ensure!(argv[2] == "/dev/disk91");
+            fs::remove_file(active)?;
+        }
+        _ => anyhow::bail!("unexpected image step"),
+    }
+    proof["simulation"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!(label));
+    Ok(Report {
+        exit: Some(0),
+        cleanup_verified: true,
+        ..Default::default()
+    })
+}
+
+#[cfg(test)]
+mod tests_local {
+    use super::*;
+    #[test]
+    fn offline_remount_rechecks_the_same_device_before_final_cleanup() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "image-replay")?;
+        let output = tmp.path();
+        let mut proof = json!({"simulation":[]});
+        let env = BTreeMap::new();
+        let result = with_volume(&mut proof, output, &env, |p, data| {
+            fs::write(data.join("sentinel"), "before")?;
+            let info = remount(p, output, &env)?;
+            assert_eq!(info["whole_disk"], "/dev/disk91");
+            assert_eq!(fs::read(data.join("sentinel"))?, b"before");
+            Ok(())
+        });
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(proof["volume_cleanup"]["verified"], true);
+        assert_eq!(
+            proof["simulation"],
+            json!([
+                "create",
+                "attach",
+                "detach-for-reopen-attempt-1",
+                "attach-for-reopen",
+                "detach-attempt-1"
+            ])
+        );
+        assert!(!output.join("volume/owned.dmg").exists());
+        Ok(())
+    }
+}

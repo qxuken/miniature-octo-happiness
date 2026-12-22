@@ -57,6 +57,174 @@ mod tests_local {
             }
         }
     }
+    fn full_pair(scratch: &Scratch) -> PathBuf {
+        let source = scratch.0.join("source.wdb");
+        let db = Database::create_file(&source, limits(CORE)).unwrap();
+        crate::tests_local::prepare(&db);
+        crate::tests_local::writers(&db);
+        assert_eq!(db.snapshot().revision(), 212);
+        assert_eq!(db.retained_ids().unwrap(), (1..=64).collect::<Vec<_>>());
+        drop(db);
+        let backup = scratch.0.join("backup.wdb");
+        let stats = storage::backup_file(&source, &backup, limits(COPY)).unwrap();
+        assert_eq!(stats.before_bytes, 66_154_496);
+        assert_eq!(stats.after_bytes, 63_074_304);
+        source
+    }
+
+    #[test]
+    fn full_publication_keeps_the_first_and_last_retained_roots() {
+        let scratch = Scratch::new("space-publication");
+        let source = full_pair(&scratch);
+        super::std::env::KIND.set(Some("inode-enospc"));
+        run(&scratch.0, &source, "space-publish", &["compact".into()]);
+        super::std::env::KIND.set(None);
+        assert_eq!(fs::metadata(&source).unwrap().len(), 63_074_304);
+        verify_file_bytes(&source, &scratch.0.join("backup.wdb"));
+        let db = Database::open_file(&source, limits(CORE)).unwrap();
+        assert_eq!(db.snapshot().revision(), 212);
+        assert_eq!(db.retained_snapshot(1).unwrap().revision(), 53);
+        assert_eq!(db.retained_snapshot(64).unwrap().revision(), 179);
+    }
+
+    // Build real failed destinations. A publication can leave the old
+    // source behind, or a new compact image with its witness not yet synced.
+    fn interrupted_copy_retry(kind: &'static str, old_source: bool, witnessed: bool) {
+        let scratch = Scratch::new(kind);
+        let dir = &scratch.0;
+        let source = full_pair(&scratch);
+        let backup = dir.join("backup.wdb");
+        let partial = dir.join(".wdb-compact-0123456789abcdef0123456789abcdef.tmp");
+        if old_source {
+            fs::rename(&source, &partial).unwrap();
+            fs::copy(&backup, &source).unwrap();
+        } else {
+            fs::copy(&backup, &partial).unwrap();
+        }
+        if !witnessed {
+            use ::std::io::{Seek, SeekFrom, Write};
+            let mut f = fs::OpenOptions::new().write(true).open(&partial).unwrap();
+            f.seek(SeekFrom::Start(3 * storage::REGION as u64)).unwrap();
+            f.write_all(&[0; storage::REGION]).unwrap();
+            f.sync_all().unwrap();
+        }
+        let before = storage::inspect_file(&partial, limits(COPY)).unwrap();
+        assert_eq!(
+            before.committed_bytes,
+            if old_source { 66_154_496 } else { 63_074_304 }
+        );
+        assert_eq!(before.witnessed, witnessed);
+        assert_eq!(before.revision, 212);
+        super::std::env::KIND.set(Some(kind));
+        run(dir, &source, "space-retry", &["compact".into()]);
+        let after = storage::inspect_file(&partial, limits(COPY)).unwrap();
+        assert_eq!(after.witnessed, witnessed);
+        assert_eq!(after.retained.len(), 64);
+        assert_eq!(after.committed_bytes, before.committed_bytes);
+        verify_file_bytes(&source, &backup);
+        run(dir, &source, "space-retire", &["compact".into()]);
+        super::std::env::KIND.set(None);
+        assert_eq!(names(dir), [source, backup].into());
+    }
+    #[test]
+    fn retry_keeps_the_unsynced_witness_untouched() {
+        interrupted_copy_retry("writeback-witness", false, false);
+    }
+    #[test]
+    fn retry_preserves_the_original_after_replacement() {
+        interrupted_copy_retry("writeback-replacement-file", true, true);
+    }
+    #[test]
+    fn retry_keeps_the_unpublished_compact_image() {
+        interrupted_copy_retry("writeback-file-metadata", false, true);
+    }
+
+    #[test]
+    fn unknown_mode_never_retires_the_named_copy() {
+        let scratch = Scratch::new("unknown-mode");
+        let dir = &scratch.0;
+        let (source, backup) = pair(&scratch);
+        let partial = dir.join("failed-backup.wdb");
+        fs::write(&partial, b"failed").unwrap();
+        super::std::env::KIND.set(Some("quota"));
+        let error =
+            std::panic::catch_unwind(|| run(dir, &source, "space-delete", &["backup".into()]));
+        super::std::env::KIND.set(None);
+        assert!(error.is_err());
+        assert_eq!(
+            error.unwrap_err().downcast_ref::<&str>(),
+            Some(&"unknown maintenance mode")
+        );
+        assert_eq!(fs::read(&partial).unwrap(), b"failed");
+        assert_eq!(fs::read(dir.join("backup.wdb")).unwrap(), backup);
+    }
+
+    #[test]
+    fn full_check_rejects_a_large_edit_then_advances_one_row() {
+        let scratch = Scratch::new("space-advance");
+        let source = full_pair(&scratch);
+        let db = Database::open_file(&source, limits(CORE)).unwrap();
+        super::super::reject_large_commit(&db, 212, 4);
+        assert!(
+            db.snapshot()
+                .get(db.collection_id(3), b"image-limit")
+                .unwrap()
+                .is_none()
+        );
+        drop(db);
+        super::std::env::KIND.set(Some("enospc"));
+        run(&scratch.0, &source, "space-check", &["original".into()]);
+        run(&scratch.0, &source, "space-advance", &["advanced".into()]);
+        super::std::env::KIND.set(None);
+        let reopened = Database::open_file(&source, limits(CORE)).unwrap();
+        assert_eq!(reopened.snapshot().revision(), 213);
+        for writer in 0..8 {
+            let expected = if writer == 0 { 5 } else { 4 };
+            assert_eq!(
+                check_cell(&reopened.snapshot(), &reopened, writer, None).0,
+                expected
+            );
+        }
+        assert_eq!(reopened.retained_ids().unwrap().len(), 64);
+        assert_eq!(
+            check_cell(&reopened.retained_snapshot(64).unwrap(), &reopened, 0, None).0,
+            0
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn missing_capacity_gate_is_polled_again_before_exchange() {
+        let scratch = Scratch::new("deferred-gate");
+        let (source, compacted) = pair(&scratch);
+        let gate = scratch.0.join("deferred");
+        super::fs::OPEN_AFTER_MISS.set(Some(gate.clone()));
+        compact_at_capacity(&source, gate.clone(), std::process::id(), false);
+        assert!(gate.is_dir());
+        assert!(super::fs::OPEN_AFTER_MISS.take().is_none());
+        assert_eq!(fs::read(source).unwrap(), compacted);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn invalid_capacity_gate_parent_stops_before_exchange() {
+        let scratch = Scratch::new("invalid-gate");
+        let (source, _) = pair(&scratch);
+        let before = fs::read(&source).unwrap();
+        let bad = source.join("invalid");
+        let error = std::panic::catch_unwind(|| {
+            compact_at_capacity(&source, bad, std::process::id(), false)
+        });
+        assert!(error.is_err());
+        let message = error.unwrap_err();
+        assert!(
+            message
+                .downcast_ref::<String>()
+                .unwrap()
+                .starts_with("inspect exchange gate:")
+        );
+        assert_eq!(fs::read(&source).unwrap(), before);
+    }
     fn pair(scratch: &Scratch) -> (PathBuf, Vec<u8>) {
         let dir = &scratch.0;
         let source = dir.join("source.wdb");
@@ -415,5 +583,28 @@ mod storage {
             }
         }
         Err(error)
+    }
+}
+
+// Open the selected gate after a real failed stat, before its next poll.
+// This avoids relying on a scheduler delay to race the first inspection.
+#[cfg(all(test, target_os = "macos"))]
+mod fs {
+    pub use ::std::fs::*;
+    use ::std::path::PathBuf;
+    ::std::thread_local! {
+        pub(super) static OPEN_AFTER_MISS: ::std::cell::Cell<Option<PathBuf>>=const{::std::cell::Cell::new(None)};
+    }
+    pub(super) fn symlink_metadata(path: &PathBuf) -> ::std::io::Result<Metadata> {
+        let result = ::std::fs::symlink_metadata(path);
+        if let Some(selected) = OPEN_AFTER_MISS.take() {
+            assert_eq!(path, &selected);
+            assert_eq!(
+                result.as_ref().unwrap_err().kind(),
+                ::std::io::ErrorKind::NotFound
+            );
+            create_dir(selected).unwrap();
+        }
+        result
     }
 }

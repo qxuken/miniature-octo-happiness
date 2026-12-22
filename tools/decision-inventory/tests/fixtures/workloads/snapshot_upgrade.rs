@@ -268,10 +268,33 @@ echo "file_identity=$3 file_identity=$3"
     }
     #[test]
     fn retries_reopen_the_old_durable_revision_before_advancing_the_follower() {
+        verify_retry(false);
+    }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn offline_upgrade_mirrors_each_reopened_image_and_repeats_only_revision_five() {
+        verify_retry(true);
+    }
+    fn verify_retry(remote: bool) {
         let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "snapshot-retry").unwrap();
         let root = tmp.path();
-        let context = prepare(root);
+        let mut context = prepare(root);
         let bin = root.join("transcripts");
+        if remote {
+            context
+                .env
+                .insert("WDB_FIXTURE_REMOTE".into(), path(bin.join("remote")));
+            script(
+                &bin.join("docker"),
+                r#"
+case "$1 $2" in
+   "rm -f"|"volume rm"|"volume ls"|"ps -a") exit 0 ;;
+   *) exit 1 ;;
+esac
+"#,
+            );
+            fs::write(bin.join("app"), "retained fixture").unwrap();
+        }
         let expected = [3, 4, 5].map(|revision| {
             let image = bin.join("example");
             fs::write(&image, format!("{revision}\n")).unwrap();
@@ -323,12 +346,28 @@ esac
                 output: output.clone(),
                 historical: "HEAD".into(),
                 current: "HEAD".into(),
-                docker_image: None,
+                docker_image: remote.then(|| format!("sha256:{}", "b".repeat(64))),
             },
         );
-        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(result.as_ref().err().map(|err| format!("{err:#}")), None);
         let proof = crate::delivery::read_json(&output.join("evidence.json")).unwrap();
         assert_eq!(proof["verified"], true);
+        if remote {
+            assert_eq!(proof["docker"]["cleanup_verified"], true);
+            assert_eq!(proof["linux_sources_and_binaries_unchanged"], true);
+            assert_eq!(proof["offline_servers"], json!([2, 3, 1, 2, 3]));
+            assert_eq!(
+                proof["repeat_ship"],
+                json!({"revision":5,"same_receipt_and_export":true})
+            );
+            assert_eq!(
+                sha(&output.join("work/repeat-export-5.wdb")).unwrap(),
+                expected[2]
+            );
+            assert_eq!(sha(&bin.join("remote/replica-1.wdb")).unwrap(), expected[2]);
+        } else {
+            assert!(proof["repeat_ship"].is_null());
+        }
         assert_eq!(
             proof["wrong_pin"],
             json!({"local_capture":4,"follower_durable_before_and_after":3,"follower_files_unchanged":true})
@@ -355,5 +394,139 @@ esac
         let log = fs::read_to_string(output.join("poll-after-wrong-pin.stdout.log")).unwrap();
         assert!(log.contains("local verified_revision=4"));
         assert!(log.contains("follower durable_revision=3"));
+    }
+
+    #[cfg(target_os = "macos")]
+    impl Campaign<'_> {
+        pub(super) fn shipper(
+            &mut self,
+            args: Vec<OsString>,
+            label: &str,
+            expected: Option<&str>,
+            timeout: f64,
+        ) -> Result<String> {
+            let bin = self.run.root.join("transcripts");
+            let remote = bin.join("remote");
+            if self.env.get(std::ffi::OsStr::new("WDB_FIXTURE_REMOTE")) != Some(&path(&remote)) {
+                return self.command(args, label, expected, timeout);
+            }
+            let argv = args.iter().map(|s| s.to_str().unwrap()).collect::<Vec<_>>();
+            let replica = remote.join("replica-1.wdb");
+            let receipt = || -> Result<String> {
+                let revision = fs::read_to_string(&replica)?;
+                Ok(fs::read_to_string(
+                    bin.join(format!("receipt-{}", revision.trim())),
+                )?)
+            };
+            let out = match argv.as_slice() {
+                [_, "keygen", dir] => {
+                    fs::create_dir(dir)?;
+                    fs::write(Path::new(dir).join("key.der"), "discard")?;
+                    fs::write(Path::new(dir).join("cert.der"), "public")?;
+                    String::new()
+                }
+                [_, "advance", file, rev] => {
+                    fs::write(file, format!("{rev}\n"))?;
+                    String::new()
+                }
+                [
+                    _,
+                    "ship",
+                    file,
+                    STREAM,
+                    dest,
+                    _,
+                    _,
+                    certificate,
+                    "--attempts",
+                    "1",
+                ] => {
+                    let bytes = fs::read_to_string(file)?;
+                    let mut out =
+                        format!("local captured_revision={} stream={STREAM}\n", bytes.trim());
+                    let wrong = certificate.ends_with("/wrong/cert.der");
+                    ensure!(wrong == expected.is_some());
+                    if !wrong {
+                        fs::write(dest, &bytes)?;
+                        fs::write(&replica, &bytes)?;
+                        out.push_str(&receipt()?);
+                    }
+                    out
+                }
+                [_, "poll", file, STREAM, _, _, _] => format!(
+                    "local verified_revision={}\n{}",
+                    fs::read_to_string(file)?.trim(),
+                    receipt()?
+                ),
+                [_, "status", dir, STREAM, _] => {
+                    ensure!(fs::read(Path::new(dir).join("replica-1.wdb"))? == fs::read(&replica)?);
+                    format!("selected_slot=Some(1)\n{}", receipt()?)
+                }
+                [_, "check", file, rev] => {
+                    ensure!(fs::read_to_string(file)?.trim() == *rev);
+                    String::new()
+                }
+                _ => anyhow::bail!("unexpected client operation {label}"),
+            };
+            fs::write(self.output.join(format!("{label}.stdout.log")), &out)?;
+            Ok(out)
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    // Direct execution keeps repeated mutations independent of archive setup.
+    #[test]
+    fn offline_finite_follower_requires_reopened_slots_and_stable_retry() -> Result<()> {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "upgrade-execute")?;
+        let root = tmp.path();
+        let mut run = Run::new(root.into());
+        let bin = root.join("transcripts");
+        fs::create_dir(&bin)?;
+        run.env
+            .insert("WDB_FIXTURE_REMOTE".into(), path(bin.join("remote")));
+        let mut c = Campaign::detached(&run, &root.join("result"), "scripted follower")?;
+        let receiver = linux::Follower::new(&format!("sha256:{}", "e".repeat(64)))?;
+        let endpoint = Endpoint {
+            cli: bin.join("cli"),
+            fixture: bin.join("driver"),
+            source: root.to_owned(),
+            inventory: Default::default(),
+            cli_hash: String::new(),
+            fixture_hash: String::new(),
+        };
+        let scenario = Scenario {
+            endpoints: [&endpoint, &endpoint],
+            source: root.join("primary.wdb"),
+            follower: root.join("mirror"),
+            identity: "e".repeat(32),
+            client: root.join("client"),
+            server: root.join("server"),
+            wrong: root.join("wrong"),
+            linux: Some(&receiver),
+        };
+        fs::create_dir(&scenario.follower)?;
+        for revision in 3..=5 {
+            let file = bin.join("template");
+            fs::write(&file, format!("{revision}\n"))?;
+            fs::write(
+                bin.join(format!("receipt-{revision}")),
+                format!(
+                    "follower durable_revision={revision} stream={STREAM} digest={}\n",
+                    sha(&file)?
+                ),
+            )?;
+        }
+        fs::write(&scenario.source, "3\n")?;
+        let result = scenario.execute(&mut c);
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(c.evidence["offline_servers"], json!([2, 3, 1, 2, 3]));
+        assert_eq!(
+            c.evidence["wrong_pin"]["follower_durable_before_and_after"],
+            3
+        );
+        assert_eq!(c.evidence["repeat_ship"]["revision"], 5);
+        assert_eq!(fs::read(root.join("repeat-export-5.wdb"))?, b"5\n");
+        assert_eq!(fs::read(root.join("mirror/replica-1.wdb"))?, b"5\n");
+        Ok(())
     }
 }

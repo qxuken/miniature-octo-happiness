@@ -174,6 +174,75 @@ mod switches {
     }
 
     #[test]
+    fn later_controls_ignore_other_sites_and_operands_and_fire_once() {
+        const NAME: &str = "switches::later_controls_ignore_other_sites_and_operands_and_fire_once";
+        const INPUT: &str = "WDB_TEST_ORDINAL";
+        if let Ok(n) = std::env::var(INPUT) {
+            let n = n.parse::<usize>().unwrap();
+            for i in 1..=10 {
+                assert!(!gate(41, 1));
+                assert!(!gate(42, 0));
+                assert_eq!(flip(42, 1, true), n != i);
+            }
+            return;
+        }
+        for (tag, n) in [(5usize, 3), (6, 4), (7, 8)] {
+            let key = format!("42/{}", 1 | (tag << (usize::BITS - 4)));
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", NAME, "--nocapture"])
+                .env(INPUT, n.to_string())
+                .env("WDB_REPLAY_SITE", &key)
+                .output()
+                .unwrap();
+            let err = String::from_utf8(out.stderr).unwrap();
+            assert!(out.status.success(), "{err}");
+            assert_eq!(err.trim(), format!("WDB_REPLAY_APPLIED {key}"));
+        }
+    }
+
+    #[test]
+    fn second_control_counts_only_matching_evaluations() {
+        const NAME: &str = "switches::second_control_counts_only_matching_evaluations";
+        const INPUT: &str = "WDB_TEST_SECOND_CONTROL";
+        if let Ok(mode) = std::env::var(INPUT) {
+            assert!(!gate(41, 1));
+            assert!(flip(42, 0, true));
+            match mode.as_str() {
+                "gate" => {
+                    assert!(!gate(42, 1));
+                    assert!(!gate(41, 1));
+                    assert!(gate(42, 1));
+                    assert!(!gate(42, 1));
+                }
+                "invert" => {
+                    assert!(!flip(42, 1, false));
+                    assert!(flip(42, 1, false));
+                    assert!(flip(42, 1, true));
+                }
+                "once" => assert!(flip(42, 1, true)),
+                _ => unreachable!(),
+            }
+            return;
+        }
+        let key = format!("42/{}", 1usize | (1 << (usize::BITS - 2)));
+        for mode in ["invert", "gate", "once"] {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", NAME, "--nocapture"])
+                .env(INPUT, mode)
+                .env("WDB_REPLAY_SITE", &key)
+                .output()
+                .unwrap();
+            let err = String::from_utf8(out.stderr).unwrap();
+            assert!(out.status.success(), "{err}");
+            if mode == "once" {
+                assert!(err.is_empty(), "{err}");
+            } else {
+                assert_eq!(err.trim(), format!("WDB_REPLAY_APPLIED {key}"));
+            }
+        }
+    }
+
+    #[test]
     fn only_the_first_transition_at_the_selected_operand_changes() {
         const NAME: &str = "switches::only_the_first_transition_at_the_selected_operand_changes";
         const INPUT: &str = "WDB_TEST_TRANSITION_INITIAL";

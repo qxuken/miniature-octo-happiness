@@ -24,6 +24,7 @@ struct Instrument {
     bound: BTreeSet<usize>,
     tests: BTreeSet<String>,
     infer_callbacks: bool,
+    result_tail: Option<usize>,
 }
 
 impl Instrument {
@@ -42,7 +43,17 @@ impl Instrument {
 
     fn frame(&mut self, block: &syn::Block) {
         let count = self.bound.len();
+        // A direct tail expression inherits this frame's Result type.
+        // Do not infer the type of other collect() calls in the same body.
+        let outer = self.result_tail;
+        self.result_tail = match block.stmts.last() {
+            Some(syn::Stmt::Expr(syn::Expr::MethodCall(call), None)) => {
+                Some(call.method.span().byte_range().start)
+            }
+            _ => None,
+        };
         self.visit_block(block);
+        self.result_tail = outer;
         if self.bound.len() != count {
             self.edits.surround(
                 block.span().byte_range(),
@@ -70,7 +81,7 @@ fn ends_in_ok(c: &syn::ExprClosure) -> bool {
 
 fn result_type(output: &syn::ReturnType) -> bool {
     matches!(output, syn::ReturnType::Type(_, ty)
-        if matches!(ty.as_ref(), syn::Type::Path(p) if p.path.segments.last().is_some_and(|s| s.ident == "Result" || s.ident == "Observed")))
+        if matches!(ty.as_ref(), syn::Type::Path(p) if p.path.segments.last().is_some_and(|s| matches!(s.ident.to_string().as_str(), "Result" | "Observed" | "AppResult" | "DbResult"))))
 }
 
 impl<'a> Visit<'a> for Instrument {
@@ -93,6 +104,11 @@ impl<'a> Visit<'a> for Instrument {
     }
     fn visit_impl_item_fn(&mut self, f: &'a syn::ImplItemFn) {
         self.body(&f.sig, &f.block)
+    }
+    fn visit_trait_item_fn(&mut self, f: &'a syn::TraitItemFn) {
+        if let Some(block) = &f.default {
+            self.body(&f.sig, block);
+        }
     }
     fn visit_expr_call(&mut self, e: &'a syn::ExprCall) {
         // Immediate closures finish before the caller starts cleanup.
@@ -118,9 +134,12 @@ impl<'a> Visit<'a> for Instrument {
         // A map directly collected into Result has its own return
         // boundary. Do not attribute a failed element to the caller.
         if e.method == "collect"
-            && let Some(args) = &e.turbofish
-            && let Some(syn::GenericArgument::Type(syn::Type::Path(ty))) = args.args.first()
-            && ty.path.segments.last().is_some_and(|s| s.ident == "Result")
+            && match &e.turbofish {
+                Some(args) => matches!(args.args.first(),
+                    Some(syn::GenericArgument::Type(syn::Type::Path(ty)))
+                    if ty.path.segments.last().is_some_and(|s| s.ident == "Result")),
+                None => self.result_tail == Some(e.method.span().byte_range().start),
+            }
             && let syn::Expr::MethodCall(map) = e.receiver.as_ref()
             && map.method == "map"
             && map.args.len() == 1
@@ -174,7 +193,10 @@ impl<'a> Visit<'a> for Instrument {
 // running process, FFI boundary, pre-exec hook or native maintenance driver.
 fn allowed(target: &str, file: &str, owner: &str, test: &str) -> bool {
     if owner.contains("visit_")
-        || (file.ends_with("/discovery.rs") && !test.starts_with("catalog::"))
+        || (file.ends_with("/discovery.rs")
+            && !test.starts_with("catalog::")
+            && !(target == "weekend-decision-inventory::weekend-decision-inventory"
+                && test.starts_with("discovery::tests_local::")))
     {
         return false;
     }
@@ -183,6 +205,11 @@ fn allowed(target: &str, file: &str, owner: &str, test: &str) -> bool {
     }
     if target == "xtask::xtask" && local_fixture(test) {
         match file {
+            "xtask/src/mutations/windows_receipt.rs"
+                if owner == "coordinator" && test.starts_with("r1_plan::qualify::") =>
+            {
+                return true;
+            }
             "xtask/src/trace_process.rs"
                 if test.starts_with("maintenance_space::native::tests_workloads::") =>
             {
@@ -203,6 +230,21 @@ fn allowed(target: &str, file: &str, owner: &str, test: &str) -> bool {
         return false;
     }
     match file {
+        "xtask/src/macos_volume.rs" => {
+            owner == "retry_detach"
+                && test
+                    == "macos_volume::tests::detach_retries_only_clean_busy_and_requires_a_clean_success"
+        }
+        "xtask/src/monthly_workload.rs" => {
+            owner == "row"
+                && test
+                    == "monthly_workload::tests::revised_day_records_distinguish_receipt_resume_from_full_replay"
+        }
+        "xtask/src/study_upgrade.rs" => {
+            owner == "fixture"
+                && test
+                    == "study_upgrade::tests::fixture_requires_one_native_binary_seam_and_preserves_public_oracles"
+        }
         "xtask/src/qualification_net.rs" => matches!(owner, "ready_line" | "loopback_address"),
         "xtask/src/delivery.rs" => matches!(
             owner,
@@ -268,7 +310,7 @@ pub(super) fn prepare(
             continue;
         }
         let file = d["location"]["file"].as_str().unwrap();
-        if target == super::super::FUZZ && !file.starts_with(super::super::DERIVES) {
+        if target == super::super::FUZZ && !super::super::fuzz_include(file) {
             continue;
         }
         let owner = d["owner"].as_str().unwrap();
@@ -326,14 +368,20 @@ pub(super) fn prepare(
         .unwrap();
     let mut bound = BTreeSet::new();
     for file in inv["files"].as_object().unwrap().keys().filter(|f| {
-        f.starts_with(prefix)
-            || (target == super::super::FUZZ && f.starts_with(super::super::DERIVES))
+        f.starts_with(prefix) || (target == super::super::FUZZ && super::super::fuzz_include(f))
     }) {
         let path = copy.join(file);
         let src = fs::read_to_string(&path).unwrap();
         let mut edit = Instrument {
             sites: pending.remove(file.as_str()).unwrap_or_default(),
-            infer_callbacks: prefix == "examples/" || file == "xtask/src/coverage.rs",
+            infer_callbacks: prefix == "examples/"
+                || matches!(
+                    file.as_str(),
+                    "xtask/src/coverage.rs"
+                        | "xtask/src/delivery_matrix.rs"
+                        | "xtask/src/windows_faults.rs"
+                        | "xtask/src/apfs_exhaustion.rs"
+                ),
             tests: tests.clone(),
             ..Default::default()
         };
@@ -369,24 +417,70 @@ pub(super) fn prepare(
             output.push_str(include_str!("flow_probe.rs"));
             output.push_str("fn target_faults<E: 'static>() -> Option<Faults<E>> {");
             output.push_str(match target {
-                "xtask::xtask" => "let [a,b] = crate::replica_progress::replay_pair(); pair(a,b)",
-                "weekend-db::typed" => "use weekend_db::schema::Error; pair(Error::ReservedField(909), Error::UnknownField(910))",
-                "weekend-db::crdt_policy_migration" | "weekend-db::study_progress" => "use weekend_db::Error; pair(Error::Exhausted, Error::ForeignStore)",
+                // TOML's Display includes a trailing newline. Compare every
+                // byte of the real rendering instead of trimming a residual.
+                "xtask::xtask" => {
+                    r#"
+                    if std::any::TypeId::of::<E>() == std::any::TypeId::of::<toml::de::Error>() {
+                        let error = <toml::de::Error as serde::de::Error>::custom::<&str>;
+                        return pair(error("first TOML trial"), error("second TOML trial"));
+                    }
+                    let [a,b] = crate::replica_progress::replay_pair();
+                    pair(a,b)
+                "#
+                }
+                // The typed record's accessors return engine errors. Their
+                // owner wraps those variants in schema::Error::Engine via ?.
+                "weekend-db::typed" => {
+                    r#"
+                    use weekend_db::{Error as Engine, schema::Error};
+                    if let Some(mut faults) = pair::<E,_>(Engine::Exhausted, Engine::ForeignStore) {
+                        faults.labels = [Engine::Exhausted, Engine::ForeignStore]
+                            .map(|e| Error::Engine(e).to_string());
+                        return Some(faults);
+                    }
+                    pair(Error::ReservedField(909), Error::UnknownField(910))
+                "#
+                }
+                "typed-renamed-consumer::typed-renamed-consumer" => {
+                    "pair(db::Error::UniqueViolation(17),db::Error::UniqueViolation(19))"
+                }
+                "private-rust-consumer::private-rust-consumer" => {
+                    r#"
+                    use weekend_db::Error;
+                    use weekend_db_typed::Error::UniqueViolation;
+                    pair(UniqueViolation(17),UniqueViolation(19))
+                        .or_else(||pair(Error::Exhausted,Error::ForeignStore))
+                    "#
+                }
+                "weekend-db::crdt_policy_migration"
+                | "weekend-db::study_progress"
+                | "weekend-db::recovery_scale"
+                | "weekend-replicate::live_month"
+                | super::super::FUZZ => {
+                    "use weekend_db::Error; pair(Error::Exhausted, Error::ForeignStore)"
+                }
                 _ => "None",
             });
             output.push('}');
             output.push_str(
                 "fn other_error(_ty:std::any::TypeId,text:&'static str)->Box<dyn std::any::Any>{",
             );
-            if target != super::super::FUZZ && prefix != RESOURCE && prefix != "examples/" {
+            let standalone = matches!(
+                prefix,
+                RESOURCE
+                    | "crates/weekend-db-typed/tests/renamed/src/"
+                    | "examples/"
+                    | "apps/weekend-replicate/examples/"
+                    | "tools/soak/src/"
+                    | "tools/serialization-scale/src/"
+            );
+            if target != super::super::FUZZ && !standalone {
                 output.push_str("if _ty==std::any::TypeId::of::<serde_json::Error>(){return Box::new(serde_json::Error::io(std::io::Error::other(text)))}");
             }
             if target == "xtask::xtask" {
                 output.push_str(
                     r#"
-                    if _ty==std::any::TypeId::of::<toml::de::Error>() {
-                        return Box::new(<toml::de::Error as serde::de::Error>::custom(text));
-                    }
                     if _ty==std::any::TypeId::of::<regex::Error>() {
                         return Box::new(regex::Error::Syntax(text.into()));
                     }
@@ -399,7 +493,7 @@ pub(super) fn prepare(
             output.push_str(
                 if target == super::super::FUZZ || target.starts_with("weekend-decision-") {
                     "Box::new(syn::Error::new(proc_macro2::Span::call_site(),text))"
-                } else if prefix == RESOURCE || prefix == "examples/" {
+                } else if standalone {
                     "Box::new(text)"
                 } else {
                     "Box::new(anyhow::Error::msg(text))"
@@ -597,6 +691,65 @@ fn collected_elements_have_a_different_boundary_from_the_caller() {
     assert_eq!(edit.bound, BTreeSet::from([0, 1]));
     let out = edit.edits.emit(src);
     assert_eq!(out.matches("Frame::default()").count(), 2);
+    syn::parse_file(&out).unwrap();
+}
+
+#[test]
+fn only_the_direct_result_tail_infers_an_untyped_collection() {
+    let src = r#"
+        fn load() -> Result<Vec<u8>> {
+            let ignored: Option<Vec<_>> = xs.map(|x| Some(optional(x)?)).collect();
+            let _ = || { xs.map(|x| Some(optional(x)?)).collect() };
+            let _ = (|| -> Result<_> { xs.map(|x| Ok(inner(x)?)).collect() })();
+            rows.map(|x| { let value = check(x)?; Ok(value) }).collect()
+        }
+        fn skip() -> Option<Vec<u8>> { rows.map(|x| Some(optional(x)?)).collect() }
+    "#;
+    let mut edit = Instrument {
+        sites: src
+            .match_indices('?')
+            .enumerate()
+            .map(|(i, (at, _))| (at, i))
+            .collect(),
+        ..Default::default()
+    };
+    edit.visit_file(&syn::parse_file(src).unwrap());
+    assert_eq!(edit.bound, BTreeSet::from([2, 3]));
+    let out = edit.edits.emit(src);
+    assert_eq!(out.matches("Frame::default()").count(), 4);
+    syn::parse_file(&out).unwrap();
+}
+
+#[test]
+fn detach_replay_only_admits_the_scripted_retry_callback() {
+    let check = |owner, test| allowed("xtask::xtask", "xtask/src/macos_volume.rs", owner, test);
+    let fixture =
+        "macos_volume::tests::detach_retries_only_clean_busy_and_requires_a_clean_success";
+    assert!(check("retry_detach", fixture));
+    assert!(!check("detach", fixture));
+    assert!(!check("retry_detach", "macos_volume::tests::another"));
+}
+
+#[test]
+fn trait_defaults_bind_only_inside_supported_return_frames() {
+    let src = "trait Inspect {
+        fn required(&self) -> Result<()>;
+        fn rss(&self) -> Result<u64> { Ok(read()?.parse()?) }
+        fn optional(&self) -> Option<u64> { Some(read()?) }
+        async fn deferred(&self) -> Result<()> { poll()?; Ok(()) }
+    }";
+    let mut edit = Instrument {
+        sites: src
+            .match_indices('?')
+            .enumerate()
+            .map(|(i, (at, _))| (at, i))
+            .collect(),
+        ..Default::default()
+    };
+    edit.visit_file(&syn::parse_file(src).unwrap());
+    assert_eq!(edit.bound, BTreeSet::from([0, 1]));
+    let out = edit.edits.emit(src);
+    assert_eq!(out.matches("Frame::default()").count(), 1);
     syn::parse_file(&out).unwrap();
 }
 

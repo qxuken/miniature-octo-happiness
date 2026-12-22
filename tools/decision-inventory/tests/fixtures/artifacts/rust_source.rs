@@ -86,6 +86,9 @@ esac"#,
                     "source isolation container remains"
                 );
             } else {
+                assert!(
+                    matches!(&result, Ok(profile) if profile.info["owned_container_absent"] == true)
+                );
                 let profile = result?;
                 assert_eq!(
                     profile.packages,

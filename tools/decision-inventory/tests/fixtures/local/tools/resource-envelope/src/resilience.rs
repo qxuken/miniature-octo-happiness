@@ -64,6 +64,13 @@ mod tests_local {
         assert!(images[2] != images[3]);
         assert!(images[3] == images[4]);
         assert!(images[4] != images[5]);
+        let unsupported = std::panic::catch_unwind(|| first(&image, 6, &syncs));
+        assert!(unsupported.is_err());
+        let message = unsupported.err().unwrap();
+        assert_eq!(
+            message.downcast_ref::<&str>(),
+            Some(&"internal error: entered unreachable code")
+        );
     }
 
     #[test]
@@ -93,5 +100,181 @@ mod tests_local {
                 .as_u64(),
             Ok(3)
         );
+    }
+}
+
+#[cfg(test)]
+use offline::{Answer, image_check, snapshot};
+
+#[cfg(test)]
+mod offline {
+    use super::*;
+    use std::{
+        io,
+        os::unix::{fs::PermissionsExt, process::ExitStatusExt},
+        process::{ExitStatus, Output},
+    };
+
+    const OLD: u64 = 66_154_496;
+    const NEW: u64 = 63_074_304;
+    const ORPHAN: &str = ".wdb-compact-0123456789abcdef0123456789abcdef.tmp";
+
+    // Keep the complete comparison, but avoid printing two 60+ MiB slices
+    // when an intentional mutation chooses the wrong version.
+    #[derive(PartialEq)]
+    pub(super) struct Image(Vec<u8>);
+    impl Image {
+        pub(super) fn len(&self) -> usize {
+            self.0.len()
+        }
+        pub(super) fn as_slice(&self) -> &Self {
+            self
+        }
+    }
+    impl PartialEq<&Image> for Image {
+        fn eq(&self, other: &&Image) -> bool {
+            self.0 == other.0
+        }
+    }
+    impl std::fmt::Debug for Image {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            write!(f, "image({})", self.len())
+        }
+    }
+    pub(super) fn snapshot(p: impl AsRef<Path>) -> io::Result<Image> {
+        fs::read(p).map(Image)
+    }
+
+    pub(super) fn restore_image(path: &Path, _: Limits) -> io::Result<()> {
+        let temp = path.with_file_name("new");
+        fs::File::create_new(&temp)?.set_len(NEW)?;
+        fs::rename(temp, path)
+    }
+    pub(super) fn image_check(case: &Path, path: &Path, label: &str, revision: u64, changed: bool) {
+        assert_eq!(revision, 212);
+        assert!(!changed);
+        assert_eq!(path, case.join("store.wdb"));
+        let expected = match label {
+            "namespace_reopen_1" | "namespace_reopen_8" => OLD,
+            _ => NEW,
+        };
+        assert_eq!(fs::metadata(path).unwrap().len(), expected);
+        fs::File::create_new(case.parent().unwrap().join(label)).unwrap();
+    }
+
+    pub(super) trait Answer {
+        fn answer(&self) -> io::Result<Output>;
+    }
+    impl Answer for Command {
+        fn answer(&self) -> io::Result<Output> {
+            let args: Vec<_> = self.get_args().collect();
+            assert_eq!(args[2], "namespace-failure-child");
+            let case = Path::new(args[0]);
+            let image = Path::new(args[1]);
+            let env: std::collections::BTreeMap<_, _> = self
+                .get_envs()
+                .filter_map(|(k, v)| Some((k.to_str()?, v?.to_str()?)))
+                .collect();
+            assert_eq!(case, Path::new(env["WDB_NAMESPACE_DIRECTORY"]));
+            assert_eq!(image, case.join("store.wdb"));
+            assert_eq!(fs::metadata(image)?.len(), OLD);
+            let id = case.file_name().unwrap().to_str().unwrap();
+            let mut status = 0;
+            let (phase, code, raw, op, category) = match id {
+                "control" => (0, "EIO", 0, "", ""),
+                "disabled" => {
+                    status = 101;
+                    (0, "ENOSPC", 0, "", "")
+                }
+                "error-1" => (1, "ENOSPC", 28, "Exchange", "DiskFull"),
+                "error-2" => (2, "EDQUOT", libc::EDQUOT, "Sync", "Quota"),
+                "error-3" => (3, "EIO", 5, "Sync", "Other"),
+                "error-4" => (4, "ENOSPC", 28, "Remove", "DiskFull"),
+                "error-5" => (5, "EDQUOT", libc::EDQUOT, "Sync", "Quota"),
+                "error-6" => (6, "EIO", 5, "Sync", "Other"),
+                "error-7" => (7, "EIO", 5, "Exchange", "Other"),
+                "error-8" => (1, "EACCES", 13, "Exchange", "Permission"),
+                "error-9" => (4, "EACCES", 13, "Remove", "Permission"),
+                _ => panic!("unexpected trial"),
+            };
+            assert_eq!(env["WDB_NAMESPACE_ERRNO"], code);
+            assert_eq!(env["WDB_NAMESPACE_STEP"], phase.to_string());
+            assert_eq!(
+                args[3].to_str().unwrap(),
+                if status == 101 {
+                    "1".to_string()
+                } else {
+                    phase.to_string()
+                }
+            );
+            if phase == 1 {
+                fs::File::create_new(case.join(ORPHAN))?.set_len(NEW)?;
+            } else {
+                if matches!(phase, 2 | 3 | 4 | 7) {
+                    fs::hard_link(image, case.join(ORPHAN))?;
+                }
+                restore_image(image, limits(CORE))?;
+            }
+            let count = match phase {
+                0 => 6,
+                7 => 1,
+                n => n,
+            };
+            let mut err: String = (1..=count)
+                .map(|i| format!("namespace syscall {i}\n"))
+                .collect();
+            let out = if phase == 0 {
+                if status != 0 {
+                    err.push_str("expected namespace failure\n");
+                }
+                "namespace compaction completed\n".to_string()
+            } else {
+                let origin = if code == "EACCES" {
+                    fs::set_permissions(case, fs::Permissions::from_mode(0o500))?;
+                    "kernel"
+                } else {
+                    "fault"
+                };
+                err.push_str(&format!("namespace {origin} {phase} {raw}\n"));
+                format!("OutcomeUnknown {op} {category} {raw}\n")
+            };
+            Ok(Output {
+                status: ExitStatus::from_raw(status << 8),
+                stdout: out.into_bytes(),
+                stderr: err.into_bytes(),
+            })
+        }
+    }
+
+    #[cfg(test)]
+    mod tests_local {
+        use super::*;
+        struct Writable<'a>(&'a Path);
+        impl Drop for Writable<'_> {
+            fn drop(&mut self) {
+                for name in ["error-8", "error-9"] {
+                    let _ =
+                        fs::set_permissions(self.0.join(name), fs::Permissions::from_mode(0o700));
+                }
+            }
+        }
+        #[test]
+        fn namespace_replies_preserve_original_or_orphan_and_retry_every_phase() {
+            let tmp = crate::tests_local::Scratch::new("namespace-records");
+            let root = tmp.0.join("trials");
+            let _clean = Writable(&root);
+            let seed = tmp.0.join("seed");
+            fs::File::create_new(&seed).unwrap().set_len(OLD).unwrap();
+            native_failures(&root, &seed, &tmp.0.join("inert"));
+            assert_eq!(fs::metadata(seed).unwrap().len(), OLD);
+            assert!(root.join("namespace_control").is_file());
+            assert!(root.join("control/store.wdb").is_file());
+            for i in 1..=9 {
+                for kind in ["reopen", "retry"] {
+                    assert!(root.join(format!("namespace_{kind}_{i}")).is_file());
+                }
+            }
+            assert_eq!(fs::read_dir(&root).unwrap().count(), 20);
+        }
     }
 }

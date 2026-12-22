@@ -1,5 +1,5 @@
 #[cfg(all(test, target_os = "linux"))]
-mod tests_local {
+pub(super) mod tests_local {
     use super::*;
     use crate::{
         assurance::Campaign,
@@ -197,7 +197,7 @@ case "$1" in
   *) exit 9 ;;
 esac"#;
 
-    const FIXTURE: &str = r#"
+    pub(in crate::quota_host) const FIXTURE: &str = r#"
 stage=$2
 db=$3
 case "$stage" in
@@ -243,6 +243,22 @@ case "$stage" in
 esac
 /usr/bin/sed "s/\"pid\":12345/\"pid\":$$/" "$stage-$rev""#;
 
+    pub(in crate::quota_host) fn append_rows(root: &Path, source: &str) -> Result<()> {
+        for (stage, rev) in [
+            ("seed", 3),
+            ("inspect", 3),
+            ("inspect", 4),
+            ("retry", 4),
+            ("fail-sync", 3),
+            ("fail-slot-sync", 3),
+            ("fail-witness-sync", 3),
+        ] {
+            let row = crate::quota_append::expected(source, stage, rev, 12345, 5);
+            fs::write(root.join(format!("{stage}-{rev}")), row.to_string())?;
+        }
+        Ok(())
+    }
+
     fn replay(
         case: impl FnOnce(Calls<'_, '_>, Scratch, Guest, Mapping) -> Result<()>,
     ) -> Result<()> {
@@ -281,18 +297,7 @@ esac
             fs::set_permissions(&executable, fs::Permissions::from_mode(0o700))?;
             calls.tools.insert(name.into(), executable);
         }
-        for (stage, rev) in [
-            ("seed", 3),
-            ("inspect", 3),
-            ("inspect", 4),
-            ("retry", 4),
-            ("fail-sync", 3),
-            ("fail-slot-sync", 3),
-            ("fail-witness-sync", 3),
-        ] {
-            let row = crate::quota_append::expected("offline", stage, rev, 12345, 5);
-            fs::write(root.join(format!("{stage}-{rev}")), row.to_string())?;
-        }
+        append_rows(root, "offline")?;
         let directory = root.join(format!("weekend-quota-{}-1", "a".repeat(32)));
         fs::create_dir(&directory)?;
         let scratch = Scratch {
@@ -391,7 +396,56 @@ esac
                 "wrong private block node"
             );
             assert!(mapper.node.is_file());
+            assert!(
+                !fs::symlink_metadata(&mapper.node)?
+                    .file_type()
+                    .is_block_device()
+            );
             assert_eq!(fs::read_to_string(root.join("mounted"))?, "no\n");
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn missing_identity_at_maintenance_gate_cannot_arm_the_mapping() -> Result<()> {
+        replay(|mut calls, scratch, guest, mut mapper| {
+            let root = &guest.data;
+            let source = root.join("source.wdb");
+            fs::write(&source, b"original")?;
+            let shim = root.join("placeholder");
+            fs::write(&shim, b"offline")?;
+            fs::write(
+                &calls.tools["setpriv"],
+                "#!/bin/sh\necho ready writeback-backup $$ 11 22\nexec /bin/sleep 5\n",
+            )?;
+            let mut case = MaintenanceFault {
+                mapper: &mut mapper,
+                scratch: &scratch,
+                shim_hash: sha(&shim)?,
+                shim,
+                barrier: CopyBarrier::Slot,
+            };
+            let Err(error) = case.fail(&mut calls, &guest, &source, "backup") else {
+                panic!("malformed gate accepted")
+            };
+            assert_eq!(error.to_string(), "missing maintenance target readiness");
+            assert!(!scratch.directory.join("armed-backup").exists());
+            assert!(mapper.fault.is_none());
+            assert_eq!(fs::read(source)?, b"original");
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn retirement_of_an_absent_mapping_does_not_request_a_switch() -> Result<()> {
+        replay(|mut calls, scratch, guest, mapper| {
+            fs::write(guest.data.join("absent"), [])?;
+            fs::write(guest.data.join("mounted"), "no\n")?;
+            mapper.unmount(&mut calls, &scratch, true)?;
+            mapper.retire(&mut calls, &scratch)?;
+            assert_eq!(calls.c.evidence["mapper_absent"], true);
+            assert_eq!(calls.sequence, 4);
+            assert!(!guest.data.join("pending").exists());
             Ok(())
         })
     }
@@ -429,10 +483,11 @@ case "$7" in
     /bin/mv replacement source.wdb
     file=source.wdb
     label=writeback-compact ;;
-  WDB_WRITEBACK_BARRIER=data)
+  WDB_WRITEBACK_BARRIER=data|WDB_WRITEBACK_BARRIER=slot)
     name=failed-backup.wdb
     file=$name
     : >"$file"
+    if test "$7" = WDB_WRITEBACK_BARRIER=slot; then /usr/bin/truncate -s 63074304 "$file"; fi
     label=writeback-backup ;;
   *) exit 9 ;;
 esac
@@ -462,7 +517,7 @@ fi"#;
                 let file = fs::File::create(root.join("replacement"))?;
                 file.set_len(63_074_304)?;
                 file.set_permissions(fs::Permissions::from_mode(0o640))?;
-            } else {
+            } else if barrier == CopyBarrier::Data {
                 fs::write(
                     &calls.tools["filefrag"],
                     "#!/bin/sh\necho '0: 0.. 7: 80.. 87: 8: unwritten,last'\n",
@@ -496,9 +551,18 @@ fi"#;
                     b"old image"
                 );
             } else {
-                assert_eq!(report["sector"], 80);
+                assert_eq!(
+                    report["sector"],
+                    if barrier == CopyBarrier::Slot { 88 } else { 80 }
+                );
                 assert_eq!(report["failed_block_zero"], true);
-                assert_eq!(report["failed_header_zero"], true);
+                assert_eq!(
+                    report.get("failed_header_zero").is_some(),
+                    barrier == CopyBarrier::Data
+                );
+                if barrier == CopyBarrier::Data {
+                    assert_eq!(report["failed_header_zero"], true);
+                }
                 assert_eq!(target, root.join("failed-backup.wdb"));
                 assert_eq!(fs::read(source)?, b"old image");
             }
@@ -514,4 +578,46 @@ fi"#;
     fn backup_failure_leaves_zero_header_and_untouched_source() -> Result<()> {
         maintenance(CopyBarrier::Data, "backup")
     }
+    #[test]
+    fn failed_slot_is_distinct_from_a_zero_header() -> Result<()> {
+        maintenance(CopyBarrier::Slot, "backup")
+    }
+}
+
+// Only the two device stat calls are scripted in the disposable Linux build.
+// Never stat a real device, create a block node or change a kernel mapping.
+// The original identity, geometry, ownership and retirement checks still run.
+struct DeviceReport(Option<u64>);
+impl DeviceReport {
+    fn file_type(&self) -> &Self {
+        self
+    }
+    fn is_block_device(&self) -> bool {
+        self.0.is_some()
+    }
+    fn rdev(&self) -> u64 {
+        self.0.unwrap()
+    }
+}
+fn loop_meta(scratch: &Scratch, device: &str) -> Result<DeviceReport> {
+    let root = scratch.directory.parent().context("missing fixture root")?;
+    ensure!(
+        super::simulated::is_controller(root)
+            && device == "/dev/loop7"
+            && root.join("attached").is_file(),
+        "unowned loop transcript"
+    );
+    Ok(DeviceReport(Some(libc::makedev(7, 7))))
+}
+fn node_meta(node: &Path) -> Result<DeviceReport> {
+    let stat = fs::symlink_metadata(node)?;
+    ensure!(stat.is_file(), "expected a private regular transcript");
+    let root = node
+        .parent()
+        .and_then(Path::parent)
+        .context("missing fixture root")?;
+    let valid = super::simulated::is_controller(root)
+        && node == super::scratch_path(root).join("block")
+        && fs::read(node)? == b"253:9";
+    Ok(DeviceReport(valid.then(|| libc::makedev(253, 9))))
 }

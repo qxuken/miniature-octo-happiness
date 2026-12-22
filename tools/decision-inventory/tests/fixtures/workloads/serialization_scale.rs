@@ -106,6 +106,105 @@ mod tests_workloads {
     use offline_tools::{script, setup};
     #[cfg(unix)]
     #[test]
+    fn offline_worker_records_configuration_even_when_the_first_build_fails() -> Result<()> {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "scale-worker")?;
+        let root = tmp.path();
+        let context = setup(root, "if test \"$1\" = -V;then echo fixture;else exit 1;fi");
+        let source = root.join("src-copy");
+        fs::create_dir(&source)?;
+        fs::write(source.join("lib.rs"), "fn f(){}")?;
+        fs::create_dir_all(root.join("home"))?;
+        let config = root.join("home/config.toml");
+        fs::write(&config, "[net]\noffline=true\n")?;
+        let output = root.join("worker-report");
+        let result = run(
+            &context,
+            Options {
+                output: output.clone(),
+                revision: "HEAD".into(),
+                axis: Axis::History,
+                worker: Some(source),
+                docker_image: None,
+            },
+        );
+        assert!(result.is_err());
+        let proof = delivery::read_json(&output.join("evidence.json"))?;
+        assert_eq!(proof["verified"], false);
+        assert!(proof["workload"].is_null());
+        assert_eq!(
+            proof["cargo_configuration_sha256"][config.to_str().unwrap()],
+            sha(&config)?
+        );
+        assert!(output.join("build-clean.stdout.log").is_file());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn offline_archived_history_requires_exact_copyback_and_volume_retirement() -> Result<()> {
+        let temp = crate::support::Scratch::new(&std::env::temp_dir(), "scale-copy")?;
+        let root = temp.path();
+        let context = setup(root, "exit 1");
+        let result = offline_tools::container(&context)?;
+        let seed = root.join("expected");
+        for name in [
+            "Cargo.toml",
+            "Cargo.lock",
+            "src/lib.rs",
+            "src/version.rs",
+            "tools/README",
+            "replicate/src/main.rs",
+            "replicate/Cargo.toml",
+        ] {
+            fs::create_dir_all(seed.join(name).parent().unwrap())?;
+            fs::copy(root.join(name), seed.join(name))?;
+        }
+        for name in OVERLAY {
+            for dir in [root, seed.as_path()] {
+                let f = dir.join(DRIVER).join(name);
+                fs::create_dir_all(f.parent().unwrap())?;
+                fs::write(f, name)?;
+            }
+        }
+        fs::write(result.join("history.log"), "retained")?;
+        let proof = json!({"passed":true,"verified":true,"artifact_sha256":inventory(&result,&[])?,
+            "workload":{"axis":"history","source_hashes":inventory(&seed,&[])?}});
+        fs::write(result.join("evidence.json"), serde_json::to_vec(&proof)?)?;
+        for valid in [true, false] {
+            let output = root.join(if valid { "copy" } else { "stale" });
+            if !valid {
+                fs::write(result.join("history.log"), "different")?;
+            }
+            let outcome = run(
+                &context,
+                Options {
+                    output: output.clone(),
+                    revision: "HEAD".into(),
+                    axis: Axis::History,
+                    worker: None,
+                    docker_image: Some("fixture".into()),
+                },
+            );
+            if valid {
+                assert!(outcome.is_ok(), "{outcome:?}");
+            } else {
+                assert_eq!(
+                    outcome.unwrap_err().to_string(),
+                    "copied serialization evidence mismatch"
+                );
+            }
+            let report = delivery::read_json(&output.join("evidence.json"))?;
+            assert_eq!(report["verified"], valid);
+            if valid {
+                assert_eq!(report["workload"], proof["workload"]);
+            }
+            assert_eq!(report["docker"]["cleanup_verified"], true);
+            offline_tools::assert_retired(root)?;
+        }
+        Ok(())
+    }
+    #[cfg(unix)]
+    #[test]
     fn paired_driver_replays_all_six_shapes_from_an_archived_revision() {
         let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "scale-pairs").unwrap();
         let root = tmp.path();
@@ -248,6 +347,73 @@ pub(crate) mod offline_tools {
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, format!("#!/bin/sh\nset -eu\n{body}\n")).unwrap();
         fs::set_permissions(file, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+
+    // Materialize only the tiny Git fixture. The controller stages the tracked
+    // files itself and supervises all commands against this private transcript.
+    pub(crate) fn container(run: &Run) -> Result<PathBuf> {
+        let root = &run.root;
+        let bin = root.join("transcripts");
+        fs::create_dir(root.join("xtask"))?;
+        fs::write(root.join("xtask/build.rs"), "fn main(){}")?;
+        for args in [
+            ["read-tree", "HEAD"],
+            ["checkout-index", "--all"],
+            ["add", "xtask/build.rs"],
+        ] {
+            ensure!(
+                std::process::Command::new("/usr/bin/git")
+                    .current_dir(root)
+                    .env_clear()
+                    .envs(&run.env)
+                    .args(args)
+                    .status()?
+                    .success()
+            );
+        }
+        script(
+            &bin.join("docker"),
+            r#"
+case "$1" in
+    image) test "$4" = fixture; printf 'sha256:%064d\n' 1 ;;
+    volume)
+        case "$2" in
+          create) echo "$3" > "$FIXTURES/volume" ;;
+          rm) test "$3" = "$(cat "$FIXTURES/volume")"; echo volume-retired >> "$FIXTURES/steps" ;;
+          ls) echo unrelated-volume ;;
+          *) exit 2 ;;
+        esac ;;
+    run)
+        test "$2" = --pull=never
+        test "$3" = --network=none
+        while test "$1" != --name; do shift; done
+        echo "$2" > "$FIXTURES/name"
+        test "$2-data" = "$(cat "$FIXTURES/volume")"
+        echo run > "$FIXTURES/steps" ;;
+    cp)
+        case "$2" in
+          "$(cat "$FIXTURES/name")":/data/results|"$(cat "$FIXTURES/name")":/data/work/result) ;;
+          *) exit 3 ;;
+        esac
+        cp -R "$FIXTURES/result" "$3"
+        echo copied >> "$FIXTURES/steps" ;;
+    rm) test "$3" = "$(cat "$FIXTURES/name")";echo container-retired >> "$FIXTURES/steps" ;;
+    ps) echo unrelated-container ;;
+    *) exit 1 ;;
+esac
+"#,
+        );
+        let result = bin.join("result");
+        fs::create_dir(&result)?;
+        Ok(result)
+    }
+
+    pub(crate) fn assert_retired(root: &Path) -> Result<()> {
+        assert_eq!(
+            fs::read_to_string(root.join("transcripts/steps"))?,
+            "run\ncopied\ncontainer-retired\nvolume-retired\n"
+        );
+        Ok(())
     }
 
     pub(crate) fn setup(root: &Path, cargo: &str) -> Run {

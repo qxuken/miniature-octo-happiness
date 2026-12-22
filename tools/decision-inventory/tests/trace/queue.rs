@@ -2,6 +2,115 @@
 //! suggestion for review. Only the ledger and replay can close a site.
 use super::super::{Model, observations};
 use super::*;
+use std::fmt::Write;
+
+// Split the already checked queue into review material and follow-up work.
+// A draft is local text only. Recording it still requires review and the
+// independently supervised pinned replay.
+#[derive(Default)]
+struct Work {
+    drafts: Vec<String>,
+    pending: BTreeMap<(String, String, String, String), Vec<String>>,
+}
+
+impl Work {
+    fn add(&mut self, d: &Value, next: &str, missing: &[String; 2], proposal: &str, files: &Value) {
+        let id = d["id"].as_str().unwrap();
+        let loc = &d["location"];
+        let file = loc["file"].as_str().unwrap();
+        let target = d["target"].as_str().unwrap();
+        let owner = d["owner"].as_str().unwrap();
+        let kind = d["kind"].as_str().unwrap();
+        if next != "review-binding" {
+            self.pending
+                .entry((next.into(), target.into(), file.into(), owner.into()))
+                .or_default()
+                .push(id.into());
+            return;
+        }
+        let ledger = match contract(kind) {
+            "loops" => "tooling-loops.md",
+            "propagation" => "tooling-propagation.md",
+            "results" => "tooling-observed-tier-a.md",
+            _ => unreachable!(),
+        };
+        assert!(!proposal.is_empty());
+        for field in [target, file, owner, kind, proposal] {
+            assert!(!field.contains(['|', '\t', '\r', '\n']));
+        }
+        let span = format!(
+            "{}:{}–{}:{} | {}..{}",
+            loc["line"],
+            loc["column"],
+            loc["end_line"],
+            loc["end_column"],
+            loc["start_byte"],
+            loc["end_byte"]
+        );
+        let hash = files[file].as_str().unwrap();
+        self.drafts.push(format!(
+            "{ledger}\t{id}\t{hash}\t{}\t{}\t| E | {target} | {file}:{span} | {kind} | {owner} | {proposal} |\n",
+            missing[0], missing[1]
+        ));
+    }
+
+    fn reports(self) -> (String, String) {
+        let mut drafts =
+            String::from("ledger\tid\tfile_sha256\tdebug_missing\trelease_missing\tdraft\n");
+        drafts.extend(self.drafts);
+        let mut batches = String::from("batch\tsites\taction\ttarget\tfile\towner\tid\n");
+        let mut groups = self.pending.into_iter().collect::<Vec<_>>();
+        // Stable ties preserve the target, file and owner ordering.
+        groups.sort_by_key(|(_, ids)| std::cmp::Reverse(ids.len()));
+        for (i, ((action, target, file, owner), ids)) in groups.into_iter().enumerate() {
+            for id in &ids {
+                writeln!(
+                    batches,
+                    "{}\t{}\t{action}\t{target}\t{file}\t{owner}\t{id}",
+                    i + 1,
+                    ids.len()
+                )
+                .unwrap();
+            }
+        }
+        (drafts, batches)
+    }
+}
+
+#[test]
+fn stale_proposals_and_same_named_owners_in_other_targets_stay_separate() {
+    let mut work = Work::default();
+    let files = json!({"file.rs":"digest"});
+    for (id, target, next) in [
+        ("a", "one", "add-input"),
+        ("b", "two", "add-input"),
+        ("c", "two", "add-input"),
+        ("d", "two", "check-witness"),
+        ("e", "two", "review-binding"),
+    ] {
+        let d = json!({"id":id,"target":target,"kind":"try_propagation","owner":"run",
+            "location":{"file":"file.rs","line":1,"column":3,"end_line":1,"end_column":4,"start_byte":2,"end_byte":3}});
+        work.add(
+            &d,
+            next,
+            &["residual".into(), "".into()],
+            "propagate=t::x",
+            &files,
+        );
+    }
+    let (drafts, batches) = work.reports();
+    assert_eq!(drafts.lines().count(), 2);
+    assert!(drafts.ends_with("tooling-propagation.md\te\tdigest\tresidual\t\t| E | two | file.rs:1:3–1:4 | 2..3 | try_propagation | run | propagate=t::x |\n"));
+    assert_eq!(batches.lines().count(), 5);
+    assert!(
+        batches
+            .lines()
+            .nth(1)
+            .unwrap()
+            .starts_with("1\t2\tadd-input\ttwo\t")
+    );
+    assert!(batches.contains("3\t1\tcheck-witness\ttwo\tfile.rs\trun\td\n"));
+}
 
 fn witnessed(obs: &Value, id: &str, binding: &str) -> bool {
     let Some(by_code) = obs["witnesses"][id].as_object() else {
@@ -134,7 +243,7 @@ fn queue_requires_the_named_test_at_the_required_outcome_in_both_builds() {
 #[test]
 #[ignore = "after all three discovery comparisons, before editing the ledgers"]
 fn review_queue() {
-    use std::fmt::Write;
+    let mut work = Work::default();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/r1");
     let read = |p: &Path| -> Value { serde_json::from_slice(&fs::read(p).unwrap()).unwrap() };
     let inv = read(&root.join("review/inventory.json"));
@@ -214,6 +323,7 @@ fn review_queue() {
         *counts.entry(next).or_insert(0usize) += 1;
         let owner = d["owner"].as_str().unwrap();
         let proposal = proposal.unwrap_or("");
+        work.add(d, next, &missing, proposal, &inv["files"]);
         assert!(
             [id, owner, proposal]
                 .iter()
@@ -227,5 +337,8 @@ fn review_queue() {
         .unwrap();
     }
     println!("Review queue {counts:?}");
+    let (drafts, batches) = work.reports();
+    fs::write(dir.join("review-drafts.tsv"), drafts).unwrap();
+    fs::write(dir.join("review-batches.tsv"), batches).unwrap();
     fs::write(dir.join("review-queue.tsv"), output).unwrap();
 }

@@ -62,4 +62,118 @@ esac
         assert!(!output.join("client-credentials/key.der").exists());
         assert_eq!(fs::read(output.join("primary.wdb")).unwrap(), b"source");
     }
+    impl Campaign<'_> {
+        pub(super) fn replay_ready<T, R>(
+            &mut self,
+            args: Vec<OsString>,
+            label: &str,
+            _limits: (Duration, f64),
+            wait: bool,
+            parse: impl FnOnce(&str) -> Result<R>,
+            action: impl FnOnce(&mut Self, R) -> Result<T>,
+        ) -> Result<T> {
+            ensure!(
+                label == "linux-follower"
+                    && wait
+                    && args[4] == "serve"
+                    && args.last().unwrap() == "63",
+                "invalid month command"
+            );
+            self.evidence["offline_fixture"] = json!(true);
+            let ready = parse("ready 0.0.0.0:43183")?;
+            action(self, ready)
+        }
+    }
+    #[test]
+    fn offline_month_checks_reopened_receipt_and_exact_selected_image() -> Result<()> {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "month-receipt")?;
+        let root = tmp.path();
+        let context = setup(
+            root,
+            r#"
+while test "$1" != --target-dir;do shift;done
+mkdir -p "$2/release/examples"
+cp "$FIXTURES/app" "$2/release/weekend-replicate"
+cp "$FIXTURES/app" "$2/release/examples/live_month"
+"#,
+        );
+        let bin = root.join("transcripts");
+        fs::write(bin.join("snapshot"), [b'x'; 4096])?;
+        let digest = sha(&bin.join("snapshot"))?;
+        fs::write(bin.join("hash"), &digest)?;
+        let mut csv = HEADER.to_owned();
+        for day in 1..=31 {
+            let rev = if day == 31 { 93 } else { day * 3 + 2 };
+            let lost = matches!(day, 7 | 14 | 21 | 28);
+            let shipped = if lost { String::new() } else { rev.to_string() };
+            let gap = i32::from(day != 31);
+            csv.push_str(&format!(
+                "\n{day},{},{rev},{shipped},{rev},{gap},4096,0,0,1,0,1,1,1,{digest}",
+                rev + gap
+            ));
+        }
+        fs::write(bin.join("month"), csv)?;
+        script(
+            &bin.join("app"),
+            r#"
+case "$1" in
+keygen) mkdir "$2";echo placeholder > "$2/key.der";echo public > "$2/cert.der" ;;
+seed) printf source > "$2"; echo 11111111111111111111111111111111 ;;
+send) mkdir "$3"; cp "$FIXTURES/snapshot" "$3/snapshot-31.wdb";cat "$FIXTURES/month" ;;
+*) exit 1 ;;
+esac
+"#,
+        );
+        script(
+            &bin.join("docker"),
+            r#"
+hash=$(cat "$FIXTURES/hash")
+case "$1" in
+image) echo "$4" ;;
+run|volume|rm|ps) exit 0 ;;
+cp)
+    case "$2" in
+    *:/data/follower/replica-1.wdb|*:/data/build/*) cp "$FIXTURES/snapshot" "$3" ;;
+    *:/data/server-credentials/cert.der) echo public > "$3" ;;
+    */cert.der) test -s "$2" ;;
+    *) exit 2 ;;
+    esac ;;
+exec)
+    case "$3" in
+    findmnt) echo 'ext4 fixture /data' ;;
+    sha256sum) printf '%s  %s\n' "$hash" "$4" ;;
+    /data/build/*)
+       case "$4" in
+       verify-follower) echo "reopened revision=93 retained=31 digest=$hash" ;;
+       status) echo 'selected_slot=Some(1)';echo "follower durable_revision=93 stream=11111111111111111111111111111111 digest=$hash" ;;
+       keygen|follower-init) exit 0 ;;
+       *) exit 3 ;;
+       esac ;;
+    *) echo fixture ;;
+    esac ;;
+*) exit 1 ;;
+esac
+"#,
+        );
+        let output = root.join("out");
+        let result = run(
+            &context,
+            Options {
+                output: output.clone(),
+                image: format!("sha256:{}", "a".repeat(64)),
+                source: "HEAD".into(),
+            },
+        );
+        assert!(result.is_ok(), "{result:?}");
+        let evidence = crate::delivery::read_json(&output.join("evidence.json"))?;
+        assert_eq!(evidence["offline_fixture"], true);
+        assert_eq!(evidence["month"]["lost_reply_days"], json!([7, 14, 21, 28]));
+        assert_eq!(evidence["reopened_receipt"]["revision"], 93);
+        assert_eq!(evidence["reopened_receipt"]["digest"], digest);
+        assert_eq!(evidence["selected_image_equals_export"], true);
+        assert_eq!(evidence["docker"]["cleanup_verified"], true);
+        assert!(!output.join("client-credentials/key.der").try_exists()?);
+        assert_eq!(sha(&output.join("selected-follower.wdb"))?, digest);
+        Ok(())
+    }
 }

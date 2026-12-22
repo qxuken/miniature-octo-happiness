@@ -3,6 +3,112 @@ pub(crate) mod tests_artifacts {
     use super::*;
     use crate::support::Scratch;
     use std::os::unix::fs::PermissionsExt;
+    #[test]
+    fn reports_bind_default_paths_and_every_extra_object() -> Result<()> {
+        let temp = Scratch::new(&std::env::temp_dir(), "default-objects")?;
+        let root = temp.path();
+        let driver = fixture(root)?;
+        let extra = root.join("bin/third");
+        fs::write(&extra, "data")?;
+        let row = json!({"reason":"compiler-artifact","executable":extra});
+        let build = root.join("build");
+        fs::write(&build, format!("{row}\n{}", fs::read_to_string(&build)?))?;
+        let status = run(
+            &driver,
+            Options {
+                mode: Mode::Line,
+                scope: Scope::Library,
+                fixture_only: false,
+                toolchain: None,
+                output: None,
+            },
+        );
+        assert!(status.is_ok(), "{status:?}");
+        let output = root.join("target/coverage");
+        let text = fs::read_to_string(output.join("report.txt"))?;
+        assert_eq!(text.matches(" -object ").count(), 2);
+        assert!(!text.contains("--show-branch-summary"));
+        for name in ["driver", "calibration", "third"] {
+            assert!(text.contains(root.join("bin").join(name).to_str().unwrap()));
+        }
+        let proof: Value = serde_json::from_slice(&fs::read(output.join("evidence.json"))?)?;
+        let args = |step: &str| {
+            proof["commands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["name"] == step)
+                .unwrap()["argv"]
+                .clone()
+        };
+        assert_eq!(args("rustc-version"), json!(["rustc", "-vV"]));
+        assert!(!args("html").to_string().contains("--show-"));
+        assert!(args("test-build").to_string().contains("--lib"));
+        Ok(())
+    }
+    #[test]
+    fn fixture_only_checks_each_case_without_reporting_workspace_results() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "coverage-branch")?;
+        let root = tmp.path();
+        let driver = fixture(root)?;
+        let status = run(
+            &driver,
+            Options {
+                mode: Mode::Branch,
+                scope: Scope::Workspace,
+                fixture_only: true,
+                toolchain: Some("fixture".into()),
+                output: Some("proof".into()),
+            },
+        );
+        assert!(status.is_ok(), "{status:?}");
+        let proof: Value = serde_json::from_slice(&fs::read(root.join("proof/evidence.json"))?)?;
+        assert_eq!(proof["mode"], "branch");
+        assert_eq!(proof["status"], "calibrated");
+        assert_eq!(proof["calibration"].as_object().unwrap().len(), 3);
+        assert!(proof.get("totals").is_none());
+        assert!(!root.join("proof/report.txt").exists());
+        assert_eq!(
+            proof["rustflags"],
+            json!(["-C", "instrument-coverage", "-Z", "coverage-options=branch"])
+        );
+        let cases = &proof["calibration"];
+        assert!(validate_calibration(&cases["complete"], Mode::Branch, "other").is_err());
+        Ok(())
+    }
+    #[test]
+    fn library_scope_excludes_workspace_apps_and_binds_real_and_logical_registry_paths()
+    -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "coverage-alias")?;
+        let root = tmp.path();
+        let mut driver = fixture(root)?;
+        let home = root.join("home");
+        let registry = root.join("actual");
+        fs::create_dir(&home)?;
+        fs::create_dir(&registry)?;
+        std::os::unix::fs::symlink(&registry, home.join("registry"))?;
+        driver.env.insert(path("CARGO_HOME"), path(&home));
+        let policy = exclusions(&driver)?;
+        let suffixes = policy
+            .strip_prefix(EXCLUSIONS)
+            .unwrap()
+            .split('|')
+            .skip(1)
+            .collect::<Vec<_>>();
+        assert_eq!(suffixes.len(), 2);
+        assert!(suffixes[0].ends_with("/actual/"));
+        assert!(suffixes[1].ends_with("/home/registry/"));
+        fs::create_dir(root.join("apps"))?;
+        fs::write(root.join("apps/example.rs"), "")?;
+        let doc = json!({"data":[{"totals":{},"files":[{"filename":"apps/example.rs"}]}]});
+        let inputs = json!({"apps/example.rs":"pin"});
+        assert!(coverage_files(root, &doc, Scope::Library, &inputs).is_err());
+        assert_eq!(
+            coverage_files(root, &doc, Scope::Workspace, &inputs).ok(),
+            Some(vec![String::from("apps/example.rs")])
+        );
+        Ok(())
+    }
 
     // Exercise only the orchestration and acceptance rules. These local
     // programs describe a synthetic transcript, never a measured toolchain.
@@ -196,6 +302,12 @@ esac"#,
         let tmp = Scratch::new(&std::env::temp_dir(), "coverage-probe")?;
         let driver = fixture(tmp.path())?;
         for (name, command, mode, unsupported) in [
+            (
+                "stable",
+                r#"printf '%s\n' 'error: the option `Z` is only accepted on the nightly compiler' >&2; exit 1"#,
+                Mode::Condition,
+                true,
+            ),
             (
                 "line",
                 r#"printf '%s\n' 'error: unknown codegen option: `instrument-coverage`' >&2; exit 1"#,

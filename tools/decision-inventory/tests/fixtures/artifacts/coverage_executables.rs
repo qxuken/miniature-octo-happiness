@@ -2,6 +2,115 @@
 mod tests_artifacts {
     use super::*;
     use crate::{coverage::tests_artifacts::fixture, support::Scratch};
+    #[test]
+    fn all_eligible_objects_receive_separate_reports_and_preserve_loader_search_order() -> Result<()>
+    {
+        use crate::coverage::tests_artifacts::script;
+        let tmp = Scratch::new(&std::env::temp_dir(), "all-reports")?;
+        let root = tmp.path();
+        let mut driver = fixture(root)?;
+        let original = root.join("inherited");
+        driver.env.insert(path("LD_LIBRARY_PATH"), path(&original));
+        let bin = root.join("bin");
+        for name in ["first", "last"] {
+            script(
+                &bin.join(name),
+                r#"printf '%s' "$LD_LIBRARY_PATH" > "$FIXTURE/search"
+exec "$FIXTURE/bin/driver""#,
+            )?;
+        }
+        let object = |name: &str| json!({"reason":"compiler-artifact","executable":bin.join(name),"profile":{"test":true},"target":{"name":name,"kind":["bin"]},"package_id":"example"});
+        fs::write(
+            root.join("build"),
+            format!(
+                "{}\n{}\n{{\"reason\":\"build-finished\",\"success\":true}}",
+                object("last"),
+                object("first")
+            ),
+        )?;
+        let status = run(
+            &driver,
+            Options {
+                output: "proof".into(),
+                toolchain: "fixture".into(),
+                mode: BranchMode::Branch,
+                select: vec![],
+                timeout: 5,
+            },
+        );
+        assert!(status.is_ok(), "{status:?}");
+        let summary: Value = serde_json::from_slice(&fs::read(root.join("proof/evidence.json"))?)?;
+        assert_eq!(
+            summary["flags"],
+            json!(["-C", "instrument-coverage", "-Z", "coverage-options=branch"])
+        );
+        assert_eq!(summary["results"].as_array().unwrap().len(), 2);
+        for (i, name) in ["first", "last"].into_iter().enumerate() {
+            let row = &summary["results"][i];
+            assert_eq!(row["label"], format!("sample::{name}"));
+            assert_eq!(row["status"], "measured-parent-object");
+            assert_eq!(row["parent_profiles"][0]["pid"], row["pid"]);
+            let receipt: Value = serde_json::from_slice(&fs::read(
+                root.join(format!("proof/object-{i:03}/evidence.json")),
+            )?)?;
+            assert_eq!(row, &receipt);
+        }
+        assert_eq!(
+            std::env::split_paths(&fs::read_to_string(root.join("search"))?).collect::<Vec<_>>(),
+            [
+                root.join("lib/rustlib/fixture/lib"),
+                root.join("proof/build/debug/deps"),
+                original
+            ]
+        );
+        Ok(())
+    }
+    #[test]
+    fn selected_label_skips_other_valid_harnesses() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "selected-report")?;
+        let root = tmp.path();
+        let driver = fixture(root)?;
+        let build = root.join("build");
+        let bytes = fs::read_to_string(&build)?.replace("\"test\":false", "\"test\":true");
+        fs::write(build, bytes)?;
+        let status = run(
+            &driver,
+            Options {
+                output: "proof".into(),
+                toolchain: "fixture".into(),
+                mode: BranchMode::Condition,
+                select: vec!["sample::driver".into()],
+                timeout: 5,
+            },
+        );
+        assert!(status.is_ok(), "{status:?}");
+        let report: Value = serde_json::from_slice(&fs::read(root.join("proof/evidence.json"))?)?;
+        assert_eq!(report["artifacts"][0]["eligible"], true);
+        assert_eq!(report["artifacts"][0]["selected"], false);
+        assert_eq!(report["artifacts"][0]["unqualified_reason"], "not selected");
+        assert_eq!(report["results"].as_array().unwrap().len(), 1);
+        assert_eq!(report["results"][0]["label"], "sample::driver");
+        Ok(())
+    }
+
+    #[test]
+    fn zero_denominator_with_a_covered_branch_is_rejected() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "bad-branches")?;
+        let root = tmp.path();
+        let driver = fixture(root)?;
+        let mut c = Campaign::detached(&driver, Path::new("proof"), "impossible branch count")?;
+        let binary = root.join("bin/driver");
+        c.evidence["exclusions"] = json!("");
+        fs::write(
+            root.join("export"),
+            r#"{"data":[{"totals":{"branches":{"count":0,"covered":1}}}]}"#,
+        )?;
+        let item = json!({"object":binary,"object_sha256":sha(&binary)?,"cwd":root,"label":"sample::driver"});
+        let result = execute(&mut c, &item, 0, &root.join("lib/rustlib/fixture/bin"), 5)?;
+        assert_eq!(result["status"], "rejected");
+        assert!(result.get("measured_files").is_none());
+        Ok(())
+    }
 
     #[test]
     fn only_selected_test_binaries_contribute_a_parent_profile() -> Result<()> {

@@ -2,6 +2,53 @@
 mod tests_workloads {
     use super::*;
     #[test]
+    fn offline_legacy_windows_fixture_rewrites_only_unique_platform_inputs() -> Result<()> {
+        let legacy = r#"#![cfg(any(target_os = "macos", target_os = "linux"))]
+use std::{
+    os::unix::fs::{DirBuilderExt, PermissionsExt},
+    fs,
+};
+impl Peer {
+    fn new(
+        log: &Log,
+    ) -> Self {
+        let path = std::env::temp_dir().join("case");
+        fs::DirBuilder::new().mode(0o700).create(&path).unwrap();
+        let active = path.join("current");
+        fs::DirBuilder::new().mode(0o700).create(&active).unwrap();
+    fs::set_permissions(active.join("key.der"), fs::Permissions::from_mode(0o600)).unwrap();
+        Self(Command::new(BIN))
+    }
+}
+#[test]
+fn persistent_study_progress_survives_interrupted_credential_cutover() {}
+"#;
+        let generated = fixture(legacy, "fn check() {}", true)?;
+        assert!(generated.contains("#![cfg(windows)]"));
+        assert!(generated.contains("STUDY_UPGRADE_RUNTIME"));
+        assert!(generated.contains("Command::new(binary)"));
+        assert!(generated.contains("fs::create_dir(&path)"));
+        assert!(generated.contains("fs::create_dir(&active)"));
+        assert!(!generated.contains("unix::"));
+        assert!(!generated.contains("set_permissions"));
+        assert_eq!(
+            fixture(&legacy.replace("0o600", "0o644"), "", true)
+                .unwrap_err()
+                .to_string()
+                .split(':')
+                .next(),
+            Some("study fixture seam differs")
+        );
+        let native = fixture(
+            include_str!("../../apps/study-peer/tests/credential_rotation.rs"),
+            "",
+            true,
+        )?;
+        assert!(native.contains("STUDY_UPGRADE_RUNTIME"));
+        assert!(native.contains("#[cfg(unix)]"));
+        Ok(())
+    }
+    #[test]
     fn generated_scenario_and_source_locks_detect_drift_before_execution() {
         let temp = crate::support::Scratch::new(&std::env::temp_dir(), "study-sources").unwrap();
         let root = temp.path();
@@ -139,6 +186,13 @@ esac
     }
     #[test]
     fn native_upgrade_binds_the_copied_report_to_both_archives_and_detects_a_changed_binary() {
+        verify_upgrade(false);
+    }
+    #[test]
+    fn offline_container_rechecks_archives_after_retiring_both_resources() {
+        verify_upgrade(true);
+    }
+    fn verify_upgrade(container: bool) {
         use crate::serialization_scale::offline_tools::script;
         let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "study-archives").unwrap();
         let root = tmp.path();
@@ -165,6 +219,34 @@ esac
         .unwrap();
         fs::create_dir_all(root.join("tools")).unwrap();
         fs::write(root.join("tools").join(FIXTURE), "fn rehearsal() {}").unwrap();
+        if container {
+            let result = crate::serialization_scale::offline_tools::container(&context).unwrap();
+            let generated = generate(&seed, &root.join("tools").join(FIXTURE)).unwrap();
+            let mut report = json!({"passed":true,"verified":true,"runtime_removed":true,
+                "fixture_sha256":format!("{:x}",Sha256::digest(generated.as_bytes()))});
+            for (label, id) in [("old", HISTORICAL), ("new", CURRENT)] {
+                let binary = result.join(format!("{label}-study-peer"));
+                fs::write(&binary, id).unwrap();
+                fs::write(
+                    result.join(format!("{label}-study-peer.d")),
+                    "binary: new/src/crdt.rs new/src/crdt/multi_value_register.rs",
+                )
+                .unwrap();
+                fs::copy(
+                    seed.join("Cargo.lock"),
+                    result.join(format!("{label}-Cargo.lock")),
+                )
+                .unwrap();
+                report["sources"][label] = json!({"files":inventory(&seed,&[]).unwrap(),
+                    "revision":id,"binary_sha256":sha(&binary).unwrap(),"lock_sha256":sha(&seed.join("Cargo.lock")).unwrap()});
+            }
+            report["artifacts"] = json!(inventory(&result, &[]).unwrap());
+            fs::write(
+                result.join("evidence.json"),
+                serde_json::to_vec(&report).unwrap(),
+            )
+            .unwrap();
+        }
         script(
             &bin.join("git"),
             r#"
@@ -195,12 +277,16 @@ esac
                 output: output.clone(),
                 new: CURRENT.into(),
                 worker: None,
-                docker_image: None,
+                docker_image: container.then(|| "fixture".to_owned()),
             },
         );
-        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(result.as_ref().err().map(|err| format!("{err:#}")), None);
         let control = delivery::read_json(&output.join("evidence.json")).unwrap();
         assert_eq!(control["verified"], true);
+        if container {
+            assert_eq!(control["docker"]["cleanup_verified"], true);
+            crate::serialization_scale::offline_tools::assert_retired(root).unwrap();
+        }
         let copy = output.join("result");
         let receipt = delivery::read_json(&copy.join("evidence.json")).unwrap();
         let hash = receipt["fixture_sha256"].as_str().unwrap();

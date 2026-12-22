@@ -237,7 +237,7 @@ mod tests_planning {
         assert_eq!(report["complete"], false);
         assert_eq!(report["missing"].as_array().unwrap().len(), 3);
         assert_eq!(report["rejected"].as_object().unwrap().len(), 4);
-        stage(&run, options("bundle"), true).unwrap();
+        assert!(stage(&run, options("bundle"), true).is_ok());
         let bundle = root.join("bundle");
         let manifest: Value =
             serde_json::from_slice(&fs::read(bundle.join("pins.json")).unwrap()).unwrap();
@@ -267,9 +267,12 @@ mod tests_planning {
                 label,
                 &base,
                 &digest(&descriptor),
-            )
-            .unwrap();
-            assert_eq!(replay["complete"], false);
+            );
+            assert!(
+                matches!(&replay, Ok(row) if row["complete"] == false),
+                "{replay:?}"
+            );
+            let replay = replay.unwrap();
             assert_eq!(replay["missing"].as_array().unwrap().len(), 1);
             assert_eq!(replay["rejected"].as_object().unwrap().len(), 1);
             assert!(

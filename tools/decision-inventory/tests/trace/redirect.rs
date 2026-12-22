@@ -19,9 +19,35 @@ fn independent(pat: &Pat) -> bool {
 pub(super) struct Index {
     source: String,
     bodies: BTreeMap<usize, Vec<Range<usize>>>,
+    fallbacks: BTreeMap<usize, (Range<usize>, Range<usize>)>,
 }
 
 impl<'a> Visit<'a> for Index {
+    fn visit_local(&mut self, local: &'a syn::Local) {
+        if local.attrs.is_empty()
+            && let Some((_, fallback)) = local.init.as_ref().and_then(|i| i.diverge.as_ref())
+        {
+            let body = fallback.span().byte_range();
+            // After a successful binding the pattern names are in scope.
+            // Never copy a fallback that could refer to a shadowed name.
+            let pat = &self.source[local.pat.span().byte_range()];
+            let words = |c: char| !c.is_alphanumeric() && c != '_';
+            let names = pat
+                .split(words)
+                .filter(|w| !w.is_empty())
+                .collect::<BTreeSet<_>>();
+            if !self.source[body.clone()]
+                .split(words)
+                .any(|w| names.contains(w))
+            {
+                self.fallbacks.insert(
+                    local.let_token.span.byte_range().start,
+                    (local.span().byte_range(), body),
+                );
+            }
+        }
+        visit::visit_local(self, local);
+    }
     fn visit_expr_method_call(&mut self, e: &'a syn::ExprMethodCall) {
         if e.method != "pre_exec" {
             visit::visit_expr_method_call(self, e)
@@ -47,6 +73,7 @@ impl Index {
         let mut index = Self {
             source,
             bodies: BTreeMap::new(),
+            fallbacks: BTreeMap::new(),
         };
         index.visit_file(&tree);
         index
@@ -57,7 +84,20 @@ impl Index {
         d: &Value,
         edits: &mut Edits,
     ) -> Option<(&'static str, usize)> {
-        let arms = self.bodies.get(&span(&d["location"]).start)?;
+        let start = span(&d["location"]).start;
+        if d["kind"] == "let_else" {
+            let (statement, fallback) = self.fallbacks.get(&start)?;
+            // A real mismatch leaves through the unmodified else. Only a
+            // successful binding can activate the original diverging body.
+            let body = &self.source[fallback.clone()];
+            edits.surround(
+                statement.clone(),
+                String::new(),
+                &format!("if crate::__changes::gate({site},0) {body}"),
+            );
+            return Some(("gate", 1));
+        }
+        let arms = self.bodies.get(&start)?;
         assert_eq!(d["alternatives"].as_array().unwrap().len(), arms.len());
         for (i, body) in arms.iter().enumerate() {
             let replacement = &self.source[arms[(i + 1) % arms.len()].clone()];
@@ -69,6 +109,25 @@ impl Index {
         }
         Some(("redirect", arms.len()))
     }
+}
+
+#[test]
+fn fallback_gate_follows_a_successful_binding_and_skips_shadowed_names() {
+    let src = "fn f() { let Some(x) = read() else { return }; consume(x); }";
+    let index = Index::parse(src.into());
+    let mut edits = Edits::default();
+    let start = src.find("let").unwrap();
+    let d = json!({"kind":"let_else","location":{"start_byte":start,"end_byte":start+3}});
+    assert_eq!(index.edit(7, &d, &mut edits), Some(("gate", 1)));
+    let out = edits.emit(src);
+    assert!(out.contains("else { return };if crate::__changes::gate(7,0) { return }"));
+    assert_eq!(out.matches("read()").count(), 1);
+    syn::parse_file(&out).unwrap();
+    assert!(
+        Index::parse(src.replace("return", "return x"))
+            .fallbacks
+            .is_empty()
+    );
 }
 
 #[test]

@@ -2,6 +2,88 @@
 mod tests_artifacts {
     use super::*;
     use crate::coverage::tests_artifacts::{fixture, script};
+    thread_local! { static SCRIPTED_LINUX: std::cell::Cell<bool> = const {std::cell::Cell::new(false)}; }
+    pub(super) fn linux() -> bool {
+        SCRIPTED_LINUX.get() || cfg!(target_os = "linux")
+    }
+
+    #[test]
+    fn offline_ext4_reports_bind_both_targets_to_the_retired_runtime_and_archive() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "runtime-source")?;
+        let runtime = Scratch::new(&std::env::temp_dir(), "runtime-parent")?;
+        let root = tmp.path();
+        let mut driver = transcript(root)?;
+        let bin = root.join("bin");
+        script(
+            &bin.join("git"),
+            r#"case "$1" in
+rev-parse) printf aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ;;
+status) : ;;
+ls-tree) printf '100644 blob fixture' ;;
+-c) test "$7" = --output; printf archive > "$8" ;;
+*) exit 5 ;;
+esac"#,
+        )?;
+        script(
+            &bin.join("tar"),
+            r#"test "$1" = -xf; test "$3" = -C
+exec /bin/cp -R "$FIXTURE/src" "$FIXTURE/tools" "$FIXTURE/fuzz" "$FIXTURE/Cargo.toml" "$4""#,
+        )?;
+        script(
+            &bin.join("findmnt"),
+            r#"test "$1 $2" = '--json --target'
+test -d "$3"
+printf '{"filesystems":[{"source":"fixture","target":"/","fstype":"ext4","options":"rw"}]}'"#,
+        )?;
+        let source = "a".repeat(40);
+        let out = root.join("receipt");
+        let mut opts = options(&out, &[]);
+        opts.linux_ext4_runtime = Some(runtime.path().into());
+        SCRIPTED_LINUX.set(true);
+        let status = run(&driver, opts);
+        SCRIPTED_LINUX.set(false);
+        assert!(status.is_ok(), "{status:?}");
+        let evidence: Value = serde_json::from_slice(&fs::read(out.join("evidence.json"))?)?;
+        assert_eq!(evidence["runtime"]["admitted"], true);
+        assert_eq!(evidence["runtime"]["cleanup_verified"], true);
+        assert_eq!(fs::read_dir(runtime.path())?.count(), 0);
+        let directory = evidence["runtime"]["directory"].as_str().unwrap();
+        assert!(Path::new(directory).starts_with(runtime.path()));
+        assert_eq!(evidence["targets"].as_array().unwrap().len(), 2);
+        for row in evidence["targets"].as_array().unwrap() {
+            assert_eq!(row["command"][0], "/usr/bin/env");
+            assert_eq!(row["command"][1], format!("TMPDIR={directory}"));
+        }
+        let archive = verify_campaign(&mut driver, &source, &out);
+        assert!(archive.is_ok(), "{archive:?}");
+        let tree = Path::new(driver.commands.last().unwrap()[4].as_str().unwrap());
+        assert!(!tree.parent().unwrap().exists());
+        fs::write(out.join("dirty.stdout.log"), "x")?;
+        assert!(verify(&out, &source, root).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn failed_command_with_a_positive_run_count_is_still_rejected() -> Result<()> {
+        let temp = Scratch::new(&std::env::temp_dir(), "failed-command")?;
+        let root = temp.path();
+        let driver = transcript(root)?;
+        script(
+            &root.join("bin/cargo"),
+            r#"if [ "$1" = fuzz ]; then printf fixture; exit; fi
+printf 'Done 4 runs in 1 second(s)\n'
+exit 7"#,
+        )?;
+        let out = root.join("proof");
+        assert!(run(&driver, options(&out, &["b"])).is_err());
+        let evidence: Value = serde_json::from_slice(&fs::read(out.join("evidence.json"))?)?;
+        let row = &evidence["targets"][0];
+        assert_eq!(row["status"], 7);
+        assert_eq!(row["completed_runs"], 4);
+        assert_eq!(row["artifacts_empty"], true);
+        assert_eq!(row["passed"], false);
+        Ok(())
+    }
 
     fn options(output: &Path, targets: &[&str]) -> Options {
         Options {

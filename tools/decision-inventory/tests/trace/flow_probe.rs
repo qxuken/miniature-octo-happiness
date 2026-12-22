@@ -29,6 +29,8 @@ fn error<E: 'static>(text: &'static str) -> Option<E> {
         Box::new(text)
     } else if ty == TypeId::of::<Box<dyn std::error::Error>>() {
         Box::new(Box::<dyn std::error::Error>::from(text))
+    } else if ty == TypeId::of::<Box<dyn std::error::Error + Send + Sync>>() {
+        Box::new(Box::<dyn std::error::Error + Send + Sync>::from(text))
     } else {
         other_error(ty, text)
     };

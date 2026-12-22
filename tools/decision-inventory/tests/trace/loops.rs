@@ -165,15 +165,16 @@ pub(super) fn prepare(
     let mut originals = vec![];
     let mut bound = BTreeSet::new();
     for file in inv["files"].as_object().unwrap().keys().filter(|f| {
-        f.starts_with(prefix)
-            || (target == super::super::FUZZ && f.starts_with(super::super::DERIVES))
+        f.starts_with(prefix) || (target == super::super::FUZZ && super::super::fuzz_include(f))
     }) {
         let path = copy.join(file);
         let src = fs::read_to_string(&path).unwrap();
         let text = super::super::fixture_source(file, &src, inv);
         let mut edit = edits.remove(file.as_str()).unwrap_or_default();
         edit.tests = tests.clone();
-        edit.visit_file(&syn::parse_file(&text).unwrap());
+        let ast = syn::parse_file(&text).unwrap();
+        diagnostics::mark(&ast, &tests, &mut edit.edits);
+        edit.visit_file(&ast);
         bound.extend(edit.bound);
         if file != entry
             && file != "fuzz/src/derive.rs"
@@ -215,10 +216,7 @@ fn outcome(status: &str, err: &str, key: &str, mode: usize) -> Option<usize> {
             return None;
         }
         if mode == 0 {
-            return detail
-                .parse::<usize>()
-                .ok()
-                .filter(|i| *i < usize::MAX / 10 - 1);
+            return loop_binding::ordinal(detail);
         }
     } else if status != "assertion"
         || !err
@@ -263,18 +261,18 @@ pub(super) fn exercise(
     let site = c.site;
     let mut trials = vec![];
     let mut nth = 0;
-    let mut binding = "prefix";
-    for mode in 0..7 {
-        let mut key = format!("{site}/{}", nth * 10 + mode);
-        let (mut status, mut err) = runner.trial(test, Some(&key), &format!("loop{lane}"));
-        // A validation loop may only have an observable effect on invalid
-        // input, which exits early. Keep all exhaustion controls on the
-        // original input, then try exactly the next call in the same test.
+    let mut binding = String::from("prefix-0");
+    for mode in 0..=6 {
+        let key = format!("{site}/{}", nth * 10 + mode);
+        let (status, err) = runner.trial(test, Some(&key), &format!("loop{lane}"));
         if mode == 6 && status == "survived" && clean_omission(&err, &key) {
             trials.push(json!([status, true]));
-            binding = "next";
-            key = format!("{site}/{}", (nth + 1) * 10 + mode);
-            (status, err) = runner.trial(test, Some(&key), &format!("loop{lane}"));
+            binding = later_calls(nth, &mut trials, |start| {
+                let key = format!("{site}/{}", start * 10 + 7);
+                let (status, err) = runner.trial(test, Some(&key), &format!("loop{lane}"));
+                (status, later_ordinal(status, &err, &key, start))
+            });
+            break;
         }
         let value = outcome(status, &err, &key, mode);
         trials.push(json!([status, value.is_some()]));
@@ -287,10 +285,57 @@ pub(super) fn exercise(
         }
         let Some(v) = value else { break };
         if mode == 0 {
-            nth = v
+            nth = v;
+            binding = format!("prefix-{nth}");
         }
     }
-    json!({"id":inv["decisions"][site]["id"],"binding":format!("{binding}-{nth}"),"test":test,"outcomes":trials})
+    let row =
+        json!({"id":inv["decisions"][site]["id"],"binding":binding,"test":test,"outcomes":trials});
+    assert!(!c.required || complete(&row), "lost loop witness {row}");
+    row
+}
+
+// Each fresh process skips earlier invocations and drops just one second
+// item. Record absolute call indices, including every surviving attempt.
+fn later_calls(
+    first: usize,
+    trials: &mut Vec<Value>,
+    mut attempt: impl FnMut(usize) -> (&'static str, Option<usize>),
+) -> String {
+    let mut last = first;
+    let mut binding = format!("calls-{first}");
+    for i in 0..loop_binding::EXTRA {
+        let (status, hit) = attempt(last + 1);
+        let detected = hit.is_some() && status == "assertion";
+        let survived = hit.is_some() && status == "survived" && i + 1 < loop_binding::EXTRA;
+        trials.push(json!([status, detected || survived]));
+        let Some(n) = hit else { break };
+        binding.push_str(&format!("-{n}"));
+        if !survived {
+            break;
+        }
+        last = n;
+    }
+    if binding == format!("calls-{first}-{}", first + 1) {
+        format!("next-{first}")
+    } else {
+        binding
+    }
+}
+
+fn later_ordinal(status: &str, err: &str, key: &str, start: usize) -> Option<usize> {
+    if err.contains("WDB_ITERATION")
+        || !(status == "assertion" || (status == "survived" && !err.contains("panicked at ")))
+    {
+        return None;
+    }
+    let mut events = err.lines().filter(|l| l.starts_with("WDB_"));
+    if events.next()? != format!("WDB_REPLAY_APPLIED {key}") {
+        return None;
+    }
+    let detail = events.next()?.strip_prefix(&format!("WDB_LOOP {key} "))?;
+    let n = loop_binding::ordinal(detail)?;
+    (n >= start && events.next().is_none()).then_some(n)
 }
 
 fn clean_omission(err: &str, key: &str) -> bool {
@@ -302,22 +347,12 @@ fn clean_omission(err: &str, key: &str) -> bool {
 }
 
 pub(super) fn complete(row: &Value) -> bool {
-    let Some((op, n)) = row["binding"].as_str().and_then(|s| s.split_once('-')) else {
+    let Some(n) = row["binding"].as_str().and_then(loop_binding::survivors) else {
         return false;
     };
-    if !n
-        .parse::<usize>()
-        .is_ok_and(|i| i < usize::MAX / 10 - 1 && i.to_string() == n)
-    {
-        return false;
-    }
     let mut expected = vec![json!(["survived", true]); 4];
     expected.extend(vec![json!(["assertion", true]); 2]);
-    match op {
-        "prefix" => (),
-        "next" => expected.push(json!(["survived", true])),
-        _ => return false,
-    }
+    expected.extend(vec![json!(["survived", true]); n]);
     expected.push(json!(["assertion", true]));
     row["outcomes"] == Value::Array(expected)
 }
@@ -419,4 +454,76 @@ fn compare() {
         serde_json::to_vec_pretty(&proposed).unwrap(),
     )
     .unwrap()
+}
+
+#[path = "loop_probe.rs"]
+mod probe;
+
+#[test]
+fn omit_exactly_once_after_short_calls() {
+    const CHILD: &str = "WDB_TEST_LOOP_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        probe::fixture(|| {
+            let mut outputs = vec![];
+            for len in [3, 0, 1, 4, 3] {
+                let frame = probe::Frame::new(31);
+                let mut output = vec![];
+                for item in frame.items(0..len) {
+                    frame.enter();
+                    output.push(item);
+                }
+                frame.finish();
+                outputs.push(output);
+            }
+            assert_eq!(
+                outputs,
+                [vec![0, 1, 2], vec![], vec![0], vec![0, 2, 3], vec![0, 1, 2]]
+            );
+        });
+        return;
+    }
+    let output = Command::new(std::env::current_exe().unwrap())
+        .env(CHILD, "1")
+        .env("WDB_REPLAY_SITE", "31/17")
+        .args([
+            "--exact",
+            "tier_a::loops::omit_exactly_once_after_short_calls",
+            "--nocapture",
+        ])
+        .output()
+        .unwrap();
+    let err = String::from_utf8(output.stderr).unwrap();
+    assert!(output.status.success(), "{err}");
+    assert_eq!(later_ordinal("survived", &err, "31/17", 1), Some(3));
+    assert_eq!(later_ordinal("assertion", &err, "31/17", 4), None);
+    assert_eq!(later_ordinal("assertion", &err.repeat(2), "31/17", 1), None);
+    assert_eq!(later_ordinal("assertion", &err, "31/27", 1), None);
+    assert_eq!(later_ordinal("unwrap", &err, "31/17", 1), None);
+}
+
+#[test]
+fn later_search_is_bounded_and_stops_at_first_inconclusive_result() {
+    let mut trials = vec![];
+    let binding = later_calls(1, &mut trials, |start| match start {
+        2 => ("survived", Some(4)),
+        5 => ("assertion", Some(5)),
+        _ => unreachable!(),
+    });
+    assert_eq!(binding, "calls-1-4-5");
+    assert_eq!(
+        trials,
+        [json!(["survived", true]), json!(["assertion", true])]
+    );
+    trials.clear();
+    assert_eq!(
+        later_calls(1, &mut trials, |_| ("assertion", Some(2))),
+        "next-1"
+    );
+    trials.clear();
+    later_calls(0, &mut trials, |_| ("inactive", None));
+    assert_eq!(trials, [json!(["inactive", false])]);
+    trials.clear();
+    later_calls(0, &mut trials, |n| ("survived", Some(n)));
+    assert_eq!(trials.len(), loop_binding::EXTRA);
+    assert_eq!(trials.last().unwrap(), &json!(["survived", false]));
 }

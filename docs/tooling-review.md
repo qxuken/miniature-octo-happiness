@@ -306,6 +306,82 @@ replays accept only `tests_local` witnesses. The fixtures use small
 databases, fixed digest expectations and private scratch directories.
 The near-cap benchmarks and quota campaigns still require separate runs.
 
+### Offline controller inputs
+
+The [adapter](../tools/decision-inventory/tests/trace.rs) checks each
+call site's spelling and multiplicity before replacing it in a disposable
+copy. Padding keeps byte offsets fixed, including a trailing `?`. The
+controller and its error handling run with these inputs in both the
+baseline and the changed binary.
+
+| Controller | Scripted input | What the test checks |
+| --- | --- | --- |
+| [Fault delivery](../tools/decision-inventory/tests/fixtures/workloads/faults.rs) | Host and worker command reports, private files for full volume and retry | Reject missing phases, changed bytes, repeated process identity and invalid cleanup or package evidence. Check all six expected modes for both consumers. |
+| [Package](../tools/decision-inventory/tests/fixtures/local/xtask/src/package.rs) | Private tools, package contents and ABI invocation recorder | Bind the build configuration, revision, notices and consumer inputs to the relocated tree. |
+| [Minimum Rust](../tools/decision-inventory/tests/fixtures/local/xtask/src/msrv.rs) | Local scripts for the toolchain and child tasks, private filesystem description | Require both build profiles and a final lock check. |
+| [Replica observations](../tools/decision-inventory/tests/fixtures/local/xtask/src/replica_progress.rs) | Per-thread CLI replies and exit records | Distinguish the local revision from the follower receipt. Reject stale identities and incomplete cleanup. |
+| [Unix supervisor](../tools/decision-inventory/tests/fixtures/workloads/supervise/unix.rs) | Per-thread process table, scripted clock, child, memory samples and signal log | Track ownership across PID reuse, expiry, partial output, failed observation and failed cleanup. |
+| [Linux quota guest](../tools/decision-inventory/tests/fixtures/local/xtask/src/quota_guest.rs) and [host](../tools/decision-inventory/tests/fixtures/local/xtask/src/quota_host.rs) | Synthetic space, inode, credential and command reports in a private directory | Distinguish quota from device exhaustion, require cleanup of owned resources and reject incomplete trials. |
+| [Windows consumers](../tools/decision-inventory/tests/fixtures/artifacts/windows_trace.rs) | Inert packages and scripted consumer, fault and volume replies | Require complete language traces, a disabled control, recovery and retry. A simulated receipt cannot attest to native execution. |
+| [Windows mutations](../tools/decision-inventory/tests/fixtures/artifacts/mutations_windows.rs) | Tracked sources copied into scratch, scripted Git and compiler reports, inert test files | Check selection, profile binding, changed bytes, assertion identity and restoration. Write only a private simulation report. |
+| [Windows compatibility](../tools/decision-inventory/tests/fixtures/artifacts/windows_compatibility.rs), [processes](../tools/decision-inventory/tests/fixtures/artifacts/windows_process.rs), [volumes](../tools/decision-inventory/tests/fixtures/artifacts/windows_volume.rs) and [quota](../tools/decision-inventory/tests/fixtures/artifacts/windows_quota.rs) | Scripted job, identity, volume and command results | Check ownership, distinguish quota from volume capacity, retry after raising the limit and preserve failed images. |
+| [Artifact relocation](../tools/decision-inventory/tests/fixtures/artifacts/artifact_trace.rs) and [toolchain](../tools/decision-inventory/tests/fixtures/artifacts/toolchain.rs) | Private manifests, library bytes and compiler transcripts | Reject a mismatched seed or publishable manifest. Check build order and cleanup. |
+| [APFS exhaustion](../tools/decision-inventory/tests/fixtures/workloads/apfs_exhaustion.rs) and [volume lifecycle](../tools/decision-inventory/tests/fixtures/workloads/macos_volume.rs) | Scripted geometry, device identities and remounts | Check exact block counts, retry after releasing space and reject drift before cleanup. |
+| [Study](../tools/decision-inventory/tests/fixtures/workloads/study_soak.rs), [snapshot](../tools/decision-inventory/tests/fixtures/workloads/snapshot_month.rs) and [resource campaigns](../tools/decision-inventory/tests/fixtures/local/xtask/src/resource_campaign.rs) | Private files, scripted peer replies, clocks and command records | Check restart state, selected image bytes, complete sample rows and retirement. |
+
+These fixtures check the controller's reaction to a report. Native
+qualification must still establish the loader, storage, compiler and
+transport behavior behind that report. An admission change to the
+historical target list must first reproduce all existing decision records
+without transferring evidence between binaries. Only then review the
+new target's exact witnesses and repeat its pinned campaigns.
+
+The private Rust consumer, recovery scale, serialization scale and
+native soak targets passed that admission check. Recovery uses sizes
+1, 2, 4, 8 and 16. Serialization checks eight retained epochs with
+eight keys through backup, restore and compaction using default features.
+The counter probe needs a separately patched engine. Native soak evidence
+is limited to the exercised helper code.
+
+The live month fixture actually transfers database snapshots over a local
+Unix socket pair. Seven days of three 64-byte rows exercise a lost follower
+receipt and retry. This test keeps the local commit and the follower's
+durable receipt separate. It makes no claim about TLS or a month of uptime.
+Coordinator code included by the fuzz target retains that target's identity.
+
+### Reuse a fixture group
+
+Start from one action, target, file and owner in
+[`review-batches.tsv`](#triage-a-whole-replay-partition). Look up each
+ID in `review-queue.tsv` for its missing natural outcomes and in
+`gap-trials.tsv` for the failed operator or test. Share the setup and
+check the result of each operation independently. A common setup does
+not transfer credit, even between binaries compiled from shared code.
+
+The [comparison fixture](../tools/decision-inventory/tests/trace/comparison.rs)
+uses the same five commits, three-key writes, five-key space and two
+reopens in both the engine and SQLite binaries. It checks scheduled
+and immediate writes. The expected digest covers the current state at
+epoch 5 and retained states at epochs 2, 4 and 5. Both binaries must
+report `7356208835827641349` and the correct number of samples. These
+tests supply local arguments and capture the output. They do not measure
+performance or establish the provenance of a delivered package.
+
+| Fixture group | Input and independent check |
+| --- | --- |
+| [Quota maintenance](../tools/decision-inventory/tests/fixtures/local/xtask/src/quota_host.rs) | Script block and inode exhaustion, recovery and retry. Check published revision, scratch ownership and cleanup after faults at separate journal barriers. |
+| [Inventory](../tools/decision-inventory/tests/fixtures/local/tools/decision-inventory/src/discovery.rs) | Change a metadata input between snapshots, check that the controller detects drift and keep actual Cargo discovery for unscripted calls. |
+| [Windows fallback](../tools/decision-inventory/tests/fixtures/local/xtask/src/support.rs) and [process table](../tools/decision-inventory/tests/fixtures/workloads/supervise/unix.rs) | A private child transcript distinguishes timeout from exit. On macOS, replay Linux stat rows for missing, dead, malformed and unrelated processes. Check the exact member count and resident pages. |
+| [Incident observer](../tools/decision-inventory/tests/fixtures/local/tools/incident-recovery/src/main.rs) | Build databases for slots 0 and 1023 with separately encoded journal bytes. Check checkpoint and handoff identities, values and revisions. |
+| [Replica progress](../tools/decision-inventory/tests/fixtures/local/tools/replica-progress-fixture/src/main.rs) | Reopen at revisions 3 and 4 and verify the retained value at revision 2 after replacing the current value. |
+| [Renamed dependency](../tools/decision-inventory/tests/fixtures/local/crates/weekend-db-typed/tests/renamed/src/main.rs) | Exercise the consumer's own unique lookup. For propagation, distinguish two different typed errors by their field IDs after conversion. |
+
+The controller fixtures also check archived coverage, tooling and child
+reports, command plans, upgrades and soak results. Scripted success here
+cannot qualify LLVM coverage, a compiler, a filesystem or a remote peer.
+Mutation eligibility excludes the native `statvfs` status guard in
+`soak::block_size`. Reading the output requires a successful system call.
+
 Loop and propagation discovery can try up to four eligible witnesses
 for each open site. Each attempt starts with a fresh contract. The first
 complete attempt supplies the whole row. If all attempts fail, the first
@@ -361,6 +437,13 @@ in-memory inputs. They test how the controller interprets receipts,
 orders retries and checks ownership. They do not mount a filesystem,
 install quotas or qualify kernel writeback behavior.
 
+The host transcript keeps the controller's effective UID check. For
+the complete Linux partition use an isolated container running as its
+default root user, with no host devices or elevated capabilities. An
+unprivileged run exercises the rejection path and cannot reproduce
+bindings beyond that gate. The guest's synthetic status and ownership
+inputs are confined to the disposable test copy.
+
 ## Tier A assertion replay
 
 The regular plan job [reparses Tier A source](../tools/decision-inventory/tests/plan/source.rs)
@@ -407,7 +490,7 @@ earn no credit. For a reviewed row, losing any outcome or detection fails
 the replay even if another test would catch it.
 
 The exploratory run keeps the first reporting thread per observed outcome
-and tries up to four more eligible leads, preferring small local fixtures.
+and tries up to eight more eligible leads, preferring small local fixtures.
 It skips incomplete natural rows. A pattern control gates a successful
 binding without constructing a value. An `if let` with a single binding
 and its nested pattern have separate site IDs. Each must activate and
@@ -421,11 +504,32 @@ A single surviving arm keeps the entire decision open. This check skips
 bindings, guards, attributed arms and unsupported patterns.
 
 For an ordinary Boolean the first trial inverts its first evaluation.
-If no test detects that change, surviving tests get one more trial.
+If no test detects that change, discovery can try other evaluations
+in fresh processes for tests that reached the operand.
 `transition` remembers the first value at the selected operand and inverts
 only its first opposite value. A constant trace cannot activate it.
-The report retains both attempts. A reviewed row pins the detecting
-operator as well as the operand and test.
+The `second` control instead counts evaluations of that exact operand
+and flips only the second. For patterns, `second-gate` counts successful
+bindings only. A second evaluation can expose a missing check even if
+the first change broke fixture setup. The report retains all attempts.
+A reviewed row pins just the detecting operator, operand and test.
+
+Discovery can also try `third`, `fourth` and `eighth` and their
+`-gate` forms. Each counts only its selected site and operand. A
+`let … else` gate runs the original diverging fallback immediately after
+a successful binding. A mismatch still takes the original path. The
+initializer runs once. Skip the edit if the fallback shares a name
+with the pattern, since the binding could change what that name means.
+
+A custom message on `assert!` replaces the standard panic text. In
+disposable builds the [diagnostic pass](../tools/decision-inventory/tests/trace/diagnostics.rs)
+prefixes a literal message inside selected tests with `assertion failed: `.
+The pass leaves the condition, arguments and formatting intact and skips
+closures, nested functions and files with potentially conflicting macro
+imports or declarations. This relies on the reviewed modules using the
+standard macro, including through `super::*` imports. The baseline and
+mutation run with the same diagnostics. Generic panics and unwraps
+remain ineligible.
 
 A test that changes a child process
 without reporting its activation in the parent needs its own fixture.
@@ -444,8 +548,12 @@ the source, observation and runner fingerprints and writes suggestions to
 `checkout-assertions` there for diagnosis. Inspect and remove only the
 failed copy before retrying. Keep raw results local. Each family has
 separate checkout, build, supervisor and report paths. Different families
-can run in parallel after both observations finish. Run one invocation
-per family and profile at a time. On a busy machine run debug and release
+can run in parallel after both observations finish. Within a single runner,
+the four lanes take turns launching the snapshot schedule replay, resource
+space tests and native maintenance workloads. The wait happens before launch. Each
+child keeps the same deadline and cleanup checks. This coordination does
+not extend across processes. Run one invocation per family and profile
+at a time. On a busy machine run debug and release
 sequentially so the snapshot and resource fixtures do not contend for
 the same disk. Keep the deadline unchanged on retries.
 
@@ -482,6 +590,17 @@ and matches each proposal to its exact test in both sets of trials.
 For arm redirects it requires the corresponding arm, for propagation a
 successful operand and for loops exhaustion after multiple items. It has
 no authority to edit ledgers. Reconciliation and exact replay still apply.
+
+The same command writes two more files for each partition.
+
+- `review-drafts.tsv` contains one proposed ledger row per
+  `review-binding` decision, its ledger name, source digest and missing
+  natural outcomes in each profile. Inspect the witness and its
+  assertion or return boundary before recording the row.
+- `review-batches.tsv` groups every other open ID by action, target,
+  file and owner. Larger groups come first, with lexical ties. Use
+  the IDs to look up the individual trials before sharing a fixture.
+  Two targets compiling the same file stay separate.
 
 ### Verify reviewed replays against exploration
 
@@ -530,7 +649,12 @@ protocol at invocation N. If the unbounded omission at N activates
 and the fixture passes cleanly, `next-N` can try the same omission
 at N+1 in a fresh process. This eighth trial must fail the original
 fixture assertion. The later call supplies no exhaustion evidence.
-Both profiles must reproduce the same sequence.
+If short calls intervene or an omission survives, discovery can try
+up to six later calls that actually pull two items. Each trial changes
+one call in a fresh process. A `calls-0-3-5` binding means that omissions
+at calls zero and three activated and survived separately, and an
+omission at call five triggered the named assertion. Every survivor
+must be clean. Both profiles must reproduce the same sequence.
 
 ```sh
 manifest=tools/decision-inventory/Cargo.toml
@@ -632,6 +756,11 @@ Only an exact match after conversion identifies either error. A later
 failure with the same message as either injected error disqualifies the
 trial.
 
+For a TOML parse error the sentinel includes its full rendered text,
+including the trailing newline. The typed example can inject an engine
+error before conversion and check its exact schema error wrapper at
+the return boundary.
+
 For the typed example, CRDT examples and replica progress controller,
 the runner uses pairs of distinct existing error variants. The disposable
 controller renders its private `Rejection` enum with its debug variant
@@ -646,8 +775,11 @@ probe. An error inside one of these callbacks qualifies
 only at its own boundary. The outer call needs a separate trial.
 For a synchronous `map` directly followed by
 `collect::<Result<_>>()`, an error inside the mapping closure is checked
-at the element return. The outer collection needs its own trial.
-In the example and coverage fixtures the probe also recognizes block
+at the element return. The same rule applies when a plain `collect()`
+is the direct tail expression of a known Result frame. A local variable
+or a nested, untyped closure does not inherit this inference.
+The outer collection needs its own trial.
+In the example, delivery matrix and coverage fixtures the probe also recognizes block
 callbacks ending in `Ok(...)` without an explicit result annotation.
 This inference stays disabled for process and maintenance controllers.
 The probe skips absence, unsupported conversions, other closures,

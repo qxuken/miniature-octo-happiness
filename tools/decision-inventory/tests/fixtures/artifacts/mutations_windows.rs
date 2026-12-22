@@ -97,3 +97,269 @@ mod tests_artifacts {
         Ok(())
     }
 }
+
+// The test copy enables just invoke and run. Use the fields consumed by
+// the Windows controller without changing the Unix CLI or launching Cargo.
+#[cfg(unix)]
+use offline::{Options, Profile};
+
+#[cfg(unix)]
+mod offline {
+    use super::*;
+    use crate::trace_process::Request;
+    use std::ffi::OsStr;
+
+    pub(in crate::mutations) enum Profile {
+        Debug,
+        Release,
+    }
+    pub(in crate::mutations) struct Options {
+        pub prefixes: Vec<String>,
+        pub cases_file: Option<PathBuf>,
+        pub profile: Option<Profile>,
+        pub list: bool,
+        pub release: bool,
+        pub output: Option<PathBuf>,
+        pub toolchain: Option<String>,
+    }
+
+    pub(super) fn write_proof(root: &Path, proof: &Value) -> Result<()> {
+        // Never emit a native qualification receipt from the transcript.
+        fs::write(
+            root.join("simulation.json"),
+            serde_json::to_vec(&json!({"simulated":proof}))?,
+        )?;
+        Ok(())
+    }
+
+    pub(super) fn reply(request: &Request<'_>) -> Result<Report> {
+        let output = request.stdout.parent().context("output")?;
+        let root = output.parent().context("root")?;
+        let label = request.stdout.file_stem().unwrap().to_str().unwrap();
+        let change = fs::read_to_string(root.join("change"))?;
+        let source = fs::read_to_string(root.join("input"))?;
+        let mut report = Report {
+            exit: Some(0),
+            cleanup_verified: true,
+            ..Default::default()
+        };
+        let response = match label {
+            "git-head-after" if change == "head" => "other".to_owned(),
+            "git-head" | "git-head-after" => "a".repeat(40),
+            "git-tree" => "b".repeat(40),
+            "git-parents" => "c".repeat(40),
+            "git-dirty" | "cargo" => String::new(),
+            "git-files-after" if change == "files" => format!("{source}\0added\0"),
+            "git-files" | "git-files-after" => format!("{source}\0"),
+            "rustc" if change == "host" => "host: aarch64-apple-darwin".into(),
+            "rustc" => "host: x86_64-pc-windows-msvc".into(),
+            _ if label.ends_with("-clean") => {
+                ensure!(
+                    request.argv.iter().any(|arg| arg == "clean"),
+                    "cleanup argv"
+                );
+                if change == "clean" {
+                    report.cleanup_verified = false;
+                }
+                String::new()
+            }
+            _ => {
+                ensure!(
+                    request.cwd == output.join("source"),
+                    "test working directory"
+                );
+                let target = PathBuf::from(&request.env[OsStr::new("CARGO_TARGET_DIR")]);
+                ensure!(target.starts_with(output), "test build path");
+                let original = fs::read(root.join(&source))?;
+                let changed = fs::read(request.cwd.join(&source))? != original;
+                let coordinator = source.starts_with("apps/");
+                let (name, kind, test, needle) = if coordinator {
+                    (
+                        "write-coordinator",
+                        json!(["bin"]),
+                        "native::protocol::decisions::authentication_and_line_bounds",
+                        "assertion `left == right` failed",
+                    )
+                } else if source.ends_with("stream.rs") {
+                    (
+                        "weekend_db",
+                        json!(["rlib", "cdylib"]),
+                        "storage::logical::stream::boundary_tests::windows_publication_requires_an_existing_source_and_a_new_destination",
+                        "  left: Err(Invalid)",
+                    )
+                } else {
+                    (
+                        "weekend_db",
+                        json!(["rlib", "cdylib"]),
+                        TEST,
+                        "called `Option::unwrap()` on a `None` value",
+                    )
+                };
+                ensure!(request.argv.iter().any(|a| a == test), "selected test");
+                ensure!(
+                    request.argv.iter().any(|a| a == "--release") == label.contains("-release-"),
+                    "build profile"
+                );
+                let binary = target.join("fixture.exe");
+                fs::write(&binary, if changed { "mutant" } else { "baseline" })?;
+                let artifact = json!({"reason":"compiler-artifact","profile":{"test":true},
+                    "target":{"name":name,"kind":kind},"executable":binary});
+                let summary = if changed {
+                    report.exit = Some(101);
+                    if change == "retirement" {
+                        report.cleanup_verified = false;
+                    }
+                    let message = if change == "unrelated" {
+                        "other failure"
+                    } else {
+                        needle
+                    };
+                    format!(
+                        "test {test} ... FAILED\n{message}\ntest result: FAILED. 0 passed; 1 failed; "
+                    )
+                } else {
+                    format!("test {test} ... ok\ntest result: ok. 1 passed; 0 failed; ")
+                };
+                format!(
+                    "{artifact}\nrunning 1 test\n{summary}0 ignored; 0 measured; 1 filtered out; finished in 0.01s\n"
+                )
+            }
+        };
+        fs::write(request.stdout, response)?;
+        fs::write(request.stderr, "")?;
+        Ok(report)
+    }
+}
+
+#[cfg(unix)]
+mod tests_local {
+    use super::*;
+    use crate::support::Scratch;
+    const RNG: &str = "windows-rng-diagnostic-omission";
+    const LOGICAL: &str = "windows-logical-canonical-source";
+    const COORD: &str = "r1-coordinator-auth-length";
+
+    fn options(name: &str) -> Options {
+        Options {
+            prefixes: vec![name.into()],
+            cases_file: None,
+            profile: None,
+            list: false,
+            release: false,
+            output: Some("private".into()),
+            toolchain: Some("1.100.0".into()),
+        }
+    }
+
+    fn replay(name: &str, profile: Option<Profile>, change: &str) -> Result<(Result<()>, Value)> {
+        let scratch = Scratch::new(&std::env::temp_dir(), "windows-controller")?;
+        let root = dunce::canonicalize(scratch.path())?;
+        let source = match name {
+            RNG => "src/storage/windows_rng.rs",
+            LOGICAL => "src/storage/logical/stream.rs",
+            COORD => "apps/write-coordinator/src/native/protocol.rs",
+            _ => unreachable!(),
+        };
+        let file = root.join(source);
+        fs::create_dir_all(file.parent().unwrap())?;
+        let bytes = fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("..")
+                .join(source),
+        )?;
+        fs::write(&file, &bytes)?;
+        fs::write(root.join("change"), change)?;
+        fs::write(root.join("input"), source)?;
+        let mut opts = options(name);
+        opts.profile = profile;
+        let result = run(&Run::new(root.clone()), opts);
+        assert_eq!(fs::read(&file)?, bytes);
+        let output = root.join("private");
+        assert!(!output.join("evidence.json").exists());
+        if output.join("source").exists() {
+            assert_eq!(fs::read(output.join("source").join(source))?, bytes);
+        }
+        let doc = crate::delivery::read_json(&output.join("simulation.json"))?;
+        Ok((result, doc["simulated"].clone()))
+    }
+
+    #[test]
+    fn offline_windows_replays_original_and_mutated_bytes_in_each_selected_profile() -> Result<()> {
+        for (name, selection, profiles) in [
+            (RNG, None, vec!["debug", "release"]),
+            (LOGICAL, Some(Profile::Debug), vec!["debug"]),
+            (COORD, Some(Profile::Release), vec!["release"]),
+        ] {
+            let (result, proof) = replay(name, selection, "ok")?;
+            assert!(result.is_ok(), "{result:?}");
+            assert_eq!(proof["passed"], true);
+            assert_eq!(proof["restored"], true);
+            assert_eq!(proof["source_unchanged"], true);
+            assert_eq!(proof["selected"], json!([name]));
+            assert_eq!(proof["profiles"], json!(profiles));
+            let rows = proof["results"].as_array().unwrap();
+            assert_eq!(rows.len(), 2 * profiles.len());
+            for (i, row) in rows.iter().enumerate() {
+                assert_eq!(row["profile"], profiles[i / 2]);
+                assert_eq!(row["mutant"], i % 2 == 1);
+                assert_eq!(row["passed"], true);
+                assert_eq!(row["expected_assertion"].is_string(), i % 2 == 1);
+            }
+            assert_ne!(rows[0]["source_sha256"], rows[1]["source_sha256"]);
+            assert_ne!(rows[0]["binary_sha256"], rows[1]["binary_sha256"]);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn offline_windows_rejects_drift_false_detections_and_incomplete_cleanup() -> Result<()> {
+        for (name, change, reason) in [
+            (RNG, "host", "native Windows MSVC toolchain required"),
+            (LOGICAL, "files", "source file list changed"),
+            (RNG, "head", "source HEAD changed"),
+            (RNG, "unrelated", "baseline or mutant contract failed"),
+            (RNG, "retirement", "baseline or mutant contract failed"),
+            (COORD, "clean", "coordinator cleanup failed"),
+        ] {
+            let (result, proof) = replay(name, Some(Profile::Debug), change)?;
+            assert!(
+                result.is_err_and(|e| e.to_string().starts_with(reason)),
+                "{change}"
+            );
+            assert_eq!(proof["passed"], false);
+            assert!(proof["failure"].as_str().unwrap().starts_with(reason));
+            if change != "host" {
+                assert_eq!(proof["restored"], true);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn offline_windows_selection_rejects_mixed_registries_and_empty_sets() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "select")?;
+        let driver = Run::new(tmp.path().into());
+        for name in [COORD, LOGICAL, RNG] {
+            let mut opts = options(name);
+            opts.list = true;
+            assert!(run(&driver, opts).is_ok());
+        }
+        for name in [COORD, LOGICAL] {
+            let mut opts = options(name);
+            opts.prefixes.push(RNG.into());
+            assert_eq!(
+                run(&driver, opts).unwrap_err().to_string(),
+                "select a single Windows mutation registry"
+            );
+        }
+        assert_eq!(
+            run(&driver, options("absent")).unwrap_err().to_string(),
+            "no mutation cases selected"
+        );
+        let mut opts = options(RNG);
+        opts.release = true;
+        assert!(run(&driver, opts).is_err());
+        assert!(!tmp.path().join("private").exists());
+        Ok(())
+    }
+}

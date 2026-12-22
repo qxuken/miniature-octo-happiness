@@ -141,4 +141,57 @@ mod tests_local {
         );
         assert_eq!(fs::read_dir(&scratch.0).unwrap().count(), 0);
     }
+
+    // Use the production shape and the independent digests frozen in
+    // resource-oracles.json. Only the publication order is serialized.
+    #[test]
+    fn compound_oracle_covers_each_retained_root_and_changed_writer() {
+        let db = Database::with_limits(limits(CORE)).unwrap();
+        prepare(&db);
+        let mut expected = [
+            2_395_918_955_545_059_960,
+            10_593_364_300_825_519_773,
+            6_765_992_199_539_664_772,
+            13_346_994_205_906_133_797,
+        ];
+        assert_eq!(verify(&db, 180, 0, false, true), expected);
+        writers(&db);
+        assert_eq!(probe(&db).commit(), Ok(213));
+        expected[2] = 2_096_980_158_401_681_248;
+        assert_eq!(verify(&db, 213, 4, true, false), expected);
+    }
+    pub(crate) fn prepare(db: &Database) {
+        let bulk = db.create_collection().unwrap();
+        let tree = db.create_collection().unwrap();
+        let cells = db.create_collection().unwrap();
+        for key in 0..48u64 {
+            let mut tx = db.begin();
+            let value = db.bytes(&payload(100 + key, 896 * 1024)).unwrap();
+            tx.put(bulk, &key.to_be_bytes(), &value).unwrap();
+            assert_eq!(tx.commit(), Ok(key + 4));
+        }
+        let mut tx = db.begin();
+        for writer in 0..8 {
+            tx.put(cells, &[writer as u8], &row(db, writer, 0)).unwrap();
+        }
+        assert_eq!(tx.commit(), Ok(52));
+        drop(tx);
+        for epoch in 1..=64 {
+            let mut tx = db.begin();
+            tx.put(tree, b"nested", &nested(db, epoch)).unwrap();
+            assert_eq!(tx.commit(), Ok(51 + 2 * epoch));
+            assert_eq!(db.retain_snapshot(&db.snapshot()), Ok(epoch));
+        }
+    }
+    pub(crate) fn writers(db: &Database) {
+        let cells = db.collection_id(3);
+        for seq in 1..=4 {
+            for writer in 0..8 {
+                let mut tx = db.begin();
+                tx.put(cells, &[writer as u8], &row(db, writer, seq))
+                    .unwrap();
+                tx.commit().unwrap();
+            }
+        }
+    }
 }

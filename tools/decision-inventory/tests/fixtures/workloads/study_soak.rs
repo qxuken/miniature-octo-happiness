@@ -198,3 +198,363 @@ esac
         assert_eq!(receipt["rounds_requested"], 3);
     }
 }
+
+// A private command transcript for two rounds, the second interrupted after
+// convergence. Preserve command construction and parsing; no child or link.
+#[cfg(test)]
+use sim::Reply;
+
+#[cfg(test)]
+mod sim {
+    use super::*;
+    use std::cell::RefCell;
+    #[derive(Default)]
+    pub(super) struct Tape {
+        pub fault: &'static str,
+        clock: Duration,
+        counter: [u64; 2],
+        rounds: [usize; 2],
+        pub labels: Vec<String>,
+    }
+    thread_local! {static TAPE:RefCell<Tape>=RefCell::default();}
+    pub(super) struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            TAPE.take();
+        }
+    }
+    pub(super) fn reset(fault: &'static str) -> Reset {
+        TAPE.replace(Tape {
+            fault,
+            ..Tape::default()
+        });
+        Reset
+    }
+    pub(super) fn labels() -> Vec<String> {
+        TAPE.with_borrow(|t| t.labels.clone())
+    }
+    fn fault() -> &'static str {
+        TAPE.with_borrow(|t| t.fault)
+    }
+
+    #[derive(PartialEq, PartialOrd)]
+    pub(super) struct Tick(Duration);
+    pub(super) fn clock() -> Tick {
+        if fault().is_empty() {
+            static START: OnceLock<Instant> = OnceLock::new();
+            return Tick(START.get_or_init(Instant::now).elapsed());
+        }
+        Tick(TAPE.with_borrow(|t| t.clock))
+    }
+    impl Tick {
+        pub(super) fn elapsed(&self) -> Duration {
+            clock().0 - self.0
+        }
+    }
+    impl std::ops::Add<Duration> for Tick {
+        type Output = Self;
+        fn add(self, d: Duration) -> Self {
+            Self(self.0 + d)
+        }
+    }
+    pub(super) fn delay(d: Duration) {
+        if fault().is_empty() {
+            return std::thread::sleep(d);
+        }
+        TAPE.with_borrow_mut(|t| t.clock += d);
+    }
+
+    pub(super) trait Reply {
+        fn fixture(
+            &mut self,
+            args: Vec<OsString>,
+            name: &str,
+            expected: Option<&str>,
+            timeout: f64,
+        ) -> Result<String>;
+    }
+    impl Reply for Campaign<'_> {
+        fn fixture(
+            &mut self,
+            args: Vec<OsString>,
+            name: &str,
+            expected: Option<&str>,
+            timeout: f64,
+        ) -> Result<String> {
+            if fault().is_empty() {
+                return self.command(args, name, expected, timeout);
+            }
+            ensure!(
+                expected.is_none() && timeout > 0. && args[0] == "docker",
+                "unrecognized input"
+            );
+            TAPE.with_borrow_mut(|t| t.labels.push(name.into()));
+            let reply = match args[1].to_str().unwrap() {
+                "exec" if args[3] == "getent" => "127.0.0.1 STREAM host.docker.internal",
+                "inspect" if fault() == "unverified" => "0",
+                "inspect" => "137",
+                "run" | "kill" | "rm" => "",
+                _ => anyhow::bail!("unexpected controller command"),
+            };
+            Ok(reply.into())
+        }
+    }
+    pub(super) struct Job {
+        // Pre-existing fixtures retain their own private shell transcripts.
+        session: Option<crate::interactive::Session>,
+        side: usize,
+        pushed: bool,
+        dirty: bool,
+        quit: bool,
+        reopened: bool,
+    }
+    impl Job {
+        pub(super) fn start(req: crate::supervise::Request) -> Result<Self> {
+            if fault().is_empty() {
+                return Ok(Self {
+                    session: Some(crate::interactive::Session::start(req)?),
+                    side: 0,
+                    pushed: false,
+                    dirty: false,
+                    quit: false,
+                    reopened: false,
+                });
+            }
+            let argv = &req.argv;
+            ensure!(argv.last().unwrap() == "--no-push", "peer started online");
+            let side = usize::from(argv[0] == "docker");
+            ensure!(
+                argv.iter().any(|arg| arg == ["a", "b"][side]),
+                "unknown peer"
+            );
+            Ok(Self {
+                session: None,
+                side,
+                pushed: false,
+                dirty: false,
+                quit: false,
+                reopened: TAPE.with_borrow(|t| t.rounds[side] != 0),
+            })
+        }
+        pub(super) fn line(&mut self) -> Result<String> {
+            if let Some(s) = &mut self.session {
+                return s.line();
+            }
+            let port = if fault() == "port" {
+                7003
+            } else {
+                7001 + self.side
+            };
+            Ok(format!("ready 127.0.0.1:{port}"))
+        }
+        pub(super) fn command(&mut self, text: &str) -> Result<String> {
+            if let Some(s) = &mut self.session {
+                return s.command(text);
+            }
+            let i = self.side;
+            TAPE.with_borrow_mut(|t| {
+                let round = t.rounds[i];
+                let answer = match text {
+                    "peer" => {
+                        if self.pushed || (self.dirty && t.fault == "early") || t.fault == "busy" {
+                            t.counter[i] += 1;
+                        }
+                        let ack = if t.fault == "stale" {
+                            0
+                        } else {
+                            [0, 3, 9][round]
+                        };
+                        format!("peer {} ack {ack}", t.counter[i])
+                    }
+                    "show" => {
+                        let state = match (round, self.dirty, i) {
+                            (0, _, _) => "1 0 [] [] []",
+                            (1, true, 0) => "2 1 [101] [21] [2]",
+                            (1, true, 1) => "2 2 [201] [11] [3]",
+                            (1, false, _) => "3 3 [201] [11] [2, 3]",
+                            (2, true, 0) => "4 5 [102] [22] [2, 3, 4]",
+                            (2, true, 1) => "4 7 [202] [12] [2, 3, 5]",
+                            (2, false, _) if self.reopened && t.fault == "rollback" => {
+                                "3 3 [201] [11] [2, 3]"
+                            }
+                            (2, false, _) => "5 9 [202] [12] [2, 3, 4, 5]",
+                            _ => anyhow::bail!("unexpected state request"),
+                        };
+                        format!("state {state}")
+                    }
+                    "push on" => {
+                        ensure!(self.dirty && !self.pushed, "unexpected push");
+                        self.pushed = true;
+                        self.dirty = false;
+                        text.into()
+                    }
+                    "push off" => {
+                        self.pushed = false;
+                        text.into()
+                    }
+                    _ => {
+                        let edits = [
+                            ["edit 2 1 101 21", "edit 3 2 201 11"],
+                            ["edit 4 2 102 22", "edit 5 4 202 12"],
+                        ];
+                        ensure!(
+                            !self.pushed && !self.dirty && text == edits[round][i],
+                            "unexpected edit"
+                        );
+                        self.dirty = true;
+                        t.rounds[i] += 1;
+                        format!(
+                            "local {}",
+                            if t.fault == "revision" {
+                                42
+                            } else {
+                                2 * round + 2
+                            }
+                        )
+                    }
+                };
+                Ok(answer)
+            })
+        }
+        pub(super) fn send(&mut self, text: &str) -> Result<()> {
+            if let Some(s) = &mut self.session {
+                return s.send(text);
+            }
+            ensure!(text == "quit", "expected quit");
+            self.quit = true;
+            Ok(())
+        }
+        pub(super) fn close(self, kill: bool) -> Result<Report> {
+            if let Some(s) = self.session {
+                return s.close(kill);
+            }
+            ensure!(self.quit || kill == (self.side == 0), "wrong termination");
+            let code = if self.quit {
+                0
+            } else if kill {
+                -libc::SIGKILL
+            } else {
+                137
+            };
+            Ok(Report {
+                stopped: kill,
+                returncode: Some(code),
+                cleanup_verified: fault() != "cleanup",
+                failure: (code == 137).then(|| "child exit Some(137)".into()),
+                ..Report::default()
+            })
+        }
+    }
+}
+#[cfg(test)]
+mod tests_artifacts {
+    use super::*;
+    fn exercise(fault: &'static str) -> Result<(Result<()>, Value, Vec<Value>)> {
+        let _active = sim::reset(fault);
+        let temp = crate::support::Scratch::new(&std::env::temp_dir(), "study-edits")?;
+        let root = temp.path();
+        let run = Run::new(root.to_owned());
+        let mut c = Campaign::detached(&run, &root.join("proof"), "offline study controller")?;
+        c.evidence["rounds"] = json!([]);
+        c.evidence["offline_fixture"] = json!(true);
+        let t = Topology {
+            container: "test",
+            volume: "scratch",
+            image: "local",
+            binary: &root.join("peer"),
+            registry: root,
+            source: root,
+            mac_port: 7001,
+            linux_port: 7002,
+        };
+        let opts = Options {
+            output: c.output.clone(),
+            source: "test".into(),
+            image: "local".into(),
+            rounds: 2,
+            restart_every: 2,
+        };
+        let result = t.workload(&mut c, &opts);
+        let path = c.output.join("events.jsonl");
+        let mut rows = Vec::new();
+        if path.exists() {
+            for row in fs::read_to_string(path)?.lines() {
+                rows.push(serde_json::from_str(row)?);
+            }
+        }
+        c.evidence["labels"] = json!(sim::labels());
+        Ok((result, c.evidence, rows))
+    }
+    #[test]
+    fn offline_restart_keeps_acknowledged_revisions_and_the_full_lesson_set() -> Result<()> {
+        let (result, c, rows) = exercise("ok")?;
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(
+            c["labels"],
+            json!([
+                "callback-0",
+                "kill-linux-2",
+                "inspect-kill-2",
+                "retire-linux-2",
+                "restart-linux-2",
+                "callback-2"
+            ])
+        );
+        assert_eq!(rows.len(), 4);
+        assert_eq!(rows[0]["phase"], "local");
+        assert_eq!(
+            rows[0]["states"],
+            json!([[2, 1, [101], [21], [2]], [2, 2, [201], [11], [3]]])
+        );
+        assert_eq!(rows[1]["remote_ack_counts"], json!([3, 3]));
+        assert_eq!(rows[2]["prior_remote_ack_counts"], json!([3, 3]));
+        assert_eq!(rows[3]["remote_ack_counts"], json!([6, 6]));
+        assert_eq!(rows[3]["phase"], "converged");
+        let expected = json!([5, 9, [202], [12], [2, 3, 4, 5]]);
+        assert_eq!(rows[3]["states"], json!([expected, expected]));
+        assert_eq!(rows[3]["restart_verified"], true);
+        assert_eq!(c["rounds"].as_array().unwrap().len(), 2);
+        for (name, code) in [
+            ("mac-peer-0", -libc::SIGKILL),
+            ("linux-peer-0", 137),
+            ("mac-peer-2", 0),
+            ("linux-peer-2", 0),
+        ] {
+            assert_eq!(c["peer_exits"][name]["returncode"], code);
+            assert_eq!(c["peer_exits"][name]["cleanup_verified"], true);
+        }
+        Ok(())
+    }
+    #[test]
+    fn offline_restart_rejects_early_ack_stale_or_rolled_back_state_and_bad_retirement()
+    -> Result<()> {
+        for (fault, message, complete) in [
+            ("port", "study peer readiness port mismatch", 0),
+            ("revision", "local study commit revision mismatch", 0),
+            ("early", "paused peer acknowledged an offline edit", 0),
+            ("busy", "outgoing study replies did not quiesce", 0),
+            (
+                "stale",
+                "study convergence and covering replies did not qualify",
+                0,
+            ),
+            ("unverified", "Linux container SIGKILL not observed", 1),
+            (
+                "cleanup",
+                "unexpected peer terminal status in mac-peer-0",
+                1,
+            ),
+            (
+                "rollback",
+                "acknowledged study state or revision lost on restart",
+                1,
+            ),
+        ] {
+            let (result, c, rows) = exercise(fault)?;
+            assert_eq!(result.err().map(|e| e.to_string()), Some(message.into()));
+            assert_eq!(c["rounds"].as_array().unwrap().len(), complete);
+            assert!(!rows.iter().any(|e| e["restart_verified"] == true));
+        }
+        Ok(())
+    }
+}

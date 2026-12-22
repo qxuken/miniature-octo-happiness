@@ -129,9 +129,11 @@ mod tests_artifacts {
         fs::write(dir.join("evidence.json"), &evidence)?;
         let pin = digest(evidence.as_bytes());
         let replay = || publication(&src, &manifest, &dir, &pin);
-        let report = replay()?;
-        assert_eq!(report["cases"], 2);
-        assert_eq!(report["commands"], 17);
+        let report = replay();
+        assert!(
+            matches!(&report, Ok(row) if row["cases"] == 2 && row["commands"] == 17),
+            "{report:?}"
+        );
         for path in [
             format!("patches/{}.mutant.rs", names[0]),
             "git-head-after.stdout".into(),

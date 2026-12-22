@@ -1,5 +1,126 @@
 #[cfg(test)]
 mod tests_artifacts {
+    fn run_worker(case: &str) -> Result<Value> {
+        use crate::coverage::tests_artifacts::script;
+        let tmp = Scratch::new(&std::env::temp_dir(), "trace-worker")?;
+        let root = tmp.path();
+        let (mut driver, pkg) = trace_package(root)?;
+        let seed = root.join("seed");
+        fs::create_dir(&seed)?;
+        driver.env.insert(path("PRIVATE_SEED"), path(&seed));
+        driver.env.insert(path("MODE"), path(case));
+        script(
+            &root.join("bin/findmnt"),
+            r#"
+test "$1" = --json && test "$2" = --target
+case "$MODE" in
+    missing) printf '{}';;
+    wrong) printf '{"filesystems":[{"fstype":"other"}]}';;
+    *) printf '{"filesystems":[{"fstype":"ext4"}]}';;
+esac
+if [ "$MODE" = changed ]; then printf drift > "$PRIVATE_SEED/trace.bin"; fi
+"#,
+        )?;
+        for dst in ["relocated-package", "relocated-source"] {
+            copy_tree(&pkg, &seed.join(dst))?;
+        }
+        copy_tree(&root.join("tools/artifact-trace"), &seed.join("inputs"))?;
+        let checkout = if case == "available" {
+            root.to_owned()
+        } else {
+            root.join("absent")
+        };
+        write_json(
+            &seed.join("context.json"),
+            &json!({"original_checkout":checkout}),
+        )?;
+        fs::write(
+            seed.join("trace.bin"),
+            crate::trace_model::fixed(2)?.encode()?,
+        )?;
+        fs::copy(root.join("transcript"), seed.join("expected.txt"))?;
+        let frozen = inventory(&seed, &[])?;
+        write_json(&seed.join("seed-manifest.json"), &frozen)?;
+        if case == "stale" {
+            fs::write(seed.join("trace.bin"), "altered")?;
+        }
+        let output = root.join("worker");
+        let opts = Options {
+            package: None,
+            source_package: None,
+            output: output.clone(),
+            odin: None,
+            docker_image: None,
+            worker: true,
+        };
+        let result = run(&driver, opts);
+        if case == "stale" {
+            assert!(result.is_err());
+            assert!(!output.try_exists()?);
+            return Ok(Value::Null);
+        }
+        let ok = case == "ok";
+        assert_eq!(result.is_ok(), ok, "{case}: {result:?}");
+        let receipt = delivery::read_json(&output.join("evidence.json"))?;
+        assert!(
+            receipt["scope"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("offline worker"))
+        );
+        assert_eq!(receipt["passed"], ok);
+        assert_eq!(receipt["verified"], ok);
+        assert_eq!(
+            delivery::read_json(&output.join("frozen-before.json"))?,
+            json!(frozen)
+        );
+        if ok {
+            assert_eq!(
+                delivery::read_json(&output.join("frozen-after.json"))?,
+                json!(frozen)
+            );
+            assert_eq!(receipt["frozen_inputs_verified"], true);
+            assert_eq!(receipt["native"]["original_checkout_available"], false);
+            assert_eq!(receipt["native"]["languages"], json!(["rust", "c"]));
+            for name in ["build", "runtime"] {
+                assert_eq!(
+                    receipt["filesystem"][name]["filesystems"][0]["fstype"],
+                    "ext4"
+                );
+            }
+        } else {
+            assert!(!output.join("frozen-after.json").try_exists()?);
+            assert!(receipt["frozen_inputs_verified"].is_null());
+        }
+        Ok(receipt)
+    }
+    #[test]
+    fn offline_detached_worker_binds_both_filesystems_and_rechecks_seed() -> Result<()> {
+        let receipt = run_worker("ok")?;
+        assert_eq!(
+            receipt["native"]["transcript_sha256"]["rust"],
+            crate::trace_model::EXPECTED_SHA256
+        );
+        Ok(())
+    }
+    #[test]
+    fn offline_worker_rejects_drift_and_access_to_checkout() -> Result<()> {
+        assert_eq!(run_worker("stale")?, Value::Null);
+        for (case, why) in [
+            ("wrong", "ext4"),
+            ("missing", "findmnt records"),
+            ("changed", "read-only seed changed"),
+            ("available", "worker can access original checkout"),
+        ] {
+            let row = run_worker(case)?;
+            assert!(
+                row["error"].as_str().is_some_and(|e| e.contains(why)),
+                "{case} {}",
+                row["error"]
+            );
+        }
+        Ok(())
+    }
+
     use super::*;
     use crate::support::Scratch;
 
@@ -321,8 +442,11 @@ esac"#,
         for bad in ["latest", &format!("sha256:{}", "Z".repeat(64))] {
             assert!(docker(&mut c, bad, "source").is_err());
         }
-        let response = docker(&mut c, &image, "source")?;
-        assert_eq!(response, json!({"original_checkout_available":false}));
+        let response = docker(&mut c, &image, "source");
+        assert!(
+            matches!(&response, Ok(row) if row == &json!({"original_checkout_available":false})),
+            "{response:?}"
+        );
         assert_eq!(c.evidence["docker"]["cleanup_verified"], true);
         assert_eq!(c.evidence["docker"]["image"], image);
         assert_eq!(
@@ -422,4 +546,11 @@ esac"#,
         }
         Ok(())
     }
+}
+
+#[cfg(all(unix, test))]
+fn fixture_seed(run: &Run) -> &Path {
+    let seed = Path::new(&run.env[OsStr::new("PRIVATE_SEED")]);
+    assert_eq!(seed, run.root.join("seed"));
+    seed
 }

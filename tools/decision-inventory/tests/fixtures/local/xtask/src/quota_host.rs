@@ -3,10 +3,10 @@ mod tests_local {
     use super::*;
     use crate::support::Scratch as Temp;
 
-    const SOURCE: &str = "0123456789abcdef0123456789abcdef01234567";
+    pub(super) const SOURCE: &str = "0123456789abcdef0123456789abcdef01234567";
     const HASH: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
-    fn context(root: &Path) -> Run {
+    pub(super) fn context(root: &Path) -> Run {
         let mut run = Run::new(root.to_owned());
         run.env = BTreeMap::from([(path("PATH"), path(root)), (path("HERE"), path(root))]);
         run
@@ -308,6 +308,7 @@ esac"#,
             (true, false, "unsupported", "cleanup-failed", false),
             (false, false, "ok", "cleanup-failed", false),
             (false, true, "bad-inventory", "rejected", false),
+            (false, true, "both", "failed", false),
         ]
         .into_iter()
         .enumerate()
@@ -317,6 +318,10 @@ esac"#,
             fs::write(output.join("proof"), b"abc")?;
             let result = match outcome {
                 "ok" => Ok(()),
+                "both" => {
+                    std::os::unix::fs::symlink("missing", output.join("alias"))?;
+                    Err(anyhow::anyhow!("operation"))
+                }
                 "bad-inventory" => {
                     std::os::unix::fs::symlink("missing", output.join("alias"))?;
                     Ok(())
@@ -330,7 +335,10 @@ esac"#,
             assert_eq!(evidence["passed"], ok);
             assert_eq!(evidence["verified"], status == "qualified");
             assert_eq!(evidence["status"], status);
-            if outcome == "bad-inventory" {
+            if matches!(outcome, "bad-inventory" | "both") {
+                if outcome == "both" {
+                    assert_eq!(evidence["error"], "operation");
+                }
                 assert!(evidence["inventory_error"].is_string());
                 assert!(evidence.get("artifact_sha256").is_none());
             } else {
@@ -537,7 +545,7 @@ printf '{"mode":"%s","pid":%s,"identity":%s,"global_free_bytes":33554432,"availa
         Ok(())
     }
 
-    fn native_transcript() -> String {
+    pub(super) fn native_transcript() -> String {
         let copy = json!({"copy_budget":256*MIB});
         let mut lines = String::new();
         for (i, (phase, detail)) in [
@@ -835,5 +843,1070 @@ printf '{"complete":true,"profile":"%s","source_id":"%s","features":4,"abi":1,"f
             }
         }
         Ok(())
+    }
+
+    #[test]
+    fn cleanup_errors_require_fresh_independent_absence_reports() -> Result<()> {
+        for (profile, failed, failed_index, expected_count) in [
+            ("inventory-error", "losetup", 0, 3),
+            ("unmount-error", "umount", 2, 6),
+            ("detach-error", "losetup", 4, 7),
+        ] {
+            let tmp = Temp::new(&std::env::temp_dir(), "quota-dispatch")?;
+            let root = tmp.path();
+            let run = context(root);
+            let mut c = Campaign::detached(&run, &root.join("proof"), "offline cleanup")?;
+            let mut scratch = trial(root)?;
+            scratch.prepare(4096)?;
+            fs::write(root.join("profile"), profile)?;
+            fs::write(root.join("attached"), [])?;
+            fs::write(root.join("mounted"), EXT4_NO_QUOTA)?;
+            let mut calls = Calls {
+                c: &mut c,
+                tools: ["losetup", "findmnt", "umount"]
+                    .into_iter()
+                    .map(|k| (k.to_owned(), root.join(k)))
+                    .collect(),
+                sequence: 0,
+            };
+            let report = cleanup(&mut calls, &scratch)?;
+            assert_eq!(report["errors"].as_array().unwrap().len(), 1);
+            assert_eq!(report["verified"], true);
+            assert_eq!(report["mount_absent"], true);
+            assert_eq!(report["loops_absent"], true);
+            assert!(!scratch.directory.exists());
+            let logs = c.evidence["commands"].as_array().unwrap();
+            assert_eq!(logs.len(), expected_count);
+            assert_eq!(logs[failed_index]["argv"][0], json!(root.join(failed)));
+            assert_eq!(logs[failed_index]["supervision"]["returncode"], 1);
+            if profile == "unmount-error" {
+                // An uncertain unmount requires a new loop inventory
+                // before considering detach, then both absence queries.
+                assert_eq!(logs[3]["argv"][0], json!(root.join("losetup")));
+                assert_eq!(logs[3]["supervision"]["returncode"], 0);
+            }
+            assert_eq!(logs[logs.len() - 2]["argv"][0], json!(root.join("findmnt")));
+            assert_eq!(logs[logs.len() - 1]["argv"][0], json!(root.join("losetup")));
+        }
+        Ok(())
+    }
+
+    // All paths and executable reports below belong to this test's Temp.
+    // The host consumes the worker's frozen inventory and exact tmpfs report.
+    // Nothing is created at /faults. No command performs a real build.
+    #[test]
+    fn offline_tmpfs_worker_rechecks_source_and_guest_after_partial_writes() -> Result<()> {
+        let tmp = Temp::new(&std::env::temp_dir(), "quota-dispatch")?;
+        let root = tmp.path();
+        let run = context(root);
+        fs::write(root.join("profile"), "worker")?;
+        fs::create_dir(root.join("v"))?;
+        fs::write(root.join("runner"), b"abc")?;
+        let source = root.join("source");
+        fs::create_dir(&source)?;
+        fs::write(source.join("Cargo.lock"), b"abc")?;
+        script(
+            &root.join("findmnt"),
+            r#"test "$1" = --mountpoint;test "$2" = /faults;echo 'tmpfs 256M rw'"#,
+        )?;
+        script(&root.join("rustc"), r#"test "$1" = -vV;echo compiler"#)?;
+        script(&root.join("setpriv"), "exit 99")?;
+        script(
+            &root.join("cargo"),
+            r#"
+test "$1" = build
+while test "$1" != --target-dir; do shift; done
+test "$2" = "$HERE/proof/cargo-target"
+/bin/mkdir -p "$2/release"
+printf abc >"$2/release/weekend-compound-resource""#,
+        )?;
+        let out = root.join("proof");
+        let result = enospc_worker(&run, &source, SOURCE, &out);
+        // SAFETY: the worker retains its read-only credential check.
+        if unsafe { libc::geteuid() } != 0 {
+            assert_eq!(
+                result.unwrap_err().to_string(),
+                "ENOSPC worker requires container root"
+            );
+            assert!(!out.exists());
+            return Ok(());
+        }
+        assert!(result.is_ok(), "{result:?}");
+        let row: Value = serde_json::from_slice(&fs::read(out.join("evidence.json"))?)?;
+        assert_eq!(row["verified"], true);
+        assert_eq!(row["engine_source"], SOURCE);
+        assert_eq!(row["engine_source_hashes"]["Cargo.lock"], HASH);
+        assert_eq!(row["guest_runner_sha256"], HASH);
+        assert_eq!(row["fixture_sha256"], HASH);
+        assert!(row["artifact_sha256"]["images/source.wdb"].is_string());
+        check_maintenance(&row, 28, false);
+        Ok(())
+    }
+
+    fn check_maintenance(row: &Value, errno: u64, inode: bool) {
+        assert_eq!(row["maintenance_pids"].as_array().unwrap().len(), 32);
+        assert_eq!(row["maintenance_negative"]["exit"], 101);
+        let cases = row["maintenance_cases"].as_array().unwrap();
+        assert_eq!(cases.len(), 3);
+        for (case, op) in cases.iter().zip(["backup", "restore", "compact"]) {
+            assert_eq!(case["operation"], op);
+            assert_eq!(case["failure"]["raw"], errno);
+            assert_eq!(
+                case["failure"]["native_operation"],
+                if inode { "Create" } else { "Write" }
+            );
+            assert_eq!(case["ballast_removed"]["removed"], true);
+            assert_eq!(case["write_control"]["fsynced_bytes"], 4096);
+            if inode {
+                assert_eq!(case["full"]["created"], if op == "backup" { 3 } else { 1 });
+                assert!(case["headroom"].is_null());
+            } else {
+                assert_eq!(case["headroom"]["released_bytes"], 8 * MIB);
+            }
+        }
+        let records = row["maintenance_records"].as_array().unwrap();
+        assert_eq!(records.len(), 30);
+        assert_eq!(records[28]["rows"][0]["revision"], 213);
+        assert_eq!(records[29]["rows"][0]["revision"], 212);
+    }
+
+    #[test]
+    fn offline_partial_quota_writes_retry_after_releasing_headroom() -> Result<()> {
+        let row = controller("blocks")?;
+        if !row.is_null() {
+            assert_eq!(row["quota"]["hard_kib"], 262144);
+            assert_eq!(row["status"], "qualified");
+            check_maintenance(&row, 122, false);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn offline_inode_refills_need_exactly_one_free_slot_after_each_retry() -> Result<()> {
+        let row = controller("refill")?;
+        if !row.is_null() {
+            assert_eq!(row["inode_limit"]["quota_enabled"], false);
+            assert_eq!(row["status"], "qualified");
+            check_maintenance(&row, 28, true);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn offline_mapped_publication_reopens_the_replacement_after_both_exhaustions() -> Result<()> {
+        let row = controller("namespace")?;
+        if !row.is_null() {
+            assert_eq!(row["status"], "qualified");
+            assert_eq!(row["writeback_gate"]["binary_sha256"], HASH);
+            assert_eq!(row["maintenance_cases"].as_array().unwrap().len(), 1);
+            let case = &row["maintenance_cases"][0];
+            assert_eq!(case["publication"]["stage"], "publish");
+            assert_eq!(case["mount_after_publication"]["source"], "/dev/loop7");
+            let pressure = &case["pressure"];
+            assert_ne!(pressure["original_inode"], pressure["replacement_inode"]);
+            assert_eq!(pressure["inode_exhaustion"]["global_free_inodes"], 0);
+            assert_eq!(pressure["full"]["available_bytes"], 0);
+            assert_eq!(pressure["namespace_checks"].as_array().unwrap().len(), 2);
+            assert_eq!(
+                row["artifact_sha256"]["images/source.wdb"],
+                pressure["replacement_sha256"]
+            );
+            assert_eq!(row["maintenance_pids"].as_array().unwrap().len(), 9);
+        }
+        Ok(())
+    }
+
+    fn journal_case(profile: &str, old_scratch: bool) -> Result<()> {
+        let row = controller(profile)?;
+        if row.is_null() {
+            return Ok(());
+        }
+        assert_eq!(row["verified"], true);
+        assert_eq!(row["mapper_absent"], true);
+        assert_eq!(
+            row["writeback_mount"]["options"],
+            "rw,nodiscard,nodev,nosuid,noexec"
+        );
+        let cases = row["maintenance_cases"].as_array().unwrap();
+        assert_eq!(cases.len(), 1);
+        assert_eq!(cases[0]["operation"], "compact");
+        assert_eq!(cases[0]["failure"]["raw"], 5);
+        assert!(cases[0]["headroom"].is_null());
+        assert!(cases[0]["ballast_removed"].is_null());
+        let report = &cases[0]["writeback"];
+        assert_eq!(report["barrier"], profile);
+        assert_eq!(report["journal_inode"], 8);
+        assert_eq!(report["sector"], 40);
+        assert_eq!(report["end_sector_exclusive"], 48);
+        assert_eq!(report["remounted"], true);
+        assert_eq!(report["source_mode_remounted"], 0o640);
+        let backup = &row["maintenance_seed"]["installed"]["backup.wdb"]["sha256"];
+        let installed = &row["artifact_sha256"];
+        assert_eq!(installed["images/source.wdb"], *backup);
+        assert_eq!(installed["images/backup.wdb"], *backup);
+        let published = matches!(
+            profile,
+            "replacement-file" | "cleanup-file" | "cleanup-directory"
+        );
+        if published {
+            assert_eq!(report["source_sha256_remounted"], *backup);
+        } else {
+            assert_eq!(report["source_sha256_remounted"], HASH);
+        }
+        if matches!(profile, "replacement-file" | "cleanup-file") {
+            assert_eq!(report["kernel_fsync"]["errno"], 5);
+            assert_eq!(report["scratch_present_at_gate"], old_scratch);
+            assert_eq!(report["scratch_present_after_remount"], old_scratch);
+        }
+        if profile == "cleanup-file" {
+            assert!(report.get("scratch_mode_remounted").is_none());
+        } else {
+            assert_eq!(
+                report["scratch_mode_remounted"],
+                if profile == "file-metadata" {
+                    0o600
+                } else {
+                    0o640
+                }
+            );
+            let digest = if profile == "replacement-file" {
+                &report["scratch_sha256_remounted"]
+            } else {
+                &report["failed_target_sha256"]
+            };
+            if old_scratch {
+                assert_eq!(*digest, HASH)
+            } else {
+                assert_eq!(*digest, *backup)
+            }
+        }
+        let labels = row["maintenance_records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["label"].as_str().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            labels.contains(&"recovered-scratch"),
+            profile != "cleanup-file"
+        );
+        assert!(labels.ends_with(&["advanced", "advanced-source", "final-backup"]));
+        Ok(())
+    }
+    #[test]
+    fn offline_mapped_metadata_failure_keeps_unpublished_private_scratch() -> Result<()> {
+        journal_case("file-metadata", false)
+    }
+    #[test]
+    fn offline_mapped_directory_failure_reopens_before_publication() -> Result<()> {
+        journal_case("exchange-directory", false)
+    }
+    #[test]
+    fn offline_mapped_replacement_failure_preserves_exchanged_original() -> Result<()> {
+        journal_case("replacement-file", true)
+    }
+    #[test]
+    fn offline_mapped_cleanup_directory_failure_preserves_the_original_inode() -> Result<()> {
+        journal_case("cleanup-directory", true)
+    }
+    #[test]
+    fn offline_mapped_cleanup_file_failure_keeps_the_replacement_alone() -> Result<()> {
+        journal_case("cleanup-file", false)
+    }
+
+    #[test]
+    fn offline_mapped_append_preserves_revision_three_until_retry_or_witness_repair() -> Result<()>
+    {
+        let row = controller("append")?;
+        if !row.is_null() {
+            assert_eq!(row["status"], "qualified");
+            assert_eq!(row["mapper_absent"], true);
+            assert_eq!(row["results"][1]["commit_error"], 14);
+            assert_eq!(row["results"][3]["stage"], "retry");
+            let publication = &row["publication_writeback"];
+            assert_eq!(publication.as_array().unwrap().len(), 2);
+            assert_eq!(publication[0]["media"][0]["revision"], 3);
+            assert_eq!(publication[0]["results"][3]["stage"], "retry");
+            assert_eq!(publication[1]["media"][0]["revision"], 4);
+            assert_eq!(publication[1]["media"][0]["witnessed"], false);
+            assert_eq!(publication[1]["media"][1]["witnessed"], true);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn offline_mapped_cleanup_refusal_differs_from_failure_before_setup() -> Result<()> {
+        let early = controller("missing")?;
+        if !early.is_null() {
+            assert_eq!(early["status"], "failed");
+            assert!(early.get("cleanup").is_none());
+            assert!(early.get("scratch").is_none());
+            let failed = controller("retire")?;
+            assert_eq!(failed["status"], "cleanup-failed");
+            assert_eq!(failed["cleanup"]["verified"], false);
+            assert!(failed["cleanup"]["error"].is_string());
+            assert!(failed["operation_error"].is_string());
+        }
+        Ok(())
+    }
+
+    // This script only models the visible inode state at a controller
+    // checkpoint. All paths are private regular files under the test root.
+    const PUBLISH: &str = r#"
+test "$1" = --reuid
+while test "$#" -gt 0; do
+    case "$1" in
+      WDB_WRITEBACK_DIRECTORY=*) dir=${1#*=} ;;
+      WDB_WRITEBACK_GATE=*) gate=${1#*=} ;;
+      WDB_WRITEBACK_BARRIER=*) barrier=${1#*=} ;;
+    esac
+    shift
+done
+test "$dir" = "$HERE"/weekend-quota-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-73/mount/data
+name=.wdb-compact-0123456789abcdef0123456789abcdef.tmp
+scratch=$dir/$name
+source=$dir/source.wdb
+label=writeback-compact
+file=$scratch
+case "$barrier" in
+    namespace-enospc|file-metadata|exchange-directory)
+        /usr/bin/truncate -s 63074304 "$scratch"
+        mode=640
+        if test "$barrier" = file-metadata; then mode=600; fi
+        if test "$barrier" = namespace-enospc; then label=namespace-enospc; fi
+        /bin/chmod "$mode" "$scratch" ;;
+    replacement-file|cleanup-file|cleanup-directory)
+        /bin/mv "$source" "$scratch"
+        /usr/bin/truncate -s 63074304 "$source"
+        /bin/chmod 640 "$source"
+        if test "$barrier" = cleanup-file; then /bin/rm "$scratch"; fi
+        if test "$barrier" != cleanup-directory; then file=$source; fi ;;
+    *) exit 11 ;;
+esac
+echo "ready $label $$ $(/usr/bin/stat -c '%d %i' "$file") $name"
+n=0
+while ! test -d "$gate"; do
+    n=$((n+1))
+    test "$n" -lt 900 || exit 55
+    /bin/sleep 0.01
+done
+case "$barrier" in
+  namespace-enospc)
+    echo 'exchange available_blocks=0 available_inodes=0' >&2
+    /bin/mv "$scratch" "$source"
+    echo 'unlink available_blocks=0 available_inodes=0' >&2
+    echo '{"stage":"publish","operation":"compact","pid":'$$',"before_bytes":66154496,"after_bytes":63074304,"matches_backup":true,"scratch_removed":true}'
+    stage=space-publish ;;
+  *)
+    stage=space-fail
+    case "$barrier" in
+      replacement-file|cleanup-file)
+        test "$(/usr/bin/stat -c %a "$source")" = 740
+        /bin/chmod 640 "$source"
+        echo "kernel $barrier fsync: rc=-1 errno=5" >&2 ;;
+    esac
+    case "$barrier" in
+      file-metadata)
+        echo '{"stage":"fail","operation":"compact","pid":'$$',"error":14,"category":"Other","raw":5,"native_operation":"Sync","partial_bytes":63074304,"source_unchanged":true,"backup_unchanged":true}' ;;
+      *)
+        state=original
+        case "$barrier" in cleanup-*) state=absent ;; esac
+        echo '{"stage":"fail","operation":"compact","pid":'$$',"error":15,"category":"Other","raw":5,"native_operation":"Sync","source_matches_backup":true,"scratch":"'"$state"'","backup_unchanged":true}' ;;
+    esac ;;
+esac
+echo '{"complete":true,"profile":"'"$stage"'","source_id":"0123456789abcdef0123456789abcdef01234567","features":4,"abi":1,"format":2}'
+"#;
+
+    fn controller(profile: &str) -> Result<Value> {
+        let tmp = Temp::new(&std::env::temp_dir(), "quota-dispatch")?;
+        let root = tmp.path();
+        let context = context(root);
+        for name in [
+            "Cargo.lock",
+            "xtask/Cargo.toml",
+            "xtask/src/main.rs",
+            "xtask/src/quota_host.rs",
+            "xtask/src/quota_guest.rs",
+            "xtask/src/quota_oracle.rs",
+            "xtask/src/quota_append.rs",
+            "xtask/src/quota_writeback.rs",
+            "xtask/src/supervise.rs",
+            "xtask/src/assurance.rs",
+            "tools/quota/fixture.rs",
+            "xtask/src/resource_oracle.rs",
+            "tools/resource-envelope/Cargo.toml",
+            "tools/resource-envelope/Cargo.lock",
+            "tools/resource-envelope/src/compound.rs",
+            "tools/resource-envelope/src/resilience.rs",
+            "tools/resource-envelope/src/space.rs",
+            writeback::GATE_SOURCE,
+            "fixture",
+            "runner",
+        ] {
+            let file = root.join(name);
+            fs::create_dir_all(file.parent().unwrap())?;
+            fs::write(file, b"abc")?;
+        }
+        for tool in HOST_TOOLS.into_iter().chain([
+            "dmsetup",
+            "fallocate",
+            "filefrag",
+            "mknod",
+            "cc",
+            "env",
+            "debugfs",
+        ]) {
+            script(&root.join(tool), "exit 99")?;
+        }
+        let output = root.join("proof");
+        fs::write(root.join("profile"), profile)?;
+        let barrier = journal(profile);
+        if profile == "namespace" || barrier.is_some() {
+            script(&root.join("setpriv"), PUBLISH)?;
+        } else if profile == "append" {
+            writeback::tests_local::append_rows(root, SOURCE)?;
+            let body = writeback::tests_local::FIXTURE.replace("offline", SOURCE);
+            script(&root.join("setpriv"), &format!("shift 9\n{body}"))?;
+        } else if profile == "missing" {
+            fs::remove_file(root.join("fixture"))?;
+        }
+        let maintenance = barrier.is_some()
+            || matches!(
+                profile,
+                "inode" | "quota" | "journal" | "blocks" | "refill" | "namespace"
+            );
+        let opts = Options {
+            fixture: root.join("fixture"),
+            source: SOURCE.into(),
+            output: output.clone(),
+            probe_only: matches!(profile, "probe" | "unsupported"),
+            maintenance,
+            inode_quota: profile == "quota",
+            inode_enospc: matches!(profile, "inode" | "refill"),
+            namespace_enospc: profile == "namespace",
+            writeback: barrier.is_some() || matches!(profile, "journal" | "append" | "retire"),
+            copy_barrier: barrier.or((profile == "journal").then_some(CopyBarrier::FileMetadata)),
+        };
+        let result = super::run(&context, opts);
+        // Read-only credential query. Unprivileged runners stop at the original gate.
+        if unsafe { libc::geteuid() } != 0 {
+            assert_eq!(
+                result.unwrap_err().to_string(),
+                "requires Linux root controller; elevate only this entrypoint"
+            );
+            assert!(!output.try_exists()?);
+            return Ok(Value::Null);
+        }
+        if matches!(
+            profile,
+            "inode" | "quota" | "journal" | "missing" | "retire"
+        ) {
+            assert!(result.is_err());
+        } else {
+            assert!(result.is_ok(), "{result:?}");
+        }
+        let evidence: Value = serde_json::from_slice(&fs::read(output.join("evidence.json"))?)?;
+        if matches!(profile, "missing" | "retire") {
+            assert_eq!(evidence["verified"], false);
+            assert_eq!(scratch_path(root).exists(), profile == "retire");
+            return Ok(evidence);
+        }
+        assert_eq!(evidence["cleanup"]["verified"], true, "{result:?}");
+        assert_eq!(evidence["cleanup"]["mount_absent"], true);
+        assert_eq!(evidence["cleanup"]["loops_absent"], true);
+        assert!(!scratch_path(root).try_exists()?);
+        assert_eq!(evidence["kernel"], "fixture-kernel");
+        assert_eq!(
+            evidence["image_bytes"],
+            if maintenance { 512 * MIB } else { 64 * MIB }
+        );
+        Ok(evidence)
+    }
+
+    #[test]
+    fn offline_controller_probes_and_detaches_only_the_owned_loop() -> Result<()> {
+        let row = controller("probe")?;
+        if row.is_null() {
+            return Ok(());
+        }
+        assert_eq!(row["status"], "capability-only");
+        assert_eq!(row["verified"], false);
+        assert_eq!(row["quota"]["hard_kib"], 4096);
+        assert_eq!(
+            row["guest_identity"]["identity"],
+            quota_oracle::identity(73)
+        );
+        assert_eq!(row["calibration_full"]["errno"], 122);
+        assert_eq!(row["calibration_control"]["fsynced_bytes"], 4096);
+        assert_eq!(row["guest_runner_sha256"], HASH);
+        assert_eq!(row["fixture_sha256"], HASH);
+        assert_eq!(row["cleanup"]["errors"], json!([]));
+        let actions = row["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| {
+                Path::new(r["argv"][0].as_str().unwrap())
+                    .file_name()
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            actions,
+            [
+                "uname",
+                "mkfs.ext4",
+                "losetup",
+                "losetup",
+                "mount",
+                "losetup",
+                "findmnt",
+                "losetup",
+                "findmnt",
+                "setquota",
+                "setpriv",
+                "setpriv",
+                "setpriv",
+                "setpriv",
+                "losetup",
+                "findmnt",
+                "umount",
+                "losetup",
+                "losetup",
+                "findmnt",
+                "losetup"
+            ]
+        );
+        Ok(())
+    }
+    #[test]
+    fn offline_controller_retires_failed_format_and_distinguishes_probe_only() -> Result<()> {
+        for profile in ["unsupported", "journal"] {
+            let row = controller(profile)?;
+            if row.is_null() {
+                continue;
+            }
+            assert_eq!(row["status"], "unsupported");
+            assert_eq!(row["verified"], false);
+            assert_eq!(row["passed"], profile == "unsupported");
+            if profile == "journal" {
+                assert_eq!(row["commands"][1]["argv"][6], "^quota,^fast_commit");
+            }
+        }
+        Ok(())
+    }
+    #[test]
+    fn offline_controller_keeps_global_and_user_inode_profiles_separate() -> Result<()> {
+        for profile in ["inode", "quota"] {
+            let row = controller(profile)?;
+            if row.is_null() {
+                continue;
+            }
+            assert_eq!(row["status"], "failed");
+            assert_eq!(row["verified"], false);
+            assert_eq!(
+                row["guest_identity"]["identity"],
+                quota_oracle::identity(73)
+            );
+            if profile == "inode" {
+                assert_eq!(row["inode_limit"]["quota_enabled"], false);
+                assert_eq!(row["inode_mount"]["options"], EXT4_NO_QUOTA);
+                assert!(row.get("quota").is_none());
+            } else {
+                assert_eq!(row["quota"]["inode_hard"], 4);
+                assert_eq!(row["quota"]["hard_kib"], 0);
+                assert!(row.get("inode_limit").is_none());
+            }
+        }
+        Ok(())
+    }
+}
+
+// All controller data lives under a Temp guard, including the sparse file.
+// There is no mount or loop device. The mock below interprets requests in
+// memory or uses a private transcript script under the same Temp.
+fn fixture_context(root: &Path, _: &str) -> Result<Run> {
+    ensure!(simulated::is_controller(root), "outside quota replay");
+    Ok(tests_local::context(root))
+}
+fn journal(profile: &str) -> Option<CopyBarrier> {
+    Some(match profile {
+        "file-metadata" => CopyBarrier::FileMetadata,
+        "exchange-directory" => CopyBarrier::ExchangeDirectory,
+        "replacement-file" => CopyBarrier::ReplacementFile,
+        "cleanup-directory" => CopyBarrier::CleanupDirectory,
+        "cleanup-file" => CopyBarrier::CleanupFile,
+        _ => return None,
+    })
+}
+fn fixture_source(c: &mut Campaign<'_>, source: &str) -> Result<BTreeMap<String, String>> {
+    let profile = fs::read_to_string(c.run.root.join("profile"))?;
+    if profile == "namespace" || journal(&profile).is_some() {
+        let file = c.output.join("frozen-source").join(writeback::GATE_SOURCE);
+        fs::create_dir_all(file.parent().unwrap())?;
+        fs::copy(c.run.root.join(writeback::GATE_SOURCE), file)?;
+    }
+    let archive = c.output.join("source.tar");
+    fs::write(&archive, source)?;
+    c.evidence["source_binding"] = json!({"archive_sha256":sha(&archive)?});
+    Ok(BTreeMap::from([(
+        "Cargo.lock".into(),
+        sha(&c.run.root.join("Cargo.lock"))?,
+    )]))
+}
+fn fixture_task(root: &Path) -> Result<PathBuf> {
+    Ok(root.join("runner"))
+}
+fn uid(run: &Run) -> Result<u32> {
+    ensure!(simulated::is_controller(&run.root), "outside quota replay");
+    let profile = fs::read_to_string(run.root.join("profile"))?;
+    Ok(
+        if journal(&profile).is_some()
+            || matches!(
+                profile.as_str(),
+                "namespace" | "blocks" | "refill" | "worker"
+            )
+        {
+            fs::metadata(&run.root)?.uid()
+        } else {
+            73
+        },
+    )
+}
+fn fixture_capacity(volume: &Path) -> Result<(u64, u64, u64)> {
+    ensure!(
+        volume.ends_with("v") && volume.parent().is_some_and(simulated::is_controller),
+        "outside quota replay"
+    );
+    Ok((256 * MIB, 256 * MIB, 256 * MIB))
+}
+fn fixture_directory(path: &Path, uid: u32) -> Result<()> {
+    ensure!(
+        uid == 73 || uid == fs::metadata(path.parent().unwrap())?.uid(),
+        "unexpected guest"
+    );
+    fs::create_dir(path)?;
+    Ok(())
+}
+fn scratch_path(root: &Path) -> PathBuf {
+    root.join(format!("weekend-quota-{}-73", "b".repeat(32)))
+}
+fn trial(root: &Path) -> Result<Scratch> {
+    let directory = scratch_path(root);
+    fs::create_dir(&directory)?;
+    Ok(Scratch {
+        image: directory.join("image.ext4"),
+        mount: directory.join("mount"),
+        directory,
+        image_identity: None,
+    })
+}
+mod simulated {
+    use super::*;
+    pub(super) fn is_controller(root: &Path) -> bool {
+        root.file_name()
+            .and_then(OsStr::to_str)
+            .is_some_and(|s| s.starts_with(".weekend-quota-dispatch-"))
+    }
+    fn probe(root: &Path, profile: &str, args: &[String], pid: u32) -> Result<String> {
+        let data = Path::new(&args[2]);
+        let id = fs::metadata(data)?.uid();
+        ensure!(
+            args[3] == id.to_string() && args[4] == "--ceiling",
+            "incorrect guest id or ceiling flag"
+        );
+        let mode = &args[1];
+        let mut row = json!({"mode":mode,"pid":pid,"identity":quota_oracle::identity(id),"global_free_bytes":32*MIB,"available_bytes":32*MIB});
+        let ballast = root.join("pressure");
+        match mode.as_str() {
+            "identity" => (),
+            "install-seed" => {
+                ensure!(args[6] == "--seed", "missing seed path");
+                let mut files = BTreeMap::new();
+                for name in ["source.wdb", "backup.wdb"] {
+                    let source = Path::new(&args[7]).join(name);
+                    files.insert(
+                        name,
+                        json!({"bytes":fs::metadata(&source)?.len(),"sha256":sha(&source)?}),
+                    );
+                    fs::copy(source, data.join(name))?;
+                }
+                row["installed"] = json!(files);
+            }
+            "inode-exhaust" => {
+                let previous = root.join("refill").exists();
+                fs::write(&ballast, [])?;
+                row["created"] = json!(if previous { 1 } else { 3 });
+                row["global_free_inodes"] = json!(0);
+                row["errno"] = json!(28);
+                row["fsynced_bytes"] = json!(4096);
+            }
+            "inode-release" => {
+                fs::remove_file(&ballast)?;
+                fs::write(root.join("refill"), [])?;
+                row["removed"] = json!(true);
+                row["before_free_inodes"] = json!(0);
+                row["global_free_inodes"] = json!(1);
+            }
+            "fill" | "fill-inode-ballast" => {
+                ensure!(args[5] == (384 * MIB).to_string(), "wrong ceiling");
+                if mode == "fill-inode-ballast" {
+                    ensure!(ballast.exists(), "inodes not exhausted");
+                    row["available_bytes"] = json!(0);
+                    row["global_free_inodes"] = json!(0);
+                    row["create_errno"] = json!(28);
+                } else {
+                    fs::write(&ballast, [])?;
+                }
+                row["errno"] = json!(if profile == "blocks" { 122 } else { 28 });
+                row["ceiling"] = json!(384 * MIB);
+                row["written"] = json!(32 * MIB);
+            }
+            "headroom" => {
+                ensure!(ballast.exists(), "absent ballast");
+                row["released_bytes"] = json!(8 * MIB);
+            }
+            "remove" => {
+                fs::remove_file(&ballast)?;
+                row["removed"] = json!(true);
+            }
+            "write-control" => {
+                ensure!(!ballast.exists(), "ballast still present");
+                row["fsynced_bytes"] = json!(4096);
+            }
+            _ => anyhow::bail!("unknown probe {mode}"),
+        }
+        Ok(row.to_string())
+    }
+
+    fn maintenance(
+        root: &Path,
+        profile: &str,
+        args: &[String],
+        pid: u32,
+    ) -> Result<(i32, String, String)> {
+        if let Some(i) = args.iter().position(|s| s == "quota-guest") {
+            return Ok((0, probe(root, profile, &args[i..], pid)?, String::new()));
+        }
+        if let Some(i) = args.iter().position(|s| Path::new(s) == root.join("cc")) {
+            ensure!(
+                (profile == "namespace" || journal(profile).is_some()) && args[i + 9] == "-o",
+                "wrong gate build"
+            );
+            let library = scratch_path(root).join("shim-build/gate.so");
+            ensure!(Path::new(&args[i + 10]) == library, "wrong gate location");
+            fs::write(library, b"abc")?;
+            return Ok((0, String::new(), String::new()));
+        }
+        let i = args
+            .iter()
+            .position(|s| Path::new(s).ends_with("fixture"))
+            .context("missing fixture")?;
+        let args = &args[i + 1..];
+        let data = Path::new(&args[0]);
+        if args.len() == 1 {
+            ensure!(data.ends_with("seed-parent/seed"), "unexpected seed");
+            fs::create_dir(data)?;
+            fs::write(data.join("source.wdb"), b"abc")?;
+            fs::File::create(data.join("backup.wdb"))?.set_len(63_074_304)?;
+            return Ok((0, tests_local::native_transcript(), String::new()));
+        }
+        let source = data.join("source.wdb");
+        let backup = data.join("backup.wdb");
+        let stage = &args[2];
+        let op = &args[3];
+        let inode = profile == "refill";
+        let dest = data.join(format!(
+            "{}-{op}.wdb",
+            if inode { "failed" } else { "retry" }
+        ));
+        let row = match stage.as_str() {
+            "space-check" | "space-advance" => {
+                ensure!(Path::new(&args[1]).is_file(), "missing reopened image");
+                let changed = matches!(op.as_str(), "advanced" | "advanced-source");
+                ensure!(
+                    (op == "advanced-source") == args.get(4).is_some_and(|s| s == "changed"),
+                    "wrong revision"
+                );
+                json!({"phase":format!("space_{op}"),"revision":if changed{213}else{212},"seq":4,"changed":changed,"roots":64,"digests":resource_oracle::digests(4,changed),"live_bytes":1,"peak_bytes":2,"cap_bytes":96*MIB,"file_bytes":63074304,"elapsed_ns":1,"rss_kib":1,"detail":{"fresh_process":true}})
+            }
+            "space-fail" if !root.join("pressure").exists() => {
+                ensure!(op == "backup", "wrong negative control");
+                fs::hard_link(&backup, data.join("failed-backup.wdb"))?;
+                return Ok((
+                    101,
+                    String::new(),
+                    "Result::unwrap_err() `Ok` CompactionStats".to_owned(),
+                ));
+            }
+            "space-fail" if inode => {
+                json!({"stage":"fail","operation":op,"pid":pid,"error":14,"category":"DiskFull","raw":28,"native_operation":"Create","partial_bytes":0,"source_unchanged":true,"backup_unchanged":true,"inventory_unchanged":true})
+            }
+            "space-fail" => {
+                json!({"stage":"fail","operation":op,"pid":pid,"error":14,"category":if profile=="blocks"{"Quota"}else{"DiskFull"},"raw":if profile=="blocks"{122}else{28},"native_operation":"Write","partial_bytes":8*MIB,"source_unchanged":true,"backup_unchanged":true})
+            }
+            "space-retry" => {
+                ensure!(!root.join("pressure").exists(), "missing release");
+                if op == "compact" {
+                    fs::remove_file(&source)?;
+                    fs::hard_link(&backup, &source)?;
+                } else {
+                    fs::hard_link(&backup, &dest)?;
+                }
+                if journal(profile).is_some() {
+                    fs::set_permissions(&source, fs::Permissions::from_mode(0o640))?;
+                }
+                if inode || profile == "cleanup-file" {
+                    json!({"stage":"retry","operation":op,"pid":pid,"no_partial":true,"matches_backup":true})
+                } else if journal(profile).is_some() {
+                    json!({"stage":"retry","operation":op,"pid":pid,"partial_verified_witnessed":true,"existing_rejected":false,"partial_preserved":true,"matches_backup":true})
+                } else {
+                    json!({"stage":"retry","operation":op,"pid":pid,"partial_rejected":true,"existing_rejected":op!="compact","partial_preserved":true,"matches_backup":true})
+                }
+            }
+            "space-retire" => {
+                if journal(profile).is_some() && profile != "cleanup-file" {
+                    fs::remove_file(
+                        data.join(".wdb-compact-0123456789abcdef0123456789abcdef.tmp"),
+                    )?;
+                }
+                if op != "compact" {
+                    fs::remove_file(dest)?;
+                }
+                json!({"stage":"retire","operation":op,"pid":pid,"owned_outputs_removed":true})
+            }
+            _ => anyhow::bail!("unexpected phase"),
+        };
+        Ok((
+            0,
+            format!(
+                "{row}\n{}",
+                resource_oracle::completion(stage, tests_local::SOURCE)
+            ),
+            String::new(),
+        ))
+    }
+
+    pub(super) fn run(req: &Request) -> Result<supervise::Report> {
+        let root = req.cwd.as_deref().context("missing root")?;
+        // Pre-existing transcript tests use private child scripts. They do
+        // not call fixture_context and keep their original dispatch.
+        if !is_controller(root) {
+            return supervise::run(req);
+        }
+        let tool = Path::new(&req.argv[0]);
+        ensure!(tool.parent() == Some(root), "tool outside replay: {tool:?}");
+        let args = &req.argv[1..];
+        let profile = fs::read_to_string(root.join("profile"))?;
+        let scratch = scratch_path(root);
+        let mount = scratch.join("mount");
+        let image = scratch.join("image.ext4");
+        let attached = root.join("attached");
+        let mounted = root.join("mounted");
+        let dev = "/dev/loop7";
+        let node = scratch.join("block");
+        let append = matches!(profile.as_str(), "append" | "retire");
+        let linear = if append {
+            "0 131072 linear 7:7 0"
+        } else {
+            "0 1048576 linear 7:7 0"
+        };
+        let device = if journal(&profile).is_some() || append {
+            node.to_str().unwrap()
+        } else {
+            dev
+        };
+        let mut exit = 0;
+        let mut stderr = String::new();
+        let mut pid = 17;
+        let mut stdout = String::new();
+        match tool.file_name().and_then(OsStr::to_str).unwrap() {
+            "uname" => stdout = "fixture-kernel".into(),
+            "mkfs.ext4" => {
+                ensure!(
+                    args.last().map(Path::new) == Some(image.as_path()),
+                    "wrong image"
+                );
+                if matches!(profile.as_str(), "unsupported" | "journal") {
+                    exit = 1;
+                }
+            }
+            "losetup" => match args[0].as_str() {
+                "--find" => {
+                    ensure!(args[3] == image.to_str().unwrap(), "wrong image");
+                    fs::write(&attached, [])?;
+                    stdout = dev.into();
+                }
+                "--detach" => {
+                    ensure!(args[1] == dev && !mounted.try_exists()?, "wrong detach");
+                    fs::remove_file(&attached)?;
+                    if profile == "detach-error" {
+                        exit = 1;
+                    }
+                }
+                "--json" if profile == "inventory-error" && attached.exists() => {
+                    // External retirement is simulated by removing only the
+                    // private state files before the next absence query.
+                    fs::remove_file(&attached)?;
+                    fs::remove_file(&mounted)?;
+                    exit = 1;
+                }
+                "--json" => {
+                    stdout = if attached.try_exists()? {
+                        json!({"loopdevices":[{"name":dev,"back-file":image}]})
+                    } else {
+                        json!({"loopdevices":[]})
+                    }
+                    .to_string()
+                }
+                _ => anyhow::bail!("unexpected loop request"),
+            },
+            "dmsetup" => {
+                let name = scratch.file_name().unwrap().to_str().unwrap();
+                let table = root.join("table");
+                let next = root.join("pending");
+                match args[0].as_str() {
+                    "info" => {
+                        ensure!(
+                            args.last().unwrap() == &format!("name={name}"),
+                            "foreign selection"
+                        );
+                        if table.exists() {
+                            stdout = format!("{name}:wdb-writeback-{name}:253:9");
+                        }
+                    }
+                    "create" => {
+                        ensure!(
+                            args[2] == name
+                                && args[4] == format!("wdb-writeback-{name}")
+                                && args[6] == linear,
+                            "unexpected initial table"
+                        );
+                        fs::write(table, &args[6])?;
+                    }
+                    "table" => {
+                        ensure!(args[1] == name, "foreign table");
+                        stdout = fs::read_to_string(table)?;
+                    }
+                    "load" => {
+                        ensure!(args[1] == name, "foreign load");
+                        fs::write(next, &args[3])?;
+                    }
+                    "suspend" => ensure!(args[3] == name && next.exists(), "unexpected suspend"),
+                    "resume" => {
+                        ensure!(args[2] == name, "foreign resume");
+                        fs::rename(next, table)?;
+                    }
+                    "remove" => {
+                        ensure!(
+                            args[3] == name
+                                && !mounted.exists()
+                                && fs::read_to_string(&table)? == linear,
+                            "invalid removal"
+                        );
+                        ensure!(profile != "retire", "scripted retirement refusal");
+                        fs::remove_file(table)?;
+                    }
+                    _ => anyhow::bail!("unexpected mapper action"),
+                }
+            }
+            "mknod" => {
+                ensure!(
+                    Path::new(&args[1]) == node && args[2..] == ["b", "253", "9"],
+                    "unowned node"
+                );
+                fs::write(&node, b"253:9")?;
+            }
+            "fallocate" if append => ensure!(args[0] == "--keep-size", "unexpected preallocation"),
+            "filefrag" if append => {
+                stdout = "0: 0.. 39: 80.. 119: 40:\n1: 40.. 47: 128.. 135: 8: unwritten,last".into()
+            }
+            "debugfs" => {
+                ensure!(
+                    args[1] == "stat <8>" && Path::new(&args[2]) == image,
+                    "foreign geometry"
+                );
+                stdout = "Inode: 8 Size: 8192\nEXTENTS:\n(0-1):4-5".to_owned();
+            }
+            "mount" => {
+                ensure!(
+                    args[4] == device && Path::new(&args[5]) == mount && attached.try_exists()?,
+                    "wrong mount"
+                );
+                fs::write(&mounted, &args[3])?;
+            }
+            "findmnt" => {
+                if mounted.try_exists()? {
+                    stdout=json!({"filesystems":[{"source":device,"target":mount,"fstype":"ext4","options":fs::read_to_string(&mounted)?}]}).to_string();
+                } else {
+                    exit = 1
+                }
+            }
+            "umount" => {
+                ensure!(Path::new(&args[0]) == mount, "wrong unmount");
+                fs::remove_file(&mounted)?;
+                if profile == "unmount-error" {
+                    fs::remove_file(&attached)?;
+                    exit = 1;
+                }
+            }
+            "setquota" => {
+                ensure!(
+                    args[1] == if profile == "blocks" { "0" } else { "73" }
+                        && Path::new(&args[6]) == mount,
+                    "wrong quota target"
+                );
+            }
+            "setpriv" if profile == "append" && !args.iter().any(|s| s == "quota-guest") => {
+                ensure!(
+                    args[8] == "--no-new-privs" && Path::new(&args[9]) == scratch.join("fixture"),
+                    "wrong append transcript"
+                );
+                return supervise::run(req);
+            }
+            "setpriv"
+                if journal(&profile).is_some()
+                    || matches!(
+                        profile.as_str(),
+                        "namespace" | "blocks" | "refill" | "worker"
+                    ) =>
+            {
+                let seq = req
+                    .stdout
+                    .file_stem()
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+                    .strip_prefix("quota-")
+                    .unwrap()
+                    .parse::<u32>()?;
+                pid = 1_000_000 + seq;
+                (exit, stdout, stderr) = maintenance(root, &profile, args, pid)?;
+            }
+            "setpriv" => {
+                if let Some(i) = args.iter().position(|s| s == "quota-guest") {
+                    ensure!(
+                        Path::new(&args[i + 2]) == mount.join("data") && args[i + 3] == "73",
+                        "unexpected probe"
+                    );
+                    stdout=json!({"pid":17,"mode":args[i+1],"identity":quota_oracle::identity(73),"global_free_bytes":32*MIB,"available_bytes":32*MIB,"errno":122,"written":4096,"ceiling":CHUNK,"fsynced_bytes":4096,"removed":true}).to_string();
+                } else {
+                    exit = 1;
+                }
+            }
+            other => anyhow::bail!("unexpected transcript tool {other}"),
+        }
+        fs::write(&req.stdout, &stdout)?;
+        fs::write(&req.stderr, &stderr)?;
+        Ok(supervise::Report {
+            pid: Some(pid),
+            stderr_bytes: stderr.len() as u64,
+            returncode: Some(exit),
+            cleanup_verified: true,
+            stdout_bytes: stdout.len() as u64,
+            ..Default::default()
+        })
     }
 }
