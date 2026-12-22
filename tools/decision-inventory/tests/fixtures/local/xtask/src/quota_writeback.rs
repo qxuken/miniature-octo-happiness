@@ -341,9 +341,28 @@ esac
     fn offline_publication_distinguishes_retry_from_witness_repair() -> Result<()> {
         replay(|mut calls, scratch, guest, mut mapper| {
             let root = &guest.data;
-            mapper.qualify(&mut calls, &scratch, &guest, "offline")?;
+            assert_eq!(
+                mapper
+                    .qualify(&mut calls, &scratch, &guest, "offline")
+                    .err()
+                    .map(|e| format!("{e:#}")),
+                None
+            );
             let evidence = &calls.c.evidence;
             assert_eq!(evidence["writeback_extent"]["sector"], 128);
+            assert!(calls.c.output.join("retried.wdb").is_file());
+            assert!(!calls.c.output.join("reconciled.wdb").exists());
+            assert!(calls.c.output.join("slot/retried.wdb").is_file());
+            assert!(calls.c.output.join("witness/reconciled.wdb").is_file());
+            assert_eq!(
+                evidence["commands"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|row| row["argv"][0] == json!(calls.tools["fallocate"]))
+                    .count(),
+                1
+            );
             assert_eq!(evidence["results"][1]["commit_error"], 14);
             assert_eq!(evidence["results"][3]["stage"], "retry");
             let publication = &evidence["publication_writeback"];
@@ -384,7 +403,13 @@ esac
             let fault = "0 8 linear 7:7 0\n8 8 error\n16 2032 linear 7:7 16";
             fs::write(root.join("table"), fault)?;
             mapper.fault = Some(fault.into());
-            mapper.retire(&mut calls, &scratch)?;
+            assert_eq!(
+                mapper
+                    .retire(&mut calls, &scratch)
+                    .err()
+                    .map(|e| format!("{e:#}")),
+                None
+            );
             assert_eq!(calls.c.evidence["mapper_absent"], true);
             assert_eq!(
                 fs::read_to_string(root.join("table"))?,
@@ -441,7 +466,13 @@ esac
         replay(|mut calls, scratch, guest, mapper| {
             fs::write(guest.data.join("absent"), [])?;
             fs::write(guest.data.join("mounted"), "no\n")?;
-            mapper.unmount(&mut calls, &scratch, true)?;
+            assert_eq!(
+                mapper
+                    .unmount(&mut calls, &scratch, true)
+                    .err()
+                    .map(|e| format!("{e:#}")),
+                None
+            );
             mapper.retire(&mut calls, &scratch)?;
             assert_eq!(calls.c.evidence["mapper_absent"], true);
             assert_eq!(calls.sequence, 4);
@@ -532,7 +563,23 @@ fi"#;
                 shim,
                 barrier,
             };
-            let (_, report, target) = case.fail(&mut calls, &guest, &source, operation)?;
+            let outcome = case.fail(&mut calls, &guest, &source, operation);
+            assert_eq!(outcome.as_ref().err().map(|e| format!("{e:#}")), None);
+            let (_, report, target) = outcome?;
+            assert_eq!(report["barrier"], barrier.name());
+            assert_eq!(
+                report["target"],
+                if barrier == CopyBarrier::ReplacementFile {
+                    "source.wdb"
+                } else {
+                    "failed-backup.wdb"
+                }
+            );
+            assert_eq!(report.get("scratch_mode_before"), None);
+            assert_eq!(
+                report.get("scratch_mode_remounted").is_some(),
+                barrier == CopyBarrier::ReplacementFile
+            );
             assert_eq!(report["remounted"], true);
             let target = target.unwrap();
             let copy = calls

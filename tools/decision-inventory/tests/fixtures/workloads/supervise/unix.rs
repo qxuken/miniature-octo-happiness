@@ -10,6 +10,10 @@ struct Transcript {
     sleeps: usize,
     status: i32,
     no_spawn: bool,
+    cwd: Option<PathBuf>,
+    env: BTreeMap<String, String>,
+    stream: VecDeque<io::Result<Vec<u8>>>,
+    table_reads: usize,
     cancelled: bool,
     running: usize,
     polls: usize,
@@ -35,6 +39,24 @@ struct Transcript {
 thread_local! {
     static TAPE: RefCell<Option<Transcript>> = const { RefCell::new(None) };
 }
+// Consume scripted reads in order across both streams. An exhausted
+// transcript resumes normal reads on the private, nonblocking pipes.
+trait DrainRead {
+    fn pull(&mut self, buf: &mut [u8]) -> io::Result<usize>;
+}
+impl DrainRead for PipeReader {
+    fn pull(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if scripted()
+            && let Some(read) = script(|t| t.stream.pop_front())
+        {
+            let bytes = read?;
+            buf[..bytes.len()].copy_from_slice(&bytes);
+            return Ok(bytes.len());
+        }
+        self.read(buf)
+    }
+}
+
 fn scripted() -> bool {
     TAPE.with_borrow(Option::is_some)
 }
@@ -162,6 +184,18 @@ impl Start for Command {
         if script(|t| t.no_spawn) {
             return Err(io::Error::other("no worker"));
         }
+        script(|t| {
+            t.cwd = self.get_current_dir().map(PathBuf::from);
+            t.env = self
+                .get_envs()
+                .map(|(k, v)| {
+                    (
+                        k.to_str().unwrap().into(),
+                        v.unwrap().to_str().unwrap().into(),
+                    )
+                })
+                .collect();
+        });
         Ok(Launch(None))
     }
 }
@@ -251,8 +285,11 @@ mod probe_child {
 struct Observer;
 impl Inspect for Observer {
     fn table(&mut self) -> Result<Rows> {
-        script(|t| t.tables.pop_front().unwrap_or_else(|| Some(t.last.clone())))
-            .context("unavailable inventory")
+        script(|t| {
+            t.table_reads += 1;
+            t.tables.pop_front().unwrap_or_else(|| Some(t.last.clone()))
+        })
+        .context("unavailable inventory")
     }
     fn exited(&mut self, _pid: u32) -> Result<bool> {
         script(|t| {
@@ -501,6 +538,17 @@ mod tests_local {
         let path = dir.path().join("journal");
         let mut owned = Rows::new();
         assert!(journal(&r, &mut owned, true).is_ok());
+        fs::write(&path, []).unwrap();
+        r.journal = Some(path.join("under-a-file"));
+        let error = journal(&r, &mut owned, true).err();
+        assert_eq!(
+            error
+                .as_ref()
+                .and_then(|e| e.downcast_ref::<io::Error>())
+                .and_then(io::Error::raw_os_error),
+            Some(libc::ENOTDIR)
+        );
+        fs::remove_file(&path).unwrap();
         r.journal = Some(path.clone());
         assert!(journal(&r, &mut owned, true).is_ok());
         let mut empty = row(7, 1, 7);
@@ -810,8 +858,8 @@ mod tests_local {
             }
         });
         assert_eq!(
-            cleanup(&r, &mut report).unwrap_err().to_string(),
-            "descendant kill: unavailable signal"
+            cleanup(&r, &mut report).err().map(|e| e.to_string()),
+            Some("descendant kill: unavailable signal".to_owned())
         );
         script(|t| {
             *t = Transcript {
@@ -825,6 +873,119 @@ mod tests_local {
         );
         assert_eq!(script(|t| t.events.len()), 203);
     }
+    #[test]
+    fn retirement_keeps_group_failure_when_the_reap_deadline_expires() {
+        let (_scope, dir, mut r) = setup(Transcript {
+            running: 100,
+            group_error: Some(libc::EPERM),
+            reap_timeout: true,
+            ..Transcript::default()
+        });
+        r.journal = Some(dir.path().join("absent"));
+        let mut report = Report::default();
+        let failure = cleanup(&r, &mut report).err().map(|e| e.to_string());
+        let group = format!(
+            "retire process group: {}",
+            io::Error::from_raw_os_error(libc::EPERM)
+        );
+        let message = if cfg!(target_os = "macos") {
+            format!("worker reap deadline; {group}")
+        } else {
+            format!("{group}; worker reap deadline")
+        };
+        assert_eq!(failure, Some(message));
+        assert_eq!(script(|t| (t.polls, t.sleeps)), (30, 530));
+        assert_eq!(script(|t| t.events.clone()), [(ROOT, libc::SIGTERM), GROUP]);
+        assert!(!report.cleanup_verified);
+    }
+
+    #[test]
+    fn delayed_output_is_drained_after_reaping_and_errors_are_reported() {
+        use io::ErrorKind::{Interrupted, WouldBlock};
+        for (errors, expected, bytes) in [
+            (vec![Interrupted], None, b"late".as_slice()),
+            (
+                vec![io::ErrorKind::BrokenPipe],
+                Some("pipe failure"),
+                b"".as_slice(),
+            ),
+            (
+                vec![WouldBlock; 402],
+                Some("output pipe did not close after retirement"),
+                b"".as_slice(),
+            ),
+        ] {
+            let mut stream = VecDeque::from([Err(io::Error::from(WouldBlock)), Ok(Vec::new())]);
+            stream.extend(
+                errors
+                    .into_iter()
+                    .map(|e| Err(io::Error::new(e, "pipe failure"))),
+            );
+            stream.push_back(Ok(b"late".to_vec()));
+            let (_scope, _dir, r) = setup(Transcript {
+                stream,
+                ..Transcript::default()
+            });
+            let result = run(&r);
+            assert!(result.is_ok());
+            let report = result.unwrap();
+            assert_eq!(report.failure.as_deref(), expected);
+            assert_eq!(report.returncode, Some(0));
+            assert!(report.cleanup_verified);
+            assert_eq!(report.stdout_bytes, bytes.len() as u64);
+            assert_eq!(report.stderr_bytes, 0);
+            assert_eq!(fs::read(&r.stdout).unwrap(), bytes);
+            assert_eq!(script(|t| t.stream.len()), usize::from(expected.is_some()));
+        }
+    }
+
+    #[test]
+    fn observation_schedule_samples_ownership_only_once_per_interval() {
+        let (_scope, dir, mut r) = setup(Transcript {
+            running: 11,
+            tables: (1..=3)
+                .map(|n| Some(map([row(ROOT + n, ROOT, ROOT)])))
+                .collect(),
+            ..Transcript::default()
+        });
+        r.journal = Some(dir.path().join("workers"));
+        let result = run(&r);
+        assert!(result.is_ok());
+        let report = result.unwrap();
+        assert!(report.success());
+        assert_eq!(script(|t| t.table_reads), 5);
+        assert_eq!(
+            report
+                .owned_descendants
+                .iter()
+                .map(|i| i.pid)
+                .collect::<Vec<_>>(),
+            [ROOT + 1, ROOT + 2, ROOT + 3]
+        );
+    }
+
+    #[test]
+    fn only_peak_sampling_admits_the_extended_deadline() {
+        for mode in [Sampling::Full, Sampling::Peak, Sampling::Group] {
+            let (_scope, _dir, mut r) = setup(Transcript::default());
+            r.timeout_seconds = 86_520.;
+            let outcome = run_controlled(
+                &r,
+                Execution {
+                    sampling: mode,
+                    ..Execution::default()
+                },
+            );
+            let peak = matches!(mode, Sampling::Peak);
+            assert_eq!(outcome.as_ref().is_ok_and(|report| report.success()), peak);
+            assert_eq!(
+                outcome.err().map(|e| e.to_string()),
+                (!peak).then(|| "invalid deadline".into())
+            );
+            assert_eq!(r.stdout.exists(), peak);
+        }
+    }
+
     fn saved(r: &Request) -> Report {
         serde_json::from_slice(&fs::read(r.report.as_ref().unwrap()).unwrap()).unwrap()
     }
@@ -842,7 +1003,7 @@ mod tests_local {
             });
             r.sample_rss = enabled;
             r.cwd = Some(dir.path().into());
-            r.env = Some(BTreeMap::new());
+            r.env = Some(BTreeMap::from([("OFFLINE_CASE".into(), "sampling".into())]));
             if !enabled {
                 r.stderr = r.stdout.clone();
             }
@@ -858,6 +1019,9 @@ mod tests_local {
             assert!(report.success(), "{report:?}");
             assert!(saved(&r).success());
             assert_eq!(script(|t| t.polls), ticks + 1);
+            assert_eq!(script(|t| t.cwd.clone()), r.cwd);
+            assert_eq!(script(|t| t.env.clone()), *r.env.as_ref().unwrap());
+            assert_eq!(script(|t| t.table_reads), 2);
             assert_eq!(script(|t| t.events.clone()), [GROUP, REAP]);
             assert_eq!(report.pid, Some(ROOT as u32));
             assert!(r.stdout.exists() && r.stderr.exists());
@@ -928,6 +1092,7 @@ mod tests_local {
             if same {
                 assert!(!outer.exists())
             } else {
+                assert!(outer.is_file());
                 let bytes = fs::read(outer).unwrap();
                 assert!(bytes.ends_with(b"\n"));
                 assert_eq!(

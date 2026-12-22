@@ -499,7 +499,13 @@ printf '{"mode":"%s","pid":%s,"identity":%s,"global_free_bytes":33554432,"availa
         }
         body.push_str("*) exit 9 ;;\nesac");
         script(&guest.fixture, &body)?;
-        guest.normal(&mut calls, SOURCE, false)?;
+        assert_eq!(
+            guest
+                .normal(&mut calls, SOURCE, false)
+                .err()
+                .map(|e| format!("{e:#}")),
+            None
+        );
         assert_eq!(calls.sequence, 13);
         let results = calls.c.evidence["results"].as_array().unwrap();
         assert_eq!(results.len(), 5);
@@ -666,7 +672,13 @@ printf '{"complete":true,"profile":"%s","source_id":"%s","features":4,"abi":1,"f
             tools: BTreeMap::new(),
             sequence: 0,
         };
-        guest.maintenance(&mut calls, SOURCE, Space::InodeQuota, &seed, None)?;
+        assert_eq!(
+            guest
+                .maintenance(&mut calls, SOURCE, Space::InodeQuota, &seed, None)
+                .err()
+                .map(|e| format!("{e:#}")),
+            None
+        );
         let evidence = &campaign.evidence;
         assert_eq!(evidence["maintenance_negative"]["exit"], 101);
         assert_eq!(evidence["maintenance_seed"]["installed"], installed);
@@ -1303,9 +1315,26 @@ echo '{"complete":true,"profile":"'"$stage"'","source_id":"0123456789abcdef01234
         ) {
             assert!(result.is_err());
         } else {
-            assert!(result.is_ok(), "{result:?}");
+            assert_eq!(
+                result.as_ref().err().map(|e| format!("{e:#}")),
+                None,
+                "{profile}"
+            );
         }
         let evidence: Value = serde_json::from_slice(&fs::read(output.join("evidence.json"))?)?;
+        assert_eq!(
+            evidence["scope"],
+            match profile {
+                "append" | "retire" | "journal" =>
+                    "native delayed writeback error on owned private Linux ext4",
+                "namespace" =>
+                    "native ext4 compaction publication with exhausted user blocks and inodes",
+                "inode" | "refill" => "native global inode exhaustion on owned private Linux ext4",
+                _ if barrier.is_some() =>
+                    "native delayed writeback error on owned private Linux ext4",
+                _ => "native kernel quotas on owned private Linux ext4",
+            }
+        );
         if matches!(profile, "missing" | "retire") {
             assert_eq!(evidence["verified"], false);
             assert_eq!(scratch_path(root).exists(), profile == "retire");
@@ -1316,6 +1345,10 @@ echo '{"complete":true,"profile":"'"$stage"'","source_id":"0123456789abcdef01234
         assert_eq!(evidence["cleanup"]["loops_absent"], true);
         assert!(!scratch_path(root).try_exists()?);
         assert_eq!(evidence["kernel"], "fixture-kernel");
+        assert_eq!(
+            evidence["executables"].get("setquota").is_some(),
+            matches!(profile, "blocks" | "probe" | "unsupported" | "quota")
+        );
         assert_eq!(
             evidence["image_bytes"],
             if maintenance { 512 * MIB } else { 64 * MIB }
@@ -1700,6 +1733,20 @@ mod simulated {
         ensure!(tool.parent() == Some(root), "tool outside replay: {tool:?}");
         let args = &req.argv[1..];
         let profile = fs::read_to_string(root.join("profile"))?;
+        if matches!(
+            tool.file_name().unwrap().to_str(),
+            Some("losetup" | "findmnt")
+        ) && matches!(args.first().map(String::as_str), Some("--json"))
+        {
+            let cleanup = req
+                .stdout
+                .file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .starts_with("cleanup-");
+            assert_eq!(req.timeout_seconds, if cleanup { 10. } else { 30. });
+        }
         let scratch = scratch_path(root);
         let mount = scratch.join("mount");
         let image = scratch.join("image.ext4");

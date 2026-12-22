@@ -285,6 +285,36 @@ mod flow {
     }
 
     #[test]
+    fn callback_verdict_waits_for_retirement_and_preserves_the_original_error() {
+        for (mode, error) in [(1, EXPECTED), (3, OTHER)] {
+            let retired = std::sync::atomic::AtomicBool::new(false);
+            let verdict = catch_unwind(|| {
+                fixture(|| {
+                    let pending = Pending::default();
+                    let frame = Frame::default();
+                    frame.selected.set(Some((5, mode)));
+                    frame.labels.set(Some(faults::<String>().unwrap().labels));
+                    assert_eq!(frame.callback(&pending, Err::<(), _>(error)), Err(error));
+                    retired.store(true, Ordering::SeqCst);
+                    pending.retired(Err::<(), _>("outer controller"))
+                })
+            });
+            assert!(retired.load(Ordering::SeqCst));
+            if mode == 1 {
+                assert_eq!(verdict.unwrap(), Ok(()));
+            } else {
+                assert!(
+                    verdict
+                        .unwrap_err()
+                        .downcast::<String>()
+                        .unwrap()
+                        .contains("WDB_OWNER_RESIDUAL 5/3")
+                );
+            }
+        }
+    }
+
+    #[test]
     fn only_the_private_return_signal_can_end_a_fault_trial() {
         let result: Result<(), String> = fixture(|| {
             let frame = Frame::default();

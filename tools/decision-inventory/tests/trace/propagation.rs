@@ -24,6 +24,8 @@ struct Instrument {
     bound: BTreeSet<usize>,
     tests: BTreeSet<String>,
     infer_callbacks: bool,
+    // Only in the adapted controller files with offline fixture witnesses.
+    scripted: Option<&'static str>,
     result_tail: Option<usize>,
 }
 
@@ -42,6 +44,9 @@ impl Instrument {
     }
 
     fn frame(&mut self, block: &syn::Block) {
+        self.instrument_frame(block, false)
+    }
+    fn instrument_frame(&mut self, block: &syn::Block, callback: bool) {
         let count = self.bound.len();
         // A direct tail expression inherits this frame's Result type.
         // Do not infer the type of other collect() calls in the same body.
@@ -57,12 +62,38 @@ impl Instrument {
         if self.bound.len() != count {
             self.edits.surround(
                 block.span().byte_range(),
-                "{let __wdb_frame=crate::__flow::Frame::default();__wdb_frame.finish((||".into(),
+                if callback {
+                    "{let __wdb_frame=crate::__flow::Frame::default();__wdb_frame.callback(&__wdb_pending,(||".into()
+                } else {
+                    "{let __wdb_frame=crate::__flow::Frame::default();__wdb_frame.finish((||".into()
+                },
                 ")())}",
             );
         }
     }
 
+    fn callbacks<'a>(&mut self, call: impl Spanned, args: impl Iterator<Item = &'a syn::Expr>) {
+        let before = self.bound.len();
+        for arg in args {
+            if let syn::Expr::Closure(c) = arg {
+                if c.asyncness.is_none()
+                    && let syn::Expr::Block(body) = c.body.as_ref()
+                {
+                    self.instrument_frame(&body.block, true);
+                }
+            } else {
+                self.visit_expr(arg)
+            }
+        }
+        if before != self.bound.len() {
+            self.edits.surround(
+                call.span().byte_range(),
+                "{let __wdb_pending=crate::__flow::Pending::default();__wdb_pending.retired("
+                    .into(),
+                ")}",
+            );
+        }
+    }
     fn closure(&mut self, c: &syn::ExprClosure, known_result: bool) {
         if c.asyncness.is_none()
             && (known_result || result_type(&c.output))
@@ -117,7 +148,15 @@ impl<'a> Visit<'a> for Instrument {
             && let syn::Expr::Closure(c) = f.expr.as_ref()
             && c.inputs.is_empty()
         {
-            self.closure(c, ends_in_ok(c));
+            let volume = self.scripted == Some("with_volume")
+                && matches!(c.body.as_ref(), syn::Expr::Block(b)
+                    if matches!(b.block.stmts.last(), Some(syn::Stmt::Expr(syn::Expr::Call(last), None))
+                        if matches!(last.func.as_ref(), syn::Expr::Path(p) if p.path.is_ident("test"))));
+            self.closure(c, volume || ends_in_ok(c));
+        } else if self.scripted == Some("held_fixture")
+            && matches!(e.func.as_ref(),syn::Expr::Path(p) if p.path.is_ident("held_fixture"))
+        {
+            self.callbacks(e, e.args.iter());
         } else {
             visit::visit_expr_call(self, e)
         }
@@ -131,6 +170,13 @@ impl<'a> Visit<'a> for Instrument {
     fn visit_expr_try_block(&mut self, _: &'a syn::ExprTryBlock) {}
     fn visit_expr_const(&mut self, _: &'a syn::ExprConst) {}
     fn visit_expr_method_call(&mut self, e: &'a syn::ExprMethodCall) {
+        // These private adapters accept synchronous Result callbacks.
+        // A failing callback exits at its own frame, never at the caller.
+        if self.scripted.is_some_and(|name| e.method == name) {
+            self.visit_expr(&e.receiver);
+            self.callbacks(e, e.args.iter());
+            return;
+        }
         // A map directly collected into Result has its own return
         // boundary. Do not attribute a failed element to the caller.
         if e.method == "collect"
@@ -374,6 +420,16 @@ pub(super) fn prepare(
         let src = fs::read_to_string(&path).unwrap();
         let mut edit = Instrument {
             sites: pending.remove(file.as_str()).unwrap_or_default(),
+            scripted: match file.as_str() {
+                "xtask/src/maintenance_space.rs" if cfg!(target_os = "macos") => {
+                    Some("ready_process")
+                }
+                "xtask/src/incident_recovery.rs" => Some("service"),
+                "xtask/src/snapshot_upgrade.rs" if cfg!(target_os = "macos") => Some("serve"),
+                "xtask/src/quota_writeback.rs" => Some("held_fixture"),
+                "xtask/src/windows_volume.rs" | "xtask/src/macos_volume.rs" => Some("with_volume"),
+                _ => None,
+            },
             infer_callbacks: prefix == "examples/"
                 || matches!(
                     file.as_str(),
@@ -769,6 +825,27 @@ fn immediate_result_closures_stop_before_the_callers_cleanup() {
     let out = edit.edits.emit(src);
     assert_eq!(out.matches("Frame::default()").count(), 2);
     syn::parse_file(&out).unwrap();
+}
+
+#[test]
+fn scripted_return_boundaries_do_not_spread_to_unrelated_callbacks() {
+    let src = "fn execute()->Result<()> { a.serve(|x|{ x.first()?; x.finish() })?; a.other(|x|{ x.second()?; x.finish() })?; Ok(()) }";
+    let mut edit = Instrument {
+        scripted: Some("serve"),
+        sites: src
+            .match_indices('?')
+            .enumerate()
+            .map(|(i, (pos, _))| (pos, i))
+            .collect(),
+        ..Default::default()
+    };
+    edit.visit_file(&syn::parse_file(src).unwrap());
+    assert_eq!(edit.bound, BTreeSet::from([0, 1, 3]));
+    let result = edit.edits.emit(src);
+    assert_eq!(result.matches("Frame::default()").count(), 2);
+    assert_eq!(result.matches(".retired(").count(), 1);
+    assert_eq!(result.matches(".callback(").count(), 1);
+    syn::parse_file(&result).unwrap();
 }
 
 #[test]

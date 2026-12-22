@@ -1,6 +1,110 @@
 #[cfg(all(test, unix))]
 mod tests_workloads {
     use super::*;
+    // Alternate two distinct timings, so dropping either run also changes
+    // the expected median. Keep the transcript, digest and image independent
+    // of parse(), workload() and summarize().
+    #[test]
+    fn compact_replay_binds_both_samples_and_the_later_history() -> anyhow::Result<()> {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "compact-benchmark")?;
+        let root = tmp.path();
+        let tree = root.join("source");
+        fs::create_dir_all(tree.join("tools"))?;
+        fs::write(tree.join("Cargo.lock"), "locked")?;
+        fs::write(tree.join("tools/benchmark.rs"), "benchmark")?;
+        let files = json!(snapshot(&tree)?);
+        let mut raw = [format!("{HEADER}\n"), format!("{HEADER}\n")];
+        let mut summary = SUMMARY.to_owned();
+        for (idx, &(name, count, image)) in BASE.iter().chain(COMPACT).enumerate() {
+            let bytes = if image { idx + 1 } else { 0 };
+            for (run, multiplier) in raw.iter_mut().zip([1, 4]) {
+                run.push_str(&format!("{name},{count},{},{bytes}\n", count * multiplier));
+            }
+            let sample = if count == 0 { "0,0,0" } else { "2.5,1.0,4.0" };
+            summary.push_str(&format!("{name},{count},{sample},{bytes}\n"));
+        }
+        let record = |name: &str, argv: Value, text: &str, pid: u32| -> anyhow::Result<Value> {
+            let process = json!({"returncode":0,"pid":pid,"elapsed_seconds":1.0,"stdout_bytes":text.len(),"stderr_bytes":0,
+                "cleanup_verified":true,"timed_out":false,"stopped":false,"cancelled":false});
+            fs::write(
+                root.join(format!("{name}.process.json")),
+                process.to_string(),
+            )?;
+            fs::write(root.join(format!("{name}.stdout.log")), text)?;
+            fs::write(root.join(format!("{name}.stderr.log")), "")?;
+            Ok(
+                json!({"name":name,"argv":argv,"cwd":"/work","supervision":process,"passed":true,"exit_code":0,
+                "stdout":format!("{name}.stdout.log"),"stderr":format!("{name}.stderr.log"),
+                "timeout_seconds":if name=="build"{300.0}else{180.0},"maximum_bytes":67_108_864}),
+            )
+        };
+        let mut commands = vec![
+            json!({"name":"source"}),
+            json!({"name":"dirty"}),
+            record(
+                "build",
+                json!([
+                    "cargo",
+                    "build",
+                    "--offline",
+                    "--locked",
+                    "--release",
+                    "--bin",
+                    "benchmark",
+                    "--target-dir",
+                    "/target"
+                ]),
+                "",
+                1,
+            )?,
+        ];
+        let mut hashes = vec![];
+        for (seq, csv) in (1..=2).zip(raw) {
+            let file = root.join(format!("run-{seq}.csv"));
+            fs::write(&file, &csv)?;
+            hashes.push(sha(&file)?);
+            let dir = root.join(format!("files-{seq}"));
+            fs::create_dir(&dir)?;
+            fs::write(dir.join("history.db"), [0; 17])?;
+            commands.push(record(
+                &format!("sample-{seq}"),
+                json!([
+                    "/target/release/benchmark",
+                    format!("/output/files-{seq}"),
+                    "--compact"
+                ]),
+                &csv,
+                seq + 1,
+            )?);
+        }
+        let path = root.join("summary.csv");
+        fs::write(&path, summary)?;
+        let report = json!({"scope":SCOPE,"source":"fixture","git_identity_available":true,"dirty":false,"cancelled":false,"passed":true,
+            "source_hashes":files,"benchmark_source_sha256":files["tools/benchmark.rs"],"compact":true,"requested_runs":2,
+            "summary_sha256":sha(&path)?,"raw_csv_sha256":hashes,"commands":commands});
+        let check = |value: &Value| {
+            fs::write(root.join("evidence.json"), value.to_string()).unwrap();
+            verify(root, "fixture", &tree)
+        };
+        assert_eq!(
+            check(&report).ok().map(|r| r["runs"].clone()),
+            Some(json!(2))
+        );
+        for (index, reason) in [
+            (2, "missing benchmark build target"),
+            (4, "benchmark sample 2 used different arguments"),
+        ] {
+            let mut modified = report.clone();
+            modified["commands"][index as usize]["argv"] = json!([]);
+            assert_eq!(check(&modified).unwrap_err().to_string(), reason);
+        }
+        fs::write(root.join("files-2/history.db"), [0; 16])?;
+        assert_eq!(
+            check(&report).unwrap_err().to_string(),
+            "benchmark final history image size mismatch"
+        );
+        Ok(())
+    }
     // The binary emits deterministic rows. This exercises command admission,
     // sample collection and aggregation, and makes no performance claim.
     #[test]

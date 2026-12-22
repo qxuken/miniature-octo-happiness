@@ -451,6 +451,11 @@ fn selector(change: &str, slot: usize) -> usize {
 
 const ASSERTION_WITNESSES: usize = 8;
 
+fn binding_operand(input: &Value) -> bool {
+    input["source"]
+        .as_str()
+        .is_some_and(|s| s.trim_start().starts_with("let "))
+}
 fn single_binding(d: &Value) -> bool {
     d["conditions"].as_array().is_some_and(|inputs| {
         inputs.len() == 1
@@ -511,16 +516,15 @@ fn edit(site: usize, d: &Value, e: &mut Edits, has_error: bool) -> Option<(&'sta
             Some(("gate", 1))
         }
         "if" | "match_guard" | "short_circuit_and" | "short_circuit_or" => {
-            if inputs.iter().any(|x| {
-                x["source"]
-                    .as_str()
-                    .unwrap()
-                    .trim_start()
-                    .starts_with("let ")
-            }) {
-                return None;
-            }
             for (slot, input) in inputs.iter().enumerate() {
+                if binding_operand(input) {
+                    e.surround(
+                        span(input),
+                        String::new(),
+                        &format!(" && !crate::__changes::gate({site},{slot})"),
+                    );
+                    continue;
+                }
                 e.surround(
                     span(input),
                     format!("crate::__changes::flip({site},{slot},"),
@@ -616,7 +620,11 @@ fn prepare(
         }
         let file = d["location"]["file"].as_str().unwrap();
         // Keep the native status check in front of assume_init intact.
-        if file == "xtask/src/soak.rs" && d["owner"] == "block_size" {
+        if (file == "xtask/src/soak.rs" && d["owner"] == "block_size")
+            || (file == "xtask/src/faults.rs"
+                && d["owner"] == "macos_filesystem"
+                && d["kind"] == "if")
+        {
             assert!(pinned.is_none());
             continue;
         }
@@ -667,7 +675,9 @@ fn prepare(
                 assert_eq!(entries.len(), width, "{}", d["id"]);
             }
             for slot in 0..width {
-                let change = if change == "reject" && slot == 1 {
+                let change = if change == "invert" && binding_operand(&d["conditions"][slot]) {
+                    "gate"
+                } else if change == "reject" && slot == 1 {
                     "accept"
                 } else {
                     change
@@ -833,7 +843,84 @@ fn replay_reviewed() {
     exercise_campaign(true, LEDGER);
 }
 
+#[derive(Default)]
+struct Preview {
+    target: Option<String>,
+    file: Option<String>,
+    owner: Option<String>,
+}
+
+impl Preview {
+    fn matches(&self, case: &Case, decision: &Value) -> bool {
+        !case.required
+            && self
+                .target
+                .as_ref()
+                .is_none_or(|v| decision["target"] == *v)
+            && self
+                .file
+                .as_ref()
+                .is_none_or(|v| decision["location"]["file"] == *v)
+            && self.owner.as_ref().is_none_or(|v| decision["owner"] == *v)
+    }
+}
+
+#[test]
+fn preview_keeps_only_the_requested_open_group() {
+    let group = Preview {
+        target: Some("a".into()),
+        file: Some("f".into()),
+        owner: Some("x".into()),
+    };
+    let mut d = json!({"target":"a","location":{"file":"f"},"owner":"x"});
+    let mut case = Case {
+        site: 0,
+        slot: 0,
+        tests: vec![],
+        change: "loop",
+        required: false,
+    };
+    assert!(group.matches(&case, &d));
+    case.required = true;
+    assert!(!Preview::default().matches(&case, &d));
+    case.required = false;
+    for field in ["/target", "/location/file", "/owner"] {
+        let mut other = d.clone();
+        *other.pointer_mut(field).unwrap() = json!("other");
+        assert!(!group.matches(&case, &other));
+    }
+    d["owner"] = Value::Null;
+    assert!(!group.matches(&case, &d));
+}
+
+// Separate entry point and output directories. Neither campaign nor
+// replay_reviewed consults the preview environment, even when exported.
+#[test]
+#[ignore = "development preview only, never writes campaign evidence"]
+fn preview_open() {
+    let read = |name| std::env::var_os(name).map(|s| s.into_string().unwrap());
+    let ledger = match read("WDB_PREVIEW_KIND").as_deref() {
+        Some("propagation") => propagation::LEDGER,
+        Some("assertions") => LEDGER,
+        Some("loops") => loops::LEDGER,
+        _ => panic!("select assertions, propagation or loops with WDB_PREVIEW_KIND"),
+    };
+    run_campaign(
+        false,
+        ledger,
+        Some(Preview {
+            target: read("WDB_PREVIEW_TARGET"),
+            file: read("WDB_PREVIEW_FILE"),
+            owner: read("WDB_PREVIEW_OWNER"),
+        }),
+    );
+}
+
 fn exercise_campaign(reviewed_only: bool, ledger: &str) {
+    run_campaign(reviewed_only, ledger, None);
+}
+
+fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
     let loops = ledger == loops::LEDGER;
     let flow = ledger == propagation::LEDGER || loops;
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -857,7 +944,13 @@ fn exercise_campaign(reviewed_only: bool, ledger: &str) {
         review["records"].as_array().unwrap().len()
     );
     assert_eq!(obs["host"], host());
-    let dir = r1.join(scope().directory()).join(profile());
+    let directory = scope().directory();
+    let base = if preview.is_some() {
+        r1.join(format!("{directory}-preview"))
+    } else {
+        r1.join(directory)
+    };
+    let dir = base.join(profile());
     fs::create_dir_all(&dir).unwrap();
     // Independent campaigns may run in parallel. Never execute a test binary
     // from a target directory another campaign can rebuild.
@@ -911,6 +1004,13 @@ fn exercise_campaign(reviewed_only: bool, ledger: &str) {
     let mut binaries = BTreeMap::new();
     let mut suites = vec![];
     for &(target, manifest, args) in TARGETS {
+        if preview
+            .as_ref()
+            .and_then(|p| p.target.as_deref())
+            .is_some_and(|t| t != target)
+        {
+            continue;
+        }
         let instrument = if loops {
             loops::prepare
         } else if flow {
@@ -921,6 +1021,8 @@ fn exercise_campaign(reviewed_only: bool, ledger: &str) {
         let (mut cases, originals) = instrument(&copy, &inv, &review, &obs, target);
         if reviewed_only {
             cases.retain(|c| c.required);
+        } else if let Some(p) = &preview {
+            cases.retain(|c| p.matches(c, &inv["decisions"][c.site]));
         }
         if !cases.is_empty() {
             let exe = build_tests(&copy, &dir.join(format!("build{suffix}")), manifest, args);
@@ -951,6 +1053,13 @@ fn exercise_campaign(reviewed_only: bool, ledger: &str) {
         rows.extend(measured);
     }
     assert!(!rows.is_empty());
+    if preview.is_some() {
+        for row in &rows {
+            println!("preview {row}");
+        }
+        fs::remove_dir_all(copy).unwrap();
+        return;
+    }
     let seen = rows
         .iter()
         .map(|row| row["id"].as_str().unwrap())
@@ -1101,6 +1210,30 @@ fn classify(
     }
 }
 
+fn disk_heavy(test: &str) -> bool {
+    matches!(
+        test,
+        "snapshot::snapshot_cases_replay"
+            | "resource_campaign::tests::copied_proof_requires_the_report_and_original_sample_rows"
+    ) || test.starts_with("space::tests_local::")
+        || test.starts_with("maintenance_space::native::tests_workloads::")
+}
+
+#[test]
+fn repeated_envelope_hashing_shares_the_maintenance_queue() {
+    for test in [
+        "snapshot::snapshot_cases_replay",
+        "resource_campaign::tests::copied_proof_requires_the_report_and_original_sample_rows",
+        "space::tests_local::images",
+        "maintenance_space::native::tests_workloads::protected_images_survive_all_three_partial_copies_and_retries",
+    ] {
+        assert!(disk_heavy(test));
+    }
+    assert!(!disk_heavy(
+        "resource_campaign::tests::process_evidence_preserves_scope_and_rejects_inconsistent_samples"
+    ));
+}
+
 struct Runner<'a> {
     supervisor: &'a Path,
     exe: &'a Path,
@@ -1115,10 +1248,7 @@ impl Runner<'_> {
         // Multiple lanes can select the same disk-heavy witness. Queue before
         // starting the supervised child so each still has its own deadline.
         static DISK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        let _disk = (test == "snapshot::snapshot_cases_replay"
-            || test.starts_with("space::tests_local::")
-            || test.starts_with("maintenance_space::native::tests_workloads::"))
-        .then(|| DISK.lock().unwrap());
+        let _disk = disk_heavy(test).then(|| DISK.lock().unwrap());
         let out = self.scratch.join(format!("{name}.stdout"));
         let err = self.scratch.join(format!("{name}.stderr"));
         let req = json!({"argv":[self.exe,"--exact",test,"--nocapture","--test-threads=2","--color=never","--format=pretty"],
@@ -1167,17 +1297,40 @@ impl Runner<'_> {
     }
     fn exercise(&self, cases: &[Case], inv: &Value, flow: bool) -> Vec<Value> {
         let names = cases.iter().flat_map(|c| &c.tests).collect::<BTreeSet<_>>();
-        for (n, name) in names.iter().enumerate() {
-            assert_eq!(self.run(name, None, &format!("base{n}")), "baseline");
-        }
+        // Balance long fixtures dynamically. All baselines must finish
+        // before any mutation starts, regardless of the lane count.
+        // macOS samples the process table for every supervised child.
+        let limit = if cfg!(target_os = "macos") { 4 } else { 6 };
+        let lanes = std::thread::available_parallelism()
+            .map_or(4, usize::from)
+            .clamp(1, limit);
+        let names = names.into_iter().collect::<Vec<_>>();
+        let pending = std::sync::Mutex::new(names.iter().enumerate());
+        std::thread::scope(|s| {
+            for _ in 0..lanes.min(names.len()) {
+                s.spawn(|| {
+                    loop {
+                        let Some((n, name)) = pending.lock().unwrap().next() else {
+                            break;
+                        };
+                        assert_eq!(self.run(name, None, &format!("base{n}")), "baseline");
+                    }
+                });
+            }
+        });
         println!("{} exact baselines passed", names.len());
         let mut results = vec![];
+        let pending = std::sync::Mutex::new(cases.iter());
         std::thread::scope(|scope| {
             let mut workers = vec![];
-            for lane in 0..4 {
+            for lane in 0..lanes.min(cases.len()) {
+                let pending = &pending;
                 let worker = scope.spawn(move || {
                     let mut rows = vec![];
-                    for c in cases.iter().skip(lane).step_by(4) {
+                    loop {
+                        let Some(c) = pending.lock().unwrap().next() else {
+                            break;
+                        };
                         if c.change == "loop" {
                             rows.push(witness(c, loops::complete, |test| {
                                 loops::exercise(self, c, inv, lane, test)
@@ -1231,6 +1384,12 @@ impl Runner<'_> {
             for w in workers {
                 results.extend(w.join().unwrap());
             }
+        });
+        results.sort_by(|a, b| {
+            a["id"]
+                .as_str()
+                .cmp(&b["id"].as_str())
+                .then(a["slot"].as_u64().cmp(&b["slot"].as_u64()))
         });
         results
     }
@@ -1340,9 +1499,12 @@ fn candidates(inv: &Value, obs: &Value, rows: &[Value]) -> BTreeMap<String, Stri
             "for_iteration" => vec!["omit"],
             "if" if single_binding(d) => vec!["gate"],
             "pattern_test" | "let_else" => vec!["gate"],
-            "if" | "short_circuit_and" | "short_circuit_or" | "match_guard" => {
-                vec!["invert"; d["conditions"].as_array().unwrap().len()]
-            }
+            "if" | "short_circuit_and" | "short_circuit_or" | "match_guard" => d["conditions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|c| if binding_operand(c) { "gate" } else { "invert" })
+                .collect(),
             _ => continue,
         };
         let bindings = ops

@@ -2,6 +2,21 @@
 mod tests_local {
     use super::*;
     #[test]
+    fn month_lengths_and_invalid_months_are_distinct() {
+        for (month, day, valid) in [
+            (2, 30, false),
+            (4, 31, false),
+            (1, 31, true),
+            (13, 1, false),
+        ] {
+            assert_eq!(
+                valid_timestamp(&format!("2026-{month:02}-{day:02}T00:00:00.000000Z")),
+                valid
+            );
+        }
+    }
+
+    #[test]
     fn utc_boundaries_do_not_admit_an_invalid_month_day_or_time() {
         for (year, month, max) in [
             (2023, 2, 28),
@@ -226,6 +241,24 @@ mod tests_local {
     }
 
     #[test]
+    fn rejected_local_state_must_agree_with_its_revision() {
+        let mut record = Record::new(&"12".repeat(16), Action::Poll).unwrap();
+        record.error = Some(Rejection::CliFailure);
+        record.enrollment.file_identity = Some("34".repeat(16));
+        for (state, revision, valid) in [
+            (State::Unknown, None, true),
+            (State::Unknown, Some(0), false),
+            (State::Verified, Some(0), true),
+            (State::Verified, None, false),
+            (State::Unavailable, Some(0), false),
+            (State::Error, None, false),
+        ] {
+            record.local = Local { state, revision };
+            assert_eq!(record.valid(), valid);
+        }
+    }
+
+    #[test]
     fn accepted_receipts_need_verified_local_state_and_file_even_without_revisions() {
         let mut record = Record::new(&"12".repeat(16), Action::Poll).unwrap();
         record.follower = Progress::empty(State::Empty);
@@ -264,6 +297,9 @@ mod transcript {
             let Some(queue) = pending.as_mut() else {
                 return supervise::run(request);
             };
+            if request.argv.get(1).is_some_and(|s| s == "ship") {
+                assert_eq!(request.argv[request.argv.len() - 2..], ["--attempts", "1"]);
+            }
             let (report, text) = queue.pop_front().context("unexpected observer request")?;
             fs::write(&request.stdout, text)?;
             Ok(report)
@@ -511,6 +547,61 @@ mod transcript {
                 Some(Rejection::IdentityMismatch)
             );
             assert_eq!(check(STREAM, ID, 5).error, Some(Rejection::CaptureInvalid));
+        }
+
+        #[test]
+        fn polling_stops_at_a_rolled_back_source_before_requesting_a_receipt() {
+            let temp = Scratch::new(&std::env::temp_dir(), "prior-source").unwrap();
+            let opts = options(temp.path());
+            let prior = observe_lines(
+                &opts,
+                vec![
+                    description(8, ID),
+                    format!(
+                        "local verified_revision=8\nfollower durable_revision=6 stream={STREAM} digest={DIGEST}"
+                    ),
+                    description(9, ID),
+                ],
+            );
+            assert_eq!(prior.error, None);
+            let current = scripted([(clean(), description(7, ID))], || {
+                observe_with_prior(&opts, Some(&prior))
+            })
+            .unwrap();
+            assert_eq!(current.error, Some(Rejection::LocalRollback));
+            assert_eq!(current.prior.state, PriorState::Rejected);
+            assert_eq!(current.follower.state, State::Unavailable);
+        }
+
+        #[test]
+        fn sampled_polling_enforces_its_own_bounds_and_save_creates_the_receipt() {
+            let temp = Scratch::new(&std::env::temp_dir(), "poll-bounds").unwrap();
+            for samples in [0, 1, 64, 65] {
+                let mut opts = options(temp.path());
+                opts.samples = Some(samples);
+                assert_eq!(admit(&opts).is_ok(), (1..=64).contains(&samples));
+            }
+            let mut opts = options(temp.path());
+            let path = temp.path().join("saved");
+            opts.save = Some(path.clone());
+            let result = scripted(
+                [
+                    (clean(), description(8, ID)),
+                    (
+                        clean(),
+                        format!(
+                            "local verified_revision=8\nfollower durable_revision=6 stream={STREAM} digest={DIGEST}"
+                        ),
+                    ),
+                    (clean(), description(9, ID)),
+                ],
+                || run(opts),
+            );
+            assert!(result.is_ok());
+            assert!(path.is_file());
+            let record = prior_record(&path).unwrap();
+            assert_eq!(record.local.revision, Some(8));
+            assert_eq!(record.follower.revision, Some(6));
         }
 
         #[test]

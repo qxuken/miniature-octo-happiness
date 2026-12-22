@@ -211,9 +211,21 @@ fn binding(d: &Value, row: &str) -> bool {
         "for_iteration" => vec!["omit"],
         "if" if single_binding(d) => vec!["gate"],
         "pattern_test" | "let_else" => vec!["gate"],
-        "if" | "match_guard" | "short_circuit_and" | "short_circuit_or" => {
-            vec!["invert"; d["conditions"].as_array().unwrap().len()]
-        }
+        "if" | "match_guard" | "short_circuit_and" | "short_circuit_or" => d["conditions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| {
+                if c["source"]
+                    .as_str()
+                    .is_some_and(|s| s.trim_start().starts_with("let "))
+                {
+                    "gate"
+                } else {
+                    "invert"
+                }
+            })
+            .collect(),
         _ => return false,
     };
     let mut entries = evidence.split(", ");
@@ -289,6 +301,9 @@ fn evidence_needs_each_ordered_operator_and_a_qualified_test() {
     assert!(!binding(&boolean, "| E | second/1=tests::later |"));
     assert!(!binding(&pattern, "| E | invert/0=tests::matched |"));
     assert!(!binding(&pattern, "| E | gate/1=tests::matched |"));
+    let chain = serde_json::json!({"kind":"if","conditions":[{"source":"ok"},{"source":"let Some(v) = s"}]});
+    assert!(binding(&chain, "| E | invert/0=t::a, gate/1=t::b |"));
+    assert!(!binding(&chain, "| E | invert/0=t::a, invert/1=t::b |"));
     let valid = "| E | reject/0=tests::pass, accept/1=tests::reject |";
     assert!(binding(&site, valid));
     let flow = "| E | propagate=tests::pass |";

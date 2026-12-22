@@ -75,6 +75,11 @@ mod tests_planning {
             .unwrap();
             assert_eq!(run(&runner, draft_options()).is_ok(), ok);
         }
+        let drafts = "[first]\nlike='memory-depth-zero'\nold='other'\nnew='one'\nline=2\ntest='first_test'\n[second]\nlike='memory-depth-zero'\nold='other'\nnew='two'\nline=3\n";
+        fs::write(&draft, drafts).unwrap();
+        assert!(run(&runner, draft_options()).is_ok());
+        fs::write(&draft, drafts.replace("line=3", "line=1")).unwrap();
+        assert!(run(&runner, draft_options()).is_err());
         assert_eq!(fs::read_to_string(src).unwrap(), source);
         assert!(runner.commands.is_empty());
     }
@@ -121,5 +126,103 @@ mod tests_planning {
                     .exists()
             );
         }
+    }
+
+    #[test]
+    fn cache_rejects_aliases_partial_publication_and_nested_outputs() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "preview-lease")?;
+        let root = tmp.path();
+        let dir = root.join("target/debug/xtask-preview-v1");
+        let active = dir.join("active");
+        let build = dir.join("build");
+        let ready = dir.join("ready");
+        let idle = || Cache::acquire(root, root);
+        std::os::unix::fs::symlink(root, root.join("target"))?;
+        assert!(matches!(idle(), Ok(None)));
+        assert!(!root.join("debug").exists());
+        fs::remove_file(root.join("target"))?;
+        fs::create_dir_all(&dir)?;
+        assert!(matches!(Cache::acquire(root, &dir), Ok(None)));
+        assert!(!active.exists());
+        let lease = idle()?.context("fresh lease")?;
+        assert!(!lease.reused());
+        assert!(matches!(idle(), Ok(None)));
+        assert!(active.is_dir());
+        lease.release()?;
+        assert!(!active.exists() && !ready.exists());
+
+        for (has_build, has_stamp) in [(false, true), (true, false), (true, true)] {
+            if has_build {
+                fs::create_dir(&build)?;
+            }
+            if has_stamp {
+                fs::write(&ready, b"invalid stamp")?;
+            }
+            assert!(matches!(idle(), Ok(None)));
+            assert!(!active.exists());
+            if has_build {
+                fs::remove_dir(&build)?;
+            }
+            if has_stamp {
+                fs::remove_file(&ready)?;
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn cargo_artifact_stream_requires_a_matching_fresh_build_and_final_status() -> Result<()> {
+        let mut case: Case = serde_json::from_value(
+            json!({"name":"probe","file":"src/lib.rs","old":"A","new":"B","test":"probe","target":"--lib","occurrence":1,"package":"weekend-db"}),
+        )?;
+        let mut row = json!({"reason":"compiler-artifact","target":{"name":"weekend_db","kind":["rlib"]},"executable":"unit","fresh":false,"profile":{"test":true}});
+        let end = json!({"reason":"build-finished","success":true});
+        let seen = BTreeSet::new();
+        for (target, name, kind, expected) in [
+            ("--lib", "weekend_db", "rlib", true),
+            ("--lib", "weekend_db", "lib", true),
+            ("--lib", "weekend_db", "bin", false),
+            ("--lib", "other", "lib", false),
+            ("--bins", "probe", "bin", true),
+            ("--bins", "probe", "test", false),
+        ] {
+            case.target = target.into();
+            row["target"] = json!({"name":name,"kind":[kind]});
+            let check = |log: &str| fresh_build(log, &case, Builds::Mutant(&seen));
+            assert_eq!(check(&format!("{row}\n{end}")), expected);
+            assert!(!check(&format!("{row}\n{row}")));
+            for (field, bad) in [
+                ("reason", json!("compiler-message")),
+                ("executable", Value::Null),
+                ("fresh", Value::Null),
+            ] {
+                let mut invalid = row.clone();
+                invalid[field] = bad;
+                assert!(!check(&format!("{invalid}\n{end}")));
+            }
+        }
+
+        case.target = "--test".into();
+        case.file = "src/main.rs".into();
+        row["target"] = json!({"name":"probe","kind":["test"]});
+        let bin = json!({"reason":"compiler-artifact","target":{"name":"weekend-db","kind":["bin"],"src_path":"/child/src/main.rs"},"profile":{"test":false},"executable":"app","fresh":false});
+        for (name, test, valid) in [
+            ("weekend-db", false, true),
+            ("other", false, false),
+            ("weekend-db", true, false),
+        ] {
+            let mut child = bin.clone();
+            child["target"]["name"] = json!(name);
+            child["profile"]["test"] = json!(test);
+            assert_eq!(
+                fresh_build(
+                    &format!("{row}\n{child}\n{end}"),
+                    &case,
+                    Builds::Mutant(&seen)
+                ),
+                valid
+            );
+        }
+        Ok(())
     }
 }

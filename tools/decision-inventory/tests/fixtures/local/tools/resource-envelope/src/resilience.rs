@@ -159,6 +159,14 @@ mod offline {
             _ => NEW,
         };
         assert_eq!(fs::metadata(path).unwrap().len(), expected);
+        if label == "namespace_retry_1" && case.parent().unwrap().ends_with("late-short") {
+            fs::OpenOptions::new()
+                .write(true)
+                .open(case.join(ORPHAN))
+                .unwrap()
+                .set_len(NEW - 1)
+                .unwrap();
+        }
         fs::File::create_new(case.parent().unwrap().join(label)).unwrap();
     }
 
@@ -208,7 +216,18 @@ mod offline {
                 }
             );
             if phase == 1 {
-                fs::File::create_new(case.join(ORPHAN))?.set_len(NEW)?;
+                let root = case.parent().unwrap();
+                let name = if root.ends_with("bad-name") {
+                    ".wdb-compact-01.tmp"
+                } else {
+                    ORPHAN
+                };
+                let len = if root.ends_with("early-short") {
+                    NEW - 1
+                } else {
+                    NEW
+                };
+                fs::File::create_new(case.join(name))?.set_len(len)?;
             } else {
                 if matches!(phase, 2 | 3 | 4 | 7) {
                     fs::hard_link(image, case.join(ORPHAN))?;
@@ -258,6 +277,37 @@ mod offline {
                 }
             }
         }
+        #[test]
+        fn invalid_scratch_is_rejected_at_the_first_inconsistent_observation() {
+            let tmp = crate::tests_local::Scratch::new("namespace-bad-orphan");
+            let seed = tmp.0.join("seed");
+            fs::File::create_new(&seed).unwrap().set_len(OLD).unwrap();
+            for (case, retried) in [
+                ("bad-name", false),
+                ("early-short", false),
+                ("late-short", true),
+            ] {
+                let dir = tmp.0.join(case);
+                let _clean = Writable(&dir);
+                let result =
+                    std::panic::catch_unwind(|| native_failures(&dir, &seed, &tmp.0.join("inert")));
+                assert!(result.is_err());
+                let error = result.unwrap_err();
+                let detail = error.downcast_ref::<String>().unwrap();
+                let (left, right) = if case == "bad-name" {
+                    ("2", "32")
+                } else {
+                    ("image(63074303)", "image(63074304)")
+                };
+                assert!(detail.contains(&format!("left: {left}")));
+                assert!(detail.contains(&format!("right: {right}")));
+                assert_eq!(dir.join("namespace_reopen_1").is_file(), retried);
+                assert_eq!(dir.join("namespace_retry_1").is_file(), retried);
+                assert!(!dir.join("error-2").exists());
+                assert_eq!(fs::metadata(&seed).unwrap().len(), OLD);
+            }
+        }
+
         #[test]
         fn namespace_replies_preserve_original_or_orphan_and_retry_every_phase() {
             let tmp = crate::tests_local::Scratch::new("namespace-records");

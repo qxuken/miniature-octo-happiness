@@ -79,8 +79,10 @@ mod tests_artifacts {
         let compiler = format!("rustc 1.100.0\nhost: {}\nrelease: 1.100.0", lane.host);
         let odin = "b".repeat(64);
         fs::create_dir_all(package.join("rust-source"))?;
-        for file in ["Cargo.lock", "Cargo.toml"] {
-            fs::copy(source.join(file), package.join("rust-source").join(file))?;
+        for file in candidate.files.as_object().unwrap().keys() {
+            let out = package.join("rust-source").join(file);
+            fs::create_dir_all(out.parent().unwrap())?;
+            fs::copy(source.join(file), out)?;
         }
         fs::write(package.join(lib), "combined library")?;
         let lib_hash = sha(&package.join(lib))?;
@@ -200,6 +202,59 @@ mod tests_artifacts {
     }
 
     #[test]
+    fn windows_volume_rejects_each_mismatch_and_combined_only_lanes_stay_distinct() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "matrix-boundaries")?;
+        let source = tmp.path().join("src");
+        fs::create_dir(&source)?;
+        fs::write(
+            source.join("Cargo.toml"),
+            "[package]\nrust-version='1.100'\n",
+        )?;
+        fs::write(source.join("Cargo.lock"), "lock")?;
+        let candidate = Candidate::from_tree("1".repeat(40), &source)?;
+        let matrix = tmp.path().join("matrix");
+        for lane in LANES {
+            let path = matrix.join(lane.name);
+            let mut record = write_lane(&source, &path, &candidate, lane)?;
+            if lane.platform != Platform::Windows {
+                continue;
+            }
+            let controller = path.join("evidence.json");
+            let valid = record["volume"].clone();
+            for (key, value) in [
+                ("filesystem", json!("ReFS")),
+                ("drive_type", json!(4)),
+                ("native_machine", json!(0xaa64)),
+                ("process_machine", json!(0x8664)),
+            ] {
+                record["volume"] = valid.clone();
+                record["volume"][key] = value;
+                fs::write(&controller, record.to_string())?;
+                let rejected = candidate.lane(&path, lane, true, None);
+                assert!(
+                    rejected.is_err_and(|e| format!("{e:#}")
+                        .contains("native host, filesystem or minimum compiler mismatch")),
+                    "{key}"
+                );
+            }
+            record["volume"] = valid;
+            record.as_object_mut().unwrap().remove("isolated");
+            fs::remove_dir_all(path.join("isolated"))?;
+            record["artifact_sha256"] = json!(qualification_inventory(&path, EVIDENCE_EXCLUSIONS)?);
+            fs::write(controller, record.to_string())?;
+        }
+        let full = verify(&matrix, &candidate, true);
+        assert!(full.is_err_and(|e| {
+            format!("{e:#}").contains("isolated feature package evidence required")
+        }));
+        let combined = verify(&matrix, &candidate, false);
+        assert!(
+            matches!(&combined,Ok(report) if report["scope"]=="minimum-Rust combined private delivery"&&report["profiles"]["windows-x64"].get("isolated").is_none()),
+            "{combined:?}"
+        );
+        Ok(())
+    }
+    #[test]
     fn unix_lane_requires_every_relocation_and_isolated_package() -> Result<()> {
         let temp = Scratch::new(&std::env::temp_dir(), "delivery-lane")?;
         let source = temp.path().join("tree");
@@ -310,6 +365,36 @@ exec /bin/cp -R "$FIXTURE/Cargo.lock" "$FIXTURE/Cargo.toml" "$FIXTURE/nested" "$
             absent.unwrap_err().to_string(),
             format!("{} delivery", LANES[0].name)
         );
+        with_candidate(&mut driver, &revision, |candidate, dir| {
+            for lane in LANES {
+                write_lane(dir, &matrix.join(lane.name), candidate, lane)?;
+            }
+            Ok(json!({"prepared":true}))
+        })?;
+        let lane = LANES[0];
+        let input = matrix.join(lane.name);
+        let evidence_sha256 = sha(&input.join("evidence.json"))?;
+        let single = run_lane(
+            &mut driver,
+            LaneOptions {
+                source: revision.clone(),
+                lane: lane.name.into(),
+                input,
+                evidence_sha256,
+            },
+        );
+        assert!(single.is_ok(), "{single:?}");
+        let full = run(
+            &mut driver,
+            Options {
+                source: revision.clone(),
+                matrix: matrix.clone(),
+                benchmark: None,
+                fuzz: None,
+                require_isolated: true,
+            },
+        );
+        assert!(full.is_ok(), "{full:?}");
         let invalid = run_lane(
             &mut driver,
             LaneOptions {

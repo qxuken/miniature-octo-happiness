@@ -4,6 +4,55 @@ mod tests_local {
     use crate::serialization_scale::offline_tools::{script, setup};
 
     #[test]
+    fn refusal_record_is_exclusive_to_the_ninth_full_nested_round() {
+        for (nested, pairs, expected_round) in
+            [(false, 256, None), (true, 255, None), (true, 256, Some(9))]
+        {
+            let profile = Some(Workload {
+                pairs,
+                nested,
+                refusal_bytes: 4_325_376,
+            });
+            let check = |refused: Option<u64>| {
+                let mut log = String::new();
+                for n in 1..=11u64 {
+                    let mut row = if n == 11 {
+                        json!({"complete":true,"rounds":10,"reads":10,"elapsed_ms":0})
+                    } else {
+                        json!({"round":n,"revision":2+65*n+n.saturating_sub(8),"retained":n.min(8),
+                            "reads":n,"elapsed_ms":0,"live_bytes":100,"peak_bytes":200,"append_bytes":16384,"compacted_bytes":8192,
+                            "timing_ns":{"round":1000,"concurrent":50,"compact":25,"reopen":30,"backup":10,"restore":10}})
+                    };
+                    row["records"] = json!(4 * pairs);
+                    if nested {
+                        row["nested_bytes"] = json!(128);
+                    }
+                    if Some(n) == refused {
+                        row["refused_compaction_bytes"] = json!(4_325_376);
+                    }
+                    log.push_str(&format!("{row}\n"));
+                }
+                summary(log.as_bytes(), 10, profile)
+            };
+            for refused in [None, Some(8), Some(9), Some(10)] {
+                let result = check(refused);
+                let error = (refused != expected_round)
+                    .then_some("soak compaction refusal differs from workload");
+                assert_eq!(result.err().map(|e| e.to_string()).as_deref(), error);
+            }
+        }
+    }
+
+    // A separate fixture keeps the pinned success as the first call
+    // in the archived driver, including its CString conversion.
+    #[test]
+    fn block_size_requires_an_existing_output() -> Result<()> {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "soak-absent")?;
+        assert!(block_size(&tmp.path().join("absent")).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn offline_archived_driver_requires_matching_pinned_nested_history() -> Result<()> {
         let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "soak-receipt")?;
         let root = tmp.path();
@@ -59,6 +108,10 @@ cat "$FIXTURES/records"
         let proof = replay(&output, Some(&pin));
         assert!(proof.is_ok(), "{proof:?}");
         let (summary, report) = proof?;
+        assert_eq!(
+            replay(&output, None).ok(),
+            Some((summary.clone(), report.clone()))
+        );
         assert_eq!(summary["last_record"], last);
         assert_eq!(report["driver_overlay"].as_object().unwrap().len(), 3);
         assert_eq!(report["engine_revision"], summary["engine_revision"]);

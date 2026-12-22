@@ -21,7 +21,24 @@ mod tests_workloads {
             expected.insert(suite.name, executable);
         }
         fs::write(&manifest, "fixture").unwrap();
-        integration_registry(root).unwrap();
+        // Auxiliary files and a directory with a source-like name are
+        // not additional Cargo suites. A regular .rs below must reject.
+        fs::create_dir(root.join("xtask/tests/data.rs")).unwrap();
+        fs::write(root.join("xtask/tests/README"), "fixture").unwrap();
+        assert_eq!(
+            integration_registry(root).err().map(|e| e.to_string()),
+            None
+        );
+        for bad in ["./xtask", "../xtask", "xtask/../xtask"] {
+            assert_eq!(
+                regular(root, bad).unwrap_err().to_string(),
+                "invalid helper input path"
+            );
+        }
+        assert_eq!(
+            regular(root, "").unwrap_err().to_string(),
+            "missing helper input: "
+        );
         let check = |rows: &[Value], profile: &str| {
             let stdout = rows
                 .iter()
@@ -31,7 +48,13 @@ mod tests_workloads {
                 .join("\n");
             discover(&stdout, root, &manifest, &target, &XTASK, profile)
         };
-        assert_eq!(check(&rows, "debug").unwrap(), expected);
+        let mut mixed = rows.clone();
+        for field in ["reason", "profile", "executable"] {
+            let mut ignored = rows[0].clone();
+            ignored[field] = Value::Null;
+            mixed.insert(0, ignored);
+        }
+        assert_eq!(check(&mixed, "debug").ok().as_ref(), Some(&expected));
         assert!(check(&rows[..2], "debug").is_err());
         let mut duplicated = rows.clone();
         duplicated.push(rows[1].clone());
@@ -39,6 +62,7 @@ mod tests_workloads {
         for (field, replacement) in [
             ("/manifest_path", json!(root.join("other.toml"))),
             ("/profile/test", json!(false)),
+            ("/executable", Value::Null),
             ("/profile/opt_level", json!("3")),
             ("/target/src_path", rows[1]["target"]["src_path"].clone()),
             ("/target/name", json!("unregistered")),
@@ -52,9 +76,43 @@ mod tests_workloads {
         for row in &mut rows {
             row["profile"]["opt_level"] = json!("3");
         }
-        assert_eq!(check(&rows, "release").unwrap(), expected);
+        assert!(check(&rows, "debug").is_err());
+        assert_eq!(check(&rows, "release").ok().as_ref(), Some(&expected));
         fs::write(root.join("xtask/tests/extra.rs"), "unregistered").unwrap();
         assert!(integration_registry(root).is_err());
+    }
+
+    #[test]
+    fn progress_is_optional_and_cannot_substitute_for_a_terminal_result() {
+        let names = BTreeSet::from(["slow".to_owned()]);
+        let run = |rows: &str| {
+            let log = format!(
+                "running 1 test\n{rows}\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 60.3s"
+            );
+            validate_with_filtered(&log, &names, &[], 3)
+        };
+        let progress = "test slow has been running for over 60 seconds";
+        let ok = "test slow ... ok";
+        for body in [ok.to_string(), format!("{progress}\n{ok}")] {
+            assert_eq!(run(&body).ok().map(|v| v["passed"].clone()), Some(json!(1)));
+        }
+        for (body, expected) in [
+            (
+                progress.into(),
+                "incomplete or unexpected helper test execution",
+            ),
+            (
+                format!("{progress}\n{progress}\n{ok}"),
+                "invalid helper progress notice",
+            ),
+            (
+                format!("{ok}\n{progress}"),
+                "invalid helper progress notice",
+            ),
+            (format!("{ok}\nextra"), "unexpected libtest output"),
+        ] {
+            assert_eq!(run(&body).unwrap_err().to_string(), expected);
+        }
     }
 
     // Exercise the real offline Cargo and libtest paths on a dependency-free

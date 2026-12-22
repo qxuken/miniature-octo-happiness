@@ -496,6 +496,15 @@ binding without constructing a value. An `if let` with a single binding
 and its nested pattern have separate site IDs. Each must activate and
 fail in its own process.
 
+For a flat `if` chain joined by `&&` with one or more `let` patterns,
+the observation counts successful operands before entering either
+branch. This identifies the first failed operand and the skipped suffix.
+The original expression runs once. An early return before either branch
+produces no chain verdict. Each nested conjunction has its own prefix,
+and a masked pattern produces no observation. A pattern operand can
+only be gated on success. Boolean operands still require inversion.
+The independent plan checks the operator at each position.
+
 For a [match with independent arm bodies](../tools/decision-inventory/tests/trace/redirect.rs),
 `redirect/i` runs the next arm's original expression once when arm `i`
 is selected. The last arm wraps to the first. The scrutinee still runs
@@ -549,13 +558,41 @@ the source, observation and runner fingerprints and writes suggestions to
 failed copy before retrying. Keep raw results local. Each family has
 separate checkout, build, supervisor and report paths. Different families
 can run in parallel after both observations finish. Within a single runner,
-the four lanes take turns launching the snapshot schedule replay, resource
+up to four workers on macOS and six on Linux draw cases from one queue. All distinct baselines
+finish before mutation begins. Workers serialize the snapshot replay,
+repeated hash checks on copied resource proofs, resource
 space tests and native maintenance workloads. The wait happens before launch. Each
 child keeps the same deadline and cleanup checks. This coordination does
 not extend across processes. Run one invocation per family and profile
 at a time. On a busy machine run debug and release
 sequentially so the snapshot and resource fixtures do not contend for
 the same disk. Keep the deadline unchanged on retries.
+
+### Preview open decisions in a fixture group
+
+After observing the current fixtures in both profiles, select a contract
+and optionally narrow it by exact target, file and owner. For example,
+run only the unpinned propagation trials for the snapshot upgrade driver
+on macOS.
+
+```sh
+WDB_PREVIEW_KIND=propagation WDB_PREVIEW_TARGET=xtask::xtask \
+WDB_PREVIEW_FILE=xtask/src/snapshot_upgrade.rs WDB_PREVIEW_OWNER=execute \
+cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml \
+  --test trace tier_a::preview_open -- --exact --ignored --nocapture
+```
+
+Use `assertions`, `loops` or `propagation`. Omit all three filters to
+exercise all eligible open controls of that kind. Add `--release` before
+`--test` for release. Keep the Linux quota selector for those four files.
+The runner prints individual trial outcomes, including survivors. An empty
+selection fails. A passing preview means the selected trials ran. It
+cannot establish a binding. Reobserve after changing fixtures.
+
+Preview uses its own `-preview` directory under `target/r1`. It runs
+the exact baselines and supervised children, writes no campaign JSON
+and cannot replace a discovery or replay result. The full commands
+ignore all four preview variables.
 
 ### Triage a whole replay partition
 
@@ -782,6 +819,17 @@ The outer collection needs its own trial.
 In the example, delivery matrix and coverage fixtures the probe also recognizes block
 callbacks ending in `Ok(...)` without an explicit result annotation.
 This inference stays disabled for process and maintenance controllers.
+
+The transcript fixtures use a separate rule for synchronous callbacks
+to snapshot `serve`, incident `service`, maintenance `ready_process` and
+quota `held_fixture`. A callback records its own result before returning
+it unchanged to the controller. The enclosing call must return before
+the probe transfers that verdict to the fixture. This gives the
+controller time to retire its helper. A later controller error cannot
+substitute for the callback error. The private macOS and Windows volume
+adapters also check immediately invoked closures ending in `test(...)`.
+These results describe local transcripts and private test processes.
+They cannot certify hardware, administrative commands or a deployment.
 The probe skips absence, unsupported conversions, other closures,
 async bodies and pre-exec hooks. Use dedicated fixtures for
 native operations and process lifetimes.

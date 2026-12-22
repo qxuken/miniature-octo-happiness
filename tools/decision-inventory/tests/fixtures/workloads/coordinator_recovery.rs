@@ -2,6 +2,59 @@
 mod tests_workloads {
     use super::*;
     use crate::serialization_scale::offline_tools::{script, setup};
+    use serde_json::Value;
+
+    #[test]
+    fn interleaved_non_executables_cannot_replace_the_recovery_driver() -> Result<()> {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "coordinator-mixed")?;
+        let source = tmp.path();
+        let target = source.join("target");
+        let app = source.join("apps/write-coordinator");
+        fs::create_dir(&target)?;
+        fs::create_dir_all(app.join("src"))?;
+        fs::create_dir(app.join("tests"))?;
+        fs::write(app.join("Cargo.toml"), "package")?;
+        let mut rows = vec![];
+        let mut expected = BTreeMap::new();
+        for (name, file, kind, test) in [
+            ("write-coordinator", "src/main.rs", "bin", false),
+            ("writers", "tests/writers.rs", "test", true),
+        ] {
+            let binary = target.join(name);
+            fs::write(&binary, name)?;
+            fs::write(app.join(file), name)?;
+            let mut row = json!({"reason":"compiler-artifact","manifest_path":app.join("Cargo.toml"),
+                "target":{"name":name,"kind":[kind],"src_path":app.join(file)},"profile":{"test":test},"executable":binary});
+            rows.push(row.clone());
+            expected.insert(name.to_owned(), binary);
+            row["executable"] = Value::Null;
+            rows.push(row);
+        }
+        rows.push(json!({"reason":"build-finished","success":true}));
+        let check = |rows: &[Value]| {
+            artifacts(
+                &rows
+                    .iter()
+                    .map(Value::to_string)
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                source,
+                &target,
+            )
+        };
+        assert_eq!(check(&rows).ok(), Some(expected));
+        rows[2]["target"]["name"] = json!("another-driver");
+        assert_eq!(
+            check(&rows).unwrap_err().to_string(),
+            "unexpected executable target"
+        );
+        rows.remove(2);
+        assert_eq!(
+            check(&rows).unwrap_err().to_string(),
+            "missing coordinator or recovery driver"
+        );
+        Ok(())
+    }
 
     #[test]
     fn replay_moves_both_products_out_of_each_build_and_refuses_incomplete_schedules() {

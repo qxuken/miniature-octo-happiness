@@ -143,7 +143,22 @@ mod offline {
             cleanup_verified: true,
             ..Default::default()
         };
+
+        if change == "unavailable" && label == "git-tree" {
+            anyhow::bail!("fixture metadata unavailable");
+        }
+        if change == "default" && (matches!(label, "cargo" | "rustc") || label.ends_with("-clean"))
+        {
+            ensure!(
+                !request
+                    .argv
+                    .iter()
+                    .any(|arg| arg.to_string_lossy().starts_with('+')),
+                "unexpected toolchain"
+            );
+        }
         let response = match label {
+            "git-files" | "git-files-after" if change == "batch" => format!("{source}\0input\0"),
             "git-head-after" if change == "head" => "other".to_owned(),
             "git-head" | "git-head-after" => "a".repeat(40),
             "git-tree" => "b".repeat(40),
@@ -179,6 +194,13 @@ mod offline {
                         json!(["bin"]),
                         "native::protocol::decisions::authentication_and_line_bounds",
                         "assertion `left == right` failed",
+                    )
+                } else if label.starts_with("windows-rng-status-negative-") {
+                    (
+                        "weekend_db",
+                        json!(["rlib", "cdylib"]),
+                        TEST,
+                        "called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7]",
                     )
                 } else if source.ends_with("stream.rs") {
                     (
@@ -272,6 +294,12 @@ mod tests_local {
         fs::write(root.join("input"), source)?;
         let mut opts = options(name);
         opts.profile = profile;
+        if change == "default" {
+            opts.toolchain = None;
+        }
+        if change == "batch" {
+            opts.prefixes.clear();
+        }
         let result = run(&Run::new(root.clone()), opts);
         assert_eq!(fs::read(&file)?, bytes);
         let output = root.join("private");
@@ -281,6 +309,42 @@ mod tests_local {
         }
         let doc = crate::delivery::read_json(&output.join("simulation.json"))?;
         Ok((result, doc["simulated"].clone()))
+    }
+
+    #[test]
+    fn offline_windows_batch_checks_every_selection_and_invocation() -> Result<()> {
+        let (result, proof) = replay(RNG, Some(Profile::Debug), "batch")?;
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(
+            proof["selected"],
+            json!(["windows-rng-status-negative", RNG])
+        );
+        assert_eq!(
+            proof["copied_source_sha256"].as_object().map(|m| m.len()),
+            Some(2)
+        );
+        assert_eq!(proof["source_unchanged"], true);
+        assert_eq!(proof["results"].as_array().map(|r| r.len()), Some(4));
+        for (i, name) in ["windows-rng-status-negative", RNG].into_iter().enumerate() {
+            for n in 0..2 {
+                let row = &proof["results"][2 * i + n];
+                assert_eq!(row["case"]["name"], name);
+                assert_eq!(row["mutant"], n == 1);
+                assert_eq!(row["passed"], true);
+            }
+        }
+        let (result, proof) = replay(COORD, Some(Profile::Release), "default")?;
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(proof["passed"], true);
+        assert_eq!(proof["commands"].as_array().map(|r| r.len()), Some(13));
+        let (result, proof) = replay(RNG, None, "unavailable")?;
+        assert!(result.is_err_and(|e| e.to_string() == "fixture metadata unavailable"));
+        assert_eq!(proof["passed"], false);
+        assert_eq!(
+            proof["commands"][1]["error"],
+            "fixture metadata unavailable"
+        );
+        Ok(())
     }
 
     #[test]
@@ -332,6 +396,27 @@ mod tests_local {
                 assert_eq!(proof["restored"], true);
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn offline_windows_selection_lists_all_and_rejects_unknown_contracts() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "select")?;
+        let driver = Run::new(tmp.path().into());
+        let mut all = options(RNG);
+        all.list = true;
+        all.prefixes.clear();
+        assert!(run(&driver, all).is_ok());
+        let mut case = windows_cases()?.cases.remove(0);
+        case.name = "unregistered".into();
+        assert!(
+            assertion(&case).is_err_and(|e| e.to_string() == "unknown Windows mutation contract")
+        );
+        case.target = "--test".into();
+        assert!(
+            artifact_path("", &case)
+                .is_err_and(|e| e.to_string() == "unsupported Windows test target")
+        );
         Ok(())
     }
 

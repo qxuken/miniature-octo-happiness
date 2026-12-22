@@ -137,4 +137,24 @@ publish=false
         .unwrap();
         run
     }
+
+    #[test]
+    fn source_lookup_and_cleanup_preserve_non_missing_errors() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "mutation-blocked")?;
+        let root = tmp.path();
+        let output = root.join("output");
+        fs::create_dir(&output)?;
+        fs::write(root.join("file"), b"not a directory")?;
+        let result = copy_source(root, &output, "file/more.rs");
+        assert!(
+            matches!(result,Err(ref e) if e.downcast_ref::<std::io::Error>().is_some_and(|e|e.kind()==std::io::ErrorKind::NotADirectory))
+        );
+        let build = output.join("build");
+        fs::write(&build, b"foreign")?;
+        let result = finish_output(Mode::Qualification, &output, Ok(()));
+        assert!(matches!(result,Err(ref e) if e.to_string()==format!("remove {}",build.display())));
+        assert_eq!(fs::read(build)?, b"foreign");
+        assert!(output.join("source").is_dir());
+        Ok(())
+    }
 }

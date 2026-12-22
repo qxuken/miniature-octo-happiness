@@ -287,6 +287,35 @@ mod tests_local {
 
     #[test]
     fn a_failed_worker_receipt_cannot_qualify_even_after_successful_copyback_and_cleanup() {
+        copyback(Profile::CompoundBreadthArrivals, 600.);
+    }
+
+    #[test]
+    fn namespace_workers_drop_capabilities() {
+        copyback(Profile::NamespaceFailures, 600.);
+    }
+
+    #[test]
+    fn envelope_workers_use_the_work_directory() {
+        copyback(Profile::Envelope, 300.);
+    }
+
+    #[test]
+    fn cycle_workers_keep_the_fifteen_minute_deadline() {
+        copyback(Profile::CompoundCycles, 900.);
+    }
+
+    #[test]
+    fn isolation_workers_keep_the_extended_deadline() {
+        copyback(Profile::CompoundIsolation, 1400.);
+    }
+
+    #[test]
+    fn resilience_workers_keep_the_twenty_minute_deadline() {
+        copyback(Profile::Resilience, 1200.);
+    }
+
+    fn copyback(profile: Profile, seconds: f64) {
         let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "resource-copyback").unwrap();
         let root = tmp.path();
         let context = setup(root, "exit 1");
@@ -326,29 +355,46 @@ esac
 "#,
         );
         let output = root.join("result");
+        let paced = profile == Profile::CompoundBreadthArrivals;
         let options = Options {
-            profile: Profile::CompoundBreadthArrivals,
+            profile,
             output: output.clone(),
             revision: "HEAD".into(),
             docker_image: Some(format!("sha256:{}", "a".repeat(64))),
-            arrival_period_us: Some(500),
-            writer_period_us: Some(5000),
-            cycles: Some(8),
+            arrival_period_us: paced.then_some(500),
+            writer_period_us: paced.then_some(5000),
+            cycles: paced.then_some(8),
             worker: None,
         };
         let result = run(&context, options);
         assert_eq!(
-            result.unwrap_err().to_string(),
-            "resource worker did not qualify"
+            result.err().map(|e| e.to_string()).as_deref(),
+            Some("resource worker did not qualify")
         );
         let evidence = delivery::read_json(&output.join("evidence.json")).unwrap();
         assert_eq!(evidence["verified"], false);
         assert_eq!(evidence["docker"]["cleanup_verified"], true);
         assert!(evidence.get("worker_sha256").is_none());
         let args = fs::read_to_string(output.join("docker-run.stdout.log")).unwrap();
-        assert!(args.contains("\ncompound-breadth-arrivals\n"));
-        assert!(args.ends_with(
+        let command = evidence["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|cmd| cmd["name"] == "docker-run")
+            .unwrap();
+        assert_eq!(command["timeout_seconds"].as_f64(), Some(seconds));
+        assert!(args.lines().any(|line| line == profile.name()));
+        assert_eq!(
+            args.lines().any(|line| line == "--cap-drop=ALL"),
+            profile == Profile::NamespaceFailures
+        );
+        let trailer = if paced {
             "/owned/result\n--arrival-period-us\n500\n--writer-period-us\n5000\n--cycles\n8\n"
-        ));
+        } else if profile == Profile::Envelope {
+            "/work/result\n"
+        } else {
+            "/owned/result\n"
+        };
+        assert!(args.ends_with(trailer));
     }
 }

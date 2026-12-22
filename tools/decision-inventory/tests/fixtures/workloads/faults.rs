@@ -333,6 +333,124 @@ mod tests_workloads {
     }
 
     #[test]
+    fn native_archive_requires_both_marker_and_stable_overlay_before_retirement() -> Result<()> {
+        let tmp = crate::support::Scratch::new(&env::temp_dir(), "native-transcript")?;
+        let root = tmp.path();
+        fs::create_dir(root.join("examples"))?;
+        let overlay = root.join("examples/native_faults.rs");
+        fs::write(&overlay, "current driver")?;
+        let source = "a".repeat(40);
+        for (case, reason) in [
+            ("native", None),
+            ("partial", Some("missing completion marker")),
+            ("drift", Some("source changed")),
+        ] {
+            let output = root.join(case);
+            let result = simulated::with(case, || {
+                run(
+                    &Run::new(root.into()),
+                    Task::Native(Native {
+                        source: source.clone(),
+                        image: format!("sha256:{}", "d".repeat(64)),
+                        output: Some(output.clone()),
+                    }),
+                )
+            });
+            assert_eq!(result.err().map(|e| e.to_string()).as_deref(), reason);
+            let proof = crate::delivery::read_json(&output.join("evidence.json"))?;
+            assert_eq!(proof["engine_source"], source);
+            assert_eq!(
+                proof["source_archive_sha256"],
+                sha(&output.join("source.tar"))?
+            );
+            assert_eq!(
+                proof["driver_overlay"]["examples/native_faults.rs"],
+                sha(&overlay)?
+            );
+            assert_eq!(
+                proof["source_files_sha256"]["examples/native_faults.rs"],
+                sha(&overlay)?
+            );
+            assert_eq!(proof["owned_resources_absent"], true);
+            assert_eq!(proof["verified"], reason.is_none());
+            for flag in ["completion_marker", "source_stable"] {
+                assert_eq!(proof[flag].as_bool(), reason.is_none().then_some(true));
+            }
+            let commands = proof["commands"].as_array().unwrap();
+            assert_eq!(
+                commands
+                    .iter()
+                    .map(|c| c["label"].as_str().unwrap())
+                    .collect::<Vec<_>>(),
+                [
+                    "source",
+                    "image",
+                    "archive",
+                    "extract",
+                    "faults",
+                    "remove-container",
+                    "container-absence"
+                ]
+            );
+            let command = commands[4]["command"].as_array().unwrap();
+            assert_eq!(command[4], commands[5]["command"][3]);
+            for flag in [
+                "--pull=never",
+                "--network=none",
+                "--memory=2g",
+                "--pids-limit=256",
+                "/faults:rw,size=8m,mode=755",
+            ] {
+                assert!(command.contains(&json!(flag)));
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn apple_worker_records_five_modes_without_linux_loader_flags() -> Result<()> {
+        let tmp = crate::support::Scratch::new(&env::temp_dir(), "apple-transcript")?;
+        let root = tmp.path();
+        let (package, inputs, _) = seed(root)?;
+        fs::rename(
+            package.join("libweekend_db.so"),
+            package.join("libweekend_db.dylib"),
+        )?;
+        let manifest = package.join("manifest.json");
+        let mut info = crate::delivery::read_json(&manifest)?;
+        fs::remove_file(&manifest)?;
+        info["sha256"] = json!(crate::delivery::inventory(&package)?);
+        fs::write(manifest, info.to_string())?;
+        fs::write(root.join("Cargo.toml"), "source")?;
+        let output = fresh(&root.join("native"))?;
+        let result = simulated::with("apple", || {
+            exercise_package(
+                &Run::new(root.into()),
+                output.clone(),
+                &package,
+                &inputs,
+                true,
+                false,
+                None,
+            )
+        });
+        assert_eq!(result.err().map(|e| format!("{e:#}")), None);
+        let proof = crate::delivery::read_json(&output.join("evidence.json"))?;
+        assert_eq!(proof["verified"], true);
+        assert_eq!(proof["filesystem"], "apfs");
+        assert_eq!(proof["runner_source"], "a".repeat(40));
+        assert_eq!(
+            proof["runner_sources_sha256"]["Cargo.toml"],
+            sha(&root.join("Cargo.toml"))?
+        );
+        assert_eq!(proof["results"].as_array().unwrap().len(), 5);
+        assert!(proof.get("tmpfs_exhaustion").is_none());
+        assert!(!observes_library("tool[1] <id> /a", Path::new("/a"), true));
+        Ok(())
+    }
+
+    #[test]
     fn delivered_worker_records_six_modes_and_separate_full_reopen() -> Result<()> {
         let tmp = crate::support::Scratch::new(&env::temp_dir(), "worker-transcript")?;
         let root = tmp.path();
@@ -358,6 +476,10 @@ mod tests_workloads {
             assert_eq!(proof["binary_sha256"].as_object().unwrap().len(), 3);
             let rows = proof["results"].as_array().unwrap();
             assert_eq!(rows.len(), 6);
+            assert_eq!(proof["odin"].is_object(), language == "Odin");
+            if let Some(compiler) = compiler {
+                assert_eq!(proof["odin"]["compiler_sha256"], sha(compiler)?);
+            }
             for (i, r) in rows.iter().enumerate() {
                 assert_eq!(r["mode"], i);
                 assert_eq!(r["retained_revision"], 2);
@@ -545,6 +667,31 @@ mod simulated {
         let pid = ordinal.parse::<u32>()?;
         report.pid = Some(pid);
         let text = match label {
+            "source" | "runner-source" => "a".repeat(40),
+            "archive" => {
+                ensure!(Path::new(&req.argv[3]) == out.join("source.tar"));
+                fs::write(out.join("source.tar"), "frozen archive")?;
+                String::new()
+            }
+            "extract" => {
+                ensure!(Path::new(&req.argv[4]) == out.join("source"));
+                fs::create_dir(out.join("source/examples"))?;
+                fs::write(out.join("source/examples/native_faults.rs"), "old driver")?;
+                String::new()
+            }
+            "faults" => {
+                let overlay = out.join("source/examples/native_faults.rs");
+                ensure!(fs::read(&overlay)? == b"current driver");
+                if case == "drift" {
+                    fs::write(overlay, "different driver")?;
+                }
+                if case == "partial" {
+                    "NATIVE_FAULTS_COMPLETED extra"
+                } else {
+                    "NATIVE_FAULTS_COMPLETED\n"
+                }
+                .into()
+            }
             "image" => format!("sha256:{}", "d".repeat(64)),
             "create-volume" | "docker" | "remove-container" | "remove-volume"
             | "container-absence" | "volume-absence" => String::new(),
@@ -555,6 +702,18 @@ mod simulated {
             "kernel" | "cc" | "odin-version" => label.into(),
             "filesystem" => "ext4 private fixture".into(),
             "build-shim" | "build-consumer" => {
+                let flag = |name: &str| req.argv.iter().any(|arg| arg == name);
+                if label == "build-shim" {
+                    ensure!(
+                        flag("-DQUALIFICATION_BYPASS_INJECTION=1")
+                            == req.argv.last().unwrap().contains("faults-disabled.")
+                    );
+                    ensure!(flag("-dynamiclib") == (case == "apple"));
+                    ensure!(flag("-shared") == (case != "apple"));
+                }
+                if req.argv[0] == "cc" {
+                    ensure!(flag("-ldl") == (case != "apple"));
+                }
                 let dest = req
                     .argv
                     .iter()
@@ -617,17 +776,22 @@ mod simulated {
             req.argv.last().unwrap()
         }
         .parse::<usize>()?;
+        let (loader, suffix, var) = if case == "apple" {
+            ("dyld[27] <id> ", "dylib", "DYLD_INSERT_LIBRARIES")
+        } else {
+            ("calling init: ", "so", "LD_PRELOAD")
+        };
         let mut log = format!(
-            "calling init: {}/relocated-package/libweekend_db.so\n",
+            "{loader}{}/relocated-package/libweekend_db.{suffix}\n",
             out.display()
         );
-        let shim = out.join("faults.so");
+        let shim = out.join(format!("faults.{suffix}"));
         let env = req.env.as_ref().context("phase environment")?;
         if label == "exercise" {
-            ensure!(env.get("LD_PRELOAD") == Some(&s(&shim)), "exercise shim");
-            log.push_str(&format!("calling init: {}\n", shim.display()));
+            ensure!(env.get(var) == Some(&s(&shim)), "exercise shim");
+            log.push_str(&format!("{loader}{}\n", shim.display()));
         } else {
-            ensure!(!env.contains_key("LD_PRELOAD"), "unexpected replay shim");
+            ensure!(!env.contains_key(var), "unexpected replay shim");
             if case == "loader" && label == "recover" {
                 log.push_str(&format!("calling init: {}\n", shim.display()));
             }

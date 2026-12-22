@@ -1,5 +1,76 @@
 # Work remaining after the first review checkpoints
 
+## Tier A group previews and callback checks on 22 December 2026
+
+From merged main `e576e45a`, the two queues examined **1,918** gaps.
+**292 closed** across 35 files, leaving [1,626 open](qualification.md).
+All 13,593 source decisions kept their IDs and source set. Reconciliation
+matched the other 13,301 records after accounting for ledger line numbers.
+
+| Evidence | New decisions | Complete natural outcomes in both builds |
+| --- | ---: | ---: |
+| [Assertion controls](decisions/tooling-observed-tier-a.md) | 205 | 205 |
+| [Propagation](decisions/tooling-propagation.md) | 76 | 19 |
+| [Bounded iteration](decisions/tooling-loops.md) | 11 | 2 |
+| Total | 292 | 226 |
+
+The other 66 rows rely on injection or bounded inputs. The 70 Linux
+rows cover quota and writeback. The 222 macOS rows include process
+supervision, snapshot upgrades, incident recovery, build selection,
+Windows controller transcripts and receipt validation. The coordinator
+checks exercise code included by the test harness. These fixtures do
+not qualify native Windows operations, physical device faults, live
+deployments or compiler MC/DC.
+
+### Iteration time and failure controls
+
+- The [group preview](tooling-review.md#preview-open-decisions-in-a-fixture-group)
+  ran the 11 open snapshot upgrade `execute` propagation cases in **51.68 s**
+  from an empty preview build and **20.31 s** warm on macOS arm64.
+  Both printed identical trial rows. The full debug propagation discovery
+  took 3,862.70 s across all eligible groups. Times exclude the initial
+  observations. A preview cannot write qualification results.
+- Flat `&&` chains report the reached patterns and skipped suffix.
+  Callback probes preserve the returned error until the supervising
+  call finishes. An unrelated later failure cannot supply the verdict.
+- Parallel resource proof hashing exceeded the 20-second child deadline
+  under load. The runner now queues it with other disk-heavy tests and
+  caps macOS at four workers. Interrupted attempts confirmed cleanup.
+  The final series passed with the same deadline.
+- Listing every Windows registry before the existing selection checks
+  consumed two first-call mutations. A missing path before the archived
+  soak run changed a pinned successful return. Each new case now runs
+  separately. The original pins passed unchanged on the final source.
+
+### Verification and next groups
+
+Rust 1.100.0 on macOS and Docker Linux arm64 passed debug and release
+observations, inventory tests, plan checks and audits. The inventories
+matched byte for byte. Each plan checked 5,961 named bindings, replayed
+973 pairs and rejected 42,855 altered records across 8,571 Tier A models.
+The macOS workspace passed 1,635 tests per profile with 21 ignored.
+Formatting, strict inventory Clippy, Windows MSVC inventory test compilation
+and Linux operational smoke tests passed.
+
+All 12 pinned campaigns matched discovery. Per profile, macOS replayed
+2,224 assertion controls at 1,436 decisions, 331 loops and 3,673 propagation
+checks. Linux replayed 230 assertion controls at 138 decisions, 13 loops
+and 370 propagation checks. All 292 ledger rows matched their original
+drafts. Neither queue contained an eligible draft after reconciliation.
+
+The 717 remaining groups contain 3,252 profile rows. Start with the
+Windows registry and trace fixtures. Check which change survived each
+named test before adding another input. Keep the probe's raw pointer
+guards intact when reviewing target eligibility.
+
+| Next action | Decisions | Largest group |
+| --- | ---: | --- |
+| Inspect incomplete trials | 558 | `mutations_windows.rs` run (14) |
+| Add missing inputs | 473 | `mutations.rs` campaign (14) |
+| Reach an unobserved site | 320 | Native soak main (18) |
+| Add a control | 161 | `assurance.rs` ready_process and `supervise.rs` retire (7 each) |
+| Review target ownership | 114 | Monthly workload main (19) |
+
 ## Grouped Tier A fixtures on 22 December 2026
 
 Starting at `f1848664`, the macOS and Linux partitions examined all

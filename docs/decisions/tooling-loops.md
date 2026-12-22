@@ -144,6 +144,7 @@ The macOS pressure controller uses scripted command receipts and private files. 
 | `xtask/src/coverage_executables.rs` | `b66a6ffd7f2dee9b2fa0f4ce4986eddf4c6f8451dc9389c0cafd50f4da9c8634` |
 | `xtask/src/coverage_verify/macros.rs` | `422aea797412ad07a56da62216dcc5a3b7b3ad9148d2b604d702042c031ece2e` |
 | `xtask/src/soak.rs` | `16cfd322e40357f821510107c35500f24548edd4021f1396f3219a678bd3ad94` |
+| `xtask/src/r1_plan/qualify/comparison.rs` | `c811104872c2502013343a80e481e0335c447f87ae974a0341014048c3b5fefd` |
 
 | Status | Target | Source span | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -480,3 +481,14 @@ The macOS pressure controller uses scripted command receipts and private files. 
 | E | xtask::xtask | xtask/src/supervise.rs:552:9–552:12 | 17945..17948 | for_iteration | proc_stats | prefix-0=supervise::unix::tests_local::linux_rows_account_for_disappearing_processes_and_live_group_pages |
 | E | xtask::xtask | xtask/src/support.rs:375:9–375:12 | 12223..12226 | for_iteration | qualification_inventory::walk | prefix-1=support::tests_local::copied_tree_preserves_nested_contents_and_rejects_aliases_before_creation |
 | E | xtask::xtask | xtask/src/support.rs:457:9–457:12 | 15323..15326 | for_iteration | copy_qualification_tree::copy | prefix-1=support::tests_local::copied_tree_preserves_nested_contents_and_rejects_aliases_before_creation |
+| E | xtask::xtask | xtask/src/benchmark.rs:344:5–344:8 | 12399..12402 | for_iteration | verify | prefix-0=benchmark::tests_workloads::compact_replay_binds_both_samples_and_the_later_history |
+| E | xtask::xtask | xtask/src/delivery_matrix.rs:108:5–108:8 | 2889..2892 | for_iteration | compare_inventory | prefix-0=delivery_matrix::tests_artifacts::offline_archive_binds_candidate_tree_and_rejects_incomplete_matrix |
+| E | xtask::xtask | xtask/src/mutations/preview.rs:298:5–298:8 | 10253..10256 | for_iteration | fresh_build | calls-1-2-3-5=mutations::preview::tests_planning::cargo_artifact_stream_requires_a_matching_fresh_build_and_final_status |
+| E | xtask::xtask | xtask/src/mutations/preview.rs:98:9–98:12 | 3130..3133 | for_iteration | run | next-4=mutations::preview::tests_planning::list_only_preview_rechecks_draft_line_and_registry_source |
+| E | xtask::xtask | xtask/src/mutations/windows_receipt.rs:184:5–184:8 | 6179..6182 | for_iteration | verify | prefix-0=mutations::windows_receipt::tests_artifacts::coordinator_replays_both_profiles_and_rejects_a_missing_cleanup_or_mismatched_list |
+| E | xtask::xtask | xtask/src/mutations_windows.rs:447:9–447:12 | 16555..16558 | for_iteration | run | prefix-0=mutations::windows::tests_local::offline_windows_batch_checks_every_selection_and_invocation |
+| E | xtask::xtask | xtask/src/quota_writeback.rs:191:5–191:8 | 5891..5894 | for_iteration | mapped_block | prefix-0=quota_host::tests_local::offline_mapped_append_preserves_revision_three_until_retry_or_witness_repair |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/bundle.rs:65:9–65:12 | 1789..1792 | for_iteration | check | prefix-3=r1_plan::qualify::bundle::tests_planning::delivery_requirements_follow_the_archived_plan_and_hosted_pins |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/comparison.rs:158:5–158:8 | 5181..5184 | for_iteration | inspect | prefix-0=r1_plan::qualify::comparison::tests_planning::parent_results_preserve_shared_and_one_sided_gaps_and_reject_scope_drift |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/comparison.rs:172:5–172:8 | 5652..5655 | for_iteration | inspect | prefix-0=r1_plan::qualify::comparison::tests_planning::parent_results_preserve_shared_and_one_sided_gaps_and_reject_scope_drift |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/comparison.rs:259:5–259:8 | 8896..8899 | for_iteration | compare | prefix-0=r1_plan::qualify::comparison::tests_planning::parent_results_preserve_shared_and_one_sided_gaps_and_reject_scope_drift |

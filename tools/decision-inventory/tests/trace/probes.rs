@@ -65,3 +65,17 @@ pub fn verdict(id: usize, row: u32, value: bool) -> bool {
     hit(id, row | value as u32);
     value
 }
+
+pub fn chain(id: usize, width: usize, passed: usize) {
+    let mut row = u32::from(passed >= width);
+    for i in 0..width.min(passed + 1) {
+        row |= (1 + u32::from(i < passed)) << (2 * i + 1);
+    }
+    hit(id, row);
+}
+
+pub fn pattern(id: usize, index: usize, passed: usize) {
+    if passed >= index {
+        hit(id, u32::from(passed > index));
+    }
+}

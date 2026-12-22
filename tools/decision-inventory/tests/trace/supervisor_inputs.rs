@@ -46,6 +46,7 @@ pub(super) fn adapt(src: &str) -> String {
         ("unix::execute(request,", "unix::harness(request,", 1),
         ("child: &mut Child,", "child: &mut dyn C,", 1),
         ("command.spawn()", "command.start()", 1),
+        ("self.pipe.read(", "self.pipe.pull(", 1),
         (".spawn()?", ".watch()?", 1),
         ("signal(root,", "notice(root,", 1),
         ("signal(row.pid,", "notice(row.pid,", 1),
@@ -137,6 +138,7 @@ fn supervisor_transcript_requires_known_boundaries_and_fixed_offsets() {
     assert_eq!(offsets(src), offsets(&adapted));
     for needle in [
         "command.spawn()",
+        "self.pipe.read(",
         ".spawn()?",
         "signal(row.pid,",
         "match exited(child.id())",

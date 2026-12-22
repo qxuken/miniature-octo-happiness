@@ -188,6 +188,71 @@ impl Edits {
             _ => {}
         }
     }
+    // In an && chain the number of successful operands identifies the
+    // first false operand. Record it only on branch entry: a ? or return
+    // in the condition never enters either branch. Keep bindings in place.
+    fn let_chain(&mut self, branch: &syn::ExprIf, id: usize) {
+        use syn::{BinOp, Expr};
+        fn flatten<'a>(e: &'a Expr, parts: &mut Vec<&'a Expr>, prefixes: &mut Vec<Range<usize>>) {
+            if let Expr::Binary(b) = e
+                && matches!(b.op, BinOp::And(_))
+            {
+                flatten(&b.left, parts, prefixes);
+                parts.push(&b.right);
+                prefixes.push(e.span().byte_range());
+            } else {
+                parts.push(e);
+            }
+        }
+        let mut parts = vec![];
+        let mut prefixes = vec![];
+        flatten(&branch.cond, &mut parts, &mut prefixes);
+        if !(2..=15).contains(&parts.len())
+            || !parts.iter().any(|p| matches!(p, Expr::Let(_)))
+            // Parenthesized Boolean subtrees have a different mask.
+            || parts.iter().any(|p| matches!(p, Expr::Paren(_) | Expr::Group(_) | Expr::Binary(syn::ExprBinary{op:BinOp::And(_) | BinOp::Or(_),..})))
+        {
+            return;
+        }
+        let count = format!("__r1_passed_{id}");
+        self.surround(
+            branch.span().byte_range(),
+            format!("{{let {count}=::std::cell::Cell::new(0usize);"),
+            "}",
+        );
+        let mut hits = format!("crate::__r1::chain({id},{},{count}.get());", parts.len());
+        for (i, part) in parts.iter().enumerate() {
+            self.surround(
+                part.span().byte_range(),
+                String::new(),
+                &format!(" && {{{count}.set({});true}}", i + 1),
+            );
+            if let Expr::Let(p) = part
+                && let Some(site) = self.at("pattern_test", p.let_token.span.byte_range().start)
+            {
+                hits.push_str(&format!("crate::__r1::pattern({site},{i},{count}.get());"));
+            }
+        }
+        for (i, prefix) in prefixes.into_iter().enumerate() {
+            if let Some(site) = self.binary.get(&(prefix.start, prefix.end)) {
+                hits.push_str(&format!(
+                    "crate::__r1::chain({site},{},{count}.get());",
+                    i + 2
+                ));
+            }
+        }
+        let then = format!("{{{hits}");
+        if let Some((_, other)) = &branch.else_branch {
+            self.surround(branch.then_branch.span().byte_range(), then, "}");
+            self.surround(other.span().byte_range(), format!("{{{hits}"), "}");
+        } else {
+            self.surround(
+                branch.then_branch.span().byte_range(),
+                then,
+                &format!("}}else{{{hits}}}"),
+            );
+        }
+    }
     fn compound(&mut self, site: Option<usize>, expr: &syn::Expr) {
         let Some(id) = site else { return };
         let mut leaves = vec![];
@@ -228,6 +293,9 @@ impl<'ast> Visit<'ast> for Edits {
         match e {
             syn::Expr::If(x) => {
                 let at = x.if_token.span.byte_range().start;
+                if let Some(id) = self.at("if", at) {
+                    self.let_chain(x, id);
+                }
                 self.compound(self.at("if", at), &x.cond);
                 if let syn::Expr::Let(p) = &*x.cond {
                     let sites = [
@@ -1074,3 +1142,31 @@ mod tier_a;
 
 #[path = "trace/obligations.rs"]
 mod obligations;
+
+#[test]
+fn let_chains_preserve_binding_scope_and_only_count_completed_branches() {
+    let src = "fn f(){ if let Some(i) = first()? && valid(i) && let Ok(x) = last(i) { use_it(x) } else if other() { stop() } }";
+    let mut e = Edits::default();
+    let at = |s: &str| src.find(s).unwrap();
+    e.sites.insert(("if".into(), at("if")), 1);
+    e.sites.insert(("pattern_test".into(), at("let Some")), 2);
+    e.sites.insert(("pattern_test".into(), at("let Ok")), 3);
+    e.binary.insert((at("let Some"), at(" && let Ok")), 4);
+    e.binary.insert((at("let Some"), at(" { use_it")), 5);
+    e.visit_file(&syn::parse_file(src).unwrap());
+    let out = e.emit(src);
+    syn::parse_file(&out).unwrap();
+    for call in ["first()?", "valid(i)", "last(i)", "other()", "use_it(x)"] {
+        assert_eq!(out.matches(call).count(), 1);
+    }
+    assert!(!out[..out.find("last(i)").unwrap()].contains("__r1::hit"));
+    for marker in [
+        "chain(1,3,",
+        "chain(4,2,",
+        "chain(5,3,",
+        "pattern(2,0,",
+        "pattern(3,2,",
+    ] {
+        assert_eq!(out.matches(marker).count(), 2, "{out}");
+    }
+}

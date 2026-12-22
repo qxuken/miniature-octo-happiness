@@ -198,6 +198,7 @@ if [ "$MODE" = changed ]; then printf drift > "$PRIVATE_SEED/trace.bin"; fi
         for name in ["consumer.c", "odin/main.odin", "rust/src/main.rs"] {
             fs::write(inputs.join(name), name)?;
         }
+        fs::write(pkg.join("rust-source/Cargo.toml"), "[workspace]")?;
         fs::write(demo.join("src/main.rs"), "displaced source")?;
         fs::write(demo.join("Cargo.lock"), "locked")?;
         fs::write(
@@ -229,6 +230,7 @@ build)
     test "$7" = --target-dir
     /bin/mkdir -p "$8/release"
     printf 'target: %s/examples/rust_package/src/main.rs\n' "$PWD" > "$8/consumer.d"
+    printf 'other: %s/examples/rust_package/Cargo.toml\n' "$PWD" > "$8/release/other.d"
     /bin/cp "$FIXTURE/bin/client" "$8/release/private-rust-consumer" ;;
 *) exit 1 ;;
 esac"#,
@@ -429,6 +431,22 @@ ps) printf 'unrelated-container\n';;
 *) exit 1;;
 esac"#,
         )?;
+        let redirected = root.join("redirected");
+        let invalid = run(
+            &driver,
+            Options {
+                package: Some(package.clone()),
+                source_package: None,
+                output: redirected.clone(),
+                odin: None,
+                docker_image: Some("latest".to_owned()),
+                worker: false,
+            },
+        );
+        assert!(invalid.is_err_and(|e| e.to_string() == "immutable local Docker image required"));
+        let invalid_proof = delivery::read_json(&redirected.join("evidence.json"))?;
+        assert_eq!(invalid_proof["passed"], false);
+        assert!(invalid_proof["native"].is_null());
         let work = root.join("replay");
         let mut c = Campaign::detached(&driver, &work, "local transcript")?;
         for dir in ["relocated-package", "relocated-source"] {

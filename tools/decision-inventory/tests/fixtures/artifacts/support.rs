@@ -47,4 +47,51 @@ mod tests_artifacts {
         assert_eq!(fs::read_to_string(file)?, "untouched");
         Ok(())
     }
+
+    #[test]
+    fn inventories_distinguish_nested_manifests_nonfiles_and_pruned_builds() -> Result<()> {
+        // Keep the Unix socket address below sockaddr_un on both hosts.
+        let tmp = Scratch::new(Path::new("/tmp"), "inventory")?;
+        let root = tmp.path();
+        fs::create_dir_all(root.join("docs/cargo-target"))?;
+        for file in [
+            "manifest.json",
+            "docs/manifest.json",
+            "docs/cargo-target/log",
+            "cargo-target-copy",
+        ] {
+            fs::write(root.join(file), file)?;
+        }
+        let socket = root.join("channel");
+        let listener = std::os::unix::net::UnixListener::bind(&socket)?;
+        let hashed = hash_tree(root)?;
+        assert_eq!(hashed.len(), 3);
+        assert_eq!(
+            hashed["docs/manifest.json"],
+            sha(&root.join("docs/manifest.json"))?
+        );
+        assert!(!hashed.contains_key("channel") && !hashed.contains_key("manifest.json"));
+        assert!(qualification_inventory(root, &[]).is_err());
+        drop(listener);
+        fs::remove_file(socket)?;
+        for (skip, nested, pruned) in [
+            (vec![], true, true),
+            (vec!["docs"], false, false),
+            (vec!["cargo-target"], true, false),
+        ] {
+            let inventory = qualification_inventory(root, &skip)?;
+            assert_eq!(inventory.contains_key("docs/manifest.json"), nested);
+            assert_eq!(inventory.contains_key("docs/cargo-target/log"), pruned);
+            assert!(
+                inventory.contains_key("cargo-target-copy")
+                    && inventory.contains_key("manifest.json")
+            );
+        }
+        let blocked = Scratch::new(root, "invalid\0name");
+        assert!(blocked.is_err_and(|e| {
+            e.downcast_ref::<std::io::Error>()
+                .is_some_and(|e| e.kind() == std::io::ErrorKind::InvalidInput)
+        }));
+        Ok(())
+    }
 }

@@ -137,6 +137,25 @@ mod tests_planning {
             &proof,
         );
         assert!(checked.is_ok(), "{checked:?}");
+        // An intact copy inventory cannot establish that the standalone
+        // report and the included process receipt agree.
+        let mut drift = proof.clone();
+        drift["run"]["pid"] = json!(43);
+        assert_eq!(
+            check_proof(
+                output,
+                &BTreeMap::new(),
+                "fixture",
+                Profile::CompoundBreadth,
+                schedule,
+                false,
+                &drift
+            )
+            .err()
+            .map(|e| e.to_string())
+            .as_deref(),
+            Some("standalone report differs: run")
+        );
         // Keep length equal and supply a changed second copy. Skipping the
         // second loop item would otherwise go unnoticed.
         let restored = data.join("restored.wdb");
