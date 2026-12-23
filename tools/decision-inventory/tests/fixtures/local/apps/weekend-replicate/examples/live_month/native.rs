@@ -116,6 +116,21 @@ mod tests_local {
         }
     }
     #[test]
+    fn wrong_commands_with_valid_arity_never_start_a_transfer() -> AppResult<()> {
+        let d = Private::new("dispatch")?;
+        for args in [
+            &["@source"][..],
+            &["@source", "@stage", "127.0.0.1:1", "@follower", "@pin"],
+            &["@follower", "0123456789abcdef0123456789abcdef"],
+        ] {
+            let error = d.invoke("unknown", args).unwrap_err();
+            assert!(error.to_string().starts_with("usage: live_month "));
+            assert_eq!(fs::read_dir(&d.0)?.count(), 0);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn upload_reply_is_timed_once_even_when_discarded() -> AppResult<()> {
         let mut reply = [0u8; 1];
         for lose in [false, true] {

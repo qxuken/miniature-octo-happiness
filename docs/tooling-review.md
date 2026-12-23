@@ -509,8 +509,16 @@ For a [match with independent arm bodies](../tools/decision-inventory/tests/trac
 `redirect/i` runs the next arm's original expression once when arm `i`
 is selected. The last arm wraps to the first. The scrutinee still runs
 once. Each test must have witnessed its own arm in both profiles.
-A single surviving arm keeps the entire decision open. This check skips
-bindings, guards, attributed arms and unsupported patterns.
+A single surviving arm keeps the entire decision open. Guards stay with
+their original patterns. A binding used only in the guard can participate
+when no arm body names it. This conservative text check includes implicit
+format captures and names shadowed by other arms. Attributed arms, guards
+with `let`, and unsupported patterns stay out.
+
+For `while`, the condition needs both a body entry and a false evaluation.
+The two simple `while let Some` loops over CLI arguments and the ancestry
+stack record the actual iterator or pop result once. A `break` cannot
+supply the missing `None`. Only successful bindings can be gated.
 
 For an ordinary Boolean the first trial inverts its first evaluation.
 If no test detects that change, discovery can try other evaluations
@@ -523,7 +531,7 @@ bindings only. A second evaluation can expose a missing check even if
 the first change broke fixture setup. The report retains all attempts.
 A reviewed row pins just the detecting operator, operand and test.
 
-Discovery can also try `third`, `fourth` and `eighth` and their
+Discovery can also try `third` through `eighth` and their
 `-gate` forms. Each counts only its selected site and operand. A
 `let … else` gate runs the original diverging fallback immediately after
 a successful binding. A mismatch still takes the original path. The
@@ -572,12 +580,12 @@ the same disk. Keep the deadline unchanged on retries.
 
 After observing the current fixtures in both profiles, select a contract
 and optionally narrow it by exact target, file and owner. For example,
-run only the unpinned propagation trials for the snapshot upgrade driver
+run only the unpinned assertion trials for the readiness controller
 on macOS.
 
 ```sh
-WDB_PREVIEW_KIND=propagation WDB_PREVIEW_TARGET=xtask::xtask \
-WDB_PREVIEW_FILE=xtask/src/snapshot_upgrade.rs WDB_PREVIEW_OWNER=execute \
+WDB_PREVIEW_KIND=assertions WDB_PREVIEW_TARGET=xtask::xtask \
+WDB_PREVIEW_FILE=xtask/src/assurance.rs WDB_PREVIEW_OWNER=ready_process \
 cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml \
   --test trace tier_a::preview_open -- --exact --ignored --nocapture
 ```
@@ -589,10 +597,23 @@ The runner prints individual trial outcomes, including survivors. An empty
 selection fails. A passing preview means the selected trials ran. It
 cannot establish a binding. Reobserve after changing fixtures.
 
+To check a fixture edit against its existing controls, select the exact
+libtest name from the ledger. The same target, file and owner filters
+apply. The pinned preview checks the selected operator and witness,
+including the return diagnostic or loop invocation when applicable.
+
+```sh
+WDB_PREVIEW_KIND=assertions WDB_PREVIEW_TARGET=xtask::xtask \
+WDB_PREVIEW_FILE=xtask/src/supervise.rs WDB_PREVIEW_OWNER=descendants \
+WDB_PREVIEW_TEST=supervise::unix::controls::discovery_walks_known_ancestors_and_never_reuses_a_reaped_root_pid \
+cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml \
+  --test trace tier_a::preview_pinned -- --exact --ignored --nocapture
+```
+
 Preview uses its own `-preview` directory under `target/r1`. It runs
 the exact baselines and supervised children, writes no campaign JSON
 and cannot replace a discovery or replay result. The full commands
-ignore all four preview variables.
+ignore all five preview variables.
 
 ### Triage a whole replay partition
 

@@ -195,3 +195,166 @@ mod tests_local {
         }
     }
 }
+
+// The disposable main imports this module at the argv boundary. Dispatch ends
+// at typed receivers so no malformed command can launch a worker.
+#[cfg(all(test, unix))]
+mod cli {
+    use std::{cell::RefCell, ffi::OsString, path::Path};
+    thread_local! {
+        static ARGS:RefCell<Vec<OsString>>=const{RefCell::new(Vec::new())};
+        static CALLS:RefCell<Vec<String>>=const{RefCell::new(Vec::new())};
+    }
+    pub(super) fn args() -> Vec<OsString> {
+        ARGS.with_borrow(Clone::clone)
+    }
+    fn save(text: String) {
+        CALLS.with_borrow_mut(|v| v.push(text))
+    }
+    fn path(p: &Path) -> &str {
+        p.file_name().unwrap().to_str().unwrap()
+    }
+    pub(super) fn native(dir: &Path) {
+        save(format!("native {}", path(dir)))
+    }
+    pub(super) fn faults(dir: &Path, src: &Path) {
+        save(format!("faults {} {}", path(dir), path(src)))
+    }
+    pub(super) fn cycles(dir: &Path, src: &Path, isolated: bool) {
+        save(format!("cycles {} {} {isolated}", path(dir), path(src)))
+    }
+    pub(super) fn maintenance_child(mode: &str, src: &Path, dir: &Path) {
+        save(format!("child {} {} {mode}", path(dir), path(src)))
+    }
+    pub(super) mod breadth {
+        use super::*;
+        pub(crate) fn run(dir: &Path) {
+            save(format!("breadth {}", path(dir)))
+        }
+        pub(crate) mod sustained {
+            use super::*;
+            pub(crate) fn run(
+                dir: &Path,
+                read: Option<u64>,
+                write: Option<u64>,
+                cycles: Option<u64>,
+            ) {
+                save(format!("load {} {read:?} {write:?} {cycles:?}", path(dir)))
+            }
+        }
+    }
+    pub(super) mod space {
+        use super::*;
+        pub(crate) fn run(dir: &Path, src: &Path, mode: &str, rest: &[OsString]) {
+            save(format!("{mode} {} {} {rest:?}", path(dir), path(src)))
+        }
+    }
+    pub(super) mod resilience {
+        use super::*;
+        pub(crate) fn maintenance(dir: &Path, src: &Path, publish: bool) {
+            save(format!("maintenance {} {} {publish}", path(dir), path(src)))
+        }
+        pub(crate) fn native_failures(dir: &Path, src: &Path, tool: &Path) {
+            save(format!(
+                "failures {} {} {}",
+                path(dir),
+                path(src),
+                path(tool)
+            ))
+        }
+        pub(crate) fn namespace_child(src: &Path, control: bool) {
+            save(format!("namespace {} {control}", path(src)))
+        }
+        pub(crate) fn recovery(dir: &Path, src: &Path, index: usize) {
+            save(format!("recover {} {} {index}", path(dir), path(src)))
+        }
+        pub(crate) fn child(src: &Path, step: usize, count: usize, after: bool) {
+            save(format!("cut {} {step} {count} {after}", path(src)))
+        }
+        pub(crate) fn check(src: &Path, label: &str, rev: u64, changed: bool) {
+            save(format!("check {} {label} {rev} {changed}", path(src)))
+        }
+    }
+    mod tests_local {
+        use super::*;
+        fn command(tail: &str) {
+            static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            let run = crate::tests_local::Scratch::new(&format!(
+                "compound-cli-{}",
+                NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            ));
+            let mut args = vec![
+                OsString::from("compound"),
+                run.0.join("out").into_os_string(),
+            ];
+            args.extend(tail.split_whitespace().map(OsString::from));
+            ARGS.replace(args);
+            crate::main();
+        }
+        #[test]
+        fn dispatch_preserves_breadth_periods_and_explicit_cycles() {
+            for (tail, expected) in [
+                ("-- breadth-arrivals", "load out Some(500) None None"),
+                ("-- breadth-sustained", "load out None None None"),
+                ("-- breadth", "breadth out"),
+                ("-- breadth-arrivals 750", "load out Some(750) None None"),
+                (
+                    "-- breadth-arrivals 250 1600",
+                    "load out Some(250) Some(1600) None",
+                ),
+                (
+                    "-- breadth-arrivals 250 1600 8",
+                    "load out Some(250) Some(1600) Some(8)",
+                ),
+            ] {
+                command(tail);
+                assert_eq!(CALLS.take(), [expected]);
+            }
+        }
+        #[test]
+        fn dispatch_rejects_unknown_breadth_modes_at_every_arity() {
+            for tail in [
+                "-- unknown",
+                "-- unknown 250",
+                "-- unknown 250 1600",
+                "-- unknown 250 1600 8",
+            ] {
+                let fail = std::panic::catch_unwind(|| command(tail));
+                assert!(fail.is_err());
+                assert_eq!(
+                    fail.unwrap_err().downcast_ref::<&str>(),
+                    Some(&"invalid breadth workload arguments")
+                );
+                assert!(CALLS.take().is_empty());
+            }
+        }
+        #[test]
+        fn dispatch_preserves_image_and_all_cut_parameters() {
+            for (tail, expected) in [
+                ("db cycles-isolated", "cycles out db true"),
+                ("db cycles", "cycles out db false"),
+                ("db maintenance-copy", "maintenance out db false"),
+                ("db maintenance-publish", "maintenance out db true"),
+                (
+                    "db maintenance-child cycle_backup",
+                    "child out db cycle_backup",
+                ),
+                ("db namespace-failures tool", "failures out db tool"),
+                ("db namespace-failure-child 0", "namespace db true"),
+                ("db namespace-failure-child 1", "namespace db false"),
+                ("db resilience-child 11 2 true", "cut db 11 2 true"),
+                ("db resilience-recovery 4", "recover out db 4"),
+                (
+                    "db resilience-check backup 54 false",
+                    "check db backup 54 false",
+                ),
+                ("db space-check old", r#"space-check out db ["old"]"#),
+                ("db", "faults out db"),
+                ("", "native out"),
+            ] {
+                command(tail);
+                assert_eq!(CALLS.take(), [expected]);
+            }
+        }
+    }
+}

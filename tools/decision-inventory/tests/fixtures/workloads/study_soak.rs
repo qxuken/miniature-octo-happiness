@@ -138,6 +138,14 @@ mod tests_local {
 
     #[test]
     fn wrong_filesystem_retires_the_staged_peer_without_claiming_a_round() {
+        verify_host(false);
+    }
+    #[test]
+    fn offline_archived_study_binds_copied_database_after_restart_and_removal() {
+        verify_host(true);
+    }
+    fn verify_host(ext4: bool) {
+        let _active = sim::reset(if ext4 { "ok" } else { "" });
         let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "study-soak-layout").unwrap();
         let root = tmp.path();
         let context = setup(
@@ -154,7 +162,7 @@ cp "$FIXTURES/peer" "$2/release/study-peer"
             &bin.join("peer"),
             r#"
 case "$1" in
-keygen) mkdir "$2" ;;
+keygen) mkdir "$2"; echo public > "$2/cert.der" ;;
 init) echo original > "$2" ;;
 *) exit 1 ;;
 esac
@@ -165,11 +173,16 @@ esac
             r#"
 case "$1" in
 image) echo "$4" ;;
-volume|ps|rm|run|cp) exit 0 ;;
+volume|ps|rm|run) exit 0 ;;
+cp)
+    case "$2" in
+        *:/data/b.db) echo copied > "$3" ;;
+        *) test -e "$2" ;;
+    esac ;;
 exec)
     case "$3" in
         sha256sum) echo '123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0  /data/build/release/study-peer' ;;
-        findmnt) echo 'tmpfs /data' ;;
+        findmnt) if test -f "$FIXTURES/ext4";then cat "$FIXTURES/ext4";else echo 'tmpfs /data';fi ;;
         *) echo fixture ;;
     esac ;;
 *) exit 2 ;;
@@ -177,16 +190,49 @@ esac
 "#,
         );
         let output = root.join("result");
+        if ext4 {
+            fs::write(bin.join("ext4"), "ext4 /dev/fixture /data").unwrap();
+        }
         let result = run(
             &context,
             Options {
                 output: output.clone(),
                 source: "HEAD".into(),
                 image: format!("sha256:{}", "a".repeat(64)),
-                rounds: 3,
-                restart_every: 1,
+                rounds: if ext4 { 2 } else { 3 },
+                restart_every: if ext4 { 2 } else { 1 },
             },
         );
+        if ext4 {
+            assert_eq!(result.as_ref().err().map(|e| format!("{e:#}")), None);
+            let proof = crate::delivery::read_json(&output.join("evidence.json")).unwrap();
+            assert_eq!(proof["verified"], true);
+            assert_eq!(proof["docker"]["cleanup_verified"], true);
+            assert_eq!(proof["rounds"][1]["restart_verified"], true);
+            assert_eq!(proof["rounds"][1]["remote_ack_counts"], json!([6, 6]));
+            assert_eq!(
+                proof["final_database_sha256"]["b"],
+                sha(&output.join("b.db")).unwrap()
+            );
+            assert_eq!(fs::read(output.join("b.db")).unwrap(), b"copied\n");
+            let names = proof["commands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|c| c["name"].as_str().unwrap())
+                .collect::<Vec<_>>();
+            for label in [
+                "keygen-a",
+                "keygen-b",
+                "copy-linux-key",
+                "copy-mac-cert",
+                "copy-linux-database",
+                "verify-linux-binary",
+            ] {
+                assert!(names.contains(&label));
+            }
+            return;
+        }
         assert_eq!(
             result.unwrap_err().to_string(),
             "Linux study data must use ext4"
@@ -212,11 +258,25 @@ mod sim {
     pub(super) struct Tape {
         pub fault: &'static str,
         clock: Duration,
+        ports: u16,
         counter: [u64; 2],
         rounds: [usize; 2],
         pub labels: Vec<String>,
     }
     thread_local! {static TAPE:RefCell<Tape>=RefCell::default();}
+    pub(super) struct Endpoint(u16);
+    pub(super) fn endpoint(address: &str) -> Result<Endpoint> {
+        ensure!(address == "127.0.0.1:0");
+        Ok(TAPE.with_borrow_mut(|t| {
+            t.ports += 1;
+            Endpoint(7000 + t.ports)
+        }))
+    }
+    impl Endpoint {
+        pub(super) fn local_addr(&self) -> Result<SocketAddr> {
+            Ok(SocketAddr::from(([127, 0, 0, 1], self.0)))
+        }
+    }
     pub(super) struct Reset;
     impl Drop for Reset {
         fn drop(&mut self) {
@@ -290,6 +350,9 @@ mod sim {
             );
             TAPE.with_borrow_mut(|t| t.labels.push(name.into()));
             let reply = match args[1].to_str().unwrap() {
+                "exec" if args[3] == "getent" && fault() == "bad_callback" => {
+                    "invalid STREAM host.docker.internal"
+                }
                 "exec" if args[3] == "getent" => "127.0.0.1 STREAM host.docker.internal",
                 "inspect" if fault() == "unverified" => "0",
                 "inspect" => "137",
@@ -339,6 +402,9 @@ mod sim {
         pub(super) fn line(&mut self) -> Result<String> {
             if let Some(s) = &mut self.session {
                 return s.line();
+            }
+            if fault() == "bad_ready" {
+                return Ok("ready not-an-address".to_owned());
             }
             let port = if fault() == "port" {
                 7003
@@ -484,6 +550,21 @@ mod tests_artifacts {
         }
         c.evidence["labels"] = json!(sim::labels());
         Ok((result, c.evidence, rows))
+    }
+    #[test]
+    fn offline_malformed_addresses_abort_before_the_first_local_edit() -> Result<()> {
+        for fault in ["bad_callback", "bad_ready"] {
+            let (result, c, rows) = exercise(fault)?;
+            assert!(
+                result
+                    .err()
+                    .is_some_and(|e| e.downcast_ref::<std::net::AddrParseError>().is_some())
+            );
+            assert!(rows.is_empty());
+            assert_eq!(c["rounds"], json!([]));
+            assert!(c["peer_commands"]["linux-peer-0"].is_null());
+        }
+        Ok(())
     }
     #[test]
     fn offline_restart_keeps_acknowledged_revisions_and_the_full_lesson_set() -> Result<()> {

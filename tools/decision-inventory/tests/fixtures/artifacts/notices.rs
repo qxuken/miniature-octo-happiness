@@ -3,6 +3,29 @@ mod tests_artifacts {
     use super::*;
     use crate::support::Scratch;
 
+    #[cfg(unix)]
+    #[test]
+    fn aliases_preserve_file_notices_without_following_directory_links() -> Result<()> {
+        use std::os::unix::fs::symlink;
+        let tmp = Scratch::new(&std::env::temp_dir(), "notice-links")?;
+        let root = tmp.path();
+        let dir = root.join("other");
+        fs::create_dir(&dir)?;
+        fs::write(dir.join("text"), "notice")?;
+        symlink("other", root.join("NOTICE"))?;
+        symlink("other/text", root.join("LICENSE"))?;
+        let meta = json!({"manifest_path":root.join("Cargo.toml")});
+        let (found, issues) = candidates(&meta, root, &root.join("out"))?;
+        assert_eq!(found, [(root.join("LICENSE"), root.to_owned())]);
+        assert!(issues.is_empty());
+        let expected = dir.join("missing/file");
+        assert_eq!(
+            resolve(&root.join("NOTICE/missing/file")).ok(),
+            Some(expected)
+        );
+        Ok(())
+    }
+
     #[test]
     fn attribution_binds_locked_origin_workspace_and_package_notices() -> Result<()> {
         let temp = Scratch::new(&std::env::temp_dir(), "attribution-inputs")?;
@@ -60,6 +83,11 @@ mod tests_artifacts {
         assert_eq!(good["attribution_inputs_complete"], true);
         assert_eq!(good["review_items"], json!([]));
         assert_eq!(good["packages"][1]["checksum"], checksum);
+        for (i, source) in metadata["packages"].as_array().unwrap().iter().enumerate() {
+            for field in ["id", "name", "version", "license", "license_file", "source"] {
+                assert_eq!(good["packages"][i][field], source[field]);
+            }
+        }
         let mut actual = BTreeSet::new();
         for package in good["packages"].as_array().unwrap() {
             for entry in package["notice_files"].as_array().unwrap() {

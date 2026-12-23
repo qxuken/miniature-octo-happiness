@@ -350,7 +350,13 @@ esac
             );
             let evidence = &calls.c.evidence;
             assert_eq!(evidence["writeback_extent"]["sector"], 128);
+            // Detect a missing image before the fallible digest read.
             assert!(calls.c.output.join("retried.wdb").is_file());
+            assert_eq!(evidence["writeback_images"]["prefix_verified"], true);
+            assert_eq!(
+                evidence["writeback_images"]["retried"],
+                crate::support::sha(&calls.c.output.join("retried.wdb"))?
+            );
             assert!(!calls.c.output.join("reconciled.wdb").exists());
             assert!(calls.c.output.join("slot/retried.wdb").is_file());
             assert!(calls.c.output.join("witness/reconciled.wdb").is_file());

@@ -419,14 +419,20 @@ mod reply {
                     }
                     rows
                 }
-                "sustained" => {
+                "sustained" | "archived-sustained" => {
                     ensure!(
                         req.argv[2..] == ["--", "breadth-sustained"],
                         "wrong sustained args"
                     );
                     sparse("seed.wdb", 58_523_648)?;
                     sparse("sustained.wdb", 58_654_720)?;
-                    resource_oracle::tests::sustained_fixture()
+                    let mut rows = resource_oracle::tests::sustained_fixture();
+                    if mode == "archived-sustained" {
+                        let revision = &req.env.as_ref().context("missing source environment")?["WEEKEND_DB_SOURCE_ID"];
+                        *rows.last_mut().unwrap() =
+                            resource_oracle::completion("breadth-sustained", revision);
+                    }
+                    rows
                 }
                 "arrivals" => {
                     ensure!(
@@ -524,6 +530,54 @@ mod reply {
     #[cfg(test)]
     mod tests_local {
         use super::*;
+        #[test]
+        fn sustained_archive_worker_rechecks_copied_samples_before_qualification() -> Result<()> {
+            let temp = Scratch::new(&std::env::temp_dir(), "resource-archive")?;
+            let root = temp.path();
+            let (context, revision) = crate::source_archive::tests_workloads::frozen(root);
+            for name in BASE
+                .iter()
+                .chain(COMPOUND)
+                .map(|p| Path::new(DRIVER).join(p))
+                .chain([PathBuf::from("tests/support/allocator.rs")])
+            {
+                let file = root.join(&name);
+                fs::create_dir_all(file.parent().unwrap())?;
+                fs::write(file, name.to_string_lossy().as_bytes())?;
+            }
+            fs::write(root.join(MARKER), "archived-sustained")?;
+            let output = root.join("report");
+            let profile = Profile::CompoundBreadthSustained;
+            let result = run(
+                &context,
+                Options {
+                    profile,
+                    revision: "HEAD".into(),
+                    output: output.clone(),
+                    docker_image: None,
+                    arrival_period_us: None,
+                    writer_period_us: None,
+                    cycles: None,
+                    worker: None,
+                },
+            );
+            assert!(result.is_ok(), "{result:#?}");
+            let parent = delivery::read_json(&output.join("evidence.json"))?;
+            assert_eq!(parent["verified"], true);
+            assert_eq!(parent["engine_revision"], revision);
+            let worker = output.join("run");
+            let proof = delivery::read_json(&worker.join("evidence.json"))?;
+            assert_eq!(proof["offline_fixture"], true);
+            assert_eq!(parent["worker_sha256"], sha(&worker.join("evidence.json"))?);
+            assert_eq!(proof["source_hashes"], parent["source_sha256"]);
+            assert_eq!(
+                proof["run"]["sample_log_sha256"],
+                sha(&worker.join("run.jsonl"))?
+            );
+            assert!(proof["summary"].is_object());
+            Ok(())
+        }
+
         fn replay(
             mode: &str,
             profile: Profile,

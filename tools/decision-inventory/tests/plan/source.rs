@@ -209,23 +209,25 @@ fn binding(d: &Value, row: &str) -> bool {
         }
         "try_propagation" => vec!["reject", "accept"],
         "for_iteration" => vec!["omit"],
-        "if" if single_binding(d) => vec!["gate"],
+        "if" | "while" if single_binding(d) => vec!["gate"],
         "pattern_test" | "let_else" => vec!["gate"],
-        "if" | "match_guard" | "short_circuit_and" | "short_circuit_or" => d["conditions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|c| {
-                if c["source"]
-                    .as_str()
-                    .is_some_and(|s| s.trim_start().starts_with("let "))
-                {
-                    "gate"
-                } else {
-                    "invert"
-                }
-            })
-            .collect(),
+        "if" | "while" | "match_guard" | "short_circuit_and" | "short_circuit_or" => {
+            d["conditions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|c| {
+                    if c["source"]
+                        .as_str()
+                        .is_some_and(|s| s.trim_start().starts_with("let "))
+                    {
+                        "gate"
+                    } else {
+                        "invert"
+                    }
+                })
+                .collect()
+        }
         _ => return false,
     };
     let mut entries = evidence.split(", ");
@@ -234,12 +236,23 @@ fn binding(d: &Value, row: &str) -> bool {
             return false;
         };
         let alternate = match *operation {
-            "invert" => ["transition", "second", "third", "fourth", "eighth"]
-                .iter()
-                .any(|name| op == format!("{name}/{slot}")),
-            "gate" => ["second", "third", "fourth", "eighth"]
-                .iter()
-                .any(|name| op == format!("{name}-gate/{slot}")),
+            "invert" => [
+                "transition",
+                "second",
+                "third",
+                "fourth",
+                "fifth",
+                "sixth",
+                "seventh",
+                "eighth",
+            ]
+            .iter()
+            .any(|name| op == format!("{name}/{slot}")),
+            "gate" => [
+                "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth",
+            ]
+            .iter()
+            .any(|name| op == format!("{name}-gate/{slot}")),
             _ => false,
         };
         if (!alternate && op != format!("{operation}/{slot}")) || !qualified(test) {
@@ -284,7 +297,7 @@ fn evidence_needs_each_ordered_operator_and_a_qualified_test() {
     assert!(binding(&guard, "| E | second-gate/0=tests::matched |"));
     assert!(binding(&pattern, "| E | second-gate/0=tests::matched |"));
     let fallback = serde_json::json!({"kind":"let_else"});
-    for name in ["third", "fourth", "eighth"] {
+    for name in ["third", "fourth", "fifth", "sixth", "seventh", "eighth"] {
         assert!(binding(&boolean, &format!("| E | {name}/0=tests::later |")));
         assert!(binding(
             &fallback,

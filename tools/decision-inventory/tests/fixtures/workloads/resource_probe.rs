@@ -54,6 +54,13 @@ mod tests_workloads {
     }
     #[test]
     fn cache_measurements_bind_the_unmodified_reference_to_the_instrumented_copy() {
+        verify_reference(Probe::Cache);
+    }
+    #[test]
+    fn growth_probe_omits_cache_fields_and_keeps_domain_peaks() {
+        verify_reference(Probe::Growth);
+    }
+    fn verify_reference(mode: Probe) {
         let tmp =
             crate::support::Scratch::new(&std::env::temp_dir(), "resource-reference").unwrap();
         let root = tmp.path();
@@ -89,8 +96,8 @@ mod tests_workloads {
             revision: revision.into(),
             output: output.clone(),
         };
-        let result = run(&context, options(Probe::Cache));
-        assert!(result.is_ok(), "{result:?}");
+        let result = run(&context, options(mode));
+        assert_eq!(result.as_ref().err().map(|e| format!("{e:#}")), None);
         let measured = delivery::read_json(&output.join("evidence.json")).unwrap();
         assert_eq!(measured["verified"], true);
         assert_eq!(measured["reference_sha256"], sha(&reference).unwrap());
@@ -102,7 +109,11 @@ mod tests_workloads {
             let row = &measured["profiles"][profile];
             assert_eq!(row["copy_domain_peaks"], json!([2048]));
             assert_eq!(row["total_grows"], 3);
-            assert_eq!(row["cache"]["data_shifted"], 16);
+            if mode == Probe::Growth {
+                assert!(row.get("cache").is_none());
+            } else {
+                assert_eq!(row["cache"]["data_shifted"], 16);
+            }
         }
         assert_eq!(inventory(&source, &[]).unwrap(), before);
         assert_ne!(measured["instrumented_source_hashes"], json!(before));
@@ -114,5 +125,44 @@ mod tests_workloads {
             "unverified or different clean reference"
         );
         assert!(!root.join("stale").exists());
+    }
+
+    #[test]
+    fn chronological_totals_include_every_matching_line_and_each_nonterminal_phase() {
+        let rows = measurements(
+            "ignored\nG count=4\nG count=7\nG count=8",
+            "G",
+            &["count"],
+            &["count"],
+        );
+        assert_eq!(
+            rows.as_ref()
+                .map(|r| r.iter().map(|row| row["count"]).collect::<Vec<_>>())
+                .ok(),
+            Some(vec![4, 7, 8])
+        );
+        let first = json!({"phase":"one","revision":1,"seq":1,"changed":true,"roots":2,"digests":[],"live_bytes":16,"file_bytes":64});
+        let mut second = first.clone();
+        second["phase"] = json!("two");
+        let reference = json!({"rows":[first,second,{}]});
+        let mut changed = reference.clone();
+        changed["rows"][1]["revision"] = json!(3);
+        assert_eq!(
+            compare_runs(&changed, &reference)
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("instrumentation changed state/layout: revision")
+        );
+        changed["rows"][1]["revision"] = json!(1);
+        changed["rows"][1]["file_bytes"] = json!(8);
+        assert_eq!(
+            compare_runs(&changed, &reference)
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("instrumentation changed state/layout: file_bytes")
+        );
+        assert!(compare_runs(&reference, &reference).is_ok());
     }
 }

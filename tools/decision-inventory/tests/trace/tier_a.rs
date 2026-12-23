@@ -180,9 +180,20 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
         }
         "weekend-db::typed" => {
             file == "examples/support/users.rs"
-                && test == "tests_local::versions_and_lookup_survive_migration"
+                && matches!(
+                    test,
+                    "tests_local::versions_and_lookup_survive_migration"
+                        | "tests_local::email_collision_aborts_the_whole_draft"
+                )
         }
         "weekend-db::study_progress" | "weekend-db::crdt_policy_migration" => {
+            if target == "weekend-db::crdt_policy_migration" && test.starts_with("tests_handoff::")
+            {
+                return matches!(
+                    file,
+                    "examples/crdt_policy_migration.rs" | "examples/support/study.rs"
+                ) && owner != "exchange";
+            }
             file == format!(
                 "examples/{}.rs",
                 target.strip_prefix("weekend-db::").unwrap()
@@ -427,8 +438,25 @@ struct Case {
 // A pin must name exactly one of the selectors allowed for its operand.
 fn operators(first: &str) -> impl Iterator<Item = &str> {
     let alternatives: &[&str] = match first {
-        "invert" => &["transition", "second", "third", "fourth", "eighth"],
-        "gate" => &["second-gate", "third-gate", "fourth-gate", "eighth-gate"],
+        "invert" => &[
+            "transition",
+            "second",
+            "third",
+            "fourth",
+            "fifth",
+            "sixth",
+            "seventh",
+            "eighth",
+        ],
+        "gate" => &[
+            "second-gate",
+            "third-gate",
+            "fourth-gate",
+            "fifth-gate",
+            "sixth-gate",
+            "seventh-gate",
+            "eighth-gate",
+        ],
         _ => &[],
     };
     std::iter::once(first).chain(alternatives.iter().copied())
@@ -443,6 +471,9 @@ fn selector(change: &str, slot: usize) -> usize {
         "second" | "second-gate" => 4,
         "third" | "third-gate" => 5,
         "fourth" | "fourth-gate" => 6,
+        "fifth" | "fifth-gate" => 1,
+        "sixth" | "sixth-gate" => 2,
+        "seventh" | "seventh-gate" => 3,
         "eighth" | "eighth-gate" => 7,
         _ => 0,
     };
@@ -450,6 +481,68 @@ fn selector(change: &str, slot: usize) -> usize {
 }
 
 const ASSERTION_WITNESSES: usize = 8;
+
+// A test covering a decision can still short-circuit before the selected
+// operand. Rank direct witnesses before masked ones, keeping the old leads
+// as fallbacks for paths that returned before recording a complete row.
+fn operand_tests(
+    obs: &Value,
+    id: &str,
+    slot: usize,
+    width: usize,
+    gate: bool,
+    original: &BTreeSet<String>,
+    allowed: impl Fn(&str) -> bool,
+) -> Vec<String> {
+    let mut inputs = BTreeMap::<&str, u32>::new();
+    for (code, names) in obs["witnesses"][id].as_object().unwrap() {
+        let code = code.parse::<u32>().unwrap();
+        let atom = if width == 1 {
+            code + 1
+        } else {
+            (code >> (2 * slot + 1)) & 3
+        };
+        if atom == 0 || (gate && atom != 2) {
+            continue;
+        }
+        for name in names.as_array().unwrap() {
+            let name = name.as_str().unwrap();
+            if allowed(name) {
+                *inputs.entry(name).or_default() |= atom;
+            }
+        }
+    }
+    let mut ranked = inputs.into_iter().collect::<Vec<_>>();
+    ranked.sort_by_key(|(name, mask)| (*mask != 3, !local_fixture(name)));
+    let mut tests = ranked
+        .into_iter()
+        .take(ASSERTION_WITNESSES)
+        .map(|(name, _)| name.to_owned())
+        .collect::<Vec<_>>();
+    for test in original {
+        if !tests.contains(test) {
+            tests.push(test.clone());
+        }
+    }
+    tests
+}
+
+#[test]
+fn prefer_evaluated_operands_without_dropping_earlier_leads() {
+    let obs = json!({"witnesses":{"id":{"2":["a"],"12":["b","c","blocked"],"21":["c","blocked"]}}});
+    let original = BTreeSet::from(["a".to_owned(), "b".to_owned()]);
+    for gate in [true, false] {
+        let tests = operand_tests(&obs, "id", 1, 2, gate, &original, |t| t != "blocked");
+        assert_eq!(
+            tests,
+            if gate {
+                ["c", "a", "b"]
+            } else {
+                ["c", "b", "a"]
+            }
+        );
+    }
+}
 
 fn binding_operand(input: &Value) -> bool {
     input["source"]
@@ -498,7 +591,7 @@ fn edit(site: usize, d: &Value, e: &mut Edits, has_error: bool) -> Option<(&'sta
             e.surround(first, format!("crate::__changes::omit({site},"), ")");
             Some(("omit", 1))
         }
-        "if" if single_binding(d) => {
+        "if" | "while" if single_binding(d) => {
             e.surround(
                 first,
                 String::new(),
@@ -515,7 +608,7 @@ fn edit(site: usize, d: &Value, e: &mut Edits, has_error: bool) -> Option<(&'sta
             );
             Some(("gate", 1))
         }
-        "if" | "match_guard" | "short_circuit_and" | "short_circuit_or" => {
+        "if" | "while" | "match_guard" | "short_circuit_and" | "short_circuit_or" => {
             for (slot, input) in inputs.iter().enumerate() {
                 if binding_operand(input) {
                     e.surround(
@@ -716,6 +809,16 @@ fn prepare(
                         vec![test.to_owned()]
                     } else if change == "redirect" {
                         witnesses.into_iter().take(ASSERTION_WITNESSES).collect()
+                    } else if change == "invert" || (change == "gate" && d["kind"] != "let_else") {
+                        operand_tests(
+                            observations,
+                            id,
+                            slot,
+                            width,
+                            change == "gate",
+                            &tests,
+                            allowed,
+                        )
                     } else {
                         tests.iter().cloned().collect()
                     },
@@ -848,15 +951,17 @@ struct Preview {
     target: Option<String>,
     file: Option<String>,
     owner: Option<String>,
+    pinned_test: Option<String>,
 }
 
 impl Preview {
     fn matches(&self, case: &Case, decision: &Value) -> bool {
-        !case.required
-            && self
-                .target
-                .as_ref()
-                .is_none_or(|v| decision["target"] == *v)
+        self.pinned_test.as_ref().map_or(!case.required, |test| {
+            case.required && case.tests.len() == 1 && case.tests[0] == *test
+        }) && self
+            .target
+            .as_ref()
+            .is_none_or(|v| decision["target"] == *v)
             && self
                 .file
                 .as_ref()
@@ -871,6 +976,7 @@ fn preview_keeps_only_the_requested_open_group() {
         target: Some("a".into()),
         file: Some("f".into()),
         owner: Some("x".into()),
+        pinned_test: None,
     };
     let mut d = json!({"target":"a","location":{"file":"f"},"owner":"x"});
     let mut case = Case {
@@ -883,7 +989,17 @@ fn preview_keeps_only_the_requested_open_group() {
     assert!(group.matches(&case, &d));
     case.required = true;
     assert!(!Preview::default().matches(&case, &d));
+    let pinned = Preview {
+        pinned_test: Some("tests::one".into()),
+        ..Default::default()
+    };
+    case.tests = vec!["tests::one".into()];
+    assert!(pinned.matches(&case, &d));
+    case.tests[0].push_str("_more");
+    assert!(!pinned.matches(&case, &d));
     case.required = false;
+    case.tests = vec!["tests::one".into()];
+    assert!(!pinned.matches(&case, &d));
     for field in ["/target", "/location/file", "/owner"] {
         let mut other = d.clone();
         *other.pointer_mut(field).unwrap() = json!("other");
@@ -898,6 +1014,18 @@ fn preview_keeps_only_the_requested_open_group() {
 #[test]
 #[ignore = "development preview only, never writes campaign evidence"]
 fn preview_open() {
+    preview_group(None);
+}
+
+#[test]
+#[ignore = "development preview of one existing witness, never writes campaign evidence"]
+fn preview_pinned() {
+    let test = std::env::var("WDB_PREVIEW_TEST").expect("select a pinned test by its exact name");
+    assert!(!test.trim().is_empty());
+    preview_group(Some(test));
+}
+
+fn preview_group(pinned_test: Option<String>) {
     let read = |name| std::env::var_os(name).map(|s| s.into_string().unwrap());
     let ledger = match read("WDB_PREVIEW_KIND").as_deref() {
         Some("propagation") => propagation::LEDGER,
@@ -912,6 +1040,7 @@ fn preview_open() {
             target: read("WDB_PREVIEW_TARGET"),
             file: read("WDB_PREVIEW_FILE"),
             owner: read("WDB_PREVIEW_OWNER"),
+            pinned_test,
         }),
     );
 }
@@ -1049,6 +1178,28 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
             scratch: &copy,
         };
         let measured = runner.exercise(&cases, &inv, flow);
+        if flow {
+            // Check return and iteration witnesses as soon as this target
+            // completes, including when previewing only one pinned fixture.
+            let by_id = measured
+                .iter()
+                .map(|row| (row["id"].as_str().unwrap(), row))
+                .collect::<BTreeMap<_, _>>();
+            assert_eq!(by_id.len(), measured.len());
+            for c in cases.iter().filter(|c| c.required) {
+                let r = &review["records"][c.site];
+                let row = by_id[r["id"].as_str().unwrap()];
+                assert_eq!(
+                    bindings(r, ledger).unwrap(),
+                    [(
+                        row["binding"].as_str().unwrap(),
+                        row["test"].as_str().unwrap()
+                    )],
+                    "changed replay binding at {}",
+                    r["id"]
+                );
+            }
+        }
         println!("{} measurements for {target}", measured.len());
         rows.extend(measured);
     }
@@ -1066,22 +1217,7 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
         .collect::<BTreeSet<_>>();
     let mut checked = 0;
     for r in review["records"].as_array().unwrap() {
-        if let Some(entries) = bindings(r, ledger) {
-            if flow {
-                let row = rows
-                    .iter()
-                    .find(|row| row["id"] == r["id"])
-                    .expect("missing return or iteration check");
-                assert_eq!(
-                    entries,
-                    [(
-                        row["binding"].as_str().unwrap(),
-                        row["test"].as_str().unwrap()
-                    )],
-                    "changed replay binding at {}",
-                    r["id"]
-                );
-            }
+        if bindings(r, ledger).is_some() {
             assert!(
                 seen.contains(r["id"].as_str().unwrap()),
                 "missing required control {}",
@@ -1497,7 +1633,7 @@ fn candidates(inv: &Value, obs: &Value, rows: &[Value]) -> BTreeMap<String, Stri
             "match" => vec!["redirect"; d["alternatives"].as_array().unwrap().len()],
             "try_propagation" => vec!["reject", "accept"],
             "for_iteration" => vec!["omit"],
-            "if" if single_binding(d) => vec!["gate"],
+            "if" | "while" if single_binding(d) => vec!["gate"],
             "pattern_test" | "let_else" => vec!["gate"],
             "if" | "short_circuit_and" | "short_circuit_or" | "match_guard" => d["conditions"]
                 .as_array()

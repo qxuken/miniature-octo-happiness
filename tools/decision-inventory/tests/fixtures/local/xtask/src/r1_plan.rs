@@ -73,4 +73,40 @@ mod tests_local {
             }
         }
     }
+
+    #[test]
+    fn second_test_selects_both_historical_controls_for_the_campaign() -> Result<()> {
+        let registry = Registry {
+            cases: ["older-a", "older-b", "unbound"]
+                .map(|n| json!({"name":n,"file":"src/library.rs"}))
+                .to_vec(),
+        };
+        let ledger = Ledger {
+            native_macos_on_diff: true,
+            controls: vec![json!({
+                "name":"history",
+                "tests":[{"file":"tests/first.rs"},{"file":"tests/second.rs"}],
+                "mutations":["older-a","older-b"]
+            })],
+            reference_files: BTreeMap::new(),
+        };
+        let selection = affected(
+            &registry,
+            &ledger,
+            &registry,
+            &ledger,
+            &BTreeSet::from(["tests/second.rs"]),
+        )?;
+        assert!(!selection.full);
+        assert_eq!(
+            selection.names,
+            BTreeSet::from(["older-a".to_owned(), "older-b".to_owned()])
+        );
+        let cases = campaign_cases(&registry, &ledger, &selection)?;
+        assert_eq!(
+            cases.iter().map(|(n, _)| *n).collect::<Vec<_>>(),
+            ["older-a", "older-b"]
+        );
+        Ok(())
+    }
 }

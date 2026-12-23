@@ -186,7 +186,7 @@ mod switches {
             }
             return;
         }
-        for (tag, n) in [(5usize, 3), (6, 4), (7, 8)] {
+        for (tag, n) in [(5usize, 3), (6, 4), (1, 5), (2, 6), (3, 7), (7, 8)] {
             let key = format!("42/{}", 1 | (tag << (usize::BITS - 4)));
             let out = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", NAME, "--nocapture"])

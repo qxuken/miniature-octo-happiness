@@ -109,6 +109,13 @@ mod tests_workloads {
     // sample collection and aggregation, and makes no performance claim.
     #[test]
     fn archived_samples_bind_each_raw_stream_and_the_summary_to_the_driver() {
+        verify_archived(true);
+    }
+    #[test]
+    fn archived_uncompacted_samples_preserve_history_length_and_omit_the_flag() {
+        verify_archived(false);
+    }
+    fn verify_archived(compact: bool) {
         let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "sample-build").unwrap();
         let root = tmp.path();
         let (mut context, _) = crate::source_archive::tests_workloads::frozen(root);
@@ -140,9 +147,10 @@ path="tools/benchmark.rs"
             &source,
             r#"fn main(){
 let input=std::path::PathBuf::from(std::env::args_os().nth(1).unwrap());
-assert_eq!(std::env::args().nth(2).as_deref(),Some("--compact"));
+let compact=match std::env::args().nth(2).as_deref(){Some("--compact")=>true,None=>false,Some(other)=>panic!("unexpected flag {other}")};
 std::fs::create_dir(&input).unwrap();
-std::fs::write(input.join("history.db"),b"tiny").unwrap();
+let bytes:&[u8]=if compact{b"tiny"}else{b"uncompacted!"};
+std::fs::write(input.join("history.db"),bytes).unwrap();
 println!("case,operations,elapsed_ns,file_bytes
 memory_point_read,100000,100000,0
 memory_nested_edit,10000,10000,0
@@ -156,11 +164,11 @@ file_fullsync_batch16_commit,64,64,0
 file_retained_history_commit,128,128,0
 file_head_read,10000,10000,0
 file_retained_history_image,0,0,12
-file_history_reopen,3,3,0
-file_compaction,1,1,8
+file_history_reopen,3,3,0");
+if compact {println!("file_compaction,1,1,8
 file_compacted_reopen,3,3,0
 file_compacted_head_read,10000,10000,0
-file_compaction_without_retention,1,1,4");
+file_compaction_without_retention,1,1,4");}
 }"#,
         )
         .unwrap();
@@ -170,10 +178,10 @@ file_compaction_without_retention,1,1,4");
             Options {
                 output: output.clone(),
                 runs: 2,
-                compact: true,
+                compact,
             },
         );
-        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(result.as_ref().err().map(|e| format!("{e:#}")), None);
         let report = crate::delivery::read_json(&output.join("evidence.json")).unwrap();
         assert_eq!(report["passed"], true);
         assert_eq!(report["benchmark_source_sha256"], sha(&source).unwrap());
@@ -183,11 +191,20 @@ file_compaction_without_retention,1,1,4");
         );
         let summary = output.join("summary.csv");
         assert_eq!(report["summary_sha256"], sha(&summary).unwrap());
-        assert_eq!(fs::read_to_string(summary).unwrap().lines().count(), 18);
+        assert_eq!(
+            fs::read_to_string(summary).unwrap().lines().count(),
+            if compact { 18 } else { 14 }
+        );
         for index in 1..=2 {
             let raw = output.join(format!("run-{index}.csv"));
             let log = output.join(format!("sample-{index}.stdout.log"));
             assert_eq!(report["raw_csv_sha256"][index - 1], sha(&raw).unwrap());
+            assert_eq!(
+                fs::metadata(output.join(format!("files-{index}/history.db")))
+                    .unwrap()
+                    .len(),
+                if compact { 4 } else { 12 }
+            );
             assert_eq!(fs::read(raw).unwrap(), fs::read(log).unwrap());
         }
     }

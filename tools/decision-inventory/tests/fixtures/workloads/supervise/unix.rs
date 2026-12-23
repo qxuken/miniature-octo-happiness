@@ -330,6 +330,27 @@ pub(super) fn harness(
     report: &mut Report,
     execution: Execution<'_>,
 ) -> Result<()> {
+    // A ready_process worker runs on a fresh thread. Reserve a non-OS argv
+    // for this exchange so it cannot fall through to a native spawn.
+    if request.argv.first().is_some_and(|a| a == "\0ready-fixture") {
+        let stop = execution.stop.context("missing client stop flag")?;
+        let mut output = stdout;
+        output.write_all(b"ready\n")?;
+        let started = Instant::now();
+        while !stop.load(Ordering::Relaxed) {
+            ensure!(
+                started.elapsed() < Duration::from_secs(3),
+                "worker stop missing"
+            );
+            thread::sleep(Duration::from_millis(1));
+        }
+        report.stopped = true;
+        report.returncode = Some(-libc::SIGKILL);
+        if request.argv[1] == "both" {
+            report.failure = Some("fixture exit".into());
+        }
+        return Ok(());
+    }
     if !scripted() {
         return execute(request, stdout, stderr, report, execution);
     }
@@ -1284,5 +1305,74 @@ mod tests_local {
         });
         assert!(probe(&[]).unwrap_err().is::<std::string::FromUtf8Error>());
         assert!(script(|t| t.killed));
+    }
+
+    #[test]
+    fn completed_journal_preserves_both_members() {
+        let (_scope, dir, mut r) = setup(Transcript::default());
+        let file = dir.path().join("members");
+        let mut lines = Vec::new();
+        for item in [row(ROOT, 1, ROOT), row(ROOT + 1, ROOT, ROOT)] {
+            serde_json::to_writer(&mut lines, &item).unwrap();
+            lines.push(b'\n');
+        }
+        fs::write(&file, lines).unwrap();
+        r.journal = Some(file);
+        let mut owned = Rows::new();
+        assert!(journal(&r, &mut owned, true).is_ok());
+        assert_eq!(owned.keys().copied().collect::<Vec<_>>(), [ROOT, ROOT + 1]);
+        assert_eq!(owned[&(ROOT + 1)].parent, ROOT);
+    }
+
+    #[test]
+    fn drain_yields_at_sixteen_reads_and_resumes_without_loss() {
+        let (_scope, _dir, r) = setup(Transcript {
+            stream: (0..17).map(|n| Ok(vec![n])).collect(),
+            ..Transcript::default()
+        });
+        let (pipe, writer) = io::pipe().unwrap();
+        drop(writer);
+        let mut stream = Stream {
+            pipe,
+            file: new_file(&r.stdout).unwrap(),
+            count: 0,
+            eof: false,
+        };
+        for (size, done) in [(16u8, false), (17, true)] {
+            assert!(stream.drain(17, false).is_ok());
+            assert_eq!((stream.count, stream.eof), (size as u64, done));
+            assert_eq!(fs::read(&r.stdout).unwrap(), (0..size).collect::<Vec<_>>());
+        }
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn probe_checks_exit_between_full_turns_including_the_eof_read() {
+        let (_scope, _dir, _r) = setup(Transcript {
+            reads: (0..31).map(|_| Ok(vec![b'p'])).collect(),
+            ..Transcript::default()
+        });
+        assert_eq!(probe(&[]).ok(), Some("p".repeat(31)));
+        assert_eq!(script(|t| (t.polls, t.sleeps)), (2, 1));
+    }
+
+    #[test]
+    fn delayed_stderr_is_drained_after_stdout_closes() {
+        let (_scope, _dir, r) = setup(Transcript {
+            stream: [
+                Ok(vec![]),
+                Err(io::ErrorKind::WouldBlock.into()),
+                Ok(vec![]),
+                Ok(b"tail".to_vec()),
+            ]
+            .into(),
+            ..Transcript::default()
+        });
+        let result = run(&r);
+        assert!(result.is_ok());
+        let report = result.unwrap();
+        assert!(report.success());
+        assert_eq!((report.stdout_bytes, report.stderr_bytes), (0, 4));
+        assert_eq!(fs::read(&r.stderr).unwrap(), b"tail");
     }
 }

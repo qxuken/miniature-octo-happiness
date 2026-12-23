@@ -18,6 +18,8 @@ mod tests_artifacts {
                 },
             )?;
         }
+        fs::create_dir_all(root.join("other-registry"))?;
+        fs::write(root.join("other-registry/Cargo.toml"), "other")?;
         fs::create_dir_all(root.join("registry"))?;
         fs::write(root.join("registry/Cargo.toml"), "registry")?;
         driver.env.insert(path("MODE"), path(mode));
@@ -30,11 +32,19 @@ mod tests_artifacts {
             r#"test "$2 $3" = '--offline --locked'
 case "$1" in
 metadata)
+  if [ "$MODE" = multiple ]; then
+    printf '{"packages":[{"manifest_path":"%s/registry/Cargo.toml","source":"registry+fixture"},{"manifest_path":"%s","publish":[],"license":"MIT OR Apache-2.0"},{"manifest_path":"%s/other-registry/Cargo.toml","source":"registry+other"}]}\n' "$FIXTURE" "$6" "$FIXTURE"
+    exit 0
+  fi
   printf '{"packages":[{"manifest_path":"%s","publish":[]},{"manifest_path":"%s/registry/Cargo.toml","source":"registry+fixture"}]}\n' "$6" "$FIXTURE" ;;
 build)
   test "$8" = --target-dir
   /bin/cp "$FIXTURE/bin/consumer" "$9/consumer"
   printf 'consumer: %s %s/registry/Cargo.toml\n' "$7" "$FIXTURE" > "$9/consumer.d"
+  if [ "$MODE" = multiple ]; then
+    printf 'other: %s/other-registry/Cargo.toml\n' "$FIXTURE" >> "$9/consumer.d"
+    printf 'test: %s/registry/Cargo.toml\n' "$FIXTURE" > "$9/tests.d"
+  fi
   printf '{"reason":"compiler-artifact","package_id":"registry","target":{"name":"helper"}}\n'
   printf '{"reason":"compiler-artifact","package_id":"fixture","target":{"name":"private-rust-consumer"},"executable":"%s/consumer"}\n' "$9" ;;
 *) exit 3 ;;
@@ -60,6 +70,40 @@ esac"#,
     }
 
     #[test]
+    fn all_registry_roots_are_allowed_without_admitting_the_checkout() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "source-registry")?;
+        let root = tmp.path();
+        let mut driver = transcript(root, "multiple")?;
+        let licenses = ["LICENSE-MIT", "LICENSE-APACHE"];
+        for name in licenses {
+            fs::write(root.join(name), name)?;
+        }
+        let out = root.join("out");
+        let result = qualify(
+            &mut driver,
+            &out,
+            &licenses.map(str::to_owned),
+            "fixture-id",
+            None,
+        );
+        assert_eq!(result.as_ref().err().map(|e| e.to_string()), None);
+        let profile = result?;
+        assert_eq!(profile.info["native_compile_verified"], true);
+        assert_eq!(profile.info["linux_isolation_verified"], false);
+        assert_eq!(profile.info["local_manifests"], json!([CONSUMER]));
+        assert!(!root.join("created").exists());
+        for name in licenses {
+            let key = format!("examples/rust_package/{name}");
+            assert_eq!(
+                profile.info["added_project_license_copies"][&key],
+                sha(&root.join(name))?
+            );
+            assert_eq!(fs::read_to_string(out.join("rust-source").join(key))?, name);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn delivered_source_requires_the_inspected_image_and_tracked_container_absence() -> Result<()> {
         for mode in ["absent", "retained"] {
             let tmp = Scratch::new(&std::env::temp_dir(), "source-transcript")?;
@@ -73,6 +117,7 @@ esac"#,
                 Some("fixture-image"),
             );
             assert_eq!(driver.root, root);
+            assert!(root.join("created").is_file() && root.join("retired").is_file());
             let name = fs::read_to_string(root.join("created"))?;
             assert!(name.starts_with("weekend-source-"));
             assert_eq!(fs::read_to_string(root.join("retired"))?, name);

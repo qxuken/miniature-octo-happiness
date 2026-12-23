@@ -67,9 +67,23 @@ mod offline {
         pub dwHighDateTime: u32,
         pub dwLowDateTime: u32,
     }
+    pub(super) enum Diagnostics {
+        Data(Cursor<Vec<u8>>),
+        Error,
+        Panic,
+    }
+    impl Read for Diagnostics {
+        fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+            match self {
+                Self::Data(cursor) => cursor.read(bytes),
+                Self::Error => Err(io::Error::other("broken diagnostics")),
+                Self::Panic => panic!("simulated reader failure"),
+            }
+        }
+    }
     pub(super) struct Child {
         pub stdout: Option<Cursor<Vec<u8>>>,
-        pub stderr: Option<Cursor<Vec<u8>>>,
+        pub stderr: Option<Diagnostics>,
         killed: bool,
         mode: String,
         polls: usize,
@@ -124,7 +138,11 @@ mod offline {
         };
         Ok(Child {
             stdout: Some(Cursor::new(output.as_bytes().to_vec())),
-            stderr: Some(Cursor::new(b"diag".to_vec())),
+            stderr: Some(match mode {
+                "pipe-error" => Diagnostics::Error,
+                "pipe-panic" => Diagnostics::Panic,
+                _ => Diagnostics::Data(Cursor::new(b"diag".to_vec())),
+            }),
             mode: mode.to_owned(),
             killed: false,
             polls: 0,
@@ -160,6 +178,113 @@ mod tests_artifacts {
         }
         Ok(r)
     }
+    #[test]
+    fn offline_capture_failure_on_second_reader_changes_the_report() -> Result<()> {
+        let scratch = Scratch::new(&std::env::temp_dir(), "reader-failure")?;
+        for (mode, reason, clean) in [
+            ("pipe-error", "pipe capture: broken diagnostics", true),
+            ("pipe-panic", "capture thread panicked", false),
+        ] {
+            let output = scratch.path().join(mode);
+            fs::create_dir(&output)?;
+            let request = Request {
+                argv: &cmd([mode]),
+                cwd: &output,
+                env: &BTreeMap::new(),
+                stdout: &output.join("stdout"),
+                stderr: &output.join("stderr"),
+                timeout: 5.,
+                maximum: 6,
+            };
+            let report = run(&request, None)?;
+            assert_eq!(report.exit, Some(0));
+            assert_eq!(report.cleanup_verified, clean);
+            assert_eq!(report.failure.as_deref(), Some(reason));
+            assert!(!report.qualifies(false));
+            assert_eq!(fs::read(request.stdout)?, b"sample");
+            assert_eq!(fs::read(request.stderr)?, b"");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn offline_drain_distinguishes_read_write_flush_and_overflow() {
+        use std::io;
+        struct Source {
+            reads: usize,
+            fault: &'static str,
+        }
+        impl Read for Source {
+            fn read(&mut self, dst: &mut [u8]) -> io::Result<usize> {
+                self.reads += 1;
+                match self.reads {
+                    1 => {
+                        dst[..2].copy_from_slice(b"ab");
+                        Ok(2)
+                    }
+                    2 if self.fault == "read" => Err(io::Error::other("read")),
+                    2 => {
+                        dst[..2].copy_from_slice(b"cd");
+                        Ok(2)
+                    }
+                    3 => Ok(0),
+                    _ => Err(io::Error::other("read past EOF")),
+                }
+            }
+        }
+        struct Sink {
+            fault: &'static str,
+            bytes: Arc<Mutex<Vec<u8>>>,
+        }
+        impl Write for Sink {
+            fn write(&mut self, src: &[u8]) -> io::Result<usize> {
+                if self.fault == "write" {
+                    return Err(io::Error::other("write"));
+                }
+                self.bytes.lock().unwrap().extend_from_slice(src);
+                Ok(src.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                if self.fault == "flush" {
+                    return Err(io::Error::other("flush"));
+                }
+                Ok(())
+            }
+        }
+        for (fault, max, expected) in [
+            ("", 4, "abcd"),
+            ("", 3, "abc"),
+            ("read", 4, "ab"),
+            ("write", 4, ""),
+            ("flush", 4, "abcd"),
+        ] {
+            let overflow = Arc::new(AtomicBool::new(false));
+            let failed = Arc::new(AtomicBool::new(false));
+            let errors = Arc::new(Mutex::new(Vec::new()));
+            let bytes = Arc::new(Mutex::new(Vec::new()));
+            let thread = drain(
+                Source { reads: 0, fault },
+                Sink {
+                    fault,
+                    bytes: bytes.clone(),
+                },
+                max,
+                overflow.clone(),
+                failed.clone(),
+                errors.clone(),
+            );
+            assert!(thread.join().is_ok());
+            assert_eq!(overflow.load(Ordering::Relaxed), max < 4);
+            assert_eq!(failed.load(Ordering::Relaxed), !fault.is_empty());
+            assert_eq!(*bytes.lock().unwrap(), expected.as_bytes());
+            let messages: Vec<_> = (!fault.is_empty())
+                .then(|| format!("pipe capture: {fault}"))
+                .into_iter()
+                .collect();
+            assert_eq!(*errors.lock().unwrap(), messages);
+        }
+    }
+
     #[test]
     fn offline_drive_name_and_sid_validation() -> Result<()> {
         let scratch = Scratch::new(&std::env::temp_dir(), "drive-name")?;

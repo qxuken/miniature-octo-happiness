@@ -3,6 +3,55 @@ mod tests_planning {
     use super::*;
     use crate::support::Scratch;
     #[test]
+    fn cached_preview_refreshes_every_backdated_source() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "cached-sources")?;
+        let root = tmp.path();
+        let lease = Cache::acquire(root, root)?.context("initial lease")?;
+        fs::create_dir(lease.build())?;
+        let ready = lease.dir.join("ready");
+        lease.release()?;
+        let stamp = SystemTime::UNIX_EPOCH + Duration::from_secs(60);
+        fs::File::open(&ready)?.set_modified(stamp)?;
+        let slot = Cache::acquire(root, root)?.context("reuse")?;
+        assert!(slot.reused());
+        let input = root.join("input");
+        fs::create_dir(&input)?;
+        let hashes = json!({"lib.rs":"a","tests.rs":"b"});
+        for file in hashes.as_object().unwrap().keys() {
+            fs::write(input.join(file), file)?;
+            fs::File::open(input.join(file))?.set_modified(SystemTime::UNIX_EPOCH)?;
+        }
+        slot.prepare(&input, &hashes)?;
+        for file in hashes.as_object().unwrap().keys() {
+            let path = slot.source().join(file);
+            assert!(path.metadata()?.modified()? > stamp);
+            assert_eq!(fs::read_to_string(path)?, *file);
+        }
+        slot.release()?;
+        Ok(())
+    }
+
+    #[test]
+    fn draft_overrides_preserve_the_binary_and_change_only_the_named_test() -> Result<()> {
+        let case = inventory()?
+            .cases
+            .into_iter()
+            .find(|c| c.name == "memory-depth-zero")
+            .unwrap();
+        let draft = Draft {
+            like: case.name.clone(),
+            old: case.old.clone(),
+            new: case.new.clone(),
+            line: None,
+            test: Some("checks::alternate".into()),
+        };
+        let edited = draft.expand(case.clone(), "alternate".into(), &case.old)?;
+        assert_eq!(edited.test, case.test);
+        assert_eq!(edited.exact_test.as_deref(), Some("checks::alternate"));
+        Ok(())
+    }
+
+    #[test]
     fn preview_requires_a_new_mutated_executable_and_preserves_source_bytes() {
         let tmp = Scratch::new(&std::env::temp_dir(), "preview-artifacts").unwrap();
         let root = tmp.path();

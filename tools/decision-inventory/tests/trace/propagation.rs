@@ -246,6 +246,15 @@ fn allowed(target: &str, file: &str, owner: &str, test: &str) -> bool {
     {
         return false;
     }
+    // The private consumer owns both loopback endpoints. Restrict the
+    // sync helper to Result propagation before thread::scope starts.
+    if target == "private-rust-consumer::private-rust-consumer"
+        && file == "examples/rust_package/src/main.rs"
+        && owner == "sync"
+        && test == "tests_local::consumer_round_trip"
+    {
+        return true;
+    }
     if eligible(target, file, owner, test) {
         return true;
     }
@@ -424,6 +433,7 @@ pub(super) fn prepare(
                 "xtask/src/maintenance_space.rs" if cfg!(target_os = "macos") => {
                     Some("ready_process")
                 }
+                "examples/rust_package/src/main.rs" => Some("update"),
                 "xtask/src/incident_recovery.rs" => Some("service"),
                 "xtask/src/snapshot_upgrade.rs" if cfg!(target_os = "macos") => Some("serve"),
                 "xtask/src/quota_writeback.rs" => Some("held_fixture"),

@@ -328,10 +328,35 @@ impl<'ast> Visit<'ast> for Edits {
                     }
                 }
             }
-            syn::Expr::While(x) => self.compound(
-                self.at("while", x.while_token.span.byte_range().start),
-                &x.cond,
-            ),
+            syn::Expr::While(x) => {
+                let site = self.at("while", x.while_token.span.byte_range().start);
+                self.compound(site, &x.cond);
+                // These Option loops bind every Some. Record the actual pop or
+                // next result, so break/return never supplies an exhaustion.
+                if let syn::Expr::Let(p) = &*x.cond
+                    && let syn::Pat::TupleStruct(t) = &*p.pat
+                    && t.path.is_ident("Some")
+                    && t.elems.len() == 1
+                    && let syn::Pat::Ident(name) = &t.elems[0]
+                    && name.subpat.is_none()
+                    && name.by_ref.is_none()
+                    && matches!(name.ident.to_string().as_str(), "arg" | "parent")
+                {
+                    for id in [
+                        site,
+                        self.at("pattern_test", p.let_token.span.byte_range().start),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    {
+                        self.surround(
+                            p.expr.span().byte_range(),
+                            format!("crate::__r1::residual({id},"),
+                            ")",
+                        );
+                    }
+                }
+            }
             syn::Expr::Match(x) => {
                 if let Some(id) = self.at("match", x.match_token.span.byte_range().start) {
                     for (n, arm) in x.arms.iter().enumerate() {
@@ -1142,6 +1167,26 @@ mod tier_a;
 
 #[path = "trace/obligations.rs"]
 mod obligations;
+
+#[test]
+fn while_binding_observes_one_pull_and_never_infers_exit_from_break() {
+    for (pat, expected) in [("Some(parent)", 2), ("Some(1)", 0), ("Some(parent @ 1)", 0)] {
+        let src = format!("fn f(){{ while let {pat} = stack.pop() {{ break; }} }}");
+        let mut e = Edits::default();
+        for (i, (kind, token)) in [("while", "while"), ("pattern_test", "let")]
+            .into_iter()
+            .enumerate()
+        {
+            e.sites.insert((kind.into(), src.find(token).unwrap()), i);
+        }
+        e.visit_file(&syn::parse_file(&src).unwrap());
+        let out = e.emit(&src);
+        syn::parse_file(&out).unwrap();
+        assert_eq!(out.matches("stack.pop()").count(), 1);
+        assert_eq!(out.matches("__r1::residual").count(), expected);
+        assert!(out.ends_with("{ break; } }"));
+    }
+}
 
 #[test]
 fn let_chains_preserve_binding_scope_and_only_count_completed_branches() {

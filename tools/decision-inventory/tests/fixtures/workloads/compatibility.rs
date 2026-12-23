@@ -216,4 +216,138 @@ esac
             assert_ne!(case["unsupported_image_sha256"], case["image_sha256"]);
         }
     }
+
+    // Use an owned archive with a typed manifest. Only compilation is scripted.
+    // Check each consumer's original input, mode, and example feature contract.
+    fn archived_pair(profile: Profile) {
+        use crate::serialization_scale::offline_tools::{script, setup};
+        let tmp = Scratch::new(&std::env::temp_dir(), "compat-pair").unwrap();
+        let root = tmp.path();
+        let context = setup(
+            root,
+            r#"
+if test "$1" = -V; then echo fixture; exit 0; fi
+test "$1" = build
+while test "$1" != --target-dir; do shift; done
+case "$3" in
+    --features)
+        test "$4" = replication
+        grep -Fq 'required-features=["replication"]' Cargo.toml
+        profile=debug ;;
+    -p)
+        test "$4 $5" = 'weekend-db-typed --release'
+        grep -Fq '../../tools/qualification-fixture.rs' crates/weekend-db-typed/Cargo.toml
+        profile=release ;;
+    *) exit 2 ;;
+esac
+mkdir -p "$2/$profile/examples"
+cp "$FIXTURES/consumer" "$2/$profile/examples/qualification_fixture"
+cp "$FIXTURES/identity" "$2/$profile/examples/qualification_identity"
+"#,
+        );
+        let typed = "crates/weekend-db-typed/Cargo.toml";
+        fs::create_dir_all(root.join(typed).parent().unwrap()).unwrap();
+        fs::write(root.join(typed), "[package]\npublish=false\n").unwrap();
+        for args in [
+            &["read-tree", "HEAD"][..],
+            &["add", typed],
+            &[
+                "-c",
+                "user.name=fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "commit",
+                "-qm",
+                "typed manifest",
+            ],
+        ] {
+            assert!(
+                std::process::Command::new("/usr/bin/git")
+                    .current_dir(root)
+                    .env_clear()
+                    .envs(&context.env)
+                    .args(args)
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        }
+        let bin = root.join("transcripts");
+        let snapshot = profile == Profile::Snapshot;
+        script(
+            &bin.join("identity"),
+            &format!(
+                r#"printf '{{"identity_kind":"engine_version_api","source_id":"%s","features":{},"abi_version":1,"format_version":2}}\n' "$WEEKEND_DB_SOURCE_ID""#,
+                u8::from(snapshot)
+            ),
+        );
+        if snapshot {
+            fs::write(bin.join("image"), "seed").unwrap();
+            let digest = sha(&bin.join("image")).unwrap();
+            fs::write(
+                bin.join("receipt"),
+                json!({"revision":4,"retained_revision":2,"digest":digest}).to_string(),
+            )
+            .unwrap();
+            script(
+                &bin.join("consumer"),
+                r#"
+case "$1" in
+primary) cp "$FIXTURES/image" "$2/export.wdb" ;;
+follower) : ;;
+*) exit 2 ;;
+esac
+cp "$FIXTURES/receipt" "$2/$1.json"
+"#,
+            );
+        } else {
+            phase_files(&bin);
+            script(&bin.join("consumer"), r#"exec /bin/sh "$FIXTURES/$@""#);
+        }
+        fs::create_dir_all(root.join("tools")).unwrap();
+        let [old, new] = profile.fixtures().map(|p| root.join(p));
+        fs::write(&old, "legacy").unwrap();
+        fs::write(&new, "current").unwrap();
+        let output = root.join("evidence");
+        let result = run(
+            &context,
+            Options {
+                profile,
+                historical: Some("HEAD".into()),
+                current: "HEAD".into(),
+                output: output.clone(),
+            },
+        );
+        assert_eq!(result.as_ref().err().map(|e| format!("{e:#}")), None);
+        let report = delivery::read_json(&output.join("evidence.json")).unwrap();
+        assert_eq!(report["verified"], true);
+        assert_eq!(report["fixture_sha256"], sha(&old).unwrap());
+        if snapshot {
+            assert!(report["successor_fixture_sha256"].is_null());
+            for name in ["historical-to-current", "current-to-historical"] {
+                assert_eq!(
+                    report["results"][name]["independent_export_sha256"],
+                    sha(&bin.join("image")).unwrap()
+                );
+            }
+        } else {
+            assert_eq!(report["successor_fixture_sha256"], sha(&new).unwrap());
+            assert_eq!(
+                fs::read(output.join("typed.wdb")).unwrap(),
+                b"initialregistermigratedlegacyfinal"
+            );
+            assert_eq!(
+                fs::read(output.join("restored.wdb")).unwrap(),
+                b"savedresumed"
+            );
+        }
+    }
+    #[test]
+    fn archived_typed_pair_uses_release_examples_and_distinct_drivers() {
+        archived_pair(Profile::Typed);
+    }
+    #[test]
+    fn archived_snapshot_pair_requires_replication_and_both_receipts() {
+        archived_pair(Profile::Snapshot);
+    }
 }

@@ -96,4 +96,23 @@ esac
             }
         }
     }
+
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn worker_request_on_a_non_linux_host_never_enters_the_controller() {
+        let scratch = crate::support::Scratch::new(&std::env::temp_dir(), "worker-host").unwrap();
+        let result = run(
+            &Run::new(scratch.path().into()),
+            Options {
+                output: scratch.path().into(),
+                revision: "unused".into(),
+                docker_image: "unused".into(),
+                worker: Some(scratch.path().into()),
+            },
+        );
+        assert_eq!(
+            result.err().map(|e| e.to_string()).as_deref(),
+            Some("native Linux worker required")
+        );
+    }
 }

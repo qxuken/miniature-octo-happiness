@@ -1,5 +1,79 @@
 # Work remaining after the first review checkpoints
 
+## Tier A witness selection and fixture expansion on 23 December 2026
+
+From `5fedd4d0`, both review queues examined all **1,626** open decisions.
+**239 closed** across 44 source files. [1,387 remain open](qualification.md)
+in 651 fixture groups. The two batches on #129 closed 531 of the original
+1,918 gaps. The source set and all 13,593 decision IDs stayed fixed.
+The other 13,354 records matched after normalizing ledger line numbers.
+
+| New evidence | Decisions | Complete natural outcomes in both profiles |
+| --- | ---: | ---: |
+| [Assertion controls](decisions/tooling-observed-tier-a.md) | 165 | 165 |
+| [Bounded iteration](decisions/tooling-loops.md) | 53 | 11 |
+| [Propagation](decisions/tooling-propagation.md) | 21 | 3 |
+| Total | 239 | 179 |
+
+The remaining 60 closures depend on bounded inputs or injected errors.
+Linux contributed 13 decisions on quota and writeback. The 226 macOS
+decisions include supervision, archive and Windows controller transcripts,
+recovery, derive output, typed indexes and CRDT migration. These are
+fixture results. Native Windows behavior, physical power loss and
+compiler-wide MC/DC remain outside this evidence.
+
+### Faster checks during development
+
+Discovery ranks tests that actually evaluated the selected operand before
+tests that short-circuited. It keeps the previous leads as fallbacks.
+Controls now cover evaluations five through seven, eligible `while`
+conditions and matches whose bindings are independent of every arm body.
+The fifth evaluation caught skipping the fifth tool in the quota inventory.
+
+The [pinned preview](tooling-review.md#preview-open-decisions-in-a-fixture-group)
+checked 28 ancestry controls in 11.92 s on macOS arm64. Two open ancestry
+previews produced identical rows in 12.10 s and 11.15 s with cached builds.
+The migration and consumer previews took 3.18 s and 3.44 s. The full
+debug assertion discovery took 1,627.70 s. Previews exclude observation
+time and do not write qualification results.
+
+### Verification
+
+Two Linux mutations removed the retry image. Reading its digest first
+returned an I/O error before the pinned assertion could detect the loss.
+The fixture now checks existence before reading. Both controls passed
+after fresh observations on both platforms. A macOS study trial hit the
+20-second deadline. Cleanup was verified and a full campaign retry
+passed with the same deadline.
+
+Rust 1.100.0 on macOS and Docker Linux arm64 passed debug and release
+observations, inventory tests, plan checks and audits. The inventories
+matched byte for byte. Each plan checked 6,200 named bindings, replayed
+783 draft pairs and rejected 42,855 altered records across 8,571 Tier A
+models. The macOS workspace passed 1,635 tests per profile with 21 ignored.
+Formatting, strict inventory Clippy, MSVC inventory test compilation and
+Linux operational smoke passed.
+
+All 12 pinned campaigns matched discovery. Per profile, macOS replayed
+2,461 assertion controls at 1,589 decisions, 383 loops and 3,694 propagation
+checks. Linux replayed 246 assertion controls at 150 decisions, 14 loops
+and 370 propagation checks. All 239 rows matched their original drafts.
+Neither queue has an eligible unpinned draft.
+
+### Next work
+
+The queues account for 2,774 profile rows. Start with the schedule and
+register fixtures. Check the observed outcomes and surviving changes
+before expanding inputs. Keep native process and pointer guards intact.
+
+| Next action | Decisions | Largest group |
+| --- | ---: | --- |
+| Inspect incomplete trials | 477 | `registers.rs` register_causality (10) |
+| Add missing inputs | 397 | `schedule.rs` txn_schedule (10) |
+| Reach an unobserved site | 263 | Native soak main (18) |
+| Add a control | 136 | `windows_process.rs` drain (7) |
+| Review target ownership | 114 | Monthly workload main (19) |
+
 ## Tier A group previews and callback checks on 22 December 2026
 
 From merged main `e576e45a`, the two queues examined **1,918** gaps.
