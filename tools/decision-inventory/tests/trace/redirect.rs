@@ -5,13 +5,17 @@ use super::*;
 use std::ops::Range;
 use syn::{Pat, spanned::Spanned, visit};
 
-fn independent(pat: &Pat) -> bool {
+fn independent(pat: &Pat, names: &mut BTreeSet<String>) -> bool {
     match pat {
         Pat::Lit(_) | Pat::Wild(_) | Pat::Path(_) | Pat::Range(_) => true,
-        Pat::TupleStruct(t) => t.elems.iter().all(independent),
-        Pat::Tuple(t) => t.elems.iter().all(independent),
-        Pat::Or(o) => o.cases.iter().all(independent),
-        Pat::Paren(p) => independent(&p.pat),
+        Pat::Ident(p) if p.subpat.is_none() => {
+            names.insert(syn::ext::IdentExt::unraw(&p.ident).to_string());
+            true
+        }
+        Pat::TupleStruct(t) => t.elems.iter().all(|p| independent(p, names)),
+        Pat::Tuple(t) => t.elems.iter().all(|p| independent(p, names)),
+        Pat::Or(o) => o.cases.iter().all(|p| independent(p, names)),
+        Pat::Paren(p) => independent(&p.pat, names),
         _ => false,
     }
 }
@@ -54,10 +58,25 @@ impl<'a> Visit<'a> for Index {
         }
     }
     fn visit_expr_match(&mut self, e: &'a syn::ExprMatch) {
+        // Guards stay on their own patterns. A body must be independent of
+        // *all* arm bindings, including names shadowing a value in the caller.
+        let mut names = BTreeSet::new();
         if e.arms.len() >= 2
-            && e.arms
-                .iter()
-                .all(|a| a.attrs.is_empty() && a.guard.is_none() && independent(&a.pat))
+            && e.arms.iter().all(|a| {
+                a.attrs.is_empty()
+                    && independent(&a.pat, &mut names)
+                    && a.guard.as_ref().is_none_or(|(_, g)| {
+                        !self.source[g.span().byte_range()]
+                            .split(|c: char| !c.is_alphanumeric() && c != '_')
+                            .any(|w| w == "let")
+                    })
+            })
+            && (names.is_empty()
+                || e.arms.iter().all(|a| {
+                    self.source[a.body.span().byte_range()]
+                        .split(|c: char| !c.is_alphanumeric() && c != '_')
+                        .all(|word| !names.contains(word))
+                }))
         {
             let start = e.match_token.span.byte_range().start;
             let ranges = e.arms.iter().map(|a| a.body.span().byte_range()).collect();
@@ -149,11 +168,13 @@ fn redirected_bodies_wrap_around_without_repeating_the_scrutinee() {
 }
 
 #[test]
-fn guards_bindings_and_conditional_arms_need_separate_fixtures() {
+fn dependent_bodies_shadowed_names_and_conditional_arms_need_separate_fixtures() {
     for arms in [
         "Some(x)=>x,None=>0",
         "Some((_, x))=>x,None=>0",
-        "1 if ok()=>1,_=>0",
+        "Some(x) if good(x)=>1,_=>x",
+        "_ if let Some(x) = read()=>x,_=>0",
+        "Some(x)=>format!(\"{x}\"),_=>empty()",
         "#[cfg(test)] 1=>1,_=>0",
         "(_, y)=>y,_=>1",
         "_=>0",
@@ -161,6 +182,23 @@ fn guards_bindings_and_conditional_arms_need_separate_fixtures() {
         let i = Index::parse(format!("fn eval(){{match read(){{{arms}}}}}"));
         assert!(i.bodies.is_empty());
     }
+}
+
+#[test]
+fn guard_only_bindings_do_not_move_or_repeat_the_guard() {
+    let src = "fn f(){match read(){Some(x) if ok(x)=>yes(),_=>no()}}";
+    let at = src.find("match").unwrap();
+    let d = json!({"location":{"start_byte":at,"end_byte":at+5},"alternatives":["Some(x)","_"]});
+    let mut edits = Edits::default();
+    assert_eq!(
+        Index::parse(src.into()).edit(7, &d, &mut edits),
+        Some(("redirect", 2))
+    );
+    let text = edits.emit(src);
+    syn::parse_file(&text).unwrap();
+    assert_eq!(text.matches("ok(x)").count(), 1);
+    assert_eq!(text.matches("read()").count(), 1);
+    assert_eq!(text.matches("selected(7,").count(), 2);
 }
 
 #[test]

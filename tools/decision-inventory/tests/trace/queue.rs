@@ -136,7 +136,7 @@ fn witnessed(obs: &Value, id: &str, binding: &str) -> bool {
 fn detected(d: &Value, binding: &str, trials: &[Value]) -> bool {
     let width = match d["kind"].as_str().unwrap() {
         "match" => d["alternatives"].as_array().unwrap().len(),
-        "short_circuit_and" | "short_circuit_or" | "if" | "match_guard" => {
+        "short_circuit_and" | "short_circuit_or" | "if" | "while" | "match_guard" => {
             d["conditions"].as_array().unwrap().len()
         }
         _ => 1,

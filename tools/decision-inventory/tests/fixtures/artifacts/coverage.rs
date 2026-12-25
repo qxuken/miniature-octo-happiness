@@ -4,6 +4,52 @@ pub(crate) mod tests_artifacts {
     use crate::support::Scratch;
     use std::os::unix::fs::PermissionsExt;
     #[test]
+    fn calibration_checks_exact_pairs_for_each_oracle() {
+        for (case, branches, effects) in [
+            ("partial", 2, 0),
+            ("branch-complete", 6, 2),
+            ("complete", 6, 3),
+        ] {
+            for b in [2, 6] {
+                for independent in [0, 2, 3] {
+                    let totals = json!({"branches":{"count":6,"covered":b},"mcdc":{"count":3,"covered":independent}});
+                    assert_eq!(
+                        validate_calibration(&totals, Mode::Mcdc, case).is_ok(),
+                        b == branches && independent == effects
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn checked_llvm_preserves_prior_diagnostics_on_a_later_warning() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "diagnostics")?;
+        let driver = fixture(tmp.path())?;
+        let mut c = Campaign::detached(&driver, Path::new("log"), "recorded stages")?;
+        let clean = checked_llvm(&mut c, cmd(["/bin/sh", "-c", "printf merged"]), "merge");
+        assert_eq!(clean.ok().as_deref(), Some("merged"));
+        let warning = checked_llvm(
+            &mut c,
+            cmd(["/bin/sh", "-c", "printf 'Warning: ignored mapping' >&2"]),
+            "report",
+        );
+        assert!(warning.is_err());
+        let row: Value = serde_json::from_slice(&fs::read(c.output.join("evidence.json"))?)?;
+        assert_eq!(row["status"], "degraded");
+        let logs = &row["llvm_diagnostics"];
+        assert_eq!(logs.as_array().map(|v| v.len()), Some(2));
+        for (i, stage) in ["merge", "report"].into_iter().enumerate() {
+            assert_eq!(logs[i]["stage"], stage);
+            assert_eq!(logs[i]["command"], row["commands"][i]["argv"]);
+            assert_eq!(logs[i]["returncode"], 0);
+        }
+        assert_eq!(logs[0]["stderr"], "");
+        assert_eq!(logs[1]["stderr"], "Warning: ignored mapping");
+        Ok(())
+    }
+
+    #[test]
     fn reports_bind_default_paths_and_every_extra_object() -> Result<()> {
         let temp = Scratch::new(&std::env::temp_dir(), "default-objects")?;
         let root = temp.path();
@@ -64,6 +110,13 @@ pub(crate) mod tests_artifacts {
         assert!(status.is_ok(), "{status:?}");
         let proof: Value = serde_json::from_slice(&fs::read(root.join("proof/evidence.json"))?)?;
         assert_eq!(proof["mode"], "branch");
+        assert!(
+            proof["commands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|row| row["argv"] == json!(["rustc", "+fixture", "-vV"]))
+        );
         assert_eq!(proof["status"], "calibrated");
         assert_eq!(proof["calibration"].as_object().unwrap().len(), 3);
         assert!(proof.get("totals").is_none());
@@ -274,6 +327,7 @@ esac"#,
             },
         )?;
         let output = root.join("target/coverage-mcdc");
+        assert!(output.join("evidence.json").is_file());
         let row: Value = serde_json::from_slice(&fs::read(output.join("evidence.json"))?)?;
         assert_eq!(row["passed"], true);
         assert_eq!(row["scope"], "workspace");

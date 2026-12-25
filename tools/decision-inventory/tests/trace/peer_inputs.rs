@@ -4,7 +4,10 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
     if !cfg!(unix)
         || !matches!(
             file,
-            "xtask/src/study_soak.rs" | "apps/weekend-replicate/examples/live_month/native.rs"
+            "tools/resource-envelope/src/breadth_sustained.rs"
+                | "tools/resource-envelope/src/compound.rs"
+                | "xtask/src/study_soak.rs"
+                | "apps/weekend-replicate/examples/live_month/native.rs"
         )
     {
         return None;
@@ -16,6 +19,30 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
         out = out.replace(from, &format!("{to:width$}", width = from.len()));
     };
     match file {
+        "tools/resource-envelope/src/breadth_sustained.rs" => {
+            // Leave the controller and its serialized output in place. Replay
+            // only the sample inputs, using a small retained-marker database.
+            change("seed(&db)", "tiny(&db)", 1);
+            change("verify(&", "sample(&", 3);
+            change("run_cycle(&db", "sim_cycle(&db", 1);
+            change("complete(profile)", "observed(profile)", 1);
+            change("print!(", "emit!(", 4);
+            change("println!(", "emitln!(", 2);
+            change("thread::sleep(PACED_DELAY)", "pause(PACED_DELAY)", 1);
+            change(
+                "snapshot_sample(db, collection, Instant::now()",
+                "lane           (db, collection, Instant::now()",
+                2,
+            );
+        }
+
+        "tools/resource-envelope/src/compound.rs" => {
+            change(
+                "let args: Vec<_> = std::env::args_os().collect();",
+                "use cli::*; let args=cli::args();",
+                1,
+            );
+        }
         "apps/weekend-replicate/examples/live_month/native.rs" => {
             // Keep enough snapshots for both a dropped acknowledgment and
             // a later successful export without transferring a GiB per mutation.
@@ -26,6 +53,7 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
             change("tls::", "sim::", 4);
         }
         "xtask/src/study_soak.rs" => {
+            change("TcpListener::bind(", "sim::endpoint(", 2);
             change("interactive::Session", "study_soak::sim::Job", 1);
             change("session: Session,", "session: Job,", 1);
             change("Session::start(", "Job::start(", 1);
@@ -48,6 +76,16 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
 #[test]
 fn peer_transcripts_keep_control_sites_and_reject_changed_boundaries() {
     for (file, src, input) in [
+        (
+            "tools/resource-envelope/src/breadth_sustained.rs",
+            include_str!("../../../../tools/resource-envelope/src/breadth_sustained.rs"),
+            "run_cycle(&db",
+        ),
+        (
+            "tools/resource-envelope/src/compound.rs",
+            include_str!("../../../../tools/resource-envelope/src/compound.rs"),
+            "std::env::args_os()",
+        ),
         (
             "apps/weekend-replicate/examples/live_month/native.rs",
             include_str!("../../../../apps/weekend-replicate/examples/live_month/native.rs"),

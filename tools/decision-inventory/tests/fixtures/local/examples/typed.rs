@@ -33,4 +33,32 @@ mod tests_local {
         assert_eq!(original.version(), 1);
         Ok(())
     }
+
+    #[test]
+    fn email_collision_aborts_the_whole_draft() -> schema::Result<()> {
+        let db = Database::new()?;
+        let users = Users::create(&db)?;
+        let mut tx = db.begin();
+        users.install_v1(&db, &mut tx)?;
+        for (id, email) in [(1, "a@test"), (2, "b@test")] {
+            users.insert_v1(&db, &mut tx, id, "Ann", email, 20)?;
+        }
+        tx.commit()?;
+        let mut draft = db.begin();
+        assert_eq!(
+            users.set_email(&db, &mut draft, 1, "b@test"),
+            Err(schema::Error::UniqueViolation)
+        );
+        assert_eq!(draft.state(), weekend_db::TransactionState::Aborted);
+        let mut valid = db.begin();
+        assert_eq!(users.set_email(&db, &mut valid, 1, "a@test"), Ok(()));
+        assert_eq!(users.set_email(&db, &mut valid, 1, "c@test"), Ok(()));
+        assert_eq!(users.delete(&mut valid, 2), Ok(()));
+        valid.commit()?;
+        let mut view = db.snapshot();
+        assert!(users.find_by_email(&mut view, "a@test")?.is_none());
+        assert!(users.find_by_email(&mut view, "b@test")?.is_none());
+        assert_eq!(users.find_by_email(&mut view, "c@test")?.unwrap().id, 1);
+        Ok(())
+    }
 }

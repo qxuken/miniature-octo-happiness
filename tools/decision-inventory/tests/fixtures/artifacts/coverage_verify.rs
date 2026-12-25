@@ -4,6 +4,47 @@ mod tests_artifacts {
     use crate::support::Scratch;
 
     #[test]
+    fn archived_llvm_stages_require_both_streams_and_matching_diagnostics() -> Result<()> {
+        let scratch = Scratch::new(&std::env::temp_dir(), "archived-stages")?;
+        let root = scratch.path();
+        let mut proof = json!({"commands":[],"llvm_diagnostics":[]});
+        for (name, tool) in [("merge", "llvm-profdata"), ("report", "llvm-cov")] {
+            let out = format!("{name}.stdout.log");
+            let err = format!("{name}.stderr.log");
+            fs::write(root.join(&out), "ok")?;
+            fs::write(root.join(&err), "")?;
+            let report = json!({"returncode":0,"cleanup_verified":true,"cleanup_failure":null,"failure":null,"timed_out":false,"stopped":false,"cancelled":false,"stdout_bytes":2,"stderr_bytes":0});
+            fs::write(
+                root.join(format!("{name}.process.json")),
+                report.to_string(),
+            )?;
+            proof["commands"].as_array_mut().unwrap().push(json!({"name":name,"argv":[tool],"invocation_error":null,"exit_code":0,"passed":true,"stdout":out,"stderr":err,"supervision":report}));
+            proof["llvm_diagnostics"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"stage":name,"command":[tool],"returncode":0,"stderr":""}));
+        }
+        let valid = commands(root, &proof);
+        assert_eq!(valid.map(|v| v.len()).ok(), Some(2));
+        let mut altered = proof.clone();
+        altered["llvm_diagnostics"][1]["stderr"] = json!("warning");
+        assert!(
+            commands(root, &altered).is_err_and(|e| e.to_string() == "LLVM diagnostic at report")
+        );
+        altered["llvm_diagnostics"].as_array_mut().unwrap().pop();
+        assert!(
+            commands(root, &altered)
+                .is_err_and(|e| e.to_string() == "missing LLVM diagnostics for report")
+        );
+        fs::write(root.join("merge.stderr.log"), "changed")?;
+        assert!(
+            commands(root, &proof)
+                .is_err_and(|e| e.to_string() == "invalid stderr receipt for merge")
+        );
+        Ok(())
+    }
+
+    #[test]
     fn artifact_selection_requires_the_recorded_file_and_matching_manifest() -> Result<()> {
         let temp = Scratch::new(&std::env::temp_dir(), "artifact-inventory")?;
         let root = temp.path();

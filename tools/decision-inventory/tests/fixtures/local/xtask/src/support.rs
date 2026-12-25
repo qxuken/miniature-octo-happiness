@@ -2,6 +2,24 @@
 mod tests_local {
     use super::*;
     #[test]
+    fn active_scratch_retires_on_drop_but_explicit_keep_preserves_it() -> Result<()> {
+        let owner = Scratch::new(&env::temp_dir(), "owner")?;
+        for keep in [false, true] {
+            let mut tmp = Scratch::new(owner.path(), "nested")?;
+            let path = tmp.path().to_owned();
+            if keep {
+                tmp.keep();
+            }
+            drop(tmp);
+            assert_eq!(path.exists(), keep);
+        }
+        let invalid = Scratch::new(owner.path(), "already-retired")?;
+        fs::remove_dir(invalid.path())?;
+        drop(invalid);
+        Ok(())
+    }
+
+    #[test]
     fn fallback_capture_kills_and_waits_only_on_timeout() {
         let tmp = Scratch::new(&env::temp_dir(), "fallback").unwrap();
         let mut run = Run::new(tmp.path().to_owned());

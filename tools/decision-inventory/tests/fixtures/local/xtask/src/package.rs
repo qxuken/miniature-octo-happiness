@@ -200,7 +200,10 @@ esac"#,
             crate::odin::generate(header)?,
         )?;
         fs::write(root.join("examples/odin_package/main.odin"), "consumer")?;
-        if mode != "missing-license" {
+        if mode == "external-license" {
+            fs::write(root.join("other-license"), "unrelated")?;
+            std::os::unix::fs::symlink(root.join("other-license"), root.join("odin/LICENSE"))?;
+        } else if mode != "missing-license" {
             fs::write(root.join("odin/LICENSE"), "runtime")?;
         }
         fs::write(root.join("share/doc/rust/COPYRIGHT-library.html"), "std")?;
@@ -396,6 +399,19 @@ esac"#,
 
     #[cfg(unix)]
     #[test]
+    fn notice_outside_the_compiler_root_is_not_copied() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "pkg-outside")?;
+        let root = dunce::canonicalize(tmp.path())?;
+        let receipt = package_receipt(&root, "external-license", true, false)?;
+        assert_eq!(receipt["verified"], true);
+        assert_eq!(receipt["candidate_eligible"], false);
+        assert_eq!(receipt["attribution_inputs_complete"], false);
+        assert!(!root.join("out/notices/odin/LICENSE").try_exists()?);
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn missing_odin_notice_keeps_qualification_ineligible() -> Result<()> {
         let tmp = Scratch::new(&std::env::temp_dir(), "pkg-missing")?;
         let e = package_receipt(
@@ -419,6 +435,10 @@ esac"#,
         for mode in ["bytes", "revision", "config"] {
             let tmp = Scratch::new(&std::env::temp_dir(), "pkg-drift")?;
             let e = package_receipt(&dunce::canonicalize(tmp.path())?, mode, false, false)?;
+            assert_eq!(
+                e["failure"],
+                "source or build configuration changed during packaging"
+            );
             assert_eq!(e["relocation_verified"], true);
             assert_eq!(e["verified"], false);
             assert_eq!(e["candidate_eligible"], false);

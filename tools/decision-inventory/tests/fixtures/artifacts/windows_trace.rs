@@ -4,6 +4,46 @@ mod tests_artifacts {
     use crate::support::Scratch;
 
     #[test]
+    fn attestation_distinguishes_path_aliases_from_every_other_field() -> Result<()> {
+        let dll = r"C:\app\weekend_db.dll";
+        let digest = "a".repeat(64);
+        let source = "e".repeat(40);
+        let row = json!({"schema":1,"phase":"after","pid":27,"loaded_dll":r"\\?\C:\APP\bin\..\weekend_db.dll","sha256":digest,"source_id":source,"abi":1,"format":2,"features":3});
+        let check = |record: &Value| attestation(record, "after", dll, &digest, &source, 3, 27);
+        assert!(check(&row).is_ok());
+        for (key, value) in [
+            ("abi", json!(2)),
+            ("features", json!(1)),
+            ("format", json!(3)),
+            ("phase", json!("before")),
+            ("pid", json!("27")),
+            ("schema", json!(true)),
+            ("sha256", json!("e".repeat(64))),
+            ("source_id", json!("a".repeat(40))),
+            ("loaded_dll", json!("D:/app/weekend_db.dll")),
+        ] {
+            let mut changed = row.clone();
+            changed[key] = value;
+            let expected = if key == "loaded_dll" {
+                "wrong DLL actually loaded".into()
+            } else {
+                format!("loader proof type/value mismatch: {key}")
+            };
+            assert_eq!(check(&changed).err().map(|e| e.to_string()), Some(expected));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn changed_hand_computed_oracle_rejects_the_trace() -> Result<()> {
+        let bad = case("changed", trace_model::fixed(2)?, Some("unrelated"));
+        assert!(bad.is_err_and(|e| e.to_string() == "hand-computed trace control changed"));
+        let inferred = case("derived", trace_model::fixed(2)?, None);
+        assert!(inferred.is_ok_and(|data| data.expected.is_some()));
+        Ok(())
+    }
+
+    #[test]
     fn loader_aliases_stay_within_the_selected_drive_or_unc_share() {
         for (raw, expected) in [
             (
@@ -79,6 +119,138 @@ mod tests_artifacts {
 
     #[cfg(unix)]
     #[test]
+    fn admission_checks_both_package_paths_before_the_native_boundary() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "trace-admission")?;
+        let root = dunce::canonicalize(tmp.path())?;
+        let pkg = root.join("package");
+        fs::create_dir(&pkg)?;
+        for name in ["weekend_db.dll", "weekend_db.dll.lib", "weekend_db.h"] {
+            fs::write(pkg.join(name), name)?;
+        }
+        let info = json!({"verified":true,"candidate_eligible":true,"dirty_status":"","features":"",
+            "source":"e".repeat(40),"source_id":"e".repeat(40),"sha256":delivery::inventory(&pkg)?,
+            "toolchain":"host: x86_64-pc-windows-msvc"});
+        let manifest = pkg.join("manifest.json");
+        fs::write(&manifest, serde_json::to_vec(&info)?)?;
+        let pin = sha(&manifest)?;
+        let attempt = |package, output, manifest_sha256| {
+            qualify(
+                &mut crate::support::Run::new(root.clone()),
+                Options {
+                    package,
+                    output,
+                    manifest_sha256,
+                },
+                Campaign::State,
+            )
+        };
+        for package in [pkg.clone(), "package".into()] {
+            for (output, hash, error) in [
+                ("package", pin.clone(), "output already exists"),
+                (
+                    "outside",
+                    "0".repeat(64),
+                    "pinned manifest SHA-256 mismatch",
+                ),
+                ("package/output", pin.clone(), "output overlaps package"),
+                (
+                    "outside",
+                    pin.clone(),
+                    "run on native x64 Windows with MSVC",
+                ),
+            ] {
+                let result = attempt(package.clone(), output.into(), hash);
+                assert!(
+                    matches!(&result,Err(e) if e.to_string()==error),
+                    "{result:?}"
+                );
+            }
+        }
+        assert!(!pkg.join("output").exists() && !root.join("outside").exists());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn offline_account_for_staged_sources_and_build_profiles() -> Result<()> {
+        let state = replay(Campaign::State, true, "staged", None)?;
+        let fault = replay(
+            Campaign::InjectedFaults { odin: true },
+            true,
+            "staged",
+            None,
+        )?;
+        for (proof, dir, files) in [
+            (
+                &state,
+                "tools/artifact-trace",
+                &[
+                    "consumer.c",
+                    "windows_consumer.c",
+                    "odin/main.odin",
+                    "odin/attest_windows.odin",
+                ][..],
+            ),
+            (
+                &fault,
+                "tools/delivered-faults",
+                &["consumer.odin", "consumer_windows.odin"][..],
+            ),
+        ] {
+            for file in files {
+                let subdir = if dir.ends_with("faults") { "odin/" } else { "" };
+                let staged = &proof["artifact_sha256"][format!("inputs/{subdir}{file}")];
+                assert!(staged.is_string());
+                assert_eq!(staged, &proof["source_before"][format!("{dir}/{file}")]);
+            }
+        }
+        for (language, profile) in [
+            ("c", "/O2 /UNDEBUG /MD /TC /std:c11"),
+            ("cpp", "/O2 /UNDEBUG /MD /TP /std:c++17"),
+            ("odin", "-o:speed; ODIN_DISABLE_ASSERT=false"),
+        ] {
+            assert_eq!(state[language]["profile"], profile);
+        }
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn offline_after_phase_and_rejection_before_phase_are_independent() -> Result<()> {
+        for bad in ["after-pid", "rejection-pid"] {
+            let proof = replay(
+                Campaign::State,
+                false,
+                bad,
+                Some("loader proof type/value mismatch: pid"),
+            )?;
+            assert!(proof["outcomes"].is_null());
+        }
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn state_rejects_zero_prefixed_identity_changes_and_uninventoryable_output() -> Result<()> {
+        let proof = replay(Campaign::State, false, "zero-prefix", None)?;
+        assert!(
+            proof["c"]["dll_sha256"]
+                .as_str()
+                .is_some_and(|s| s.starts_with('0'))
+        );
+        assert_eq!(proof["outcomes"].as_array().map(|v| v.len()), Some(20));
+        let rejected = replay(
+            Campaign::State,
+            false,
+            "unsafe-output",
+            Some("package symlink/reparse input"),
+        )?;
+        assert!(rejected["artifact_sha256"].is_null());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn offline_state_trace_requires_complete_per_language_results() -> Result<()> {
         for odin in [false, true] {
             let proof = replay(Campaign::State, odin, "state", None)?;
@@ -113,6 +285,7 @@ mod tests_artifacts {
                 proof["disabled_injection"]["exit"],
                 if odin { 65 } else { 1 }
             );
+            assert_eq!(proof["shim_sha256"].is_string(), odin);
             assert_eq!(proof["disabled_shim_sha256"].is_string(), odin);
             assert_eq!(proof["disabled_consumer_sha256"].is_string(), !odin);
             let cases = proof["outcomes"].as_array().unwrap();
@@ -135,6 +308,10 @@ mod tests_artifacts {
             let proof = replay(Campaign::DiskFull { odin }, odin, "full", None)?;
             assert_eq!(proof["volume_cleanup"]["offline_fixture"], true);
             assert!(proof["disabled_injection"].is_null());
+            assert_eq!(proof["shim_sha256"].is_string(), odin);
+            let inventory = &proof["artifact_sha256"];
+            assert!(inventory.get("faults/fault-disabled.dll").is_none());
+            assert!(inventory.get("faults/disabled.exe").is_none());
             let disk = &proof["disk_full"];
             assert_eq!(disk["reopen_while_full"]["observation"]["reopened"], 3);
             assert_eq!(disk["retry"]["observation"]["final"], 4);
@@ -276,8 +453,15 @@ mod offline {
         for name in ["weekend_db.dll", "weekend_db.dll.lib", "weekend_db.h"] {
             fs::write(pkg.join(name), name)?;
         }
+        // SHA-256 of the inert bytes "39" begins with zero.
+        let source = if case == "zero-prefix" {
+            fs::write(pkg.join("weekend_db.dll"), b"39")?;
+            "0".repeat(40)
+        } else {
+            "e".repeat(40)
+        };
         let info = json!({"offline_fixture":true,"verified":true,"candidate_eligible":true,"dirty_status":"",
-            "source":"e".repeat(40),"source_id":"e".repeat(40),"sha256":delivery::inventory(&pkg)?,
+            "source":source,"source_id":source,"sha256":delivery::inventory(&pkg)?,
             "toolchain":"host: x86_64-pc-windows-msvc","features":"crdt,replication",
             "odin":{"verified":odin,"compiler_sha256":sha(&root.join(if case=="wrong-compiler" {"cl.exe"} else {"odin.exe"}))?,"version":"offline"}});
         let manifest = pkg.join("manifest.json");
@@ -303,12 +487,16 @@ mod offline {
         assert_eq!(proof["native_windows_verified"], false);
         assert!(!output.join("volume").exists());
         if let Some(message) = error {
-            assert!(result.is_err(), "accepted invalid case {case}");
+            assert!(result.is_err());
             let reason = format!("{:#}", result.unwrap_err());
             assert!(reason.contains(message), "{case}: {reason}");
-            assert_eq!(proof["failure"], reason);
+            if case == "unsafe-output" {
+                assert_eq!(proof["inventory_failure"], reason);
+            } else {
+                assert_eq!(proof["failure"], reason);
+            }
         } else {
-            assert!(result.is_ok(), "rejected valid campaign {case}: {result:?}");
+            assert_eq!(result.err().map(|e| format!("{e:#}")), None, "{case}");
             assert!(proof["failure"].is_null());
         }
         assert_eq!(proof["controller_result"], error.is_none());
@@ -516,7 +704,11 @@ mod offline {
         assert!(!env.contains_key(OsStr::new("VCTOOLSVERSION")));
         assert!(Path::new(&argv[0]).is_file());
         let dll = Path::new(&argv[0]).with_file_name("weekend_db.dll");
-        let source = "e".repeat(40);
+        let source = if output.ends_with("zero-prefix") {
+            "0".repeat(40)
+        } else {
+            "e".repeat(40)
+        };
         let digest = sha(&dll)?;
         let case = cwd.file_name().unwrap().to_str().unwrap();
         assert_eq!(argv[3] != OsStr::new(&source), case == "wrong-source");
@@ -528,6 +720,9 @@ mod offline {
         if label == "run" {
             assert_eq!(Path::new(&argv[1]), cwd.join("trace.bin"));
             assert_eq!(Path::new(&argv[2]), cwd.join("database.wdb"));
+            if output.ends_with("unsafe-output") && !output.join("alias").exists() {
+                std::os::unix::fs::symlink(&dll, output.join("alias"))?;
+            }
             let expected = transcript(case);
             assert_eq!(any_exit, expected.is_none());
             fs::write(
@@ -593,7 +788,7 @@ mod offline {
             if emit {
                 assert_eq!(Path::new(p).parent(), Some(cwd));
                 let record = json!({"schema":1,"phase":phase,
-                    "pid":if output.ends_with("wrong-pid"){pid+1}else{pid},
+                    "pid":if output.ends_with("wrong-pid") || (output.ends_with("after-pid") && phase=="after") || (output.ends_with("rejection-pid") && case=="invalid-mode"){pid+1}else{pid},
                     "loaded_dll":drive(&dll)?,"sha256":digest,"source_id":source,"abi":1,"format":2,"features":3});
                 fs::write(p, serde_json::to_vec(&record)?)?;
             }

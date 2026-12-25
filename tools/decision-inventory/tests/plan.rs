@@ -186,7 +186,7 @@ mod switches {
             }
             return;
         }
-        for (tag, n) in [(5usize, 3), (6, 4), (7, 8)] {
+        for (tag, n) in [(5usize, 3), (6, 4), (1, 5), (2, 6), (3, 7), (7, 8)] {
             let key = format!("42/{}", 1 | (tag << (usize::BITS - 4)));
             let out = std::process::Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", NAME, "--nocapture"])
@@ -282,6 +282,36 @@ mod flow {
     }
     fn other_error(_: std::any::TypeId, text: &'static str) -> Box<dyn Any> {
         Box::new(text)
+    }
+
+    #[test]
+    fn callback_verdict_waits_for_retirement_and_preserves_the_original_error() {
+        for (mode, error) in [(1, EXPECTED), (3, OTHER)] {
+            let retired = std::sync::atomic::AtomicBool::new(false);
+            let verdict = catch_unwind(|| {
+                fixture(|| {
+                    let pending = Pending::default();
+                    let frame = Frame::default();
+                    frame.selected.set(Some((5, mode)));
+                    frame.labels.set(Some(faults::<String>().unwrap().labels));
+                    assert_eq!(frame.callback(&pending, Err::<(), _>(error)), Err(error));
+                    retired.store(true, Ordering::SeqCst);
+                    pending.retired(Err::<(), _>("outer controller"))
+                })
+            });
+            assert!(retired.load(Ordering::SeqCst));
+            if mode == 1 {
+                assert_eq!(verdict.unwrap(), Ok(()));
+            } else {
+                assert!(
+                    verdict
+                        .unwrap_err()
+                        .downcast::<String>()
+                        .unwrap()
+                        .contains("WDB_OWNER_RESIDUAL 5/3")
+                );
+            }
+        }
     }
 
     #[test]

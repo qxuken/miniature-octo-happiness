@@ -144,6 +144,7 @@ rustc)
     *)
         /bin/mkdir -p "$8/release"
         printf inert > "$8/release/$LIBRARY"
+        if [ "$MODE" = windows ]; then printf import > "$8/release/weekend_db.dll.lib"; fi
         /bin/cat "$FIXTURE/messages"
         if [ "$MODE" = duplicate ]; then /bin/cat "$FIXTURE/messages"; fi ;;
     esac ;;
@@ -151,18 +152,40 @@ rustc)
 esac"#,
         )?;
         script(&bin.join("nm"), r#"printf 'T wdb_wrong\n'"#)?;
-        let result = run(
-            &mut driver,
-            Options {
-                output: output.clone(),
-                features: features.into(),
-                odin: false,
-                source: false,
-                dirty: false,
-                isolated: false,
-                image: "unused".into(),
-            },
-        );
+        let options = Options {
+            output: output.clone(),
+            features: features.into(),
+            odin: false,
+            source: false,
+            dirty: false,
+            isolated: false,
+            image: "unused".into(),
+        };
+        if mode == "windows" {
+            // Stage inert MSVC outputs and reject at symbol validation. Never load the files.
+            driver.env.insert(path("LIBRARY"), path("weekend_db.dll"));
+            driver.env.insert(path("VCToolsVersion"), path("14"));
+            driver.env.insert(path("WindowsSDKVersion"), path("10"));
+            script(&bin.join("cl.exe"), "exit 9")?;
+            script(
+                &bin.join("dumpbin.exe"),
+                r#"test "$2" = /exports; printf 'T wdb_wrong\n'"#,
+            )?;
+            fs::create_dir(&output)?;
+            let mut record = json!({"source":"fixture","source_id":"fixture","toolchain":"host: x86_64-pc-windows-msvc","verified":false,"candidate_eligible":false});
+            let result = qualify(
+                &mut driver,
+                &options,
+                Platform::Windows,
+                &output,
+                &BTreeMap::new(),
+                &mut record,
+            );
+            assert!(driver.commands.iter().all(|c| c[1] != "abi-smoke"));
+            assert!(result.is_err());
+            return Ok((result.unwrap_err().to_string(), record));
+        }
+        let result = run(&mut driver, options);
         let error = result.unwrap_err().to_string();
         let record: Value = serde_json::from_slice(&fs::read(output.join("manifest.json"))?)?;
         assert_eq!(record["verified"], false);
@@ -177,6 +200,28 @@ esac"#,
                 .all(|args| args[1] != "abi-smoke")
         );
         Ok((error, record))
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn offline_artifacts_include_the_import_library_even_when_exports_fail() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "windows-exports")?;
+        let (error, record) = offline_package(tmp.path(), "", "windows")?;
+        assert!(error.contains("header/export mismatch"), "{error}");
+        assert_eq!(record["panic_strategy"], "unwind");
+        let output = tmp.path().join("package");
+        for (name, bytes) in [
+            ("weekend_db.dll", "inert"),
+            ("weekend_db.dll.lib", "import"),
+            ("LICENSE-MIT", "notice one"),
+            ("LICENSE-APACHE", "notice two"),
+        ] {
+            assert_eq!(
+                fs::read_to_string(output.join(name)).ok().as_deref(),
+                Some(bytes)
+            );
+        }
+        Ok(())
     }
 
     #[cfg(unix)]
@@ -201,6 +246,7 @@ esac"#,
             "symbols.txt",
             Platform::host()?.library(),
         ] {
+            assert!(e["sha256"][name].is_string());
             assert_eq!(e["sha256"][name], sha(&root.join("package").join(name))?);
         }
         assert_eq!(

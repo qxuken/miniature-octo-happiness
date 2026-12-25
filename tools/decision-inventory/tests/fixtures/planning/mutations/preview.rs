@@ -3,6 +3,55 @@ mod tests_planning {
     use super::*;
     use crate::support::Scratch;
     #[test]
+    fn cached_preview_refreshes_every_backdated_source() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "cached-sources")?;
+        let root = tmp.path();
+        let lease = Cache::acquire(root, root)?.context("initial lease")?;
+        fs::create_dir(lease.build())?;
+        let ready = lease.dir.join("ready");
+        lease.release()?;
+        let stamp = SystemTime::UNIX_EPOCH + Duration::from_secs(60);
+        fs::File::open(&ready)?.set_modified(stamp)?;
+        let slot = Cache::acquire(root, root)?.context("reuse")?;
+        assert!(slot.reused());
+        let input = root.join("input");
+        fs::create_dir(&input)?;
+        let hashes = json!({"lib.rs":"a","tests.rs":"b"});
+        for file in hashes.as_object().unwrap().keys() {
+            fs::write(input.join(file), file)?;
+            fs::File::open(input.join(file))?.set_modified(SystemTime::UNIX_EPOCH)?;
+        }
+        slot.prepare(&input, &hashes)?;
+        for file in hashes.as_object().unwrap().keys() {
+            let path = slot.source().join(file);
+            assert!(path.metadata()?.modified()? > stamp);
+            assert_eq!(fs::read_to_string(path)?, *file);
+        }
+        slot.release()?;
+        Ok(())
+    }
+
+    #[test]
+    fn draft_overrides_preserve_the_binary_and_change_only_the_named_test() -> Result<()> {
+        let case = inventory()?
+            .cases
+            .into_iter()
+            .find(|c| c.name == "memory-depth-zero")
+            .unwrap();
+        let draft = Draft {
+            like: case.name.clone(),
+            old: case.old.clone(),
+            new: case.new.clone(),
+            line: None,
+            test: Some("checks::alternate".into()),
+        };
+        let edited = draft.expand(case.clone(), "alternate".into(), &case.old)?;
+        assert_eq!(edited.test, case.test);
+        assert_eq!(edited.exact_test.as_deref(), Some("checks::alternate"));
+        Ok(())
+    }
+
+    #[test]
     fn preview_requires_a_new_mutated_executable_and_preserves_source_bytes() {
         let tmp = Scratch::new(&std::env::temp_dir(), "preview-artifacts").unwrap();
         let root = tmp.path();
@@ -75,6 +124,11 @@ mod tests_planning {
             .unwrap();
             assert_eq!(run(&runner, draft_options()).is_ok(), ok);
         }
+        let drafts = "[first]\nlike='memory-depth-zero'\nold='other'\nnew='one'\nline=2\ntest='first_test'\n[second]\nlike='memory-depth-zero'\nold='other'\nnew='two'\nline=3\n";
+        fs::write(&draft, drafts).unwrap();
+        assert!(run(&runner, draft_options()).is_ok());
+        fs::write(&draft, drafts.replace("line=3", "line=1")).unwrap();
+        assert!(run(&runner, draft_options()).is_err());
         assert_eq!(fs::read_to_string(src).unwrap(), source);
         assert!(runner.commands.is_empty());
     }
@@ -121,5 +175,103 @@ mod tests_planning {
                     .exists()
             );
         }
+    }
+
+    #[test]
+    fn cache_rejects_aliases_partial_publication_and_nested_outputs() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "preview-lease")?;
+        let root = tmp.path();
+        let dir = root.join("target/debug/xtask-preview-v1");
+        let active = dir.join("active");
+        let build = dir.join("build");
+        let ready = dir.join("ready");
+        let idle = || Cache::acquire(root, root);
+        std::os::unix::fs::symlink(root, root.join("target"))?;
+        assert!(matches!(idle(), Ok(None)));
+        assert!(!root.join("debug").exists());
+        fs::remove_file(root.join("target"))?;
+        fs::create_dir_all(&dir)?;
+        assert!(matches!(Cache::acquire(root, &dir), Ok(None)));
+        assert!(!active.exists());
+        let lease = idle()?.context("fresh lease")?;
+        assert!(!lease.reused());
+        assert!(matches!(idle(), Ok(None)));
+        assert!(active.is_dir());
+        lease.release()?;
+        assert!(!active.exists() && !ready.exists());
+
+        for (has_build, has_stamp) in [(false, true), (true, false), (true, true)] {
+            if has_build {
+                fs::create_dir(&build)?;
+            }
+            if has_stamp {
+                fs::write(&ready, b"invalid stamp")?;
+            }
+            assert!(matches!(idle(), Ok(None)));
+            assert!(!active.exists());
+            if has_build {
+                fs::remove_dir(&build)?;
+            }
+            if has_stamp {
+                fs::remove_file(&ready)?;
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn cargo_artifact_stream_requires_a_matching_fresh_build_and_final_status() -> Result<()> {
+        let mut case: Case = serde_json::from_value(
+            json!({"name":"probe","file":"src/lib.rs","old":"A","new":"B","test":"probe","target":"--lib","occurrence":1,"package":"weekend-db"}),
+        )?;
+        let mut row = json!({"reason":"compiler-artifact","target":{"name":"weekend_db","kind":["rlib"]},"executable":"unit","fresh":false,"profile":{"test":true}});
+        let end = json!({"reason":"build-finished","success":true});
+        let seen = BTreeSet::new();
+        for (target, name, kind, expected) in [
+            ("--lib", "weekend_db", "rlib", true),
+            ("--lib", "weekend_db", "lib", true),
+            ("--lib", "weekend_db", "bin", false),
+            ("--lib", "other", "lib", false),
+            ("--bins", "probe", "bin", true),
+            ("--bins", "probe", "test", false),
+        ] {
+            case.target = target.into();
+            row["target"] = json!({"name":name,"kind":[kind]});
+            let check = |log: &str| fresh_build(log, &case, Builds::Mutant(&seen));
+            assert_eq!(check(&format!("{row}\n{end}")), expected);
+            assert!(!check(&format!("{row}\n{row}")));
+            for (field, bad) in [
+                ("reason", json!("compiler-message")),
+                ("executable", Value::Null),
+                ("fresh", Value::Null),
+            ] {
+                let mut invalid = row.clone();
+                invalid[field] = bad;
+                assert!(!check(&format!("{invalid}\n{end}")));
+            }
+        }
+
+        case.target = "--test".into();
+        case.file = "src/main.rs".into();
+        row["target"] = json!({"name":"probe","kind":["test"]});
+        let bin = json!({"reason":"compiler-artifact","target":{"name":"weekend-db","kind":["bin"],"src_path":"/child/src/main.rs"},"profile":{"test":false},"executable":"app","fresh":false});
+        for (name, test, valid) in [
+            ("weekend-db", false, true),
+            ("other", false, false),
+            ("weekend-db", true, false),
+        ] {
+            let mut child = bin.clone();
+            child["target"]["name"] = json!(name);
+            child["profile"]["test"] = json!(test);
+            assert_eq!(
+                fresh_build(
+                    &format!("{row}\n{child}\n{end}"),
+                    &case,
+                    Builds::Mutant(&seen)
+                ),
+                valid
+            );
+        }
+        Ok(())
     }
 }

@@ -25,7 +25,7 @@ mod tests_local {
     use super::*;
     use crate::coverage::tests_artifacts::{fixture, script};
 
-    fn replay(root: &Path, isolated: bool, changed: bool) -> Result<Value> {
+    fn replay(root: &Path, isolated: bool, changed: bool, odin: bool) -> Result<Value> {
         let mut driver = fixture(root)?;
         let bin = root.join("bin");
         let out = root.join("evidence");
@@ -131,19 +131,31 @@ esac"#,
 
         fs::write(root.join("inert"), "fixture library")?;
         let lock = sha(&root.join("Cargo.lock"))?;
-        let base = json!({"source":"demo","source_id":"demo","dirty_status":"","verified":true,
+        let mut base = json!({"source":"demo","source_id":"demo","dirty_status":"","verified":true,
           "candidate_eligible":true,"toolchain":rustc,"cargo":"cargo 1.100.0","lockfile_sha256":lock,
           "source_files_sha256":{"Cargo.lock":lock},"attribution_inputs_complete":true,
           "relocation_verified":true,"panic_strategy":"unwind","runtime_feature_mask":3,
           "cargo_feature_mask":3,"rust_source":{"native_compile_verified":true},
           "requested_profiles":{"odin":false}});
+        if odin {
+            script(&bin.join("odin"), "exit 91")?;
+            base["requested_profiles"]["odin"] = json!(true);
+            base["odin"] = json!({"verified": true, "compiler_sha256":sha(&bin.join("odin"))?});
+        }
         fs::write(root.join("package.json"), base.to_string())?;
         let pin = sha(&root.join("package.json"))?;
         let expected = crate::trace_model::EXPECTED_SHA256;
-        let proof = json!({"passed":true,"verified":true,"engine_source_id":"demo",
+        let mut proof = json!({"passed":true,"verified":true,"engine_source_id":"demo",
           "package_manifest_sha256":pin,"source_manifest_sha256":pin,"trace_cells":134,
           "native":{"library_sha256":sha(&root.join("inert"))?,"languages":["rust","c"],
           "transcript_sha256":{"rust":expected,"c":expected}}});
+        if odin {
+            let native = &mut proof["native"];
+            native["tool_binary_sha256"][bin.join("odin").to_str().unwrap()] =
+                base["odin"]["compiler_sha256"].clone();
+            native["languages"] = json!(["rust", "c", "odin"]);
+            native["transcript_sha256"]["odin"] = json!(expected);
+        }
         fs::write(root.join("proof"), proof.to_string())?;
         for (name, mask) in [("base", 0), ("replication", 1), ("crdt", 2)] {
             let mut receipt = base.clone();
@@ -156,7 +168,7 @@ esac"#,
             &driver,
             Options {
                 output: out.clone(),
-                odin: false,
+                odin,
                 isolated,
             },
         );
@@ -166,15 +178,43 @@ esac"#,
                 "qualification modified checkout"
             );
         } else {
-            assert!(result.is_ok(), "{result:#?}");
+            assert_eq!(result.err().map(|e| format!("{e:#}")), None);
         }
-        delivery::read_json(&out.join("evidence.json"))
+        let receipt = delivery::read_json(&out.join("evidence.json"))?;
+        for (label, tail) in [
+            (
+                "native-package",
+                &["--features", "crdt,replication", "--rust-source"][..],
+            ),
+            ("package-base", &[]),
+            ("package-replication", &["--features", "replication"]),
+            ("package-crdt", &["--features", "crdt"]),
+        ] {
+            if !isolated && label != "native-package" {
+                continue;
+            }
+            let command = receipt["commands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|cmd| cmd["name"] == label);
+            assert!(command.is_some());
+            let mut expected = tail.to_vec();
+            if odin {
+                expected.push("--odin");
+            }
+            assert_eq!(
+                command.unwrap()["argv"].as_array().unwrap()[4..],
+                json!(expected).as_array().unwrap()[..]
+            );
+        }
+        Ok(receipt)
     }
 
     #[test]
     fn minimum_uses_both_profiles_and_binds_the_last_lock_check() -> Result<()> {
         let tmp = Scratch::new(&std::env::temp_dir(), "minimum-offline")?;
-        let receipt = replay(&dunce::canonicalize(tmp.path())?, true, false)?;
+        let receipt = replay(&dunce::canonicalize(tmp.path())?, true, false, false)?;
         assert_eq!(receipt["passed"], true);
         assert_eq!(receipt["minimum_version"], "1.100.0");
         assert_eq!(receipt["volume"]["fixture"], true);
@@ -201,9 +241,22 @@ esac"#,
     }
 
     #[test]
+    fn minimum_binds_the_odin_compiler_and_isolated_features() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "minimum-with-odin")?;
+        let receipt = replay(&dunce::canonicalize(tmp.path())?, true, false, true)?;
+        assert_eq!(receipt["passed"], true);
+        assert_eq!(
+            receipt["delivery"]["languages"],
+            json!(["rust", "c", "odin"])
+        );
+        assert_eq!(receipt["delivery"]["odin_verified"], true);
+        assert_eq!(receipt["isolated"].as_object().unwrap().len(), 3);
+        Ok(())
+    }
+    #[test]
     fn changed_checkout_after_release_rejects_a_valid_trace() -> Result<()> {
         let tmp = Scratch::new(&std::env::temp_dir(), "minimum-drift")?;
-        let receipt = replay(&dunce::canonicalize(tmp.path())?, false, true)?;
+        let receipt = replay(&dunce::canonicalize(tmp.path())?, false, true, false)?;
         assert_eq!(receipt["passed"], false);
         assert!(receipt.get("isolated").is_none());
         assert!(receipt.get("artifact_sha256").is_none());

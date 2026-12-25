@@ -6,6 +6,70 @@ mod tests_local {
     pub(super) const SOURCE: &str = "0123456789abcdef0123456789abcdef01234567";
     const HASH: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
+    #[test]
+    fn backing_identity_survives_path_reuse_only_for_the_original_inode() -> Result<()> {
+        let tmp = Temp::new(&std::env::temp_dir(), "quota-replaced")?;
+        let s = scratch(tmp.path())?;
+        fs::rename(&s.image, s.directory.join("reserved"))?;
+        fs::write(&s.image, b"changed")?;
+        let result = s.ownership();
+        assert_eq!(
+            result.err().map(|e| e.to_string()).as_deref(),
+            Some("quota backing image identity changed")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn both_source_hashes_are_required_even_if_the_first_matches() -> Result<()> {
+        let tmp = Temp::new(&std::env::temp_dir(), "quota-tree")?;
+        let hashes = BTreeMap::from([("a".into(), HASH.into()), ("b".into(), HASH.into())]);
+        fs::write(tmp.path().join("a"), b"abc")?;
+        fs::write(tmp.path().join("b"), b"changed")?;
+        let result = compare_tree(tmp.path(), &hashes);
+        assert_eq!(
+            result.err().map(|e| e.to_string()).as_deref(),
+            Some("source differs from requested commit: b")
+        );
+        fs::write(tmp.path().join("b"), b"abc")?;
+        assert!(compare_tree(tmp.path(), &hashes).is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn basic_inventory_requires_both_setquota_and_mount() -> Result<()> {
+        let tmp = Temp::new(&std::env::temp_dir(), "quota-missing-mount")?;
+        let root = tmp.path();
+        let run = context(root);
+        let c = Campaign::detached(&run, &root.join("receipt"), "offline tools")?;
+        let opts = Options {
+            fixture: root.join("fixture"),
+            source: SOURCE.to_owned(),
+            output: root.join("output"),
+            probe_only: false,
+            maintenance: false,
+            inode_quota: false,
+            inode_enospc: false,
+            namespace_enospc: false,
+            writeback: false,
+            copy_barrier: None,
+        };
+        for name in HOST_TOOLS {
+            script(&root.join(name), "exit 99")?;
+        }
+        let tools = support_tools(&c, &opts);
+        assert!(tools.is_ok());
+        assert_eq!(tools?.get("setquota"), Some(&root.join("setquota")));
+        fs::remove_file(root.join("mount"))?;
+        let result = support_tools(&c, &opts);
+        assert_eq!(
+            result.err().map(|e| e.to_string()).as_deref(),
+            Some("missing quota tool: mount")
+        );
+
+        Ok(())
+    }
+
     pub(super) fn context(root: &Path) -> Run {
         let mut run = Run::new(root.to_owned());
         run.env = BTreeMap::from([(path("PATH"), path(root)), (path("HERE"), path(root))]);
@@ -499,7 +563,13 @@ printf '{"mode":"%s","pid":%s,"identity":%s,"global_free_bytes":33554432,"availa
         }
         body.push_str("*) exit 9 ;;\nesac");
         script(&guest.fixture, &body)?;
-        guest.normal(&mut calls, SOURCE, false)?;
+        assert_eq!(
+            guest
+                .normal(&mut calls, SOURCE, false)
+                .err()
+                .map(|e| format!("{e:#}")),
+            None
+        );
         assert_eq!(calls.sequence, 13);
         let results = calls.c.evidence["results"].as_array().unwrap();
         assert_eq!(results.len(), 5);
@@ -666,7 +736,13 @@ printf '{"complete":true,"profile":"%s","source_id":"%s","features":4,"abi":1,"f
             tools: BTreeMap::new(),
             sequence: 0,
         };
-        guest.maintenance(&mut calls, SOURCE, Space::InodeQuota, &seed, None)?;
+        assert_eq!(
+            guest
+                .maintenance(&mut calls, SOURCE, Space::InodeQuota, &seed, None)
+                .err()
+                .map(|e| format!("{e:#}")),
+            None
+        );
         let evidence = &campaign.evidence;
         assert_eq!(evidence["maintenance_negative"]["exit"], 101);
         assert_eq!(evidence["maintenance_seed"]["installed"], installed);
@@ -1027,6 +1103,29 @@ printf abc >"$2/release/weekend-compound-resource""#,
             row["writeback_mount"]["options"],
             "rw,nodiscard,nodev,nosuid,noexec"
         );
+        let commands = row["commands"].as_array().unwrap();
+        assert!(
+            commands
+                .iter()
+                .any(|entry| entry["maximum_bytes"] == LOG_BYTES)
+        );
+        // A read immediately after retry or advance must see the remounted
+        // image. A successful check alone cannot attest this ordering.
+        for mode in ["space-retry", "space-advance"] {
+            let step = |entry: &Value, key: &str| {
+                entry["argv"]
+                    .as_array()
+                    .is_some_and(|argv| argv.iter().any(|arg| arg == key))
+            };
+            let index = commands.iter().position(|c| step(c, mode)).unwrap();
+            let barriers = commands[index + 1..]
+                .iter()
+                .take_while(|c| !step(c, "space-check"))
+                .filter_map(|c| Path::new(c["argv"][0].as_str()?).file_name()?.to_str())
+                .filter(|name| matches!(*name, "umount" | "mount"))
+                .collect::<Vec<_>>();
+            assert_eq!(barriers, ["umount", "mount"], "{mode}");
+        }
         let cases = row["maintenance_cases"].as_array().unwrap();
         assert_eq!(cases.len(), 1);
         assert_eq!(cases[0]["operation"], "compact");
@@ -1217,7 +1316,23 @@ esac
 echo '{"complete":true,"profile":"'"$stage"'","source_id":"0123456789abcdef0123456789abcdef01234567","features":4,"abi":1,"format":2}'
 "#;
 
+    #[test]
+    fn offline_mapped_retry_rechecks_the_original_private_scratch() -> Result<()> {
+        let row = controller_case("file-metadata", true)?;
+        if !row.is_null() {
+            assert_eq!(row["verified"], false);
+            assert_eq!(row["error"], "retry modified the failed destination");
+            assert_eq!(row["cleanup"]["verified"], true);
+            assert_eq!(row["mapper_absent"], true);
+        }
+        Ok(())
+    }
+
     fn controller(profile: &str) -> Result<Value> {
+        controller_case(profile, false)
+    }
+
+    fn controller_case(profile: &str, damage_retry: bool) -> Result<Value> {
         let tmp = Temp::new(&std::env::temp_dir(), "quota-dispatch")?;
         let root = tmp.path();
         let context = context(root);
@@ -1260,6 +1375,9 @@ echo '{"complete":true,"profile":"'"$stage"'","source_id":"0123456789abcdef01234
         }
         let output = root.join("proof");
         fs::write(root.join("profile"), profile)?;
+        if damage_retry {
+            fs::write(root.join("damage-retry"), [])?;
+        }
         let barrier = journal(profile);
         if profile == "namespace" || barrier.is_some() {
             script(&root.join("setpriv"), PUBLISH)?;
@@ -1297,15 +1415,34 @@ echo '{"complete":true,"profile":"'"$stage"'","source_id":"0123456789abcdef01234
             assert!(!output.try_exists()?);
             return Ok(Value::Null);
         }
-        if matches!(
-            profile,
-            "inode" | "quota" | "journal" | "missing" | "retire"
-        ) {
+        if damage_retry
+            || matches!(
+                profile,
+                "inode" | "quota" | "journal" | "missing" | "retire"
+            )
+        {
             assert!(result.is_err());
         } else {
-            assert!(result.is_ok(), "{result:?}");
+            assert_eq!(
+                result.as_ref().err().map(|e| format!("{e:#}")),
+                None,
+                "{profile}"
+            );
         }
         let evidence: Value = serde_json::from_slice(&fs::read(output.join("evidence.json"))?)?;
+        assert_eq!(
+            evidence["scope"],
+            match profile {
+                "append" | "retire" | "journal" =>
+                    "native delayed writeback error on owned private Linux ext4",
+                "namespace" =>
+                    "native ext4 compaction publication with exhausted user blocks and inodes",
+                "inode" | "refill" => "native global inode exhaustion on owned private Linux ext4",
+                _ if barrier.is_some() =>
+                    "native delayed writeback error on owned private Linux ext4",
+                _ => "native kernel quotas on owned private Linux ext4",
+            }
+        );
         if matches!(profile, "missing" | "retire") {
             assert_eq!(evidence["verified"], false);
             assert_eq!(scratch_path(root).exists(), profile == "retire");
@@ -1316,6 +1453,10 @@ echo '{"complete":true,"profile":"'"$stage"'","source_id":"0123456789abcdef01234
         assert_eq!(evidence["cleanup"]["loops_absent"], true);
         assert!(!scratch_path(root).try_exists()?);
         assert_eq!(evidence["kernel"], "fixture-kernel");
+        assert_eq!(
+            evidence["executables"].get("setquota").is_some(),
+            matches!(profile, "blocks" | "probe" | "unsupported" | "quota")
+        );
         assert_eq!(
             evidence["image_bytes"],
             if maintenance { 512 * MIB } else { 64 * MIB }
@@ -1658,6 +1799,11 @@ mod simulated {
                 if journal(profile).is_some() {
                     fs::set_permissions(&source, fs::Permissions::from_mode(0o640))?;
                 }
+                if root.join("damage-retry").try_exists()? {
+                    let target = data.join(".wdb-compact-0123456789abcdef0123456789abcdef.tmp");
+                    ensure!(target.is_file(), "missing private scratch before retry");
+                    fs::write(target, b"changed by retry")?;
+                }
                 if inode || profile == "cleanup-file" {
                     json!({"stage":"retry","operation":op,"pid":pid,"no_partial":true,"matches_backup":true})
                 } else if journal(profile).is_some() {
@@ -1700,6 +1846,20 @@ mod simulated {
         ensure!(tool.parent() == Some(root), "tool outside replay: {tool:?}");
         let args = &req.argv[1..];
         let profile = fs::read_to_string(root.join("profile"))?;
+        if matches!(
+            tool.file_name().unwrap().to_str(),
+            Some("losetup" | "findmnt")
+        ) && matches!(args.first().map(String::as_str), Some("--json"))
+        {
+            let cleanup = req
+                .stdout
+                .file_name()
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .starts_with("cleanup-");
+            assert_eq!(req.timeout_seconds, if cleanup { 10. } else { 30. });
+        }
         let scratch = scratch_path(root);
         let mount = scratch.join("mount");
         let image = scratch.join("image.ext4");

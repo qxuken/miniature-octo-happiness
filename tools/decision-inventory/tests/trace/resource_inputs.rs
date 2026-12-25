@@ -114,7 +114,52 @@ pub(super) fn namespace(src: &str) -> String {
     for native in [".output(", ".status(", ".spawn(", "fresh_check("] {
         assert!(!out.contains(native), "{native}");
     }
-    format!("{head}pub(super) fn native_failures({out}\nfn first({rest}")
+    let mut patched = format!("{head}pub(super) fn native_failures({out}\nfn first({rest}");
+    let (_, recovery) = patched.split_once("pub(super) fn recovery(").unwrap();
+    let at = patched.len() - recovery.len();
+    let mut segment = recovery.to_owned();
+    for (from, to, count) in [
+        ("verify(", "audit (", 2),
+        ("event(", "track(", 1),
+        ("fresh_check(", "opened     (", 1),
+        ("limits(if second", "narrow(if second", 1),
+    ] {
+        assert_eq!(from.len(), to.len());
+        assert_eq!(segment.matches(from).count(), count, "{from}");
+        segment = segment.replace(from, to);
+    }
+    patched.replace_range(at.., &segment);
+    // Replay the child boundary synchronously. No processes, signals or parks.
+    // The cut unwinds the real copy, then its file and retry are checked by
+    // the controller. Lengths are pinned to the retained-marker fixture.
+    let (start, tail) = patched.split_once("pub(super) fn child(").unwrap();
+    let (driver, _) = tail.split_once("pub(super) fn namespace_child(").unwrap();
+    let at = start.len() + "pub(super) fn child(".len();
+    let mut fragment = driver.to_owned();
+    for (old, new, n) in [
+        ("thread::park()", "cut(e)", 1),
+        ("66_154_496", "2_613_248", 1),
+        ("63_074_304", "40_960", 1),
+        ("fresh_check(", "opened(", 3),
+        ("fs::read(", "snapshot(", 5),
+        (".spawn()", ".trial()", 1),
+        ("complete(", "finished(", 1),
+    ] {
+        assert!(old.len() >= new.len());
+        assert_eq!(fragment.matches(old).count(), n, "{old}");
+        fragment = fragment.replace(old, &format!("{new:width$}", width = old.len()));
+    }
+    for native in [
+        ".spawn(",
+        ".status(",
+        ".output(",
+        "thread::park(",
+        "fresh_check(",
+    ] {
+        assert!(!fragment.contains(native), "{native}");
+    }
+    patched.replace_range(at..at + driver.len(), &fragment);
+    patched
 }
 #[test]
 fn namespace_adapter_preserves_the_controller_and_rejects_an_extra_launch() {
@@ -122,6 +167,20 @@ fn namespace_adapter_preserves_the_controller_and_rejects_an_extra_launch() {
     let out = namespace(src);
     assert_eq!(src.len(), out.len());
     assert!(src.match_indices("if ").eq(out.match_indices("if ")));
-    let changed = src.replace(".output()", ".output().output()");
-    assert!(std::panic::catch_unwind(|| namespace(&changed)).is_err());
+    for token in ["?", "for ", "while ", "\n", "match "] {
+        assert!(src.match_indices(token).eq(out.match_indices(token)));
+    }
+    for token in [
+        ".output()",
+        ".spawn()",
+        "thread::park()",
+        "fresh_check(",
+        "limits(if second",
+    ] {
+        let changed = src.replace(token, &format!("{token}{token}"));
+        assert!(
+            std::panic::catch_unwind(|| namespace(&changed)).is_err(),
+            "{token}"
+        );
+    }
 }

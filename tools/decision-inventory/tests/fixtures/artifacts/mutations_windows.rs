@@ -3,6 +3,29 @@ mod tests_artifacts {
     use super::*;
 
     #[test]
+    fn cargo_diagnostics_after_first_line_still_veto_the_result() -> Result<()> {
+        let case = windows_cases()?.cases.remove(0);
+        let ok = format!(
+            "running 1 test\ntest {} ... ok\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+            case.test
+        );
+        assert!(verdict(&ok, "", &case, false));
+        for line in [
+            "error[E0001]: failed",
+            r#"{"reason":"build-finished","success":false}"#,
+            r#"{"reason":"compiler-message","message":{"level":"error"}}"#,
+        ] {
+            assert!(!verdict(
+                &format!("running 1 test\n{line}\n{}", ok.split_once('\n').unwrap().1),
+                "",
+                &case,
+                false
+            ));
+        }
+        Ok(())
+    }
+
+    #[test]
     fn compiler_messages_and_libtest_must_agree_on_the_selected_binary() -> Result<()> {
         let case = windows_cases()?.cases.remove(0);
         let test = &case.test;
@@ -143,7 +166,30 @@ mod offline {
             cleanup_verified: true,
             ..Default::default()
         };
+
+        if change == "unavailable" && label == "git-tree" {
+            anyhow::bail!("fixture metadata unavailable");
+        }
+        if change == "default" && (matches!(label, "cargo" | "rustc") || label.ends_with("-clean"))
+        {
+            ensure!(
+                !request
+                    .argv
+                    .iter()
+                    .any(|arg| arg.to_string_lossy().starts_with('+')),
+                "unexpected toolchain"
+            );
+        }
+        if change == "drift" && label.ends_with("-mutant") {
+            fs::write(request.cwd.join("validation"), "changed")?;
+        }
         let response = match label {
+            "git-files" | "git-files-after" if change == "drift" => {
+                format!("{source}\0validation\0")
+            }
+            "git-files" | "git-files-after" if change == "batch" => {
+                format!("{source}\0input\0")
+            }
             "git-head-after" if change == "head" => "other".to_owned(),
             "git-head" | "git-head-after" => "a".repeat(40),
             "git-tree" => "b".repeat(40),
@@ -179,6 +225,13 @@ mod offline {
                         json!(["bin"]),
                         "native::protocol::decisions::authentication_and_line_bounds",
                         "assertion `left == right` failed",
+                    )
+                } else if label.starts_with("windows-rng-status-negative-") {
+                    (
+                        "weekend_db",
+                        json!(["rlib", "cdylib"]),
+                        TEST,
+                        "called `Result::unwrap_err()` on an `Ok` value: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7]",
                     )
                 } else if source.ends_with("stream.rs") {
                     (
@@ -270,8 +323,17 @@ mod tests_local {
         fs::write(&file, &bytes)?;
         fs::write(root.join("change"), change)?;
         fs::write(root.join("input"), source)?;
+        if change == "drift" {
+            fs::write(root.join("validation"), "original")?;
+        }
         let mut opts = options(name);
         opts.profile = profile;
+        if change == "default" {
+            opts.toolchain = None;
+        }
+        if change == "batch" {
+            opts.prefixes.clear();
+        }
         let result = run(&Run::new(root.clone()), opts);
         assert_eq!(fs::read(&file)?, bytes);
         let output = root.join("private");
@@ -281,6 +343,108 @@ mod tests_local {
         }
         let doc = crate::delivery::read_json(&output.join("simulation.json"))?;
         Ok((result, doc["simulated"].clone()))
+    }
+
+    #[test]
+    fn offline_windows_audit_pins_registry_compiler_and_build_isolation() -> Result<()> {
+        for (name, fixture) in [
+            (COORD, COORDINATOR_CASES),
+            (LOGICAL, PUBLICATION_CASES),
+            (RNG, include_str!("../tests/mutations-windows.json")),
+        ] {
+            let (result, proof) = replay(name, Some(Profile::Debug), "pinned")?;
+            assert!(result.is_ok(), "{result:?}");
+            assert_eq!(
+                proof["fixture_sha256"],
+                format!("{:x}", sha2::Sha256::digest(fixture.as_bytes()))
+            );
+            assert_eq!(
+                proof["coordinator_oracle_sha256"].is_string(),
+                name == COORD
+            );
+            assert_eq!(proof["oracle_source_commit"].is_string(), name == COORD);
+            let commands = proof["commands"].as_array().unwrap();
+            for (i, command) in [(4, "rustc"), (5, "cargo")] {
+                assert_eq!(
+                    commands[i]["argv"],
+                    json!(crate::support::cmd([command, "+1.100.0", "-vV"]))
+                );
+            }
+            if name == COORD {
+                for i in [7, 9] {
+                    assert_eq!(
+                        commands[i]["argv"],
+                        json!(crate::support::cmd([
+                            "cargo",
+                            "+1.100.0",
+                            "clean",
+                            "--offline",
+                            "--locked",
+                            "-p",
+                            "write-coordinator"
+                        ]))
+                    );
+                }
+            }
+            for (i, suffix) in ["baseline", "mutant"].into_iter().enumerate() {
+                let target = Path::new(proof["results"][i]["target"].as_str().unwrap());
+                let expected = if name == COORD {
+                    PathBuf::from("private/build/debug")
+                } else {
+                    PathBuf::from(format!("private/build-{name}-debug-{suffix}"))
+                };
+                assert!(target.ends_with(expected));
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn offline_windows_audit_rechecks_auxiliary_files_after_restoration() -> Result<()> {
+        let (result, proof) = replay(RNG, Some(Profile::Debug), "drift")?;
+        let reason = "source inventory changed: validation";
+        assert!(result.is_err_and(|e| e.to_string() == reason));
+        assert_eq!(proof["failure"], reason);
+        assert_eq!(proof["restored"], true);
+        assert_eq!(proof["passed"], false);
+        assert!(proof["source_unchanged"].is_null());
+        Ok(())
+    }
+
+    #[test]
+    fn offline_windows_batch_checks_every_selection_and_invocation() -> Result<()> {
+        let (result, proof) = replay(RNG, Some(Profile::Debug), "batch")?;
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(
+            proof["selected"],
+            json!(["windows-rng-status-negative", RNG])
+        );
+        assert_eq!(
+            proof["copied_source_sha256"].as_object().map(|m| m.len()),
+            Some(2)
+        );
+        assert_eq!(proof["source_unchanged"], true);
+        assert_eq!(proof["results"].as_array().map(|r| r.len()), Some(4));
+        for (i, name) in ["windows-rng-status-negative", RNG].into_iter().enumerate() {
+            for n in 0..2 {
+                let row = &proof["results"][2 * i + n];
+                assert_eq!(row["case"]["name"], name);
+                assert_eq!(row["mutant"], n == 1);
+                assert_eq!(row["passed"], true);
+            }
+        }
+        let (result, proof) = replay(COORD, Some(Profile::Release), "default")?;
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(proof["passed"], true);
+        assert_eq!(proof["commands"].as_array().map(|r| r.len()), Some(13));
+        let (result, proof) = replay(RNG, None, "unavailable")?;
+        assert!(result.is_err_and(|e| e.to_string() == "fixture metadata unavailable"));
+        assert_eq!(proof["passed"], false);
+        assert_eq!(
+            proof["commands"][1]["error"],
+            "fixture metadata unavailable"
+        );
+        Ok(())
     }
 
     #[test]
@@ -332,6 +496,27 @@ mod tests_local {
                 assert_eq!(proof["restored"], true);
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn offline_windows_selection_lists_all_and_rejects_unknown_contracts() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "select")?;
+        let driver = Run::new(tmp.path().into());
+        let mut all = options(RNG);
+        all.list = true;
+        all.prefixes.clear();
+        assert!(run(&driver, all).is_ok());
+        let mut case = windows_cases()?.cases.remove(0);
+        case.name = "unregistered".into();
+        assert!(
+            assertion(&case).is_err_and(|e| e.to_string() == "unknown Windows mutation contract")
+        );
+        case.target = "--test".into();
+        assert!(
+            artifact_path("", &case)
+                .is_err_and(|e| e.to_string() == "unsupported Windows test target")
+        );
         Ok(())
     }
 

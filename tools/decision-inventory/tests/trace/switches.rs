@@ -37,6 +37,7 @@ pub fn gate(site: usize, slot: usize) -> bool {
         4 => 1,
         5 => 2,
         6 => 3,
+        1..=3 => (key >> SHIFT) + 3,
         7 => 7,
         _ => return false,
     };

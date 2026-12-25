@@ -137,4 +137,201 @@ publish=false
         .unwrap();
         run
     }
+
+    #[test]
+    fn source_lookup_and_cleanup_preserve_non_missing_errors() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "mutation-blocked")?;
+        let root = tmp.path();
+        let output = root.join("output");
+        fs::create_dir(&output)?;
+        fs::write(root.join("file"), b"not a directory")?;
+        let result = copy_source(root, &output, "file/more.rs");
+        assert!(
+            matches!(result,Err(ref e) if e.downcast_ref::<std::io::Error>().is_some_and(|e|e.kind()==std::io::ErrorKind::NotADirectory))
+        );
+        let build = output.join("build");
+        fs::write(&build, b"foreign")?;
+        let result = finish_output(Mode::Qualification, &output, Ok(()));
+        assert!(matches!(result,Err(ref e) if e.to_string()==format!("remove {}",build.display())));
+        assert_eq!(fs::read(build)?, b"foreign");
+        assert!(output.join("source").is_dir());
+        Ok(())
+    }
+    // A command transcript, independent of the real Cargo smoke test below.
+    // Keep every file, tool and receipt inside this disposable workspace.
+    fn grouped_campaign(root: &Path, scenario: &str) -> Result<(Result<()>, PathBuf)> {
+        use crate::coverage::tests_artifacts::script;
+        let bin = root.join("bin");
+        fs::create_dir(&bin)?;
+        fs::write(root.join("one.rs"), "alpha")?;
+        fs::write(
+            root.join("two.rs"),
+            if scenario == "preflight" {
+                "obsolete"
+            } else {
+                "beta"
+            },
+        )?;
+        let mut driver = Run::new(root.into());
+        driver.env = std::collections::BTreeMap::from([
+            (path("PATH"), path(&bin)),
+            (path("SCENARIO"), path(scenario)),
+        ]);
+        script(
+            &bin.join("git"),
+            r#"case "$1" in
+rev-parse) printf offline ;;
+status) : ;;
+ls-files) printf 'one.rs\0two.rs\0' ;;
+*) exit 7 ;;
+esac"#,
+        )?;
+        script(&bin.join("rustc"), r#"test "$1" = -vV; printf offline"#)?;
+        script(
+            &bin.join("cargo"),
+            r#"case "$1" in
+clean) exit 0 ;;
+test) : ;;
+*) exit 7 ;;
+esac
+one=$(/bin/cat one.rs)
+two=$(/bin/cat two.rs)
+case "$one/$two" in
+alpha/beta) result=ok ;;
+alpha/changed|changed/beta|other/beta) result=FAILED ;;
+*) exit 8 ;;
+esac
+case "$*" in
+*--message-format=*)
+    fresh=false
+    if [ "$one" = other ] && [ "$SCENARIO" = stale ]; then fresh=true; fi
+    printf '{"reason":"compiler-artifact","target":{"name":"probe","kind":["test"]},"profile":{"test":true},"executable":"probe","fresh":%s}\n' "$fresh"
+    printf '{"reason":"build-finished","success":true}\n' ;;
+esac
+printf 'running 1 test\ntest check ... %s\n' "$result"
+if [ "$result" = FAILED ]; then
+    if [ "$one" = other ] && [ "$SCENARIO" = drift ]; then printf drift > two.rs; fi
+    printf 'test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n'
+    exit 101
+fi
+printf 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n'"#,
+        )?;
+        let data=parse_inventory(&json!({"source_commit":"simulated","source_sha256":"a".repeat(64),"cases":[
+            {"name":"first","file":"one.rs","old":"alpha","new":"changed","package":"weekend-db","target":"--test","test":"probe","exact_test":"check","occurrence":1},
+            {"name":"second","file":"two.rs","old":"beta","new":"changed","package":"weekend-decision-inventory","manifest":"tools/decision-inventory/Cargo.toml","target":"--test","test":"probe","occurrence":1},
+            {"name":"third","file":"one.rs","old":"alpha","new":"other","package":"weekend-db","target":"--test","test":"probe","exact_test":"check","occurrence":1}
+        ]}).to_string())?;
+        let output = root.join("simulated");
+        let args = Options {
+            prefixes: vec![],
+            list: false,
+            cases_file: None,
+            output: Some(output.clone()),
+            toolchain: None,
+            release: false,
+            shard_index: 0,
+            shard_count: 1,
+        };
+        let mode = if scenario == "stale" {
+            Mode::Preview { cold: true }
+        } else {
+            Mode::Qualification
+        };
+        let result = campaign(&driver, args, data, mode);
+        assert_eq!(fs::read(root.join("one.rs"))?, b"alpha");
+        assert_eq!(
+            fs::read(root.join("two.rs"))?,
+            if scenario == "preflight" {
+                &b"obsolete"[..]
+            } else {
+                &b"beta"[..]
+            }
+        );
+        Ok((result, output))
+    }
+
+    #[test]
+    fn campaign_groups_only_equal_baselines_and_cleans_the_selected_manifest() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "grouped-campaign")?;
+        let (result, output) = grouped_campaign(tmp.path(), "ok")?;
+        assert!(result.is_ok(), "{result:?}");
+        let proof = crate::delivery::read_json(&output.join("evidence.json"))?;
+        assert_eq!(proof["passed"], true);
+        assert_eq!(proof["profile"], "debug");
+        assert!(
+            proof["scope"]
+                .as_str()
+                .unwrap()
+                .starts_with("Safe guard mutants")
+        );
+        let commands = proof["commands"].as_array().unwrap();
+        let names = commands
+            .iter()
+            .map(|c| c["name"].as_str().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            &names[4..],
+            [
+                "first-baseline",
+                "second-baseline",
+                "first-clean",
+                "first",
+                "first-restore-clean",
+                "second-clean",
+                "second",
+                "second-restore-clean",
+                "third-clean",
+                "third",
+                "third-restore-clean"
+            ]
+        );
+        for i in [9, 11] {
+            assert_eq!(
+                commands[i]["argv"],
+                json!([
+                    "cargo",
+                    "clean",
+                    "--offline",
+                    "--locked",
+                    "-p",
+                    "weekend-decision-inventory",
+                    "--manifest-path",
+                    "tools/decision-inventory/Cargo.toml"
+                ])
+            );
+        }
+        assert_eq!(commands[7]["expected_assertion"], "test check ... FAILED");
+        assert_eq!(commands[10]["expected_assertion"], "test result: FAILED");
+        for (i, name) in ["first", "second", "third"].into_iter().enumerate() {
+            assert_eq!(proof["results"][i]["name"], name);
+            assert_eq!(proof["results"][i]["caught"], true);
+        }
+        assert!(!output.join("source").exists());
+        Ok(())
+    }
+
+    #[test]
+    fn campaign_rejects_second_source_drift_before_and_after_execution() -> Result<()> {
+        for (scenario, message) in [
+            ("preflight", "source expression changed for second"),
+            ("drift", "isolated source changed after restoration: two.rs"),
+            ("stale", "one or more mutants were not detected"),
+        ] {
+            let tmp = Scratch::new(&std::env::temp_dir(), "source-drift")?;
+            let (result, output) = grouped_campaign(tmp.path(), scenario)?;
+            assert!(
+                matches!(&result,Err(e) if e.to_string().starts_with(message)),
+                "{scenario} {result:?}"
+            );
+            if scenario == "preflight" {
+                assert!(!output.exists());
+                continue;
+            }
+            let proof = crate::delivery::read_json(&output.join("evidence.json"))?;
+            assert_eq!(proof["passed"], false);
+            assert_eq!(proof["results"][2]["caught"], scenario == "drift");
+            assert_eq!(output.join("source").exists(), scenario == "drift");
+        }
+        Ok(())
+    }
 }

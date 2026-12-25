@@ -131,6 +131,11 @@ mod offline {
             self
         }
     }
+    impl AsRef<[u8]> for Image {
+        fn as_ref(&self) -> &[u8] {
+            &self.0
+        }
+    }
     impl PartialEq<&Image> for Image {
         fn eq(&self, other: &&Image) -> bool {
             self.0 == other.0
@@ -159,6 +164,14 @@ mod offline {
             _ => NEW,
         };
         assert_eq!(fs::metadata(path).unwrap().len(), expected);
+        if label == "namespace_retry_1" && case.parent().unwrap().ends_with("late-short") {
+            fs::OpenOptions::new()
+                .write(true)
+                .open(case.join(ORPHAN))
+                .unwrap()
+                .set_len(NEW - 1)
+                .unwrap();
+        }
         fs::File::create_new(case.parent().unwrap().join(label)).unwrap();
     }
 
@@ -208,7 +221,18 @@ mod offline {
                 }
             );
             if phase == 1 {
-                fs::File::create_new(case.join(ORPHAN))?.set_len(NEW)?;
+                let root = case.parent().unwrap();
+                let name = if root.ends_with("bad-name") {
+                    ".wdb-compact-01.tmp"
+                } else {
+                    ORPHAN
+                };
+                let len = if root.ends_with("early-short") {
+                    NEW - 1
+                } else {
+                    NEW
+                };
+                fs::File::create_new(case.join(name))?.set_len(len)?;
             } else {
                 if matches!(phase, 2 | 3 | 4 | 7) {
                     fs::hard_link(image, case.join(ORPHAN))?;
@@ -259,6 +283,37 @@ mod offline {
             }
         }
         #[test]
+        fn invalid_scratch_is_rejected_at_the_first_inconsistent_observation() {
+            let tmp = crate::tests_local::Scratch::new("namespace-bad-orphan");
+            let seed = tmp.0.join("seed");
+            fs::File::create_new(&seed).unwrap().set_len(OLD).unwrap();
+            for (case, retried) in [
+                ("bad-name", false),
+                ("early-short", false),
+                ("late-short", true),
+            ] {
+                let dir = tmp.0.join(case);
+                let _clean = Writable(&dir);
+                let result =
+                    std::panic::catch_unwind(|| native_failures(&dir, &seed, &tmp.0.join("inert")));
+                assert!(result.is_err());
+                let error = result.unwrap_err();
+                let detail = error.downcast_ref::<String>().unwrap();
+                let (left, right) = if case == "bad-name" {
+                    ("2", "32")
+                } else {
+                    ("image(63074303)", "image(63074304)")
+                };
+                assert!(detail.contains(&format!("left: {left}")));
+                assert!(detail.contains(&format!("right: {right}")));
+                assert_eq!(dir.join("namespace_reopen_1").is_file(), retried);
+                assert_eq!(dir.join("namespace_retry_1").is_file(), retried);
+                assert!(!dir.join("error-2").exists());
+                assert_eq!(fs::metadata(&seed).unwrap().len(), OLD);
+            }
+        }
+
+        #[test]
         fn namespace_replies_preserve_original_or_orphan_and_retry_every_phase() {
             let tmp = crate::tests_local::Scratch::new("namespace-records");
             let root = tmp.0.join("trials");
@@ -275,6 +330,202 @@ mod offline {
                 }
             }
             assert_eq!(fs::read_dir(&root).unwrap().count(), 20);
+        }
+    }
+}
+
+// A small real image keeps repeated failures affordable. The driver still
+// performs its own synchronization, fault injection, reopen and retry.
+// Check the independent retained marker and the publication of the probe.
+#[cfg(test)]
+use small::{Interrupt, audit, cut, finished, narrow, opened, track};
+
+#[cfg(test)]
+mod small {
+    use super::*;
+    use std::cell::RefCell;
+
+    thread_local! { static CHECKS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) }; }
+
+    pub(super) fn seed() -> Vec<u8> {
+        let disk = SimulatedDisk::new().unwrap();
+        let db = Database::create_on(disk.clone(), *b"small-resilience", limits(CORE)).unwrap();
+        let c = db.create_collection().unwrap();
+        db.create_collection().unwrap();
+        db.create_collection().unwrap();
+        let mut tx = db.begin();
+        tx.put(c, b"marker", &db.unsigned(123).unwrap()).unwrap();
+        assert_eq!(tx.commit(), Ok(4));
+        drop(tx);
+        assert_eq!(db.retain_snapshot(&db.snapshot()), Ok(1));
+        for revision in 6..=212 {
+            let mut tx = db.begin();
+            tx.put(c, b"marker", &db.unsigned(revision).unwrap())
+                .unwrap();
+            assert_eq!(tx.commit(), Ok(revision));
+        }
+        drop(db);
+        disk.durable_image().unwrap()
+    }
+
+    pub(super) fn narrow(cap: usize) -> Limits {
+        // Scale only the explicit insufficient-budget case.
+        limits(if cap == 40 * MIB { 1024 } else { cap })
+    }
+
+    pub(super) fn audit(db: &Database, revision: u64, rounds: u64, changed: bool, catalog: bool) {
+        assert!(catalog);
+        assert_eq!(rounds, 4);
+        assert_eq!(db.snapshot().revision(), revision);
+        assert_eq!(db.retained_ids().unwrap(), [1]);
+        let old = db.retained_snapshot(1).unwrap();
+        assert_eq!(old.revision(), 4);
+        for (view, value) in [(old, 123), (db.snapshot(), 212)] {
+            assert_eq!(
+                view.get(db.collection_id(1), b"marker")
+                    .unwrap()
+                    .unwrap()
+                    .as_u64(),
+                Ok(value)
+            );
+        }
+        let probe = db.snapshot().get(db.collection_id(3), &[0]).unwrap();
+        assert_eq!(
+            probe.map(|p| p.map_get(b"seq").unwrap().unwrap().as_u64().unwrap()),
+            changed.then_some(5)
+        );
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn track(
+        name: &str,
+        db: &Database,
+        revision: u64,
+        rounds: u64,
+        changed: bool,
+        _: u128,
+        detail: &str,
+        catalog: bool,
+    ) {
+        audit(db, revision, rounds, changed, catalog);
+        assert!(!db.requires_recovery());
+        assert!(detail.contains("\"repeat_error\":\"Io\""));
+        CHECKS.with_borrow_mut(|log| log.push(name.into()));
+    }
+    pub(super) fn opened(_: &Path, file: &Path, name: &str, revision: u64, changed: bool) {
+        let db = Database::open_file(file, limits(CORE)).unwrap();
+        audit(&db, revision, 4, changed, true);
+        CHECKS.with_borrow_mut(|log| log.push(name.into()));
+    }
+    // A synchronous interruption uses a private unwind payload, never a
+    // kernel signal. Verify the engine actually stopped on the requested edge
+    // before returning the controller's expected process transcript.
+    use std::{io, os::unix::process::ExitStatusExt, process::ExitStatus};
+    pub(super) fn cut(event: CompactionEvent) {
+        std::panic::resume_unwind(Box::new(event));
+    }
+    pub(super) trait Interrupt {
+        fn trial(&self) -> io::Result<Reply>;
+    }
+    pub(super) struct Reply {
+        pub(super) stdout: Option<io::Cursor<Vec<u8>>>,
+        stopped: bool,
+    }
+    impl Reply {
+        pub(super) fn kill(&mut self) -> io::Result<()> {
+            assert!(self.stdout.is_none());
+            assert!(!self.stopped);
+            self.stopped = true;
+            Ok(())
+        }
+        pub(super) fn wait(self) -> io::Result<ExitStatus> {
+            assert!(self.stopped);
+            Ok(ExitStatus::from_raw(9))
+        }
+    }
+    impl Interrupt for Command {
+        fn trial(&self) -> io::Result<Reply> {
+            let args = self.get_args().collect::<Vec<_>>();
+            assert_eq!(args.len(), 6);
+            assert_eq!(args[2], "resilience-child");
+            let image = Path::new(args[1]);
+            assert_eq!(image, Path::new(args[0]).join("store.wdb"));
+            let step = args[3].to_str().unwrap().parse::<usize>().unwrap();
+            let occurrence = args[4].to_str().unwrap().parse::<usize>().unwrap();
+            let after = args[5].to_str().unwrap().parse::<bool>().unwrap();
+            let interruption =
+                std::panic::catch_unwind(|| child(image, step, occurrence, after)).unwrap_err();
+            let event = interruption
+                .downcast::<CompactionEvent>()
+                .unwrap_or_else(|reason| std::panic::resume_unwind(reason));
+            assert_eq!(event.step, STEPS[step]);
+            assert_eq!(event.after, after);
+            let line = format!("READY {step} {occurrence} {after}\n");
+            Ok(Reply {
+                stdout: Some(io::Cursor::new(line.into_bytes())),
+                stopped: false,
+            })
+        }
+    }
+    pub(super) fn finished(mode: &str) {
+        CHECKS.with_borrow_mut(|log| log.push(mode.into()));
+    }
+    #[cfg(test)]
+    mod tests_local {
+        use super::*;
+        #[test]
+        fn interrupted_compaction_checks_each_exchange_side_and_retries_exact_bytes() {
+            let scratch = crate::tests_local::Scratch::new("cut-copy");
+            let source = scratch.0.join("source.wdb");
+            let image = seed();
+            fs::write(&source, &image).unwrap();
+            for (publish, mode, cases) in [
+                (true, "maintenance-publish", 16),
+                (false, "maintenance-copy", 36),
+            ] {
+                let dir = scratch.0.join(mode);
+                maintenance(&dir, &source, publish);
+                let checks = CHECKS.take();
+                assert_eq!(checks[0], "control");
+                assert_eq!(checks.last().map(String::as_str), Some(mode));
+                assert_eq!(checks.len(), 2 + cases * 2);
+                let mut seen = std::collections::BTreeSet::new();
+                for group in checks[1..checks.len() - 1].chunks_exact(2) {
+                    let name = group[0].strip_prefix("killed_").unwrap();
+                    assert_eq!(group[1], format!("retried_{name}"));
+                    assert!(seen.insert(name));
+                }
+                let steps = if publish { 9..17 } else { 0..9 };
+                for step in steps {
+                    for side in ["before", "after"] {
+                        assert!(seen.contains(format!("s{step}_n0_{side}").as_str()));
+                    }
+                }
+                assert_eq!(fs::read_dir(dir).unwrap().count(), 1);
+                assert_eq!(fs::read(&source).unwrap(), image);
+            }
+        }
+        #[test]
+        fn replay_recovery_keeps_each_durable_head_and_its_retained_marker() {
+            let scratch = crate::tests_local::Scratch::new("double-failure");
+            let source = scratch.0.join("source.wdb");
+            let image = seed();
+            fs::write(&source, &image).unwrap();
+            for initial in [2, 1, 3, 5] {
+                let dir = scratch.0.join(initial.to_string());
+                recovery(&dir, &source, initial);
+                let log = CHECKS.take();
+                let mut expected = vec![];
+                for second in 0..9 {
+                    for durability in ["drop", "persist"] {
+                        for phase in ["recovered", "retried"] {
+                            expected.push(format!("{phase}_i{initial}_f{second}_{durability}"));
+                        }
+                    }
+                }
+                assert_eq!(log, expected);
+                assert_eq!(fs::read_dir(dir).unwrap().count(), 0);
+                assert_eq!(fs::read(&source).unwrap(), image);
+            }
         }
     }
 }

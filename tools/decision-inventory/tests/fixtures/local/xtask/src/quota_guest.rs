@@ -135,7 +135,11 @@ CapAmb: 0000
         }
         fn probe(&self, mode: Mode) -> Value {
             let row = self.invoke(mode, CHUNK, None);
-            assert!(row.is_ok(), "{mode:?}: {row:?}");
+            assert_eq!(
+                row.as_ref().err().map(|e| format!("{e:#}")),
+                None,
+                "{mode:?}"
+            );
             row.unwrap()
         }
     }

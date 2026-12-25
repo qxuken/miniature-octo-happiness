@@ -95,8 +95,11 @@ int wdb_file_compact(const uint8_t *p, size_t n, uint64_t *before, uint64_t *aft
             (Some("other"), None, "source_id mismatch"),
             (None, Some(0), "feature mask mismatch"),
         ] {
-            let error = smoke(&library, id, mask).unwrap_err();
-            assert!(error.to_string().contains(reason), "{error}");
+            let result = smoke(&library, id, mask);
+            assert!(
+                matches!(&result,Err(error) if error.to_string().contains(reason)),
+                "{result:?}"
+            );
         }
         Ok(())
     }

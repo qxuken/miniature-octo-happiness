@@ -123,6 +123,14 @@ mod offline_calendar {
         use super::*;
         use crate::serialization_scale::offline_tools::{script, setup};
         use crate::support::Scratch;
+        #[test]
+        fn empty_and_single_month_samples_have_distinct_summaries() {
+            assert_eq!(distribution(std::iter::empty()), Value::Null);
+            assert_eq!(
+                distribution([42].into_iter()),
+                json!({"count":1,"min":42,"median":42,"p95":42,"p99":42,"max":42})
+            );
+        }
 
         #[test]
         fn offline_month_binds_a_prebuilt_binary_and_explicit_server() -> Result<()> {

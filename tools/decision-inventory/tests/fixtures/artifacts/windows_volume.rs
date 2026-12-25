@@ -53,7 +53,17 @@ mod offline {
         let root = path.parent().unwrap().parent().unwrap().join("drive");
         fs::create_dir(&root)?;
         fs::write(root.join("capacity"), bytes.to_string())?;
-        fs::write(path, b"inert")?;
+        if PHASE.get() == "remove" {
+            fs::create_dir(path)?;
+        } else {
+            fs::write(path, b"inert")?;
+        }
+        if PHASE.get() == "script" {
+            fs::write(path.with_file_name("format.txt"), "occupied")?;
+        }
+        if PHASE.get() == "existing" {
+            fs::write(root.join("weekend-test"), "occupied")?;
+        }
         Ok(Disk)
     }
     pub(super) fn attach(_: &Disk) -> u32 {
@@ -121,6 +131,7 @@ mod offline {
             script.starts_with("select disk 7\r\n") && script.ends_with("assign letter=Z\r\n"),
             "wrong selection"
         );
+        ensure!(PHASE.get() != "format", "formatter failed");
         proof["offline_formatter"] = json!(true);
         Ok(())
     }
@@ -155,11 +166,36 @@ mod tests_artifacts {
             matches!(phase, "ok" | "lag"),
             "{phase}: {result:?}"
         );
-        assert_eq!(called, matches!(phase, "ok" | "lag" | "test" | "detach"));
+        assert_eq!(
+            called,
+            matches!(phase, "ok" | "lag" | "test" | "detach" | "remove")
+        );
         if phase != "occupied" {
-            assert_eq!(proof["volume_cleanup"]["verified"], phase != "detach");
+            assert_eq!(
+                proof["volume_cleanup"]["verified"],
+                !matches!(phase, "detach" | "remove")
+            );
         }
-        assert!(!tmp.path().join("volume/owned.vhd").try_exists()?);
+        let image = tmp.path().join("volume/owned.vhd");
+        if phase == "remove" {
+            assert!(image.is_dir());
+            assert!(proof["volume_cleanup"]["remove_error"].is_string());
+            assert!(proof["volume_cleanup"]["verify_error"].is_string());
+        } else {
+            assert!(!image.try_exists()?);
+        }
+        if phase == "script" {
+            assert_eq!(
+                fs::read_to_string(tmp.path().join("volume/format.txt"))?,
+                "occupied"
+            );
+        }
+        if phase == "existing" {
+            assert_eq!(
+                fs::read_to_string(tmp.path().join("drive/weekend-test"))?,
+                "occupied"
+            );
+        }
         Ok(())
     }
     #[test]
@@ -186,6 +222,14 @@ mod tests_artifacts {
             "detach",
         ] {
             trial(phase, Capacity::Append)?;
+        }
+        Ok(())
+    }
+    #[test]
+    fn offline_existing_inputs_and_failed_retirement_are_never_accepted() -> Result<()> {
+        for phase in ["script", "format", "existing", "remove"] {
+            let result = trial(phase, Capacity::Append);
+            assert!(result.is_ok(), "{phase}: {result:?}");
         }
         Ok(())
     }

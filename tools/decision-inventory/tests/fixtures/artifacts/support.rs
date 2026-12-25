@@ -3,6 +3,48 @@ mod tests_artifacts {
     use super::*;
     use std::os::unix::ffi::OsStringExt;
     #[test]
+    fn qualification_inventory_prunes_nested_builds_and_only_exact_names() -> Result<()> {
+        let tmp = Scratch::new(&env::temp_dir(), "skip-paths")?;
+        let root = tmp.path();
+        fs::create_dir_all(root.join("nested/cargo-target"))?;
+        fs::write(root.join("nested/cargo-target/data"), "build")?;
+        fs::write(root.join("nested/cargo-target-old"), "ordinary")?;
+        let build = "nested/cargo-target/data";
+        let other = "nested/cargo-target-old";
+        for (skip, expected) in [
+            (vec![], vec![build, other]),
+            (vec!["cargo-target"], vec![other]),
+            (vec!["nested/cargo-target"], vec![other]),
+            (vec!["cargo-target-old"], vec![build, other]),
+            (vec!["nested"], vec![]),
+        ] {
+            let inventory = qualification_inventory(root, &skip)?;
+            let files: BTreeMap<_, _> = expected
+                .into_iter()
+                .map(|name| (name.to_owned(), sha(&root.join(name)).unwrap()))
+                .collect();
+            assert_eq!(inventory, files);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn bounded_capture_accepts_utf8_values_without_recording_them() -> Result<()> {
+        let tmp = Scratch::new(&env::temp_dir(), "capture-value")?;
+        let mut run = Run::new(tmp.path().into());
+        run.env = BTreeMap::from([(path("MESSAGE"), path("fixture ✓"))]);
+        let result = run.bounded_capture(&cmd(["/bin/sh", "-c", r#"printf '%s' "$MESSAGE""#]), 5.);
+        assert_eq!(result.ok().as_deref(), Some("fixture ✓"));
+        assert_eq!(run.commands.len(), 1);
+        assert!(
+            !serde_json::json!(run.commands)
+                .to_string()
+                .contains("fixture")
+        );
+        Ok(())
+    }
+
+    #[test]
     fn bounded_capture_rejects_invalid_environment_and_output_at_distinct_boundaries() -> Result<()>
     {
         let tmp = Scratch::new(&env::temp_dir(), "bounded-encoding")?;
@@ -45,6 +87,53 @@ mod tests_artifacts {
         fs::write(&file, "untouched")?;
         assert!(Scratch::new(&file, "invalid").is_err());
         assert_eq!(fs::read_to_string(file)?, "untouched");
+        Ok(())
+    }
+
+    #[test]
+    fn inventories_distinguish_nested_manifests_nonfiles_and_pruned_builds() -> Result<()> {
+        // Keep the Unix socket address below sockaddr_un on both hosts.
+        let tmp = Scratch::new(Path::new("/tmp"), "inventory")?;
+        let root = tmp.path();
+        fs::create_dir_all(root.join("docs/cargo-target"))?;
+        for file in [
+            "manifest.json",
+            "docs/manifest.json",
+            "docs/cargo-target/log",
+            "cargo-target-copy",
+        ] {
+            fs::write(root.join(file), file)?;
+        }
+        let socket = root.join("channel");
+        let listener = std::os::unix::net::UnixListener::bind(&socket)?;
+        let hashed = hash_tree(root)?;
+        assert_eq!(hashed.len(), 3);
+        assert_eq!(
+            hashed["docs/manifest.json"],
+            sha(&root.join("docs/manifest.json"))?
+        );
+        assert!(!hashed.contains_key("channel") && !hashed.contains_key("manifest.json"));
+        assert!(qualification_inventory(root, &[]).is_err());
+        drop(listener);
+        fs::remove_file(socket)?;
+        for (skip, nested, pruned) in [
+            (vec![], true, true),
+            (vec!["docs"], false, false),
+            (vec!["cargo-target"], true, false),
+        ] {
+            let inventory = qualification_inventory(root, &skip)?;
+            assert_eq!(inventory.contains_key("docs/manifest.json"), nested);
+            assert_eq!(inventory.contains_key("docs/cargo-target/log"), pruned);
+            assert!(
+                inventory.contains_key("cargo-target-copy")
+                    && inventory.contains_key("manifest.json")
+            );
+        }
+        let blocked = Scratch::new(root, "invalid\0name");
+        assert!(blocked.is_err_and(|e| {
+            e.downcast_ref::<std::io::Error>()
+                .is_some_and(|e| e.kind() == std::io::ErrorKind::InvalidInput)
+        }));
         Ok(())
     }
 }

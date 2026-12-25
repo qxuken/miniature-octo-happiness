@@ -173,6 +173,20 @@ fn later(message: &str) -> bool {
 }
 
 struct Returned(usize, usize, bool, Option<String>);
+
+// Preserve the callback verdict at its own return, but let its controller
+// retire any helper before delivering the verdict to the fixture.
+#[derive(Default)]
+pub struct Pending(Cell<Option<Returned>>);
+impl Pending {
+    pub fn retired<T>(&self, value: T) -> T {
+        if let Some(event) = self.0.take() {
+            resume_unwind(Box::new(event));
+        }
+        value
+    }
+}
+
 impl Frame {
     pub fn after<T>(&self, site: usize, value: T) -> T {
         if self.selected.get().is_some_and(|(id, _)| id == site) {
@@ -181,6 +195,12 @@ impl Frame {
         value
     }
     pub fn finish<T: Outcome>(&self, result: T) -> T {
+        self.record(result, None)
+    }
+    pub fn callback<T: Outcome>(&self, pending: &Pending, result: T) -> T {
+        self.record(result, Some(pending))
+    }
+    fn record<T: Outcome>(&self, result: T, pending: Option<&Pending>) -> T {
         if let Some((site, mode)) = self.selected.get() {
             let continued = self.continued.get();
             let [expected, substituted] = self.labels.take().unwrap();
@@ -194,9 +214,12 @@ impl Frame {
                 }
             });
             if mode != 0 {
-                // Stop this fault trial at the owner's return. The fixture
-                // catches only our private payload, after unwinding its locals.
-                resume_unwind(Box::new(Returned(site, mode, continued, message)))
+                let event = Returned(site, mode, continued, message);
+                if let Some(pending) = pending {
+                    assert!(pending.0.replace(Some(event)).is_none());
+                    return result;
+                }
+                resume_unwind(Box::new(event))
             }
             if continued {
                 match message.as_deref() {
