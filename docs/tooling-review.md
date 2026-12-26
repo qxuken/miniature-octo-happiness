@@ -306,6 +306,30 @@ replays accept only `tests_local` witnesses. The fixtures use small
 databases, fixed digest expectations and private scratch directories.
 The near-cap benchmarks and quota campaigns still require separate runs.
 
+### Detect missing comparisons
+
+An edit can skip a verification loop and every assertion inside it.
+For selected model tests and the calendar driver, the disposable build
+redirects unqualified `assert!` and `assert_eq!` calls through
+[forwarding macros](../tools/decision-inventory/tests/trace/checked.rs).
+They run the original check once, then record the argument text on the
+calling thread while collection is active. Only the macro path changes.
+Its width stays fixed so the original operand offsets remain valid.
+Appended test assertions and nested modules stay outside the rewrite.
+
+Derive counts from the input sequence. For example, the calendar fixture
+expects eight current task lookups plus eight per retained day. The
+namespace fixture expects three persistence layers per publication and
+none after a refused lease. Choose a distinct expression prefix without
+whitespace. A missing, extra or renamed comparison fails the test.
+The counter has no access to the selected mutation. Counts supplement
+the value checks and never supply missing natural branch outcomes.
+
+The namespace replay runs once in a separate test process during
+observation. This gives it a fresh shared fixture image even when other
+tests would initialize the same `OnceLock` first. The parallel suite
+excludes that one test and the summary counts it once.
+
 ### Offline controller inputs
 
 The [adapter](../tools/decision-inventory/tests/trace.rs) checks each

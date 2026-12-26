@@ -465,8 +465,17 @@ impl FixtureTask for Run {
             "unexpected smoke arguments"
         );
         let lib = Path::new(&args[1]);
+        let library = if self
+            .env
+            .get(std::ffi::OsStr::new("MODE"))
+            .is_some_and(|m| m == "windows-dependencies")
+        {
+            "weekend_db.dll"
+        } else {
+            Platform::host()?.library()
+        };
         ensure!(
-            lib.file_name() == Some(std::ffi::OsStr::new(Platform::host()?.library()))
+            lib.file_name() == Some(std::ffi::OsStr::new(library))
                 && lib.parent() == self.log_dir.as_deref()
                 && fs::read(lib)? == b"inert",
             "unexpected smoke input"

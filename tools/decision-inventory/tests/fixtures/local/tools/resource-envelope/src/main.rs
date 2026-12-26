@@ -1,3 +1,25 @@
+// Per-read receipts distinguish an omitted root or key from successfully
+// checking every historical value, even when verification returns unit.
+#[cfg(test)]
+thread_local! {
+    static READS: std::cell::RefCell<Vec<(u64, Option<u64>)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
+trait RecordRead {
+    fn see(&self, c: weekend_db::CollectionId, key: &[u8]) -> weekend_db::Result<Option<Value>>;
+}
+
+#[cfg(test)]
+impl RecordRead for Snapshot<'_> {
+    fn see(&self, c: weekend_db::CollectionId, key: &[u8]) -> weekend_db::Result<Option<Value>> {
+        let value = self.get(c, key)?;
+        let id = (key != b"nested").then(|| u64::from_le_bytes(key.try_into().unwrap()));
+        READS.with_borrow_mut(|log| log.push((self.revision(), id)));
+        Ok(value)
+    }
+}
+
 #[cfg(test)]
 mod tests_local {
     use super::*;
@@ -28,14 +50,21 @@ mod tests_local {
             assert_eq!(tx.commit(), Ok(2 * epoch));
             assert_eq!(db.retain_snapshot(&db.snapshot()), Ok(epoch));
         }
+        let expected: Vec<_> = std::iter::once((129, None))
+            .chain((1..=64).map(|id| (2 * id, None)))
+            .collect();
         verify_nested(&db, true, 129);
+        assert_eq!(READS.take(), expected);
         verify_nested_known(&db, true, 129, false);
+        assert_eq!(READS.take(), expected);
         // FNV-1a over the 8192-byte leaves for epochs 64, 1 and 2.
         assert_eq!(digest(&db, false, 2), 0xbfe5_eafe_8928_ac56);
         for id in 1..=64 {
             db.release_retained(id).unwrap();
         }
+        READS.take();
         verify_nested(&db, false, 193);
+        assert_eq!(READS.take(), [(193, None)]);
         assert_eq!(digest(&db, false, 0), 0x4ac4_1cf4_c011_c6f5);
     }
 
@@ -189,6 +218,11 @@ mod tests_local {
         drop(db);
         let db = Database::open_file(&path, limits(LARGE_CORE)).unwrap();
         verify_large(&db, 8, 17);
+        let mut expected: Vec<_> = (1..=8).map(|k| (17, Some(k))).collect();
+        for id in 1..=8 {
+            expected.extend((1..=id).map(|k| (2 * id, Some(k))));
+        }
+        assert_eq!(READS.take(), expected);
         event("reachable_reopen", &db, &path, 0, "{}");
         let rows = REPORT.take();
         assert_eq!(rows.len(), 1);

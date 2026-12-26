@@ -174,6 +174,20 @@ fn call(
 mod tests_local {
     use super::*;
     #[test]
+    fn offline_disk_identity_requires_one_or_more_ascii_digits_and_no_partition() {
+        for name in [
+            "/dev/disk",
+            "/dev/disk7s1",
+            "/dev/diskA",
+            "/dev/disk３",
+            "disk11",
+        ] {
+            assert!(!whole_disk(name), "{name}");
+        }
+        assert!(whole_disk("/dev/disk11"));
+    }
+
+    #[test]
     fn offline_remount_rechecks_the_same_device_before_final_cleanup() -> Result<()> {
         let tmp = Scratch::new(&std::env::temp_dir(), "image-replay")?;
         let output = tmp.path();

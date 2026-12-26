@@ -377,6 +377,21 @@ mod proc_rows {
     thread_local! {
         static ROWS:RefCell<Vec<(String,io::Result<Vec<u8>>)>>=const {RefCell::new(Vec::new())};
     }
+    thread_local! {
+        static STATUS:RefCell<Option<(u32,io::Result<String>)>>=const {RefCell::new(None)};
+    }
+    pub(super) fn set_status(pid: u32, row: io::Result<String>) {
+        assert!(STATUS.replace(Some((pid, row))).is_none());
+    }
+    pub(super) fn active() -> bool {
+        STATUS.with_borrow(Option::is_some)
+    }
+    pub(super) fn status(pid: u32) -> io::Result<String> {
+        let (owner, result) = STATUS.take().expect("unrequested status");
+        assert_eq!(owner, pid);
+        result
+    }
+
     pub(super) fn install(rows: Vec<(String, io::Result<Vec<u8>>)>) {
         ROWS.set(rows)
     }
@@ -457,6 +472,47 @@ mod tests_local {
             (2, 3 * kib, 5 * kib)
         );
         assert!(matches!(linux_rss(me + 6), Ok(None)));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn linux_rss_rejects_a_malformed_member_even_after_a_valid_leader() {
+        let me = std::process::id() as i32;
+        proc_rows::install(vec![
+            stat_row(me, "S", 1, me, "2"),
+            ((me + 1).to_string(), Ok(b"malformed".to_vec())),
+        ]);
+        let result = linux_rss(me);
+        assert_eq!(
+            result.err().map(|e| format!("{e:#}")),
+            Some(format!("process {} stat: missing comm", me + 1))
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn linux_status_separates_a_retired_process_from_an_unreadable_one() {
+        let pid = 451;
+        for (text, expected) in [
+            ("Name:\tdemo\nVmRSS:\t217 kB\nRssFile:\t80 kB", Some(217)),
+            ("RssFile:\t80 kB", None),
+            ("VmRSS:\tbad kB", None),
+        ] {
+            proc_rows::set_status(pid, Ok(text.to_owned()));
+            assert_eq!(System.rss(pid).ok(), Some(expected));
+        }
+        proc_rows::set_status(pid, Err(io::ErrorKind::NotFound.into()));
+        assert_eq!(System.rss(pid).ok(), Some(None));
+        proc_rows::set_status(pid, Err(io::ErrorKind::PermissionDenied.into()));
+        let observed = System.rss(pid);
+        assert_eq!(
+            observed
+                .err()
+                .and_then(|e| e.downcast::<io::Error>().ok())
+                .map(|e| e.kind()),
+            Some(io::ErrorKind::PermissionDenied)
+        );
+        assert!(!proc_rows::active());
     }
 
     #[cfg(target_os = "macos")]

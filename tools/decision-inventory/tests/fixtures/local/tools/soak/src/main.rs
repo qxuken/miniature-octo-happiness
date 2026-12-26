@@ -1,0 +1,160 @@
+// Keep the two real writers, readers, database files and maintenance calls.
+// Only argv, updates per round, run duration clock and output are under fixture control.
+#[cfg(all(test, unix))]
+use soak::{TraceRead, note};
+
+#[cfg(all(test, unix))]
+mod soak {
+    use super::*;
+    use std::cell::RefCell;
+    type Reads = Vec<(u64, [u8; 3])>;
+    thread_local! {
+        pub(super) static ARGS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+        pub(super) static LINES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+        pub(super) static READS: RefCell<Option<Reads>> = const { RefCell::new(None) };
+    }
+    pub(super) fn args() -> impl Iterator<Item = String> {
+        ARGS.take().into_iter()
+    }
+    pub(super) fn elapsed() -> Duration {
+        Duration::from_secs(LINES.with_borrow(|l| l.len()) as u64)
+    }
+    macro_rules! note { ($($arg:tt)*) => {{let s=format!($($arg)*);soak::LINES.with_borrow_mut(|l|l.push(s));}} }
+    pub(super) use note;
+    // Record successful reads on the verifying thread only. Reader thread
+    // counts depend on scheduling and are deliberately outside this oracle.
+    pub(super) trait TraceRead {
+        fn see(&self, c: weekend_db::CollectionId, key: &[u8])
+        -> weekend_db::Result<Option<Value>>;
+    }
+    impl TraceRead for Snapshot<'_> {
+        fn see(
+            &self,
+            c: weekend_db::CollectionId,
+            key: &[u8],
+        ) -> weekend_db::Result<Option<Value>> {
+            let value = self.get(c, key)?;
+            READS.with_borrow_mut(|reads| {
+                if let Some(r) = reads {
+                    r.push((self.revision(), key.try_into().unwrap()));
+                }
+            });
+            Ok(value)
+        }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests_local {
+    use super::*;
+    use std::{fs, path::PathBuf};
+
+    struct Scratch(PathBuf);
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn counter_and_repeated_payload_have_distinct_physical_shapes() {
+        let db = Database::new().unwrap();
+        assert_eq!(record(&db, 1, 3, 400, false).as_u64(), Ok(400));
+        let nested = record(&db, 1, 3, 400, true);
+        assert_eq!(nested.len(), Ok(2));
+        let mut expected = (400_u64..416)
+            .flat_map(u64::to_le_bytes)
+            .collect::<Vec<_>>();
+        expected[126..].copy_from_slice(&[1, 3]);
+        for key in [b"a", b"b"] {
+            assert_eq!(
+                nested.map_get(key).unwrap().unwrap().as_bytes().unwrap(),
+                expected
+            );
+        }
+    }
+
+    fn exercise(nested: bool, seconds: u64, maximum: u64) {
+        let path =
+            std::env::temp_dir().join(format!("soak-{}-{seconds}-{maximum}", std::process::id()));
+        fs::create_dir(&path).unwrap();
+        let scratch = Scratch(path);
+        let dir = scratch.0.join("new");
+        let mut args = vec![
+            "soak".into(),
+            dir.to_str().unwrap().into(),
+            seconds.to_string(),
+            maximum.to_string(),
+            "3".into(),
+        ];
+        if nested {
+            args.push("--nested".into());
+        }
+        soak::ARGS.set(args);
+        soak::READS.set(Some(vec![]));
+        main();
+        let rounds = seconds.min(maximum);
+        let lines = soak::LINES.take();
+        assert_eq!(lines.len() as u64, rounds + 1);
+        let reads = soak::READS.take().unwrap();
+        // 2 seed revisions. Each round has two writers, a bookmark and
+        // (from round nine on) one eviction. Enumerate both sides of each
+        // row in every view, including the evicted yet still-live snapshot.
+        let mut expected = vec![];
+        let mut check = |revision| {
+            for writer in [0, 1] {
+                for slot in [0, 1, 2] {
+                    for side in [0, 1] {
+                        expected.push((revision, [writer, side, slot]));
+                    }
+                }
+            }
+        };
+        let mut head = 2;
+        let mut markers = VecDeque::new();
+        for n in 1..=rounds {
+            check(head);
+            head += 4;
+            markers.push_back(head);
+            head += 1;
+            if n > 8 {
+                check(markers.pop_front().unwrap());
+                head += 1;
+            }
+            // Current image before and after compaction, backup and restore.
+            for _ in 0..4 {
+                check(head);
+                for &revision in &markers {
+                    check(revision);
+                }
+            }
+            let line = &lines[n as usize - 1];
+            assert!(line.starts_with(&format!("{{\"round\":{n},\"records\":12,")));
+            assert_eq!(line.contains("\"nested_bytes\":128,"), nested);
+            assert!(line.contains(&format!("\"revision\":{head},")));
+            assert!(line.contains(&format!("\"retained\":{},", markers.len())));
+        }
+        assert_eq!(reads, expected);
+        assert!(lines.last().unwrap().starts_with("{\"complete\":true,"));
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        let db = Database::open_file(dir.join("live.db"), limits()).unwrap();
+        assert_eq!(db.snapshot().revision(), head);
+        let ids = db.retained_ids().unwrap();
+        assert_eq!(
+            ids,
+            (rounds.saturating_sub(7).max(1)..=rounds).collect::<Vec<_>>()
+        );
+        for (id, revision) in ids.into_iter().zip(markers) {
+            assert_eq!(db.retained_snapshot(id).unwrap().revision(), revision);
+        }
+    }
+
+    #[test]
+    fn stop_at_duration_before_round_cap() {
+        exercise(false, 2, 3);
+    }
+    #[test]
+    fn turnover_after_nine_nested_rounds_releases_only_the_oldest_bookmark() {
+        exercise(true, 10, 9);
+    }
+}

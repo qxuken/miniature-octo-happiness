@@ -113,8 +113,8 @@ mod offline {
             }
             match self.mode.as_str() {
                 "pending" if self.polls == 1 || self.polls == 3 => Ok(None),
-                "active" if !self.killed => Ok(None),
-                "active" => Ok(Some(Exit(JOB_TERMINATION_EXIT as i32))),
+                "active" | "active-error" if !self.killed => Ok(None),
+                "active" | "active-error" => Ok(Some(Exit(JOB_TERMINATION_EXIT as i32))),
                 "wait" => Err(io::Error::other("poll error")),
                 "rejected" => Ok(Some(Exit(7))),
                 _ => Ok(Some(Exit(0))),
@@ -139,7 +139,7 @@ mod offline {
         Ok(Child {
             stdout: Some(Cursor::new(output.as_bytes().to_vec())),
             stderr: Some(match mode {
-                "pipe-error" => Diagnostics::Error,
+                "pipe-error" | "active-error" => Diagnostics::Error,
                 "pipe-panic" => Diagnostics::Panic,
                 _ => Diagnostics::Data(Cursor::new(b"diag".to_vec())),
             }),
@@ -179,6 +179,64 @@ mod tests_artifacts {
         Ok(r)
     }
     #[test]
+    fn offline_inline_drain_tracks_every_source_and_sink_outcome() {
+        reader::scoped(reader::Mode::Inline, check_drain_outcomes);
+    }
+
+    #[test]
+    fn offline_reader_retirement_requires_both_finished_handles_before_deadline() -> Result<()> {
+        for mode in [reader::Mode::Delayed, reader::Mode::Expired] {
+            let r = reader::scoped(mode, || observe("ok", "pipe-clock", 6, false))?;
+            assert_eq!(r.exit, Some(0));
+            assert_eq!(r.cleanup_verified, mode == reader::Mode::Delayed);
+            if mode == reader::Mode::Expired {
+                assert_eq!(
+                    r.failure.as_deref(),
+                    Some("command pipes remain open; command pipes remain open")
+                );
+            } else {
+                assert!(r.qualifies(false));
+            }
+        }
+        let expired = reader::scoped(reader::Mode::Expired, || {
+            observe("pending", "pending-clock", 6, false)
+        })?;
+        assert!(!expired.cleanup_verified);
+        assert!(
+            expired
+                .failure
+                .as_deref()
+                .is_some_and(|s| s.contains("child retirement failed: Ok(None)"))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn offline_capture_errors_stop_active_polling_before_timeout() -> Result<()> {
+        for (mode, limit, reason) in [
+            ("active", 3, "command output limit"),
+            ("active-error", 6, "pipe capture: broken diagnostics"),
+        ] {
+            let scratch = Scratch::new(&std::env::temp_dir(), "capture-first")?;
+            let request = Request {
+                argv: &cmd([mode]),
+                cwd: scratch.path(),
+                env: &BTreeMap::new(),
+                stdout: &scratch.path().join("out"),
+                stderr: &scratch.path().join("err"),
+                timeout: 0.,
+                maximum: limit,
+            };
+            let r = reader::scoped(reader::Mode::Inline, || run(&request, None))?;
+            assert_eq!(r.exit, Some(JOB_TERMINATION_EXIT.into()));
+            assert_eq!(r.failure.as_deref(), Some(reason));
+            assert!(r.cleanup_verified && !r.timed_out);
+            assert_eq!(r.output_exceeded, mode == "active");
+        }
+        Ok(())
+    }
+
+    #[test]
     fn offline_capture_failure_on_second_reader_changes_the_report() -> Result<()> {
         let scratch = Scratch::new(&std::env::temp_dir(), "reader-failure")?;
         for (mode, reason, clean) in [
@@ -209,6 +267,10 @@ mod tests_artifacts {
 
     #[test]
     fn offline_drain_distinguishes_read_write_flush_and_overflow() {
+        check_drain_outcomes();
+    }
+
+    fn check_drain_outcomes() {
         use std::io;
         struct Source {
             reads: usize,
@@ -348,5 +410,73 @@ mod tests_artifacts {
         }
         assert!(capture_private(&cmd(["rejected"]), cwd, &env, 1.).is_err());
         Ok(())
+    }
+}
+
+// Existing threaded tests still use real readers. Separate transcript tests
+// run in memory on the fixture thread so they can inspect every read, control
+// exactly when a completion becomes visible and check the retirement deadline.
+#[cfg(unix)]
+mod reader {
+    use super::*;
+    use std::cell::Cell;
+    #[derive(Clone, Copy, PartialEq)]
+    pub(super) enum Mode {
+        Threaded,
+        Inline,
+        Delayed,
+        Expired,
+    }
+    thread_local! {
+        static MODE: Cell<Mode> = const { Cell::new(Mode::Threaded) };
+    }
+    pub(super) fn scoped<T>(mode: Mode, f: impl FnOnce() -> T) -> T {
+        struct Restore(Mode);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                MODE.set(self.0);
+            }
+        }
+        let _guard = Restore(MODE.replace(mode));
+        f()
+    }
+    pub(super) fn time() -> Instant {
+        let now = Instant::now();
+        if MODE.get() == Mode::Expired {
+            now + Duration::from_secs(6)
+        } else {
+            now
+        }
+    }
+    pub(super) enum JoinHandle<T> {
+        Threaded(thread::JoinHandle<T>),
+        Inline(T, Cell<usize>),
+    }
+    impl<T> JoinHandle<T> {
+        pub(super) fn is_finished(&self) -> bool {
+            match self {
+                Self::Threaded(t) => t.is_finished(),
+                Self::Inline(_, pending) => {
+                    let polls = pending.get();
+                    pending.set(polls.saturating_sub(1));
+                    polls == 0
+                }
+            }
+        }
+        pub(super) fn join(self) -> thread::Result<T> {
+            match self {
+                Self::Threaded(t) => t.join(),
+                Self::Inline(value, _) => Ok(value),
+            }
+        }
+    }
+    pub(super) fn spawn<T: Send + 'static>(
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> JoinHandle<T> {
+        match MODE.get() {
+            Mode::Threaded => JoinHandle::Threaded(thread::spawn(work)),
+            Mode::Inline => JoinHandle::Inline(work(), Cell::new(0)),
+            Mode::Delayed | Mode::Expired => JoinHandle::Inline(work(), Cell::new(2)),
+        }
     }
 }

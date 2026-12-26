@@ -64,11 +64,30 @@ mod tests_workloads {
                 )
                 .unwrap();
             };
+            // Keep the event count fixed. An omitted check of any single
+            // start/end pair must be visible independently of length checks.
+            assert!(validate_events(&events, case).is_ok());
+            for index in (1..events.len()).step_by(2) {
+                let mut wrong = events.clone();
+                wrong[index]["phase"] = json!("out of order");
+                let phase = events[index]["phase"].as_str().unwrap();
+                assert_eq!(
+                    validate_events(&wrong, case).err().map(|e| e.to_string()),
+                    Some(format!("invalid workload phase sequence: {phase}"))
+                );
+            }
             write(&events);
             let observed = observe(&mut c, shell, case, &input, &label).unwrap();
             assert!(!c.sample_rss);
             assert_eq!(observed["events"], json!(events));
             assert_eq!(observed["requested_roots"], json!(case.roots));
+            let cmd = c.evidence["commands"].as_array().unwrap().last().unwrap();
+            let expected = if case.shared {
+                json!(["/bin/sh", "shared", "8", input, "1"])
+            } else {
+                json!(["/bin/sh", "distinct", "2048", input])
+            };
+            assert_eq!(cmd["argv"], expected);
             let file = c.output.join(format!("{label}.stdout.log"));
             assert_eq!(observed["log_sha256"], sha(&file).unwrap());
             assert_eq!(observed["exit"], 0);
@@ -86,6 +105,41 @@ mod tests_workloads {
                     .contains("missing or extra workload phases")
             );
             assert!(!c.sample_rss);
+        }
+    }
+    #[test]
+    fn paired_images_require_all_fields_and_both_positive_sizes() {
+        let complete = json!({"width":128,"epochs":8,"limited_at":0,"shared":true,
+            "before_bytes":4096,"after_bytes":2048,"verified":true});
+        assert!(paired(&complete, &complete).is_ok());
+        for key in [
+            "width",
+            "epochs",
+            "limited_at",
+            "shared",
+            "before_bytes",
+            "after_bytes",
+            "verified",
+        ] {
+            let mut missing = complete.clone();
+            missing.as_object_mut().unwrap().remove(key);
+            let expected = format!("paired oracle differs: {key}");
+            for left in [&complete, &missing] {
+                assert_eq!(
+                    paired(left, &missing).err().map(|e| e.to_string()).as_ref(),
+                    Some(&expected)
+                );
+            }
+        }
+        for key in ["before_bytes", "after_bytes"] {
+            for value in [json!(0), json!(3.5), json!(-1)] {
+                let mut bad = complete.clone();
+                bad[key] = value;
+                assert_eq!(
+                    paired(&bad, &bad).err().map(|e| e.to_string()).as_deref(),
+                    Some("non-integral image size")
+                );
+            }
         }
     }
     #[test]
@@ -215,6 +269,11 @@ if test "$1" = -V; then echo cargo-fixture; exit 0;fi
 test "$1" = build
 while test "$1" != --target-dir; do shift; done
 mkdir -p "$2/release"
+case $2 in
+*/instrumented/cargo-target) test "$#" = 4 && test "$3" = --features && test "$4" = probe || exit 1 ;;
+*/clean/cargo-target) test "$#" = 2 || exit 1 ;;
+*) exit 1 ;;
+esac
 cp "$FIXTURES/emit" "$2/release/weekend-serialization-scale"
 "#,
         );

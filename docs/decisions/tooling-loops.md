@@ -150,6 +150,15 @@ The macOS pressure controller uses scripted command receipts and private files. 
 | `examples/crdt_policy_migration.rs` | `22b9e35114d1f922a01bb04bb252f255c74f63239e16354bc3f8e71172f48d2a` |
 | `xtask/src/abi.rs` | `f7f089dfd602962861fe05505d6e0938c64cbc85098ef1677f555fb118a7df7a` |
 | `xtask/src/quota_append.rs` | `d5990604414837b4892388b794167d8dc3d34e07073782d88d6ed022643b8c55` |
+| `fuzz/src/adversarial.rs` | `6f5ba52ac952a27254b11d549e285881bfc77790a00f064cb70d7633193187ab` |
+| `fuzz/src/history.rs` | `e0dd4f80613e9d92a5245d0349055ac64f76aae50af0e8f846ae530365459732` |
+| `fuzz/src/namespace.rs` | `4b6255be88ad490dcdbf0d37bcac5f7220d7027348419b863add6675b9ca1568` |
+| `fuzz/src/typed.rs` | `24b7fe87c47222a7a7db431cda2bcf7d9df6c8884c8e22b78385caa1cc1dbbb0` |
+| `fuzz/src/values.rs` | `b3330f3d996c0f2bd5932c11e169195a5e19258915bfda8f08b97352b4ce896c` |
+| `tools/monthly_workload.rs` | `693a87afddca4922dea6504ce7df666691c991011db24a6d282c1e0470e36ebf` |
+| `tools/serialization-scale/examples/cache-forks.rs` | `e504d96c0ebc13bdf2ec04547d2934de7844486698585576ee2b6cce6603ff0d` |
+| `tools/soak/src/main.rs` | `4c8ef94a3f9e98df11d79e558d1f242032ba9a2e4402e88e7e053cca2090910f` |
+| `xtask/src/incident_recovery/verify.rs` | `158273827d1d93d524cecc3a0584ed1b32d4d62b23abb3eab6eb3f0ecfe97bb3` |
 
 | Status | Target | Source span | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -550,3 +559,83 @@ The macOS pressure controller uses scripted command receipts and private files. 
 | E | xtask::xtask | xtask/src/windows_trace.rs:962:13–962:16 | 34004..34007 | for_iteration | native | prefix-0=windows_trace::tests_artifacts::offline_account_for_staged_sources_and_build_profiles |
 | E | xtask::xtask | xtask/src/windows_trace.rs:969:13–969:16 | 34268..34271 | for_iteration | native | prefix-0=windows_trace::tests_artifacts::offline_account_for_staged_sources_and_build_profiles |
 | E | xtask::xtask | xtask/src/windows_trace.rs:183:5–183:8 | 6063..6066 | for_iteration | attestation | calls-0-2=windows_trace::tests_artifacts::attestation_distinguishes_path_aliases_from_every_other_field |
+| E | monthly-workload::monthly-workload | tools/monthly_workload.rs:79:13–79:16 | 2116..2119 | for_iteration | verify | prefix-0=tests_local::calendar_roundtrip |
+| E | monthly-workload::monthly-workload | tools/monthly_workload.rs:106:5–106:8 | 3234..3237 | for_iteration | verify | prefix-2=tests_local::calendar_roundtrip |
+| E | monthly-workload::monthly-workload | tools/monthly_workload.rs:111:17–111:20 | 3427..3430 | for_iteration | verify | prefix-0=tests_local::calendar_roundtrip |
+| E | monthly-workload::monthly-workload | tools/monthly_workload.rs:160:17–160:20 | 5212..5215 | for_iteration | main | prefix-0=tests_local::calendar_roundtrip |
+| E | monthly-workload::monthly-workload | tools/monthly_workload.rs:228:29–228:32 | 8089..8092 | for_iteration | main | prefix-0=tests_local::calendar_roundtrip |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/adversarial.rs:49:5–49:8 | 1551..1554 | for_iteration | tree_adversarial_keys | prefix-0=adversarial::tests_local::map_updates_and_removals_have_distinct_key_counts |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/adversarial.rs:59:5–59:8 | 1885..1888 | for_iteration | tree_adversarial_keys | prefix-0=adversarial::tests_local::map_updates_and_removals_have_distinct_key_counts |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/adversarial.rs:109:5–109:8 | 3838..3841 | for_iteration | tree_adversarial_keys | prefix-0=adversarial::tests_local::radix_crossings_validate_every_item_and_second_snapshot |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/adversarial.rs:28:5–28:8 | 861..864 | for_iteration | check_list | prefix-0=adversarial::tests_local::map_updates_and_removals_have_distinct_key_counts |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/crdt.rs:163:5–163:8 | 5537..5540 | for_iteration | verify | prefix-0=crdt::tests_local::every_merge_checks_two_counter_components_and_all_set_bits |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/crdt.rs:166:5–166:8 | 5694..5697 | for_iteration | verify | prefix-0=crdt::tests_local::every_merge_checks_two_counter_components_and_all_set_bits |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/crdt.rs:193:5–193:8 | 6710..6713 | for_iteration | crdt_schedule | prefix-0=crdt::tests_local::every_merge_checks_two_counter_components_and_all_set_bits |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/crdt.rs:238:9–238:12 | 8656..8659 | for_iteration | crdt_schedule | prefix-0=crdt::tests_local::every_merge_checks_two_counter_components_and_all_set_bits |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/crdt.rs:242:5–242:8 | 8741..8744 | for_iteration | crdt_schedule | prefix-0=crdt::tests_local::every_merge_checks_two_counter_components_and_all_set_bits |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/crdt.rs:250:5–250:8 | 9081..9084 | for_iteration | crdt_schedule | prefix-0=crdt::tests_local::every_merge_checks_two_counter_components_and_all_set_bits |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/history.rs:45:9–45:12 | 1124..1127 | for_iteration | check | prefix-0=history::tests_local::each_reopen_rechecks_current_and_all_retained_rows |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/history.rs:75:5–75:8 | 2024..2027 | for_iteration | program | prefix-0=history::tests_local::each_reopen_rechecks_current_and_all_retained_rows |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/namespace.rs:30:5–30:8 | 1081..1084 | for_iteration | check_image | prefix-0=namespace::tests_local::every_replacement_checks_both_keys_and_both_versions |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/namespace.rs:32:9–32:12 | 1210..1213 | for_iteration | check_image | prefix-0=namespace::tests_local::every_replacement_checks_both_keys_and_both_versions |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/namespace.rs:43:5–43:8 | 1564..1567 | for_iteration | replacement_namespace | prefix-0=namespace::tests_local::every_replacement_checks_both_keys_and_both_versions |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/namespace.rs:102:9–102:12 | 4227..4230 | for_iteration | replacement_namespace | prefix-0=namespace::tests_local::every_replacement_checks_both_keys_and_both_versions |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/registers.rs:325:9–325:12 | 10942..10945 | for_iteration | register_causality | prefix-0=registers::tests_local::duplicate_offers_preserve_both_register_policies |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/registers.rs:335:5–335:8 | 11166..11169 | for_iteration | register_causality | prefix-0=registers::tests_local::delayed_offer_queue_is_bounded_and_ignores_empty_delivery |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/registers.rs:348:5–348:8 | 11574..11577 | for_iteration | register_causality | prefix-0=registers::tests_local::duplicate_offers_preserve_both_register_policies |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/registers.rs:352:5–352:8 | 11696..11699 | for_iteration | register_causality | prefix-0=registers::tests_local::delayed_offer_queue_is_bounded_and_ignores_empty_delivery |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/registers.rs:365:5–365:8 | 12073..12076 | for_iteration | register_causality | prefix-0=registers::tests_local::duplicate_offers_preserve_both_register_policies |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/registers.rs:263:5–263:8 | 8467..8470 | for_iteration | register_causality | prefix-0=registers::tests_local::duplicate_offers_preserve_both_register_policies |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/schedule.rs:118:5–118:8 | 3261..3264 | for_iteration | check_snapshot | prefix-0=schedule::tests_local::independent_edits_check_both_collections_and_pinned_roots |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/schedule.rs:167:5–167:8 | 4770..4773 | for_iteration | txn_schedule | prefix-0=schedule::tests_local::duplicate_begin_abort_and_dropped_collections_are_visible |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/schedule.rs:244:5–244:8 | 7819..7822 | for_iteration | txn_schedule | prefix-0=schedule::tests_local::independent_edits_check_both_collections_and_pinned_roots |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/typed.rs:36:5–36:8 | 1087..1090 | for_iteration | schema_index_migration | prefix-0=typed::tests_local::migration_and_rebuild_recheck_every_row_and_lookup |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/typed.rs:117:17–117:20 | 4593..4596 | for_iteration | schema_index_migration | prefix-0=typed::tests_local::migration_and_rebuild_recheck_every_row_and_lookup |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/typed.rs:123:17–123:20 | 4817..4820 | for_iteration | schema_index_migration | prefix-0=typed::tests_local::migration_and_rebuild_recheck_every_row_and_lookup |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/typed.rs:29:5–29:8 | 854..857 | for_iteration | schema_index_migration | prefix-0=typed::tests_local::migration_and_rebuild_recheck_every_row_and_lookup |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/values.rs:62:5–62:8 | 1938..1941 | for_iteration | value_ops | prefix-0=values::tests_local::edits_check_each_value_and_both_containers |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/values.rs:114:5–114:8 | 4216..4219 | for_iteration | value_ops | prefix-0=values::tests_local::edits_check_each_value_and_both_containers |
+| E | weekend-native-soak::weekend-native-soak | tools/soak/src/main.rs:297:9–297:12 | 11359..11362 | for_iteration | main | prefix-0=tests_local::stop_at_duration_before_round_cap |
+| E | weekend-native-soak::weekend-native-soak | tools/soak/src/main.rs:79:5–79:8 | 2420..2423 | for_iteration | verify_rows | prefix-0=tests_local::stop_at_duration_before_round_cap |
+| E | weekend-native-soak::weekend-native-soak | tools/soak/src/main.rs:80:9–80:12 | 2444..2447 | for_iteration | verify_rows | prefix-0=tests_local::stop_at_duration_before_round_cap |
+| E | weekend-native-soak::weekend-native-soak | tools/soak/src/main.rs:104:5–104:8 | 3040..3043 | for_iteration | verify | prefix-4=tests_local::stop_at_duration_before_round_cap |
+| E | weekend-native-soak::weekend-native-soak | tools/soak/src/main.rs:30:5–30:8 | 729..732 | for_iteration | payload | prefix-0=tests_local::counter_and_repeated_payload_have_distinct_physical_shapes |
+| E | weekend-resource-envelope::weekend-resource-envelope | tools/resource-envelope/src/main.rs:351:9–351:12 | 11944..11947 | for_iteration | verify_large | prefix-0=tests_local::large_report_includes_all_eight_retained_prefixes |
+| E | weekend-resource-envelope::weekend-resource-envelope | tools/resource-envelope/src/main.rs:365:5–365:8 | 12372..12375 | for_iteration | verify_large | prefix-0=tests_local::large_report_includes_all_eight_retained_prefixes |
+| E | weekend-resource-envelope::weekend-resource-envelope | tools/resource-envelope/src/main.rs:61:5–61:8 | 2167..2170 | for_iteration | verify_nested_known | prefix-0=tests_local::nested_root_is_the_same_with_or_without_catalog_enumeration |
+| E | weekend-serialization-scale::cache-forks | tools/serialization-scale/examples/cache-forks.rs:107:5–107:8 | 3253..3256 | for_iteration | assert_cell | prefix-0=tests_local::metadata_reuse_and_new_cells_preserve_each_retained_root |
+| E | weekend-serialization-scale::cache-forks | tools/serialization-scale/examples/cache-forks.rs:127:5–127:8 | 3922..3925 | for_iteration | verify | prefix-0=tests_local::metadata_reuse_and_new_cells_preserve_each_retained_root |
+| E | weekend-serialization-scale::cache-forks | tools/serialization-scale/examples/cache-forks.rs:132:5–132:8 | 4130..4133 | for_iteration | verify | prefix-0=tests_local::metadata_reuse_and_new_cells_preserve_each_retained_root |
+| E | weekend-serialization-scale::cache-forks | tools/serialization-scale/examples/cache-forks.rs:139:9–139:12 | 4448..4451 | for_iteration | verify | prefix-0=tests_local::metadata_reuse_and_new_cells_preserve_each_retained_root |
+| E | weekend-serialization-scale::cache-forks | tools/serialization-scale/examples/cache-forks.rs:143:5–143:8 | 4569..4572 | for_iteration | verify | prefix-0=tests_local::metadata_reuse_and_new_cells_preserve_each_retained_root |
+| E | weekend-serialization-scale::cache-forks | tools/serialization-scale/examples/cache-forks.rs:146:9–146:12 | 4696..4699 | for_iteration | verify | prefix-0=tests_local::metadata_reuse_and_new_cells_preserve_each_retained_root |
+| E | weekend-serialization-scale::weekend-serialization-scale | tools/serialization-scale/src/main.rs:32:5–32:8 | 1160..1163 | for_iteration | verify | prefix-1=tests_local::both_width_modes_check_every_epoch_and_copy |
+| E | weekend-serialization-scale::weekend-serialization-scale | tools/serialization-scale/src/main.rs:137:5–137:8 | 5113..5116 | for_iteration | main | prefix-0=tests_local::both_width_modes_check_every_epoch_and_copy |
+| E | weekend-sqlite-baseline::sqlite-comparator | tools/sqlite-baseline/src/sqlite.rs:309:5–309:8 | 10379..10382 | for_iteration | sqlite_run | prefix-0=tests_local::sqlite_versions_retain_untouched_keys_and_the_final_batch |
+| E | weekend-sqlite-baseline::sqlite-comparator | tools/sqlite-baseline/src/sqlite.rs:321:13–321:16 | 10919..10922 | for_iteration | sqlite_run | prefix-0=tests_local::sqlite_versions_retain_untouched_keys_and_the_final_batch |
+| E | weekend-sqlite-baseline::sqlite-comparator | tools/sqlite-baseline/src/sqlite.rs:47:5–47:8 | 1240..1243 | for_iteration | connect | prefix-0=tests_local::sqlite_settings_and_reopen_do_not_recreate_missing_files |
+| E | weekend-sqlite-baseline::sqlite-comparator | tools/sqlite-baseline/src/sqlite.rs:272:5–272:8 | 9081..9084 | for_iteration | sqlite_run | prefix-0=tests_local::sqlite_versions_retain_untouched_keys_and_the_final_batch |
+| E | weekend-sqlite-baseline::sqlite-comparator | tools/sqlite-baseline/src/sqlite.rs:294:9–294:12 | 9952..9955 | for_iteration | sqlite_run | prefix-0=tests_local::sqlite_versions_retain_untouched_keys_and_the_final_batch |
+| E | weekend-sqlite-baseline::sqlite-comparator | tools/sqlite-baseline/src/workload.rs:65:13–65:16 | 2217..2220 | for_iteration | expected | prefix-0=tests_local::sqlite_versions_retain_untouched_keys_and_the_final_batch |
+| E | xtask::xtask | tools/sqlite-baseline/src/workload.rs:64:9–64:12 | 2173..2176 | for_iteration | expected | prefix-0=sqlite_baseline::tests_local::retained_workload_digest_covers_final_and_inherited_values |
+| E | xtask::xtask | tools/sqlite-baseline/src/workload.rs:65:13–65:16 | 2217..2220 | for_iteration | expected | prefix-0=sqlite_baseline::tests_local::retained_workload_digest_covers_final_and_inherited_values |
+| E | xtask::xtask | tools/sqlite-baseline/src/workload.rs:75:13–75:16 | 2655..2658 | for_iteration | expected | prefix-0=sqlite_baseline::tests_local::retained_workload_digest_covers_final_and_inherited_values |
+| E | xtask::xtask | tools/sqlite-baseline/src/workload.rs:79:9–79:12 | 2793..2796 | for_iteration | expected | prefix-0=sqlite_baseline::tests_local::retained_workload_digest_covers_final_and_inherited_values |
+| E | xtask::xtask | tools/sqlite-baseline/src/workload.rs:81:13–81:16 | 2929..2932 | for_iteration | expected | prefix-0=sqlite_baseline::tests_local::retained_workload_digest_covers_final_and_inherited_values |
+| E | xtask::xtask | xtask/src/incident_recovery.rs:591:17–591:20 | 21489..21492 | for_iteration | handoff | prefix-0=incident_recovery::tests_local::offline_combined_drill_keeps_receipts_and_retires_temporary_files |
+| E | xtask::xtask | xtask/src/incident_recovery.rs:661:13–661:16 | 24207..24210 | for_iteration | handoff | prefix-0=incident_recovery::tests_local::offline_combined_drill_keeps_receipts_and_retires_temporary_files |
+| E | xtask::xtask | xtask/src/incident_recovery.rs:715:17–715:20 | 26024..26027 | for_iteration | handoff | prefix-0=incident_recovery::tests_local::offline_combined_drill_keeps_receipts_and_retires_temporary_files |
+| E | xtask::xtask | xtask/src/incident_recovery.rs:803:17–803:20 | 29530..29533 | for_iteration | handoff | prefix-0=incident_recovery::tests_local::offline_combined_drill_keeps_receipts_and_retires_temporary_files |
+| E | xtask::xtask | xtask/src/incident_recovery.rs:826:9–826:12 | 30313..30316 | for_iteration | handoff | prefix-0=incident_recovery::tests_local::offline_combined_drill_keeps_receipts_and_retires_temporary_files |
+| E | xtask::xtask | xtask/src/incident_recovery.rs:961:9–961:12 | 35983..35986 | for_iteration | run | prefix-0=incident_recovery::tests_local::offline_combined_drill_keeps_receipts_and_retires_temporary_files |
+| E | xtask::xtask | xtask/src/incident_recovery/verify.rs:90:5–90:8 | 2910..2913 | for_iteration | verify_streams | calls-0-2=incident_recovery::verify::tests_local::windows_streams_require_both_files_and_each_recorded_digest |
+| E | xtask::xtask | xtask/src/package.rs:431:5–431:8 | 16506..16509 | for_iteration | qualify | prefix-0=package::tests_artifacts::offline_runtime_evidence_binds_each_consumer_before_source_drift_rejects |
+| E | xtask::xtask | xtask/src/quota_host.rs:197:5–197:8 | 6556..6559 | for_iteration | compare_tree | next-0=quota_host::tests_local::archive_binding_attests_the_declared_object_and_the_extracted_bytes |
+| E | xtask::xtask | xtask/src/r1_plan.rs:183:5–183:8 | 5746..5749 | for_iteration | run | prefix-0=r1_plan::tests_local::full_plan_writes_each_platform_list_and_both_profiles |
+| E | xtask::xtask | xtask/src/resource_probe.rs:315:5–315:8 | 10563..10566 | for_iteration | compare_runs | calls-0-2=resource_probe::tests_local::comparison_ignores_only_the_terminal_report |
+| E | xtask::xtask | xtask/src/resource_probe.rs:152:5–152:8 | 5214..5217 | for_iteration | cache_text | prefix-0=resource_probe::tests_local::cache_report_emits_every_counter_and_all_four_index_measurements |
+| E | xtask::xtask | xtask/src/resource_probe.rs:174:5–174:8 | 5883..5886 | for_iteration | cache_text | prefix-0=resource_probe::tests_local::cache_report_emits_every_counter_and_all_four_index_measurements |
+| E | xtask::xtask | xtask/src/resource_probe.rs:232:9–232:12 | 7980..7983 | for_iteration | measurements | prefix-0=resource_probe::tests_local::measurement_records_include_even_the_second_field |
+| E | xtask::xtask | xtask/src/serialization_scale.rs:116:5–116:8 | 3035..3038 | for_iteration | validate_events | calls-0-2=serialization_scale::tests_workloads::serialization_observer_rejects_a_skipped_phase_and_attests_the_original_log |
+| E | xtask::xtask | xtask/src/serialization_scale.rs:151:5–151:8 | 4241..4244 | for_iteration | paired | calls-0-3=serialization_scale::tests_workloads::paired_images_require_all_fields_and_both_positive_sizes |
+| E | xtask::xtask | xtask/src/serialization_scale.rs:165:5–165:8 | 4536..4539 | for_iteration | paired | calls-0-4=serialization_scale::tests_workloads::paired_images_require_all_fields_and_both_positive_sizes |

@@ -66,6 +66,10 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
                 ),
                 ("process::{Child, Command, Stdio},", "", 1),
                 ("    ptr,", "", 1),
+                ("thread::spawn(move ||", "reader::spawn(move ||", 1),
+                ("thread::JoinHandle", "reader::JoinHandle", 1),
+                ("if Instant::now() < end", "if reader::time() < end", 1),
+                ("&& Instant::now() < end", "&& reader::time() < end", 1),
             ],
         ),
         VOLUME => (
@@ -335,5 +339,26 @@ fn platform_transcripts_are_inert_and_keep_original_try_sites() {
         }
         let stale = source.replacen(boundary, "changed", 1);
         assert!(std::panic::catch_unwind(|| adapt(file, &stale)).is_err());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn reader_inputs_only_change_thread_and_deadline_boundaries() {
+    let source = include_str!("../../../../xtask/src/windows_process.rs");
+    let adapted = adapt(PROCESS, source).unwrap();
+    let start = source.find("fn drain(").unwrap();
+    let end = source.find("pub fn run(").unwrap();
+    let drain = &adapted[start..end];
+    assert_eq!(drain.replace("reader::", "thread::"), source[start..end]);
+    assert_eq!(adapted.matches("reader::time()").count(), 2);
+    for token in [
+        "thread::spawn(move ||",
+        "thread::JoinHandle",
+        "if Instant::now() < end",
+        "&& Instant::now() < end",
+    ] {
+        let stale = source.replacen(token, "changed", 1);
+        assert!(std::panic::catch_unwind(|| adapt(PROCESS, &stale)).is_err());
     }
 }

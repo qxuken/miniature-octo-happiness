@@ -703,4 +703,53 @@ mod inert {
             }
         }
     }
+
+    #[test]
+    fn oldest_wait_survives_intervening_commits_until_the_follower_catches_up() -> Result<()> {
+        use serde_json::{Value, json};
+        use std::time::Duration;
+        let mut monitor = monitor::Monitor::default();
+        let mut observe = |number: u8, ms: u64, local: u64, follower: u64| -> Result<Value> {
+            let mut record = Record::new(&"11".repeat(16), Action::Poll)?;
+            record.cli_sha256 = Some("aa".repeat(32));
+            record.enrollment.file_identity = Some("22".repeat(16));
+            record.local = Local {
+                state: State::Verified,
+                revision: Some(local),
+            };
+            record.follower =
+                Progress::observed(State::Durable, follower, format!("{follower:064x}"));
+            record.relation = Relation::NoCapture;
+            assert!(record.valid());
+            Ok(monitor.sample(number, Duration::from_millis(ms), Duration::ZERO, record))
+        };
+        let first = observe(1, 5, 7, 4)?;
+        assert_eq!(
+            first["waiting_for"],
+            json!({"revision":7,"observed_for_ms":0})
+        );
+        let pending = observe(2, 12, 9, 6)?;
+        assert_eq!(
+            pending["waiting_for"],
+            json!({"revision":7,"observed_for_ms":7})
+        );
+        assert_eq!(pending["caught_up"], Value::Null);
+        let partial = observe(3, 20, 9, 7)?;
+        assert_eq!(
+            partial["caught_up"],
+            json!({"revision":7,"observed_after_ms":15})
+        );
+        assert_eq!(
+            partial["waiting_for"],
+            json!({"revision":9,"observed_for_ms":0})
+        );
+        let done = observe(4, 25, 9, 9)?;
+        assert_eq!(
+            done["caught_up"],
+            json!({"revision":9,"observed_after_ms":5})
+        );
+        assert_eq!(done["waiting_for"], Value::Null);
+        assert_eq!(done["revision_gap"], 0);
+        Ok(())
+    }
 }

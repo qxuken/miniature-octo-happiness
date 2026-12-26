@@ -24,6 +24,8 @@ struct Instrument {
     bound: BTreeSet<usize>,
     tests: BTreeSet<String>,
     infer_callbacks: bool,
+    calendar: bool,
+    inline_reader: bool,
     // Only in the adapted controller files with offline fixture witnesses.
     scripted: Option<&'static str>,
     result_tail: Option<usize>,
@@ -40,6 +42,10 @@ impl Instrument {
         }
         if result_type(&sig.output) {
             self.frame(block)
+        } else if (self.calendar && (sig.ident == "main" || sig.ident == "verify"))
+            || (self.inline_reader && sig.ident == "drain")
+        {
+            self.visit_block(block);
         }
     }
 
@@ -142,6 +148,16 @@ impl<'a> Visit<'a> for Instrument {
         }
     }
     fn visit_expr_call(&mut self, e: &'a syn::ExprCall) {
+        // The transcript reader runs the drain inline. Only descend to
+        // its nested Result frame, never into a thread::spawn callback.
+        if self.inline_reader
+            && matches!(e.func.as_ref(),syn::Expr::Path(p) if p.path.segments.len()==2 && p.path.segments[0].ident=="reader" && p.path.segments[1].ident=="spawn")
+            && e.args.len() == 1
+            && let syn::Expr::Closure(c) = &e.args[0]
+        {
+            self.visit_expr(&c.body);
+            return;
+        }
         // Immediate closures finish before the caller starts cleanup.
         if e.args.is_empty()
             && let syn::Expr::Paren(f) = e.func.as_ref()
@@ -255,6 +271,11 @@ fn allowed(target: &str, file: &str, owner: &str, test: &str) -> bool {
     {
         return true;
     }
+    if file == "xtask/src/windows_process.rs" && owner == "drain" {
+        return target == "xtask::xtask"
+            && test
+                == "windows_process::tests_artifacts::offline_inline_drain_tracks_every_source_and_sink_outcome";
+    }
     if eligible(target, file, owner, test) {
         return true;
     }
@@ -354,7 +375,7 @@ pub(super) fn prepare(
     for (site, d) in inv["decisions"].as_array().unwrap().iter().enumerate() {
         let r = &review["records"][site];
         assert_eq!(r["id"], d["id"]);
-        if !scope().includes(r) {
+        if !scope().includes(r) || protected_region(d) {
             continue;
         }
         if d["target"] != target || r["tooling_tier"] != "A" || d["kind"] != "try_propagation" {
@@ -429,10 +450,13 @@ pub(super) fn prepare(
         let src = fs::read_to_string(&path).unwrap();
         let mut edit = Instrument {
             sites: pending.remove(file.as_str()).unwrap_or_default(),
+            calendar: file == "tools/monthly_workload.rs",
+            inline_reader: file == "xtask/src/windows_process.rs",
             scripted: match file.as_str() {
                 "xtask/src/maintenance_space.rs" if cfg!(target_os = "macos") => {
                     Some("ready_process")
                 }
+
                 "examples/rust_package/src/main.rs" => Some("update"),
                 "xtask/src/incident_recovery.rs" => Some("service"),
                 "xtask/src/snapshot_upgrade.rs" if cfg!(target_os = "macos") => Some("serve"),
@@ -441,6 +465,7 @@ pub(super) fn prepare(
                 _ => None,
             },
             infer_callbacks: prefix == "examples/"
+                || file == "tools/monthly_workload.rs"
                 || matches!(
                     file.as_str(),
                     "xtask/src/coverage.rs"
@@ -511,7 +536,8 @@ pub(super) fn prepare(
                 "typed-renamed-consumer::typed-renamed-consumer" => {
                     "pair(db::Error::UniqueViolation(17),db::Error::UniqueViolation(19))"
                 }
-                "private-rust-consumer::private-rust-consumer" => {
+                "monthly-workload::monthly-workload"
+                | "private-rust-consumer::private-rust-consumer" => {
                     r#"
                     use weekend_db::Error;
                     use weekend_db_typed::Error::UniqueViolation;
@@ -539,6 +565,8 @@ pub(super) fn prepare(
                     | "examples/"
                     | "apps/weekend-replicate/examples/"
                     | "tools/soak/src/"
+                    | "tools/monthly_workload.rs"
+                    | "tools/serialization-scale/examples/"
                     | "tools/serialization-scale/src/"
             );
             if target != super::super::FUZZ && !standalone {

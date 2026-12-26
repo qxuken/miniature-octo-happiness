@@ -144,7 +144,7 @@ rustc)
     *)
         /bin/mkdir -p "$8/release"
         printf inert > "$8/release/$LIBRARY"
-        if [ "$MODE" = windows ]; then printf import > "$8/release/weekend_db.dll.lib"; fi
+        case "$MODE" in windows*) printf import > "$8/release/weekend_db.dll.lib";; esac
         /bin/cat "$FIXTURE/messages"
         if [ "$MODE" = duplicate ]; then /bin/cat "$FIXTURE/messages"; fi ;;
     esac ;;
@@ -161,8 +161,8 @@ esac"#,
             isolated: false,
             image: "unused".into(),
         };
-        if mode == "windows" {
-            // Stage inert MSVC outputs and reject at symbol validation. Never load the files.
+        if mode.starts_with("windows") {
+            // The mock checks ABI arguments and file bytes without loading the DLL.
             driver.env.insert(path("LIBRARY"), path("weekend_db.dll"));
             driver.env.insert(path("VCToolsVersion"), path("14"));
             driver.env.insert(path("WindowsSDKVersion"), path("10"));
@@ -173,6 +173,32 @@ esac"#,
             )?;
             fs::create_dir(&output)?;
             let mut record = json!({"source":"fixture","source_id":"fixture","toolchain":"host: x86_64-pc-windows-msvc","verified":false,"candidate_eligible":false});
+            if mode == "windows-dependencies" {
+                driver.log_dir = Some(output.clone());
+                record["source_id"] = json!("demo");
+                script(
+                    &bin.join("cl.exe"),
+                    r#"
+if [ "$1" = '/?' ]; then printf fixture-compiler; exit 0; fi
+test "$4" = /MD
+out="${10}"
+test "$out" != "${out#/Fe}"
+printf '%s\n' '#!/bin/sh' 'test "$1" = --file-allocator' > "${out#/Fe}"
+/bin/chmod 700 "${out#/Fe}"
+"#,
+                )?;
+                script(
+                    &bin.join("dumpbin.exe"),
+                    r#"
+test -f "$3"
+case "$2" in
+    /exports) printf 'T wdb_required\n' ;;
+    /dependents) printf 'dependencies of %s' "${3##*/}" ;;
+    *) exit 8 ;;
+esac
+"#,
+                )?;
+            }
             let result = qualify(
                 &mut driver,
                 &options,
@@ -200,6 +226,39 @@ esac"#,
                 .all(|args| args[1] != "abi-smoke")
         );
         Ok((error, record))
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn offline_runtime_evidence_binds_each_consumer_before_source_drift_rejects() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "windows-dependencies")?;
+        let (error, record) =
+            offline_package(tmp.path(), "replication,crdt", "windows-dependencies")?;
+        // The initial source inventory was deliberately empty.
+        assert_eq!(
+            error,
+            "source or build configuration changed during packaging"
+        );
+        assert_eq!(record["verified"], false);
+        assert_eq!(record["candidate_eligible"], false);
+        assert_eq!(record["relocation_verified"], true);
+        let out = tmp.path().join("package");
+        for (label, name) in [
+            ("native", "weekend_db.dll"),
+            ("consumer-c", "consumer-c.exe"),
+            ("consumer-cpp", "consumer-cpp.exe"),
+        ] {
+            for stem in [label, name] {
+                assert_eq!(
+                    fs::read_to_string(out.join(format!("{stem}-dependencies.txt"))).ok(),
+                    Some(format!("dependencies of {name}"))
+                );
+            }
+        }
+        assert!(
+            fs::read_to_string(out.join("WINDOWS-RUNTIME.md")).is_ok_and(|s| s.contains("/MD"))
+        );
+        Ok(())
     }
 
     #[cfg(unix)]
