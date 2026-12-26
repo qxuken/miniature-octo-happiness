@@ -1,7 +1,24 @@
 //! Keep command lines, staging and validation in the worker. Use a private
 //! seed path and an inert sink for the Windows build and execution requests.
+//! For coverage and cache tests inject individual receipt and filesystem inputs.
 pub(super) fn adapt(file: &str, src: &str) -> String {
     let changes: &[(&str, &str, usize)] = match file {
+        "xtask/src/coverage.rs" => &[(
+            r#"c.command(probe, "instrumentation-probe", None, 30.)"#,
+            "tests_artifacts::probe_result(c, probe)",
+            1,
+        )],
+        "xtask/src/mutations/preview.rs" => &[
+            ("fs::create_dir(&dir)", "cache::make(&dir)", 1),
+            ("fs::create_dir(&lease)", "cache::make(&lease)", 1),
+            ("fs::metadata(output)", "cache::meta(output)", 1),
+            (
+                "fs::symlink_metadata(dir.join(\"build\"))",
+                "cache::stat(dir.join(\"build\"))",
+                1,
+            ),
+            ("fs::symlink_metadata(&ready)", "cache::stat(&ready)", 1),
+        ],
         "xtask/src/artifact_trace.rs" => &[
             (r#"Path::new("/seed")"#, "fixture_seed(run)", 1),
             (
@@ -43,6 +60,16 @@ pub(super) fn adapt(file: &str, src: &str) -> String {
 #[test]
 fn disposable_consumers_use_only_recorded_calls_and_private_worker_seeds() {
     for (file, src, token) in [
+        (
+            "xtask/src/coverage.rs",
+            include_str!("../../../../xtask/src/coverage.rs"),
+            "c.command(probe,",
+        ),
+        (
+            "xtask/src/mutations/preview.rs",
+            include_str!("../../../../xtask/src/mutations/preview.rs"),
+            "fs::create_dir(&lease)",
+        ),
         (
             "xtask/src/artifact_trace.rs",
             include_str!("../../../../xtask/src/artifact_trace.rs"),

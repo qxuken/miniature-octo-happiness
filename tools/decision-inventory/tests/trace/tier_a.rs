@@ -144,6 +144,12 @@ fn witness_search_keeps_one_contract_and_stops_at_the_first_full_result() {
 
 const RESOURCE: &str = "tools/resource-envelope/src/";
 
+// Never omit a worker, change the stop signal or interrupt a barrier.
+fn protected_region(d: &Value) -> bool {
+    d["location"]["file"] == "tools/soak/src/main.rs"
+        && (194..=251).contains(&d["location"]["line"].as_u64().unwrap())
+}
+
 fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
     // This test re-executes the test binary. A mutation in the child is
     // invisible in the parent transcript and cannot identify its assertion.
@@ -167,7 +173,21 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                 && owner == "main"
                 && test == "tests_local::consumer_round_trip"
         }
+        "monthly-workload::monthly-workload" => {
+            file == "tools/monthly_workload.rs" && test.starts_with("tests_local::")
+        }
+        "weekend-serialization-scale::cache-forks" => {
+            file == "tools/serialization-scale/examples/cache-forks.rs"
+                && test.starts_with("tests_local::")
+        }
         "weekend-native-soak::weekend-native-soak" => {
+            if test.starts_with("tests_local::") {
+                return file == "tools/soak/src/main.rs"
+                    && matches!(
+                        owner,
+                        "payload" | "read_record" | "record" | "verify" | "verify_rows" | "main"
+                    );
+            }
             file == "tools/soak/src/main.rs"
                 && test.starts_with("tests::")
                 && matches!(
@@ -232,10 +252,26 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
             owner != "items"
                 && file.starts_with("tools/sqlite-baseline/src/")
                 && (test.starts_with("tests::")
+                    || (matches!(
+                        file,
+                        "tools/sqlite-baseline/src/sqlite.rs"
+                            | "tools/sqlite-baseline/src/workload.rs"
+                    ) && test.starts_with("tests_local::sqlite_"))
                     || (file != "tools/sqlite-baseline/src/arrivals.rs"
                         && test == "sim::exact_history_and_samples_with_and_without_pacing"))
         }
         "xtask::xtask" => {
+            if file == "tools/sqlite-baseline/src/workload.rs" {
+                return owner == "expected"
+                    && test
+                        == "sqlite_baseline::tests_local::retained_workload_digest_covers_final_and_inherited_values";
+            }
+            if file == "xtask/src/main.rs"
+                && owner == "command"
+                && test == "tests_local::build_command_keeps_requested_flags_and_order"
+            {
+                return true;
+            }
             let Some(module) = file
                 .strip_prefix("xtask/src/")
                 .and_then(|n| n.split(['/', '.']).next())
@@ -661,6 +697,8 @@ fn fixture_prefix(target: &str) -> Option<&'static str> {
             Some("tools/replica-progress-fixture/src/")
         }
         "weekend-replicate::live_month" => Some("apps/weekend-replicate/examples/"),
+        "monthly-workload::monthly-workload" => Some("tools/monthly_workload.rs"),
+        "weekend-serialization-scale::cache-forks" => Some("tools/serialization-scale/examples/"),
         "weekend-native-soak::weekend-native-soak" => Some("tools/soak/src/"),
         "weekend-serialization-scale::weekend-serialization-scale" => {
             Some("tools/serialization-scale/src/")
@@ -701,7 +739,7 @@ fn prepare(
     {
         let r = &review["records"][site];
         assert_eq!(r["id"], d["id"]);
-        if !scope().includes(r) {
+        if !scope().includes(r) || protected_region(d) {
             continue;
         }
         if d["target"] != target || r["tooling_tier"] != "A" {
@@ -1351,7 +1389,8 @@ fn disk_heavy(test: &str) -> bool {
         test,
         "snapshot::snapshot_cases_replay"
             | "resource_campaign::tests::copied_proof_requires_the_report_and_original_sample_rows"
-    ) || test.starts_with("space::tests_local::")
+    ) || test.starts_with("tests_local::turnover_after_nine_nested_rounds")
+        || test.starts_with("space::tests_local::")
         || test.starts_with("maintenance_space::native::tests_workloads::")
 }
 
@@ -1361,6 +1400,7 @@ fn repeated_envelope_hashing_shares_the_maintenance_queue() {
         "snapshot::snapshot_cases_replay",
         "resource_campaign::tests::copied_proof_requires_the_report_and_original_sample_rows",
         "space::tests_local::images",
+        "tests_local::turnover_after_nine_nested_rounds",
         "maintenance_space::native::tests_workloads::protected_images_survive_all_three_partial_copies_and_retries",
     ] {
         assert!(disk_heavy(test));
@@ -1808,4 +1848,18 @@ fn supervisor_and_windows_faults_replays_stay_inside_their_transcripts() {
     assert!(faults("windows_trace::tests_artifacts::offline_example"));
     assert!(!faults("windows_trace::tests_artifacts::example"));
     assert!(!faults("windows_trace::tests::offline_example"));
+}
+
+#[test]
+fn soak_controls_stop_at_the_concurrent_section() {
+    for (line, expected) in [
+        (193, false),
+        (194, true),
+        (201, true),
+        (251, true),
+        (252, false),
+    ] {
+        let site = serde_json::json!({"location":{"file":"tools/soak/src/main.rs","line":line}});
+        assert_eq!(protected_region(&site), expected);
+    }
 }

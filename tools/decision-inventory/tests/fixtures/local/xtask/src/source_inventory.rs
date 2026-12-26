@@ -53,4 +53,23 @@ mod tests_local {
             );
         }
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_nonregular_entry_with_a_source_extension_is_never_hashed() -> Result<()> {
+        // Keep the path below the Unix socket limit even in a deeply nested checkout.
+        let owner = crate::support::Scratch::new(Path::new("/tmp"), "kinds")?;
+        let root = owner.path();
+        let dir = root.join("src");
+        fs::create_dir(&dir)?;
+        let _socket = std::os::unix::net::UnixDatagram::bind(dir.join("socket.rs"))?;
+        let source = dir.join("file.rs");
+        fs::write(&source, b"abc")?;
+        let found = snapshot(root);
+        assert_eq!(
+            found.ok(),
+            Some(BTreeMap::from([("src/file.rs".to_owned(), sha(&source)?)]))
+        );
+        Ok(())
+    }
 }

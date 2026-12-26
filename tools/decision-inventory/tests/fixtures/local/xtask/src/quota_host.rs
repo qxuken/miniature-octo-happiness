@@ -155,8 +155,11 @@ esac"#,
         let mut bad = Campaign::detached(&run, &root.join("stale"), "offline archive")?;
         fs::write(root.join("b"), b"different")?;
         assert_eq!(
-            source_binding(&mut bad, SOURCE).unwrap_err().to_string(),
-            "source differs from requested commit: b"
+            source_binding(&mut bad, SOURCE)
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("source differs from requested commit: b")
         );
         assert!(bad.evidence.get("source_binding").is_none());
         Ok(())
@@ -355,6 +358,26 @@ esac"#,
             ]
         );
         assert!(!s.directory.exists());
+        Ok(())
+    }
+
+    #[test]
+    fn offline_cancelled_probe_cannot_become_a_capability_success() -> Result<()> {
+        let tmp = Temp::new(&std::env::temp_dir(), "quota-cancelled")?;
+        let run = context(tmp.path());
+        let output = tmp.path().join("receipt");
+        let mut campaign = Campaign::detached(&run, &output, "offline cancellation")?;
+        campaign.evidence["offline_cancel"] = json!(true);
+        let observed = finish_qualification(campaign, Ok(()), true, true);
+        assert_eq!(
+            observed.err().map(|e| e.to_string()).as_deref(),
+            Some("quota controller cancelled")
+        );
+        let proof: Value = serde_json::from_slice(&fs::read(output.join("evidence.json"))?)?;
+        assert_eq!(proof["status"], "failed");
+        assert_eq!(proof["error"], "quota controller cancelled");
+        assert_eq!(proof["passed"], false);
+        assert_eq!(proof["verified"], false);
         Ok(())
     }
 
@@ -2069,4 +2092,11 @@ mod simulated {
             ..Default::default()
         })
     }
+}
+
+// Simulate an observed cancellation at finalization without signalling a
+// process. An actual cancellation always takes precedence over the fixture.
+#[cfg(all(test, target_os = "linux"))]
+fn stopped(campaign: &Campaign<'_>) -> bool {
+    campaign.cancelled() || campaign.evidence["offline_cancel"] == true
 }

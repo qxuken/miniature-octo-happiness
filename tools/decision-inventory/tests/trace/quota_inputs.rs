@@ -50,6 +50,11 @@ pub(super) fn adapt(file: &str, src: &str) -> String {
                 ],
             );
             patch(
+                "fn finish_qualification(",
+                "fn json_rows(",
+                &[("campaign.cancelled()", "stopped(&campaign)", 1)],
+            );
+            patch(
                 "pub fn enospc_worker(",
                 "#[cfg(test)]",
                 &[
@@ -124,6 +129,16 @@ fn quota_replay_substitutes_bounded_inputs_at_stable_offsets() {
             .unwrap()
             .0;
         if file.ends_with("quota_host.rs") {
+            assert!(out.contains("stopped(&campaign)"));
+            assert!(
+                !out.split_once("fn finish_qualification(")
+                    .unwrap()
+                    .1
+                    .split_once("fn json_rows(")
+                    .unwrap()
+                    .0
+                    .contains("campaign.cancelled()")
+            );
             assert!(out.contains("simulated::run(&Request"));
             assert!(!out.contains("supervise::run(&Request"));
             assert!(!run.contains("private_directory("));

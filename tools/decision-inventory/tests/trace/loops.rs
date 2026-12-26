@@ -85,7 +85,7 @@ pub(super) fn prepare(
     for (site, d) in inv["decisions"].as_array().unwrap().iter().enumerate() {
         let r = &review["records"][site];
         assert_eq!(d["id"], r["id"]);
-        if !scope().includes(r) {
+        if !scope().includes(r) || protected_region(d) {
             continue;
         }
         if d["target"] != target || d["kind"] != "for_iteration" || r["tooling_tier"] != "A" {
@@ -165,7 +165,9 @@ pub(super) fn prepare(
     let mut originals = vec![];
     let mut bound = BTreeSet::new();
     for file in inv["files"].as_object().unwrap().keys().filter(|f| {
-        f.starts_with(prefix) || (target == super::super::FUZZ && super::super::fuzz_include(f))
+        f.starts_with(prefix)
+            || (target == "xtask::xtask" && f.as_str() == "tools/sqlite-baseline/src/workload.rs")
+            || (target == super::super::FUZZ && super::super::fuzz_include(f))
     }) {
         let path = copy.join(file);
         let src = fs::read_to_string(&path).unwrap();

@@ -84,6 +84,7 @@ fn fingerprint() -> String {
         include_str!("trace.rs"),
         include_str!("trace/probes.rs"),
         include_str!("trace/check.rs"),
+        include_str!("trace/checked.rs"),
         include_str!("trace/comparison.rs"),
         include_str!("trace/scope.rs"),
         include_str!("trace/peer_inputs.rs"),
@@ -502,7 +503,12 @@ fn maintenance_adapter_requires_the_exact_controller_calls() {
 // Pad at the end so even the final '?' stays at its original offset.
 fn offline_inputs(file: &str, src: &str) -> String {
     let inputs: &[(&str, &str, usize)] = match file {
-        "xtask/src/artifact_trace.rs" | "xtask/src/toolchain.rs" if cfg!(unix) => {
+        "xtask/src/artifact_trace.rs"
+        | "xtask/src/toolchain.rs"
+        | "xtask/src/coverage.rs"
+        | "xtask/src/mutations/preview.rs"
+            if cfg!(unix) =>
+        {
             return artifact_inputs::adapt(file, src);
         }
         "tools/resource-envelope/src/resilience.rs" if cfg!(unix) => {
@@ -522,6 +528,10 @@ fn offline_inputs(file: &str, src: &str) -> String {
         "examples/recovery_scale.rs" => {
             &[("[1000, 2000, 4000, 8000, 16000]", "[1, 2, 4, 8, 16]", 1)]
         }
+        "tools/monthly_workload.rs" => &[
+            ("std::env::args()", "fixture_args()", 1),
+            ("std::process::exit(70)", "interrupted()", 1),
+        ],
         "examples/rust_package/src/main.rs" | "tools/serialization-scale/src/main.rs" => {
             &[("std::env::args()", "fixture_args()", 1)]
         }
@@ -552,6 +562,7 @@ fn offline_inputs(file: &str, src: &str) -> String {
             ),
         ],
         "xtask/src/faults.rs" => &[
+            ("env::vars()", "vars()", 1),
             ("supervise::run(&request)", "simulated::run(&request)", 2),
             (
                 r#"PathBuf::from("/faults/case")"#,
@@ -637,8 +648,9 @@ fn offline_faults_redirect_both_dispatches_and_the_full_volume_path() {
     assert_eq!(out.matches("simulated::run(&request)").count(), 2);
     assert!(!out.contains("supervise::run("));
     assert!(!out.contains("/faults/case"));
+    assert!(!out.contains("env::vars()"));
     assert_eq!(out.find("let exercise_pid"), src.find("let exercise_pid"));
-    for needle in ["supervise::run(", "/faults/case"] {
+    for needle in ["supervise::run(", "/faults/case", "env::vars()"] {
         let changed = src.replacen(needle, "changed", 1);
         assert!(
             std::panic::catch_unwind(|| offline_inputs("xtask/src/faults.rs", &changed)).is_err()
@@ -736,6 +748,20 @@ fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
         out.push_str(include_str!("plan/catalog.rs"));
         out.push_str("\npub(super) fn sample(label: &str) -> (impl Drop, PathBuf) { let s=Source::new(label); s.catalog(&[\"Cargo.toml\"]); let root=s.0.clone(); (s,root) }\n");
         out.push_str("\n}\n");
+    }
+    if matches!(
+        file,
+        "fuzz/src/registers.rs"
+            | "fuzz/src/schedule.rs"
+            | "fuzz/src/adversarial.rs"
+            | "fuzz/src/typed.rs"
+            | "fuzz/src/values.rs"
+            | "fuzz/src/crdt.rs"
+            | "fuzz/src/namespace.rs"
+            | "fuzz/src/history.rs"
+            | "tools/monthly_workload.rs"
+    ) {
+        out = count_checks(&out);
     }
     if let Some(fragments) = fixtures().get(file) {
         for (nested, fragment) in fragments {
@@ -900,6 +926,16 @@ const TARGETS: &[(&str, &str, &[&str])] = &[
         &["--bin", "private-rust-consumer"],
     ),
     (
+        "monthly-workload::monthly-workload",
+        "tools/monthly-workload/Cargo.toml",
+        &["--bin", "monthly-workload"],
+    ),
+    (
+        "weekend-serialization-scale::cache-forks",
+        "tools/serialization-scale/Cargo.toml",
+        &["--example", "cache-forks"],
+    ),
+    (
         "weekend-native-soak::weekend-native-soak",
         "tools/soak/Cargo.toml",
         &["--bin", "weekend-native-soak"],
@@ -1006,8 +1042,31 @@ fn observe_tooling() {
 
     for &(target, manifest, args) in TARGETS {
         let originals = instrument(&copy, &inventory, target);
+        // The namespace replay verifies construction of the shared
+        // fixture image. Give it a fresh OnceLock, independent of which
+        // history or recovery test the parallel harness schedules first.
         let mut cmd = command(manifest, "test");
         cmd.args(args).args(["--", "--test-threads=3"]);
+        let isolated = if target == FUZZ {
+            let witness = "namespace::replay_namespace";
+            let run = command(manifest, "test")
+                .args(args)
+                .args(["--", "--exact", witness])
+                .stderr(std::process::Stdio::inherit())
+                .output()
+                .unwrap();
+            let text = String::from_utf8(run.stdout).unwrap();
+            assert!(
+                run.status.success()
+                    && text.contains(&format!("test {witness} ... ok"))
+                    && text.contains("test result: ok. 1 passed; 0 failed;"),
+                "{text}"
+            );
+            cmd.args(["--skip", witness]);
+            1
+        } else {
+            0
+        };
         // This one reads the actual source and checks the exact mutation
         // selectors. It must run in the unmodified workspace suite.
         if target == "xtask::xtask" {
@@ -1027,6 +1086,7 @@ fn observe_tooling() {
             passed > 0 && stdout.contains(&format!("test result: ok. {passed} passed; 0 failed;")),
             "{target}: {stdout}"
         );
+        let passed = passed + isolated;
         println!("{target} {passed} passed");
         suites.insert(target.to_owned(), passed);
         for (path, src) in originals {
@@ -1214,4 +1274,46 @@ fn let_chains_preserve_binding_scope_and_only_count_completed_branches() {
     ] {
         assert_eq!(out.matches(marker).count(), 2, "{out}");
     }
+}
+
+// Replace only macro paths. Preserve all operand offsets, formatting
+// arguments, strings and comments, and exclude appended test modules.
+fn count_checks(source: &str) -> String {
+    struct Paths(Vec<(Range<usize>, &'static str)>);
+    impl<'a> Visit<'a> for Paths {
+        fn visit_macro(&mut self, m: &'a syn::Macro) {
+            let name = if m.path.is_ident("assert_eq") {
+                "v::eq    "
+            } else if m.path.is_ident("assert") {
+                "v::ok "
+            } else {
+                return;
+            };
+            self.0.push((m.path.span().byte_range(), name));
+        }
+        fn visit_item_mod(&mut self, _: &'a syn::ItemMod) {}
+    }
+    let mut paths = Paths(vec![]);
+    paths.visit_file(&syn::parse_file(source).unwrap());
+    assert!(!paths.0.is_empty());
+    let mut output = source.to_owned();
+    for (at, name) in paths.0 {
+        assert_eq!(at.len(), name.len());
+        output.replace_range(at, name);
+    }
+    output.push('\n');
+    output.push_str(include_str!("trace/checked.rs"));
+    output
+}
+
+#[test]
+fn comparison_counts_keep_source_offsets_and_leave_nested_modules_alone() {
+    let src =
+        r#"fn f(){assert!(a());assert_eq!(b(),1); if ok(){}} mod other{fn g(){assert!(true)}} "#;
+    let copy = count_checks(src);
+    assert_eq!(copy.find("if ok"), src.find("if ok"));
+    assert_eq!(copy.matches("a()").count(), 1);
+    assert_eq!(copy.matches("b()").count(), 1);
+    assert!(copy.contains("fn g(){assert!(true)}"));
+    syn::parse_file(&copy).unwrap();
 }

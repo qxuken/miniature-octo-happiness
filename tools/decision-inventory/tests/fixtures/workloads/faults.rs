@@ -447,6 +447,26 @@ mod tests_workloads {
         assert_eq!(proof["results"].as_array().unwrap().len(), 5);
         assert!(proof.get("tmpfs_exhaustion").is_none());
         assert!(!observes_library("tool[1] <id> /a", Path::new("/a"), true));
+
+        let drift = fresh(&root.join("drift"))?;
+        let result = simulated::with("apple-drift", || {
+            exercise_package(
+                &Run::new(root.into()),
+                drift.clone(),
+                &package,
+                &inputs,
+                true,
+                false,
+                None,
+            )
+        });
+        assert_eq!(
+            result.err().map(|e| e.to_string()).as_deref(),
+            Some("runner sources changed")
+        );
+        let proof = crate::delivery::read_json(&drift.join("evidence.json"))?;
+        assert_eq!(proof["verified"], false);
+        assert_eq!(proof["failure"], "runner sources changed");
         Ok(())
     }
 
@@ -507,6 +527,8 @@ mod tests_workloads {
         let (package, inputs, _) = seed(root)?;
         for (case, reason) in [
             ("space", "tmpfs still has available space"),
+            ("binary-drift", "binary changed"),
+            ("seed-drift", "original fault fixture changed"),
             ("same", "full-space reopen process or loader mismatch"),
             (
                 "changed",
@@ -537,6 +559,32 @@ mod tests_workloads {
             assert_eq!(proof["verified"], false);
             assert_eq!(proof["failure"], reason);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn delivered_worker_dispatch_checks_platform_then_refuses_existing_output() -> Result<()> {
+        let tmp = crate::support::Scratch::new(&env::temp_dir(), "worker-reuse")?;
+        let root = tmp.path();
+        let opts = Delivered {
+            package: None,
+            output: root.into(),
+            image: format!("sha256:{}", "d".repeat(64)),
+            macos: false,
+            apfs_full: false,
+            worker: true,
+            odin: None,
+        };
+        let result = simulated::with("reuse", || {
+            run(&Run::new(root.into()), Task::Delivered(opts))
+        });
+        let reason = if cfg!(target_os = "linux") {
+            "output already exists"
+        } else {
+            "delivered Docker worker requires Linux"
+        };
+        assert_eq!(result.err().map(|e| e.to_string()).as_deref(), Some(reason));
+        assert_eq!(fs::read_dir(root)?.count(), 0);
         Ok(())
     }
 
@@ -606,6 +654,8 @@ mod tests_workloads {
 // and compiler fixtures retain their supervised commands. No command from
 // a scripted host or worker is ever passed to the real supervisor.
 #[cfg(test)]
+use simulated::vars;
+#[cfg(test)]
 mod simulated {
     use super::*;
     use std::cell::Cell;
@@ -621,6 +671,29 @@ mod simulated {
         assert!(CASE.replace(Some(case)).is_none());
         let _reset = Reset;
         run()
+    }
+
+    // Only the scripted worker sees synthetic labels. Keep process-wide
+    // environment state untouched, including in parallel test runs.
+    pub(super) fn vars() -> std::vec::IntoIter<(String, String)> {
+        if CASE.get().is_none() {
+            return std::env::vars().collect::<Vec<_>>().into_iter();
+        }
+        [
+            "LD_LIBRARY_PATH",
+            "DYLD_LIBRARY_PATH",
+            "CARGO_PROFILE_TEST_OPT_LEVEL",
+            "CARGO_TARGET_DEMO_RUSTFLAGS",
+            "CARGO_TARGET_DEMO_RUNNER",
+            "DEMO_RUSTFLAGS",
+            "QUALIFICATION_PRIVATE_TMPFS",
+            "RUSTC_WRAPPER",
+            "CARGO_INCREMENTAL",
+        ]
+        .into_iter()
+        .map(|name| (name.to_owned(), "fixture".to_owned()))
+        .collect::<Vec<_>>()
+        .into_iter()
     }
 
     fn copy_result(out: &Path, case: &str) -> Result<()> {
@@ -708,11 +781,11 @@ mod simulated {
                         flag("-DQUALIFICATION_BYPASS_INJECTION=1")
                             == req.argv.last().unwrap().contains("faults-disabled.")
                     );
-                    ensure!(flag("-dynamiclib") == (case == "apple"));
-                    ensure!(flag("-shared") == (case != "apple"));
+                    ensure!(flag("-dynamiclib") == (case.starts_with("apple")));
+                    ensure!(flag("-shared") == (!case.starts_with("apple")));
                 }
                 if req.argv[0] == "cc" {
-                    ensure!(flag("-ldl") == (case != "apple"));
+                    ensure!(flag("-ldl") == (!case.starts_with("apple")));
                 }
                 let dest = req
                     .argv
@@ -744,6 +817,19 @@ mod simulated {
                 .into()
             }
             "disabled-injector" => {
+                match case {
+                    "binary-drift" => fs::write(out.join("consumer"), "different")?,
+                    "seed-drift" => fs::write(
+                        out.parent()
+                            .unwrap()
+                            .join("tools/delivered-faults/consumer.c"),
+                        "different",
+                    )?,
+                    "apple-drift" => {
+                        fs::write(out.parent().unwrap().join("Cargo.toml"), "different")?
+                    }
+                    _ => {}
+                }
                 let odin = out.join("inputs/consumer.odin").exists();
                 let code = if odin { 65 } else { -6 };
                 report.returncode = Some(code);
@@ -776,7 +862,7 @@ mod simulated {
             req.argv.last().unwrap()
         }
         .parse::<usize>()?;
-        let (loader, suffix, var) = if case == "apple" {
+        let (loader, suffix, var) = if case.starts_with("apple") {
             ("dyld[27] <id> ", "dylib", "DYLD_INSERT_LIBRARIES")
         } else {
             ("calling init: ", "so", "LD_PRELOAD")
@@ -787,6 +873,24 @@ mod simulated {
         );
         let shim = out.join(format!("faults.{suffix}"));
         let env = req.env.as_ref().context("phase environment")?;
+        let mut expected = BTreeMap::<String, String>::from([
+            ("CARGO_TARGET_DEMO_RUNNER".into(), "fixture".into()),
+            ("DEMO_RUSTFLAGS".into(), "fixture".into()),
+            ("CARGO_INCREMENTAL".into(), "0".into()),
+        ]);
+        if case.starts_with("apple") {
+            expected.insert("DYLD_PRINT_LIBRARIES".into(), "1".into());
+        } else {
+            expected.insert("LD_DEBUG".into(), "libs".into());
+        }
+        if label == "exercise" {
+            expected.insert(var.into(), s(&shim));
+            expected.insert(
+                "QUALIFICATION_PRIVATE_TMPFS".into(),
+                u8::from(mode == 5).to_string(),
+            );
+        }
+        assert_eq!(env, &expected, "unexpected {label} environment");
         if label == "exercise" {
             ensure!(env.get(var) == Some(&s(&shim)), "exercise shim");
             log.push_str(&format!("{loader}{}\n", shim.display()));

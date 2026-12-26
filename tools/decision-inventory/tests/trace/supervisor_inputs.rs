@@ -119,6 +119,17 @@ pub(super) fn adapt(src: &str) -> String {
         for (from, to) in [
             ("fs::read_dir(\"/proc\")", "proc_rows::entries()"),
             ("File::open(&stat)", "read_stat(&stat)"),
+            // Replay the Linux status-file arm only when a per-thread
+            // transcript was explicitly installed. Keep the native parser
+            // and every expression inside both blocks in their old places.
+            (
+                "#[cfg(target_os = \"linux\")]\n            {\n                match fs::read_to_string(format!(\"/proc/{pid}/status\"))",
+                "if proc_rows::active()     \n            {\n                match proc_rows::status(pid)",
+            ),
+            (
+                "#[cfg(not(target_os = \"linux\"))]\n            {\n                match reply(&[\"-o\"",
+                "else                            \n            {\n                match reply(&[\"-o\"",
+            ),
         ] {
             assert_eq!(out.matches(from).count(), 1);
             assert!(to.len() <= from.len());
@@ -136,6 +147,23 @@ fn supervisor_transcript_requires_known_boundaries_and_fixed_offsets() {
     assert!(syn::parse_file(&adapted).is_ok());
     let offsets = |s: &str| s.match_indices('?').map(|(i, _)| i).collect::<Vec<_>>();
     assert_eq!(offsets(src), offsets(&adapted));
+    if cfg!(target_os = "macos") {
+        let original = "fs::read_to_string(format!(\"/proc/{pid}/status\"))";
+        assert!(!adapted.contains(original));
+        for token in [
+            "Ok(text) => Ok(text",
+            "Err(e) if e.kind()",
+            "match reply(&[\"-o\"",
+        ] {
+            let original = token.replace("reply", "probe");
+            assert!(
+                src.match_indices(&original)
+                    .map(|p| p.0)
+                    .eq(adapted.match_indices(token).map(|p| p.0))
+            );
+        }
+        assert!(std::panic::catch_unwind(|| adapt(&src.replacen(original, "changed", 1))).is_err());
+    }
     for needle in [
         "command.spawn()",
         "self.pipe.read(",

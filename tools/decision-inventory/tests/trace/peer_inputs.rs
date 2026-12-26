@@ -4,7 +4,11 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
     if !cfg!(unix)
         || !matches!(
             file,
-            "tools/resource-envelope/src/breadth_sustained.rs"
+            "tools/serialization-scale/src/main.rs"
+                | "tools/serialization-scale/examples/cache-forks.rs"
+                | "tools/soak/src/main.rs"
+                | "tools/resource-envelope/src/main.rs"
+                | "tools/resource-envelope/src/breadth_sustained.rs"
                 | "tools/resource-envelope/src/compound.rs"
                 | "xtask/src/study_soak.rs"
                 | "apps/weekend-replicate/examples/live_month/native.rs"
@@ -19,6 +23,55 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
         out = out.replace(from, &format!("{to:width$}", width = from.len()));
     };
     match file {
+        "tools/serialization-scale/src/main.rs" => {
+            change("std::env::args()", "fixture_args()", 1);
+            change("view.scan(", "view.rows(", 1);
+            change("db.bytes(", "db.value(", 2);
+        }
+        "tools/serialization-scale/examples/cache-forks.rs" => {
+            // Preserve the native seed threshold. This replay only runs the
+            // small seed producer and the original measurement and verifier.
+            change("BULK: u64 = 65;", "BULK: u64 = 9;", 1);
+            change(
+                "BULK_BYTES: usize = 888 * 1024;",
+                "BULK_BYTES: usize = 128;",
+                1,
+            );
+            change("WIDTH: u64 = 12;", "WIDTH: u64 = 3;", 1);
+            change("EPOCHS: u64 = 64;", "EPOCHS: u64 = 3;", 1);
+            change("env::args_os()", "argv()", 1);
+            change(".get(db.collection_id(2)", ".see(db.collection_id(2)", 1);
+            change(
+                ".get(db.collection_id(1), &key_bytes)",
+                ".see(db.collection_id(1), &key_bytes)",
+                1,
+            );
+            change("value.list_get(index)", "value.get_item(index)", 1);
+            change(
+                "seed(Path::new(path), shared)",
+                "tiny(Path::new(path), shared)",
+                1,
+            );
+            change(r#"cfg!(feature = "probe")"#, "has_probe()", 2);
+        }
+        "tools/soak/src/main.rs" => {
+            change("std::env::args()", "soak::args()", 1);
+            change("s.get(c, &[writer", "s.see(c, &[writer", 1);
+            change("println!(", "note!(", 2);
+            change("start.elapsed()", "soak::elapsed()", 3);
+            // A private run uses two updates per writer. Other tests keep
+            // the full production count. The unused stopwatch slot avoids
+            // shifting the source addresses of the nested controls.
+            change("let start = Instant::now();", "const WRITES:u64=2;", 1);
+        }
+        "tools/resource-envelope/src/main.rs" => {
+            change(r#".get(c, b"nested")"#, r#".see(c, b"nested")"#, 2);
+            change(
+                ".get(c, &key.to_le_bytes())",
+                ".see(c, &key.to_le_bytes())",
+                3,
+            );
+        }
         "tools/resource-envelope/src/breadth_sustained.rs" => {
             // Leave the controller and its serialized output in place. Replay
             // only the sample inputs, using a small retained-marker database.
@@ -76,6 +129,26 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
 #[test]
 fn peer_transcripts_keep_control_sites_and_reject_changed_boundaries() {
     for (file, src, input) in [
+        (
+            "tools/serialization-scale/src/main.rs",
+            include_str!("../../../../tools/serialization-scale/src/main.rs"),
+            "view.scan(",
+        ),
+        (
+            "tools/serialization-scale/examples/cache-forks.rs",
+            include_str!("../../../../tools/serialization-scale/examples/cache-forks.rs"),
+            "env::args_os()",
+        ),
+        (
+            "tools/soak/src/main.rs",
+            include_str!("../../../../tools/soak/src/main.rs"),
+            "std::env::args()",
+        ),
+        (
+            "tools/resource-envelope/src/main.rs",
+            include_str!("../../../../tools/resource-envelope/src/main.rs"),
+            r#".get(c, b"nested")"#,
+        ),
         (
             "tools/resource-envelope/src/breadth_sustained.rs",
             include_str!("../../../../tools/resource-envelope/src/breadth_sustained.rs"),
