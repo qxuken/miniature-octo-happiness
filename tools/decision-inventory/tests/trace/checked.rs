@@ -27,7 +27,15 @@ mod v {
     pub(super) struct Checks(Vec<&'static str>);
     impl Checks {
         pub(super) fn expect(&self, expression: &str, count: usize) {
-            assert!(count > 0 && !expression.is_empty());
+            assert!(count > 0);
+            self.check(expression, count);
+        }
+        #[allow(dead_code)]
+        pub(super) fn absent(&self, expression: &str) {
+            self.check(expression, 0);
+        }
+        fn check(&self, expression: &str, count: usize) {
+            assert!(!expression.is_empty());
             let hits = self
                 .0
                 .iter()

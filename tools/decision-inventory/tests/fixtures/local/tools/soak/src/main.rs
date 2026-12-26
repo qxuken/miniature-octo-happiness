@@ -3,6 +3,14 @@
 #[cfg(all(test, unix))]
 use soak::{TraceRead, note};
 
+// Report an incomplete seed in the caller, before either reader can
+// encounter a missing key. Keep the seed commit on the original path.
+#[cfg(all(test, unix))]
+fn end(tx: &mut weekend_db::Transaction<'_>, c: weekend_db::CollectionId, pairs: u64) {
+    assert_eq!(tx.count(c), Ok(4 * pairs as usize));
+    tx.commit().unwrap();
+}
+
 #[cfg(all(test, unix))]
 mod soak {
     use super::*;

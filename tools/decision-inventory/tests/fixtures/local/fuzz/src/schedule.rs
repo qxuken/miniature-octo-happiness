@@ -61,4 +61,23 @@ mod tests_local {
             assert_eq!(other.overlaps(point), expected);
         }
     }
+
+    #[test]
+    fn whole_database_validation_observes_even_an_unrelated_empty_commit() {
+        // Whole-database drafts conflict on a changed head; record drafts
+        // without a read set can commit after the same intervening edit.
+        for first in [0, 8] {
+            for other in [false, true] {
+                let mut steps = vec![[first, 0, 0]];
+                if other {
+                    steps.extend([[1, 0, 0], [0x51, 0, 0]]);
+                }
+                steps.push([0x50, 0, 0]);
+                let checks = v::collect(|| txn_schedule(steps.as_flattened()));
+                checks.expect("tx.commit(),expected", 1 + usize::from(other));
+            }
+        }
+        let short = v::collect(|| txn_schedule(&[1, 2]));
+        short.absent("setup.commit()");
+    }
 }

@@ -136,7 +136,68 @@ mod tests_workloads {
         };
         let baseline = replay(&e);
         assert!(baseline.is_ok(), "{baseline:?}");
+
+        // Semantic changes keep every unrelated receipt valid. These
+        // checks also detect a validator that skips one member of a set.
+        let mut wrong = e.clone();
+        wrong["commands"][1]["argv"][0] = json!("other");
+        let error = steps(dir, &wrong, false).err().map(|e| e.to_string());
+        assert_eq!(error.as_deref(), Some("wrong program at dirty"));
+        let mut wrong = e.clone();
+        wrong["artifact_sha256"]["handoff-backup-0.wdb"] = json!("wrong");
+        assert_eq!(
+            handoff(&wrong, &checkpoint)
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("wrong backup 0")
+        );
+        let mut wrong = e.clone();
+        wrong["coordinator_handoff"]["old_credential_rejected"] = json!(false);
+        assert_eq!(
+            handoff(&wrong, &checkpoint)
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("unverified handoff old_credential_rejected")
+        );
+        for (file, reason) in [
+            ("consumer-rustc.stdout.log", "inconsistent consumer-rustc"),
+            (
+                "restored-journal-check.stdout.log",
+                "wrong observation at restored-journal-check",
+            ),
+            (
+                "damaged-restore.stderr.log",
+                "wrong rejection at damaged-restore",
+            ),
+        ] {
+            let path = dir.join(file);
+            let saved = fs::read(&path).unwrap();
+            fs::write(&path, "unrelated").unwrap();
+            let result = observations(dir, false, &e, &checkpoint);
+            fs::write(&path, saved).unwrap();
+            assert_eq!(result.err().map(|e| e.to_string()).as_deref(), Some(reason));
+        }
+        let invalid_source = "short";
+        let failure = run(Options {
+            input: dir.to_owned(),
+            evidence_sha256: sha(&dir.join("evidence.json")).unwrap(),
+            revision: source.clone(),
+            artifact_source: invalid_source.into(),
+            profile: "release".into(),
+            host: host.into(),
+        });
+        assert_eq!(
+            failure.err().map(|e| e.to_string()).as_deref(),
+            Some("full source SHA required")
+        );
         for (pointer, value, reason) in [
+            (
+                "/coordinator/sha256",
+                json!("wrong"),
+                "wrong coordinator binary",
+            ),
             ("/commands/84/argv/0", json!("unrelated"), "wrong program"),
             (
                 "/commands/0/supervision/stdout_bytes",
@@ -162,12 +223,42 @@ mod tests_workloads {
         ] {
             let mut bad = e.clone();
             *bad.pointer_mut(pointer).unwrap() = value;
-            let error = replay(&bad).unwrap_err();
+            let rejected = replay(&bad);
+            assert!(rejected.is_err());
+            let error = rejected.unwrap_err();
             assert!(
                 format!("{error:#}").contains(reason),
                 "{pointer}: {error:#}"
             );
         }
+
+        // Replay equivalent Windows streams, with independently pinned
+        // stream digests and the Windows stop code.
+        let copy = Scratch::new(&std::env::temp_dir(), "incident-streams").unwrap();
+        let mut win = e.clone();
+        for row in win["commands"].as_array_mut().unwrap() {
+            let label = row["name"].as_str().unwrap();
+            let stopped = row["supervision"]["stopped"] == true;
+            let code = if stopped {
+                238
+            } else {
+                row["exit_code"].as_i64().unwrap()
+            };
+            let mut command = json!({"label":label,"passed":true,"argv":row["argv"],"cleanup_verified":true,
+                 "exit_code":code,"expected_exit_code":(!stopped).then_some(code),
+                 "report":{"exit":code,"stopped":stopped,"cleanup_verified":true,"timed_out":false,
+                           "output_exceeded":false,"failure":null}});
+            for stream in ["stdout", "stderr"] {
+                let file = format!("{label}.{stream}");
+                let saved = copy.path().join(&file);
+                fs::copy(dir.join(format!("{file}.log")), &saved).unwrap();
+                command[format!("{stream}_sha256")] = json!(sha(&saved).unwrap());
+            }
+            *row = command;
+        }
+        win["artifact_sha256"] = json!(qualification_inventory(copy.path(), &[]).unwrap());
+        assert!(steps(copy.path(), &win, true).is_ok());
+        assert!(observations(copy.path(), true, &win, &checkpoint).is_ok());
         fs::write(
             dir.join("handoff-final-observer.stdout.log"),
             "coordinator 7 999 journals 2 slots 0 1023",

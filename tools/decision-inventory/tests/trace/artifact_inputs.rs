@@ -3,6 +3,8 @@
 //! For coverage and cache tests inject individual receipt and filesystem inputs.
 pub(super) fn adapt(file: &str, src: &str) -> String {
     let changes: &[(&str, &str, usize)] = match file {
+        "xtask/src/support.rs" => &[("SystemTime::now()", "scratch_time()", 1)],
+        "xtask/src/trace_process.rs" => &[("crate::supervise::run(", "trace_report(", 1)],
         "xtask/src/coverage.rs" => &[(
             r#"c.command(probe, "instrumentation-probe", None, 30.)"#,
             "tests_artifacts::probe_result(c, probe)",
@@ -60,6 +62,16 @@ pub(super) fn adapt(file: &str, src: &str) -> String {
 #[test]
 fn disposable_consumers_use_only_recorded_calls_and_private_worker_seeds() {
     for (file, src, token) in [
+        (
+            "xtask/src/trace_process.rs",
+            include_str!("../../../../xtask/src/trace_process.rs"),
+            "crate::supervise::run(",
+        ),
+        (
+            "xtask/src/support.rs",
+            include_str!("../../../../xtask/src/support.rs"),
+            "SystemTime::now()",
+        ),
         (
             "xtask/src/coverage.rs",
             include_str!("../../../../xtask/src/coverage.rs"),

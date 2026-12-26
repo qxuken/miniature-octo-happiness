@@ -76,6 +76,28 @@ esac
         fs::create_dir(c.output.join("linux-seed")).unwrap();
         c.evidence["linux_seed_sha256"] = json!({});
         assert!(receiver.verify(&mut c, [&endpoint, &endpoint]).is_ok());
+        let commands = c.evidence["commands"].as_array().unwrap();
+        for name in [
+            "linux-server-credentials",
+            "linux-client-certificate",
+            "linux-current-oracle-0",
+            "linux-current-oracle-1",
+            "linux-current-copy-source",
+            "linux-historical-copy-source",
+            "linux-current-cli-final",
+            "linux-current-fixture-final",
+            "linux-historical-cli-final",
+            "linux-historical-fixture-final",
+        ] {
+            assert_eq!(
+                commands
+                    .iter()
+                    .filter(|row| row["name"] == name && row["passed"] == true)
+                    .count(),
+                1,
+                "{name}"
+            );
+        }
     }
 }
 

@@ -75,3 +75,29 @@ mod tests_local {
         }
     }
 }
+
+// Count successful syntax checks, including compile_error! diagnostics.
+// Keep the original parser and propagate its exact return value.
+mod sxt {
+    use std::cell::Cell;
+    thread_local! {static PARSED:Cell<usize>=const{Cell::new(0)};}
+    pub(super) fn parse2<T: syn::parse::Parse>(tokens: proc_macro2::TokenStream) -> syn::Result<T> {
+        let parsed = syn::parse2(tokens)?;
+        PARSED.set(PARSED.get() + 1);
+        Ok(parsed)
+    }
+    #[test]
+    fn valid_sources_and_bounds_determine_the_number_of_expansions() {
+        for (input, count) in [
+            (b"struct A;".as_slice(), 6),
+            (b"enum E { A, B }", 6),
+            (b"not valid Rust", 3),
+            (&[b' '; 8192], 3),
+            (&[b' '; 8193], 0),
+        ] {
+            PARSED.set(0);
+            super::derive_tokens(input);
+            assert_eq!(PARSED.get(), count);
+        }
+    }
+}

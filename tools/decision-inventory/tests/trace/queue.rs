@@ -123,7 +123,9 @@ fn witnessed(obs: &Value, id: &str, binding: &str) -> bool {
         let code = match contract(id.rsplit_once(':').unwrap().1) {
             "loops" => Some("5"),
             "propagation" => Some("1"),
-            _ => op.strip_prefix("redirect/"),
+            _ => op
+                .strip_prefix("redirect/")
+                .or_else(|| op.strip_prefix("previous/")),
         };
         by_code.iter().any(|(k, names)| {
             code.is_none_or(|n| n == k) && names.as_array().unwrap().iter().any(|n| n == test)
@@ -210,6 +212,7 @@ fn action(
 fn queue_requires_the_named_test_at_the_required_outcome_in_both_builds() {
     for (kind, op, code) in [
         ("match", "redirect/1", "1"),
+        ("match", "previous/1", "1"),
         ("try_propagation", "propagate", "1"),
         ("for_iteration", "prefix-0", "5"),
     ] {

@@ -278,8 +278,43 @@ exec /bin/cat "$FIXTURE/transcript""#,
             docker_image: None,
             worker: false,
         };
-        run(&driver, opts)?;
+        let result = run(&driver, opts);
+        assert!(result.is_ok());
         let receipt = delivery::read_json(&output.join("evidence.json"))?;
+        for name in ["rustc", "cargo", "cc"] {
+            let version = format!("{name}-version");
+            assert_eq!(
+                receipt["commands"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|row| row["name"] == version)
+                    .count(),
+                1
+            );
+            assert_eq!(
+                receipt["native"]["tool_binary_sha256"][name],
+                sha(&root.join("bin").join(name))?
+            );
+        }
+        for file in ["consumer.c", "odin/main.odin", "rust/src/main.rs"] {
+            assert_eq!(
+                fs::read_to_string(output.join("inputs").join(file))
+                    .ok()
+                    .as_deref(),
+                Some(file)
+            );
+        }
+        for lang in ["rust", "c", "odin"] {
+            let row = format!("dependencies-{lang}");
+            let calls = receipt["commands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|r| r["name"] == row)
+                .count();
+            assert_eq!(calls, usize::from(lang != "rust"));
+        }
         assert_eq!(receipt["verified"], true);
         assert_eq!(receipt["passed"], true);
         assert_eq!(receipt["trace_cells"], 134);
@@ -325,6 +360,23 @@ exec /bin/cat "$FIXTURE/transcript""#,
         Ok(())
     }
 
+    #[test]
+    fn dependency_inventory_recurses_and_requires_each_file() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "trace-deps")?;
+        let root = tmp.path();
+        let mut expected = vec![];
+        for name in ["a.d", "b.d", "nested/c.d", "nested/d.d"] {
+            let path = root.join(name);
+            fs::create_dir_all(path.parent().unwrap())?;
+            fs::write(&path, "item")?;
+            expected.push(path);
+        }
+        expected.sort();
+        let mut deps = dep_files(root)?;
+        deps.sort();
+        assert_eq!(deps, expected);
+        Ok(())
+    }
     #[test]
     fn offline_relocation_rejects_mismatched_package_and_publishable_manifest() -> Result<()> {
         let tmp = Scratch::new(&std::env::temp_dir(), "trace-mismatch")?;

@@ -101,6 +101,41 @@ int wdb_file_compact(const uint8_t *p, size_t n, uint64_t *before, uint64_t *aft
                 "{result:?}"
             );
         }
+        // Keep the original success and mismatch calls in order. The
+        // second feature check is the pinned mismatch witness.
+        assert!(smoke(&library, None, Some(3)).is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn smoke_rejects_changed_format_before_accepting_a_provider() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "abi-mismatch")?;
+        let source = tmp.path().join("provider.c");
+        let kind = if cfg!(target_os = "macos") {
+            "-dynamiclib"
+        } else {
+            "-shared"
+        };
+        let other = tmp.path().join("changed.so");
+        let mismatched = PROVIDER.replace(
+            "wdb_format_version(void) { return 2;",
+            "wdb_format_version(void) { return 3;",
+        );
+        assert_ne!(mismatched, PROVIDER);
+        std::fs::write(&source, mismatched)?;
+        let compiled = std::process::Command::new("cc")
+            .args(["-std=c11", "-fPIC", kind, "-o"])
+            .arg(&other)
+            .arg(&source)
+            .output()?;
+        assert!(compiled.status.success());
+        assert_eq!(
+            smoke(&other, None, None)
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("ABI/format version mismatch")
+        );
         Ok(())
     }
 }

@@ -1,7 +1,7 @@
 //! Replay individual changes against exact unit tests in a disposable checkout.
 //! This is separate from source observations and the ordinary mutation registry.
 use super::scope::{Scope, host, quota_module, scope};
-use super::{Edits, TARGETS, copy_sources, span};
+use super::{Edits, TARGETS, copy_replay_sources, span};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
@@ -146,8 +146,13 @@ const RESOURCE: &str = "tools/resource-envelope/src/";
 
 // Never omit a worker, change the stop signal or interrupt a barrier.
 fn protected_region(d: &Value) -> bool {
-    d["location"]["file"] == "tools/soak/src/main.rs"
-        && (194..=251).contains(&d["location"]["line"].as_u64().unwrap())
+    let loc = &d["location"];
+    let line = loc["line"].as_u64().unwrap();
+    match loc["file"].as_str().unwrap() {
+        "tools/soak/src/main.rs" => (194..=251).contains(&line),
+        "tools/resource-envelope/src/compound.rs" => matches!(line,823..=846 | 884..=889),
+        _ => false,
+    }
 }
 
 fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
@@ -159,10 +164,32 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
     if !test.contains("::") {
         return false;
     }
+    if file == "tools/sqlite-baseline/src/arrivals.rs" && owner == "begin" {
+        match target {
+            "xtask::xtask"
+                if test
+                    == "sqlite_baseline::arrivals::tests_local::delays_only_before_the_deadline" =>
+            {
+                return true;
+            }
+            "weekend-sqlite-baseline::sqlite-comparator"
+            | "weekend-sqlite-baseline::weekend-sqlite-baseline"
+                if test == "arrivals::tests_local::delays_only_before_the_deadline" =>
+            {
+                return true;
+            }
+            _ => {}
+        }
+    }
     match target {
         "weekend-replicate::live_month" => {
             file == "apps/weekend-replicate/examples/live_month/native.rs"
                 && test.starts_with("native::tests_local::")
+        }
+        "weekend-db::storage_lifecycle" => {
+            file == "examples/storage_lifecycle.rs"
+                && owner == "main::verify"
+                && test == "tests_local::current_and_retained_payloads"
         }
         "weekend-db::recovery_scale" => {
             file == "examples/recovery_scale.rs"
@@ -200,13 +227,28 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
         }
         "weekend-db::typed" => {
             file == "examples/support/users.rs"
+                && (test.starts_with("tests_local::") || test.starts_with("users::tests_local::"))
+        }
+        "weekend-probe::weekend_probe" => {
+            // Only the disposable collection and construction tests.
+            // Buffer length, output pointer, raw slice and destruction
+            // checks must always run without mutation.
+            file == "probe/rust/src/lib.rs"
+                && test.starts_with("tests_local::")
                 && matches!(
-                    test,
-                    "tests_local::versions_and_lookup_survive_migration"
-                        | "tests_local::email_collision_aborts_the_whole_draft"
+                    owner,
+                    "wp_clone"
+                        | "wp_map_set"
+                        | "wp_map_get"
+                        | "wp_make"
+                        | "wp_list_get"
+                        | "wp_list_push"
                 )
         }
         "weekend-db::study_progress" | "weekend-db::crdt_policy_migration" => {
+            if target == "weekend-db::study_progress" && file == "examples/support/study.rs" {
+                return test == "tests_local::review_rejects_stale_goal";
+            }
             if target == "weekend-db::crdt_policy_migration" && test.starts_with("tests_handoff::")
             {
                 return matches!(
@@ -319,6 +361,9 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                         .starts_with("maintenance_space::native::tests_local::offline_ballast_");
             }
             if file == "xtask/src/supervise.rs" {
+                if test.starts_with("supervise::tests_local::offline_cli_") {
+                    return matches!(owner, "cli" | "table_cli" | "write_response");
+                }
                 if test.starts_with("supervise::unix::tests_local::") {
                     return matches!(
                         owner,
@@ -472,8 +517,10 @@ struct Case {
 
 // One selector per process. Discovery may try alternative occurrences.
 // A pin must name exactly one of the selectors allowed for its operand.
-fn operators(first: &str) -> impl Iterator<Item = &str> {
+fn operators(first: &str, width: usize) -> impl Iterator<Item = &str> {
     let alternatives: &[&str] = match first {
+        // Two-arm matches have the same successor and predecessor.
+        "redirect" if width >= 3 => &["previous"],
         "invert" => &[
             "transition",
             "second",
@@ -504,6 +551,7 @@ fn selector(change: &str, slot: usize) -> usize {
     let tag = match change {
         // Preserve the original two selectors in the high bits.
         "transition" => 8,
+        "previous" => 9,
         "second" | "second-gate" => 4,
         "third" | "third-gate" => 5,
         "fourth" | "fourth-gate" => 6,
@@ -704,10 +752,12 @@ fn fixture_prefix(target: &str) -> Option<&'static str> {
             Some("tools/serialization-scale/src/")
         }
         "private-rust-consumer::private-rust-consumer"
+        | "weekend-db::storage_lifecycle"
         | "weekend-db::recovery_scale"
         | "weekend-db::typed"
         | "weekend-db::study_progress"
         | "weekend-db::crdt_policy_migration" => Some("examples/"),
+        "weekend-probe::weekend_probe" => Some("probe/rust/src/"),
         "xtask::xtask" => Some("xtask/src/"),
         "weekend-resource-envelope::weekend-compound-resource"
         | "weekend-resource-envelope::weekend-resource-envelope" => Some(RESOURCE),
@@ -750,6 +800,18 @@ fn prepare(
             continue;
         }
         let file = d["location"]["file"].as_str().unwrap();
+        // Do not flip a raw pointer check even inside an otherwise
+        // eligible function. Let-else only rejects successful bindings.
+        if file == "probe/rust/src/lib.rs"
+            && d["conditions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|c| c["source"].as_str().unwrap().contains("is_null"))
+        {
+            assert!(pinned.is_none());
+            continue;
+        }
         // Keep the native status check in front of assume_init intact.
         if (file == "xtask/src/soak.rs" && d["owner"] == "block_size")
             || (file == "xtask/src/faults.rs"
@@ -814,11 +876,11 @@ fn prepare(
                     change
                 };
                 let change = pinned.as_ref().map_or(change, |entries| {
-                    operators(change)
+                    operators(change, width)
                         .find(|op| entries[slot].0 == format!("{op}/{slot}"))
                         .unwrap_or_else(|| panic!("unknown operator for {id} slot {slot}"))
                 });
-                let witnesses = if change == "redirect" {
+                let witnesses = if matches!(change, "redirect" | "previous") {
                     leads(observations, id, Some(&slot.to_string()))
                         .into_iter()
                         .filter(|t| allowed(t))
@@ -838,7 +900,7 @@ fn prepare(
                         let (operator, test) = entries[slot];
                         assert_eq!(operator, format!("{change}/{slot}"));
                         assert!(allowed(test));
-                        if change == "redirect" {
+                        if matches!(change, "redirect" | "previous") {
                             assert!(
                                 witnesses.iter().any(|w| w == test),
                                 "lost arm witness {test}"
@@ -1130,7 +1192,7 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
     };
     let copy = dir.join(format!("checkout{suffix}"));
     fs::create_dir(&copy).unwrap();
-    copy_sources(&root, &copy);
+    copy_replay_sources(&root, &copy);
     let report = dir.join(match (flow, reviewed_only) {
         (_, true) if loops => "loops-reviewed.json",
         (_, false) if loops => "loops.json",
@@ -1520,7 +1582,12 @@ impl Runner<'_> {
                             continue;
                         }
                         let mut inactive = BTreeSet::new();
-                        for change in operators(c.change) {
+                        for change in operators(
+                            c.change,
+                            inv["decisions"][c.site]["alternatives"]
+                                .as_array()
+                                .map_or(0, Vec::len),
+                        ) {
                             let slot = selector(change, c.slot);
                             let key = format!("{}/{slot}", c.site);
                             let mut trials = vec![];
@@ -1675,21 +1742,24 @@ fn candidates(inv: &Value, obs: &Value, rows: &[Value]) -> BTreeMap<String, Stri
             "for_iteration" => vec!["omit"],
             "if" | "while" if single_binding(d) => vec!["gate"],
             "pattern_test" | "let_else" => vec!["gate"],
-            "if" | "short_circuit_and" | "short_circuit_or" | "match_guard" => d["conditions"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|c| if binding_operand(c) { "gate" } else { "invert" })
-                .collect(),
+            "if" | "while" | "short_circuit_and" | "short_circuit_or" | "match_guard" => {
+                d["conditions"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|c| if binding_operand(c) { "gate" } else { "invert" })
+                    .collect()
+            }
             _ => continue,
         };
         let bindings = ops
             .iter()
             .enumerate()
             .map(|(slot, &op)| {
-                let op = operators(op).find(|&op| detected.contains_key(&(id, op, slot)))?;
+                let op =
+                    operators(op, ops.len()).find(|&op| detected.contains_key(&(id, op, slot)))?;
                 let test = detected.get(&(id, op, slot))?;
-                if op == "redirect"
+                if matches!(op, "redirect" | "previous")
                     && !leads(obs, id, Some(&slot.to_string()))
                         .iter()
                         .any(|w| w == test)
@@ -1861,5 +1931,87 @@ fn soak_controls_stop_at_the_concurrent_section() {
     ] {
         let site = serde_json::json!({"location":{"file":"tools/soak/src/main.rs","line":line}});
         assert_eq!(protected_region(&site), expected);
+    }
+}
+
+#[test]
+fn compound_controls_leave_worker_startup_and_release_intact() {
+    for (line, protected) in [
+        (822, false),
+        (823, true),
+        (839, true),
+        (846, true),
+        (848, false),
+        (880, false),
+        (884, true),
+        (889, true),
+        (899, false),
+    ] {
+        let site = serde_json::json!({"location":{"file":"tools/resource-envelope/src/compound.rs","line":line}});
+        assert_eq!(protected_region(&site), protected);
+    }
+}
+
+#[test]
+fn ordinary_while_needs_an_assertion_and_both_natural_outcomes() {
+    let inv =
+        json!({"decisions":[{"id":"loop","kind":"while","conditions":[{"source":"pending"}]}]});
+    let obs = json!({"rows":{"loop":{"0":"t::a","1":"t::a"}}});
+    let trial = |change: &str, status: &str| json!({"id":"loop","change":change,"slot":0,"trials":[["t::a",status]]});
+    for row in [
+        trial("gate", "assertion"),
+        trial("invert", "survived"),
+        trial("invert", "unwrap"),
+    ] {
+        assert!(candidates(&inv, &obs, &[row]).is_empty());
+    }
+    let rows = [trial("invert", "assertion")];
+    for partial in [json!({"0":"t::a"}), json!({"1":"t::a"})] {
+        assert!(candidates(&inv, &json!({"rows":{"loop":partial}}), &rows).is_empty());
+    }
+    assert_eq!(candidates(&inv, &obs, &rows)["loop"], "invert/0=t::a");
+}
+
+#[test]
+fn alternate_match_direction_preserves_every_arm_witness() {
+    let inv = json!({"decisions":[{"id":"m","kind":"match","conditions":[],"alternatives":["x","y","_"]}]});
+    let obs = json!({"rows":{"m":{"0":"t::x","1":"t::y","2":"t::z"}},"witnesses":{"m":{"0":["t::x"],"1":["t::y"],"2":["t::z"]}}});
+    let trial = |slot, op: &str, name: &str, outcome: &str| json!({"id":"m","slot":slot,"change":op,"trials":[[name,outcome]]});
+    let mut rows = [
+        trial(0, "redirect", "t::x", "assertion"),
+        trial(1, "redirect", "t::y", "survived"),
+        trial(1, "previous", "t::y", "assertion"),
+        trial(2, "redirect", "t::z", "assertion"),
+    ];
+    assert_eq!(
+        candidates(&inv, &obs, &rows)["m"],
+        "redirect/0=t::x, previous/1=t::y, redirect/2=t::z"
+    );
+    rows[2] = trial(1, "previous", "t::x", "assertion");
+    assert!(candidates(&inv, &obs, &rows).is_empty());
+    assert_eq!(operators("redirect", 2).collect::<Vec<_>>(), ["redirect"]);
+    assert_ne!(selector("previous", 0), selector("redirect", 0));
+}
+
+#[test]
+fn packaging_collection_tests_never_select_raw_copy_or_teardown() {
+    let accepts = |owner| {
+        eligible(
+            "weekend-probe::weekend_probe",
+            "probe/rust/src/lib.rs",
+            owner,
+            "tests_local::model",
+        )
+    };
+    assert!(accepts("wp_map_get"));
+    for name in [
+        "wp_read_bytes",
+        "input",
+        "output",
+        "wrap",
+        "wp_close",
+        "wp_release",
+    ] {
+        assert!(!accepts(name));
     }
 }

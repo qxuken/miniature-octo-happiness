@@ -22,4 +22,13 @@ mod tests_local {
         c.expect("map.map_get(&key)", 8);
         c.expect("list.list_get(i)", 31 + 32 + 32 + 33 + 33 + 32 + 32);
     }
+
+    #[test]
+    fn removing_at_the_end_preserves_the_last_element() {
+        // First operation chooses 32 entries. Index 4*8 is the end,
+        // index 4*0 removes one, and the last operation replaces one.
+        let commands = [[1, 1, 2, 8], [1, 1, 1, 0], [2, 1, 3, 0]];
+        let checks = v::collect(|| tree_adversarial_keys(commands.as_flattened()));
+        checks.expect("list.list_get(i)", 32 + 32 + 32 + 31 + 31 + 31 + 32);
+    }
 }

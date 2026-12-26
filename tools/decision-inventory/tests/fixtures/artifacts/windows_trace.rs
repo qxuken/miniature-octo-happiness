@@ -94,6 +94,21 @@ mod tests_artifacts {
             manifest["features"] = json!(features);
             assert_eq!(check(&manifest).ok(), Some(mask));
         }
+        // The declared set and the actual set agree, but the import
+        // library is still mandatory even when both siblings are intact.
+        let mut no_import = manifest.clone();
+        no_import["sha256"]
+            .as_object_mut()
+            .unwrap()
+            .remove(payloads[1]);
+        fs::remove_file(root.join(payloads[1]))?;
+        let result = check(&no_import);
+        assert!(
+            result
+                .err()
+                .is_some_and(|e| e.to_string().contains("missing DLL/import library/header"))
+        );
+        fs::write(root.join(payloads[1]), payloads[1])?;
         for count in 0..3 {
             let mut missing = manifest.clone();
             for name in &payloads[count..] {

@@ -325,10 +325,30 @@ whitespace. A missing, extra or renamed comparison fails the test.
 The counter has no access to the selected mutation. Counts supplement
 the value checks and never supply missing natural branch outcomes.
 
-The namespace replay runs once in a separate test process during
-observation. This gives it a fresh shared fixture image even when other
-tests would initialize the same `OnceLock` first. The parallel suite
-excludes that one test and the summary counts it once.
+Use `absent` only for a check that must never run for the selected
+input. Pair it with a positive control. A misspelled prefix alone
+would otherwise satisfy the expectation.
+
+The namespace and packed-image tests each run in a separate process
+during observation. Each starts with a fresh `OnceLock` independent
+of the parallel suite's execution order. The suite excludes these
+two tests and the summary counts each once.
+
+The lifecycle fixture supplies three real revisions to the example's
+nested verifier, including two retained snapshots. The test dispatch
+replaces only the directory argument block. A separate invocation still
+runs the native example through backup, restore and compaction.
+
+### Packaging probe
+
+The [Rust probe fixture](../tools/decision-inventory/tests/fixtures/local/probe/rust/src/lib.rs)
+checks kind selection, ownership, cloning, map replacement, retained
+values, depth and width in the standalone Rust test binary. The disposable
+manifest has its own workspace so Cargo cannot enroll the copy in an
+outer checkout. Only construction, clone and collection operations are
+eligible for mutation. Raw slice conversion, output pointer checks,
+null tests, copying and destruction remain outside this campaign.
+These tests do not identify a delivered library or verify a C consumer.
 
 ### Offline controller inputs
 
@@ -531,9 +551,13 @@ The independent plan checks the operator at each position.
 
 For a [match with independent arm bodies](../tools/decision-inventory/tests/trace/redirect.rs),
 `redirect/i` runs the next arm's original expression once when arm `i`
-is selected. The last arm wraps to the first. The scrutinee still runs
-once. Each test must have witnessed its own arm in both profiles.
-A single surviving arm keeps the entire decision open. Guards stay with
+is selected. The last arm wraps to the first. With at least three arms,
+discovery can also try `previous/i`, which runs the preceding arm's
+expression and wraps from first to last. The ledger records the exact
+direction detected for each arm. A replay uses only that direction.
+The scrutinee still runs once. Each test must have witnessed its own
+arm in both profiles. Any arm without a detected control keeps the
+entire decision open. Guards stay with
 their original patterns. A binding used only in the guard can participate
 when no arm body names it. This conservative text check includes implicit
 format captures and names shadowed by other arms. Attributed arms, guards
@@ -855,6 +879,9 @@ Synchronous block closures with an explicit
 invoked zero-argument closures ending in `Ok(...)` get their own return
 probe. An error inside one of these callbacks qualifies
 only at its own boundary. The outer call needs a separate trial.
+The calendar driver's synchronous `write` and `update` callbacks and
+the SQLite comparator's `query_row` callbacks record their own returns
+and let the enclosing operation finish before reporting the result.
 For a synchronous `map` directly followed by
 `collect::<Result<_>>()`, an error inside the mapping closure is checked
 at the element return. The same rule applies when a plain `collect()`

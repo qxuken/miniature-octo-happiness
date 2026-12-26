@@ -10,6 +10,8 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
                 | "tools/resource-envelope/src/main.rs"
                 | "tools/resource-envelope/src/breadth_sustained.rs"
                 | "tools/resource-envelope/src/compound.rs"
+                | "tools/incident-recovery/src/main.rs"
+                | "tools/sqlite-baseline/src/arrivals.rs"
                 | "xtask/src/study_soak.rs"
                 | "apps/weekend-replicate/examples/live_month/native.rs"
         )
@@ -23,6 +25,13 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
         out = out.replace(from, &format!("{to:width$}", width = from.len()));
     };
     match file {
+        "tools/incident-recovery/src/main.rs" => {
+            change("std::env::args_os()", "fixture_args()", 1);
+        }
+        "tools/sqlite-baseline/src/arrivals.rs" => {
+            change("self.start.elapsed()", "timer::elapsed(self)", 2);
+            change("thread::sleep(delay)", "timer::sleep(delay)", 1);
+        }
         "tools/serialization-scale/src/main.rs" => {
             change("std::env::args()", "fixture_args()", 1);
             change("view.scan(", "view.rows(", 1);
@@ -56,6 +65,11 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
         }
         "tools/soak/src/main.rs" => {
             change("std::env::args()", "soak::args()", 1);
+            change(
+                "tx.commit().unwrap();\n    drop(tx);",
+                "end(&mut tx,c,pairs);\n    drop(tx);",
+                1,
+            );
             change("s.get(c, &[writer", "s.see(c, &[writer", 1);
             change("println!(", "note!(", 2);
             change("start.elapsed()", "soak::elapsed()", 3);
@@ -95,6 +109,23 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
                 "use cli::*; let args=cli::args();",
                 1,
             );
+            // Exercise the same fault schedule on a single retained row.
+            // Keep the full-size image verification in its separate fixture.
+            let start = out.find("fn faults(dir:").unwrap();
+            let end = out.find("fn complete(profile:").unwrap();
+            let mut body = out[start..end].to_owned();
+            for (from, to, n) in [
+                ("CORE", "TINY", 8),
+                ("FINAL", "START", 4),
+                (".recv()", ".pull()", 2),
+                ("verify(", "audit (", 1),
+                ("event(", "note (", 1),
+            ] {
+                assert_eq!(from.len(), to.len());
+                assert_eq!(body.matches(from).count(), n, "{from}");
+                body = body.replace(from, to);
+            }
+            out.replace_range(start..end, &body);
         }
         "apps/weekend-replicate/examples/live_month/native.rs" => {
             // Keep enough snapshots for both a dropped acknowledgment and
@@ -123,6 +154,28 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
     }
     assert_eq!(src.len(), out.len());
     Some(out)
+}
+
+#[cfg(unix)]
+#[test]
+fn compound_faults_keep_the_original_schedule_and_bound_both_channels() {
+    let file = "tools/resource-envelope/src/compound.rs";
+    let src = include_str!("../../../../tools/resource-envelope/src/compound.rs");
+    let out = adapt(file, src).unwrap();
+    let start = src.find("    let cases = [").unwrap();
+    let end = src
+        .find("    for (name, fault, crash, error, survives)")
+        .unwrap();
+    assert_eq!(src[start..end], out[start..end]);
+    for token in [
+        "wait.recv()",
+        "receive.recv()",
+        "verify(&reopened, revision,",
+        "CORE * 9 / 10",
+    ] {
+        let changed = src.replace(token, "changed");
+        assert!(std::panic::catch_unwind(|| adapt(file, &changed)).is_err());
+    }
 }
 
 #[cfg(unix)]
@@ -158,6 +211,16 @@ fn peer_transcripts_keep_control_sites_and_reject_changed_boundaries() {
             "tools/resource-envelope/src/compound.rs",
             include_str!("../../../../tools/resource-envelope/src/compound.rs"),
             "std::env::args_os()",
+        ),
+        (
+            "tools/incident-recovery/src/main.rs",
+            include_str!("../../../../tools/incident-recovery/src/main.rs"),
+            "std::env::args_os()",
+        ),
+        (
+            "tools/sqlite-baseline/src/arrivals.rs",
+            include_str!("../../../../tools/sqlite-baseline/src/arrivals.rs"),
+            "thread::sleep(delay)",
         ),
         (
             "apps/weekend-replicate/examples/live_month/native.rs",

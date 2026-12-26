@@ -169,6 +169,52 @@ mod tests_artifacts {
     }
 
     #[test]
+    fn replay_rejects_inconsistent_consumer_and_case_with_matching_outer_inputs() -> Result<()> {
+        let scratch = Scratch::new(&std::env::temp_dir(), "matrix-traces")?;
+        let root = scratch.path();
+        let mut files = Hashes::new();
+        files.insert("trace/trace.bin".into(), TRACE_SHA256.into());
+        files.insert("trace/expected.txt".into(), EXPECTED_SHA256.into());
+        let mut transcript = json!({"passed":true,"package_manifest_sha256":"pin","source_manifest_sha256":"pin",
+          "native":{"library_sha256":"lib","languages":["rust","c","odin"],"tool_binary_sha256":{"compiler":"tool"}},
+          "commands":[{"name":"odin-version","argv":["compiler"],"supervision":{"returncode":0,"cleanup_verified":true}}]});
+        for lang in ["rust", "c", "odin"] {
+            transcript["native"]["transcript_sha256"][lang] = json!(EXPECTED_SHA256);
+            files.insert(
+                format!("trace/run-consumer-{lang}.stdout.log"),
+                EXPECTED_SHA256.into(),
+            );
+        }
+        let verify =
+            |receipt: &Value| verify_unix_trace(receipt, &files, "pin", "lib", &json!("tool"));
+        assert!(verify(&transcript).is_ok());
+        transcript["native"]["transcript_sha256"]["c"] = json!("other");
+        assert_eq!(
+            verify(&transcript).err().map(|e| e.to_string()).as_deref(),
+            Some("c transcript differs from the common oracle")
+        );
+        let path = root.join("trace");
+        fs::create_dir(&path)?;
+        let oracle = crate::trace_model::fixed(2)?;
+        fs::write(path.join("trace.bin"), oracle.encode()?)?;
+        fs::write(path.join("expected.txt"), oracle.expected()?)?;
+        let mut windows = windows_record(&path, "source", "pin", "lib", "tool")?;
+        let files = qualification_inventory(root, &[])?;
+        let verify_win =
+            |receipt: &Value| verify_windows_trace(receipt, &files, "pin", "lib", &json!("tool"));
+        assert!(verify_win(&windows).is_ok());
+        windows["outcomes"][1]["verified"] = json!(false);
+        assert_eq!(
+            verify_win(&windows).err().map(|e| e.to_string()),
+            Some(format!(
+                "unverified or duplicate c {} outcome",
+                WINDOWS_CASES[1]
+            ))
+        );
+        Ok(())
+    }
+
+    #[test]
     fn each_controller_must_match_its_platform_and_original_tree() -> Result<()> {
         let tmp = Scratch::new(&std::env::temp_dir(), "matrix")?;
         let source = tmp.path().join("src");

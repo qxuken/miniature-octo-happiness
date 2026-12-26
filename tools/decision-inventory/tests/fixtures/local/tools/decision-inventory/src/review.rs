@@ -77,6 +77,84 @@ fn apply(v: Option<u8>) -> Option<bool> {
     }
 
     #[test]
+    fn all_operand_pins_and_secondary_references_are_independently_checked() {
+        let (_guard, root) = catalog::sample("review-compound");
+        let (mut report, mut manifest) = sample(&root);
+        let path = "src/main.rs";
+        let text = "fn run(a:bool,b:bool){ if a && b {} }";
+        fs::write(root.join(path), text).unwrap();
+        let mut audit = crate::Audit {
+            root: root.clone(),
+            ..Default::default()
+        };
+        audit.file(&root.join(path), root.join("src"), vec![], "witness::cli");
+        assert!(audit.failures.is_empty());
+        assert_eq!(audit.decisions.len(), 2);
+        let selected = audit
+            .decisions
+            .iter()
+            .position(|d| d["kind"] == "if")
+            .unwrap();
+        report["decisions"]
+            .as_array_mut()
+            .unwrap()
+            .extend(audit.decisions);
+        report["files"][path] = json!(hash(text.as_bytes()));
+        report["source_set_sha256"] = json!(hash(&serde_json::to_vec(&report["files"]).unwrap()));
+        manifest["source_files"] = report["files"].clone();
+        manifest["target_records"]["witness::cli"] = json!(2);
+        assert!(reconcile(&root, &report, &manifest).is_ok());
+        for i in [1, 0] {
+            let mut invalid = report.clone();
+            invalid["decisions"][2 + selected]["conditions"][i]["sha256"] = json!("changed");
+            reject(
+                &root,
+                &invalid,
+                &manifest,
+                "source range text/hash mismatch",
+            );
+        }
+        // A non-markdown reference has no fallback ledger parsing. Its
+        // absence must be caught even if all other references resolve.
+        manifest["groups"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("single_source_ledgers");
+        manifest["groups"][0]["references"][1] = json!("unlisted.txt");
+        reject(
+            &root,
+            &report,
+            &manifest,
+            "unpinned reference: unlisted.txt",
+        );
+    }
+
+    #[test]
+    fn control_selection_pins_optional_offsets_and_exact_operands() {
+        let (_guard, root) = catalog::sample("review-selector");
+        let (r, mut m) = sample(&root);
+        let byte = r["decisions"][0]["location"]["start_byte"]
+            .as_u64()
+            .unwrap();
+        m["controls"][0]["selector"]["start_byte"] = json!(byte);
+        assert!(reconcile(&root, &r, &m).is_ok());
+        for (key, bad) in [
+            ("start_byte", json!(byte + 1)),
+            ("conditions", json!(["n"])),
+            ("target", json!("witness::cli")),
+            ("file", json!("src/main.rs")),
+            ("owner", json!("another")),
+            ("kind", json!("match")),
+        ] {
+            let mut edited = m.clone();
+            edited["controls"][0]["selector"][key] = bad;
+            reject(&root, &r, &edited, "ambiguous or missing decision: absence");
+        }
+        m["controls"][0]["selector"]["start_byte"] = json!("0");
+        reject(&root, &r, &m, "invalid control start byte");
+    }
+
+    #[test]
     fn root_workspace_preserves_both_source_histories_and_named_controls() {
         let (_guard, root) = catalog::sample("review-witness");
         let (report, mut m) = sample(&root);

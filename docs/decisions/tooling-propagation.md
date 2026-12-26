@@ -172,6 +172,7 @@ For the example and replica progress rows, the controlled error pair uses distin
 | `crates/weekend-db-typed/tests/renamed/src/main.rs` | `55a6efdd13151b31a7910f0e165bc1cac9f0d5a3bb58f87bd2788b706795da6b` |
 | `tools/monthly_workload.rs` | `693a87afddca4922dea6504ce7df666691c991011db24a6d282c1e0470e36ebf` |
 | `xtask/src/interactive.rs` | `e03936f132d64f1765567efc00598e784aadc4aacb71582a69871f3848319208` |
+| `examples/storage_lifecycle.rs` | `4da7d05f6b531ffa74b348fde35e6a235ab7653e7ea239902a5d3073ccc35eb6` |
 
 | Status | Target | Source span | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -4256,3 +4257,28 @@ For the example and replica progress rows, the controlled error pair uses distin
 | E | xtask::xtask | xtask/src/windows_process.rs:172:46–172:47 | 6606..6607 | try_propagation | drain | propagate=windows_process::tests_artifacts::offline_inline_drain_tracks_every_source_and_sink_outcome |
 | E | xtask::xtask | xtask/src/windows_process.rs:177:50–177:51 | 6803..6804 | try_propagation | drain | propagate=windows_process::tests_artifacts::offline_inline_drain_tracks_every_source_and_sink_outcome |
 | E | xtask::xtask | xtask/src/windows_process.rs:184:25–184:26 | 7025..7026 | try_propagation | drain | propagate=windows_process::tests_artifacts::offline_inline_drain_tracks_every_source_and_sink_outcome |
+| E | monthly-workload::monthly-workload | tools/monthly_workload.rs:168:22–168:23 | 5495..5496 | try_propagation | main | propagate=tests_local::calendar_roundtrip |
+| E | monthly-workload::monthly-workload | tools/monthly_workload.rs:232:35–232:36 | 8328..8329 | try_propagation | main | propagate=tests_local::calendar_roundtrip |
+| E | monthly-workload::monthly-workload | tools/monthly_workload.rs:260:57–260:58 | 9579..9580 | try_propagation | main | propagate=tests_local::calendar_roundtrip |
+| E | monthly-workload::monthly-workload | tools/monthly_workload.rs:263:79–263:80 | 9744..9745 | try_propagation | main | propagate=tests_local::calendar_roundtrip |
+| E | monthly-workload::monthly-workload | tools/monthly_workload.rs:266:76–266:77 | 9901..9902 | try_propagation | main | propagate=tests_local::calendar_roundtrip |
+| E | weekend-db::storage_lifecycle | examples/storage_lifecycle.rs:24:43–24:44 | 1165..1166 | try_propagation | main::verify | propagate=tests_local::current_and_retained_payloads |
+| E | weekend-db::storage_lifecycle | examples/storage_lifecycle.rs:24:52–24:53 | 1174..1175 | try_propagation | main::verify | propagate=tests_local::current_and_retained_payloads |
+| E | weekend-db::storage_lifecycle | examples/storage_lifecycle.rs:11:71–11:72 | 668..669 | try_propagation | main::verify | propagate=tests_local::current_and_retained_payloads |
+| E | weekend-db::storage_lifecycle | examples/storage_lifecycle.rs:12:39–12:40 | 718..719 | try_propagation | main::verify | propagate=tests_local::current_and_retained_payloads |
+| E | weekend-db::storage_lifecycle | examples/storage_lifecycle.rs:18:35–18:36 | 957..958 | try_propagation | main::verify | propagate=tests_local::current_and_retained_payloads |
+| E | weekend-sqlite-baseline::sqlite-comparator | tools/sqlite-baseline/src/sqlite.rs:429:36–429:37 | 15333..15334 | try_propagation | main | propagate=sim::exact_history_and_samples_with_and_without_pacing |
+| E | weekend-sqlite-baseline::sqlite-comparator | tools/sqlite-baseline/src/sqlite.rs:429:62–429:63 | 15359..15360 | try_propagation | main | propagate=sim::exact_history_and_samples_with_and_without_pacing |
+| E | weekend-sqlite-baseline::sqlite-comparator | tools/sqlite-baseline/src/sqlite.rs:221:23–221:24 | 7114..7115 | try_propagation | checkpoint | propagate=tests_local::sqlite_versions_retain_untouched_keys_and_the_final_batch |
+| E | weekend-sqlite-baseline::sqlite-comparator | tools/sqlite-baseline/src/sqlite.rs:221:36–221:37 | 7127..7128 | try_propagation | checkpoint | propagate=tests_local::sqlite_versions_retain_untouched_keys_and_the_final_batch |
+| E | weekend-sqlite-baseline::sqlite-comparator | tools/sqlite-baseline/src/sqlite.rs:221:49–221:50 | 7140..7141 | try_propagation | checkpoint | propagate=tests_local::sqlite_versions_retain_untouched_keys_and_the_final_batch |
+| E | xtask::xtask | xtask/src/delivery.rs:134:67–134:68 | 5143..5144 | try_propagation | inventory::visit | propagate=delivery::tests_artifacts::inventory_and_verified_package_include_every_payload_at_every_depth |
+| E | xtask::xtask | xtask/src/mutations/receipt.rs:265:79–265:80 | 9377..9378 | try_propagation | replay | propagate=r1_plan::qualify::worker::tests_planning::worker_receipt_rechecks_repeated_commands_and_manifests |
+| E | xtask::xtask | xtask/src/r1_plan/qualify.rs:297:46–297:47 | 10650..10651 | try_propagation | run | later-c1bb8d0e677597e1218a078e98d20d80c6a06644f25868a2c5599d28c638a401=r1_plan::qualify::tests_planning::pin_hosted_requires_a_readable_matching_download_plan_before_publication |
+| E | xtask::xtask | xtask/src/r1_plan/qualify.rs:299:18–299:19 | 10709..10710 | try_propagation | run | propagate=r1_plan::qualify::tests_planning::pin_hosted_requires_a_readable_matching_download_plan_before_publication |
+| E | xtask::xtask | xtask/src/supervise.rs:285:37–285:38 | 8436..8437 | try_propagation | write_response | propagate=supervise::tests_local::offline_cli_checks_input_errors_and_serializes_each_response |
+| E | xtask::xtask | xtask/src/supervise.rs:287:46–287:47 | 8546..8547 | try_propagation | write_response | propagate=supervise::tests_local::offline_cli_checks_input_errors_and_serializes_each_response |
+| E | xtask::xtask | xtask/src/supervise.rs:296:32–296:33 | 8768..8769 | try_propagation | cli | later-91b9835579522b7fe3341dd0fc599256ab7dc57f34c4150180711245afe1820b=supervise::tests_local::offline_cli_checks_input_errors_and_serializes_each_response |
+| E | xtask::xtask | xtask/src/supervise.rs:301:57–301:58 | 8925..8926 | try_propagation | cli | later-8a1954fcc1065a01ae1a6f3527120ea90e3f4bdf262a4a0a0d41374572bee66e=supervise::tests_local::offline_cli_checks_input_errors_and_serializes_each_response |
+| E | xtask::xtask | xtask/src/supervise.rs:302:34–302:35 | 8961..8962 | try_propagation | cli | propagate=supervise::tests_local::offline_cli_checks_input_errors_and_serializes_each_response |
+| E | xtask::xtask | xtask/src/supervise.rs:307:40–307:41 | 9063..9064 | try_propagation | table_cli | propagate=supervise::tests_local::offline_cli_checks_input_errors_and_serializes_each_response |

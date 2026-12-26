@@ -1,5 +1,69 @@
 # Work remaining after the first review checkpoints
 
+## Tier A model, workload and controller checks on 26 December 2026
+
+Starting at `4c1973e4`, the macOS and Linux queues examined all **1,186**
+open decisions. **271 closed** across 64 source files. That brings #130
+to 472 closures. [915 remain open](qualification.md) in 516 fixture groups.
+All 13,593 decision IDs stayed fixed. The other 13,322 records matched
+after normalizing ledger line numbers.
+
+| New evidence | Decisions | Complete natural outcomes in both profiles |
+| --- | ---: | ---: |
+| [Assertion controls](decisions/tooling-observed-tier-a.md) | 176 | 176 |
+| [Bounded iteration](decisions/tooling-loops.md) | 70 | 5 |
+| [Propagation](decisions/tooling-propagation.md) | 25 | 5 |
+| Total | 271 | 186 |
+
+The other 85 rely on bounded iteration or injected errors. Linux supplied
+one quota decision. The macOS queue supplied 270. The largest contributions
+were 101 model decisions, 99 from xtask and 23 from the standalone Rust
+packaging probe. The probe exercises Rust behavior only. Delivered C
+libraries and native Windows controllers still require separate checks.
+
+### Fixture development and verification
+
+Discovery now includes ordinary `while` predicates in the comparison
+step, recovering 11 decisions. Trying the preceding arm of a match with
+at least three arms helped close 14 decisions. Each arm still needs a
+named test that selects it naturally and detects the wrong result in
+both profiles. The [review guide](tooling-review.md) describes the
+operators, isolated image fixtures and callback boundaries.
+
+Two cached map previews returned identical sets of 15 rows in 3.66 s
+and 3.29 s, excluding observation. Full debug assertion discovery took
+1,295.52 s. Fresh macOS observations reached 77 previously unseen open
+decisions in both profiles and lost none. A new successful ABI call
+initially masked two existing mismatch checks. Running the mismatch
+first restored both controls without replacing either witness.
+
+Rust 1.100.0 on macOS and Docker Linux arm64 passed debug and release
+observations, inventory tests, plans and audits. The inventories matched
+byte for byte. Each plan checked 6,672 named bindings, replayed 489 tooling
+pairs and rejected 42,855 altered records across 8,571 Tier A models.
+The macOS workspace passed 1,635 tests per profile with 21 ignored.
+Formatting, strict inventory Clippy, MSVC inventory test compilation and
+Linux operational smoke passed.
+
+All 12 pinned campaigns matched discovery. Per profile, macOS replayed
+2,917 assertion controls at 1,867 decisions, 532 loops and 3,736 propagation
+checks. Linux replayed 258 assertion controls at 152 decisions, 15 loops
+and 370 propagation checks. All 271 new entries matched their original
+drafts. Neither queue has an eligible unpinned draft.
+
+### Remaining work
+
+The 1,830 profile rows cover each remaining decision in both builds.
+Each decision appears once below.
+
+| Next action | Decisions | Start with |
+| --- | ---: | --- |
+| Inspect unsuccessful trials | 291 | Native resource failures, commit crash and compound faults |
+| Add missing inputs | 240 | Soak driver, inventory reconciliation and ABI smoke |
+| Reach unobserved sites | 189 | Maintenance qualification, xtask dispatch and probe byte reads |
+| Add controls | 152 | Foreign operations, supervisor retirement and process group memory |
+| Review target eligibility | 43 | Quota fixture, native faults and atomic model |
+
 ## Tier A workload and controller checks on 26 December 2026
 
 From merged #129 (`e4c07ef4`), the macOS and Linux queues examined

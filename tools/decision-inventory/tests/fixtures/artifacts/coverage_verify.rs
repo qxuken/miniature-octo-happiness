@@ -166,6 +166,11 @@ printf merged > "$2""#,
         let raw = object.join("profiles").join(filename);
         fs::write(&raw, "profile")?;
         let profile = json!({"pid":13,"name_valid":true,"path":filename,"sha256":sha(&raw)?});
+        let extra = "13-second.profraw";
+        let extra_file = object.join("profiles").join(extra);
+        fs::write(&extra_file, "second")?;
+        let extra_profile =
+            json!({"pid":13,"name_valid":true,"path":extra,"sha256":sha(&extra_file)?});
         let totals = json!({"branches":{"count":4,"covered":3,"percent":75.0},"regions":{"count":7,"covered":6}});
         let export = json!({"data":[{"totals":totals,"files":[{"filename":"/repo/src/lib.rs"},{"filename":"/repo/src/extra.rs"}]}]});
         let llvm = replay_inputs(dir, &export)?;
@@ -178,8 +183,7 @@ printf merged > "$2""#,
             "test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.1s\n",
         )?;
         let command = json!({"argv":["fixture"],"cwd":"/repo","supervision":{"pid":13}});
-        let merge =
-            json!({"argv":["llvm-profdata","merge","-sparse",filename,"-o","parent.profdata"]});
+        let merge = json!({"argv":["llvm-profdata","merge","-sparse",filename,extra,"-o","parent.profdata"]});
         let replay = Replay {
             dir,
             llvm,
@@ -191,13 +195,16 @@ printf merged > "$2""#,
             original: Path::new("/repo"),
             inputs: &json!({"src/lib.rs":"pin","src/extra.rs":"pin"}),
         };
-        let row = json!({"label":"fixture","object":"fixture","cwd":"/repo","pid":13,"status":"measured-parent-object","test_exit":0,"child_profiles_qualified":false,"tests_passed":2,"all_raw_profiles":[profile],"parent_profiles":[profile],"child_profiles_unqualified":[],"totals_for_this_object_only":totals,"measured_files":["/repo/src/lib.rs","/repo/src/extra.rs"],"profile_sha256":sha(&saved)?,"object_sha256":"test-digest"});
+        let row = json!({"label":"fixture","object":"fixture","cwd":"/repo","pid":13,"status":"measured-parent-object","test_exit":0,"child_profiles_qualified":false,"tests_passed":2,"all_raw_profiles":[profile,extra_profile],"parent_profiles":[profile,extra_profile],"child_profiles_unqualified":[],"totals_for_this_object_only":totals,"measured_files":["/repo/src/lib.rs","/repo/src/extra.rs"],"profile_sha256":sha(&saved)?,"object_sha256":"test-digest"});
         fs::write(object.join("evidence.json"), row.to_string())?;
         let bin = dir.join("data");
         assert_eq!(
             replay.object(&mut campaign, 0, &row, &bin).ok().as_deref(),
-            Some("fixture,measured-parent-object,2,1,1,0,3,4,test-digest\n")
+            Some("fixture,measured-parent-object,2,1,2,0,3,4,test-digest\n")
         );
+        let recorded = &campaign.evidence["commands"][0]["argv"];
+        assert_eq!(recorded[3], json!(raw));
+        assert_eq!(recorded[4], json!(extra_file));
         let mut stale = row.clone();
         let mut drift = Campaign::detached(&run, Path::new("drift"), "stale measurement")?;
         stale["totals_for_this_object_only"]["regions"]["covered"] = json!(7);

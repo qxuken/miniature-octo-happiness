@@ -32,4 +32,16 @@ mod tests_local {
         c.expect("db.snapshot().revision(),before", 8 + 1 + 8);
         c.expect("channel.output.is_empty()", 1);
     }
+
+    #[test]
+    fn a_lost_reply_reopens_only_the_receiver_before_final_recovery() {
+        let commands = [[0, 0, 17], [4, 1, 0], [5, 0, 0], [10, 0, 0]];
+        let calls = crate::transcript::collect(|| register_causality(commands.as_flattened()));
+        assert_eq!(calls, ["reopen 1", "reopen 0", "reopen 0", "reopen 1"]);
+    }
+}
+
+fn reload(databases: &mut [Database; 2], disks: &[SimulatedDisk; 2], actor: usize) {
+    reopen(databases, disks, actor);
+    crate::transcript::record(|| format!("reopen {actor}"));
 }

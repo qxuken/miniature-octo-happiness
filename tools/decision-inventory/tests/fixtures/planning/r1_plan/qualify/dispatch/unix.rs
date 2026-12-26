@@ -14,15 +14,20 @@ mod tests_planning {
     // downloaded artifacts. No workers run and nothing contacts GitHub.
     #[test]
     fn pinned_retry_stages_both_unix_hosts_and_windows_without_certifying_contents() {
-        dispatch_fixture(false)
+        dispatch_fixture(false, false)
     }
 
     #[test]
     fn offline_collection_plan_binds_the_archive_and_rejects_incomplete_replay() {
-        dispatch_fixture(true)
+        dispatch_fixture(true, false)
     }
 
-    fn dispatch_fixture(capture: bool) {
+    #[test]
+    fn first_attempt_stages_two_profiles_without_retry_metadata() {
+        dispatch_fixture(false, true)
+    }
+
+    fn dispatch_fixture(capture: bool, first: bool) {
         let dir = Scratch::new(&std::env::temp_dir(), "offline-dispatch").unwrap();
         let root = dir.path();
         let run = Run::new(root.to_owned());
@@ -96,7 +101,9 @@ mod tests_planning {
             }
         }
         let mut retry = jobs[2].clone();
-        jobs[2]["conclusion"] = json!("failure");
+        if !first {
+            jobs[2]["conclusion"] = json!("failure");
+        }
         retry["id"] = json!(9);
         retry["run_attempt"] = json!(2);
         let pages = json!([{"total_count":8,"jobs":jobs}]).to_string();
@@ -112,8 +119,8 @@ mod tests_planning {
             jobs_sha256: digest(pages.as_bytes()),
             run_id: 9,
             attempt: 1,
-            retries: Some(root.join("retries.json")),
-            retries_sha256: Some(digest(retries.as_bytes())),
+            retries: (!first).then(|| root.join("retries.json")),
+            retries_sha256: (!first).then(|| digest(retries.as_bytes())),
         };
         let selected = root.join("selected");
         crate::r1_plan::run(
@@ -128,6 +135,44 @@ mod tests_planning {
             fs::read(selected.join("matrix.json")).unwrap(),
             files["matrix.json"]
         );
+        if first {
+            let checked = load(&run, &dispatch());
+            assert!(checked.is_ok());
+            let checked = checked.unwrap();
+            assert_eq!(checked.jobs.get("R1 ubuntu-latest debug shard 0"), Some(&3));
+            assert!(checked.passed.contains(&3));
+            let mut report = json!({});
+            dispatch().bind_retries(&mut report);
+            assert_eq!(report, json!({}));
+
+            let input = root.join("initial");
+            fs::create_dir(&input).unwrap();
+            let mut downloads = json!({"jobs":{}});
+            for name in ["r1-ubuntu-latest-debug-0-1", "r1-ubuntu-latest-release-0-1"] {
+                let path = input.join(name);
+                fs::create_dir_all(path.join("mutations")).unwrap();
+                fs::write(path.join("mutations/evidence.json"), name).unwrap();
+                downloads["jobs"][name] = json!({"state":"download"});
+            }
+            let bytes = downloads.to_string();
+            let pin = pin_downloads(&input, bytes.as_bytes(), &digest(bytes.as_bytes())).unwrap();
+            let output = root.join("initial-output");
+            let opts = Options {
+                dispatch: dispatch(),
+                input,
+                pins_sha256: pin,
+                output: output.clone(),
+            };
+            assert!(stage(&run, opts, false).is_ok());
+            let base = output.join("unix/linux");
+            assert!(!base.join("retries.json").exists());
+            let staged = base.join("hosted-plan");
+            for (name, data) in &files {
+                let saved = fs::read(staged.join(name)).ok();
+                assert_eq!(saved.as_ref(), (name != MANIFEST).then_some(data));
+            }
+            return;
+        }
         let checked = load(&run, &dispatch()).unwrap();
         assert_eq!(checked.jobs["R1 ubuntu-latest debug shard 0"], 9);
         assert!(!checked.passed.contains(&3));

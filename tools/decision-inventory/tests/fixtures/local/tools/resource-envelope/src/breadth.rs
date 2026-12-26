@@ -41,7 +41,9 @@ mod tests_local {
     #[test]
     fn seed_and_two_disjoint_writes_leave_the_early_views_intact() {
         let db = Database::with_limits(limits(CORE)).unwrap();
-        seed(&db);
+        let checks = v::collect(|| seed(&db));
+        checks.expect("draft.commit(),Ok(", 4);
+        checks.expect("db.retain_snapshot(", 64);
         let c = db.collection_id(1);
         let views = retained_views(&db);
         assert_eq!(views.len(), 64);

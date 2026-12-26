@@ -503,7 +503,36 @@ fn maintenance_adapter_requires_the_exact_controller_calls() {
 // Pad at the end so even the final '?' stays at its original offset.
 fn offline_inputs(file: &str, src: &str) -> String {
     let inputs: &[(&str, &str, usize)] = match file {
+        "fuzz/src/peer.rs" => &[("protocol::command(", "recorded::command(", 2)],
+        "fuzz/src/registers.rs" => &[("reopen(&mut databases", "reload(&mut databases", 3)],
+        "fuzz/src/operations.rs" => &[
+            ("destination.arm(", "destination.set(", 2),
+            (".crash(if power", ".reset(if power", 1),
+        ],
+        "fuzz/src/history.rs" => &[
+            ("target.arm(step, fault)", "target.set(step, fault)", 1),
+            (".crash(if power", ".reset(if power", 1),
+        ],
+        "fuzz/src/derive.rs" => &[(
+            "syn::parse2::<syn::File>(output)",
+            "sxt::parse2::<syn::File>(output)",
+            1,
+        )],
+        "fuzz/src/coordinator.rs" => &[
+            (
+                "protocol::handle(&mut db, command)",
+                "recorder::handle(&mut db, command)",
+                1,
+            ),
+            (
+                "sequenced::handle(&mut db, &command)",
+                "recorder::ordered(&mut db, &command)",
+                1,
+            ),
+            ("sequenced::admit(&db)", "recorder::admit(&db)", 1),
+        ],
         "xtask/src/artifact_trace.rs"
+        | "xtask/src/trace_process.rs"
         | "xtask/src/toolchain.rs"
         | "xtask/src/coverage.rs"
         | "xtask/src/mutations/preview.rs"
@@ -525,6 +554,17 @@ fn offline_inputs(file: &str, src: &str) -> String {
         "xtask/src/monthly_workload.rs" | "xtask/src/resource_campaign.rs" if cfg!(unix) => {
             return resource_inputs::adapt(file, src);
         }
+        // The verifier is nested in main. In unit-test builds call
+        // it with a small database before reaching native maintenance.
+        "examples/storage_lifecycle.rs" => &[(
+            r#"let directory = PathBuf::from(
+        std::env::args_os()
+            .nth(1)
+            .expect("provide a new output directory"),
+    );"#,
+            "#[cfg(test)] return tests_local::run(verify); #[allow(unreachable_code)] let directory = PathBuf::from(lifecycle_argument());",
+            1,
+        )],
         "examples/recovery_scale.rs" => {
             &[("[1000, 2000, 4000, 8000, 16000]", "[1, 2, 4, 8, 16]", 1)]
         }
@@ -537,7 +577,9 @@ fn offline_inputs(file: &str, src: &str) -> String {
         }
         "xtask/src/supervise.rs" if cfg!(unix) => return supervisor_inputs::adapt(src),
         "xtask/src/probe.rs" if cfg!(unix) => return probe_inputs::adapt(src),
-        "xtask/src/support.rs" if cfg!(unix) => return supervisor_inputs::capture(src),
+        "xtask/src/support.rs" if cfg!(unix) => {
+            return artifact_inputs::adapt(file, &supervisor_inputs::capture(src));
+        }
         "xtask/src/quota_guest.rs" | "xtask/src/quota_host.rs" | "xtask/src/quota_writeback.rs"
             if cfg!(target_os = "linux") =>
         {
@@ -751,7 +793,18 @@ fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
     }
     if matches!(
         file,
-        "fuzz/src/registers.rs"
+        "examples/storage_lifecycle.rs"
+            | "examples/recovery_scale.rs"
+            | "tools/incident-recovery/src/main.rs"
+            | "tools/resource-envelope/src/compound.rs"
+            | "tools/resource-envelope/src/breadth.rs"
+            | "fuzz/src/coordinator.rs"
+            | "fuzz/src/crash.rs"
+            | "fuzz/src/image.rs"
+            | "fuzz/src/operations.rs"
+            | "fuzz/src/peer.rs"
+            | "fuzz/src/snapshot.rs"
+            | "fuzz/src/registers.rs"
             | "fuzz/src/schedule.rs"
             | "fuzz/src/adversarial.rs"
             | "fuzz/src/typed.rs"
@@ -891,6 +944,11 @@ fn features(manifest: &str) -> Option<&'static str> {
 
 const TARGETS: &[(&str, &str, &[&str])] = &[
     (
+        "weekend-probe::weekend_probe",
+        "probe/rust/Cargo.toml",
+        &["--lib"],
+    ),
+    (
         "typed-renamed-consumer::typed-renamed-consumer",
         "crates/weekend-db-typed/tests/renamed/Cargo.toml",
         &["--bin", "typed-renamed-consumer"],
@@ -946,6 +1004,11 @@ const TARGETS: &[(&str, &str, &[&str])] = &[
         &["--bin", "weekend-serialization-scale"],
     ),
     // Run named fixtures in addition to the original CLI examples below.
+    (
+        "weekend-db::storage_lifecycle",
+        "Cargo.toml",
+        &["-p", "weekend-db", "--example", "storage_lifecycle"],
+    ),
     (
         "weekend-db::typed",
         "Cargo.toml",
@@ -1018,7 +1081,7 @@ fn observe_tooling() {
     if previous.try_exists().unwrap() {
         fs::remove_file(previous).unwrap();
     }
-    copy_sources(&root, &copy);
+    copy_replay_sources(&root, &copy);
     let events = copy.join("events");
     assert!(!events.exists());
     for (file, expected) in inventory["files"].as_object().unwrap() {
@@ -1042,13 +1105,19 @@ fn observe_tooling() {
 
     for &(target, manifest, args) in TARGETS {
         let originals = instrument(&copy, &inventory, target);
-        // The namespace replay verifies construction of the shared
-        // fixture image. Give it a fresh OnceLock, independent of which
+        // Image construction tests need a fresh OnceLock each, independent of which
         // history or recovery test the parallel harness schedules first.
         let mut cmd = command(manifest, "test");
         cmd.args(args).args(["--", "--test-threads=3"]);
-        let isolated = if target == FUZZ {
-            let witness = "namespace::replay_namespace";
+        let isolated: &[&str] = if target == FUZZ {
+            &[
+                "namespace::replay_namespace",
+                "tests_local::packed_images_distinguish_capacity_and_history",
+            ]
+        } else {
+            &[]
+        };
+        for &witness in isolated {
             let run = command(manifest, "test")
                 .args(args)
                 .args(["--", "--exact", witness])
@@ -1063,10 +1132,7 @@ fn observe_tooling() {
                 "{text}"
             );
             cmd.args(["--skip", witness]);
-            1
-        } else {
-            0
-        };
+        }
         // This one reads the actual source and checks the exact mutation
         // selectors. It must run in the unmodified workspace suite.
         if target == "xtask::xtask" {
@@ -1086,7 +1152,7 @@ fn observe_tooling() {
             passed > 0 && stdout.contains(&format!("test result: ok. {passed} passed; 0 failed;")),
             "{target}: {stdout}"
         );
-        let passed = passed + isolated;
+        let passed = passed + isolated.len();
         println!("{target} {passed} passed");
         suites.insert(target.to_owned(), passed);
         for (path, src) in originals {
@@ -1176,6 +1242,15 @@ fn probes_wrap_nested_expressions_without_reordering_or_repeating_them() {
 
 #[path = "trace/operations.rs"]
 mod operations;
+fn copy_replay_sources(root: &Path, copy: &Path) {
+    copy_sources(root, copy);
+    // Cargo can continue searching past the copied workspace's exclusion
+    // and find the outer checkout. Keep the standalone probe standalone.
+    let manifest = copy.join("probe/rust/Cargo.toml");
+    let text = fs::read_to_string(&manifest).unwrap();
+    assert!(!text.contains("[workspace]"));
+    fs::write(manifest, format!("{text}\n[workspace]\n")).unwrap();
+}
 fn copy_sources(root: &Path, copy: &Path) {
     let files = Command::new("git")
         .current_dir(root)
@@ -1316,4 +1391,68 @@ fn comparison_counts_keep_source_offsets_and_leave_nested_modules_alone() {
     assert_eq!(copy.matches("b()").count(), 1);
     assert!(copy.contains("fn g(){assert!(true)}"));
     syn::parse_file(&copy).unwrap();
+}
+
+#[test]
+fn model_recorders_preserve_offsets_and_require_exact_call_sites() {
+    for (file, src, calls) in [
+        (
+            "fuzz/src/history.rs",
+            include_str!("../../../fuzz/src/history.rs"),
+            &["target.arm(step, fault)", ".crash(if power"][..],
+        ),
+        (
+            "fuzz/src/operations.rs",
+            include_str!("../../../fuzz/src/operations.rs"),
+            &["destination.arm(", ".crash(if power"][..],
+        ),
+        (
+            "fuzz/src/registers.rs",
+            include_str!("../../../fuzz/src/registers.rs"),
+            &["reopen(&mut databases"][..],
+        ),
+        (
+            "fuzz/src/peer.rs",
+            include_str!("../../../fuzz/src/peer.rs"),
+            &["protocol::command("][..],
+        ),
+        (
+            "fuzz/src/coordinator.rs",
+            include_str!("../../../fuzz/src/coordinator.rs"),
+            &[
+                "protocol::handle(&mut db, command)",
+                "sequenced::handle(&mut db, &command)",
+                "sequenced::admit(&db)",
+            ][..],
+        ),
+        (
+            "fuzz/src/derive.rs",
+            include_str!("../../../fuzz/src/derive.rs"),
+            &["syn::parse2::<syn::File>(output)"][..],
+        ),
+    ] {
+        let copy = offline_inputs(file, src);
+        syn::parse_file(&copy).unwrap();
+        assert_eq!(src.len(), copy.len());
+        assert!(src.match_indices('?').eq(copy.match_indices('?')));
+        for call in calls {
+            assert!(!copy.contains(call));
+            let stale = src.replacen(call, "changed", 1);
+            assert!(std::panic::catch_unwind(|| offline_inputs(file, &stale)).is_err());
+        }
+    }
+}
+
+#[test]
+fn lifecycle_test_dispatch_preserves_the_verifier_and_native_call_sites() {
+    let file = "examples/storage_lifecycle.rs";
+    let src = include_str!("../../../examples/storage_lifecycle.rs");
+    let copy = offline_inputs(file, src);
+    let before = src.find("let directory =").unwrap();
+    let after = src.find("fs::create_dir").unwrap();
+    assert_eq!(src[..before], copy[..before]);
+    assert_eq!(src[after..], copy[after..]);
+    assert!(copy.contains("#[cfg(test)] return tests_local::run(verify);"));
+    let stale = src.replacen("provide a new output directory", "stale", 1);
+    assert!(std::panic::catch_unwind(|| offline_inputs(file, &stale)).is_err());
 }

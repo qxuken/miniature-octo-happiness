@@ -1,4 +1,4 @@
-//! Route a selected arm to the next arm's uninstrumented body once.
+//! Route the selected arm to one adjacent, uninstrumented body once.
 //! The original scrutinee and patterns still select the arm. Only a
 //! failure in the named fixture can detect a wrong result or side effect.
 use super::*;
@@ -120,9 +120,16 @@ impl Index {
         assert_eq!(d["alternatives"].as_array().unwrap().len(), arms.len());
         for (i, body) in arms.iter().enumerate() {
             let replacement = &self.source[arms[(i + 1) % arms.len()].clone()];
+            let previous = if arms.len() > 2 {
+                let alt = &self.source[arms[(i + arms.len() - 1) % arms.len()].clone()];
+                let tag = selector("previous", i);
+                format!("if crate::__changes::selected({site},{tag}) {{ {alt} }} else ")
+            } else {
+                String::new()
+            };
             edits.surround(
                 body.clone(),
-                format!("{{if crate::__changes::selected({site},{i}) {{ {replacement} }} else {{ "),
+                format!("{{{previous}if crate::__changes::selected({site},{i}) {{ {replacement} }} else {{ "),
                 " } }",
             );
         }
@@ -160,6 +167,10 @@ fn redirected_bodies_wrap_around_without_repeating_the_scrutinee() {
     let out = edits.emit(src);
     syn::parse_file(&out).unwrap();
     assert_eq!(out.matches("get()").count(), 1);
+    for (slot, prev) in [(0, "c"), (1, "a"), (2, "b")] {
+        let tag = selector("previous", slot);
+        assert!(out.contains(&format!("selected(37,{tag}) {{ {prev}() }} else if")));
+    }
     for (slot, next, original) in [(0, "b", "a"), (1, "c", "b"), (2, "a", "c")] {
         assert!(out.contains(&format!(
             "selected(37,{slot}) {{ {next}() }} else {{ {original}()"

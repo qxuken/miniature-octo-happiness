@@ -1,7 +1,61 @@
+#[cfg(unix)]
+thread_local! {
+    static FIXED_TICK: std::cell::Cell<Option<SystemTime>> = const { std::cell::Cell::new(None) };
+}
+#[cfg(unix)]
+fn scratch_time() -> SystemTime {
+    FIXED_TICK.get().unwrap_or_else(SystemTime::now)
+}
+
 #[cfg(all(test, unix))]
 mod tests_artifacts {
     use super::*;
     use std::os::unix::ffi::OsStringExt;
+
+    #[test]
+    fn scratch_retries_preserve_collisions_and_stop_at_the_attempt_cap() -> Result<()> {
+        let root = Scratch::new(&env::temp_dir(), "scratch-collisions")?;
+        let parent = root.path();
+        let name = |i| parent.join(format!(".weekend-same-{}-23-{i}", std::process::id()));
+        for i in 0..100 {
+            fs::write(name(i), i.to_string())?;
+        }
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                FIXED_TICK.set(None);
+            }
+        }
+        let _guard = Reset;
+        let delta = std::time::Duration::from_nanos(23);
+        FIXED_TICK.set(Some(UNIX_EPOCH + delta));
+        let collision = Scratch::new(parent, "same");
+        assert_eq!(
+            collision.err().map(|e| e.to_string()).as_deref(),
+            Some("could not create owned temporary directory")
+        );
+        fs::remove_file(name(1))?;
+        let next = Scratch::new(parent, "same");
+        assert!(next.is_ok());
+        let next = next?;
+        assert_eq!(next.path(), name(1));
+        drop(next);
+        assert!(!name(1).exists());
+        for i in (0..100).filter(|&i| i != 1) {
+            assert_eq!(fs::read_to_string(name(i))?, i.to_string());
+        }
+        let invalid = Scratch::new(parent, &"x".repeat(300));
+        assert!(invalid.err().is_some_and(|e| e.is::<std::io::Error>()));
+        FIXED_TICK.set(Some(UNIX_EPOCH - delta));
+        let early = Scratch::new(parent, "clock");
+        assert!(
+            early
+                .err()
+                .is_some_and(|e| e.is::<std::time::SystemTimeError>())
+        );
+        Ok(())
+    }
+
     #[test]
     fn qualification_inventory_prunes_nested_builds_and_only_exact_names() -> Result<()> {
         let tmp = Scratch::new(&env::temp_dir(), "skip-paths")?;

@@ -170,6 +170,9 @@ mod tests_workloads {
         fs::create_dir_all(root.join("home"))?;
         let config = root.join("home/config.toml");
         fs::write(&config, "[net]\noffline=true\n")?;
+        let ancestor = root.join(".cargo/config.toml");
+        fs::create_dir_all(ancestor.parent().unwrap())?;
+        fs::write(&ancestor, "[net]\nretry=1\n")?;
         let output = root.join("worker-report");
         let result = run(
             &context,
@@ -184,6 +187,10 @@ mod tests_workloads {
         assert!(result.is_err());
         let proof = delivery::read_json(&output.join("evidence.json"))?;
         assert_eq!(proof["verified"], false);
+        assert_eq!(
+            proof["cargo_configuration_sha256"][ancestor.to_str().unwrap()],
+            sha(&ancestor)?
+        );
         assert!(proof["workload"].is_null());
         assert_eq!(
             proof["cargo_configuration_sha256"][config.to_str().unwrap()],

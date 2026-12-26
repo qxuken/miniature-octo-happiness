@@ -296,6 +296,17 @@ esac
         );
         assert_eq!(control["sources"]["old"]["revision"], HISTORICAL);
         assert_eq!(control["sources"]["new"]["revision"], CURRENT);
+        for label in ["old", "new"] {
+            let mut stale = control["sources"].clone();
+            stale[label]["revision"] = json!("unrelated");
+            assert_eq!(
+                verify_copy(&copy, &stale, hash)
+                    .err()
+                    .map(|e| e.to_string())
+                    .as_deref(),
+                Some("copied source differs from frozen seed")
+            );
+        }
         let changed = copy.join("new-study-peer");
         fs::write(changed, b"changed").unwrap();
         assert_eq!(

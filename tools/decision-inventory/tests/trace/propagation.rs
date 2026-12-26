@@ -188,7 +188,9 @@ impl<'a> Visit<'a> for Instrument {
     fn visit_expr_method_call(&mut self, e: &'a syn::ExprMethodCall) {
         // These private adapters accept synchronous Result callbacks.
         // A failing callback exits at its own frame, never at the caller.
-        if self.scripted.is_some_and(|name| e.method == name) {
+        if self.scripted.is_some_and(|name| e.method == name)
+            || (self.calendar && (e.method == "write" || e.method == "update"))
+        {
             self.visit_expr(&e.receiver);
             self.callbacks(e, e.args.iter());
             return;
@@ -457,6 +459,7 @@ pub(super) fn prepare(
                     Some("ready_process")
                 }
 
+                "tools/sqlite-baseline/src/sqlite.rs" => Some("query_row"),
                 "examples/rust_package/src/main.rs" => Some("update"),
                 "xtask/src/incident_recovery.rs" => Some("service"),
                 "xtask/src/snapshot_upgrade.rs" if cfg!(target_os = "macos") => Some("serve"),
@@ -547,6 +550,7 @@ pub(super) fn prepare(
                 }
                 "weekend-db::crdt_policy_migration"
                 | "weekend-db::study_progress"
+                | "weekend-db::storage_lifecycle"
                 | "weekend-db::recovery_scale"
                 | "weekend-replicate::live_month"
                 | super::super::FUZZ => {
@@ -1090,5 +1094,32 @@ mod standard_errors {
         check::<std::ffi::NulError>();
         check::<std::io::Error>();
         assert!(faults::<std::fmt::Error>().is_none());
+    }
+}
+
+#[test]
+fn calendar_callbacks_keep_their_own_return_and_leave_unrelated_calls_alone() {
+    let src = "fn main(){ db.write(|w|{ w.put()?; w.done() }); peer.update(|v|{ v.add()?; v.done() }); other.spawn(|v|{ v.skip()?; v.done() }); }";
+    for calendar in [false, true] {
+        let mut edit = Instrument {
+            calendar,
+            sites: src
+                .match_indices('?')
+                .enumerate()
+                .map(|(i, (at, _))| (at, i))
+                .collect(),
+            ..Default::default()
+        };
+        edit.visit_file(&syn::parse_file(src).unwrap());
+        let expected = if calendar {
+            BTreeSet::from([0, 1])
+        } else {
+            BTreeSet::new()
+        };
+        assert_eq!(edit.bound, expected);
+        let out = edit.edits.emit(src);
+        assert_eq!(out.matches(".callback(").count(), expected.len());
+        assert_eq!(out.matches(".retired(").count(), expected.len());
+        syn::parse_file(&out).unwrap();
     }
 }

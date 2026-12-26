@@ -114,6 +114,211 @@ mod tests_planning {
     }
 
     #[test]
+    fn attempts_require_every_ordinal_even_when_directory_count_matches() -> Result<()> {
+        let temp = Scratch::new(&std::env::temp_dir(), "ordinal")?;
+        let dir = temp.path();
+        for name in ["1", "2", "3"] {
+            fs::create_dir(dir.join(name))?;
+        }
+        assert_eq!(attempts(dir).ok(), Some(3));
+        fs::rename(dir.join("2"), dir.join("4"))?;
+        assert!(attempts(dir).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn worker_receipt_rechecks_repeated_commands_and_manifests() -> Result<()> {
+        let temp = Scratch::new(&std::env::temp_dir(), "grouped-receipts")?;
+        let dir = temp.path();
+        let one = json!({"name":"r1-check","file":"src/lib.rs","old":"true","new":"false",
+          "test":"verify","exact_test":"verify","target":"--lib","occurrence":1,
+          "matches":null,"package":"weekend-db","manifest":null});
+        let mut two = one.clone();
+        two["name"] = json!("r1-tools");
+        two["package"] = json!("weekend-decision-inventory");
+        two["manifest"] = json!("tools/decision-inventory/Cargo.toml");
+        let mut three = one.clone();
+        three["name"] = json!("r1-reuse");
+        three["occurrence"] = json!(2);
+        let revision = "d".repeat(40);
+        let registry=json!({"source_commit":revision,"source_sha256":"a".repeat(64),"cases":[one,two,three]}).to_string();
+        let identity = json!({"source":revision,"copied_source_sha256":{"xtask/tests/mutations.json":digest(registry.as_bytes())},
+            "rustc":COMPILER,"runner_sha256":"d".repeat(64)});
+        let list = "r1-check\nr1-tools\nr1-reuse\n";
+        let input = receipt::Replay {
+            source: identity.clone(),
+            host: "linux",
+            registry: &registry,
+            hosted: false,
+        };
+        emit(dir, identity, one, false);
+        let file = dir.join("evidence.json");
+        let initial: Value = serde_json::from_slice(&fs::read(&file)?)?;
+        let mut proof = initial.clone();
+        let names: Vec<_> = list.lines().collect();
+        proof["selection"]["matching_cases"] = json!(names);
+        proof["selection"]["selected_cases"] = json!(names);
+        let mut commands = initial["commands"].as_array().unwrap().clone();
+        // The first and last cases share one baseline. The middle
+        // command comes from a separate manifest with its own clean step.
+        for (name, mut case, own_manifest) in [("r1-tools", two, true), ("r1-reuse", three, false)]
+        {
+            for i in if own_manifest { 4..8 } else { 5..8 } {
+                let mut row = initial["commands"][i].clone();
+                let old = row["name"].as_str().unwrap();
+                let new = old.replacen("r1-check", name, 1);
+                for suffix in ["stdout.log", "stderr.log", "process.json"] {
+                    fs::copy(
+                        dir.join(format!("{old}.{suffix}")),
+                        dir.join(format!("{new}.{suffix}")),
+                    )?;
+                }
+                row["name"] = json!(new);
+                row["stdout"] = json!(format!("{new}.stdout.log"));
+                row["stderr"] = json!(format!("{new}.stderr.log"));
+                if own_manifest {
+                    let argv = row["argv"].as_array_mut().unwrap();
+                    argv[6] = case["package"].clone();
+                    let at = if i == 4 || i == 6 { 10 } else { 7 };
+                    argv.splice(at..at, [json!("--manifest-path"), case["manifest"].clone()]);
+                }
+                if i == 6 {
+                    case["command"] = row["argv"].clone();
+                }
+                if i == 4 {
+                    commands.insert(5, row);
+                } else {
+                    commands.push(row);
+                }
+            }
+            case["caught"] = json!(true);
+            proof["results"].as_array_mut().unwrap().push(case);
+        }
+        proof["commands"] = json!(commands);
+        let replay = |doc: &Value| {
+            fs::write(&file, doc.to_string()).unwrap();
+            receipt::replay(dir, &input, list, false)
+        };
+        let valid = replay(&proof);
+        assert!(valid.is_ok(), "{valid:?}");
+        for (key, value, reason) in [
+            (
+                "/runner_sha256",
+                json!("other"),
+                "worker identity changed at runner_sha256",
+            ),
+            ("/commands/1/argv/1", json!("other"), "stage mismatch dirty"),
+            (
+                "/commands/5/argv/11",
+                json!("other"),
+                "stage mismatch r1-tools-baseline",
+            ),
+            (
+                "/results/1/caught",
+                json!(false),
+                "case result mismatch r1-tools",
+            ),
+            (
+                "/commands/9/argv/8",
+                json!("other"),
+                "stage mismatch r1-tools-clean",
+            ),
+        ] {
+            let mut invalid = proof.clone();
+            *invalid.pointer_mut(key).unwrap() = value;
+            assert_eq!(
+                replay(&invalid).err().map(|e| e.to_string()).as_deref(),
+                Some(reason)
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn multi_job_audit_replays_the_second_worker_and_its_device() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "multi-worker")?;
+        let input = tmp.path();
+        let src = input.join("src");
+        fs::create_dir_all(src.join("xtask/tests"))?;
+        let case = json!({"name":"r1-check","file":"src/lib.rs","old":"true","new":"false",
+          "test":"verify","exact_test":"verify","target":"--lib","occurrence":1,
+          "matches":null,"package":"weekend-db","manifest":null});
+        let revision = "a".repeat(40);
+        let registry =
+            json!({"source_commit":revision,"source_sha256":"b".repeat(64),"cases":[case]})
+                .to_string();
+        fs::write(src.join("xtask/tests/mutations.json"), &registry)?;
+        fs::write(input.join("linux-runner"), "fixture runner")?;
+        let identity = json!({"source":revision,"copied_source_sha256":{"xtask/tests/mutations.json":digest(registry.as_bytes())},
+            "source_hashes":assurance::snapshot(&src)?,"rustc":COMPILER,"runner_sha256":digest(b"fixture runner")});
+        let mut files = Files::from([(
+            MANIFEST.to_owned(),
+            json!({"r1":{"registry_sha256":digest(registry.as_bytes())}})
+                .to_string()
+                .into_bytes(),
+        )]);
+        let plan = digest(&files[MANIFEST]);
+        let local = receipt::Replay {
+            source: identity.clone(),
+            host: "linux",
+            registry: &registry,
+            hosted: false,
+        };
+        let mut matrix = vec![];
+        let mut verified = json!({});
+        for n in 0..2 {
+            let list = format!("ubuntu-latest-{n}.txt");
+            let name = format!("ubuntu-latest-{n}-debug");
+            matrix.push(json!({"os":"ubuntu-latest","profile":"debug","list":list}));
+            files.insert(list, LIST.as_bytes().to_vec());
+            let dir = input.join("linux/receipts").join(&name).join("1");
+            let worker = dir.join("worker");
+            fs::create_dir_all(&worker)?;
+            let key = json!({"job":name,"plan_sha256":plan,"number":1,"device":input.metadata()?.dev(),"case_sha256":digest(LIST.as_bytes())});
+            fs::write(
+                dir.join("attempt.json"),
+                json!({"identity":key}).to_string(),
+            )?;
+            fs::write(dir.join("cases.txt"), LIST)?;
+            emit(&worker, identity.clone(), case.clone(), false);
+            let job = Job {
+                name: name.clone(),
+                list: LIST,
+                release: false,
+            };
+            let saved = seal(&dir, &key, &job, &local)?;
+            fs::write(dir.join("complete.json"), &saved)?;
+            verified[&name] = json!({"attempt":1,"sha256":digest(&saved)});
+        }
+        files.insert(
+            "matrix.json".to_owned(),
+            json!({"include":matrix}).to_string().into_bytes(),
+        );
+        let report = json!({"scope":"selected local R1 jobs only","host":"ubuntu-latest","revision":revision,"planned":2,
+            "job_filter":null,"complete":true,"plan_sha256":plan,"rejected":{},"verified":verified});
+        let audited = format!("{report:#}\n");
+        fs::write(input.join("linux/audited.json"), &audited)?;
+        let set = hosts::ReplaySet::new(&src, input, &revision, &plan, &files)?;
+        let audit = || {
+            set.host(
+                "linux",
+                "linux",
+                "ubuntu-latest",
+                &digest(audited.as_bytes()),
+            )
+        };
+        assert_eq!(audit().ok().map(|v| v["verified"].clone()), Some(verified));
+        let file = input.join("linux/receipts/ubuntu-latest-1-debug/1/attempt.json");
+        let mut row: Value = serde_json::from_slice(&fs::read(&file)?)?;
+        row["identity"]["device"] = json!(input.metadata()?.dev() ^ 1);
+        fs::write(file, row.to_string())?;
+        assert_eq!(
+            audit().err().map(|e| e.to_string()).as_deref(),
+            Some("worker device changed")
+        );
+        Ok(())
+    }
+    #[test]
     fn local_seal_and_hosted_worker_replay_detect_drift_independently() {
         let tmp = Scratch::new(&std::env::temp_dir(), "offline-receipts").unwrap();
         let input = tmp.path();

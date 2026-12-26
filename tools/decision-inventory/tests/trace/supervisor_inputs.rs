@@ -43,6 +43,18 @@ pub(super) fn adapt(src: &str) -> String {
         .unwrap();
     let mut out = body.to_owned();
     for (before, after, count) in [
+        ("std::io::stdin()", "input_stream()  ", 1),
+        ("std::io::stdout().lock()", "fixture_output()        ", 1),
+        (
+            "write_response(&run(&request)?)",
+            "write_response(&sim(&request)?)",
+            1,
+        ),
+        (
+            "write_response(&process_table()?)",
+            "write_response(&offline_table()?)",
+            1,
+        ),
         ("unix::execute(request,", "unix::harness(request,", 1),
         ("child: &mut Child,", "child: &mut dyn C,", 1),
         ("command.spawn()", "command.start()", 1),
@@ -165,6 +177,10 @@ fn supervisor_transcript_requires_known_boundaries_and_fixed_offsets() {
         assert!(std::panic::catch_unwind(|| adapt(&src.replacen(original, "changed", 1))).is_err());
     }
     for needle in [
+        "std::io::stdin()",
+        "std::io::stdout().lock()",
+        "write_response(&run(&request)?)",
+        "write_response(&process_table()?)",
         "command.spawn()",
         "self.pipe.read(",
         ".spawn()?",

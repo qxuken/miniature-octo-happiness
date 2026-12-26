@@ -3,6 +3,47 @@ mod tests_artifacts {
     use super::*;
     use crate::support::{Scratch, cmd, path};
     use std::os::unix::ffi::OsStringExt;
+
+    #[test]
+    fn scripted_outcomes_separate_cleanup_exit_timeout_and_cancellation() -> Result<()> {
+        let temp = Scratch::new(&std::env::temp_dir(), "trace-reports")?;
+        let root = temp.path();
+        for (mode, clean, reason, qualified) in [
+            ("ok", true, None, true),
+            ("exit", true, None, true),
+            ("drop", false, None, false),
+            ("cleanup", false, None, false),
+            (
+                "timeout",
+                true,
+                Some("trace command cancelled/deadline"),
+                false,
+            ),
+            (
+                "cancel",
+                true,
+                Some("trace command cancelled/deadline"),
+                false,
+            ),
+            ("failed", true, Some("I/O"), false),
+        ] {
+            let req = Request {
+                argv: &cmd(["trace-fixture", mode]),
+                cwd: root,
+                env: &BTreeMap::new(),
+                stdout: &root.join("stdout"),
+                stderr: &root.join("stderr"),
+                timeout: 3.,
+                maximum: 32,
+            };
+            let report = run(&req)?;
+            assert_eq!(report.cleanup_verified, clean);
+            assert_eq!(report.failure.as_deref(), reason);
+            assert_eq!(report.qualifies(true), qualified);
+            assert_eq!(report.qualifies(false), mode == "ok");
+        }
+        Ok(())
+    }
     #[test]
     fn trace_admission_only_allows_absent_output_under_a_real_directory() -> Result<()> {
         let tmp = Scratch::new(&std::env::temp_dir(), "admit")?;
@@ -60,4 +101,33 @@ mod tests_artifacts {
         }
         Ok(())
     }
+}
+
+// A private request returns a predefined process outcome without
+// starting a child. Other tests continue to exercise their real input.
+#[cfg(unix)]
+fn trace_report(req: &crate::supervise::Request) -> Result<crate::supervise::Report> {
+    if req.argv.first().is_none_or(|v| v != "trace-fixture") {
+        return crate::supervise::run(req);
+    }
+    assert_eq!(req.argv.len(), 2);
+    let mut report = crate::supervise::Report {
+        returncode: Some(0),
+        cleanup_verified: true,
+        ..Default::default()
+    };
+    match req.argv[1].as_str() {
+        "ok" => (),
+        "exit" => {
+            report.returncode = Some(1);
+            report.failure = Some("child exit Some(1)".into());
+        }
+        "drop" => report.cleanup_verified = false,
+        "cleanup" => report.cleanup_failure = Some("not retired".into()),
+        "cancel" => report.cancelled = true,
+        "timeout" => report.timed_out = true,
+        "failed" => report.failure = Some("I/O".into()),
+        _ => panic!("unknown transcript"),
+    }
+    Ok(report)
 }

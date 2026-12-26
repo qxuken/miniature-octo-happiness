@@ -236,6 +236,7 @@ fn binding(d: &Value, row: &str) -> bool {
             return false;
         };
         let alternate = match *operation {
+            "redirect" if expected.len() > 2 => op == format!("previous/{slot}"),
             "invert" => [
                 "transition",
                 "second",
@@ -285,6 +286,11 @@ fn evidence_needs_each_ordered_operator_and_a_qualified_test() {
     assert!(!binding(&dispatch, "| E | redirect/0=tests::zero |"));
     assert!(!binding(&dispatch, &full.replace("/1", "/0")));
     assert!(!binding(&dispatch, &full.replace("redirect", "invert")));
+    assert!(!binding(&dispatch, &full.replace("redirect", "previous")));
+    let three = serde_json::json!({"kind":"match","alternatives":["0","1","_"]});
+    let both = "| E | redirect/0=tests::zero, previous/1=tests::one, previous/2=tests::fallback |";
+    assert!(binding(&three, both));
+    assert!(!binding(&three, &both.replace("previous/2", "previous/1")));
     assert!(!binding(&guard, full));
     assert!(binding(&guard, "| E | gate/0=tests::matched |"));
     assert!(!binding(&guard, "| E | invert/0=tests::matched |"));

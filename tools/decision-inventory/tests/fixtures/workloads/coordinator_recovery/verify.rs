@@ -157,6 +157,45 @@ mod tests_workloads {
             })
         };
         assert!(replay(&second).is_ok());
+        // Submit changed metadata under a fresh pin, rather than
+        // invalidating the outer digest and missing the inner checks.
+        let (clean, _) = read_json_hashed(&roundtrip.join("evidence.json")).unwrap();
+        let (m, _) = read_json_hashed(&manifest).unwrap();
+        for (field, value, reason) in [
+            (
+                "/commands/1/argv/1",
+                json!("other"),
+                "wrong invocation at dirty",
+            ),
+            (
+                "/profiles/debug/cli_sha256",
+                json!("other"),
+                "wrong debug cli",
+            ),
+            (
+                "/profiles/release/verified",
+                json!(false),
+                "incomplete release",
+            ),
+        ] {
+            let mut bad = clean.clone();
+            *bad.pointer_mut(field).unwrap() = value;
+            let fresh = write_evidence(&roundtrip, &bad);
+            let result = super::replay(&roundtrip, &fresh, "roundtrip", &m, &pin, false);
+            assert_eq!(result.err().map(|e| e.to_string()).as_deref(), Some(reason));
+        }
+        assert_eq!(write_evidence(&roundtrip, &clean), second);
+        // A consistent manifest cannot authorize a changed test fixture.
+        let changed = FIXTURES[1].0;
+        let path = package.join("rust-source").join(changed);
+        fs::write(&path, b"changed").unwrap();
+        let mut modified = m.clone();
+        modified["sha256"][format!("rust-source/{changed}")] = json!(sha(&path).unwrap());
+        fs::write(&manifest, modified.to_string()).unwrap();
+        let error = replay(&second).err().map(|e| e.to_string());
+        assert_eq!(error, Some(format!("fixture mismatch at {changed}")));
+        fs::write(path, FIXTURES[1].1).unwrap();
+        fs::write(&manifest, m.to_string()).unwrap();
         assert!(
             replay(&first)
                 .unwrap_err()

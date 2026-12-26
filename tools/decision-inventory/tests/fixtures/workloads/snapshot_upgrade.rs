@@ -394,6 +394,26 @@ esac
         let log = fs::read_to_string(output.join("poll-after-wrong-pin.stdout.log")).unwrap();
         assert!(log.contains("local verified_revision=4"));
         assert!(log.contains("follower durable_revision=3"));
+        assert_endpoint_logs(&output);
+    }
+
+    fn assert_endpoint_logs(dir: &Path) {
+        for endpoint in [0, 1] {
+            for phase in [
+                "new-reopens-3",
+                "old-reopens-3",
+                "new-reopens-4",
+                "old-reopens-5",
+                "new-reopens-5",
+            ] {
+                let name = format!("{phase}-oracle-{endpoint}.stdout.log");
+                assert!(dir.join(&name).is_file());
+            }
+            assert!(
+                dir.join(format!("final-primary-{endpoint}.stdout.log"))
+                    .is_file()
+            );
+        }
     }
 
     #[cfg(target_os = "macos")]
@@ -519,6 +539,7 @@ esac
         fs::write(&scenario.source, "3\n")?;
         let result = scenario.execute(&mut c);
         assert!(result.is_ok(), "{result:?}");
+        assert_endpoint_logs(&c.output);
         assert_eq!(c.evidence["offline_servers"], json!([2, 3, 1, 2, 3]));
         assert_eq!(
             c.evidence["wrong_pin"]["follower_durable_before_and_after"],

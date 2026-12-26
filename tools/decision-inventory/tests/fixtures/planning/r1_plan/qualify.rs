@@ -53,6 +53,38 @@ mod tests_planning {
     }
 
     #[test]
+    fn every_selected_name_and_binding_is_validated() {
+        let mut cases = Registry {
+            cases: vec![json!({"name":"a"}), json!({"name":"b"})],
+        };
+        let mut ledger = Ledger {
+            native_macos_on_diff: true,
+            reference_files: BTreeMap::new(),
+            controls: vec![
+                json!({"name":"first","mutations":["a"]}),
+                json!({"name":"second","mutations":["b"]}),
+            ],
+        };
+        assert!(validate(&cases, &ledger).is_ok());
+        ledger.controls[1]["mutations"] = json!(["other"]);
+        assert_eq!(
+            validate(&cases, &ledger)
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("unknown or missing case binding")
+        );
+        cases.cases[1]["name"] = json!("bad name");
+        assert_eq!(
+            validate(&cases, &ledger)
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("invalid case name")
+        );
+    }
+
+    #[test]
     fn validated_local_plan_audits_without_creating_missing_attempts() {
         let tmp = Scratch::new(&std::env::temp_dir(), "worker-audit").unwrap();
         let root = tmp.path().join("tree");
@@ -236,5 +268,41 @@ mod tests_planning {
             assert_eq!(report["passed"], false);
             assert!(report["replay"].is_null());
         }
+    }
+
+    #[test]
+    fn pin_hosted_requires_a_readable_matching_download_plan_before_publication() {
+        let temp = Scratch::new(&std::env::temp_dir(), "pin-hosted").unwrap();
+        let root = temp.path();
+        let run = Run::new(root.to_owned());
+        let input = root.join("input");
+        let downloads = root.join("downloads.json");
+        fs::create_dir_all(input.join("job")).unwrap();
+        fs::write(input.join("job/report"), b"data").unwrap();
+        let invoke = |pin: String| {
+            Command::PinHosted {
+                downloads: downloads.clone(),
+                downloads_sha256: pin,
+                input: input.clone(),
+            }
+            .run(&run)
+        };
+        let plan = br#"{"jobs":{"job":{"state":"download"}}}"#;
+        assert!(invoke(digest(plan)).is_err());
+        fs::write(&downloads, plan).unwrap();
+        assert_eq!(
+            invoke("0".repeat(64))
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("download plan pin mismatch")
+        );
+        assert!(!input.join("pins.json").exists());
+        assert!(invoke(digest(plan)).is_ok());
+        let expected = digest(format!("{}  report\n", digest(b"data")).as_bytes());
+        assert_eq!(
+            crate::delivery::read_json(&input.join("pins.json")).ok(),
+            Some(json!({"job":expected}))
+        );
     }
 }
