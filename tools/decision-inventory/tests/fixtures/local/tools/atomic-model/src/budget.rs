@@ -5,6 +5,11 @@ use tests_local::Stores;
 #[cfg(test)]
 mod tests_local {
     use super::*;
+
+    #[test]
+    fn competing_reservations() {
+        main();
+    }
     thread_local! { static WRITTEN: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) }; }
 
     pub(super) trait Stores {
@@ -61,4 +66,9 @@ mod tests_local {
             }
         });
     }
+}
+
+#[cfg(test)]
+fn model_args() -> impl Iterator<Item = String> {
+    std::iter::once("budget".to_owned())
 }

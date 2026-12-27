@@ -41,6 +41,9 @@ build)
   if [ "$MODE" = multiple ]; then
     printf 'other: %s/other-registry/Cargo.toml\n' "$FIXTURE" >> "$9/consumer.d"
     printf 'test: %s/registry/Cargo.toml\n' "$FIXTURE" > "$9/tests.d"
+    if [ -n "${BAD_DEP:-}" ]; then
+      printf 'test: %s/src/lib.rs\n' "$FIXTURE" >> "$9/$BAD_DEP"
+    fi
   fi
   printf '{"reason":"compiler-artifact","package_id":"registry","target":{"name":"helper"}}\n'
   printf '{"reason":"compiler-artifact","package_id":"fixture","target":{"name":"private-rust-consumer"},"executable":"%s/consumer"}\n' "$9" ;;
@@ -134,6 +137,19 @@ esac"#,
             );
             assert_eq!(fs::read_to_string(out.join("rust-source").join(key))?, name);
         }
+        for file in ["consumer.d", "tests.d"] {
+            driver.env.insert(path("BAD_DEP"), path(file));
+            let rejected = qualify(
+                &mut driver,
+                &root.join(file),
+                &licenses.map(str::to_owned),
+                "fixture-id",
+                None,
+            );
+            assert!(
+                matches!(rejected, Err(e) if e.to_string().starts_with("compiler dependency references original source: ") && e.to_string().ends_with(file))
+            );
+        }
         Ok(())
     }
 
@@ -186,6 +202,20 @@ esac"#,
                 }
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn all_dependency_files_are_collected_before_matching_their_contents() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "source-dependencies")?;
+        let root = tmp.path();
+        let expected = ["first.d", "second.d", "third.d"].map(|file| root.join(file));
+        for path in &expected {
+            fs::write(path, "dependency")?;
+        }
+        let mut actual = files(root, "d")?;
+        actual.sort();
+        assert_eq!(actual, expected);
         Ok(())
     }
 }

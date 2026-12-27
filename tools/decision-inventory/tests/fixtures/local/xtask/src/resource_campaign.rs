@@ -218,9 +218,12 @@ mod tests_planning {
         let tmp = Scratch::new(&std::env::temp_dir(), "resource-identity")?;
         let root = tmp.path();
         let context = Run::new(root.into());
+        let _table = reply::process_fixture();
         for (label, inspect, failure, expected) in [
             ("complete", false, None, None),
             ("missing", true, None, Some("missing resource PID")),
+            ("zombie", true, None, None),
+            ("live", true, None, Some("owned process group still live")),
             (
                 "exit",
                 false,
@@ -242,6 +245,11 @@ mod tests_planning {
                 |request| {
                     fs::write(&request.stdout, b"{}\n")?;
                     Ok(Report {
+                        pid: match label {
+                            "zombie" => Some(80_000_001),
+                            "live" => Some(80_000_002),
+                            _ => None,
+                        },
                         returncode: Some(if failure.is_some() { 2 } else { 0 }),
                         failure: failure.map(str::to_owned),
                         stdout_bytes: 3,
@@ -259,6 +267,9 @@ mod tests_planning {
             assert_eq!(result.is_ok(), expected.is_none());
             assert_eq!(receipt["passed"], expected.is_none());
             assert_eq!(receipt["failure"], json!(expected));
+            if matches!(label, "zombie" | "live") {
+                assert_eq!(receipt["owned_live_processes_absent"], label == "zombie");
+            }
         }
         Ok(())
     }
@@ -271,6 +282,35 @@ mod reply {
     use super::*;
     use crate::support::Scratch;
     const MARKER: &str = "offline-resource-mode";
+    // Only the transcript uses these synthetic identities. Native receipts
+    // still inspect their original process table.
+    thread_local! {static MOCK:std::cell::Cell<bool> = const{std::cell::Cell::new(false)};}
+    pub(super) struct ProcessFixture;
+    pub(super) fn process_fixture() -> ProcessFixture {
+        assert!(!MOCK.replace(true));
+        ProcessFixture
+    }
+    impl Drop for ProcessFixture {
+        fn drop(&mut self) {
+            MOCK.set(false);
+        }
+    }
+    pub(super) fn process_table() -> Result<BTreeMap<i32, supervise::Identity>> {
+        if !MOCK.get() {
+            return supervise::process_table();
+        }
+        let row = |pid, group, state: &str| supervise::Identity {
+            pid,
+            group,
+            parent: 1,
+            start: "fixture".into(),
+            state: state.into(),
+        };
+        Ok(BTreeMap::from([
+            (61, row(61, 80_000_002, "S")),
+            (62, row(62, 80_000_001, "Z+")),
+        ]))
+    }
     impl Campaign<'_> {
         pub(super) fn capture(
             &mut self,

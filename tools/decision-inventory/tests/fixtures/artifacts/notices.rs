@@ -211,4 +211,20 @@ mod tests_artifacts {
         assert!(!nonempty_file(&package));
         Ok(())
     }
+
+    #[test]
+    fn a_declared_missing_notice_requires_review_even_with_another_valid_license() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "missing-notice")?;
+        let root = tmp.path();
+        fs::write(root.join("LICENSE"), "text")?;
+        let meta =
+            json!({"manifest_path":root.join("Cargo.toml"), "license_file":"legal/missing.txt"});
+        let (found, problems) = candidates(&meta, root, &root.join("out"))?;
+        assert_eq!(found, [(root.join("LICENSE"), root.to_owned())]);
+        assert_eq!(
+            problems,
+            ["declared notice is missing or not a file: legal/missing.txt"]
+        );
+        Ok(())
+    }
 }

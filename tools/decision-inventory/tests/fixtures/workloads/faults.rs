@@ -626,6 +626,34 @@ mod tests_workloads {
     }
 
     #[test]
+    fn offline_device_worker_runs_only_once_in_an_owned_directory() -> Result<()> {
+        let tmp = crate::support::Scratch::new(&env::temp_dir(), "worker-private")?;
+        let root = tmp.path();
+        let (_, inputs, _) = seed(root)?;
+        fs::rename(inputs, root.join("inputs"))?;
+        let out = root.join("output");
+        let trial = || {
+            simulated::with("linux-worker", || {
+                worker(&Run::new(root.into()), &out, None)
+            })
+        };
+        let result = trial();
+        assert!(result.is_ok(), "{result:?}");
+        let before = fs::read(out.join("evidence.json"))?;
+        let proof: Value = serde_json::from_slice(&before)?;
+        assert_eq!(proof["verified"], true);
+        assert_eq!(proof["consumer_language"], "C");
+        assert_eq!(proof["results"].as_array().map(Vec::len), Some(6));
+        let second = trial();
+        assert_eq!(
+            second.err().map(|e| e.to_string()).as_deref(),
+            Some("output already exists")
+        );
+        assert_eq!(fs::read(out.join("evidence.json"))?, before);
+        Ok(())
+    }
+
+    #[test]
     fn delivered_worker_dispatch_checks_platform_then_refuses_existing_output() -> Result<()> {
         let tmp = crate::support::Scratch::new(&env::temp_dir(), "worker-reuse")?;
         let root = tmp.path();
@@ -736,6 +764,10 @@ mod simulated {
     use super::*;
     use std::cell::Cell;
     thread_local! { static CASE: Cell<Option<&'static str>> = const { Cell::new(None) }; }
+
+    pub(super) fn linux() -> bool {
+        CASE.get() == Some("linux-worker") || cfg!(target_os = "linux")
+    }
 
     pub(super) fn with<T>(case: &'static str, run: impl FnOnce() -> T) -> T {
         struct Reset;
@@ -868,7 +900,7 @@ mod simulated {
                     } else {
                         "-extra-linker-flags:-Wl,-rpath,$ORIGIN/relocated-package"
                     };
-                    assert!(flag(rpath), "consumer search path: {case}");
+                    assert!(flag(rpath));
                 }
                 if req.argv[0] == "cc" {
                     ensure!(flag("-ldl") == (!case.starts_with("apple")));

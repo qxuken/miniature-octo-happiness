@@ -159,7 +159,18 @@ mod tests_planning {
         assert!(run(&runner, draft_options()).is_ok());
         fs::write(&draft, drafts.replace("line=3", "line=1")).unwrap();
         assert!(run(&runner, draft_options()).is_err());
-        assert_eq!(fs::read_to_string(src).unwrap(), source);
+        assert_eq!(fs::read_to_string(&src).unwrap(), source);
+        let both = || Options {
+            prefixes: vec!["memory-depth-".into()],
+            ..options(None)
+        };
+        fs::write(&src, format!("{source}self.max_depth > 64")).unwrap();
+        assert!(run(&runner, both()).is_ok());
+        fs::write(&src, source).unwrap();
+        assert_eq!(
+            run(&runner, both()).err().map(|e| e.to_string()).as_deref(),
+            Some("source expression changed for memory-depth-upper: expected 1, found 0")
+        );
         assert!(runner.commands.is_empty());
     }
     #[test]

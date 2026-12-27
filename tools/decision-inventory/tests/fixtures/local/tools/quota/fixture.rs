@@ -17,6 +17,8 @@ mod p {
     };
     pub const ID: &str = "0123456789abcdef0123456789abcdef01234567";
     thread_local! {
+        static DENY_GATE:std::cell::Cell<bool> = const {std::cell::Cell::new(false)};
+        static NTFS:std::cell::Cell<bool> = const {std::cell::Cell::new(false)};
         static ARGS: RefCell<Vec<OsString>> = const {RefCell::new(Vec::new())};
         static OUTPUT: RefCell<Vec<String>> = const {RefCell::new(Vec::new())};
         static DISK: RefCell<Option<SimulatedDisk>> = const { RefCell::new(None) };
@@ -32,10 +34,20 @@ mod p {
     pub fn args() -> std::vec::IntoIter<OsString> {
         ARGS.with_borrow(Clone::clone).into_iter()
     }
+    pub fn ntfs() -> bool {
+        NTFS.get()
+    }
+    pub fn calibration() -> Option<String> {
+        ntfs().then(|| "112".to_owned())
+    }
+
     pub fn metadata(gate: &Path) -> io::Result<fs::Metadata> {
         assert_eq!(gate, Path::new(&args().nth(3).unwrap()));
         GATES.with_borrow_mut(|v| {
             v.push(gate.to_owned());
+            if DENY_GATE.take() {
+                return Err(io::Error::other("access refused"));
+            }
             match v.len() {
                 1 => Err(io::ErrorKind::NotFound.into()),
                 2 => fs::symlink_metadata(gate),
@@ -96,7 +108,14 @@ mod p {
         let disk = DISK.take().unwrap();
         let mut failure = tx.commit_with_diagnostics().unwrap_err();
         assert!(failure.native.is_none());
-        let (kind, operation, category, code) = if mode == "fail" {
+        let (kind, operation, category, code) = if ntfs() {
+            (
+                IoKind::Write,
+                NativeIoOperation::Write,
+                NativeIoCategory::DiskFull,
+                112,
+            )
+        } else if mode == "fail" {
             (
                 IoKind::Write,
                 NativeIoOperation::Write,
@@ -191,6 +210,7 @@ mod p {
                 }
                 let failed = mode.starts_with("fail");
                 let (err, cat, raw, op) = match mode {
+                    "fail" if ntfs() => (Error::Io as i32, "DiskFull", "112", "Write"),
                     "fail" => (Error::Io as i32, "Quota", "122", "Write"),
                     "fail-sync" => (Error::Io as i32, "Other", "5", "Sync"),
                     "fail-slot-sync" | "fail-witness-sync" => {
@@ -212,6 +232,57 @@ mod p {
                 assert!(message == expected, "controller output diverged for {mode}");
             }
         }
+        #[test]
+        fn ntfs_refusal_after_a_failed_append_reports_the_calibrated_code() {
+            let dir = Scratch::new("ntfs");
+            NTFS.set(true);
+            dir.run("fail", 3);
+            NTFS.set(false);
+            dir.run("media", 3);
+        }
+
+        #[test]
+        fn terminal_gate_error_stops_before_a_retry_or_any_commit() {
+            let dir = Scratch::new("denied");
+            let path = dir.0.join("test.wdb");
+            let before = fs::read(&path).unwrap();
+            DENY_GATE.set(true);
+            let stopped = std::panic::catch_unwind(|| dir.run("fail-sync", 3));
+            let err = stopped
+                .err()
+                .and_then(|value| value.downcast::<String>().ok());
+            assert_eq!(
+                err.as_deref().map(String::as_str),
+                Some("writeback gate: access refused")
+            );
+            assert_eq!(GATES.take(), [dir.0.as_path()]);
+            assert_eq!(
+                OUTPUT.take(),
+                [format!("ready fail-sync {}", std::process::id())]
+            );
+            assert!(DISK.take().unwrap().trace().unwrap().is_empty());
+            assert_eq!(fs::read(path).unwrap(), before);
+        }
+
+        #[test]
+        fn unsupported_later_row_cannot_be_serialized_as_an_integer() {
+            let db = Database::new().unwrap();
+            let mut rows = vec![(vec![0x12], db.integer(9).unwrap())];
+            assert_eq!(
+                crate::native::rows_json(&rows),
+                r#"[{"key_hex":"12","kind":"integer","integer":9}]"#
+            );
+            rows.push((vec![0xff], db.boolean(true).unwrap()));
+            let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                crate::native::rows_json(&rows)
+            }));
+            let message = failed.err().and_then(|p| p.downcast::<String>().ok());
+            assert_eq!(
+                message.as_deref().map(String::as_str),
+                Some("unexpected row kind Boolean")
+            );
+        }
+
         #[test]
         fn media_inspection_and_retry_report_every_current_and_retained_byte() {
             let dir = Scratch::new("retry");

@@ -1,4 +1,15 @@
 #[cfg(all(test, unix))]
+thread_local! {
+    static LISTED: std::cell::RefCell<Vec<String>> = const {std::cell::RefCell::new(Vec::new())};
+}
+
+#[cfg(all(test, unix))]
+fn listed(name: &str) {
+    println!("{name}");
+    LISTED.with_borrow_mut(|lines| lines.push(name.to_owned()));
+}
+
+#[cfg(all(test, unix))]
 pub(crate) mod tests_planning {
     use super::*;
     use crate::support::Scratch;
@@ -58,7 +69,9 @@ pub(crate) mod tests_planning {
         };
         fs::write(&file, "memory-depth-zero\nmemory-depth-upper\n").unwrap();
         run(&runner, options(0, 2)).unwrap();
+        assert_eq!(LISTED.take(), ["memory-depth-zero"]);
         run(&runner, options(1, 2)).unwrap();
+        assert_eq!(LISTED.take(), ["memory-depth-upper"]);
         assert!(run(&runner, options(2, 2)).is_err());
         assert!(run(&runner, options(0, 3)).is_err());
         for raw in [
@@ -70,6 +83,10 @@ pub(crate) mod tests_planning {
             fs::write(&file, raw).unwrap();
             assert!(run(&runner, options(0, 1)).is_err());
         }
+        assert!(LISTED.take().is_empty());
+        fs::write(&file, "memory-depth-zero\nmemory-depth-upper\n").unwrap();
+        assert!(run(&runner, options(0, 1)).is_ok());
+        assert_eq!(LISTED.take(), ["memory-depth-zero", "memory-depth-upper"]);
         assert_eq!(fs::read_dir(root).unwrap().count(), 1);
     }
     // A disposable, dependency-free project accepts exactly one registry case.
@@ -307,6 +324,19 @@ printf 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered o
             assert_eq!(proof["results"][i]["caught"], true);
         }
         assert!(!output.join("source").exists());
+
+        for (scenario, message) in [
+            ("preflight", "source expression changed for second"),
+            ("drift", "isolated source changed after restoration: two.rs"),
+        ] {
+            let changed = Scratch::new(&std::env::temp_dir(), "changed-campaign")?;
+            let (result, output) = grouped_campaign(changed.path(), scenario)?;
+            assert!(
+                matches!(&result,Err(e) if e.to_string().starts_with(message)),
+                "{scenario} {result:?}"
+            );
+            assert_eq!(output.exists(), scenario == "drift");
+        }
         Ok(())
     }
 

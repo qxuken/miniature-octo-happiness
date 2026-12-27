@@ -109,7 +109,15 @@ fn execute(
         "parse" => {
             ensure!(argv[0] == PLUTIL && fs::read(cwd.join("images.stdout"))? == b"fixture");
             let mut rows = vec![json!({"image-path":"unrelated"})];
-            if root.join("attached").try_exists()? {
+            let fresh = root.join("first-query");
+            let followup = root.join("changed-query");
+            let second = followup.is_file() && fresh.is_file();
+            if followup.is_file() && !second {
+                fs::File::create_new(&fresh)?;
+            }
+            if second {
+                ensure!(fs::read(&followup)? != b"error", "fixture inventory failed");
+            } else if root.join("attached").try_exists()? {
                 let wrong = root
                     .parent()
                     .unwrap()
@@ -150,9 +158,16 @@ fn call(
     let image = cwd.join("owned.dmg");
     let active = cwd.join("attached");
     match argv[1].to_str().unwrap() {
-        "create" => {
-            fs::File::create_new(image)?;
-        }
+        "create" => match proof["create_error"].as_str() {
+            Some("absent") => anyhow::bail!("image creation refused"),
+            Some("directory") => {
+                fs::create_dir(image)?;
+                anyhow::bail!("image path obstructed");
+            }
+            _ => {
+                fs::File::create_new(image)?;
+            }
+        },
         "attach" => {
             ensure!(image.is_file() && argv.last().unwrap() == image.as_os_str());
             fs::File::create_new(active)?;
@@ -183,6 +198,87 @@ fn call(
 #[cfg(test)]
 mod tests_local {
     use super::*;
+    #[test]
+    fn offline_device_cleanup_distinguishes_missing_and_obstructed_images() -> Result<()> {
+        for (case, reason, retired) in [
+            ("absent", "image creation refused", true),
+            ("directory", "image path obstructed", false),
+        ] {
+            let tmp = Scratch::new(&std::env::temp_dir(), "image-incomplete")?;
+            let output = tmp.path();
+            let mut proof = json!({"simulation":[],"create_error":case});
+            let result = with_volume(&mut proof, output, &BTreeMap::new(), |_, _| {
+                anyhow::bail!("unexpected workload")
+            });
+            assert_eq!(result.err().map(|e| e.to_string()).as_deref(), Some(reason));
+            assert_eq!(proof["volume_cleanup"]["verified"], retired);
+            let expected =
+                (!retired).then(|| io::Error::from_raw_os_error(libc::EPERM).to_string());
+            assert_eq!(proof["volume_cleanup"]["error"], json!(expected));
+            assert_eq!(proof["simulation"], json!([]));
+            assert_eq!(output.join("volume/owned.dmg").is_dir(), !retired);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn offline_device_identity_must_still_be_present_before_the_first_detach() -> Result<()> {
+        for (case, reason) in [
+            ("error", "fixture inventory failed"),
+            ("missing", "owned image disappeared during detach"),
+        ] {
+            let tmp = Scratch::new(&std::env::temp_dir(), "image-detach")?;
+            let output = tmp.path();
+            let volume = output.join("volume");
+            fs::create_dir(&volume)?;
+            fs::write(volume.join("changed-query"), case)?;
+            fs::write(volume.join("attached"), b"owned")?;
+            let mut proof = json!({"simulation":[]});
+            let mut waits = 0;
+            let result = detach_owned(&mut proof, output, &BTreeMap::new(), "detach", || {
+                waits += 1
+            });
+            assert_eq!(result.err().map(|e| e.to_string()).as_deref(), Some(reason));
+            assert_eq!(waits, 0);
+            assert_eq!(proof["simulation"], json!([]));
+            assert_eq!(fs::read(volume.join("attached"))?, b"owned");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn offline_device_detach_retries_only_a_verified_busy_exit() {
+        for (status, attempts, waits) in [(0, 1, vec![]), (16, 2, vec![250]), (1, 1, vec![])] {
+            let mut calls = vec![];
+            let mut pauses = vec![];
+            let result = retry_detach(
+                |n| {
+                    calls.push(n);
+                    Ok(Report {
+                        exit: Some(if n == 0 { status } else { 0 }),
+                        cleanup_verified: true,
+                        ..Default::default()
+                    })
+                },
+                |ms| pauses.push(ms),
+            );
+            assert_eq!(calls, (0..attempts).collect::<Vec<_>>());
+            assert_eq!(pauses, waits);
+            assert_eq!(result.is_ok(), status != 1);
+            if status == 1 {
+                let report = Report {
+                    exit: Some(1),
+                    cleanup_verified: true,
+                    ..Default::default()
+                };
+                assert_eq!(
+                    result.unwrap_err().to_string(),
+                    format!("owned APFS detach failed on attempt 1: {report:?}")
+                );
+            }
+        }
+    }
+
     #[test]
     fn offline_disk_identity_requires_one_or_more_ascii_digits_and_no_partition() {
         for name in [

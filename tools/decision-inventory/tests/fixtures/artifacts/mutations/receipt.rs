@@ -106,8 +106,23 @@ mod tests_artifacts {
             .extend(source.as_object().unwrap().clone());
         let save = |v: &Value| fs::write(dir.join("evidence.json"), v.to_string());
         save(&evidence)?;
-        replay(dir, &input, name, false)?;
+        assert_eq!(
+            replay(dir, &input, name, false)
+                .err()
+                .map(|e| e.to_string()),
+            None
+        );
         assert!(replay(dir, &input, name, true).is_err());
+        let mut wrong = evidence.clone();
+        wrong["rustc"] = json!("rustc from another worker");
+        save(&wrong)?;
+        assert_eq!(
+            replay(dir, &input, name, false)
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("worker identity changed at rustc")
+        );
         let mut incomplete = evidence.clone();
         incomplete["commands"].as_array_mut().unwrap().pop();
         save(&incomplete)?;

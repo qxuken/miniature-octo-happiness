@@ -17,7 +17,7 @@ pub(super) mod tests_planning {
         } else {
             "/local/worker/source"
         };
-        let test = json!([
+        let mut test = json!([
             "cargo",
             "+1.100.0",
             "test",
@@ -31,6 +31,11 @@ pub(super) mod tests_planning {
             "--",
             "--exact"
         ]);
+        if evidence["profile"] == "release" {
+            test.as_array_mut().unwrap().insert(10, json!("--release"));
+        } else {
+            evidence["profile"] = json!("debug");
+        }
         let clean = json!([
             "cargo",
             "+1.100.0",
@@ -82,7 +87,12 @@ pub(super) mod tests_planning {
                 "--exclude-standard",
                 "-z"
             ]),
-            "xtask/tests/mutations.json\0",
+            &evidence["copied_source_sha256"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(|name| format!("{name}\0"))
+                .collect::<String>(),
             false,
         );
         write(
@@ -107,7 +117,6 @@ pub(super) mod tests_planning {
         evidence["dirty"] = json!(false);
         evidence["cancelled"] = json!(false);
         evidence["git_identity_available"] = json!(true);
-        evidence["profile"] = json!("debug");
         let os = if evidence["rustc"].as_str().unwrap().contains("apple-darwin") {
             "macos"
         } else {
@@ -118,14 +127,25 @@ pub(super) mod tests_planning {
         fs::write(dir.join("evidence.json"), evidence.to_string()).unwrap();
     }
 
+    #[derive(Clone, Copy, PartialEq)]
+    pub(in crate::r1_plan::qualify) enum Pair {
+        Hosted,
+        Local,
+        Archived,
+    }
+
     // Shared input for both archive and hosted replay. Only local runs
     // have an attempt seal. The hosted collection has its own inventory pins.
     pub(in crate::r1_plan::qualify) fn platform_pair(
         src: &Path,
         input: &Path,
-        hosted: bool,
+        mode: Pair,
     ) -> Result<(Files, String, BTreeMap<String, String>)> {
         use crate::r1_plan::git;
+        if mode == Pair::Archived {
+            super::super::tests_planning::tree(src, false);
+        }
+        let hosted = mode == Pair::Hosted;
         let case = json!({"name":"r1-check","file":"src/lib.rs","old":"true","new":"false",
             "test":"verify","exact_test":"verify","target":"--lib","occurrence":1,
             "matches":null,"package":"weekend-db","manifest":null});
@@ -156,7 +176,18 @@ pub(super) mod tests_planning {
             git(src, &["rev-parse", "HEAD"])?.trim().to_owned()
         };
         let manifest = json!({"r1":{"registry_sha256":digest(registry.as_bytes()),"windows_publication":{"required":true}},"coverage":{"required":false}});
-        let mut files = Files::from([(MANIFEST.to_owned(), manifest.to_string().into_bytes())]);
+        let mut files = if mode == Pair::Archived {
+            super::super::plan_for(
+                src,
+                &Candidate {
+                    revision: revision.clone(),
+                    base: None,
+                },
+                true,
+            )?
+        } else {
+            Files::from([(MANIFEST.to_owned(), manifest.to_string().into_bytes())])
+        };
         let plan = digest(&files[MANIFEST]);
         let mut matrix = vec![];
         let mut pins = BTreeMap::new();
@@ -169,10 +200,12 @@ pub(super) mod tests_planning {
             } else {
                 COMPILER.to_owned()
             };
-            let identity = json!({"source":revision,"copied_source_sha256":{"xtask/tests/mutations.json":digest(registry.as_bytes())},
+            let identity = json!({"source":revision,"copied_source_sha256":qualification_inventory(src,&[".git"])? ,
                 "source_hashes":assurance::snapshot(src)?,"rustc":compiler,"runner_sha256":digest(name.as_bytes())});
             let list = format!("{label}-0.txt");
-            files.insert(list.clone(), LIST.as_bytes().to_vec());
+            if mode != Pair::Archived {
+                files.insert(list.clone(), LIST.as_bytes().to_vec());
+            }
             matrix.push(json!({"os":label,"profile":"debug","shard":0,"list":list}));
             if hosted {
                 let artifact = format!("r1-{label}-debug-0-1");
@@ -188,44 +221,58 @@ pub(super) mod tests_planning {
                     .collect::<String>();
                 pins.insert(artifact, digest(lines.as_bytes()));
             } else {
-                let name_job = format!("{label}-0-debug");
                 let host = input.join(name);
-                let dir = host.join("receipts").join(&name_job).join("1");
-                let worker = dir.join("worker");
-                fs::create_dir_all(&worker)?;
+                fs::create_dir_all(&host)?;
                 fs::write(input.join(format!("{name}-runner")), name)?;
-                let key = json!({"job":name_job,"plan_sha256":plan,"number":1,"device":input.metadata()?.dev(),"case_sha256":digest(LIST.as_bytes())});
-                fs::write(
-                    dir.join("attempt.json"),
-                    json!({"identity":key}).to_string(),
-                )?;
-                fs::write(dir.join("cases.txt"), LIST)?;
-                emit(&worker, identity.clone(), case.clone(), false);
-                let job = Job {
-                    name: name_job.clone(),
-                    list: LIST,
-                    release: false,
-                };
                 let local = receipt::Replay {
-                    source: identity,
+                    source: identity.clone(),
                     host: os,
                     registry: &registry,
                     hosted: false,
                 };
-                let bytes = seal(&dir, &key, &job, &local)?;
-                fs::write(dir.join("complete.json"), &bytes)?;
-                let report = json!({"scope":"selected local R1 jobs only","host":label,"revision":revision,"planned":1,
-                    "job_filter":null,"complete":true,"plan_sha256":plan,"rejected":{},"verified":{(name_job):{"attempt":1,"sha256":digest(&bytes)}}});
+                let mut verified = BTreeMap::new();
+                let profiles = if mode == Pair::Archived {
+                    &["debug", "release"][..]
+                } else {
+                    &["debug"][..]
+                };
+                for &profile in profiles {
+                    let name_job = format!("{label}-0-{profile}");
+                    let dir = host.join("receipts").join(&name_job).join("1");
+                    let worker = dir.join("worker");
+                    fs::create_dir_all(&worker)?;
+                    let key = json!({"job":name_job,"plan_sha256":plan,"number":1,"device":input.metadata()?.dev(),"case_sha256":digest(LIST.as_bytes())});
+                    fs::write(
+                        dir.join("attempt.json"),
+                        json!({"identity":key}).to_string(),
+                    )?;
+                    fs::write(dir.join("cases.txt"), LIST)?;
+                    let mut record = identity.clone();
+                    record["profile"] = json!(profile);
+                    emit(&worker, record, case.clone(), false);
+                    let job = Job {
+                        name: name_job.clone(),
+                        list: LIST,
+                        release: profile == "release",
+                    };
+                    let bytes = seal(&dir, &key, &job, &local)?;
+                    fs::write(dir.join("complete.json"), &bytes)?;
+                    verified.insert(name_job, json!({"attempt":1,"sha256":digest(&bytes)}));
+                }
+                let report = json!({"scope":"selected local R1 jobs only","host":label,"revision":revision,"planned":verified.len(),
+                    "job_filter":null,"complete":true,"plan_sha256":plan,"rejected":{},"verified":verified});
                 let audited = format!("{report:#}\n");
                 fs::write(host.join("audited.json"), &audited)?;
                 pins.insert(name.to_owned(), digest(audited.as_bytes()));
             }
         }
         matrix.push(json!({"os":"windows-latest","profile":"release","shard":1}));
-        files.insert(
-            "matrix.json".into(),
-            json!({"include":matrix}).to_string().into_bytes(),
-        );
+        if mode != Pair::Archived {
+            files.insert(
+                "matrix.json".into(),
+                json!({"include":matrix}).to_string().into_bytes(),
+            );
+        }
         Ok((files, revision, pins))
     }
 

@@ -307,6 +307,8 @@ A replayed transcript cannot qualify the recorded platform or executable.
 The two resource-envelope binaries run their own unit tests. Their
 replays accept only `tests_local` witnesses. The fixtures use small
 databases, fixed digest expectations and private scratch directories.
+The base binary runs with its default features so the original feature
+check executes unchanged. The compound binary enables fault injection.
 The near-cap benchmarks and quota campaigns still require separate runs.
 
 ### Detect missing comparisons
@@ -389,7 +391,12 @@ The [Loom fixtures](../tools/decision-inventory/tests/fixtures/local/tools/atomi
 exercise reservation, budget admission, peak sampling and final-owner
 release in a single model thread. A recorder forwards unconditional
 stores and checks their values independently of the final counters.
-The multithreaded scheduling campaign remains a separate obligation.
+Additional fixtures run the three-thread models with their existing
+preemption bound. The handle check starts with room for both workers
+and repeats at saturation. Scripted arguments select normal release,
+relaxed release and omitted rollback. The negative cases require the
+specific model diagnostic. The replay leaves the join loop intact.
+Keep the standalone scheduling campaign and native lifetime tests.
 
 Only the pre-worker socket setup loops in the private Rust consumer and
 CRDT migration example are eligible for the additional loop controls.
@@ -397,6 +404,20 @@ The fixtures read back the timeouts on the real loopback endpoints.
 Worker creation, transport operations and joins are outside these controls.
 
 ### Offline controller inputs
+
+The CLI fixture supplies dry-run arguments, checks the tracked-file
+request and records the exit code. The check and mutation list fixtures
+also observe the printed plans, including the order of the two build
+profiles and case names. Archive discovery under replay gives Git a
+ceiling at the private test directory so a sample with no repository
+cannot discover the developer's checkout. A sample can still initialize
+its own repository and observe it from a subdirectory.
+
+Both copies of the Windows identity helper use synthetic open, query
+and length replies on Unix. The adapter removes the native handles,
+pointer reads and copies before the first observation. A length of zero
+or 69 must fail and 68 must fit. This checks branching in the helper.
+Windows still owns verification of the native calls.
 
 The [adapter](../tools/decision-inventory/tests/trace.rs) checks each
 call site's spelling and multiplicity before replacing it in a disposable
@@ -626,12 +647,15 @@ entire decision open. Guards stay with
 their original patterns. A binding used only in the guard can participate
 when no arm body names it. This conservative text check includes implicit
 format captures and names shadowed by other arms. Attributed arms, guards
-with `let`, and unsupported patterns stay out.
+with `let`, and unsupported patterns stay out. An alias such as
+`mode @ 0..=1` contributes both its own name and the names inside
+its pattern to the exclusion set.
 
 For `while`, the condition needs both a body entry and a false evaluation.
-The two simple `while let Some` loops over CLI arguments and the ancestry
-stack record the actual iterator or pop result once. A `break` cannot
-supply the missing `None`. Only successful bindings can be gated.
+The `while let Some` loops over CLI arguments, the ancestry stack and
+JSON sequence and map inputs record each pull once. A `break` or a
+decoder error cannot supply the missing `None`. Only successful
+bindings can be gated.
 
 For an ordinary Boolean the first trial inverts its first evaluation.
 If no test detects that change, discovery can try other evaluations
@@ -712,6 +736,23 @@ in memory. Its propagation search uses the local profile's fresh leads.
 Full campaigns rank leads from the same debug observation in both profiles
 and still require separate full observations, comparisons and pinned replays.
 
+To try a small set of inputs for open sites, pass comma-separated exact
+test names in `WDB_PREVIEW_INPUTS`. Each runs in its own process. For
+example, check the nested JSON reader without running every xtask test.
+
+```sh
+WDB_PREVIEW_KIND=propagation WDB_PREVIEW_TARGET=xtask::xtask \
+WDB_PREVIEW_FILE=xtask/src/delivery.rs \
+WDB_PREVIEW_INPUTS=delivery::tests_artifacts::nested_json_keeps_every_member_and_rejects_duplicate_escaped_keys \
+cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml \
+  --test trace tier_a::preview_fixture -- --exact --ignored --nocapture
+```
+
+Include every input needed for the decision. Incomplete outcomes can
+leave no eligible trials. Empty names, duplicates, missing tests and
+combining the input list with a pinned test all fail. A pinned fixture
+preview needs observations from its whole target.
+
 After observing the current fixtures in both profiles, select a contract
 and optionally narrow it by exact target, file and owner. For example,
 run only the unpinned assertion trials for the readiness controller
@@ -747,7 +788,9 @@ cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/
 Preview uses its own `-preview` directory under `target/r1`. It runs
 the exact baselines and supervised children, writes no campaign JSON
 and cannot replace a discovery or replay result. The full commands
-ignore all five preview variables.
+ignore all preview variables. A lost pinned assertion stops the campaign
+after listing all lost assertion controls in the same target. Discovery
+cannot substitute another operator for a failed pin.
 
 ### Triage a whole replay partition
 
@@ -993,6 +1036,14 @@ at the element return. The same rule applies when a plain `collect()`
 is the direct tail expression of a known Result frame. A local variable
 or a nested, untyped closure does not inherit this inference.
 The outer collection needs its own trial.
+
+The JSON visitor fixtures create two distinct errors through
+`serde::de::Error::custom`. The visitor can borrow input, so its error
+does not need a static lifetime. Each trial observes the return of
+`visit_seq`, `visit_map` or `visit_f64`. The enclosing deserializer
+cannot stand in for any of them. On Linux the missing-tool fixture
+uses two distinct diagnostics of the quota controller's own error type.
+
 In the example, delivery matrix and coverage fixtures the probe also recognizes block
 callbacks ending in `Ok(...)` without an explicit result annotation.
 This inference stays disabled for process and maintenance controllers.
@@ -1005,6 +1056,10 @@ the probe transfers that verdict to the fixture. This gives the
 controller time to retire its helper. A later controller error cannot
 substitute for the callback error. The private macOS and Windows volume
 adapters also check immediately invoked closures ending in `test(...)`.
+The same deferred check covers candidate receipt callbacks, the typed
+model's read callback, offline Windows result handling, APFS detach
+retries and the quota cleanup transcript. APFS phase reads have their
+own synchronous return boundary.
 These results describe local transcripts and private test processes.
 They cannot certify hardware, administrative commands or a deployment.
 The probe skips absence, unsupported conversions, other closures,

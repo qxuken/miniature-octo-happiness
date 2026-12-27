@@ -162,6 +162,34 @@ cat "$FIXTURES/records"
                 .as_deref(),
             Some("soak evidence pin mismatch")
         );
+        // Even a symlink to identical private bytes must fail before hashing.
+        let release = output.join("build/release");
+        let moved = output.join("build/saved");
+        fs::rename(&release, &moved)?;
+        std::os::unix::fs::symlink("saved", &release)?;
+        assert_eq!(
+            replay(&output, Some(&pin))
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("soak executable directory must be regular")
+        );
+        fs::remove_file(&release)?;
+        fs::rename(moved, release)?;
+        // A new outer digest cannot excuse a stale second stream.
+        let mut stale = report;
+        stale["logs_sha256"]["stderr.log"] = json!("0".repeat(64));
+        let manifest = output.join("evidence.json");
+        let original = fs::read(&manifest)?;
+        fs::write(&manifest, stale.to_string())?;
+        assert_eq!(
+            replay(&output, Some(&sha(&manifest)?))
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("soak log differs from receipt: stderr.log")
+        );
+        fs::write(manifest, original)?;
         fs::write(output.join("rounds.jsonl"), rows)?;
         assert_eq!(
             replay(&output, Some(&pin)).unwrap_err().to_string(),

@@ -44,6 +44,18 @@ mod tests_artifacts {
     }
 
     #[test]
+    fn a_current_directory_segment_keeps_the_loader_parent() {
+        assert_eq!(
+            canonical_windows(r"D:\lib\.\A.DLL").as_deref().ok(),
+            Some(r"d:\lib\a.dll")
+        );
+        assert_eq!(
+            canonical_windows(r"D:\lib\..\A.DLL").as_deref().ok(),
+            Some(r"d:\a.dll")
+        );
+    }
+
+    #[test]
     fn loader_aliases_stay_within_the_selected_drive_or_unc_share() {
         for (raw, expected) in [
             (
@@ -257,7 +269,7 @@ mod tests_artifacts {
     #[cfg(unix)]
     #[test]
     fn offline_after_phase_and_rejection_before_phase_are_independent() -> Result<()> {
-        for bad in ["after-pid", "rejection-pid"] {
+        for bad in ["after-pid", "rejection-pid", "legacy-after-pid"] {
             let proof = replay(
                 Campaign::State,
                 false,
@@ -873,6 +885,9 @@ mod offline {
                     || (output.ends_with("after-pid")
                         && phase == "after"
                         && cwd.ends_with("c/full-v2"))
+                    || (output.ends_with("legacy-after-pid")
+                        && phase == "after"
+                        && cwd.ends_with("c/legacy-v1"))
                     || (output.ends_with("rejection-pid") && case == "invalid-mode");
                 let record = json!({"schema":1,"phase":phase,
                     "pid":if drift {pid+1}else{pid},

@@ -5,6 +5,12 @@ pub(super) fn adapt(file: &str, src: &str) -> String {
     let changes: &[(&str, &str, usize)] = match file {
         "xtask/src/support.rs" => &[
             ("SystemTime::now()", "scratch_time()", 1),
+            ("fs::create_dir(&p)", "create_scratch(&p)", 1),
+            (
+                r#"eprintln!("xtask: could not retire {}: {e}", self.path.display())"#,
+                "report_retirement(&self.path, &e)",
+                1,
+            ),
             (r#"cfg!(target_os = "macos")"#, r#"os_is("macos")"#, 1),
             (r#"cfg!(target_os = "linux")"#, r#"os_is("linux")"#, 1),
             (r#"cfg!(target_os = "windows")"#, r#"os_is("windows")"#, 1),
@@ -197,6 +203,11 @@ fn disposable_consumers_use_only_recorded_calls_and_private_worker_seeds() {
             "xtask/src/support.rs",
             include_str!("../../../../xtask/src/support.rs"),
             "SystemTime::now()",
+        ),
+        (
+            "xtask/src/support.rs",
+            include_str!("../../../../xtask/src/support.rs"),
+            r#"eprintln!("xtask: could not retire {}: {e}", self.path.display())"#,
         ),
         (
             "xtask/src/coverage.rs",

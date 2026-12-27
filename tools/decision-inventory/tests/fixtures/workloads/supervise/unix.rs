@@ -918,9 +918,15 @@ mod tests_local {
         let rss = || System.rss(ROOT as u32);
         assert!(matches!(rss(), Ok(None)));
         script(|t| t.reap_timeout = true);
-        assert_eq!(rss().unwrap_err().to_string(), "unavailable observer");
+        assert_eq!(
+            rss().err().map(|e| e.to_string()).as_deref(),
+            Some("unavailable observer")
+        );
         script(|t| t.reap_error = true);
-        assert_eq!(rss().unwrap_err().to_string(), "unavailable exit");
+        assert_eq!(
+            rss().err().map(|e| e.to_string()).as_deref(),
+            Some("unavailable exit")
+        );
         script(|t| t.response = Some(" \n".into()));
         assert!(matches!(rss(), Ok(None)));
         script(|t| t.response = Some(" 124\n".into()));

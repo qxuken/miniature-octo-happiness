@@ -20,7 +20,7 @@ trait Scanned {
 impl Scanned for std::collections::BTreeMap<u64, Vec<u8>> {
     fn claim(&mut self, key: &u64) -> Option<Vec<u8>> {
         let row = self.remove(key);
-        assert!(row.is_some(), "missing scanned key {key}");
+        assert!(row.is_some());
         row
     }
 }

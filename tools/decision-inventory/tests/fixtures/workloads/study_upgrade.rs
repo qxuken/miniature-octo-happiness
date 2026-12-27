@@ -116,6 +116,7 @@ build)
 test)
     test -s "$STUDY_OLD_BINARY"
     test -s "$STUDY_NEW_BINARY"
+    if test -e "$FIXTURES/drift"; then printf drift >>"$STUDY_OLD_BINARY"; fi
     test -s apps/study-peer/tests/cli_upgrade.rs
     mkdir "$STUDY_UPGRADE_EVIDENCE"
     printf '%s\n' 'PASS old-old' 'PASS reachable mixed-version ALPN' 'PASS complete causal records' > "$STUDY_UPGRADE_EVIDENCE/events.log"
@@ -127,11 +128,7 @@ esac
         );
         context
     }
-    #[test]
-    fn worker_keeps_distinct_endpoint_receipts_and_retires_generated_inputs() {
-        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "study-mixed").unwrap();
-        let root = tmp.path();
-        let context = setup_worker(root);
+    fn prepare_seed(root: &Path) {
         let seed = root.join("seed");
         for endpoint in ["old", "new"] {
             let dir = seed.join(endpoint);
@@ -149,6 +146,14 @@ esac
             json!({"old":HISTORICAL,"new":CURRENT}).to_string(),
         )
         .unwrap();
+    }
+    #[test]
+    fn worker_keeps_distinct_endpoint_receipts_and_retires_generated_inputs() {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "study-mixed").unwrap();
+        let root = tmp.path();
+        let context = setup_worker(root);
+        prepare_seed(root);
+        let seed = root.join("seed");
         let work = root.join("work");
         let result = run(
             &context,
@@ -185,14 +190,37 @@ esac
         }
     }
     #[test]
+    fn worker_refuses_late_changes_to_the_old_endpoint() {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "study-mixed").unwrap();
+        let root = tmp.path();
+        let context = setup_worker(root);
+        prepare_seed(root);
+        // The old endpoint sorts last in the post-run inventory.
+        fs::write(root.join("transcripts/drift"), "").unwrap();
+        let changed = root.join("changed");
+        let result = worker(&context, &root.join("seed"), &changed);
+        assert_eq!(
+            result.err().map(|e| e.to_string()).as_deref(),
+            Some("study sources or binary changed during execution")
+        );
+        let evidence = delivery::read_json(&changed.join("result/evidence.json")).unwrap();
+        assert_eq!(evidence["verified"], false);
+        assert_eq!(evidence["runtime_removed"], true);
+        assert!(!changed.join("runtime").exists());
+    }
+    #[test]
     fn native_upgrade_binds_the_copied_report_to_both_archives_and_detects_a_changed_binary() {
-        verify_upgrade(false);
+        verify_upgrade(false, false);
     }
     #[test]
     fn offline_container_rechecks_archives_after_retiring_both_resources() {
-        verify_upgrade(true);
+        verify_upgrade(true, false);
     }
-    fn verify_upgrade(container: bool) {
+    #[test]
+    fn native_execution_error_prevents_publication_of_the_worker_copy() {
+        verify_upgrade(false, true);
+    }
+    fn verify_upgrade(container: bool, change_binary: bool) {
         use crate::serialization_scale::offline_tools::script;
         let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "study-archives").unwrap();
         let root = tmp.path();
@@ -271,6 +299,9 @@ esac
 "#,
         );
         let output = root.join("proof");
+        if change_binary {
+            fs::write(bin.join("drift"), "").unwrap();
+        }
         let result = run(
             &context,
             Options {
@@ -280,6 +311,17 @@ esac
                 docker_image: container.then(|| "fixture".to_owned()),
             },
         );
+        if change_binary {
+            assert_eq!(
+                result.err().map(|err| err.to_string()).as_deref(),
+                Some("study sources or binary changed during execution")
+            );
+            let proof = delivery::read_json(&output.join("evidence.json")).unwrap();
+            assert_eq!(proof["verified"], false);
+            assert!(!output.join("work/runtime").exists());
+            assert!(!output.join("result").exists());
+            return;
+        }
         assert_eq!(result.as_ref().err().map(|err| format!("{err:#}")), None);
         let control = delivery::read_json(&output.join("evidence.json")).unwrap();
         assert_eq!(control["verified"], true);

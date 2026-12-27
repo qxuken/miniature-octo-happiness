@@ -534,8 +534,24 @@ mod cli {
         static ARGS:RefCell<Vec<OsString>>=const{RefCell::new(Vec::new())};
         static CALLS:RefCell<Vec<String>>=const{RefCell::new(Vec::new())};
     }
-    pub(super) fn args() -> Vec<OsString> {
-        ARGS.with_borrow(Clone::clone)
+    // Every dispatch may only consume fields provided by the caller.
+    pub(super) struct Arguments(Vec<OsString>);
+    impl std::ops::Deref for Arguments {
+        type Target = [OsString];
+        fn deref(&self) -> &Self::Target {
+            &self.0
+        }
+    }
+    impl<I: std::slice::SliceIndex<[OsString]>> std::ops::Index<I> for Arguments {
+        type Output = I::Output;
+        fn index(&self, index: I) -> &Self::Output {
+            let field = self.0.get(index);
+            assert!(field.is_some());
+            field.unwrap()
+        }
+    }
+    pub(super) fn args() -> Arguments {
+        Arguments(ARGS.with_borrow(Clone::clone))
     }
     fn save(text: String) {
         CALLS.with_borrow_mut(|v| v.push(text))
@@ -694,10 +710,133 @@ mod cli {
         }
         #[test]
         fn unknown_image_mode_rejects_before_opening_the_supplied_path() {
-            let failure = std::panic::catch_unwind(|| command("not-an-image unknown")).unwrap_err();
-            let diagnostic = failure.downcast_ref::<String>().unwrap();
-            assert!(diagnostic.contains("unknown") && diagnostic.contains("inspect"));
+            let failure = std::panic::catch_unwind(|| command("not-an-image unknown")).err();
+            assert!(
+                failure
+                    .as_ref()
+                    .and_then(|value| value.downcast_ref::<String>())
+                    .is_some_and(|diagnostic| diagnostic.contains("unknown")
+                        && diagnostic.contains("inspect"))
+            );
             assert!(CALLS.take().is_empty());
+        }
+    }
+}
+
+// Replay the isolated controller independently of the writer, budget
+// and child-copy tests above. A worker response contains its own image,
+// so the controller can be checked one phase at a time.
+#[cfg(all(test, unix))]
+use sim::log;
+#[cfg(all(test, unix))]
+mod sim {
+    use super::*;
+    use std::cell::RefCell;
+
+    thread_local! {
+        static EVENTS:RefCell<Vec<(String,u64,u64)>>=const{RefCell::new(Vec::new())};
+        static REPLY:RefCell<Vec<u8>>=const{RefCell::new(Vec::new())};
+    }
+
+    fn marker(db: &Database) -> u64 {
+        db.snapshot()
+            .get(db.collection_id(1), b"cycle")
+            .unwrap()
+            .unwrap()
+            .as_u64()
+            .unwrap()
+    }
+    pub(super) fn write(db: &Database, start: u64) {
+        let mut tx = db.begin();
+        tx.put(
+            db.collection_id(1),
+            b"cycle",
+            &db.unsigned(start + 4).unwrap(),
+        )
+        .unwrap();
+        assert!(tx.commit().is_ok());
+    }
+    pub(super) fn decline(db: &Database, rev: u64, seq: u64) {
+        assert_eq!(marker(db), seq);
+        assert_eq!(rev, 212 + (seq - 4) * 8);
+    }
+    pub(super) fn answer(phase: &str, from: &Path, to: &Path, isolated: bool) -> String {
+        assert!(isolated);
+        let directory = to.parent().unwrap();
+        let (src, dst) = match phase {
+            "cycle_backup_rejected" => ("cycles.wdb", "rejected.wdb"),
+            "cycle_backup" => ("cycles.wdb", "backup.wdb"),
+            "cycle_restore" => ("backup.wdb", "restored.wdb"),
+            "cycle_compact" => ("cycles.wdb", "cycles.wdb"),
+            _ => panic!("unexpected isolated phase"),
+        };
+        assert_eq!(from, directory.join(src));
+        assert_eq!(to, directory.join(dst));
+        match phase {
+            "cycle_backup_rejected" => {
+                let compact = directory.join("reply.wdb");
+                storage::backup_file(from, &compact, limits(CORE)).unwrap();
+                REPLY.set(fs::read(&compact).unwrap());
+                fs::remove_file(compact).unwrap();
+                fs::File::create_new(to).unwrap();
+            }
+            "cycle_compact" => Database::compact_file(from, limits(CORE))
+                .map(|_| ())
+                .unwrap(),
+            _ => REPLY.with_borrow(|image| fs::write(to, image).unwrap()),
+        }
+        phase.to_owned()
+    }
+    pub(super) fn compare(left: &Path, right: &Path) {
+        assert!(left.is_file() && right.is_file());
+        verify_file_bytes(left, right)
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn log(
+        phase: &str,
+        db: &Database,
+        rev: u64,
+        seq: u64,
+        changed: bool,
+        _ns: u128,
+        detail: &str,
+        catalog: bool,
+    ) {
+        assert!(catalog && !changed);
+        if phase != "cycle_open" {
+            assert_eq!(detail, phase);
+            assert_eq!(marker(db), seq);
+        }
+        EVENTS.with_borrow_mut(|events| events.push((phase.into(), rev, seq)));
+    }
+    mod tests_local {
+        use super::*;
+        #[test]
+        fn each_isolated_cycle_reopens_and_retires_both_copies() {
+            let scratch = crate::tests_local::Scratch::new("cycles");
+            let seed = scratch.0.join("seed");
+            let db = Database::create_file(&seed, limits(CORE)).unwrap();
+            db.create_collection().unwrap();
+            super::write(&db, 0);
+            drop(db);
+            let output = scratch.0.join("out");
+            cycles(&output, &seed, true);
+            let mut expected = Vec::new();
+            for i in 0..24 {
+                expected.push(("cycle_open".to_owned(), 212 + i * 32, 4 + i * 4));
+                for phase in [
+                    "cycle_backup_rejected",
+                    "cycle_backup",
+                    "cycle_restore",
+                    "cycle_compact",
+                ] {
+                    expected.push((phase.to_owned(), 244 + i * 32, 8 + i * 4));
+                }
+            }
+            assert_eq!(EVENTS.take(), expected);
+            assert_eq!(fs::read_dir(&output).unwrap().count(), 1);
+            let db = Database::open_file(output.join("cycles.wdb"), limits(CORE)).unwrap();
+            assert_eq!(marker(&db), 100);
         }
     }
 }

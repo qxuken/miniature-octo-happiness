@@ -18,6 +18,11 @@ pub(super) fn adapt(file: &str, src: &str) -> String {
                 ("c.command(", "c.capture(", 2),
                 ("c.command_at(", "c.capture_at(", 2),
                 ("supervise::run", "reply::collect", 3),
+                (
+                    "supervise::process_table()",
+                    "reply::process_table()    ",
+                    1,
+                ),
             ],
         ),
         _ => panic!("unexpected workload controller"),
@@ -45,6 +50,11 @@ fn workload_transcripts_pin_dispatches_and_preserve_offsets() {
             "xtask/src/resource_campaign.rs",
             include_str!("../../../../xtask/src/resource_campaign.rs"),
             "supervise::run_group_rss",
+        ),
+        (
+            "xtask/src/resource_campaign.rs",
+            include_str!("../../../../xtask/src/resource_campaign.rs"),
+            "supervise::process_table()",
         ),
     ] {
         let out = adapt(file, src);
@@ -220,6 +230,15 @@ pub(super) fn monitored(file: &str, src: &str) -> Option<String> {
             ".write(next, Ordering::Relaxed)",
             1,
         )],
+        "xtask/src/sqlite_baseline.rs" => &[
+            (r#"&binaries["sqlite"].0"#, "sqlite(&binaries)", 1),
+            ("sha(&binary)? == hash", "sum(&binary)? == hash", 1),
+        ],
+        "tools/sqlite-baseline/src/sqlite.rs" => &[(
+            r#"db.pragma_update(None, "page_size","#,
+            r#"db.set_page(None, "page_size","#,
+            1,
+        )],
         "tools/sqlite-baseline/src/main.rs" => &[
             ("observed.remove(&key)", "observed.claim(&key)", 1),
             ("seed.commit().unwrap()", "seed.submit(&db,work)", 1),
@@ -306,9 +325,19 @@ fn comparison_and_model_observers_reject_drift() {
             ".store(next,",
         ),
         (
+            "xtask/src/sqlite_baseline.rs",
+            include_str!("../../../../xtask/src/sqlite_baseline.rs"),
+            "sha(&binary)? == hash",
+        ),
+        (
             "tools/sqlite-baseline/src/main.rs",
             include_str!("../../../../tools/sqlite-baseline/src/main.rs"),
             "observed.remove(",
+        ),
+        (
+            "tools/sqlite-baseline/src/sqlite.rs",
+            include_str!("../../../../tools/sqlite-baseline/src/sqlite.rs"),
+            r#"db.pragma_update(None, "page_size","#,
         ),
     ] {
         let out = monitored(file, src).unwrap();

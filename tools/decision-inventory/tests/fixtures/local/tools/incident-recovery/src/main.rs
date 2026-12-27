@@ -257,16 +257,17 @@ mod tests_local {
         apply(restored, if pair { &CONTINUED } else { &[[2, 4, 99, 5]] });
     }
 
-    #[test]
     #[cfg(unix)]
-    fn observer_reopens_every_member_of_both_families_and_rejects_damaged_header() {
-        struct Files(std::path::PathBuf);
-        impl Drop for Files {
-            fn drop(&mut self) {
-                let _ = std::fs::remove_dir_all(&self.0);
-            }
+    struct Files(std::path::PathBuf);
+    #[cfg(unix)]
+    impl Drop for Files {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
         }
-        let root = std::env::temp_dir().join(format!("receipt-set-{}", std::process::id()));
+    }
+    #[cfg(unix)]
+    fn receipts(label: &str) -> Files {
+        let root = std::env::temp_dir().join(format!("receipt-{label}-{}", std::process::id()));
         std::fs::create_dir(&root).unwrap();
         let files = Files(root);
         let dir = &files.0;
@@ -290,6 +291,14 @@ mod tests_local {
 
         family(dir, false);
         family(dir, true);
+        files
+    }
+    #[test]
+    #[cfg(unix)]
+    fn observer_reopens_every_member_of_both_families_and_rejects_damaged_header() {
+        let files = receipts("set");
+        let dir = &files.0;
+        let original = dir.join("original.wdb");
         let checks = v::collect(|| invoke(&[Path::new("reopen"), dir]));
         checks.expect("retained.revision()", 3);
         // Three single-server and three handoff checkpoints, plus four
@@ -315,18 +324,35 @@ mod tests_local {
 
     #[test]
     #[cfg(unix)]
-    fn observer_rejects_unknown_actions_at_each_arity() {
-        for invalid in [
-            vec!["bad", "dir"],
-            vec!["bad", "continued", "server", "a", "b"],
-        ] {
-            let args = invalid.iter().map(Path::new).collect::<Vec<_>>();
-            let failure = std::panic::catch_unwind(|| invoke(&args)).unwrap_err();
-            assert_eq!(
-                failure.downcast_ref::<&str>(),
-                Some(&"expected a fixture, a journal set, or reopen DIRECTORY")
-            );
-        }
+    fn observer_rejects_unknown_directory_action() {
+        let files = receipts("bad-action");
+        let failure = std::panic::catch_unwind(|| invoke(&[Path::new("inspect"), &files.0])).err();
+        assert_eq!(
+            failure.as_ref().and_then(|e| e.downcast_ref::<&str>()),
+            Some(&"expected a fixture, a journal set, or reopen DIRECTORY")
+        );
+    }
+    #[test]
+    #[cfg(unix)]
+    fn observer_rejects_unknown_handoff_action() {
+        let files = receipts("bad-handoff");
+        let dir = &files.0;
+        let failure = std::panic::catch_unwind(|| {
+            invoke(&[
+                Path::new("inspect"),
+                Path::new("continued"),
+                &dir.join("handoff-restored.wdb"),
+                &dir.join("handoff-restored-0.wdb"),
+                &dir.join("handoff-restored-1023.wdb"),
+            ])
+        })
+        .err();
+        assert_eq!(
+            failure
+                .as_ref()
+                .and_then(|error| error.downcast_ref::<&str>()),
+            Some(&"expected a fixture, a journal set, or reopen DIRECTORY")
+        );
     }
 }
 #[cfg(all(test, unix))]

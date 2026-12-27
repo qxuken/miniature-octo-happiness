@@ -2,6 +2,16 @@
 mod tests_local {
     use super::*;
     #[test]
+    fn offline_device_unknown_exercise_mode_has_no_receipt() {
+        let result = std::panic::catch_unwind(|| expected(7, Phase::Exercise));
+        let message = result.err().and_then(|e| e.downcast::<&str>().ok());
+        assert_eq!(
+            message.as_deref().copied(),
+            Some("internal error: entered unreachable code: fixture mode")
+        );
+    }
+
+    #[test]
     fn recovery_receipts_are_distinct_from_exercise_and_full_disk_receipts() {
         assert_eq!(
             expected(6, Phase::VerifyFull),

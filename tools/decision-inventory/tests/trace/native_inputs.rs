@@ -84,7 +84,27 @@ pub(super) fn quota(src: &str) -> String {
             "#[cfg(test)]mod native {use super::p;",
             1,
         ),
-        ("#[cfg(target_os = \"linux\")]", "#[cfg(test)]", 1),
+        ("    fn rows_json(", "pub fn rows_json(", 1),
+        (
+            "#[cfg(windows)]\n        assert!(!writeback);",
+            "if p::ntfs(){assert!(!writeback);}",
+            1,
+        ),
+        (
+            "#[cfg(target_os = \"linux\")]\n                let expected_errno = ",
+            "let expected_errno = if !p::ntfs(){ ",
+            1,
+        ),
+        (
+            ";\n                #[cfg(windows)]\n                let expected_errno = {",
+            "} else {",
+            1,
+        ),
+        (
+            r#"std::env::var("WEEKEND_PRIVATE_QUOTA_ERRNO")"#,
+            "p::calibration()",
+            1,
+        ),
         ("version::SOURCE_ID", "p::ID", 5),
         ("std::env::var(\"WEEKEND_DB_SOURCE_ID\")", "Some(p::ID)", 1),
         ("std::env::args_os()", "p::args()", 1),
@@ -108,8 +128,12 @@ pub(super) fn quota(src: &str) -> String {
 fn quota_keeps_control_offsets_without_emitting_native_reports() {
     let src = include_str!("../../../../tools/quota/fixture.rs");
     let copy = quota(src);
+    assert!(
+        src.match_indices("if ")
+            .all(|(i, token)| copy[i..].starts_with(token))
+    );
+    assert!(!copy.contains("WEEKEND_PRIVATE_QUOTA_ERRNO"));
     for token in [
-        "if ",
         "match ",
         "for ",
         "loop {",

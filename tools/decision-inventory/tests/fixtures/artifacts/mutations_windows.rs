@@ -495,6 +495,31 @@ mod tests_local {
             proof["commands"][1]["error"],
             "fixture metadata unavailable"
         );
+        let (result, proof) = replay(RNG, Some(Profile::Debug), "drift")?;
+        assert_eq!(
+            result.err().map(|e| e.to_string()).as_deref(),
+            Some("source inventory changed: validation")
+        );
+        assert_eq!(proof["passed"], false);
+
+        // The second selected case lives in a different source file.
+        let tmp = Scratch::new(&std::env::temp_dir(), "coordinator-preflight")?;
+        let root = tmp.path();
+        let native = root.join("apps/write-coordinator/src/native");
+        fs::create_dir_all(&native)?;
+        fs::write(
+            native.join("protocol.rs"),
+            include_str!("../../apps/write-coordinator/src/native/protocol.rs"),
+        )?;
+        fs::write(native.join("service.rs"), "changed")?;
+        let mut opts = options(COORD);
+        opts.prefixes.push("r1-coordinator-queue-deadline".into());
+        let rejected = run(&Run::new(root.to_owned()), opts);
+        assert_eq!(
+            rejected.err().map(|e| e.to_string()).as_deref(),
+            Some("Windows source changed from the reviewed fixture")
+        );
+        assert!(!root.join("private").exists());
         Ok(())
     }
 

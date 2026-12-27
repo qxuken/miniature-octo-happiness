@@ -101,6 +101,15 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
             out.replace_range(start..end, &body.replace("WRITES", "writes"));
         }
         "tools/resource-envelope/src/main.rs" => {
+            // Keep the parent/child dispatch and command arguments. Neither a
+            // real child nor the large worker bodies run from the CLI test.
+            change("std::env::args_os()", "sim::args()", 1);
+            change("std::env::var_os(", "sim::flag(", 1);
+            change("std::env::var(", "sim::id(", 1);
+            change("stack_case(dir);", "sim::stack(dir);", 1);
+            change("nested_case(dir);", "sim::nested(dir);", 1);
+            change("large_case(dir);", "sim::large(dir);", 1);
+            change(".status()", ".record()", 1);
             change("snapshot.get(c,", "snapshot.req(c,", 3);
             change(
                 "db.retained_snapshot(id).unwrap()",
@@ -248,6 +257,24 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
                 body = body.replace(from, &format!("{to:width$}", width = from.len()));
             }
             out.replace_range(start..end, &body);
+            // Replay the isolated cycle controller with a private one-row
+            // image and independent worker replies. Keep its exact schedule,
+            // reopen operations, byte comparisons and retirement in place.
+            let start = out.find("fn cycles(dir:").unwrap();
+            let end = out.find("fn probe(db:").unwrap();
+            let mut body = out[start..end].to_owned();
+            for (from, to, n) in [
+                ("contended(&db, start_seq)", "sim::write(&db,start_seq)", 1),
+                ("reject_large_commit(", "sim::decline(", 1),
+                ("maintenance_detail(", "sim::answer(", 2),
+                ("verify_file_bytes(", "sim::compare(", 3),
+                ("event(", "log(", 3),
+            ] {
+                assert!(to.len() <= from.len());
+                assert_eq!(body.matches(from).count(), n, "{from}");
+                body = body.replace(from, &format!("{to:width$}", width = from.len()));
+            }
+            out.replace_range(start..end, &body);
             // Exercise the same fault schedule on a single retained row.
             // Keep the full-size image verification in its separate fixture.
             let start = out.find("fn faults(dir:").unwrap();
@@ -279,6 +306,7 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
             change("BYTES: usize = 32 * 1024;", "BYTES: usize = 64;", 1);
             change("std::env::args_os()", "sim::args()", 1);
             change("tls::", "sim::", 4);
+            change("println!(", "record!(", 4);
         }
         "xtask/src/study_soak.rs" => {
             change("TcpListener::bind(", "sim::endpoint(", 2);
@@ -357,6 +385,8 @@ fn compound_faults_keep_the_original_schedule_and_bound_both_channels() {
         "Barrier::new(WRITERS + 3)",
         "prepared.wait()",
         "pressure(&db)",
+        "contended(&db, start_seq)",
+        "maintenance_detail(phase, from, path, isolated)",
         "contended(&db, 0)",
         "reject_large_commit(&db, FINAL, ROUNDS)",
         "payload(100 + key, LARGE)",
@@ -429,6 +459,14 @@ fn peer_transcripts_keep_control_sites_and_reject_changed_boundaries() {
         ),
     ] {
         let out = adapt(file, src).unwrap();
+        if file == "tools/resource-envelope/src/main.rs" {
+            let main = out.split_once("fn main() {").unwrap().1;
+            assert!(main.contains("weekend_db::version::FEATURES, 0"));
+            assert!(main.contains(".record()"));
+            for launch in [".status(", ".spawn(", ".output("] {
+                assert!(!main.contains(launch));
+            }
+        }
         for token in ["?", "if ", "for ", "while ", "\n"] {
             assert!(
                 src.match_indices(token).eq(out.match_indices(token)),

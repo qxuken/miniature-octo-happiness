@@ -173,36 +173,72 @@ pub struct Frame {
 }
 impl<T, E: 'static> Operand for Result<T, E> {
     fn inject(self, frame: &Frame, site: usize) -> Self {
-        static USED: AtomicBool = AtomicBool::new(false);
-        let Some((selected, mode)) = choice() else {
-            return self;
-        };
-        if site != selected || self.is_err() || !FIXTURE.get() || USED.load(Ordering::Relaxed) {
-            return self;
-        }
-        let Some(fault) = faults::<E>() else {
-            return self;
-        };
-        if USED.swap(true, Ordering::Relaxed) {
-            return self;
-        }
-        frame.selected.set(Some((site, mode)));
-        eprintln!("WDB_REPLAY_APPLIED {site}/{mode}");
-        frame.labels.set(Some(fault.labels));
-        let failed = Err(fault.expected);
-        match mode {
-            0 => self,
-            1 => failed,
-            2 => failed.or(self),
-            3 => match fault.substituted {
-                Some(other) => Err(other),
-                None => {
-                    frame.substitute_return.set(true);
-                    failed
-                }
-            },
-            _ => unreachable!(),
-        }
+        inject_with(self, frame, site, faults)
+    }
+}
+
+// Serde visitors can borrow from the input. Construct both diagnostics
+// through their error factory without a 'static bound or downcast.
+pub fn visitor<T, E: Display>(
+    input: Result<T, E>,
+    frame: &Frame,
+    site: usize,
+    make: impl Fn(&'static str) -> E,
+) -> Result<T, E> {
+    inject_with(input, frame, site, || {
+        let expected = make("first visitor trial");
+        let other = make("second visitor trial");
+        let labels = [expected.to_string(), other.to_string()];
+        (labels[0] != labels[1] && labels.iter().all(|s| later(s))).then_some(Faults {
+            expected,
+            substituted: Some(other),
+            labels,
+        })
+    })
+}
+
+pub struct Visitor<T, E>(pub Result<T, E>);
+impl<T, E: Display> Outcome for Visitor<T, E> {
+    fn message(&self) -> Option<String> {
+        self.0.as_ref().err().map(ToString::to_string)
+    }
+}
+
+fn inject_with<T, E>(
+    input: Result<T, E>,
+    frame: &Frame,
+    site: usize,
+    make: impl FnOnce() -> Option<Faults<E>>,
+) -> Result<T, E> {
+    static USED: AtomicBool = AtomicBool::new(false);
+    let Some((selected, mode)) = choice() else {
+        return input;
+    };
+    if site != selected || input.is_err() || !FIXTURE.get() || USED.load(Ordering::Relaxed) {
+        return input;
+    }
+    let Some(fault) = make() else {
+        return input;
+    };
+    if USED.swap(true, Ordering::Relaxed) {
+        return input;
+    }
+    frame.selected.set(Some((site, mode)));
+    eprintln!("WDB_REPLAY_APPLIED {site}/{mode}");
+    frame.labels.set(Some(fault.labels));
+    let failed = Err(fault.expected);
+    match mode {
+        0 => input,
+        1 => failed,
+        2 => failed.or(input),
+        3 => match fault.substituted {
+            Some(other) => Err(other),
+            None => {
+                frame.substitute_return.set(true);
+                failed
+            }
+        },
+        _ => unreachable!(),
     }
 }
 impl<T> Operand for Option<T> {

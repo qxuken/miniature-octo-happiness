@@ -42,6 +42,7 @@ mod tests_local {
             assert_eq!(retained.get(c, &[1]).unwrap().unwrap().as_i64(), Ok(12));
         });
         checks.expect("db.release_retained(id)", 2);
+        checks.expect("disk.durable_image()", 1);
         checks.expect("db.retained_ids()", commands.len());
     }
     #[test]

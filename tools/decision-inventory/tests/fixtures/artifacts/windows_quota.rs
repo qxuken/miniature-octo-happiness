@@ -1,5 +1,5 @@
 #[cfg(unix)]
-use offline::{TOKEN_QUERY, alias, call, feed, identity, runner, write_proof};
+use offline::{TOKEN_QUERY, alias, call, feed, runner, write_proof};
 #[cfg(unix)]
 mod offline {
     use super::*;
@@ -11,6 +11,11 @@ mod offline {
     }
     pub(super) fn mode(phase: &'static str) {
         MODE.set(phase);
+        identity::script(match phase {
+            "token" => identity::Reply::OpenDenied,
+            "user" => identity::Reply::QueryDenied,
+            _ => identity::Reply::Length(68),
+        });
         OFFERS.take();
     }
     pub(super) fn offers() -> Vec<usize> {
@@ -28,17 +33,6 @@ mod offline {
             })
     }
     pub(super) const TOKEN_QUERY: u32 = 8;
-    pub(super) mod identity {
-        use super::*;
-        pub(crate) fn process_token(access: u32) -> Result<u32> {
-            ensure!(access == 8 && MODE.get() != "token", "token unavailable");
-            Ok(27)
-        }
-        pub(crate) fn token_user(token: &u32) -> Result<[u32; 17]> {
-            ensure!(*token == 27 && MODE.get() != "user", "user unavailable");
-            Ok([3; 17])
-        }
-    }
     impl Owner {
         pub(super) fn local_service() -> Result<Self> {
             Self::resolve([4; 17])

@@ -28,6 +28,14 @@ pub(crate) fn win_host() -> bool {
 #[cfg(unix)]
 thread_local! {
     static FIXED_TICK: std::cell::Cell<Option<SystemTime>> = const { std::cell::Cell::new(None) };
+    static DENIED_ONCE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+#[cfg(unix)]
+fn create_scratch(path: &Path) -> std::io::Result<()> {
+    if DENIED_ONCE.replace(false) {
+        return Err(std::io::ErrorKind::PermissionDenied.into());
+    }
+    fs::create_dir(path)
 }
 #[cfg(unix)]
 fn scratch_time() -> SystemTime {
@@ -66,6 +74,29 @@ mod tests_artifacts {
             assert_eq!(Platform::host().ok(), Some(native));
         }
     }
+    #[test]
+    fn a_non_collision_scratch_failure_does_not_retry() -> Result<()> {
+        let root = Scratch::new(&env::temp_dir(), "scratch-denied")?;
+        assert!(
+            root.path()
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .ends_with("-0")
+        );
+        DENIED_ONCE.set(true);
+        let result = Scratch::new(root.path(), "denied");
+        assert_eq!(
+            result
+                .err()
+                .and_then(|e| e.downcast::<std::io::Error>().ok())
+                .map(|e| e.kind()),
+            Some(std::io::ErrorKind::PermissionDenied)
+        );
+        assert_eq!(fs::read_dir(root.path())?.count(), 0);
+        Ok(())
+    }
+
     #[test]
     fn scratch_retries_preserve_collisions_and_stop_at_the_attempt_cap() -> Result<()> {
         let root = Scratch::new(&env::temp_dir(), "scratch-collisions")?;

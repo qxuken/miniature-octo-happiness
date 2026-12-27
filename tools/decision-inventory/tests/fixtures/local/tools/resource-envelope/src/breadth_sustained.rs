@@ -233,9 +233,12 @@ mod replay {
             &db.unsigned(cycle * 16).unwrap(),
         )
         .unwrap();
-        assert_eq!(tx.commit(), Ok(cycle + 3));
+        // Each synthetic write advances its own input revision exactly
+        // once. The fixture checks the absolute revision in every report.
+        let next = db.snapshot().revision() + 1;
+        assert_eq!(tx.commit(), Ok(next));
         Samples {
-            writers: vec![vec![[cycle + 3, period.unwrap_or(0), 2, 3]]],
+            writers: vec![vec![[next, period.unwrap_or(0), 2, 3]]],
             readers: vec![vec![[1; N]]],
         }
     }

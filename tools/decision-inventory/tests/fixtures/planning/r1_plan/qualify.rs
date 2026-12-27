@@ -199,9 +199,10 @@ mod tests_planning {
         let sha = digest(&files[MANIFEST]);
         let input = tmp.path().join("inputs");
         let out = tmp.path().join("out");
-        for dir in ["unix", "coordinator", "coverage"] {
+        for dir in ["unix/mac/receipts", "coordinator", "coverage"] {
             fs::create_dir_all(input.join(dir)).unwrap();
         }
+        fs::write(input.join("unix/mac/audited.json"), "{}").unwrap();
         let pins=json!({"revision":revision,"plan_sha256":sha,"receipts":{
         "mac":"m","windows_debug":"d","windows_release":"r","coverage_linux":"l","coverage_mac":"c"
     }}).to_string();
@@ -232,7 +233,8 @@ mod tests_planning {
         assert_eq!(replay["revision"], revision);
         assert_eq!(replay["complete"], false);
         assert_eq!(replay["missing"], json!(["linux", "publication"]));
-        for key in ["coordinator", "mac", "coverage"] {
+        assert_eq!(replay["rejected"]["mac"], "mac audit pin mismatch");
+        for key in ["coordinator", "coverage"] {
             assert!(replay["rejected"][key].is_string());
         }
         assert_eq!(replay["mutation_jobs"], 6);

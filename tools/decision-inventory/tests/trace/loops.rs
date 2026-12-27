@@ -128,6 +128,7 @@ pub(super) fn prepare(
     review: &Value,
     obs: &Value,
     target: &str,
+    open_only: bool,
 ) -> (Vec<Case>, Vec<(PathBuf, String)>) {
     let Some(prefix) = fixture_prefix(target) else {
         return (vec![], vec![]);
@@ -142,6 +143,9 @@ pub(super) fn prepare(
             continue;
         }
         if d["target"] != target || d["kind"] != "for_iteration" || r["tooling_tier"] != "A" {
+            continue;
+        }
+        if open_only && r["disposition"] != "G" {
             continue;
         }
         let pinned = bindings(r, LEDGER);

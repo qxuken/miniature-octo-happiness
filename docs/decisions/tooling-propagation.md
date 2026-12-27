@@ -193,6 +193,9 @@ For the example and replica progress rows, the controlled error pair uses distin
 | `tools/resource-envelope/src/breadth.rs` | `d2e74da6de36c084220ec8667cd1217d780c6e9b095346fb4d99ec1016173007` |
 | `apps/study-peer/src/native/protocol.rs` | `78dbf484dab58555b5a066b5c1cfef3df5b8f3970d651d656c8a4579a4fc11e9` |
 | `tools/resource-envelope/src/space.rs` | `f30a72044aa4a9aa98ca0c17e49b416bfdfc011e6b34f5f9c414bd11749b9da5` |
+| `fuzz/src/typed.rs` | `24b7fe87c47222a7a7db431cda2bcf7d9df6c8884c8e22b78385caa1cc1dbbb0` |
+| `tools/resource-envelope/src/quota_token.rs` | `011249b28caeecd91e3fa785960539f2859dc98c0b68a70cc8fe323779bc2ffe` |
+| `xtask/src/main.rs` | `94fda91735587cd23d86a2c09023f793b38153ba31dd801bdaa560afbff77a67` |
 
 | Status | Target | Source span | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -4394,3 +4397,46 @@ For the example and replica progress rows, the controlled error pair uses distin
 | E | xtask::xtask | xtask/src/windows_quota.rs:74:10–74:11 | 2022..2023 | try_propagation | current_user | propagate=windows_quota::tests_artifacts::offline_query_propagates_missing_tokens_and_users |
 | E | xtask::xtask | xtask/src/windows_quota.rs:74:12–74:13 | 2024..2025 | try_propagation | current_user | propagate=windows_quota::tests_artifacts::offline_query_propagates_missing_tokens_and_users |
 | E | xtask::xtask | xtask/src/windows_volume.rs:172:6–172:7 | 5511..5512 | try_propagation | create | propagate=windows_volume::tests_artifacts::offline_existing_inputs_and_failed_retirement_are_never_accepted |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/typed.rs:115:42–115:43 | 4518..4519 | try_propagation | schema_index_migration | propagate=typed::tests_local::migration_and_rebuild_recheck_every_row_and_lookup |
+| E | weekend-replicate::live_month | apps/weekend-replicate/examples/live_month/native.rs:68:61–68:62 | 2419..2420 | try_propagation | heartbeat | propagate=native::tests_local::retained_verification_visits_each_generation |
+| E | weekend-replicate::live_month | apps/weekend-replicate/examples/live_month/native.rs:68:63–68:64 | 2421..2422 | try_propagation | heartbeat | propagate=native::tests_local::retained_verification_visits_each_generation |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/quota_token.rs:11:76–11:77 | 427..428 | try_propagation | set_copy_owner | propagate=space::quota_token::tests_local::offline_owner_assignment_stops_at_the_first_failed_call |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/quota_token.rs:12:48–12:49 | 477..478 | try_propagation | set_copy_owner | propagate=space::quota_token::tests_local::offline_owner_assignment_stops_at_the_first_failed_call |
+| E | xtask::xtask | xtask/src/apfs_exhaustion.rs:58:18–58:19 | 2024..2025 | try_propagation | run | propagate=faults::apfs_exhaustion::tests_local::offline_archive_captures_the_retry_after_releasing_ballast |
+| E | xtask::xtask | xtask/src/apfs_exhaustion.rs:63:86–63:87 | 2295..2296 | try_propagation | run | propagate=faults::apfs_exhaustion::tests_local::offline_archive_captures_the_retry_after_releasing_ballast |
+| E | xtask::xtask | xtask/src/delivery.rs:30:83–30:84 | 1407..1408 | try_propagation | deserialize::visit_f64 | propagate=delivery::tests_artifacts::nested_json_keeps_every_member_and_rejects_duplicate_escaped_keys |
+| E | xtask::xtask | xtask/src/delivery.rs:50:65–50:66 | 2280..2281 | try_propagation | deserialize::visit_seq | propagate=delivery::tests_artifacts::nested_json_keeps_every_member_and_rejects_duplicate_escaped_keys |
+| E | xtask::xtask | xtask/src/delivery.rs:60:63–60:64 | 2653..2654 | try_propagation | deserialize::visit_map | propagate=delivery::tests_artifacts::nested_json_keeps_every_member_and_rejects_duplicate_escaped_keys |
+| E | xtask::xtask | xtask/src/delivery.rs:64:63–64:64 | 2882..2883 | try_propagation | deserialize::visit_map | propagate=delivery::tests_artifacts::nested_json_keeps_every_member_and_rejects_duplicate_escaped_keys |
+| E | xtask::xtask | xtask/src/faults.rs:687:22–687:23 | 23558..23559 | try_propagation | worker | propagate=faults::tests_workloads::offline_device_worker_runs_only_once_in_an_owned_directory |
+| E | xtask::xtask | xtask/src/follower_backup.rs:515:53–515:54 | 15009..15010 | try_propagation | run | propagate=follower_backup::tests_workloads::verified_reseed_rechecks_copied_programs_and_retires_credentials |
+| E | xtask::xtask | xtask/src/macos_volume.rs:232:45–232:46 | 7589..7590 | try_propagation | detach_owned | propagate=faults::apfs_exhaustion::tests_local::offline_archive_captures_the_retry_after_releasing_ballast |
+| E | xtask::xtask | xtask/src/macos_volume.rs:232:95–232:96 | 7639..7640 | try_propagation | detach_owned | propagate=faults::apfs_exhaustion::tests_local::offline_archive_captures_the_retry_after_releasing_ballast |
+| E | xtask::xtask | xtask/src/main.rs:403:96–403:97 | 13460..13461 | try_propagation | execute | propagate=tests_local::dry_run_dispatch_reports_only_failed_commands |
+| E | xtask::xtask | xtask/src/main.rs:526:50–526:51 | 19659..19660 | try_propagation | execute | propagate=tests_local::dry_run_dispatch_reports_only_failed_commands |
+| E | xtask::xtask | xtask/src/main.rs:531:71–531:72 | 19934..19935 | try_propagation | execute | propagate=tests_local::dry_run_dispatch_reports_only_failed_commands |
+| E | xtask::xtask | xtask/src/main.rs:537:56–537:57 | 20114..20115 | try_propagation | execute | propagate=tests_local::dry_run_dispatch_reports_only_failed_commands |
+| E | xtask::xtask | xtask/src/main.rs:537:58–537:59 | 20116..20117 | try_propagation | execute | propagate=tests_local::dry_run_dispatch_reports_only_failed_commands |
+| E | xtask::xtask | xtask/src/maintenance_space.rs:342:14–342:15 | 10715..10716 | try_propagation | limit | propagate=maintenance_space::native::tests_workloads::offline_device_limit_failure_does_not_issue_a_query |
+| E | xtask::xtask | xtask/src/maintenance_space.rs:440:83–440:84 | 14596..14597 | try_propagation | free | propagate=maintenance_space::native::tests_workloads::offline_device_physical_free_requires_more_than_a_copy |
+| E | xtask::xtask | xtask/src/maintenance_space.rs:455:93–455:94 | 15048..15049 | try_propagation | probe_full | propagate=maintenance_space::native::tests_workloads::offline_device_full_probe_checks_creation_and_removal_separately |
+| E | xtask::xtask | xtask/src/maintenance_space.rs:460:35–460:36 | 15258..15259 | try_propagation | probe_full | propagate=maintenance_space::native::tests_workloads::offline_device_full_probe_checks_creation_and_removal_separately |
+| E | xtask::xtask | xtask/src/maintenance_space.rs:1380:79–1380:80 | 51635..51636 | try_propagation | run | later-e4198ec694b91858c51499d8f849d4a382ddb293460605a522a5abb40b2bf72f=maintenance_space::native::tests_workloads::offline_device_fixed_ntfs_reports_the_first_unavailable_volume |
+| E | xtask::xtask | xtask/src/maintenance_space.rs:1398:14–1398:15 | 52347..52348 | try_propagation | run | propagate=maintenance_space::native::tests_workloads::offline_device_fixed_ntfs_requires_zero_free_bytes_after_fresh_opens |
+| E | xtask::xtask | xtask/src/quota_host.rs:548:71–548:72 | 17859..17860 | try_propagation | cleanup | propagate=quota_host::tests_local::cleanup_errors_require_fresh_independent_absence_reports |
+| E | xtask::xtask | xtask/src/quota_host.rs:550:88–550:89 | 17987..17988 | try_propagation | cleanup | propagate=quota_host::tests_local::cleanup_errors_require_fresh_independent_absence_reports |
+| E | xtask::xtask | xtask/src/quota_host.rs:554:88–554:89 | 18159..18160 | try_propagation | cleanup | propagate=quota_host::tests_local::offline_controller_keeps_global_and_user_inode_profiles_separate |
+| E | xtask::xtask | xtask/src/quota_host.rs:1018:37–1018:38 | 35443..35444 | try_propagation | run | propagate=quota_host::tests_local::offline_mapped_append_preserves_revision_three_until_retry_or_witness_repair |
+| E | xtask::xtask | xtask/src/quota_host.rs:142:91–142:92 | 4865..4866 | try_propagation | support_tools | propagate=quota_host::tests_local::basic_inventory_requires_both_setquota_and_mount |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/bundle/candidate.rs:45:64–45:65 | 1506..1507 | try_propagation | check | propagate=r1_plan::qualify::bundle::tests_planning::candidate_receipts_require_both_the_archived_tree_and_their_own_pins |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/bundle/candidate.rs:49:71–49:72 | 1668..1669 | try_propagation | check | propagate=r1_plan::qualify::bundle::tests_planning::candidate_receipts_require_both_the_archived_tree_and_their_own_pins |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/bundle/candidate.rs:56:65–56:66 | 1934..1935 | try_propagation | check | propagate=r1_plan::qualify::bundle::tests_planning::candidate_replays_the_pinned_soak_before_binding_the_archived_revision |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/bundle/candidate.rs:62:10–62:11 | 2081..2082 | try_propagation | check | propagate=r1_plan::qualify::bundle::tests_planning::candidate_replays_the_pinned_soak_before_binding_the_archived_revision |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/dispatch/unix.rs:181:22–181:23 | 5513..5514 | try_propagation | collect | propagate=r1_plan::qualify::dispatch::unix::tests_planning::archived_windows_profiles_replay_against_the_same_plan_and_download_pins |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/dispatch/unix.rs:206:95–206:96 | 6634..6635 | try_propagation | collect | propagate=r1_plan::qualify::dispatch::unix::tests_planning::archived_windows_profiles_replay_against_the_same_plan_and_download_pins |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/windows.rs:52:80–52:81 | 2073..2074 | try_propagation | run | propagate=r1_plan::qualify::dispatch::unix::tests_planning::archived_windows_profiles_replay_against_the_same_plan_and_download_pins |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/windows.rs:71:82–71:83 | 2821..2822 | try_propagation | run | propagate=r1_plan::qualify::dispatch::unix::tests_planning::archived_windows_profiles_replay_against_the_same_plan_and_download_pins |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/windows.rs:82:21–82:22 | 3207..3208 | try_propagation | run | propagate=r1_plan::qualify::dispatch::unix::tests_planning::archived_windows_profiles_replay_against_the_same_plan_and_download_pins |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/worker/hosts.rs:221:21–221:22 | 8617..8618 | try_propagation | verify_hosts | propagate=r1_plan::qualify::worker::hosts::tests_planning::archived_unix_audits_cover_both_profiles_of_each_host |
+| E | xtask::xtask | xtask/src/windows_compatibility.rs:433:48–433:49 | 14415..14416 | try_propagation | capture | propagate=windows_compatibility::tests_artifacts::offline_loopback_requires_ready_address_and_clean_retirement |
+| E | xtask::xtask | xtask/src/windows_quota.rs:415:53–415:54 | 14067..14068 | try_propagation | run | propagate=windows_quota::tests_artifacts::offline_quota_reopens_then_raises_bound_before_retry |

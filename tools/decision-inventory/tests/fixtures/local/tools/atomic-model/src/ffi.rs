@@ -5,6 +5,13 @@ use tests_local::Stores;
 #[cfg(test)]
 mod tests_local {
     use super::*;
+
+    #[test]
+    fn refund_and_release_after_quiescence() {
+        // Exercise the successful and saturated paths under the real model.
+        check(1, Control::None);
+        check(usize::MAX, Control::None);
+    }
     thread_local! { static WRITTEN: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) }; }
 
     pub(super) trait Stores {

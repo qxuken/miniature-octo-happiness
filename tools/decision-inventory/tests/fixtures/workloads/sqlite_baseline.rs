@@ -1,3 +1,22 @@
+// Observe the inputs to linkage inspection and the actual final hashes.
+#[cfg(all(test, unix))]
+fn sqlite<'a>(binaries: &'a BTreeMap<&str, (PathBuf, String)>) -> &'a PathBuf {
+    assert_eq!(
+        binaries.keys().copied().collect::<Vec<_>>(),
+        ["sqlite", "weekend"]
+    );
+    &binaries["sqlite"].0
+}
+#[cfg(all(test, unix))]
+thread_local! {
+    static CHECKED:std::cell::RefCell<Vec<PathBuf>>=const{std::cell::RefCell::new(Vec::new())};
+}
+#[cfg(all(test, unix))]
+fn sum(binary: &Path) -> Result<String> {
+    let hash = sha(binary)?;
+    CHECKED.with_borrow_mut(|paths| paths.push(binary.to_owned()));
+    Ok(hash)
+}
 #[cfg(all(test, unix))]
 mod tests_workloads {
     use super::*;
@@ -185,6 +204,11 @@ done
         };
         let result = run(&runner, opts);
         assert_eq!(result.as_ref().err().map(|err| format!("{err:#}")), None);
+        assert_eq!(
+            CHECKED.take(),
+            ["sqlite-comparator", "weekend-sqlite-baseline"]
+                .map(|name| output.join("build/release").join(name))
+        );
         let report = delivery::read_json(&output.join("evidence.json")).unwrap();
         assert_eq!(report["verified"], true);
         assert_eq!(report["harness_overlay"].as_object().unwrap().len(), 6);

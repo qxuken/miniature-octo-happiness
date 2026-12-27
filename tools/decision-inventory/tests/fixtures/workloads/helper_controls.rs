@@ -349,4 +349,23 @@ esac
         assert_eq!(proof["verified"], false);
         assert_eq!(proof["suites"], json!({}));
     }
+
+    #[test]
+    fn a_nested_helper_requires_the_exact_file_and_every_path_component() -> Result<()> {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "nested-helper")?;
+        let root = tmp.path();
+        let helper = root.join("dir/selected.rs");
+        fs::create_dir(root.join("dir"))?;
+        fs::write(&helper, "selected")?;
+        fs::write(root.join("selected.rs"), "shadow")?;
+        assert_eq!(regular(root, "dir/selected.rs").ok(), Some(helper));
+        assert_eq!(
+            regular(root, "dir/../selected.rs")
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("invalid helper input path")
+        );
+        Ok(())
+    }
 }

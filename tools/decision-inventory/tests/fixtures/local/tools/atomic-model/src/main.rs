@@ -3,6 +3,29 @@ mod tests_local {
     use super::*;
 
     #[test]
+    fn shared_release() {
+        main();
+    }
+
+    #[test]
+    fn relaxed_release_fails_visibility_check() {
+        MODE.set(Some("--broken-shared-release"));
+        let failure = std::panic::catch_unwind(main).err();
+        let diagnostic = failure.as_ref().and_then(|p| p.downcast_ref::<String>());
+        assert!(diagnostic.is_some_and(|s| s.contains("final owner must observe earlier owners")));
+    }
+
+    #[test]
+    fn dispatch_rollback_control() {
+        MODE.set(Some("--broken-ffi-rollback"));
+        let failure = std::panic::catch_unwind(main).err();
+        let diagnostic = failure.as_ref().and_then(|p| p.downcast_ref::<String>());
+        assert!(diagnostic.is_some_and(|s| {
+            s.contains("only successful handle reservations may survive quiescence")
+        }));
+    }
+
+    #[test]
     fn clones_defer_destruction_to_the_final_drop() {
         loom::model(|| {
             let owner = SharedModel {
@@ -22,4 +45,15 @@ mod tests_local {
             assert_eq!(owner.destroyed.load(Ordering::Relaxed), 1);
         });
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    static MODE: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
+}
+#[cfg(test)]
+fn model_args() -> impl Iterator<Item = String> {
+    std::iter::once("ownership")
+        .chain(MODE.take())
+        .map(str::to_owned)
 }

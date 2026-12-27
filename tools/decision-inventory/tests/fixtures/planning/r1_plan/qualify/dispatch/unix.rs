@@ -25,11 +25,11 @@ mod tests_planning {
     #[test]
     fn collection_rechecks_both_hosted_compilers_and_refuses_drift_in_the_last_stream() -> Result<()>
     {
-        use crate::r1_plan::qualify::worker::tests_planning::platform_pair;
+        use crate::r1_plan::qualify::worker::tests_planning::{Pair, platform_pair};
         let tmp = Scratch::new(&std::env::temp_dir(), "hosted-commands")?;
         let src = tmp.path().join("source");
         let input = tmp.path().join("hosted");
-        let (files, revision, pins) = platform_pair(&src, &input, true)?;
+        let (files, revision, pins) = platform_pair(&src, &input, Pair::Hosted)?;
         let pin_bytes = serde_json::to_vec_pretty(&pins)?;
         fs::write(input.join("pins.json"), &pin_bytes)?;
         let opts = Options {
@@ -469,5 +469,187 @@ mod tests_planning {
         assert!(!root.join("corrupt/pins.json").exists());
         fs::write(root.join("retries.json"), "[]").unwrap();
         assert!(load(&run, &dispatch()).is_err());
+    }
+
+    #[test]
+    fn archived_windows_profiles_replay_against_the_same_plan_and_download_pins() -> Result<()> {
+        use crate::mutations::windows_receipt::tests_artifacts::{
+            windows_archives, windows_sources,
+        };
+        use crate::r1_plan::qualify::{self, Command};
+        use clap::Parser;
+        #[derive(Parser)]
+        struct Cli {
+            #[command(subcommand)]
+            command: Command,
+        }
+        let tmp = Scratch::new(&std::env::temp_dir(), "windows-downloads")?;
+        let root = tmp.path().join("tree");
+        qualify::tests_planning::tree(&root, false);
+        windows_sources(&root)?;
+        git(&root, &["add", "-f", "."])?;
+        git(
+            &root,
+            &[
+                "-c",
+                "user.email=t@localhost",
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "commit.gpgSign=false",
+                "commit",
+                "-qm",
+                "synthetic Windows inputs",
+            ],
+        )?;
+        let revision = git(&root, &["rev-parse", "HEAD"])?.trim().to_owned();
+        let tree = git(&root, &["rev-parse", "HEAD^{tree}"])?;
+        let candidate = Candidate {
+            revision: revision.clone(),
+            base: None,
+        };
+        let files = plan_for(&root, &candidate, true)?;
+        let plan = tmp.path().join("plan");
+        save(&plan, &files)?;
+        let plan_pin = digest(&files[MANIFEST]);
+        let driver = Run::new(root);
+        let mut campaign =
+            Campaign::detached(&driver, &tmp.path().join("snapshot"), "synthetic archives")?;
+        let src = extract(&mut campaign, &candidate)?;
+        let root = tmp.path().join("downloads");
+        let [debug, release, publication] =
+            windows_archives(&src, &root, [&revision, tree.trim()])?;
+        for (kind, cli_pins) in [
+            (
+                "coordinator",
+                vec!["--debug-sha256", &debug, "--release-sha256", &release],
+            ),
+            ("publication", vec!["--publication-sha256", &publication]),
+        ] {
+            let out = tmp.path().join(kind);
+            let input = root.join(kind);
+            let args = [
+                "fixture",
+                "verify-windows",
+                "--revision",
+                &revision,
+                "--plan",
+                plan.to_str().unwrap(),
+                "--plan-sha256",
+                &plan_pin,
+                "--input",
+                input.to_str().unwrap(),
+                "--output",
+                out.to_str().unwrap(),
+            ];
+            let command = Cli::try_parse_from(args.into_iter().chain(cli_pins))?.command;
+            let result = command.run(&driver);
+            assert_eq!(result.err().map(|e| format!("{e:#}")), None);
+            let report = delivery::read_json(&out.join("evidence.json"))?;
+            assert_eq!(report["passed"], true);
+            let replay = &report["replay"];
+            assert_eq!(replay["revision"], revision);
+            assert_eq!(replay["plan_sha256"], plan_pin);
+            assert_eq!(replay["reconstructed_plan"], false);
+            if kind == "publication" {
+                assert_eq!(
+                    replay["windows_publication"]["evidence_sha256"],
+                    publication
+                );
+                assert_eq!(
+                    replay["windows_publication"]["profiles"],
+                    json!(["debug", "release"])
+                );
+                assert!(replay.get("windows_coordinator").is_none());
+            } else {
+                assert_eq!(
+                    replay["windows_coordinator"]["debug"]["evidence_sha256"],
+                    debug
+                );
+                assert_eq!(
+                    replay["windows_coordinator"]["release"]["evidence_sha256"],
+                    release
+                );
+                assert!(replay.get("windows_publication").is_none());
+            }
+        }
+
+        // Collect these same files as hosted downloads without Unix receipts.
+        // A successful Windows replay cannot complete the entire plan.
+        let input = tmp.path().join("hosted");
+        fs::create_dir(&input)?;
+        let mut pins = BTreeMap::new();
+        let artifacts = [
+            ("coordinator/debug", "r1-windows-latest-debug-0-1", debug),
+            (
+                "coordinator/release",
+                "r1-windows-latest-release-0-1",
+                release,
+            ),
+            (
+                "publication",
+                "r1-windows-logical-publication-1",
+                publication,
+            ),
+        ];
+        for (dir, name, _) in &artifacts {
+            let path = input.join(name);
+            fs::rename(root.join(dir), &path)?;
+            let lines = qualification_inventory(&path, &[])?
+                .into_iter()
+                .map(|(file, hash)| format!("{hash}  {file}\n"))
+                .collect::<String>();
+            pins.insert(*name, digest(lines.as_bytes()));
+        }
+        let bytes = serde_json::to_vec(&pins)?;
+        fs::write(input.join("pins.json"), &bytes)?;
+        let opts = Options {
+            dispatch: dispatch::Options {
+                candidate,
+                plan,
+                plan_sha256: plan_pin,
+                hosted_plan: PathBuf::new(),
+                jobs: PathBuf::new(),
+                jobs_sha256: "a".repeat(64),
+                run_id: 9,
+                attempt: 1,
+                retries: None,
+                retries_sha256: None,
+            },
+            input,
+            pins_sha256: digest(&bytes),
+            output: tmp.path().join("hosted-proof"),
+        };
+        let mut jobs = BTreeMap::from([("Windows logical publication controls".to_owned(), 7)]);
+        for (i, host) in ["macos-latest", "ubuntu-latest", "windows-latest"]
+            .into_iter()
+            .enumerate()
+        {
+            for (j, profile) in ["debug", "release"].into_iter().enumerate() {
+                jobs.insert(
+                    format!("R1 {host} {profile} shard 0"),
+                    (i * 2 + j + 1) as u64,
+                );
+            }
+        }
+        let rows: Vec<_> = (1..=7).map(|id| json!({"id":id,"run_attempt":1})).collect();
+        let dispatch = Dispatch {
+            files,
+            jobs,
+            passed: (1..=7).collect(),
+            pages: vec![json!({"jobs":rows})],
+        };
+        let result = collect(&src, &opts, dispatch, true, "synthetic", None)?;
+        assert_eq!(result["complete"], false);
+        assert_eq!(result["rejected"], json!({}));
+        assert_eq!(result["missing"].as_array().unwrap().len(), 4);
+        assert_eq!(result["verified"].as_object().unwrap().len(), 3);
+        for (_, name, pin) in artifacts {
+            let row = &result["verified"][name];
+            assert_eq!(row["files_sha256"], pins[name]);
+            assert_eq!(row["worker"]["evidence_sha256"], pin);
+            assert_eq!(row["worker"]["commands"], 17);
+        }
+        Ok(())
     }
 }

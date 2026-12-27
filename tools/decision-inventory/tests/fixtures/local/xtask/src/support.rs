@@ -1,3 +1,16 @@
+// Keep the warning visible and let a test inspect just this thread's last
+// failure without redirecting process-wide stderr.
+#[cfg(all(test, unix))]
+thread_local! {
+    static RETIREMENT_WARNING: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+#[cfg(all(test, unix))]
+fn report_retirement(path: &Path, error: &anyhow::Error) {
+    let warning = format!("xtask: could not retire {}: {error}", path.display());
+    eprintln!("{warning}");
+    RETIREMENT_WARNING.set(Some(warning));
+}
+
 #[cfg(all(test, unix))]
 mod tests_local {
     use super::*;
@@ -13,9 +26,16 @@ mod tests_local {
             drop(tmp);
             assert_eq!(path.exists(), keep);
         }
+        assert_eq!(RETIREMENT_WARNING.take(), None);
         let invalid = Scratch::new(owner.path(), "already-retired")?;
         fs::remove_dir(invalid.path())?;
+        let error = fs::metadata(invalid.path()).unwrap_err();
+        let expected = format!(
+            "xtask: could not retire {}: {error}",
+            invalid.path().display()
+        );
         drop(invalid);
+        assert_eq!(RETIREMENT_WARNING.take(), Some(expected));
         Ok(())
     }
 

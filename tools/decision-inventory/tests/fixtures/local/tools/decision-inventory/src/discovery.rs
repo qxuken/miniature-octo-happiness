@@ -326,8 +326,11 @@ mod tests_local {
         }
         fs::write(root.join(".git"), "invalid metadata").unwrap();
         assert_eq!(
-            manifest_scope(&root).unwrap_err().to_string(),
-            "git metadata cannot establish manifest scope"
+            manifest_scope(&root)
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("git metadata cannot establish manifest scope")
         );
         fs::remove_file(root.join(".git")).unwrap();
         fs::write(root.join("Cargo.toml"), "[broken").unwrap();

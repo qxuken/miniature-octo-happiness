@@ -151,7 +151,8 @@ mod tests_planning {
             let plan = scope.join("plan");
             let input = scope.join("inputs");
             let output = scope.join("result");
-            fs::create_dir_all(input.join("unix"))?;
+            fs::create_dir_all(input.join("unix/linux"))?;
+            fs::write(input.join("unix/linux/hosted.json"), "{}")?;
             super::super::save(&plan, &files)?;
             let plan_sha256 = super::super::digest(&files[MANIFEST]);
             let pins=json!({"revision":revision,"plan_sha256":plan_sha256,"receipts":{"hosted_linux":"missing"}}).to_string();
@@ -177,7 +178,10 @@ mod tests_planning {
             assert_eq!(replay["coverage_required"], full);
             assert_eq!(replay["publication_required"], full);
             assert_eq!(replay["candidate_evidence"] == true, full);
-            assert!(replay["rejected"]["linux"].is_string());
+            assert_eq!(
+                replay["rejected"]["linux"],
+                "hosted descriptor pin mismatch"
+            );
             let missing = replay["missing"].as_array().unwrap();
             for key in [
                 "coverage_mac",

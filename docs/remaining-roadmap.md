@@ -1,5 +1,103 @@
 # Work remaining after the first review checkpoints
 
+## Tier A replay and remaining controls on 27 December 2026
+
+The [review queues](tooling-review.md#triage-a-whole-replay-partition)
+examined all 495 decisions open at `cee08638` in 316 fixture groups.
+**169 closed across 72 files**. The macOS partition contributed 162
+and Linux contributed seven. Across the last three commits that closes
+589 of 915. Since #129 the branch has closed 1,061 of 1,387.
+[326 remain open](qualification.md) in 216 fixture groups.
+
+| New evidence | Decisions | Complete natural outcomes in both builds |
+| --- | ---: | ---: |
+| [Assertion controls](decisions/tooling-observed-tier-a.md) | 68 | 68 |
+| [Bounded iteration](decisions/tooling-loops.md) | 58 | 8 |
+| [Propagation](decisions/tooling-propagation.md) | 43 | 35 |
+| Total | 169 | 111 |
+
+Fifty loops still need bounded inputs to exercise missing lengths.
+Eight propagation checks inject errors missing in the natural observations.
+Every loop and propagation binding must pass its own contract even when
+the site also has a detecting assertion. No double counting. Fresh
+macOS observations reached 45 previously unseen decisions in both
+profiles and lost none.
+
+### What changed
+
+- [Exact input previews](tooling-review.md#preview-open-decisions-in-a-fixture-group)
+  accept a list of test names for a single target. The two observation
+  and six discovery files retained their hashes through preview.
+  Full replay still requires the original pinned tests. The assertion
+  runner now reports all lost controls for a target together.
+- Discovery caught two lost StudyProgress upgrade controls when the
+  detector could no longer attribute a failure in a shared helper.
+  The fixture now shares seed setup and keeps assertions in the named
+  tests. Both platforms reran from the corrected tree.
+- New inputs cover CLI plans, Git archive discovery, retained history,
+  real three-thread Loom models, SQLite and replication controllers.
+  The resource driver keeps its feature check. The compound driver
+  separately enables fault injection. The scanner's absent condition
+  is exercised directly. Existing parser calls supply a condition.
+- The JSON visitor can propagate an injected diagnostic through a
+  generic error type. Callback checks record the nested return before
+  enclosing code handles it. A synthetic typed read error establishes
+  propagation only. APFS phase exits do not establish later cleanup.
+  Offline device transcripts and scripted Windows identity inputs
+  cannot qualify native devices, handles or delivered binaries.
+
+### Remaining work by control family
+
+These are working classifications from the source and trial reports.
+They grant no exceptions. The last row groups the 90 predicates and
+15 other non-match sites from the qualification snapshot.
+
+| Family | Open | Where to start |
+| --- | ---: | --- |
+| Match | 129 | 88 lack two independent destinations because arm bodies may use pattern bindings. 28 lack natural inputs, nine have incomplete detection, three have attributed arms and one is outside the eligible fixtures. |
+| Iteration | 55 | 22 fail on first-item omission before the intended probe. In 12 the omission survives and the later attempt is inactive. 13 are protected or ineligible, seven lack natural multiple-item exhaustion and one fails the baseline contract. |
+| Propagation | 37 | 15 platform paths, 14 callback or borrowing boundaries, five allocator or unsafe operations, one absent receipt, one unstaged source and one `Option` site. |
+| Other branches | 105 | 41 guard native output, FFI or concurrency. 20 involve invariants or equivalent behavior, 13 depend on platform or build mode, ten need observer or occurrence selection work and 21 need fixtures. |
+
+First try exact checkout-path diagnostics, independent verification of
+the copied trace bytes and the missing resource receipt. For the three
+borrowed SQLite statements, preserve the statement lifetime through
+the final check. Keep initialization, thread joins and native cleanup
+intact. For matches, check the destination's bindings before adding
+an operator. An equivalent destination or an unreachable arm is still
+an open review item.
+
+### Verification
+
+Rust 1.100.0, macOS arm64 and Docker Linux arm64, debug and release.
+Run the observation, [discovery and replay](tooling-review.md) commands
+for both partitions, regenerate the snapshot with `cargo r1-review`
+and compare both final queues. The source set and all 13,593 decision
+IDs stayed fixed. All 169 ledger entries matched their drafts. After
+normalizing ledger line numbers, the other 13,424 records matched.
+
+- Both inventories were byte-identical. Each plan checked 7,261 named
+  bindings, replayed 168 tooling pairs and rejected 42,855 altered
+  records. Formatting, strict inventory Clippy, Windows MSVC inventory
+  test compilation and Linux operational smoke passed. The macOS
+  all-feature workspace passed 1,635 tests per build with 21 ignored.
+- All 12 pinned campaigns matched discovery. Per build macOS replayed
+  3,498 assertion controls at 2,203 decisions, 645 loops and 3,865
+  propagation checks. Linux replayed 265 assertion controls at 156
+  decisions, 16 loops and 376 propagation checks.
+- With separate checkout and build directories, two macOS queues
+  completed six pinned replays in about 90 minutes. Each started
+  with propagation, then ran iteration and assertions for the opposite
+  profile. The second started 95 seconds later. The six test durations
+  summed to 173 minutes under concurrent load. This measures overlap
+  only. No child deadline changed and no pinned run needed a retry.
+- Both draft queues were empty. All 326 remaining IDs appeared once
+  across the two queues, with 652 profile rows. The planner requests
+  133 new controls, 102 missing inputs, 53 trial inspections and
+  38 first observations. This remains source-level assurance. Compiler
+  MC/DC, native platform evidence and release sign-off have separate
+  [acceptance gates](production-acceptance-audit.md).
+
 ## Tier A controller and workload replay on 27 December 2026
 
 Starting at `6e504d1c`, the two queues examined all 705 open decisions

@@ -16,6 +16,7 @@ mod sim {
     };
 
     thread_local! {
+        static ACCEPTED: Cell<Option<usize>> = const { Cell::new(None) };
         static DIR: RefCell<PathBuf> = RefCell::default();
         static MODE: Cell<&'static str> = const { Cell::new("diskfull") };
         static DISK: RefCell<Option<SimulatedDisk>> = const { RefCell::new(None) };
@@ -54,6 +55,11 @@ mod sim {
     impl io::Write for Sink {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
             assert_eq!(buf, &[0xa5; 65536]);
+            // The "never full" transcript counts accepted blocks in memory.
+            if let Some(count) = ACCEPTED.get() {
+                ACCEPTED.set(Some(count + 1));
+                return Ok(buf.len());
+            }
             self.0 += 1;
             if self.0 >= 3 {
                 assert_eq!(self.0, 3);
@@ -141,13 +147,34 @@ mod sim {
             }
         }
         fn run(mode: &'static str) -> Vec<String> {
-            let path = std::env::temp_dir().join(format!("drill-{}-{mode}", std::process::id()));
+            let name = if ACCEPTED.get().is_some() {
+                "unsaturated"
+            } else {
+                mode
+            };
+            let path = std::env::temp_dir().join(format!("drill-{}-{name}", std::process::id()));
             fs::create_dir(&path).unwrap();
             let _scratch = Arena(path.clone());
             DIR.set(path);
             MODE.set(mode);
             crate::linux::run();
             EVENTS.take()
+        }
+        #[test]
+        fn the_drill_refuses_an_unsaturated_sink_after_exactly_256_blocks() {
+            ACCEPTED.set(Some(0));
+            let failure = std::panic::catch_unwind(|| run("diskfull"));
+            let count = ACCEPTED.take();
+            let Err(payload) = failure else {
+                panic!("the drill accepted unsaturated storage")
+            };
+            let message = match payload.downcast_ref::<&str>() {
+                Some(message) => *message,
+                None => std::panic::resume_unwind(payload),
+            };
+            assert_eq!(message, "private tmpfs must fill within 16 MiB bound");
+            assert_eq!(count, Some(256));
+            assert_eq!(EVENTS.take(), ["create database.wdb", "ballast ballast"]);
         }
         #[test]
         fn permission_denial_stops_before_ballast() {

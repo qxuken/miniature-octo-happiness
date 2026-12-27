@@ -18,6 +18,19 @@ mod tests_local {
             ]);
             super::main();
         }
-        std::fs::remove_file(path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        ARGS.set(vec![
+            "replica".into(),
+            "unknown".into(),
+            path.to_str().unwrap().into(),
+        ]);
+        let failure = std::panic::catch_unwind(super::main).err();
+        assert_eq!(
+            failure
+                .as_ref()
+                .and_then(|error| error.downcast_ref::<&str>()),
+            Some(&"fixture command")
+        );
+        assert!(!path.exists());
     }
 }

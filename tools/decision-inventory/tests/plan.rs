@@ -285,6 +285,18 @@ mod flow {
     }
 
     #[test]
+    fn visitor_errors_can_borrow_and_preserve_the_original_failure() {
+        let input = String::from("borrowed diagnostic");
+        let frame = Frame::default();
+        let result = visitor::<(), _>(Err(input.as_str()), &frame, 17, |_| {
+            panic!("a real error must not request a substitute")
+        });
+        let observed = frame.finish(Visitor(result));
+        assert_eq!(observed.message().as_deref(), Some(input.as_str()));
+        assert_eq!(observed.0, Err(input.as_str()));
+    }
+
+    #[test]
     fn callback_verdict_waits_for_retirement_and_preserves_the_original_error() {
         for (mode, error) in [(1, EXPECTED), (3, OTHER)] {
             let retired = std::sync::atomic::AtomicBool::new(false);

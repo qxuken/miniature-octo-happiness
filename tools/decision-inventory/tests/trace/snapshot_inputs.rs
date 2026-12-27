@@ -30,12 +30,29 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
             assert_eq!(src.matches("c.command(").count(), 21);
             (
                 src.replace("c.command(", "c.replica("),
-                &[("c.ready_process(", "c.finite_reply(")],
+                &[
+                    ("c.ready_process(", "c.finite_reply("),
+                    (
+                        r#"TcpListener::bind("127.0.0.1:0")"#,
+                        "crate::snapshot_proof::reserve()",
+                    ),
+                ],
             )
         }
-        "xtask/src/snapshot_month.rs" if cfg!(target_os = "macos") => {
-            (src.to_owned(), &[("c.ready_process(", "c.replay_ready(")])
-        }
+        "xtask/src/snapshot_month.rs" if cfg!(target_os = "macos") => (
+            src.to_owned(),
+            &[
+                ("c.ready_process(", "c.replay_ready("),
+                (
+                    r#"TcpListener::bind("127.0.0.1:0")"#,
+                    "crate::snapshot_proof::reserve()",
+                ),
+            ],
+        ),
+        "xtask/src/replica_progress/monitor.rs" if cfg!(unix) => (
+            src.to_owned(),
+            &[("thread::sleep(interval)", "super::pause(interval)")],
+        ),
         "xtask/src/replica_progress.rs" if cfg!(unix) => (
             src.to_owned(),
             &[
@@ -74,7 +91,12 @@ fn controller_transcripts_require_exact_command_and_readiness_calls() {
         (
             "xtask/src/snapshot_upgrade_linux.rs",
             include_str!("../../../../xtask/src/snapshot_upgrade_linux.rs"),
-            &["c.command(", "c.ready_process("][..],
+            &["c.command(", "c.ready_process(", "TcpListener::bind("][..],
+        ),
+        (
+            "xtask/src/snapshot_month.rs",
+            include_str!("../../../../xtask/src/snapshot_month.rs"),
+            &["c.ready_process(", "TcpListener::bind("][..],
         ),
         (
             "xtask/src/snapshot_upgrade.rs",
@@ -111,6 +133,15 @@ fn controller_transcripts_require_exact_command_and_readiness_calls() {
 #[cfg(unix)]
 #[test]
 fn offline_reports_require_both_dispatches_and_keep_residual_offsets() {
+    let monitor = include_str!("../../../../xtask/src/replica_progress/monitor.rs");
+    let timer = "xtask/src/replica_progress/monitor.rs";
+    let copied = adapt(timer, monitor).unwrap();
+    assert!(copied.match_indices('?').eq(monitor.match_indices('?')));
+    assert!(!copied.contains("thread::sleep("));
+    assert!(
+        std::panic::catch_unwind(|| adapt(timer, &monitor.replace("thread::sleep", "stale")))
+            .is_err()
+    );
     let src = include_str!("../../../../xtask/src/replica_progress.rs");
     let file = "xtask/src/replica_progress.rs";
     let adapted = adapt(file, src).unwrap();

@@ -430,7 +430,7 @@ printf merged > "$2""#,
             let totals = json!({"branches":{"count":3,"covered":2,"notcovered":1},"regions":{"count":5,"covered":4,"notcovered":1}});
             let export = json!({"data":[{"totals":totals,"files":[{"filename":format!("/repo/{source}"),"summary":totals}]}]});
             let llvm = replay_inputs(dir, &export)?;
-            let inputs = json!({(source):"pin"});
+            let inputs = json!({(source):"pin","src/lib.rs":"library"});
             let replay = Replay {
                 dir,
                 llvm,
@@ -465,6 +465,36 @@ printf merged > "$2""#,
             } else {
                 assert_eq!(report["covered_branches"], 2);
                 assert_eq!(report["files"], json!([source]));
+                // Read a fresh export for each call. A second, independently
+                // mapped file must survive the replay and remain bound.
+                let mut multi = export.clone();
+                multi["data"][0]["files"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(json!({"filename":"/repo/src/lib.rs","summary":totals}));
+                let check = |name: &str, data: &Value| -> Result<Value> {
+                    let mut separate = Campaign::detached(&run, Path::new(name), "child mappings")?;
+                    fs::write(replay.llvm.join("export.json"), data.to_string())?;
+                    replay.children(&mut separate, 0, &row, &artifacts)
+                };
+                let both = check("both", &multi)?;
+                assert_eq!(both["files"], json!([source, "src/lib.rs"]));
+                multi["data"][0]["files"][1]["filename"] = json!("/repo/src/untracked.rs");
+                assert_eq!(
+                    check("unbound", &multi)
+                        .err()
+                        .map(|e| e.to_string())
+                        .as_deref(),
+                    Some("unbound or repeated child source")
+                );
+                multi["data"][0]["files"] = json!([]);
+                assert_eq!(
+                    check("empty", &multi)
+                        .err()
+                        .map(|e| e.to_string())
+                        .as_deref(),
+                    Some("missing application mapping or changed child")
+                );
                 assert!(report.get("tooling").is_none());
             }
             fs::write(object.join("profiles/1-run.profraw"), "drift")?;
@@ -610,5 +640,11 @@ printf merged > "$2""#,
             assert!(verdict(&line).unwrap_err().is::<std::num::ParseIntError>());
         }
         Ok(())
+    }
+
+    #[test]
+    fn checkout_relative_dot_component_keeps_the_source_under_the_checkout() {
+        let key = checkout_key(Path::new(""), Path::new("./src/lib.rs"));
+        assert_eq!(key.ok(), Some(PathBuf::from("src/lib.rs")));
     }
 }

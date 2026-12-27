@@ -364,6 +364,37 @@ mod tests_local {
     use super::*;
 
     #[test]
+    fn scanner_does_not_reuse_a_previous_formula_for_a_missing_condition() {
+        // Exercise the scanner's optional input directly. Current parser
+        // call sites supply expressions, even for non-boolean decisions.
+        let root = Path::new("fixture");
+        let mut audit = Audit {
+            root: root.to_owned(),
+            ..Default::default()
+        };
+        let mut scanner = Scanner {
+            audit: &mut audit,
+            source: "a && b",
+            path: Path::new("fixture/src/lib.rs"),
+            module_dir: root.join("src"),
+            cfg: vec![],
+            target: "fixture",
+            owner: vec!["predicate".into()],
+        };
+        let expr: Expr = syn::parse_str(scanner.source).unwrap();
+        scanner.decision("if", expr.span(), Some(&expr), vec![]);
+        scanner.decision("match", expr.span(), None, vec![]);
+        scanner.visit_expr(&Expr::Verbatim(expr.to_token_stream()));
+        assert_eq!(audit.decisions.len(), 2);
+        assert_eq!(audit.decisions[0]["boolean_postfix"], "xx&");
+        assert_eq!(audit.decisions[0]["conditions"][0]["source"], "a");
+        assert_eq!(audit.decisions[0]["conditions"][1]["source"], "b");
+        assert_eq!(audit.decisions[1]["boolean_postfix"], "");
+        assert_eq!(audit.decisions[1]["conditions"], json!([]));
+        assert_eq!(audit.blind_spots[0]["kind"], "verbatim_expression");
+    }
+
+    #[test]
     fn ledger_routes_each_module_to_its_exact_review_series() {
         for (file, labels) in [
             ("engine.rs", "tx/v1 tx/v2 pub/v1"),

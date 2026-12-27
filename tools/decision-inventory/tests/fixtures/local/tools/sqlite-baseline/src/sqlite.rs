@@ -1,3 +1,21 @@
+// A fresh SQLite database can already default to 4096. Observe the actual
+// page-size request as well as checking the resulting value.
+#[cfg(test)]
+thread_local! {
+    static REQUESTS: std::cell::RefCell<Vec<i32>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+#[cfg(test)]
+trait PageSize {
+    fn set_page(&self, schema: Option<&str>, key: &str, bytes: i32) -> rusqlite::Result<()>;
+}
+#[cfg(test)]
+impl PageSize for Connection {
+    fn set_page(&self, schema: Option<&str>, key: &str, bytes: i32) -> rusqlite::Result<()> {
+        self.pragma_update(schema, key, bytes)?;
+        REQUESTS.with_borrow_mut(|requests| requests.push(bytes));
+        Ok(())
+    }
+}
 #[cfg(test)]
 mod tests_local {
     use super::*;
@@ -33,6 +51,7 @@ mod tests_local {
                 4096
             );
             close(db)?;
+            assert_eq!(REQUESTS.take(), if create { vec![4096] } else { vec![] });
         }
         Ok(())
     }

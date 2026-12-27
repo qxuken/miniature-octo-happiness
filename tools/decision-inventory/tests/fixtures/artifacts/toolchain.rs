@@ -99,6 +99,11 @@ mod tests_artifacts {
         }
         config.insert(path("PathExt"), path(".EXE"));
         assert_eq!(search("windows", "app", &config), None);
+        fs::rename(root.join("app.CMD"), root.join("app.EXE"))?;
+        assert_eq!(
+            search("windows", "app", &config),
+            Some(root.join("app.EXE"))
+        );
         Ok(())
     }
     #[test]

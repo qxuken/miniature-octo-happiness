@@ -165,6 +165,26 @@ mod tests_local {
     }
     #[cfg(unix)]
     #[test]
+    fn unknown_phase_does_not_advance_the_durable_day() {
+        let (_dir, paths) = prepared("unknown");
+        let revision = || open(&paths[0]).database().snapshot().revision();
+        let before = revision();
+        ARGS.replace(vec![
+            "calendar".into(),
+            "unexpected".into(),
+            paths[0].to_str().unwrap().into(),
+            "0".into(),
+            "2".into(),
+        ]);
+        let error = std::panic::catch_unwind(main).err();
+        assert_eq!(
+            error.as_ref().and_then(|e| e.downcast_ref::<&str>()),
+            Some(&"unknown phase")
+        );
+        assert_eq!(revision(), before);
+    }
+    #[cfg(unix)]
+    #[test]
     fn serving_rejects_a_terminal_accept_error_before_writing() {
         let (_dir, paths) = prepared("failure");
         let revision = || open(&paths[1]).database().snapshot().revision();

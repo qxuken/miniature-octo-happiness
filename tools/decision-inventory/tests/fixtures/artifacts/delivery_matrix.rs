@@ -279,7 +279,9 @@ mod tests_artifacts {
         for lane in LANES {
             write_lane(&source, &matrix.join(lane.name), &candidate, lane)?;
         }
-        let report = verify(&matrix, &candidate, true)?;
+        let result = verify(&matrix, &candidate, true);
+        assert_eq!(result.as_ref().err().map(|e| e.to_string()), None);
+        let report = result?;
         let lanes = report["profiles"].as_object().unwrap();
         assert_eq!(lanes.len(), 4);
         assert_eq!(lanes["macos-arm64"]["volume"]["filesystem"], "apfs");
@@ -288,6 +290,26 @@ mod tests_artifacts {
             assert_eq!(lanes[lane.name]["host"], lane.host);
             assert_eq!(lanes[lane.name]["isolated"].as_object().unwrap().len(), 3);
         }
+        let mac = LANES
+            .iter()
+            .find(|lane| lane.platform == Platform::Mac)
+            .unwrap();
+        let unsupported = Lane {
+            platform: Platform::Other,
+            ..*mac
+        };
+        let result = verify_lane(
+            &matrix.join(mac.name),
+            &candidate.source,
+            "1.100.0",
+            unsupported,
+            true,
+            None,
+        );
+        assert_eq!(
+            result.err().map(|e| e.to_string()).as_deref(),
+            Some("native host, filesystem or minimum compiler mismatch")
+        );
         let windows = matrix.join("windows-x64");
         fs::write(windows.join("trace/cpp/full-v2/run.stdout"), "changed")?;
         assert_eq!(
@@ -395,6 +417,28 @@ mod tests_artifacts {
         fs::write(trace.join("relocated-source").join(lib), "drift")?;
         fs::write(&evidence, controller.to_string())?;
         assert!(candidate.pinned_lane(&root, lane.name, &hash).is_err());
+
+        // Rebind the outer inventories to the changed copy. Even consistent
+        // inventories must not authorize a different relocated library.
+        let trace_file = trace.join("evidence.json");
+        let mut report = crate::delivery::read_json(&trace_file)?;
+        report["artifact_sha256"] = json!(qualification_inventory(&trace, &["evidence.json"])?);
+        fs::write(&trace_file, report.to_string())?;
+        controller["delivery"]["trace_evidence_sha256"] = json!(sha(&trace_file)?);
+        controller["artifact_sha256"] = json!(qualification_inventory(&root, EVIDENCE_EXCLUSIONS)?);
+        fs::write(&evidence, controller.to_string())?;
+        let result = verify_lane(
+            &root,
+            &revision,
+            &candidate.version,
+            lane,
+            true,
+            Some(&sha(&evidence)?),
+        );
+        assert_eq!(
+            result.err().map(|e| e.to_string()).as_deref(),
+            Some("relocated artifact mismatch")
+        );
         Ok(())
     }
 
@@ -508,5 +552,25 @@ exec /bin/cp -R "$FIXTURE/Cargo.lock" "$FIXTURE/Cargo.toml" "$FIXTURE/nested" "$
         );
         assert_eq!(invalid.unwrap_err().to_string(), "unknown delivery lane");
         Ok(())
+    }
+
+    #[test]
+    fn a_workspace_suite_counts_both_ignored_forms_without_accepting_failure() {
+        let cargo = "Finished `test` profile [unoptimized]\nRunning tests/fixture";
+        let suite = "running 3 tests\ntest first ... ok\ntest second ... ignored\ntest third ... ignored, offline only\ntest result: ok. 1 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.01s";
+        assert_eq!(
+            workspace_results(suite, cargo, false)
+                .err()
+                .map(|e| e.to_string()),
+            None
+        );
+        let failed = suite.replace("ignored, offline only", "FAILED");
+        assert_eq!(
+            workspace_results(&failed, cargo, false)
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("unsuccessful workspace test third")
+        );
     }
 }

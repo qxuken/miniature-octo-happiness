@@ -26,6 +26,8 @@ struct Instrument {
     infer_callbacks: bool,
     calendar: bool,
     inline_reader: bool,
+    delivery: bool,
+    visitor: bool,
     // Only in the adapted controller files with offline fixture witnesses.
     scripted: Option<&'static str>,
     result_tail: Option<usize>,
@@ -44,6 +46,7 @@ impl Instrument {
             self.frame(block)
         } else if (self.calendar && (sig.ident == "main" || sig.ident == "verify"))
             || (self.inline_reader && sig.ident == "drain")
+            || (self.scripted == Some("read") && sig.ident == "schema_index_migration")
         {
             self.visit_block(block);
         }
@@ -65,7 +68,14 @@ impl Instrument {
         };
         self.visit_block(block);
         self.result_tail = outer;
-        if self.bound.len() != count {
+        if self.bound.len() != count && self.visitor {
+            assert!(!callback);
+            self.edits.surround(
+                block.span().byte_range(),
+                "{let __wdb_frame=crate::__flow::Frame::default();__wdb_frame.finish(crate::__flow::Visitor((||".into(),
+                ")())).0}",
+            );
+        } else if self.bound.len() != count {
             self.edits.surround(
                 block.span().byte_range(),
                 if callback {
@@ -86,6 +96,21 @@ impl Instrument {
                     && let syn::Expr::Block(body) = c.body.as_ref()
                 {
                     self.instrument_frame(&body.block, true);
+                } else if self.scripted == Some("cleanup_with")
+                    && c.asyncness.is_none()
+                    && let syn::Expr::Match(dispatch) = c.body.as_ref()
+                {
+                    // The quota transcript returns Result directly from
+                    // a match. Deliver the verdict only after cleanup.
+                    let count = self.bound.len();
+                    self.visit_expr(&c.body);
+                    if self.bound.len() != count {
+                        self.edits.surround(
+                            dispatch.span().byte_range(),
+                            "{let __wdb_frame=crate::__flow::Frame::default();__wdb_frame.callback(&__wdb_pending,(||{".into(),
+                            "})())}",
+                        );
+                    }
                 }
             } else {
                 self.visit_expr(arg)
@@ -110,10 +135,17 @@ impl Instrument {
     }
 }
 
-fn ends_in_ok(c: &syn::ExprClosure) -> bool {
-    matches!(c.body.as_ref(), syn::Expr::Block(b)
-            if matches!(b.block.stmts.last(), Some(syn::Stmt::Expr(syn::Expr::Call(last), None))
-            if matches!(last.func.as_ref(), syn::Expr::Path(p) if p.path.is_ident("Ok"))))
+fn tail_call(c: &syn::ExprClosure) -> Option<&syn::Path> {
+    let syn::Expr::Block(b) = c.body.as_ref() else {
+        return None;
+    };
+    let syn::Stmt::Expr(syn::Expr::Call(call), None) = b.block.stmts.last()? else {
+        return None;
+    };
+    let syn::Expr::Path(p) = call.func.as_ref() else {
+        return None;
+    };
+    Some(&p.path)
 }
 
 fn result_type(output: &syn::ReturnType) -> bool {
@@ -140,7 +172,20 @@ impl<'a> Visit<'a> for Instrument {
         }
     }
     fn visit_impl_item_fn(&mut self, f: &'a syn::ImplItemFn) {
-        self.body(&f.sig, &f.block)
+        if self.delivery && f.sig.ident == "deserialize" {
+            // Its nested Visitor methods own the ? sites. The outer
+            // deserializer has a different, potentially borrowed error.
+            self.visit_block(&f.block);
+            return;
+        }
+        let prior = self.visitor;
+        self.visitor = self.delivery
+            && matches!(
+                f.sig.ident.to_string().as_str(),
+                "visit_map" | "visit_seq" | "visit_f64"
+            );
+        self.body(&f.sig, &f.block);
+        self.visitor = prior;
     }
     fn visit_trait_item_fn(&mut self, f: &'a syn::TraitItemFn) {
         if let Some(block) = &f.default {
@@ -164,13 +209,18 @@ impl<'a> Visit<'a> for Instrument {
             && let syn::Expr::Closure(c) = f.expr.as_ref()
             && c.inputs.is_empty()
         {
-            let volume = self.scripted == Some("with_volume")
-                && matches!(c.body.as_ref(), syn::Expr::Block(b)
-                    if matches!(b.block.stmts.last(), Some(syn::Stmt::Expr(syn::Expr::Call(last), None))
-                        if matches!(last.func.as_ref(), syn::Expr::Path(p) if p.path.is_ident("test"))));
-            self.closure(c, volume || ends_in_ok(c));
-        } else if let Some(name @ ("held_fixture" | "proc_stats")) = self.scripted
-            && matches!(e.func.as_ref(),syn::Expr::Path(p) if p.path.is_ident(name))
+            let result = tail_call(c).is_some_and(|p| {
+                p.is_ident("Ok") || (self.scripted == Some("with_volume") && p.is_ident("test"))
+            });
+            self.closure(c, result);
+        } else if let syn::Expr::Path(p) = e.func.as_ref()
+            && match self.scripted {
+                Some(name @ ("held_fixture" | "proc_stats" | "cleanup_with")) => {
+                    p.path.is_ident(name)
+                }
+                Some("with_volume") => p.path.is_ident("retry_detach"),
+                _ => false,
+            }
         {
             self.callbacks(e, e.args.iter());
         } else {
@@ -180,7 +230,14 @@ impl<'a> Visit<'a> for Instrument {
     fn visit_expr_closure(&mut self, c: &'a syn::ExprClosure) {
         // A return probe unwinds the callback. Never infer this boundary
         // for process startup, readiness or live maintenance callbacks.
-        self.closure(c, self.infer_callbacks && ends_in_ok(c))
+        let result = tail_call(c).is_some_and(|p| {
+            (self.infer_callbacks && p.is_ident("Ok"))
+                || (self.scripted == Some("apfs_phase")
+                    && p.segments.len() == 2
+                    && p.segments[0].ident == "delivery"
+                    && p.segments[1].ident == "read_json")
+        });
+        self.closure(c, result)
     }
     fn visit_expr_async(&mut self, _: &'a syn::ExprAsync) {}
     fn visit_expr_try_block(&mut self, _: &'a syn::ExprTryBlock) {}
@@ -190,6 +247,11 @@ impl<'a> Visit<'a> for Instrument {
         // A failing callback exits at its own frame, never at the caller.
         if self.scripted.is_some_and(|name| e.method == name)
             || (self.calendar && (e.method == "write" || e.method == "update"))
+            || (self.scripted == Some("cleanup_with")
+                && e.method == "map"
+                && matches!(e.receiver.as_ref(), syn::Expr::MethodCall(call)
+                    if call.method == "as_ref" && call.args.is_empty()
+                    && matches!(call.receiver.as_ref(), syn::Expr::Path(p) if p.path.is_ident("scratch"))))
         {
             self.visit_expr(&e.receiver);
             self.callbacks(e, e.args.iter());
@@ -243,10 +305,15 @@ impl<'a> Visit<'a> for Instrument {
                 format!("__wdb_frame.after({n},"),
                 ")",
             );
+            let (inject, factory) = if self.visitor {
+                ("visitor", ",serde::de::Error::custom")
+            } else {
+                ("Operand::inject", "")
+            };
             self.edits.surround(
                 t.expr.span().byte_range(),
-                "crate::__flow::Operand::inject(".into(),
-                &format!(",&__wdb_frame,{n})"),
+                format!("crate::__flow::{inject}("),
+                &format!(",&__wdb_frame,{n}{factory})"),
             );
         }
         visit::visit_expr_try(self, t)
@@ -256,6 +323,16 @@ impl<'a> Visit<'a> for Instrument {
 // Extra call sites are confined to local unit fixtures. Never unwind across a
 // running process, FFI boundary, pre-exec hook or native maintenance driver.
 fn allowed(target: &str, file: &str, owner: &str, test: &str) -> bool {
+    if file == "xtask/src/delivery.rs"
+        && matches!(
+            owner,
+            "deserialize::visit_seq" | "deserialize::visit_map" | "deserialize::visit_f64"
+        )
+    {
+        return target == "xtask::xtask"
+            && test
+                == "delivery::tests_artifacts::nested_json_keeps_every_member_and_rejects_duplicate_escaped_keys";
+    }
     if owner.contains("visit_")
         || (file.ends_with("/discovery.rs")
             && !test.starts_with("catalog::")
@@ -356,6 +433,7 @@ pub(super) fn prepare(
     obs: &Value,
     target: &str,
     witnesses: &Value,
+    open_only: bool,
 ) -> (Vec<Case>, Vec<(PathBuf, String)>) {
     let Some(prefix) = fixture_prefix(target) else {
         return (vec![], vec![]);
@@ -372,12 +450,18 @@ pub(super) fn prepare(
         if d["target"] != target || r["tooling_tier"] != "A" || d["kind"] != "try_propagation" {
             continue;
         }
+        if open_only && r["disposition"] != "G" {
+            continue;
+        }
         let pinned = bindings(r, LEDGER);
         if pinned.is_none() && r["disposition"] != "G" {
             continue;
         }
         let file = d["location"]["file"].as_str().unwrap();
-        if target == super::super::FUZZ && !super::super::fuzz_include(file) {
+        if target == super::super::FUZZ
+            && file != "fuzz/src/typed.rs"
+            && !super::super::fuzz_include(file)
+        {
             continue;
         }
         let owner = d["owner"].as_str().unwrap();
@@ -445,6 +529,7 @@ pub(super) fn prepare(
         let mut edit = Instrument {
             sites: pending.remove(file.as_str()).unwrap_or_default(),
             calendar: file == "tools/monthly_workload.rs",
+            delivery: file == "xtask/src/delivery.rs",
             inline_reader: file == "xtask/src/windows_process.rs",
             scripted: match file.as_str() {
                 "xtask/src/maintenance_space.rs" if cfg!(target_os = "macos") => {
@@ -454,8 +539,15 @@ pub(super) fn prepare(
                 "tools/sqlite-baseline/src/sqlite.rs" => Some("query_row"),
                 "examples/rust_package/src/main.rs" => Some("update"),
                 "xtask/src/incident_recovery.rs" => Some("service"),
+                "xtask/src/apfs_exhaustion.rs" if cfg!(target_os = "macos") => Some("apfs_phase"),
                 "xtask/src/snapshot_upgrade.rs" if cfg!(target_os = "macos") => Some("serve"),
                 "xtask/src/quota_writeback.rs" => Some("held_fixture"),
+                "xtask/src/quota_host.rs" => Some("cleanup_with"),
+                "fuzz/src/typed.rs" => Some("read"),
+                "xtask/src/r1_plan/qualify/bundle/candidate.rs" => Some("check"),
+                "xtask/src/windows_quota.rs" | "xtask/src/windows_compatibility.rs" => {
+                    Some("and_then")
+                }
                 "xtask/src/supervise.rs" => Some("proc_stats"),
                 "xtask/src/windows_volume.rs" | "xtask/src/macos_volume.rs" => Some("with_volume"),
                 _ => None,
@@ -483,6 +575,13 @@ pub(super) fn prepare(
             continue;
         }
         let mut output = edit.edits.emit(&instrumented);
+        if file == "xtask/src/quota_host.rs" && cfg!(target_os = "linux") {
+            output.push_str(r#"
+                pub(crate) fn unsupported_pair() -> [impl std::fmt::Display + 'static; 2] {
+                    [Unsupported("first missing tool".into()), Unsupported("second missing tool".into())]
+                }
+            "#);
+        }
         if file == "xtask/src/replica_progress.rs" {
             // Render the original unit variants only in the instrumented
             // binary. Keep the enum private and compare the full variant.
@@ -508,6 +607,13 @@ pub(super) fn prepare(
                 // byte of the real rendering instead of trimming a residual.
                 "xtask::xtask" => {
                     r#"
+                    #[cfg(target_os = "linux")]
+                    {
+                        let [a,b] = crate::quota_host::unsupported_pair();
+                        if let Some(pair) = pair(a,b) {
+                            return Some(pair);
+                        }
+                    }
                     if std::any::TypeId::of::<E>() == std::any::TypeId::of::<toml::de::Error>() {
                         let error = <toml::de::Error as serde::de::Error>::custom::<&str>;
                         return pair(error("first TOML trial"), error("second TOML trial"));
@@ -537,6 +643,7 @@ pub(super) fn prepare(
                     "pair(db::Error::UniqueViolation(17),db::Error::UniqueViolation(19))"
                 }
                 "monthly-workload::monthly-workload"
+                | super::super::FUZZ
                 | "private-rust-consumer::private-rust-consumer" => {
                     r#"
                     use weekend_db::Error;
@@ -550,8 +657,7 @@ pub(super) fn prepare(
                 | "weekend-db::study_progress"
                 | "weekend-db::storage_lifecycle"
                 | "weekend-db::recovery_scale"
-                | "weekend-replicate::live_month"
-                | super::super::FUZZ => {
+                | "weekend-replicate::live_month" => {
                     "use weekend_db::Error; pair(Error::Exhausted, Error::ForeignStore)"
                 }
                 _ => "None",
@@ -918,6 +1024,66 @@ fn immediate_result_closures_stop_before_the_callers_cleanup() {
     let out = edit.edits.emit(src);
     assert_eq!(out.matches("Frame::default()").count(), 2);
     syn::parse_file(&out).unwrap();
+}
+
+#[test]
+fn visitor_factories_stay_inside_the_nested_serde_return() {
+    let src = "impl Decoder {
+        fn deserialize() -> Result<()> {
+            impl V {
+                fn visit_seq() -> Result<()> { read()?; Ok(()) }
+                fn other() -> Result<()> { parse()?; Ok(()) }
+            }
+            Ok(())
+        }
+    }";
+    let mut edit = Instrument {
+        delivery: true,
+        sites: src
+            .match_indices('?')
+            .enumerate()
+            .map(|(i, (at, _))| (at, i))
+            .collect(),
+        ..Default::default()
+    };
+    edit.visit_file(&syn::parse_file(src).unwrap());
+    let out = edit.edits.emit(src);
+    syn::parse_file(&out).unwrap();
+    assert_eq!(out.matches("Frame::default()").count(), 2);
+    assert_eq!(out.matches("serde::de::Error::custom").count(), 1);
+    assert!(out.contains("visitor(read(),"));
+    assert!(out.contains("Operand::inject(parse(),"));
+    assert!(!allowed(
+        "xtask::xtask",
+        "xtask/src/delivery.rs",
+        "deserialize::visit_seq",
+        "delivery::tests::other"
+    ));
+}
+
+#[test]
+fn quota_cleanup_waits_for_the_transcript_and_skips_unrelated_callbacks() {
+    let src = "fn run()->Result<()> {
+        cleanup_with(s, |op| match op { Read => Ok(read()?), _ => Ok(()) }, || pause());
+        scratch.as_ref().map(|s| { retire(s)?; cleanup() });
+        other.as_ref().map(|s| { unrelated(s)?; cleanup() });
+        Ok(())
+    }";
+    let mut edit = Instrument {
+        scripted: Some("cleanup_with"),
+        sites: src
+            .match_indices('?')
+            .enumerate()
+            .map(|(i, (at, _))| (at, i))
+            .collect(),
+        ..Default::default()
+    };
+    edit.visit_file(&syn::parse_file(src).unwrap());
+    let out = edit.edits.emit(src);
+    syn::parse_file(&out).unwrap();
+    assert_eq!(edit.bound, BTreeSet::from([0, 1]));
+    assert_eq!(out.matches(".callback(").count(), 2);
+    assert_eq!(out.matches(".retired(").count(), 2);
 }
 
 #[test]

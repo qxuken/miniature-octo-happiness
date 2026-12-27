@@ -1,9 +1,11 @@
 #[cfg(all(test, target_os = "linux"))]
 mod accounts {
     use super::*;
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
     thread_local! {
-        static REPLY: Cell<Option<(u32, i32, u32)>> = const { Cell::new(None) };
+        static REPLY: Cell<Option<(u32, i32)>> = const { Cell::new(None) };
+        static LOOKUPS:RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+
     }
     pub(super) struct Slot(bool);
     impl Slot {
@@ -12,19 +14,19 @@ mod accounts {
         }
     }
     pub(super) fn query(uid: u32) -> (i32, Slot) {
-        let (stop, status, calls) = REPLY.get().expect("guest lookup outside transcript");
-        assert_eq!(uid, 60000 + calls);
-        REPLY.set(Some((stop, status, calls + 1)));
+        let (stop, status) = REPLY.get().expect("guest lookup outside transcript");
+        LOOKUPS.with_borrow_mut(|seen| seen.push(uid));
         if uid == stop {
             (status, Slot(true))
         } else {
             (0, Slot(false))
         }
     }
-    pub(super) fn select(stop: u32, status: i32) -> (Result<u32>, u32) {
-        assert!(REPLY.replace(Some((stop, status, 0))).is_none());
+    pub(super) fn select(stop: u32, status: i32) -> (Result<u32>, Vec<u32>) {
+        assert!(REPLY.replace(Some((stop, status))).is_none());
         let result = guest_uid();
-        (result, REPLY.take().unwrap().2)
+        REPLY.take();
+        (result, LOOKUPS.take())
     }
 }
 
@@ -37,25 +39,26 @@ mod tests_local {
     const HASH: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
     #[test]
-    fn offline_guest_selection_stops_at_first_free_record_or_lookup_failure() -> Result<()> {
-        for (first, probes) in [(60000, 1), (60002, 3), (64999, 5000)] {
-            let (chosen, count) = accounts::select(first, 0);
-            assert_eq!(chosen?, first);
-            assert_eq!(count, probes);
+    fn offline_guest_selection_stops_at_first_free_record_or_lookup_failure() {
+        // Check the whole observed sequence after selection. A lookup returns
+        // the same row even if a prior UID was omitted.
+        for first in [60000, 60002, 64999] {
+            let (chosen, seen) = accounts::select(first, 0);
+            assert_eq!(chosen.ok(), Some(first));
+            assert!((60000..=first).eq(seen));
         }
-        let (failed, count) = accounts::select(60001, 5);
+        let (failed, seen) = accounts::select(60001, 5);
         assert_eq!(
-            failed.unwrap_err().to_string(),
-            "numeric guest account lookup failed: 5"
+            failed.err().map(|e| e.to_string()).as_deref(),
+            Some("numeric guest account lookup failed: 5")
         );
-        assert_eq!(count, 2);
-        let (exhausted, count) = accounts::select(65000, 0);
+        assert_eq!(seen, [60000, 60001]);
+        let (exhausted, seen) = accounts::select(65000, 0);
         assert_eq!(
-            exhausted.unwrap_err().to_string(),
-            "no unused private numeric UID"
+            exhausted.err().map(|e| e.to_string()).as_deref(),
+            Some("no unused private numeric UID")
         );
-        assert_eq!(count, 5000);
-        Ok(())
+        assert!((60000..65000).eq(seen));
     }
 
     #[test]
@@ -1268,6 +1271,46 @@ printf abc >"$2/release/weekend-compound-resource""#,
         Ok(())
     }
     #[test]
+    fn offline_mapped_slot_failure_preserves_nonjournal_targets_after_retry() -> Result<()> {
+        let row = controller("slot")?;
+        if row.is_null() {
+            return Ok(());
+        }
+        assert_eq!(row["verified"], true);
+        assert_eq!(row["mapper_absent"], true);
+        let cases = row["maintenance_cases"].as_array().unwrap();
+        assert_eq!(cases.len(), 3);
+        let expected = [
+            ("backup", "failed-backup.wdb", 15),
+            ("restore", "failed-restore.wdb", 15),
+            (
+                "compact",
+                ".wdb-compact-0123456789abcdef0123456789abcdef.tmp",
+                14,
+            ),
+        ];
+        for (case, (op, name, error)) in cases.iter().zip(expected) {
+            assert_eq!(case["operation"], op);
+            assert_eq!(case["failure"]["error"], error);
+            assert_eq!(case["failure"]["raw"], 5);
+            assert_eq!(case["failure"]["native_operation"], "Sync");
+            let writeback = &case["writeback"];
+            assert_eq!(writeback["barrier"], "slot");
+            assert_eq!(writeback["target"], name);
+            assert_eq!(writeback["logical_offset"], 4096);
+            assert_eq!(writeback["sector"], 53456);
+            assert_eq!(writeback["remounted"], true);
+            assert_eq!(writeback["failed_block_zero"], true);
+            assert!(writeback.get("journal_inode").is_none());
+            assert_eq!(
+                writeback["failed_target_sha256"],
+                row["artifact_sha256"][format!("failed-images/{op}.wdb")]
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn offline_mapped_metadata_failure_keeps_unpublished_private_scratch() -> Result<()> {
         journal_case("file-metadata", false)
     }
@@ -1333,6 +1376,7 @@ while test "$#" -gt 0; do
       WDB_WRITEBACK_DIRECTORY=*) dir=${1#*=} ;;
       WDB_WRITEBACK_GATE=*) gate=${1#*=} ;;
       WDB_WRITEBACK_BARRIER=*) barrier=${1#*=} ;;
+      WDB_WRITEBACK_TARGET=*) target=${1#*=} ;;
     esac
     shift
 done
@@ -1343,6 +1387,17 @@ source=$dir/source.wdb
 label=writeback-compact
 file=$scratch
 case "$barrier" in
+    slot)
+        case "$target" in
+            failed-backup.wdb) op=backup; name=$target; code=15 ;;
+            failed-restore.wdb) op=restore; name=$target; code=15 ;;
+            scratch) op=compact; code=14 ;;
+            *) exit 12 ;;
+        esac
+        label=writeback-$op
+        file=$dir/$name
+        /usr/bin/truncate -s 63074304 "$file"
+        /bin/chmod 600 "$file" ;;
     namespace-enospc|file-metadata|exchange-directory)
         /usr/bin/truncate -s 63074304 "$scratch"
         mode=640
@@ -1369,6 +1424,9 @@ while ! test -d "$gate"; do
     /bin/sleep 0.01
 done
 case "$barrier" in
+  slot)
+    stage=space-fail
+    printf '{"stage":"fail","operation":"%s","pid":%s,"error":%s,"category":"Other","raw":5,"native_operation":"Sync","partial_bytes":63074304,"source_unchanged":true,"backup_unchanged":true}\n' "$op" "$$" "$code" ;;
   namespace-enospc)
     echo 'exchange available_blocks=0 available_inodes=0' >&2
     /bin/mv "$scratch" "$source"
@@ -1470,7 +1528,7 @@ echo '{"complete":true,"profile":"'"$stage"'","source_id":"0123456789abcdef01234
             assert!(matches!(marker, "short-ready" | "damage-retry"));
             fs::write(root.join(marker), [])?;
         }
-        let barrier = journal(profile);
+        let barrier = barrier_for(profile);
         if profile == "namespace" || barrier.is_some() {
             script(&root.join("setpriv"), PUBLISH)?;
         } else if profile == "append" {
@@ -1664,8 +1722,9 @@ fn fixture_context(root: &Path, _: &str) -> Result<Run> {
     ensure!(simulated::is_controller(root), "outside quota replay");
     Ok(tests_local::context(root))
 }
-fn journal(profile: &str) -> Option<CopyBarrier> {
+fn barrier_for(profile: &str) -> Option<CopyBarrier> {
     Some(match profile {
+        "slot" => CopyBarrier::Slot,
         "file-metadata" => CopyBarrier::FileMetadata,
         "exchange-directory" => CopyBarrier::ExchangeDirectory,
         "replacement-file" => CopyBarrier::ReplacementFile,
@@ -1676,7 +1735,7 @@ fn journal(profile: &str) -> Option<CopyBarrier> {
 }
 fn fixture_source(c: &mut Campaign<'_>, source: &str) -> Result<BTreeMap<String, String>> {
     let profile = fs::read_to_string(c.run.root.join("profile"))?;
-    if profile == "namespace" || journal(&profile).is_some() {
+    if profile == "namespace" || barrier_for(&profile).is_some() {
         let file = c.output.join("frozen-source").join(writeback::GATE_SOURCE);
         fs::create_dir_all(file.parent().unwrap())?;
         fs::copy(c.run.root.join(writeback::GATE_SOURCE), file)?;
@@ -1696,7 +1755,7 @@ fn uid(run: &Run) -> Result<u32> {
     ensure!(simulated::is_controller(&run.root), "outside quota replay");
     let profile = fs::read_to_string(run.root.join("profile"))?;
     Ok(
-        if journal(&profile).is_some()
+        if barrier_for(&profile).is_some()
             || matches!(
                 profile.as_str(),
                 "namespace" | "blocks" | "refill" | "worker"
@@ -1825,7 +1884,7 @@ mod simulated {
         }
         if let Some(i) = args.iter().position(|s| Path::new(s) == root.join("cc")) {
             ensure!(
-                (profile == "namespace" || journal(profile).is_some()) && args[i + 9] == "-o",
+                (profile == "namespace" || barrier_for(profile).is_some()) && args[i + 9] == "-o",
                 "wrong gate build"
             );
             let library = scratch_path(root).join("shim-build/gate.so");
@@ -1888,7 +1947,7 @@ mod simulated {
                 } else {
                     fs::hard_link(&backup, &dest)?;
                 }
-                if journal(profile).is_some() {
+                if barrier_for(profile).is_some_and(CopyBarrier::fault_journal) {
                     fs::set_permissions(&source, fs::Permissions::from_mode(0o640))?;
                 }
                 if root.join("damage-retry").try_exists()? {
@@ -1898,14 +1957,16 @@ mod simulated {
                 }
                 if inode || profile == "cleanup-file" {
                     json!({"stage":"retry","operation":op,"pid":pid,"no_partial":true,"matches_backup":true})
-                } else if journal(profile).is_some() {
+                } else if barrier_for(profile).is_some_and(CopyBarrier::fault_journal) {
                     json!({"stage":"retry","operation":op,"pid":pid,"partial_verified_witnessed":true,"existing_rejected":false,"partial_preserved":true,"matches_backup":true})
                 } else {
                     json!({"stage":"retry","operation":op,"pid":pid,"partial_rejected":true,"existing_rejected":op!="compact","partial_preserved":true,"matches_backup":true})
                 }
             }
             "space-retire" => {
-                if journal(profile).is_some() && profile != "cleanup-file" {
+                if profile == "slot" && op != "compact" {
+                    fs::remove_file(data.join(format!("failed-{op}.wdb")))?;
+                } else if barrier_for(profile).is_some() && profile != "cleanup-file" {
                     fs::remove_file(
                         data.join(".wdb-compact-0123456789abcdef0123456789abcdef.tmp"),
                     )?;
@@ -1965,7 +2026,7 @@ mod simulated {
         } else {
             "0 1048576 linear 7:7 0"
         };
-        let device = if journal(&profile).is_some() || append {
+        let device = if barrier_for(&profile).is_some() || append {
             node.to_str().unwrap()
         } else {
             dev
@@ -2072,6 +2133,16 @@ mod simulated {
                 fs::write(&node, b"253:9")?;
             }
             "fallocate" if append => ensure!(args[0] == "--keep-size", "unexpected preallocation"),
+            "filefrag" if profile == "slot" => {
+                let target = Path::new(&args[2]);
+                ensure!(
+                    args[..2] == ["-v", "-b512"]
+                        && target.parent() == Some(mount.join("data").as_path())
+                        && target.is_file(),
+                    "unexpected slot extent request"
+                );
+                stdout = "0: 0.. 111: 53448.. 53559: 112: last,eof".into();
+            }
             "filefrag" if append => {
                 stdout = "0: 0.. 39: 80.. 119: 40:\n1: 40.. 47: 128.. 135: 8: unwritten,last".into()
             }
@@ -2119,7 +2190,7 @@ mod simulated {
                 return supervise::run(req);
             }
             "setpriv"
-                if journal(&profile).is_some()
+                if barrier_for(&profile).is_some()
                     || matches!(
                         profile.as_str(),
                         "namespace" | "blocks" | "refill" | "worker"

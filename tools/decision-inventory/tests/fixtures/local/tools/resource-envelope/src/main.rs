@@ -288,6 +288,23 @@ mod tests_local {
         }
         assert_eq!(compacted.begin().commit(), Ok(131));
     }
+    #[cfg(unix)]
+    #[test]
+    fn parent_requests_one_stack_worker_and_child_never_recurses() {
+        let tmp = Scratch::new("dispatch");
+        let parent = tmp.0.join("run");
+        sim::DIR.set(parent.clone());
+        main();
+        assert_eq!(sim::CALLS.take(), ["nested", "large", "launch"]);
+        assert_eq!(REPORT.take(), [r#"{"complete":true,"cases":4}"#]);
+        assert!(parent.is_dir());
+        let child = parent.join("stack-worker");
+        sim::DIR.set(child.clone());
+        sim::CHILD.set(true);
+        main();
+        assert_eq!(sim::CALLS.take(), ["stack"]);
+        assert!(REPORT.take().is_empty());
+    }
     #[test]
     fn bounded_stack_report_keeps_the_first_leaf() {
         let scratch = Scratch::new("stack-row");
@@ -340,6 +357,65 @@ mod tests_local {
         assert_eq!(rows.len(), 1);
         // FNV-1a over keys 1..8 then 1, 1..2, ... 1..8, in that order.
         assert!(rows[0].contains(r#""retained_count":8,"current_count":8,"revision":17,"oracle_kind":"large","oracle_digest":15391325994958771881,"#));
+    }
+}
+
+#[cfg(all(test, unix))]
+use sim::Record;
+#[cfg(all(test, unix))]
+mod sim {
+    use super::*;
+    use std::{
+        cell::{Cell, RefCell},
+        ffi::OsString,
+        os::unix::process::ExitStatusExt,
+        path::PathBuf,
+        process::{Command, ExitStatus},
+    };
+    thread_local! {
+        pub(super) static DIR: Cell<PathBuf> = Cell::new(PathBuf::new());
+        pub(super) static CHILD: Cell<bool> = const { Cell::new(false) };
+        pub(super) static CALLS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+    }
+    pub(super) fn args() -> std::vec::IntoIter<OsString> {
+        vec!["resource-envelope".into(), DIR.take().into_os_string()].into_iter()
+    }
+    pub(super) fn id(name: &str) -> Option<&'static str> {
+        assert_eq!(name, "WEEKEND_DB_SOURCE_ID");
+        Some(option_env!("WEEKEND_DB_SOURCE_ID").unwrap_or("unknown"))
+    }
+    pub(super) fn flag(name: &str) -> Option<&'static str> {
+        assert_eq!(name, "WEEKEND_RESOURCE_STACK_CHILD");
+        CHILD.get().then_some("1")
+    }
+    pub(super) fn stack(dir: &Path) {
+        assert!(dir.ends_with("run/stack-worker"));
+        CALLS.with_borrow_mut(|events| events.push("stack"));
+    }
+    pub(super) fn nested(dir: &Path) {
+        assert!(dir.is_dir());
+        CALLS.with_borrow_mut(|events| events.push("nested"));
+    }
+    pub(super) fn large(dir: &Path) {
+        assert!(dir.is_dir());
+        CALLS.with_borrow_mut(|events| events.push("large"));
+    }
+    pub(super) trait Record {
+        fn record(&self) -> std::io::Result<ExitStatus>;
+    }
+    impl Record for Command {
+        fn record(&self) -> std::io::Result<ExitStatus> {
+            assert_eq!(self.get_program(), std::env::current_exe()?);
+            let args = self.get_args().collect::<Vec<_>>();
+            assert_eq!(args.len(), 1);
+            assert!(Path::new(args[0]).ends_with("run/stack-worker"));
+            assert_eq!(
+                self.get_envs().collect::<Vec<_>>(),
+                [("WEEKEND_RESOURCE_STACK_CHILD".as_ref(), Some("1".as_ref()))]
+            );
+            CALLS.with_borrow_mut(|events| events.push("launch"));
+            Ok(ExitStatus::from_raw(0))
+        }
     }
 }
 

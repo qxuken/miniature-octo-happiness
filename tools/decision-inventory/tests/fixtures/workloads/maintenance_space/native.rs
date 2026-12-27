@@ -388,6 +388,161 @@ printf '{"complete":true,"profile":"%s","source_id":@source@,"features":4,"abi":
     }
 
     #[test]
+    fn offline_device_limit_failure_does_not_issue_a_query() -> Result<()> {
+        let root = Scratch::new(&std::env::temp_dir(), "owner-steps")?;
+        let dir = root.path();
+        let fixture = runner(dir, dir, dir, "source");
+        let quota = OwnerQuota {
+            drive: "Z:".into(),
+            owner: ntfs_reply::Owner {
+                account: "fixture".into(),
+            },
+            code: 1295,
+        };
+        let mut proof = json!({"commands":[]});
+        let result = quota.limit(&fixture, &mut proof, "cap", HEADROOM);
+        assert!(result.is_ok());
+        assert_eq!(
+            proof["commands"],
+            json!([
+                [
+                    "cap",
+                    "fsutil.exe",
+                    ["quota", "modify", "Z:", "4194304", "8388608", "fixture"]
+                ],
+                ["cap-query", "fsutil.exe", ["quota", "query", "Z:"]]
+            ])
+        );
+        proof["commands"] = json!([]);
+        let result = quota.limit(&fixture, &mut proof, "refuse", HEADROOM);
+        assert_eq!(
+            result.err().map(|e| e.to_string()).as_deref(),
+            Some("quota modification denied")
+        );
+        assert_eq!(
+            proof["commands"],
+            json!([[
+                "refuse",
+                "fsutil.exe",
+                ["quota", "modify", "Z:", "4194304", "8388608", "fixture"]
+            ]])
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn offline_device_physical_free_requires_more_than_a_copy() -> Result<()> {
+        let root = Scratch::new(&std::env::temp_dir(), "owner-space")?;
+        let dir = root.path();
+        let missing = OwnerQuota::free(dir);
+        assert_eq!(
+            missing
+                .err()
+                .and_then(|e| e.downcast::<std::io::Error>().ok())
+                .map(|e| e.kind()),
+            Some(std::io::ErrorKind::NotFound)
+        );
+        let reading = fs::File::create_new(dir.join("free"))?;
+        reading.set_len(63_074_305)?;
+        assert_eq!(OwnerQuota::free(dir).ok(), Some(63_074_305));
+        reading.set_len(63_074_304)?;
+        assert_eq!(
+            OwnerQuota::free(dir)
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("physical volume must have headroom for a full copy")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn offline_device_full_probe_checks_creation_and_removal_separately() -> Result<()> {
+        let root = Scratch::new(&std::env::temp_dir(), "owner-check")?;
+        let dir = root.path();
+        let mut fixture = runner(dir, dir, dir, "source");
+        let quota = OwnerQuota {
+            drive: "Z:".into(),
+            owner: ntfs_reply::Owner {
+                account: "fixture".into(),
+            },
+            code: 1295,
+        };
+        let mut proof = json!({});
+        for (op, reason) in [
+            ("backup", None),
+            ("missing", Some("quota probe unavailable")),
+        ] {
+            let result = quota.probe_full(&mut fixture, &mut proof, dir, op);
+            assert_eq!(result.err().map(|e| e.to_string()).as_deref(), reason);
+            assert_eq!(proof["probe"], format!("quota-full-{op}"));
+            assert!(!dir.join("quota-probe").try_exists()?);
+        }
+        fs::write(dir.join("vanished"), [])?;
+        let result = quota.probe_full(&mut fixture, &mut proof, dir, "restore");
+        assert_eq!(
+            result
+                .err()
+                .and_then(|e| e.downcast::<std::io::Error>().ok())
+                .map(|e| e.kind()),
+            Some(std::io::ErrorKind::NotFound)
+        );
+        assert_eq!(proof["probe"], "quota-full-restore");
+        assert!(!dir.join("quota-probe").try_exists()?);
+        Ok(())
+    }
+
+    #[test]
+    fn offline_device_fixed_ntfs_requires_zero_free_bytes_after_fresh_opens() -> Result<()> {
+        let root = Scratch::new(&std::env::temp_dir(), "fixed-ntfs")?;
+        let opts = transcript(root.path(), false)?;
+        let output = opts.output.clone();
+        let result = allowance::fixed(&Run::new(root.path().into()), opts);
+        assert!(result.is_ok(), "{result:#?}");
+        let proof = delivery::read_json(&output.join("evidence.json"))?;
+        assert_eq!(proof["verified"], true);
+        assert_eq!(
+            proof["scope"],
+            "near-cap copy exhaustion on private fixed NTFS"
+        );
+        assert_eq!(proof["host_volume"]["fixture"], "NTFS host");
+        let cases = proof["maintenance_cases"].as_array().unwrap();
+        assert_eq!(cases.len(), 3);
+        for (row, name) in cases.iter().zip(["backup", "restore", "compact"]) {
+            assert_eq!(row["operation"], name);
+            assert_eq!(row["free_at_fresh_opens"], 0);
+            assert_eq!(row["free_after_fresh_opens"], 0);
+            assert_eq!(row["failure"]["observation"]["raw"], 112);
+            assert_eq!(row["retry"]["observation"]["existing_rejected"], true);
+            assert!(row.get("quota_headroom").is_none());
+        }
+        check_seed_retirement(&output);
+        Ok(())
+    }
+
+    #[test]
+    fn offline_device_fixed_ntfs_reports_the_first_unavailable_volume() -> Result<()> {
+        for (name, reason, seeded) in [
+            ("host-refused", "host volume unavailable", false),
+            ("volume-refused", "private volume unavailable", true),
+        ] {
+            let root = Scratch::new(&std::env::temp_dir(), "fixed-denied")?;
+            let mut opts = transcript(root.path(), false)?;
+            let output = root.path().join(name);
+            opts.output = output.clone();
+            let result = allowance::fixed(&Run::new(root.path().into()), opts);
+            assert_eq!(result.err().map(|e| e.to_string()).as_deref(), Some(reason));
+            let proof = delivery::read_json(&output.join("evidence.json"))?;
+            assert_eq!(proof["verified"], false);
+            assert_eq!(proof["failure"], reason);
+            assert_eq!(proof.get("seed").is_some(), seeded);
+            assert!(proof.get("private_volume").is_none());
+            assert_eq!(proof["maintenance_cases"], json!([]));
+        }
+        Ok(())
+    }
+
+    #[test]
     fn protected_images_survive_all_three_partial_copies_and_retries() -> Result<()> {
         let root = Scratch::new(&std::env::temp_dir(), "retry-receipts")?;
         let opts = transcript(root.path(), false)?;
@@ -665,14 +820,14 @@ mod offline_disk {
             }
             let source_file = data.join("source.wdb");
             let backup = data.join("backup.wdb");
-            let partial = if op == "compact" && !owner_mode() {
+            let partial = if op == "compact" && !nt_mode() {
                 data.join(".wdb-compact-local")
             } else {
                 data.join(format!("failed-{op}.wdb"))
             };
             let expected = if mode == "space-check" {
                 match op {
-                    "retried-compact" if owner_mode() => "retry-compact.wdb",
+                    "retried-compact" if nt_mode() => "retry-compact.wdb",
                     "initial-source"
                     | "full-source"
                     | "retry-source"
@@ -731,6 +886,8 @@ mod offline_disk {
                     ensure!(data.join("ballast").exists() != owner_mode());
                     let (count, category, code) = if owner_mode() {
                         (8 * oracle::MIB, "Quota", 1295)
+                    } else if plain() {
+                        (8 * oracle::MIB, "DiskFull", 112)
                     } else {
                         (oracle::MIB, "DiskFull", 28)
                     };
@@ -741,19 +898,19 @@ mod offline_disk {
                 }
                 ("space-retry", "backup" | "restore" | "compact") => {
                     ensure!(!data.join("ballast").exists() && partial.exists());
-                    let dest = if op == "compact" && !owner_mode() {
+                    let dest = if op == "compact" && !nt_mode() {
                         source_file
                     } else {
                         data.join(format!("retry-{op}.wdb"))
                     };
                     fs::copy(&backup, &dest)?;
                     Some(
-                        json!({"stage":"retry","operation":op,"pid":pid,"partial_rejected":true,"existing_rejected":op!="compact" || owner_mode(),"partial_preserved":true,"matches_backup":true}),
+                        json!({"stage":"retry","operation":op,"pid":pid,"partial_rejected":true,"existing_rejected":op!="compact" || nt_mode(),"partial_preserved":true,"matches_backup":true}),
                     )
                 }
                 ("space-retire", "backup" | "restore" | "compact") => {
                     fs::remove_file(partial)?;
-                    if op != "compact" || owner_mode() {
+                    if op != "compact" || nt_mode() {
                         fs::remove_file(data.join(format!("retry-{op}.wdb")))?;
                     }
                     Some(
@@ -815,7 +972,11 @@ mod offline_disk {
     pub(super) fn fill(data: &Path, path: &Path, new: bool) -> Result<(u64, u64)> {
         ensure!(path == data.join("ballast"));
         if ntfs(data) {
-            ensure!(new && !data.join("copy-reserve").try_exists()?);
+            if !new {
+                ensure!(plain() && path.metadata()?.len() == 4096);
+                return Ok((4096, space(data)?));
+            }
+            ensure!(!data.join("copy-reserve").try_exists()?);
             let mut file = fs::File::create_new(path)?;
             file.write_all(&[42; 4096])?;
             if !data.ends_with("ntfs-short") {
@@ -838,7 +999,7 @@ mod offline_disk {
 
     pub(super) fn space(data: &Path) -> Result<u64> {
         ensure!(data.is_dir());
-        if ntfs(data) {
+        if ntfs(data) && !plain() {
             let size = data.join("ballast").metadata()?.len();
             return Ok(HEADROOM + 4096 - size - u64::from(data.ends_with("ntfs-drift")));
         }
@@ -862,9 +1023,10 @@ use offline_disk::{feed, fill as fixture_fill, space as fixture_fs};
 
 #[cfg(all(test, target_os = "macos"))]
 fn ntfs(data: &Path) -> bool {
-    ["ntfs-short", "ntfs-exact", "ntfs-drift"]
-        .iter()
-        .any(|case| data.ends_with(case))
+    plain()
+        || ["ntfs-short", "ntfs-exact", "ntfs-drift"]
+            .iter()
+            .any(|case| data.ends_with(case))
 }
 
 #[cfg(all(test, target_os = "macos"))]
@@ -1032,13 +1194,14 @@ mod tests_local {
 // Only controller observations are scripted. No volume is mounted and
 // the state is private to this test thread. All files remain below its root.
 #[cfg(all(test, target_os = "macos"))]
-use allowance::{QuotaInput, owner_mode, style};
+use allowance::{QuotaInput, nt_mode, owner_mode, plain, style};
 #[cfg(all(test, target_os = "macos"))]
 mod allowance {
     use super::*;
     use std::cell::{Cell, RefCell};
 
     thread_local! {
+        static PLAIN: Cell<bool> = const {Cell::new(false)};
         static SAMPLE: Cell<Option<bool>>=const{Cell::new(None)};
         static FILES: RefCell<Vec<String>>=const{RefCell::new(vec![])};
     }
@@ -1054,11 +1217,28 @@ mod allowance {
         let result = offline_disk::replay(run, opts);
         (result, FILES.take())
     }
+    pub(super) fn plain() -> bool {
+        PLAIN.get()
+    }
+    pub(super) fn nt_mode() -> bool {
+        plain() || owner_mode()
+    }
+    pub(super) fn fixed(run: &Run, opts: Options) -> Result<()> {
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                PLAIN.set(false);
+            }
+        }
+        assert!(!PLAIN.replace(true));
+        let _reset = Reset;
+        offline_disk::replay(run, opts)
+    }
     pub(super) fn owner_mode() -> bool {
         SAMPLE.get().is_some()
     }
     pub(super) fn style() -> Profile {
-        if owner_mode() { Profile::Ntfs } else { PROFILE }
+        if nt_mode() { Profile::Ntfs } else { PROFILE }
     }
     pub(super) struct Owner(PathBuf);
     impl Owner {
@@ -1156,5 +1336,77 @@ mod allowance {
                 .push(json!(format!("raise-{op}")));
             Ok(())
         }
+    }
+}
+
+// Standalone inputs for the native owner's limit, space and reopen checks.
+// The fixture can neither start account tools nor request a real volume.
+#[cfg(all(test, target_os = "macos"))]
+use crate::windows_volume::Capacity;
+#[cfg(all(test, target_os = "macos"))]
+mod ntfs_reply {
+    use super::*;
+    pub(super) struct Owner {
+        pub(super) account: String,
+    }
+    impl OwnerQuota {
+        pub(super) fn tool(
+            _: &Fixture<'_>,
+            proof: &mut Value,
+            tool: &str,
+            label: &str,
+            args: &[OsString],
+        ) -> Result<()> {
+            let args = args.iter().map(|s| s.to_str().unwrap()).collect::<Vec<_>>();
+            proof["commands"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!([label, tool, args]));
+            ensure!(label != "refuse", "quota modification denied");
+            Ok(())
+        }
+
+        pub(super) fn create_probe(
+            &self,
+            fixture: &mut Fixture<'_>,
+            proof: &mut Value,
+            data: &Path,
+            label: &str,
+        ) -> Result<PathBuf> {
+            ensure!(data == fixture.output);
+            proof["probe"] = json!(label);
+            ensure!(label != "quota-full-missing", "quota probe unavailable");
+            let path = data.join("quota-probe");
+            fs::File::create_new(&path)?;
+            Ok(path)
+        }
+    }
+    pub(super) fn physical_space(data: &Path) -> Result<u64> {
+        Ok(fs::metadata(data.join("free"))?.len())
+    }
+    pub(super) fn exhaust(path: &Path, limit: u64) -> Result<(i32, u64)> {
+        ensure!(limit == oracle::MIB && path.is_file());
+        if path.with_file_name("vanished").exists() {
+            fs::remove_file(path)?;
+        }
+        Ok((1295, 0))
+    }
+    pub(super) fn host_volume(output: &Path) -> Result<Value> {
+        ensure!(!output.ends_with("host-refused"), "host volume unavailable");
+        Ok(json!({"fixture":"NTFS host"}))
+    }
+    pub(super) fn with_volume(
+        proof: &mut Value,
+        output: &Path,
+        env: &BTreeMap<OsString, OsString>,
+        cap: Capacity,
+        body: impl FnOnce(&mut Value, &Path) -> Result<()>,
+    ) -> Result<()> {
+        ensure!(matches!(cap, Capacity::Maintenance));
+        ensure!(
+            !output.ends_with("volume-refused"),
+            "private volume unavailable"
+        );
+        offline_disk::with_volume(proof, output, env, body)
     }
 }

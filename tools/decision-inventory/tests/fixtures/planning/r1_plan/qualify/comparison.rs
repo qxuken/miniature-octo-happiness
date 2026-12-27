@@ -157,4 +157,28 @@ mod tests_planning {
         let duplicate = stage("linux", "aarch64-apple-darwin");
         assert!(pair(root, &revision, &mac, &duplicate, None).is_err());
     }
+
+    #[test]
+    fn archived_profiles_must_have_distinct_names_and_valid_digests_even_for_children() -> Result<()>
+    {
+        let parent =
+            json!({"pid":7,"name_valid":true,"path":"7-main.profraw","sha256":"a".repeat(64)});
+        let child =
+            json!({"pid":8,"name_valid":true,"path":"8-child.profraw","sha256":"b".repeat(64)});
+        let mut row = json!({"pid":7,"all_raw_profiles":[parent,child]});
+        let (parents, children) = profiles(&row)?;
+        assert_eq!(parents, [&parent]);
+        assert_eq!(children, [&child]);
+        row["all_raw_profiles"][1]["sha256"] = json!("BAD");
+        assert_eq!(
+            profiles(&row).err().map(|e| e.to_string()).as_deref(),
+            Some("invalid coverage digest")
+        );
+        row["all_raw_profiles"][1] = parent;
+        assert_eq!(
+            profiles(&row).err().map(|e| e.to_string()).as_deref(),
+            Some("duplicate raw profile")
+        );
+        Ok(())
+    }
 }

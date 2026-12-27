@@ -306,7 +306,9 @@ mod tests_local {
 
     fn pair(path: &str) -> Result<(u64, u64)> {
         let bytes = fs::read_to_string(path)?;
-        let (a, b) = bytes.split_once(' ').unwrap();
+        let (a, b) = bytes
+            .split_once(' ')
+            .ok_or_else(|| anyhow::anyhow!("invalid simulated journal"))?;
         Ok((a.parse()?, b.parse()?))
     }
 
@@ -459,6 +461,12 @@ mod tests_local {
                     ("handoff-local-ack-1", "restored") => Some("handoff-restored-0.wdb"),
                     ("handoff-offline-ack-1", "stale") => Some("handoff-stale-backup.wdb"),
                     ("handoff-offline-ack-1", "binary") => Some("binaries/admin"),
+                    ("handoff-local-ack-1", "second-restored") => Some("handoff-restored-1023.wdb"),
+                    ("handoff-offline-ack-1", "second-binary") => Some("binaries/coordinator"),
+                    ("handoff-offline-ack-1", "second-stale") => {
+                        Some("handoff-stale-journal-backup.wdb")
+                    }
+                    ("handoff-offline-ack-1", "original-journal") => Some("handoff-journal-0.wdb"),
                     _ => None,
                 };
                 if let Some(file) = file {
@@ -474,6 +482,19 @@ mod tests_local {
     #[test]
     fn offline_combined_drill_keeps_receipts_and_retires_temporary_files() -> Result<()> {
         drill("transcript")
+    }
+    #[test]
+    fn offline_handoff_rechecks_the_other_slot_and_selected_executable() -> Result<()> {
+        drill("transcript")?;
+        for marker in [
+            "second-binary",
+            "second-restored",
+            "second-stale",
+            "original-journal",
+        ] {
+            drill(marker)?;
+        }
+        Ok(())
     }
 
     #[test]
@@ -526,7 +547,20 @@ echo inert > "$2/debug/incident-recovery-consumer"
                     "preserved bytes changed: {}",
                     output.join("handoff-restored-0.wdb").display()
                 ),
-                "binary" => "incident executable changed during qualification".to_owned(),
+                "binary" | "second-binary" => {
+                    "incident executable changed during qualification".to_owned()
+                }
+                "second-restored" | "second-stale" | "original-journal" => {
+                    let expected = match marker {
+                        "second-restored" => "handoff-restored-1023.wdb",
+                        "second-stale" => "handoff-stale-journal-backup.wdb",
+                        _ => "handoff-journal-0.wdb",
+                    };
+                    format!(
+                        "preserved bytes changed: {}",
+                        output.join(expected).display()
+                    )
+                }
                 _ => unreachable!(),
             };
             assert_eq!(result.err().map(|e| e.to_string()), Some(reason.clone()));

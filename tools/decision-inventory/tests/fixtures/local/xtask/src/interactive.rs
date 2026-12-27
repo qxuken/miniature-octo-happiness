@@ -14,6 +14,33 @@ mod tests_local {
     }
 
     #[test]
+    fn expired_close_stops_and_joins_the_worker_even_without_a_kill_request() -> Result<()> {
+        let mut child = session(None)?;
+        let stop = child.stop.clone();
+        let observed = stop.clone();
+        child.worker = Some(thread::spawn(move || {
+            let bound = Instant::now() + Duration::from_secs(2);
+            while !observed.load(Ordering::Relaxed) && Instant::now() < bound {
+                thread::sleep(TICK);
+            }
+            Ok(Report {
+                cleanup_verified: true,
+                ..Report::default()
+            })
+        }));
+        // The first poll is before the deadline. The next one expires.
+        CLOSE_AT.set(Some((Instant::now(), 0)));
+        let result = child.close(false);
+        assert_eq!(CLOSE_AT.take().map(|(_, polls)| polls), Some(2));
+        assert_eq!(
+            result.err().map(|e| e.to_string()).as_deref(),
+            Some("interactive process exceeded exit deadline")
+        );
+        assert!(stop.load(Ordering::Relaxed));
+        Ok(())
+    }
+
+    #[test]
     fn supervisor_close_only_requests_a_stop_for_forced_exit() -> Result<()> {
         for kill in [true, false] {
             let child = session(Some(thread::spawn(|| {
@@ -63,5 +90,21 @@ mod tests_local {
             assert_eq!(stop.load(Ordering::Relaxed), attached);
         }
         Ok(())
+    }
+}
+
+thread_local! {
+    static CLOSE_AT: std::cell::Cell<Option<(Instant, usize)>> = const { std::cell::Cell::new(None) };
+}
+
+fn close_clock() -> Instant {
+    let Some((start, polls)) = CLOSE_AT.get() else {
+        return Instant::now();
+    };
+    CLOSE_AT.set(Some((start, polls + 1)));
+    if polls == 0 {
+        start
+    } else {
+        start + 2 * CLOSE_WAIT
     }
 }

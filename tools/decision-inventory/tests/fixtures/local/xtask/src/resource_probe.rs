@@ -3,6 +3,12 @@ mod tests_local {
     use super::*;
 
     #[test]
+    fn probe_labels_identify_the_requested_instrumentation() {
+        assert_eq!(Probe::Growth.name(), "growth");
+        assert_eq!(Probe::Cache.name(), "cache");
+    }
+
+    #[test]
     fn cache_report_emits_every_counter_and_all_four_index_measurements() {
         let source = include_str!("../../src/storage/codec.rs").to_owned();
         let result = cache_text(source);

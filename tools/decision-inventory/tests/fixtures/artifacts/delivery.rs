@@ -44,6 +44,13 @@ mod tests_artifacts {
         for broken in [r#"[1,]"#, r#"{"a":true,}"#, r#"{"a":[42,}"#] {
             assert!(json(broken.as_bytes()).is_err());
         }
+        for (broken, diagnostic) in [
+            ("[1,", "EOF"),
+            (r#"{"k":2,"#, "EOF"),
+            (r#"{"k":]"#, "expected value"),
+        ] {
+            assert!(json(broken.as_bytes()).is_err_and(|e| e.to_string().contains(diagnostic)));
+        }
     }
 
     #[test]

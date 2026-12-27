@@ -345,7 +345,10 @@ impl<'ast> Visit<'ast> for Edits {
                     && let syn::Pat::Ident(name) = &t.elems[0]
                     && name.subpat.is_none()
                     && name.by_ref.is_none()
-                    && matches!(name.ident.to_string().as_str(), "arg" | "parent")
+                    && matches!(
+                        name.ident.to_string().as_str(),
+                        "arg" | "parent" | "v" | "key"
+                    )
                 {
                     for id in [
                         site,
@@ -592,6 +595,7 @@ fn offline_inputs(file: &str, src: &str) -> String {
             &[("std::env::args()", "fixture_args()", 1)]
         }
         "xtask/src/supervise.rs" if cfg!(unix) => return supervisor_inputs::adapt(src),
+        "xtask/src/interactive.rs" if cfg!(unix) => return supervisor_inputs::interactive(src),
         "xtask/src/probe.rs" if cfg!(unix) => return probe_inputs::adapt(src),
         "xtask/src/support.rs" if cfg!(unix) => {
             return artifact_inputs::adapt(file, &supervisor_inputs::capture(src));
@@ -625,6 +629,17 @@ fn offline_inputs(file: &str, src: &str) -> String {
             ),
         ],
         "xtask/src/faults.rs" => &[
+            (r#"cfg!(target_os = "linux")"#, "simulated::linux()", 1),
+            (
+                r#"Path::new("/seed/package")"#,
+                r#"&run.root.join("package")"#,
+                1,
+            ),
+            (
+                r#"Path::new("/seed/inputs")"#,
+                r#"&run.root.join("inputs")"#,
+                1,
+            ),
             ("env::vars()", "vars()", 1),
             ("supervise::run(&request)", "simulated::run(&request)", 2),
             (
@@ -719,7 +734,14 @@ fn offline_faults_redirect_both_dispatches_and_the_full_volume_path() {
     assert!(!out.contains("/faults/case"));
     assert!(!out.contains("env::vars()"));
     assert_eq!(out.find("let exercise_pid"), src.find("let exercise_pid"));
-    for needle in ["supervise::run(", "/faults/case", "env::vars()"] {
+    for needle in [
+        "supervise::run(",
+        "/faults/case",
+        "env::vars()",
+        "/seed/package",
+        "/seed/inputs",
+        r#"cfg!(target_os = "linux")"#,
+    ] {
         let changed = src.replacen(needle, "changed", 1);
         assert!(
             std::panic::catch_unwind(|| offline_inputs("xtask/src/faults.rs", &changed)).is_err()
@@ -733,6 +755,13 @@ fn consumer_and_controller_boundaries_reject_stale_inputs() {
     for (file, input) in [
         ("tools/resource-envelope/build.rs", "println!"),
         ("xtask/src/check.rs", "std::env::current_exe()"),
+        ("xtask/src/check.rs", "println!(\n            \"{}\","),
+        ("xtask/src/mutations.rs", "println!(\"{}\", c.name);"),
+        ("xtask/src/main.rs", "Cli::parse()"),
+        ("xtask/src/main.rs", "std::process::exit(1)"),
+        ("xtask/src/main.rs", "run.capture("),
+        ("tools/atomic-model/src/main.rs", "std::env::args()"),
+        ("tools/atomic-model/src/budget.rs", "std::env::args()"),
         ("xtask/src/fuzz.rs", r#"cfg!(target_os = "linux")"#),
         (
             "tools/replica-progress-fixture/src/main.rs",
@@ -781,8 +810,20 @@ fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
         out = out.replace(input, &format!("{replacement:width$}", width = input.len()));
     };
     match file {
+        "tools/atomic-model/src/main.rs" | "tools/atomic-model/src/budget.rs" => {
+            replace("std::env::args()", "model_args()")
+        }
+        "xtask/src/main.rs" if cfg!(unix) => {
+            replace("Cli::parse()", "dry_cli()");
+            replace("std::process::exit(1)", "dry_exit(1)");
+            replace("run.capture(", "run.tracked(");
+        }
         "xtask/src/check.rs" if cfg!(unix) => {
-            replace("std::env::current_exe()", "tests_artifacts::tool()")
+            replace("std::env::current_exe()", "tests_artifacts::tool()");
+            replace("println!(\n            \"{}\",", "planned( \n");
+        }
+        "xtask/src/mutations.rs" if cfg!(unix) => {
+            replace("println!(\"{}\", c.name);", "listed(&c.name);")
         }
         "xtask/src/fuzz.rs" if cfg!(unix) => {
             replace(r#"cfg!(target_os = "linux")"#, "tests_artifacts::linux()")
@@ -997,11 +1038,26 @@ fn instrument(root: &Path, inventory: &Value, target: &str) -> Vec<(String, Stri
 // The serialization experiment's optional counters require a separate
 // patched engine. Exercise its ordinary consumer against this checkout.
 fn features(manifest: &str, args: &[&str]) -> Option<&'static str> {
-    // The native drill checks the feature-free consumer before doing any I/O.
+    // Native drills and the base envelope check their feature-free engine
+    // before doing any I/O. Only the compound driver needs fault injection.
     (manifest != "tools/serialization-scale/Cargo.toml"
+        && !args.contains(&"weekend-resource-envelope")
         && !args.contains(&"native_faults")
         && !args.contains(&"native_quota"))
     .then_some("--all-features")
+}
+
+#[test]
+fn envelope_launch_uses_the_unmodified_feature_guard() {
+    let manifest = "tools/resource-envelope/Cargo.toml";
+    assert_eq!(
+        features(manifest, &["--bin", "weekend-resource-envelope"]),
+        None
+    );
+    assert_eq!(
+        features(manifest, &["--bin", "weekend-compound-resource"]),
+        Some("--all-features")
+    );
 }
 
 const TARGETS: &[(&str, &str, &[&str])] = &[
@@ -1148,7 +1204,7 @@ const TARGETS: &[(&str, &str, &[&str])] = &[
 #[test]
 #[ignore = "builds separate instrumented test binaries"]
 fn observe_tooling() {
-    observe(None);
+    observe(None, &[]);
 }
 
 fn observation_directory(target: Option<&str>) -> &'static str {
@@ -1172,7 +1228,8 @@ fn preview_observations_are_separate_and_require_exact_targets() {
 
 // A development run can consume one fresh target directly in memory. It
 // never writes a report or invalidates the full campaign's observations.
-fn observe(only: Option<&str>) -> Value {
+fn observe(only: Option<&str>, inputs: &[&str]) -> Value {
+    assert!(inputs.is_empty() || only.is_some());
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
@@ -1228,6 +1285,7 @@ fn observe(only: Option<&str>) -> Value {
         let mut cmd = command(manifest, "test", args);
         cmd.args(args).args(["--", "--test-threads=3"]);
         let isolated: &[&str] = match target {
+            _ if !inputs.is_empty() => inputs,
             FUZZ => &[
                 "namespace::replay_namespace",
                 "tests_local::packed_images_distinguish_capacity_and_history",
@@ -1254,6 +1312,16 @@ fn observe(only: Option<&str>) -> Value {
                 "{text}"
             );
             cmd.args(["--skip", witness]);
+        }
+        if !inputs.is_empty() {
+            // An exact input preview is a subset even if its caller
+            // accidentally lists all tests. Never run or report it as a suite.
+            println!("{target} {} exact preview inputs passed", inputs.len());
+            suites.insert(target.to_owned(), inputs.len());
+            for (path, src) in originals {
+                fs::write(copy.join(path), src).unwrap();
+            }
+            continue;
         }
         // This one reads the actual source and checks the exact mutation
         // selectors. It must run in the unmodified workspace suite.
@@ -1431,7 +1499,13 @@ mod obligations;
 
 #[test]
 fn while_binding_observes_one_pull_and_never_infers_exit_from_break() {
-    for (pat, expected) in [("Some(parent)", 2), ("Some(1)", 0), ("Some(parent @ 1)", 0)] {
+    for (pat, expected) in [
+        ("Some(parent)", 2),
+        ("Some(v)", 2),
+        ("Some(key)", 2),
+        ("Some(1)", 0),
+        ("Some(parent @ 1)", 0),
+    ] {
         let src = format!("fn f(){{ while let {pat} = stack.pop() {{ break; }} }}");
         let mut e = Edits::default();
         for (i, (kind, token)) in [("while", "while"), ("pattern_test", "let")]

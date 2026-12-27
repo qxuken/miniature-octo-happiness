@@ -391,6 +391,9 @@ mod changing_file {
 }
 
 #[cfg(all(test, unix))]
+use transcript::pause;
+
+#[cfg(all(test, unix))]
 mod transcript {
     use super::*;
     use crate::supervise::Report;
@@ -401,6 +404,16 @@ mod transcript {
     type Reply = (Report, String);
     thread_local! {
         static REPLIES: RefCell<Option<VecDeque<Reply>>> = const { RefCell::new(None) };
+    }
+
+    thread_local! {
+        static WAITS:RefCell<Option<Vec<Duration>>> = const { RefCell::new(None) };
+    }
+    pub(super) fn pause(interval: Duration) {
+        WAITS.with_borrow_mut(|waits| match waits {
+            Some(waits) => waits.push(interval),
+            None => std::thread::sleep(interval),
+        })
     }
 
     pub(super) fn go(request: &Request) -> Result<Report> {
@@ -714,6 +727,35 @@ mod transcript {
             let record = prior_record(&path).unwrap();
             assert_eq!(record.local.revision, Some(8));
             assert_eq!(record.follower.revision, Some(6));
+        }
+
+        #[test]
+        fn monitor_waits_only_between_polls_and_writes_both_receipts() -> Result<()> {
+            let tmp = Scratch::new(&std::env::temp_dir(), "monitor-interval")?;
+            let mut opts = options(tmp.path());
+            opts.interval_ms = Some(155);
+            opts.samples = Some(2);
+            let replies=(0..2).flat_map(|_| [
+                (clean(), description(8,ID)),
+                (clean(), format!("local verified_revision=8\nfollower durable_revision=6 stream={STREAM} digest={DIGEST}")),
+                (clean(), description(8,ID)),
+            ]);
+            let mut output = Vec::new();
+            WAITS.set(Some(Vec::new()));
+            let result = scripted(replies, || monitor::run(&opts, 2, &mut output));
+            assert!(result.is_ok());
+            assert_eq!(WAITS.take(), Some(vec![Duration::from_millis(155)]));
+            let rows = std::str::from_utf8(&output)?
+                .lines()
+                .map(|line| crate::delivery::json(line.as_bytes()))
+                .collect::<Result<Vec<_>>>()?;
+            assert_eq!(rows.len(), 2);
+            for (row, n) in rows.iter().zip([1, 2]) {
+                assert_eq!(row["sample"], n);
+                assert_eq!(row["accepted"], true);
+                assert_eq!(row["revision_gap"], 2);
+            }
+            Ok(())
         }
 
         #[test]

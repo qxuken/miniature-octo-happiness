@@ -68,4 +68,36 @@ mod tests_artifacts {
         assert_eq!(fs::read_to_string(root.join("target"))?, "ordinary file");
         Ok(())
     }
+
+    #[test]
+    fn all_candidates_must_be_disjoint_from_the_running_executable_and_tracked_files() -> Result<()>
+    {
+        let tmp = Scratch::new(&std::env::temp_dir(), "cleanup-overlap")?;
+        let root = tmp.path();
+        let debug = root.join("target/debug");
+        let release = root.join("target/release");
+        fs::create_dir_all(&debug)?;
+        fs::create_dir(&release)?;
+        let safe = root.join("target/xtask/driver");
+        assert_eq!(plan(root, "", false, &safe)?, [debug, release.clone()]);
+        for (tracked, task, reason) in [
+            (
+                "target/release/keep.rs",
+                safe,
+                "tracked source in cleanup path",
+            ),
+            (
+                "",
+                release.join("driver"),
+                "cleanup would remove the running task or repository",
+            ),
+        ] {
+            let result = plan(root, tracked, false, &task);
+            assert_eq!(
+                result.err().map(|e| e.to_string()),
+                Some(format!("{reason}: {}", release.display()))
+            );
+        }
+        Ok(())
+    }
 }

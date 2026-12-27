@@ -152,6 +152,8 @@ fn protected_region(d: &Value) -> bool {
     let line = loc["line"].as_u64().unwrap();
     match loc["file"].as_str().unwrap() {
         "probe/rust/src/lib.rs" => protected_probe_site(d),
+        // Exercise the CLI switches without omitting a worker join.
+        "tools/atomic-model/src/main.rs" => d["kind"] == "for_iteration",
         "tools/soak/src/main.rs" => (194..=251).contains(&line),
         "tools/resource-envelope/src/compound.rs" => matches!(line,823..=846 | 884..=889),
         _ => false,
@@ -166,6 +168,19 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
     }
     if !test.contains("::") {
         return false;
+    }
+    if file == "tools/quota/windows_identity.rs" {
+        return cfg!(unix)
+            && matches!(
+                (target, test),
+                (
+                    "xtask::xtask",
+                    "windows_quota::identity::tests_local::offline_identity"
+                ) | (
+                    "weekend-resource-envelope::weekend-compound-resource",
+                    "space::quota_token::identity::tests_local::offline_identity"
+                )
+            );
     }
     if file == "tools/sqlite-baseline/src/arrivals.rs" && owner == "begin" {
         match target {
@@ -186,6 +201,17 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
     }
     match target {
         "weekend-atomic-model::weekend-atomic-model" => {
+            if owner == "main" {
+                return file == "tools/atomic-model/src/main.rs"
+                    && matches!(
+                        test,
+                        "tests_local::shared_release" | "tests_local::dispatch_rollback_control"
+                    );
+            }
+            if owner == "check" {
+                return file == "tools/atomic-model/src/ffi.rs"
+                    && test == "ffi::tests_local::refund_and_release_after_quiescence";
+            }
             test.split("::").any(|part| part == "tests_local")
                 && matches!(
                     (file, owner),
@@ -196,7 +222,8 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
         "weekend-atomic-model::budget" => {
             test.starts_with("tests_local::")
                 && file == "tools/atomic-model/src/budget.rs"
-                && matches!(owner, "admit" | "usage")
+                && (matches!(owner, "admit" | "usage")
+                    || (owner == "main" && test == "tests_local::competing_reservations"))
         }
         "weekend-replicate::live_month" => {
             file == "apps/weekend-replicate/examples/live_month/native.rs"
@@ -356,6 +383,9 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                         && test == "sim::exact_history_and_samples_with_and_without_pacing"))
         }
         "xtask::xtask" => {
+            if cfg!(unix) && file == "xtask/src/main.rs" && matches!(owner, "main" | "execute") {
+                return test == "tests_local::dry_run_dispatch_reports_only_failed_commands";
+            }
             if file == "tools/sqlite-baseline/src/workload.rs" {
                 return owner == "expected"
                     && test
@@ -702,12 +732,14 @@ fn single_binding(d: &Value) -> bool {
 fn edit(site: usize, d: &Value, e: &mut Edits, has_error: bool) -> Option<(&'static str, usize)> {
     let inputs = d["conditions"].as_array().unwrap();
     let first = span(&inputs[0]);
-    // Generic serde visitors may borrow their error type from the input.
-    if d["owner"]
-        .as_str()
-        .unwrap()
-        .split("::")
-        .any(|s| matches!(s, "visit_map" | "visit_seq"))
+    // A visitor's error can borrow from the input. Boolean controls and
+    // binding gates operate after decoding and need no 'static error type.
+    if d["kind"] == "try_propagation"
+        && d["owner"]
+            .as_str()
+            .unwrap()
+            .split("::")
+            .any(|s| matches!(s, "visit_map" | "visit_seq"))
     {
         return None;
     }
@@ -837,6 +869,12 @@ fn fixture_prefix(target: &str) -> Option<&'static str> {
 // The same included helper must be available in all three replay families.
 fn fixture_module(target: &str, prefix: &str, file: &str) -> bool {
     file.starts_with(prefix)
+        || (cfg!(unix)
+            && file == "tools/quota/windows_identity.rs"
+            && matches!(
+                target,
+                "xtask::xtask" | "weekend-resource-envelope::weekend-compound-resource"
+            ))
         || (target == super::FUZZ && super::fuzz_include(file))
         || (target == "monthly-workload::monthly-workload" && file == "examples/support/study.rs")
 }
@@ -864,6 +902,7 @@ fn prepare(
     review: &Value,
     observations: &Value,
     target: &str,
+    open_only: bool,
 ) -> (Vec<Case>, Vec<(PathBuf, String)>) {
     let mut changes = BTreeMap::<&str, Edits>::new();
     let mut arms = BTreeMap::new();
@@ -882,6 +921,9 @@ fn prepare(
         if d["target"] != target || r["tooling_tier"] != "A" {
             continue;
         }
+        if open_only && r["disposition"] != "G" {
+            continue;
+        }
         let pinned = required(r);
         if pinned.is_none() && r["disposition"] != "G" {
             continue;
@@ -892,6 +934,7 @@ fn prepare(
             || (file == "xtask/src/faults.rs"
                 && d["owner"] == "macos_filesystem"
                 && d["kind"] == "if")
+            || (file == "xtask/src/macos_volume.rs" && d["owner"] == "stat" && d["kind"] == "if")
         {
             assert!(pinned.is_none());
             continue;
@@ -1238,6 +1281,29 @@ fn exercise_campaign(reviewed_only: bool, ledger: &str) {
     run_campaign(reviewed_only, ledger, None);
 }
 
+fn preview_inputs(raw: &str) -> Vec<&str> {
+    let names = raw.split(',').collect::<Vec<_>>();
+    let mut unique = BTreeSet::new();
+    for name in &names {
+        assert!(
+            name.split("::")
+                .all(|part| !part.is_empty()
+                    && part.chars().all(|c| c.is_alphanumeric() || c == '_'))
+                && unique.insert(name),
+            "invalid or duplicate exact test name {name:?}"
+        );
+    }
+    names
+}
+
+#[test]
+fn preview_input_names_cannot_change_the_test_command() {
+    assert_eq!(preview_inputs("a::one,b::two"), ["a::one", "b::two"]);
+    for bad in ["", "--ignored", "a::", "a,,b", "a,a", "a, b", "x\ny"] {
+        assert!(std::panic::catch_unwind(|| preview_inputs(bad)).is_err());
+    }
+}
+
 fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
     let loops = ledger == loops::LEDGER;
     let flow = ledger == propagation::LEDGER || loops;
@@ -1249,8 +1315,20 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
     let inv = read(&r1.join("review/inventory.json"));
     let review = read(&r1.join("review/review.json"));
     let fresh = preview.as_ref().filter(|p| p.fresh);
+    let selected = fresh.and_then(|p| {
+        let value = std::env::var_os("WDB_PREVIEW_INPUTS")?;
+        assert!(
+            p.pinned_test.is_none(),
+            "pinned previews require full observations"
+        );
+        Some(value.into_string().unwrap())
+    });
+    let open_only = selected.is_some();
     let obs = match fresh {
-        Some(p) => super::observe(Some(p.target.as_deref().expect("set WDB_PREVIEW_TARGET"))),
+        Some(p) => super::observe(
+            Some(p.target.as_deref().expect("set WDB_PREVIEW_TARGET")),
+            &selected.as_deref().map(preview_inputs).unwrap_or_default(),
+        ),
         None => read(
             &r1.join("observed")
                 .join(profile())
@@ -1345,7 +1423,7 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
             continue;
         }
         let (mut cases, originals) = if loops {
-            loops::prepare(&copy, &inv, &review, &obs, target)
+            loops::prepare(&copy, &inv, &review, &obs, target, open_only)
         } else if flow {
             propagation::prepare(
                 &copy,
@@ -1354,9 +1432,10 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
                 &obs,
                 target,
                 debug.as_ref().unwrap_or(&obs),
+                open_only,
             )
         } else {
-            prepare(&copy, &inv, &review, &obs, target)
+            prepare(&copy, &inv, &review, &obs, target, open_only)
         };
         if reviewed_only {
             cases.retain(|c| c.required);
@@ -1420,14 +1499,18 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
         println!("{} measurements for {target}", measured.len());
         rows.extend(measured);
     }
-    assert!(!rows.is_empty());
     if preview.is_some() {
         for row in &rows {
             println!("preview {row}");
         }
         fs::remove_dir_all(copy).unwrap();
+        assert!(
+            !rows.is_empty(),
+            "no eligible trial matched these preview inputs"
+        );
         return;
     }
+    assert!(!rows.is_empty());
     let seen = rows
         .iter()
         .map(|row| row["id"].as_str().unwrap())
@@ -1658,6 +1741,12 @@ impl Runner<'_> {
             .env("TMPDIR", &temp)
             .env_remove("WDB_REPLAY_SITE")
             .env_remove("RUST_BACKTRACE");
+        if test.starts_with("discovery::tests_local::") {
+            // During observation the sample lives in the OS temp tree.
+            // During replay it lives below the real repository. Keep Git
+            // from treating an archive fixture as part of that worktree.
+            command.env("GIT_CEILING_DIRECTORIES", temp.canonicalize().unwrap());
+        }
         if let Some(raw) = choice {
             command.env("WDB_REPLAY_SITE", raw);
         }
@@ -1713,6 +1802,7 @@ impl Runner<'_> {
         });
         println!("{count} exact baselines passed");
         let mut results = vec![];
+        let mut lost = vec![];
         let pending = queue(cases.iter(), |c| c.tests.iter().any(|t| disk_heavy(t)));
         std::thread::scope(|scope| {
             let mut workers = vec![];
@@ -1720,6 +1810,7 @@ impl Runner<'_> {
                 let pending = &pending;
                 let worker = scope.spawn(move || {
                     let mut rows = vec![];
+                    let mut failures = vec![];
                     while let Some(c) = pending(lane) {
                         if c.change == "loop" {
                             rows.push(witness(c, loops::complete, |test| {
@@ -1749,8 +1840,11 @@ impl Runner<'_> {
                                     continue;
                                 }
                                 let status = self.run(test, Some(&key), &format!("case{lane}"));
-                                if c.required {
-                                    assert_eq!(status, "assertion", "lost {key} for {test}");
+                                if c.required && status != "assertion" {
+                                    failures.push(format!(
+                                        "{} {key} {change} for {test}: {status}",
+                                        inv["decisions"][c.site]["id"]
+                                    ));
                                 }
                                 trials.push(json!([test, status]));
                                 if status == "assertion" {
@@ -1771,21 +1865,28 @@ impl Runner<'_> {
                             // panic in debug but reach an assertion in release.
                             // Explore both directions before choosing a common
                             // control. A reviewed replay still runs one.
-                            if (detected && (c.required || c.change != "redirect"))
+                            if c.required
+                                || (detected && c.change != "redirect")
                                 || inactive.len() == c.tests.len()
                             {
                                 break;
                             }
                         }
                     }
-                    rows
+                    (rows, failures)
                 });
                 workers.push(worker);
             }
             for w in workers {
-                results.extend(w.join().unwrap());
+                let (rows, failures) = w.join().unwrap();
+                results.extend(rows);
+                lost.extend(failures);
             }
         });
+        // A changed fixture may invalidate several controls. Show all of
+        // them in one run, before any measurements can be accepted.
+        lost.sort();
+        assert!(lost.is_empty(), "lost assertion controls: {lost:#?}");
         results.sort_by(|a, b| {
             a["id"]
                 .as_str()

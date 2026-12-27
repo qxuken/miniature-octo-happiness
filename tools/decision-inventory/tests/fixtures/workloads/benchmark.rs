@@ -100,6 +100,18 @@ pub(crate) mod tests_workloads {
             check(&report).ok().map(|r| r["runs"].clone()),
             Some(json!(2))
         );
+        let build = &report["commands"][2];
+        assert_eq!(successful_command(root, build, "build").ok(), Some(1.0));
+        let stderr = root.join("build.stderr.log");
+        fs::write(&stderr, "extra")?;
+        assert_eq!(
+            successful_command(root, build, "build")
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("benchmark build stderr transcript length mismatch")
+        );
+        fs::write(stderr, "")?;
         for (index, reason) in [
             (2, "missing benchmark build target"),
             (4, "benchmark sample 2 used different arguments"),
@@ -194,6 +206,7 @@ file_compaction_without_retention,1,1,4");}
         assert_eq!(result.as_ref().err().map(|e| format!("{e:#}")), None);
         let report = crate::delivery::read_json(&output.join("evidence.json")).unwrap();
         assert_eq!(report["passed"], true);
+        assert_eq!(report["raw_csv_sha256"].as_array().map(Vec::len), Some(2));
         assert_eq!(report["benchmark_source_sha256"], sha(&source).unwrap());
         assert_eq!(
             report["benchmark_binary_sha256"],

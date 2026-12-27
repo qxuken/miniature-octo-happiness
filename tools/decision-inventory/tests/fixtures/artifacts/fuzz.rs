@@ -258,4 +258,50 @@ esac"#,
         }
         Ok(())
     }
+
+    #[test]
+    fn a_replayed_campaign_requires_the_second_stream_dirty_log_and_last_target() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "fuzz-records")?;
+        let tree = tmp.path();
+        let (_, revision) = receipts(tree)?;
+        let root = tree.join("receipts/fuzz");
+        let evidence = crate::delivery::read_json(&root.join("evidence.json"))?;
+        let commands = evidence["commands"].as_array().unwrap();
+        let check = || successful_command(&root, commands, "source");
+        assert_eq!(check()?["stderr"], "source.stderr.log");
+        let stderr = root.join("source.stderr.log");
+        fs::write(&stderr, "x")?;
+        assert_eq!(
+            check().err().map(|e| e.to_string()).as_deref(),
+            Some("fuzz command transcript mismatch source")
+        );
+        fs::write(stderr, "")?;
+
+        let replay = || verify(&root, &revision, tree);
+        let result = replay()?;
+        assert_eq!(result["targets"]["a"]["completed_runs"], 4);
+        assert_eq!(result["targets"]["b"]["completed_runs"], 5);
+
+        // Keep byte counts and the process report consistent. The identity
+        // comparison must still reject a nonempty dirty transcript.
+        let mut changed = evidence;
+        let row = changed["commands"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|r| r["name"] == "dirty")
+            .unwrap();
+        row["supervision"]["stdout_bytes"] = json!(1);
+        fs::write(
+            root.join("dirty.process.json"),
+            row["supervision"].to_string(),
+        )?;
+        fs::write(root.join("dirty.stdout.log"), "x")?;
+        fs::write(root.join("evidence.json"), changed.to_string())?;
+        assert_eq!(
+            replay().err().map(|e| e.to_string()).as_deref(),
+            Some("fuzz identity transcript mismatch")
+        );
+        Ok(())
+    }
 }

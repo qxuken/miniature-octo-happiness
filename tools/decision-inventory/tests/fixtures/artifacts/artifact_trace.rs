@@ -260,6 +260,9 @@ build)
     /bin/mkdir -p "$8/release"
     printf 'target: %s/examples/rust_package/src/main.rs\n' "$PWD" > "$8/consumer.d"
     printf 'other: %s/examples/rust_package/Cargo.toml\n' "$PWD" > "$8/release/other.d"
+    if [ -f "$FIXTURE/original" ]; then
+        printf 'target: %s/src/lib.rs\\n' "$FIXTURE" > "$8/$(/bin/cat "$FIXTURE/original")"
+    fi
     /bin/cp "$FIXTURE/bin/client" "$8/release/private-rust-consumer" ;;
 *) exit 1 ;;
 esac"#,
@@ -294,6 +297,7 @@ esac"#,
             &format!(
                 r#"test -f "$1"; test "$3" = "$WEEKEND_DB_SOURCE_ID"
 printf '{loader}: %s/relocated-package/%s\n' "$PWD" "$LIBRARY" >&2
+if [ -f "$FIXTURE/change-source" ]; then printf changed > "$FIXTURE/alternate/$LIBRARY"; fi
 exec /bin/cat "$FIXTURE/transcript""#
             ),
         )?;
@@ -455,6 +459,66 @@ exec /bin/cat "$FIXTURE/transcript""#
         assert_eq!(deps, expected);
         Ok(())
     }
+    #[test]
+    fn a_relocated_trace_rechecks_the_source_package_and_all_compiler_inputs() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "trace-drift")?;
+        let root = tmp.path();
+        let (driver, pkg) = trace_package(root)?;
+        let source = root.join("alternate");
+        copy_tree(&pkg, &source)?;
+        let attempt = |name: &str| {
+            run(
+                &driver,
+                Options {
+                    package: Some(pkg.clone()),
+                    source_package: Some(source.clone()),
+                    output: root.join(name),
+                    odin: None,
+                    docker_image: None,
+                    worker: false,
+                },
+            )
+        };
+        assert_eq!(attempt("clean").err().map(|e| e.to_string()), None);
+        // Exercise both positions regardless of directory enumeration order.
+        for (name, file) in [("flat", "consumer.d"), ("nested", "release/other.d")] {
+            fs::write(root.join("original"), file)?;
+            let expected = dunce::canonicalize(root)?
+                .join(name)
+                .join("cargo-target")
+                .join(file);
+            assert_eq!(
+                attempt(name).err().map(|e| e.to_string()),
+                Some(format!(
+                    "compiler consumed original checkout: {}",
+                    expected.display()
+                ))
+            );
+        }
+        fs::remove_file(root.join("original"))?;
+        fs::write(root.join("change-source"), "")?;
+        assert_eq!(
+            attempt("changed").err().map(|e| e.to_string()).as_deref(),
+            Some("package inventory or payload mismatch")
+        );
+        fs::remove_file(root.join("change-source"))?;
+        fs::write(
+            source.join("rust-source/examples/rust_package/Cargo.toml"),
+            "[package]\npublish=true",
+        )?;
+        let mut manifest = delivery::read_json(&source.join("manifest.json"))?;
+        manifest["sha256"] = json!(inventory(&source, &["manifest.json"])?);
+        write_json(&source.join("manifest.json"), &manifest)?;
+        assert_eq!(
+            attempt("publishable")
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("packaged Rust crate must declare publish=false")
+        );
+        Ok(())
+    }
+
     #[test]
     fn offline_relocation_rejects_mismatched_package_and_publishable_manifest() -> Result<()> {
         let tmp = Scratch::new(&std::env::temp_dir(), "trace-mismatch")?;

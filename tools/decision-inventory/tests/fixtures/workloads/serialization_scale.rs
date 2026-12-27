@@ -163,16 +163,29 @@ mod tests_workloads {
     fn offline_worker_records_configuration_even_when_the_first_build_fails() -> Result<()> {
         let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "scale-worker")?;
         let root = tmp.path();
-        let context = setup(root, "if test \"$1\" = -V;then echo fixture;else exit 1;fi");
-        let source = root.join("src-copy");
-        fs::create_dir(&source)?;
+        let checkout = root.join("checkout");
+        fs::create_dir(&checkout)?;
+        let mut context = setup(
+            &checkout,
+            "if test \"$1\" = -V;then echo fixture;else exit 1;fi",
+        );
+        let source = root.join("archive/src-copy");
+        fs::create_dir_all(&source)?;
         fs::write(source.join("lib.rs"), "fn f(){}")?;
+        context
+            .env
+            .insert("CARGO_HOME".into(), root.join("home").into());
         fs::create_dir_all(root.join("home"))?;
         let config = root.join("home/config.toml");
         fs::write(&config, "[net]\noffline=true\n")?;
-        let ancestor = root.join(".cargo/config.toml");
+        // Give each search root a distinct configuration. A parent of the
+        // source must remain visible independently of the working checkout.
+        let ancestor = root.join("archive/.cargo/config.toml");
         fs::create_dir_all(ancestor.parent().unwrap())?;
         fs::write(&ancestor, "[net]\nretry=1\n")?;
+        let local = checkout.join(".cargo/config");
+        fs::create_dir_all(local.parent().unwrap())?;
+        fs::write(&local, "[net]\nretry=2\n")?;
         let output = root.join("worker-report");
         let result = run(
             &context,
@@ -190,6 +203,10 @@ mod tests_workloads {
         assert_eq!(
             proof["cargo_configuration_sha256"][ancestor.to_str().unwrap()],
             sha(&ancestor)?
+        );
+        assert_eq!(
+            proof["cargo_configuration_sha256"][local.to_str().unwrap()],
+            sha(&local)?
         );
         assert!(proof["workload"].is_null());
         assert_eq!(

@@ -325,6 +325,21 @@ mod tests_artifacts {
             assert_eq!(builds[0]["argv"].as_array().unwrap().len(), 6);
             assert_eq!(builds[1]["argv"][6], "--release");
         }
+        fs::remove_file(root.join("bin/ar"))?;
+        let output = root.join("without-ar");
+        let rejected = run(
+            &driver,
+            Options {
+                skip_odin: true,
+                skip_wgpu: true,
+                output: output.clone(),
+            },
+        );
+        assert_eq!(
+            rejected.err().map(|e| e.to_string()).as_deref(),
+            Some("missing tool ar; select only applicable explicit skips")
+        );
+        assert!(!output.exists());
         Ok(())
     }
     #[test]

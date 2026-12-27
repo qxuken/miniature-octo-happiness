@@ -20,6 +20,41 @@ mod tests_local {
     use crate::tests_local::Scratch;
 
     #[test]
+    fn offline_device_quota_probe_sets_the_owner_and_creates_only_the_probe() {
+        let scratch = Scratch::new("owner-probe");
+        let dir = &scratch.0;
+        let probe = dir.join("probe");
+        IN_PLACE.set(false);
+        super::std::env::KIND.set(Some("ntfs-quota"));
+        run(dir, &probe, "space-quota-probe", &["probe".into()]);
+        super::std::env::KIND.set(None);
+        IN_PLACE.set(true);
+        assert_eq!(quota_token::attempts(), 1);
+        assert_eq!(fs::read(&probe).unwrap(), b"");
+        assert_eq!(names(dir), [probe].into());
+    }
+
+    #[test]
+    fn offline_device_copy_receipts_distinguish_quota_from_disk_full() {
+        use super::storage::Outcome::Partial;
+        IN_PLACE.set(false);
+        for (kind, category, raw, owners) in [
+            ("ntfs-quota", NativeIoCategory::Quota, 1295, 1),
+            ("ntfs-enospc", NativeIoCategory::DiskFull, 112, 0),
+        ] {
+            failure(
+                kind,
+                "backup",
+                Error::Io,
+                (NativeIoOperation::Write, category, raw),
+                Partial(1_048_576),
+            );
+            assert_eq!(quota_token::attempts(), owners);
+        }
+        IN_PLACE.set(true);
+    }
+
+    #[test]
     fn only_compaction_selects_a_hidden_partial_file() {
         let scratch = Scratch::new("partials");
         let dir = &scratch.0;
@@ -635,6 +670,9 @@ mod std {
                 && let Some(value) = KIND.get()
             {
                 return Ok(value.to_owned());
+            }
+            if key == "WEEKEND_PRIVATE_QUOTA_ERRNO" && KIND.get() == Some("ntfs-quota") {
+                return Ok("1295".to_owned());
             }
             ::std::env::var(key)
         }

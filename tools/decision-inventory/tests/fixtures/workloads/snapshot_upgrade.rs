@@ -234,6 +234,59 @@ esac
         fs::write(root.join(FIXTURE), "fn main() {}").unwrap();
         context
     }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn preparation_and_retirement_failures_keep_their_distinct_diagnostics() {
+        for still_present in [false, true] {
+            let tmp =
+                crate::support::Scratch::new(&std::env::temp_dir(), "upgrade-cleanup").unwrap();
+            let root = tmp.path();
+            let context = prepare(root);
+            let bin = root.join("transcripts");
+            script(
+                &bin.join("cli"),
+                r#"test "$1" = describe;echo "file_identity=22222222222222222222222222222222""#,
+            );
+            script(
+                &bin.join("docker"),
+                r#"
+case "$1 $2" in
+   "image inspect") echo different ;;
+   "rm -f") echo "$3" > "$FIXTURES/removed" ;;
+   "volume rm"|"volume ls") exit 0 ;;
+   "ps -a") if test -e "$FIXTURES/still-present";then cat "$FIXTURES/removed";fi ;;
+   *) exit 2 ;;
+esac
+"#,
+            );
+            if still_present {
+                fs::write(bin.join("still-present"), "").unwrap();
+            }
+            let output = root.join("result");
+            let result = run(
+                &context,
+                Options {
+                    output: output.clone(),
+                    historical: "HEAD".into(),
+                    current: "HEAD".into(),
+                    docker_image: Some(format!("sha256:{}", "b".repeat(64))),
+                },
+            );
+            let message = if still_present {
+                "local Docker image identity mismatch; private Docker resource still exists"
+            } else {
+                "local Docker image identity mismatch"
+            };
+            assert_eq!(
+                result.err().map(|e| e.to_string()).as_deref(),
+                Some(message)
+            );
+            let proof = crate::delivery::read_json(&output.join("evidence.json")).unwrap();
+            assert_eq!(proof["docker"]["cleanup_verified"], !still_present);
+            assert_eq!(proof["verified"], false);
+            assert_eq!(proof["private_credentials_retained"], false);
+        }
+    }
     #[test]
     fn duplicated_identity_blocks_the_upgrade_before_the_follower_is_initialized() {
         let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "mixed-identity").unwrap();

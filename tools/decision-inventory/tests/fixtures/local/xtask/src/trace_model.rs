@@ -39,4 +39,28 @@ mod tests_local {
             )
         );
     }
+
+    #[test]
+    fn a_late_invalid_mode_rejects_the_trace_before_reopen_or_formatting() {
+        let mut trace = Trace {
+            version: 2,
+            cells: Vec::new(),
+        };
+        assert_eq!(trace.expected().ok().as_deref(), Some("\n"));
+        trace.cells.push([12, 0, 0, 0]);
+        assert_eq!(
+            trace.expected().ok().as_deref(),
+            Some("0 12 0 1 [] H=- R=- X=-\n")
+        );
+        trace.cells.push([12, 0, 0, 0]);
+        assert_eq!(
+            trace.expected().ok().as_deref(),
+            Some("0 12 0 1 [] H=- R=- X=-\n1 12 0 1 [] H=- R=- X=-\n")
+        );
+        trace.cells[1] = [1, 0, 0, 2];
+        assert_eq!(
+            trace.validate().err().map(|e| e.to_string()).as_deref(),
+            Some("invalid BEGIN validation mode")
+        );
+    }
 }

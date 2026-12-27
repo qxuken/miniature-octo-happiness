@@ -227,3 +227,34 @@ fn supervisor_transcript_requires_known_boundaries_and_fixed_offsets() {
         assert!(std::panic::catch_unwind(|| adapt(&src.replacen(needle, "changed", 1))).is_err());
     }
 }
+
+// Advance only the clock read by the wait loop, on the fixture's thread.
+// Session creation, polling the worker, requesting stop and joining are real.
+pub(super) fn interactive(src: &str) -> String {
+    let poll = "!worker.is_finished() && Instant::now() < deadline";
+    let scripted = "!worker.is_finished() && close_clock()  < deadline";
+    assert_eq!(poll.len(), scripted.len());
+    assert_eq!(src.matches(poll).count(), 1);
+    src.replace(poll, scripted)
+}
+
+#[test]
+fn close_clock_keeps_the_worker_checks_and_original_deadline() {
+    let src = include_str!("../../../../xtask/src/interactive.rs");
+    let adapted = interactive(src);
+    assert!(syn::parse_file(&adapted).is_ok());
+    for token in [
+        "?",
+        "if ",
+        "while ",
+        "!worker.is_finished()",
+        " < deadline",
+        "Instant::now() + CLOSE_WAIT",
+    ] {
+        assert!(src.match_indices(token).eq(adapted.match_indices(token)));
+    }
+    assert!(
+        std::panic::catch_unwind(|| interactive(&src.replace(" < deadline", " <= deadline")))
+            .is_err()
+    );
+}

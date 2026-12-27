@@ -8,9 +8,11 @@ use syn::{Pat, spanned::Spanned, visit};
 fn independent(pat: &Pat, names: &mut BTreeSet<String>) -> bool {
     match pat {
         Pat::Lit(_) | Pat::Wild(_) | Pat::Path(_) | Pat::Range(_) | Pat::Rest(_) => true,
-        Pat::Ident(p) if p.subpat.is_none() => {
+        Pat::Ident(p) => {
             names.insert(syn::ext::IdentExt::unraw(&p.ident).to_string());
-            true
+            p.subpat
+                .as_ref()
+                .is_none_or(|(_, pat)| independent(pat, names))
         }
         Pat::TupleStruct(t) => t.elems.iter().all(|p| independent(p, names)),
         Pat::Struct(t) => t.fields.iter().all(|f| independent(&f.pat, names)),
@@ -226,6 +228,8 @@ fn only_independent_destinations_can_replace_a_binding_dependent_body() {
 fn dependent_bodies_shadowed_names_and_conditional_arms_need_separate_fixtures() {
     for arms in [
         "Some(x)=>x,None=>0",
+        "whole @ Some(inner)=>inner,None=>0",
+        "whole @ Some(inner)=>whole,None=>0",
         "Some((_, x))=>x,None=>0",
         "Some(x) if good(x)=>1,_=>x",
         "_ if let Some(x) = read()=>x,_=>0",
@@ -237,6 +241,22 @@ fn dependent_bodies_shadowed_names_and_conditional_arms_need_separate_fixtures()
         let i = Index::parse(format!("fn eval(){{match read(){{{arms}}}}}"));
         assert!(i.bodies.is_empty());
     }
+}
+
+#[test]
+fn aliased_ranges_keep_their_binding_on_the_original_arm() {
+    let src = "fn f(){match read(){mode @ 0..=1=>edit(mode),2=>copy(),_=>clear()}}";
+    let mut edits = Edits::default();
+    let at = src.find("match").unwrap();
+    let d = json!({"location":{"start_byte":at,"end_byte":at+5},"alternatives":["range","2","_"]});
+    assert_eq!(
+        Index::parse(src.into()).edit(5, &d, &mut edits),
+        Some(("redirect", 3))
+    );
+    let out = edits.emit(src);
+    syn::parse_file(&out).unwrap();
+    assert_eq!(out.matches("edit(mode)").count(), 1);
+    assert_eq!(out.matches("read()").count(), 1);
 }
 
 #[test]

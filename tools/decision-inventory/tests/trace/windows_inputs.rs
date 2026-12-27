@@ -6,6 +6,9 @@ const FAULTS: &str = "xtask/src/windows_faults.rs";
 const PROCESS: &str = "xtask/src/windows_process.rs";
 const COMPAT: &str = "xtask/src/windows_compatibility.rs";
 const QUOTA: &str = "xtask/src/windows_quota.rs";
+const IDENTITY: &str = "tools/quota/windows_identity.rs";
+const TOKEN: &str = "tools/resource-envelope/src/quota_token.rs";
+const SPACE: &str = "tools/resource-envelope/src/space.rs";
 const VOLUME: &str = "xtask/src/windows_volume.rs";
 
 // Suppress whole native-only blocks, retaining their original byte positions.
@@ -38,6 +41,39 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
         return None;
     }
     let (gates, calls): (&[&str], &[(&str, &str, usize)]) = match file {
+        IDENTITY => (&[], &[("io::Error::last_os_error()", "open_error()", 2)]),
+        TOKEN => (
+            &[],
+            &[
+                ("let mut user =", "let user =", 1),
+                ("io::Error::last_os_error()", "denied()", 1),
+            ],
+        ),
+        SPACE => (
+            &[],
+            &[
+                (
+                    "#[cfg(windows)]\n#[path = \"quota_token.rs\"]",
+                    "#[cfg(test)]   \n#[path = \"quota_token.rs\"]",
+                    1,
+                ),
+                (
+                    "#[cfg(unix)]\n    assert!(matches!(",
+                    "if host_os(){   assert!(matches!(",
+                    1,
+                ),
+                (
+                    "#[cfg(windows)]\n    assert!(matches!(kind.as_str()",
+                    "} else {            assert!(matches!(kind.as_str()",
+                    1,
+                ),
+                (
+                    "#[cfg(windows)]\n    if kind == \"ntfs-quota\"",
+                    "}                   if kind == \"ntfs-quota\"",
+                    1,
+                ),
+            ],
+        ),
         "xtask/src/main.rs" => (
             &[
                 "mod windows_compatibility;",
@@ -166,11 +202,78 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
         ),
         _ => return None,
     };
-    let mut out = src.to_owned();
+    let mut out = if file == SPACE {
+        super::resource_inputs::monitored(file, src).unwrap()
+    } else {
+        src.to_owned()
+    };
     match file {
+        // The SID reader also compiles in the compound fixture. Remove
+        // every FFI operation, including handle construction and copying.
+        // Keep the original return paths and both length comparisons.
+        IDENTITY => {
+            input(
+                &mut out,
+                "use std::{",
+                "pub(crate) fn process_token",
+                "use std::io; ",
+            );
+            input(&mut out, "let mut handle =", "if unsafe", "");
+            input(
+                &mut out,
+                "unsafe { OpenProcessToken(",
+                " == 0",
+                "open_token(access)",
+            );
+            input(
+                &mut out,
+                "Ok(unsafe { OwnedHandle::",
+                "\n}",
+                "Ok(OwnedHandle(access))",
+            );
+            input(&mut out, "let mut storage =", "let mut sid", "");
+            input(
+                &mut out,
+                "// SAFETY: the aligned",
+                "if GetTokenInformation",
+                "{ ",
+            );
+            input(
+                &mut out,
+                "GetTokenInformation(",
+                " == 0",
+                "query_token(token)",
+            );
+            input(
+                &mut out,
+                "let user = (*storage",
+                "if length == ",
+                "let length = sid_length(); ",
+            );
+            input(
+                &mut out,
+                "std::ptr::copy_nonoverlapping(",
+                ";",
+                "copy_sid(&mut sid, length)",
+            );
+        }
+        TOKEN => {
+            input(
+                &mut out,
+                "use std::{",
+                "pub(super) fn set_copy_owner",
+                "use std::io; ",
+            );
+            input(&mut out, "let owner = TOKEN_OWNER", "if unsafe", "");
+            input(
+                &mut out,
+                "unsafe {\n        SetTokenInformation(",
+                " == 0",
+                "assign(user)",
+            );
+        }
         COMPAT => exclude(&mut out, "#[cfg(test)]\nmod tests {", ""),
         QUOTA => {
-            exclude(&mut out, "#[path =", "use crate::{");
             exclude(&mut out, "os::windows::", "path::{Path,");
             exclude(&mut out, "use windows_sys::", "const MIB");
             // Keep the query, short circuit and error handling in verify.
@@ -388,6 +491,18 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
         assert!(after.len() <= before.len());
         out = out.replace(before, &format!("{after:width$}", width = before.len()));
     }
+    if matches!(file, IDENTITY | TOKEN) {
+        for forbidden in [
+            "unsafe",
+            "windows_sys",
+            "ptr::",
+            "as_ptr",
+            "as_mut_ptr",
+            "raw_handle",
+        ] {
+            assert!(!out.contains(forbidden), "{file} {forbidden}");
+        }
+    }
     assert_eq!(out.len(), src.len());
     Some(out)
 }
@@ -553,7 +668,7 @@ pub(super) fn quota_transcript(src: &str) -> String {
     for (old, new, count) in [
         (
             "#[cfg(windows)]\n            let after_reopen = {",
-            "let after_reopen = if owner_mode(){",
+            "let after_reopen = if nt_mode(){",
             1,
         ),
         (
@@ -575,6 +690,72 @@ pub(super) fn quota_transcript(src: &str) -> String {
         body = body.replace(old, &format!("{new:width$}", width = old.len()));
     }
     let mut out = format!("{head}    fn qualify({body}    pub fn run(run:{tail}");
+    // Compile only the owner controller methods exercised with inert
+    // arguments. Its OS tools, owner setup and real write probe stay out.
+    exclude(&mut out, "        const RAISED: u64 =", "        fn quota(");
+    exclude(&mut out, "        fn create_probe(", "        fn free(");
+    exclude(
+        &mut out,
+        "        fn raise(",
+        "    }\n\n    pub fn bounded_fill(",
+    );
+    for (old, new) in [
+        (
+            "#[cfg(windows)]\n    struct OwnerQuota",
+            "#[cfg(test)]   \n    struct OwnerQuota",
+        ),
+        (
+            "#[cfg(windows)]\n    impl OwnerQuota",
+            "#[cfg(test)]   \n    impl OwnerQuota",
+        ),
+        ("owner: windows_quota::Owner,", "owner: ntfs_reply::Owner,"),
+        (
+            "windows_volume::physical_space(data, Capacity::Maintenance)",
+            "ntfs_reply::physical_space(data)",
+        ),
+        (
+            "windows_quota::exhaust(&probe, oracle::MIB)",
+            "ntfs_reply::exhaust(&probe, oracle::MIB)",
+        ),
+        (
+            "crate::windows_process::volume(&output)",
+            "ntfs_reply::host_volume(&output)",
+        ),
+        ("windows_volume::with_volume(", "ntfs_reply::with_volume("),
+    ] {
+        assert_eq!(out.matches(old).count(), 1, "{old}");
+        assert!(new.len() <= old.len());
+        out = out.replace(old, &format!("{new:width$}", width = old.len()));
+    }
+    for (start, end, after) in [
+        (
+            "#[cfg(windows)]\n            {\n                proof[\"host_volume\"]",
+            "{\n                proof",
+            "if plain() ",
+        ),
+        (
+            "#[cfg(target_os = \"macos\")]\n            {\n                proof[\"host_volume\"]",
+            "{\n                proof",
+            "else ",
+        ),
+        (
+            "#[cfg(windows)]\n            ntfs_reply::with_volume(",
+            "ntfs_reply::with_volume(",
+            "if plain() { ",
+        ),
+        (
+            "#[cfg(target_os = \"macos\")]\n            offline_disk::with_volume(",
+            "offline_disk::with_volume(",
+            "} else { ",
+        ),
+        (
+            ";\n            ensure!(\n                sha(&binary)",
+            "ensure!(",
+            ";} ",
+        ),
+    ] {
+        input(&mut out, start, end, after);
+    }
     // Exercise the alternative, file-truncation based headroom path
     // in a private directory. No device or owner APIs are enabled.
     for (start, end, after) in [
@@ -641,16 +822,85 @@ fn simulated_allowance_only_enters_the_maintenance_controller() {
     let src = super::maintenance_transcript(original);
     let out = quota_transcript(&src);
     assert!(syn::parse_file(&out).is_ok());
-    assert!(out.contains("#[cfg(windows)]\n    impl OwnerQuota"));
-    assert!(out.contains("#[cfg(windows)]\n            windows_volume::with_volume("));
+    let compiled = quote::ToTokens::to_token_stream(&syn::parse_file(&out).unwrap()).to_string();
+    for native in [
+        "windows_volume :: with_volume",
+        "windows_process :: volume",
+        "windows_quota :: exhaust",
+        "windows_volume :: system_command",
+        "windows_volume :: physical_space",
+    ] {
+        assert!(!compiled.contains(native), "{native}");
+    }
+    assert!(out.contains("ntfs_reply::with_volume("));
+    assert!(out.contains("ntfs_reply::host_volume("));
     assert!(out.contains("QuotaInput::setup("));
     assert_eq!(out.matches("ntfs(data)").count(), 3);
     for name in [
         "fixture.owner_quota",
+        "windows_volume::physical_space(",
+        "windows_quota::exhaust(&probe, oracle::MIB)",
+        "crate::windows_process::volume(",
+        "windows_volume::with_volume(",
         "OwnerQuota::setup(",
         "PROFILE.replaces_source(",
     ] {
         let drift = src.replacen(name, "changed", 1);
         assert!(std::panic::catch_unwind(|| quota_transcript(&drift)).is_err());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn identity_adapters_preserve_branches_without_native_handles_or_raw_memory() {
+    use quote::ToTokens;
+    for (file, src, boundary) in [
+        (
+            IDENTITY,
+            include_str!("../../../../tools/quota/windows_identity.rs"),
+            "GetTokenInformation(",
+        ),
+        (
+            TOKEN,
+            include_str!("../../../../tools/resource-envelope/src/quota_token.rs"),
+            "SetTokenInformation(",
+        ),
+        (
+            SPACE,
+            include_str!("../../../../tools/resource-envelope/src/space.rs"),
+            "if kind == \"ntfs-quota\"",
+        ),
+    ] {
+        let out = adapt(file, src).unwrap();
+        for needle in [
+            "?",
+            "if length",
+            "length == 0",
+            "length > size_of_val",
+            "if kind",
+            "if mode",
+            " == 0",
+        ] {
+            assert!(
+                src.match_indices(needle).eq(out.match_indices(needle)),
+                "{file} {needle}"
+            );
+        }
+        let code = syn::parse_file(&out)
+            .unwrap()
+            .into_token_stream()
+            .to_string();
+        for forbidden in [
+            "unsafe",
+            "windows_sys",
+            "ptr ::",
+            "as_ptr",
+            "as_mut_ptr",
+            "raw_handle",
+        ] {
+            assert!(!code.contains(forbidden), "{file} {forbidden}");
+        }
+        let stale = src.replace(boundary, "other");
+        assert!(std::panic::catch_unwind(|| adapt(file, &stale)).is_err());
     }
 }

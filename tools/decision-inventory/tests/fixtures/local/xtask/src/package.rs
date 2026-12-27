@@ -325,6 +325,7 @@ printf '%s' "${2##*/}"
 : > after
 case "$MODE" in
 bytes) printf changed > Cargo.lock ;;
+source-drift) printf '\n# changed' >> Cargo.toml ;;
 config) /bin/mkdir -p .cargo; printf config > .cargo/config.toml ;;
 esac"#,
             )?;
@@ -342,7 +343,12 @@ esac"#,
             },
         );
         let record: Value = serde_json::from_slice(&fs::read(output.join("manifest.json"))?)?;
-        if matches!(mode, "bytes" | "revision" | "config") {
+        if mode == "source-drift" {
+            assert_eq!(
+                result.err().map(|e| e.to_string()).as_deref(),
+                Some("delivered source differs from initial input: Cargo.toml")
+            );
+        } else if matches!(mode, "bytes" | "revision" | "config") {
             assert_eq!(
                 result.unwrap_err().to_string(),
                 "source or build configuration changed during packaging"
@@ -413,6 +419,20 @@ esac"#,
         assert_eq!(checks[0][1], json!(root.join("out").join(lib)));
         assert_ne!(checks[1][1], checks[0][1]);
         assert!(!Path::new(text(&checks[1][1])?).exists());
+
+        let changed = Scratch::new(&std::env::temp_dir(), "pkg-source-drift")?;
+        let rejected = package_receipt(
+            &dunce::canonicalize(changed.path())?,
+            "source-drift",
+            true,
+            true,
+        )?;
+        assert_eq!(rejected["verified"], false);
+        assert_eq!(rejected["candidate_eligible"], false);
+        assert_eq!(
+            rejected["failure"],
+            "delivered source differs from initial input: Cargo.toml"
+        );
         Ok(())
     }
 

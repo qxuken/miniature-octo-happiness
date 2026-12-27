@@ -281,4 +281,32 @@ exec "$FIXTURE/bin/driver""#,
         assert!(!c.env.contains_key(&path("LLVM_PROFILE_FILE")));
         Ok(())
     }
+
+    #[test]
+    fn an_unreadable_raw_profile_inventory_rejects_an_otherwise_empty_run() -> Result<()> {
+        use crate::coverage::tests_artifacts::script;
+        let temp = Scratch::new(&std::env::temp_dir(), "raw-inventory")?;
+        let root = temp.path();
+        let driver = fixture(root)?;
+        let mut c = Campaign::detached(&driver, Path::new("proof"), "profile inventory")?;
+        let object = root.join("bin/driver");
+        script(
+            &object,
+            r#"/bin/rmdir "${LLVM_PROFILE_FILE%/*}"
+printf 'test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n'"#,
+        )?;
+        let item = json!({"object":object,"object_sha256":sha(&object)?,"cwd":root,"label":"sample::driver"});
+        let result = execute(&mut c, &item, 0, &root.join("lib/rustlib/fixture/bin"), 5)?;
+        assert_eq!(result["status"], "rejected");
+        assert_eq!(result["test_exit"], 0);
+        assert!(result.get("error").is_none());
+        let missing = fs::read_dir(c.output.join("object-000/profiles")).unwrap_err();
+        assert_eq!(missing.kind(), std::io::ErrorKind::NotFound);
+        assert_eq!(result["all_raw_profiles_error"], missing.to_string());
+        assert_eq!(
+            crate::delivery::read_json(&c.output.join("object-000/evidence.json"))?,
+            result
+        );
+        Ok(())
+    }
 }
