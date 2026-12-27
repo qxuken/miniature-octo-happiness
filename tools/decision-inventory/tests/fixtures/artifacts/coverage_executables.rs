@@ -130,6 +130,11 @@ exec "$FIXTURE/bin/driver""#,
         Ok(())
     }
     #[test]
+    fn both_branch_modes_reach_the_corresponding_coverage_mode() {
+        assert!(matches!(BranchMode::Branch.mode(), Mode::Branch));
+        assert!(matches!(BranchMode::Condition.mode(), Mode::Condition));
+    }
+    #[test]
     fn selected_label_skips_other_valid_harnesses() -> Result<()> {
         let tmp = Scratch::new(&std::env::temp_dir(), "selected-report")?;
         let root = tmp.path();
@@ -241,7 +246,7 @@ exec "$FIXTURE/bin/driver""#,
         assert_eq!(row["all_raw_profiles"].as_array().unwrap().len(), 2);
         let report = fs::read_to_string(c.output.join("object-000/report.txt"))?;
         assert!(report.contains("--show-branch-summary"));
-        assert_eq!(c.env[&path(child_coverage::ENV)], path("saved"));
+        assert_eq!(c.env.get(&path(child_coverage::ENV)), Some(&path("saved")));
         assert_eq!(c.env[&path("LLVM_PROFILE_FILE")], path("original"));
         c.env.insert(path("PASSED"), path("0"));
         let zero = execute(&mut c, &item, 1, &llvm, 5)?;

@@ -87,6 +87,16 @@ mod tests_artifacts {
             with_host("linux", || cargo_home(root, &config)).ok(),
             Some(root.join("unix/.cargo"))
         );
+        config.remove(OsStr::new("userprofile"));
+        if let Some(profile) = std::env::var_os("USERPROFILE") {
+            let expected = root.join(profile).join("cache");
+            assert_eq!(
+                with_host("windows", || cargo_home(root, &config)).ok(),
+                Some(expected)
+            );
+        } else {
+            assert!(with_host("windows", || cargo_home(root, &config)).is_err());
+        }
         config.insert(path("PathExt"), path(".EXE"));
         assert_eq!(search("windows", "app", &config), None);
         Ok(())

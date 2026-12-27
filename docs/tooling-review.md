@@ -172,7 +172,9 @@ original files. The exact-selector test reads source text, so it runs
 only in the unmodified workspace suite. The instrumented run excludes
 constant functions and the child setup inside `pre_exec`. It leaves
 cross-package includes of the fuzz library alone except for the coordinator
-modules, shared study record and three derive modules. For the derives the
+modules, the study peer protocol, shared study record and three derive modules.
+The peer fixture checks both enrollments, command arguments, conflicting
+writes and retry after an uncertain outcome. For the derives the
 runner points the fuzz harness at private copies, leaving the proc-macro
 dependency untouched. Macro expansions, unsupported expressions,
 platform-specific paths and unselected binaries can remain unobserved.
@@ -349,10 +351,37 @@ The [Rust probe fixture](../tools/decision-inventory/tests/fixtures/local/probe/
 checks kind selection, ownership, cloning, map replacement, retained
 values, depth and width in the standalone Rust test binary. The disposable
 manifest has its own workspace so Cargo cannot enroll the copy in an
-outer checkout. Only construction, clone and collection operations are
-eligible for mutation. Raw slice conversion, output pointer checks,
-null tests, copying and destruction remain outside this campaign.
+outer checkout. In addition to construction, clone and collection
+operations, two read fixtures can suppress a successful handle or
+type binding in `wp_read_bytes`. They check exact, short and empty
+reads, busy close and release. Raw slice conversion, output pointer
+checks, null tests, copying and destruction remain outside mutation.
 These tests do not identify a delivered library or verify a C consumer.
+
+### Offline storage drills
+
+The [native inputs](../tools/decision-inventory/tests/trace/native_inputs.rs)
+adapter builds the two feature-free examples as disposable Unix test
+executables. It checks substitution counts and preserves decision offsets.
+The [disk-full fixture](../tools/decision-inventory/tests/fixtures/local/examples/native_faults.rs)
+scripts permission, ballast and failed maintenance responses. It reopens
+the simulator's durable bytes in a scratch directory and runs real backup,
+restore and compaction on retry. A missing backup and partial restore
+distinguish the two cleanup paths.
+
+The [quota fixture](../tools/decision-inventory/tests/fixtures/local/tools/quota/fixture.rs)
+locates one write and all three syncs on an independent copy. It fails each
+in turn on a fresh simulator, supplies the expected native diagnostic and
+compares the controller's in-memory output with independently formatted
+current and retained rows. Seed, inspection and retry use a real scratch
+file. These checks exercise controller behavior. Native quota, disk
+exhaustion and writeback qualification still require their own platforms.
+
+The [resource build fixture](../tools/decision-inventory/tests/fixtures/local/tools/resource-envelope/build.rs)
+compiles a private copy of the build script as an integration test. It
+compares all Cargo directives for an archived engine with the allocation
+hook and one with a similarly named function. Cargo still uses the
+unmodified script when it builds the package.
 
 ### Atomic models and transport setup
 
@@ -406,8 +435,17 @@ The private Rust consumer, recovery scale, serialization scale and
 native soak targets passed that admission check. Recovery uses sizes
 1, 2, 4, 8 and 16. Serialization checks eight retained epochs with
 eight keys through backup, restore and compaction using default features.
-The counter probe needs a separately patched engine. Native soak evidence
-is limited to the exercised helper code.
+The counter probe needs a separately patched engine.
+
+The [soak fixture](../tools/decision-inventory/tests/fixtures/local/tools/soak/src/main.rs)
+prepares eight full-width bookmarks using batched transactions. It runs
+the ninth round with 256 slots and checks the refusal, retained values
+and leftover paths. The [sustained workload fixture](../tools/decision-inventory/tests/fixtures/local/tools/resource-envelope/src/breadth_sustained.rs)
+and [compound fixture](../tools/decision-inventory/tests/fixtures/local/tools/resource-envelope/src/compound.rs)
+run selected worker closures synchronously with bounded batches or
+small marker values. They record start requests and barrier visits.
+This makes the sequence and row checks attributable to the named test.
+Concurrency, scheduling and sustained throughput still need native runs.
 
 The live month fixture actually transfers database snapshots over a local
 Unix socket pair. Seven days of three 64-byte rows exercise a lost follower
@@ -655,6 +693,25 @@ the same disk. Keep the deadline unchanged on retries.
 
 ### Preview open decisions in a fixture group
 
+While changing a fixture, use `preview_fixture` to observe just one
+libtest target and try the selected controls against those fresh results.
+Start with a current inventory and review. For example, replay the study
+peer's command routing after changing its local fixture.
+
+```sh
+WDB_PREVIEW_KIND=assertions WDB_PREVIEW_TARGET=weekend-db-fuzz::weekend_db_fuzz \
+WDB_PREVIEW_FILE=apps/study-peer/src/native/protocol.rs \
+WDB_PREVIEW_TEST=peer::tests_local::both_actors_and_every_command_have_distinct_outcomes \
+cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml \
+  --test trace tier_a::preview_fixture -- --exact --ignored --nocapture
+```
+
+Omit `WDB_PREVIEW_TEST` to explore open sites. This mode requires an
+exact target. It skips standalone example runs and keeps the observations
+in memory. Its propagation search uses the local profile's fresh leads.
+Full campaigns rank leads from the same debug observation in both profiles
+and still require separate full observations, comparisons and pinned replays.
+
 After observing the current fixtures in both profiles, select a contract
 and optionally narrow it by exact target, file and owner. For example,
 run only the unpinned assertion trials for the readiness controller
@@ -726,7 +783,7 @@ For arm redirects it requires the corresponding arm, for propagation a
 successful operand and for loops exhaustion after multiple items. It has
 no authority to edit ledgers. Reconciliation and exact replay still apply.
 
-The same command writes two more files for each partition.
+The same command writes three more files for each partition.
 
 - `review-drafts.tsv` contains one proposed ledger row per
   `review-binding` decision, its ledger name, source digest and missing
@@ -736,6 +793,13 @@ The same command writes two more files for each partition.
   file and owner. Larger groups come first, with lexical ties. Use
   the IDs to look up the individual trials before sharing a fixture.
   Two targets compiling the same file stay separate.
+- `review-operands.tsv` expands assertion decisions marked `inspect-trial`
+  by zero-based arm or operand. Each profile lists the last test and
+  verdict for each attempted operator. Check `no-trial` and `no-assertion`
+  first. For `different-witnesses` both builds detected a change, but
+  no operator and test agree across builds. A `shared-assertion` can still
+  lack a valid natural witness or an eligible operator. This diagnostic
+  does not select bindings or change the queue.
 
 ### Verify reviewed replays against exploration
 

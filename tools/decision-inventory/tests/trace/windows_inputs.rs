@@ -55,6 +55,11 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
                 ("trace_process::run_stoppable(", "offline::server(", 1),
                 ("trace_process::run(", "offline::invoke(", 1),
                 ("AtomicBool::new(false)", "offline::stop(false)", 1),
+                (
+                    "ready_line(&invocation.stdout)",
+                    "count_line(&invocation.stdout)",
+                    1,
+                ),
             ],
         ),
         PROCESS => (
@@ -139,7 +144,7 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
                     "&offline::drive(&dll)",
                     2,
                 ),
-                (r#"println!("{summary}");"#, "drop(summary);", 1),
+                (r#"println!("{summary}");"#, "offline::end(summary);", 1),
             ],
         ),
         FAULTS => (
@@ -168,7 +173,42 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
             exclude(&mut out, "#[path =", "use crate::{");
             exclude(&mut out, "os::windows::", "path::{Path,");
             exclude(&mut out, "use windows_sys::", "const MIB");
-            exclude(&mut out, "pub(crate) struct Owner", "pub(crate) fn exhaust");
+            // Keep the query, short circuit and error handling in verify.
+            // The fixture owns plain values, with no native token or pointer.
+            exclude(
+                &mut out,
+                "    pub(crate) fn local_service(",
+                "    pub(crate) fn current_user(",
+            );
+            exclude(
+                &mut out,
+                "    fn resolve(mut sid:",
+                "    pub(crate) fn verify(",
+            );
+            input(
+                &mut out,
+                "let name: Vec<u16> = file.",
+                "if result != 0",
+                "let (result, owner) = offline::query(file); ",
+            );
+            input(
+                &mut out,
+                "let matches = unsafe {",
+                "let matches =\n",
+                "let matches = { ",
+            );
+            input(
+                &mut out,
+                "EqualSid(owner, self.sid.",
+                " != 0;",
+                "owner.compare(&self.sid)",
+            );
+            input(
+                &mut out,
+                "LocalFree(descriptor);",
+                "matches\n        };",
+                "",
+            );
         }
         VOLUME => {
             exclude(&mut out, "os::windows::", "path::{Path,");
@@ -182,7 +222,25 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
                 ",\n        \"locate attached VHD\"",
                 "disk_path(handle, &mut name, &mut bytes)",
             );
-            exclude(&mut out, "fn create(image:", "pub fn with_volume(");
+            input(
+                &mut out,
+                "let store = VIRTUAL_STORAGE_TYPE {",
+                "status(\n        unsafe {\n            CreateVirtualDisk(",
+                "let handle = offline::create(image, bytes); ",
+            );
+            input(
+                &mut out,
+                "unsafe {\n            CreateVirtualDisk(",
+                ",\n        \"create private fixed VHD\"",
+                "u32::from(handle.is_err())",
+            );
+            input(
+                &mut out,
+                "Ok(unsafe { OwnedHandle::from_raw_handle(handle) })",
+                "\n}",
+                "handle",
+            );
+            exclude(&mut out, "pub fn system_command(", "pub fn with_volume(");
             input(
                 &mut out,
                 "unsafe {\n                AttachVirtualDisk(",
@@ -205,7 +263,77 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
         PROCESS => {
             exclude(&mut out, "os::windows::", "path::Path,");
             exclude(&mut out, "\nuse windows_sys::", "pub(crate) const JOB");
-            exclude(&mut out, "struct Handle(", "fn drain(");
+            exclude(&mut out, "struct Handle(", "struct Job(");
+            // Keep the acquisition, primary-thread search and accounting
+            // decisions. Only feed them inert, bounded replies.
+            input(
+                &mut out,
+                "unsafe {\n            CreateJobObjectW(",
+                ")?);",
+                "child, \"job\"",
+            );
+            input(
+                &mut out,
+                "let mut limits = JOBOBJECT_",
+                "// SAFETY: take an owned",
+                "ensure!(child.mode != \"assign\", \"assignment refused\");",
+            );
+            input(
+                &mut out,
+                "unsafe { CreateToolhelp32Snapshot(",
+                ")?;",
+                "child, \"snapshot\"",
+            );
+            input(
+                &mut out,
+                "unsafe { Thread32First(",
+                ";",
+                "snapshot.next(&mut entry)",
+            );
+            input(
+                &mut out,
+                "unsafe { Thread32Next(",
+                ";",
+                "snapshot.next(&mut entry)",
+            );
+            input(
+                &mut out,
+                "unsafe { GetLastError()",
+                ",\n            \"incomplete",
+                "snapshot.complete()",
+            );
+            input(&mut out, "unsafe { OpenThread(", ")?;", "child, \"thread\"");
+            input(
+                &mut out,
+                "unsafe { ResumeThread(",
+                ",\n            \"cannot resume",
+                "primary.resume(found[0]) == 1",
+            );
+            input(
+                &mut out,
+                "unsafe { TerminateJobObject(self.0.0,",
+                ",\n            \"terminate job:",
+                "self.0.terminate()",
+            );
+            input(
+                &mut out,
+                "let end = Instant::now() + Duration::from_secs(5);\n        loop {\n            let mut info",
+                "if info.ActiveProcesses",
+                "let end = 2; loop { let info = self.0.query(); ",
+            );
+            input(
+                &mut out,
+                "Instant::now() < end, \"job children",
+                " < end",
+                "self.0.time()",
+            );
+            input(
+                &mut out,
+                "thread::sleep(Duration::from_millis(10));\n        }\n    }\n}\nimpl Drop for Job",
+                ";\n        }\n    }",
+                "self.0.tick()",
+            );
+            exclude(&mut out, "impl Drop for Job", "fn drain(");
             exclude(
                 &mut out,
                 "    use windows_sys::Win32::",
@@ -364,6 +492,57 @@ fn reader_inputs_only_change_thread_and_deadline_boundaries() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn job_inputs_keep_the_thread_search_and_retirement_checks() {
+    let source = include_str!("../../../../xtask/src/windows_process.rs");
+    let out = adapt(PROCESS, source).unwrap();
+    for check in [
+        "while valid != 0",
+        "if entry.th32OwnerProcessID == child.id()",
+        "found.push(entry.th32ThreadID)",
+        "if info.ActiveProcesses == 0",
+    ] {
+        let index = source.find(check).unwrap();
+        assert!(out[index..].starts_with(check));
+    }
+    for token in [
+        "CreateJobObjectW(",
+        "CreateToolhelp32Snapshot(",
+        "Thread32First(",
+        "Thread32Next(",
+        "OpenThread(",
+        "ResumeThread(",
+    ] {
+        let stale = source.replacen(token, "changed(", 1);
+        assert!(std::panic::catch_unwind(|| adapt(PROCESS, &stale)).is_err());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn quota_lookup_keeps_identity_checks_and_token_error_positions() {
+    let source = include_str!("../../../../xtask/src/windows_quota.rs");
+    let out = adapt(QUOTA, source).unwrap();
+    for token in [
+        "token_user(",
+        "if result != 0",
+        "!owner.is_null()",
+        " != 0;",
+    ] {
+        assert!(out.match_indices(token).eq(source.match_indices(token)));
+    }
+    assert!(out.contains("offline::query(file)"));
+    for boundary in [
+        "EqualSid(owner,",
+        "LocalFree(descriptor);",
+        "let name: Vec<u16> = file.",
+    ] {
+        let stale = source.replacen(boundary, "changed", 1);
+        assert!(std::panic::catch_unwind(|| adapt(QUOTA, &stale)).is_err());
+    }
+}
+
 // A second scripted input for the macOS maintenance transcript. Keep
 // the native quota provider, account tools and volume entry points gated.
 // Only the existing controller sees an inert per-owner space allowance.
@@ -396,6 +575,47 @@ pub(super) fn quota_transcript(src: &str) -> String {
         body = body.replace(old, &format!("{new:width$}", width = old.len()));
     }
     let mut out = format!("{head}    fn qualify({body}    pub fn run(run:{tail}");
+    // Exercise the alternative, file-truncation based headroom path
+    // in a private directory. No device or owner APIs are enabled.
+    for (start, end, after) in [
+        (
+            "#[cfg(target_os = \"macos\")]\n        {\n            let mut file = OpenOptions::new()",
+            "{\n            let mut file",
+            "if !ntfs(data) ",
+        ),
+        (
+            "#[cfg(windows)]\n        {\n            let file = OpenOptions::new().write(true).open(ballast)",
+            "{\n            let file",
+            "if ntfs(data) ",
+        ),
+        (
+            "#[cfg(target_os = \"macos\")]\n        fs::remove_file(reserve)",
+            "fs::remove_file",
+            "else { ",
+        ),
+        (
+            ";\n        let available = fixture_fs(data)",
+            "let available",
+            ";} ",
+        ),
+        (
+            "#[cfg(windows)]\n        ensure!(\n            available == HEADROOM,",
+            "ensure!(",
+            "if ntfs(data){ ",
+        ),
+        (
+            "#[cfg(target_os = \"macos\")]\n        ensure!(\n            available.saturating_sub",
+            "ensure!(",
+            "} else { ",
+        ),
+        (
+            "\n        Ok((filled, saturated, available))",
+            "Ok((filled",
+            "} ",
+        ),
+    ] {
+        input(&mut out, start, end, after);
+    }
     for (old, new, count) in [
         ("PROFILE.replaces_source(", "style().replaces_source(", 2),
         ("profile: PROFILE,", "profile: style(),", 1),
@@ -424,6 +644,7 @@ fn simulated_allowance_only_enters_the_maintenance_controller() {
     assert!(out.contains("#[cfg(windows)]\n    impl OwnerQuota"));
     assert!(out.contains("#[cfg(windows)]\n            windows_volume::with_volume("));
     assert!(out.contains("QuotaInput::setup("));
+    assert_eq!(out.matches("ntfs(data)").count(), 3);
     for name in [
         "fixture.owner_quota",
         "OwnerQuota::setup(",

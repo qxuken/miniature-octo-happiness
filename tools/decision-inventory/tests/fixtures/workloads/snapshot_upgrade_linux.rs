@@ -228,6 +228,9 @@ impl Campaign<'_> {
                     }
                 }else{
                     ensure!(Path::new(from).exists());
+                    if to.ends_with(":/data/server") || to.ends_with(":/data/client-cert.der") {
+                        self.evidence["offline_config"][label]=json!(from);
+                    }
                 }
             }
             ["docker","exec","--workdir",..]=>return Ok(json!({"reason":"compiler-artifact","target":{"name":"weekend_db"},"filenames":["/data/core.rlib"]}).to_string()),

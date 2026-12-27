@@ -230,6 +230,60 @@ pub(super) mod tests_planning {
     }
 
     #[test]
+    fn execution_stops_at_the_first_invalid_store_while_audit_checks_every_store() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "worker-unavailable")?;
+        let root = tmp.path().join("repo");
+        let revision = super::super::tests_planning::tree(&root, true);
+        let plan = tmp.path().join("plan");
+        let runs = tmp.path().join("runs");
+        let candidate = || Candidate {
+            revision: revision.clone(),
+            base: None,
+        };
+        let files = schedule(&root, &candidate())?;
+        super::super::save(&plan, &files)?;
+        let os = if cfg!(target_os = "macos") {
+            "macos-latest"
+        } else {
+            "ubuntu-latest"
+        };
+        let selected = jobs(&files, os, None)?;
+        assert!(selected.len() > 1);
+        fs::create_dir(&runs)?;
+        // Every selected path is a regular file, so a worker cannot start.
+        for job in &selected {
+            fs::write(runs.join(&job.name), b"occupied")?;
+        }
+        let run = Run::new(root);
+        for audit in [false, true] {
+            super::super::PRINTED.take();
+            let options = Options {
+                candidate: candidate(),
+                plan: plan.clone(),
+                plan_sha256: digest(&files[MANIFEST]),
+                runs: runs.clone(),
+                job: None,
+            };
+            let result = dispatch(&run, options, true, None, audit);
+            assert_eq!(
+                result.err().map(|e| e.to_string()).as_deref(),
+                Some("local R1 verification incomplete")
+            );
+            let report: Value = serde_json::from_str(&super::super::PRINTED.take())?;
+            assert_eq!(report["complete"], false);
+            assert_eq!(report["planned"], selected.len());
+            let rejected = report["rejected"].as_object().unwrap();
+            assert_eq!(rejected.len(), if audit { selected.len() } else { 1 });
+            assert_eq!(rejected[&selected[0].name], "invalid job directory");
+            assert!(report["verified"].as_object().unwrap().is_empty());
+        }
+        for job in selected {
+            assert_eq!(fs::read(runs.join(job.name))?, b"occupied");
+        }
+        Ok(())
+    }
+
+    #[test]
     fn new_dispatch_owns_its_attempt_directory_before_admitting_any_worker() -> Result<()> {
         let tmp = Scratch::new(&std::env::temp_dir(), "dispatch-admission")?;
         let root = tmp.path().join("tree");

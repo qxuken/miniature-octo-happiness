@@ -1,3 +1,15 @@
+// Capture only the serialized return value in the disposable checkout.
+#[cfg(all(test, unix))]
+thread_local! {
+    static PRINTED: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+#[cfg(all(test, unix))]
+fn logged(report: &serde_json::Value) -> serde_json::Result<String> {
+    let output = serde_json::to_string_pretty(report)?;
+    PRINTED.set(output.clone());
+    Ok(output)
+}
+
 #[cfg(all(test, unix))]
 mod tests_planning {
     use super::*;
@@ -81,6 +93,22 @@ mod tests_planning {
                 .map(|e| e.to_string())
                 .as_deref(),
             Some("invalid case name")
+        );
+    }
+
+    #[test]
+    fn a_symbolic_base_cannot_substitute_for_an_immutable_revision() {
+        let tmp = Scratch::new(&std::env::temp_dir(), "plan-base").unwrap();
+        let root = tmp.path().join("tree");
+        let revision = tree(&root, false);
+        let candidate = Candidate {
+            revision,
+            base: Some("HEAD".into()),
+        };
+        let rejected = plan_for(&root, &candidate, true);
+        assert_eq!(
+            rejected.err().map(|e| e.to_string()).as_deref(),
+            Some("expected a full lowercase commit ID")
         );
     }
 

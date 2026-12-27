@@ -1,10 +1,62 @@
 #[cfg(all(test, target_os = "linux"))]
+mod accounts {
+    use super::*;
+    use std::cell::Cell;
+    thread_local! {
+        static REPLY: Cell<Option<(u32, i32, u32)>> = const { Cell::new(None) };
+    }
+    pub(super) struct Slot(bool);
+    impl Slot {
+        pub(super) fn is_null(&self) -> bool {
+            self.0
+        }
+    }
+    pub(super) fn query(uid: u32) -> (i32, Slot) {
+        let (stop, status, calls) = REPLY.get().expect("guest lookup outside transcript");
+        assert_eq!(uid, 60000 + calls);
+        REPLY.set(Some((stop, status, calls + 1)));
+        if uid == stop {
+            (status, Slot(true))
+        } else {
+            (0, Slot(false))
+        }
+    }
+    pub(super) fn select(stop: u32, status: i32) -> (Result<u32>, u32) {
+        assert!(REPLY.replace(Some((stop, status, 0))).is_none());
+        let result = guest_uid();
+        (result, REPLY.take().unwrap().2)
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
 mod tests_local {
     use super::*;
     use crate::support::Scratch as Temp;
 
     pub(super) const SOURCE: &str = "0123456789abcdef0123456789abcdef01234567";
     const HASH: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+
+    #[test]
+    fn offline_guest_selection_stops_at_first_free_record_or_lookup_failure() -> Result<()> {
+        for (first, probes) in [(60000, 1), (60002, 3), (64999, 5000)] {
+            let (chosen, count) = accounts::select(first, 0);
+            assert_eq!(chosen?, first);
+            assert_eq!(count, probes);
+        }
+        let (failed, count) = accounts::select(60001, 5);
+        assert_eq!(
+            failed.unwrap_err().to_string(),
+            "numeric guest account lookup failed: 5"
+        );
+        assert_eq!(count, 2);
+        let (exhausted, count) = accounts::select(65000, 0);
+        assert_eq!(
+            exhausted.unwrap_err().to_string(),
+            "no unused private numeric UID"
+        );
+        assert_eq!(count, 5000);
+        Ok(())
+    }
 
     #[test]
     fn backing_identity_survives_path_reuse_only_for_the_original_inode() -> Result<()> {
@@ -1305,7 +1357,11 @@ case "$barrier" in
         if test "$barrier" != cleanup-directory; then file=$source; fi ;;
     *) exit 11 ;;
 esac
-echo "ready $label $$ $(/usr/bin/stat -c '%d %i' "$file") $name"
+if test -f "$HERE"/short-ready; then
+    echo "ready $label $$ 11 22"
+else
+    echo "ready $label $$ $(/usr/bin/stat -c '%d %i' "$file") $name"
+fi
 n=0
 while ! test -d "$gate"; do
     n=$((n+1))
@@ -1341,7 +1397,7 @@ echo '{"complete":true,"profile":"'"$stage"'","source_id":"0123456789abcdef01234
 
     #[test]
     fn offline_mapped_retry_rechecks_the_original_private_scratch() -> Result<()> {
-        let row = controller_case("file-metadata", true)?;
+        let row = controller_case("file-metadata", Some("damage-retry"))?;
         if !row.is_null() {
             assert_eq!(row["verified"], false);
             assert_eq!(row["error"], "retry modified the failed destination");
@@ -1351,11 +1407,23 @@ echo '{"complete":true,"profile":"'"$stage"'","source_id":"0123456789abcdef01234
         Ok(())
     }
 
-    fn controller(profile: &str) -> Result<Value> {
-        controller_case(profile, false)
+    #[test]
+    fn offline_mapped_publication_requires_scratch_identity_before_exhaustion() -> Result<()> {
+        let row = controller_case("namespace", Some("short-ready"))?;
+        if !row.is_null() {
+            assert_eq!(row["verified"], false);
+            assert_eq!(row["error"], "missing compaction scratch readiness");
+            assert_eq!(row["cleanup"]["verified"], true);
+            assert!(row.get("maintenance_cases").is_none());
+        }
+        Ok(())
     }
 
-    fn controller_case(profile: &str, damage_retry: bool) -> Result<Value> {
+    fn controller(profile: &str) -> Result<Value> {
+        controller_case(profile, None)
+    }
+
+    fn controller_case(profile: &str, fault: Option<&str>) -> Result<Value> {
         let tmp = Temp::new(&std::env::temp_dir(), "quota-dispatch")?;
         let root = tmp.path();
         let context = context(root);
@@ -1398,8 +1466,9 @@ echo '{"complete":true,"profile":"'"$stage"'","source_id":"0123456789abcdef01234
         }
         let output = root.join("proof");
         fs::write(root.join("profile"), profile)?;
-        if damage_retry {
-            fs::write(root.join("damage-retry"), [])?;
+        if let Some(marker) = fault {
+            assert!(matches!(marker, "short-ready" | "damage-retry"));
+            fs::write(root.join(marker), [])?;
         }
         let barrier = journal(profile);
         if profile == "namespace" || barrier.is_some() {
@@ -1438,7 +1507,7 @@ echo '{"complete":true,"profile":"'"$stage"'","source_id":"0123456789abcdef01234
             assert!(!output.try_exists()?);
             return Ok(Value::Null);
         }
-        if damage_retry
+        if fault.is_some()
             || matches!(
                 profile,
                 "inode" | "quota" | "journal" | "missing" | "retire"

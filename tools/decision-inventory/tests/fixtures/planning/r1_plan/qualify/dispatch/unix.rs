@@ -228,6 +228,26 @@ mod tests_planning {
             }
             let bytes = downloads.to_string();
             let pin = pin_downloads(&input, bytes.as_bytes(), &digest(bytes.as_bytes())).unwrap();
+            let unix = root.join("unix-only");
+            let incomplete = super::run(
+                &run,
+                Options {
+                    dispatch: dispatch(),
+                    input: input.clone(),
+                    pins_sha256: pin.clone(),
+                    output: unix.clone(),
+                },
+                false,
+            );
+            assert_eq!(
+                incomplete.err().map(|e| e.to_string()).as_deref(),
+                Some("incomplete hosted campaign")
+            );
+            let summary: Value =
+                serde_json::from_slice(&fs::read(unix.join("evidence.json")).unwrap()).unwrap();
+            assert_eq!(summary["replay"]["scope"], "Hosted Unix R1 jobs only");
+            assert_eq!(summary["replay"]["missing"].as_array().unwrap().len(), 2);
+            assert_eq!(summary["replay"]["rejected"].as_object().unwrap().len(), 2);
             let output = root.join("initial-output");
             let opts = Options {
                 dispatch: dispatch(),
@@ -246,6 +266,9 @@ mod tests_planning {
             return;
         }
         let checked = load(&run, &dispatch()).unwrap();
+        let mut report = json!({});
+        dispatch().bind_retries(&mut report);
+        assert_eq!(report["retries_sha256"], digest(retries.as_bytes()));
         assert_eq!(checked.jobs["R1 ubuntu-latest debug shard 0"], 9);
         assert!(!checked.passed.contains(&3));
         let input = root.join("downloads");
@@ -316,8 +339,17 @@ mod tests_planning {
                 .options
             };
             dispatch::run(&run, dispatch()).unwrap();
-            dispatch::capture::run(&run, capture_options(), true).unwrap();
-            dispatch::capture::run(&run, capture_options(), false).unwrap();
+            for (windows, scope) in [
+                (true, "Hosted R1 artifact collection only"),
+                (false, "Hosted Unix artifact collection only"),
+            ] {
+                let report = &crate::r1_plan::qualify::PRINTED;
+                report.take();
+                assert!(dispatch::capture::run(&run, capture_options(), windows).is_ok());
+                let recorded: Value = serde_json::from_str(&report.take()).unwrap();
+                assert_eq!(recorded["scope"], scope);
+                assert_eq!(recorded["retries_sha256"], digest(retries.as_bytes()));
+            }
             fs::write(&artifacts, "[]").unwrap();
             assert_eq!(
                 dispatch::capture::run(&run, capture_options(), true)
@@ -335,6 +367,7 @@ mod tests_planning {
                 serde_json::from_slice(&fs::read(root.join("replay/evidence.json")).unwrap())
                     .unwrap();
             assert_eq!(summary["passed"], false);
+            assert_eq!(summary["replay"]["scope"], "Hosted R1 jobs only");
             assert_eq!(summary["replay"]["missing"].as_array().unwrap().len(), 3);
             assert_eq!(summary["replay"]["rejected"].as_object().unwrap().len(), 4);
             return;
@@ -356,6 +389,18 @@ mod tests_planning {
         assert_eq!(report["rejected"].as_object().unwrap().len(), 4);
         assert!(stage(&run, options("bundle"), true).is_ok());
         let bundle = root.join("bundle");
+        assert_eq!(
+            fs::read_to_string(bundle.join("unix/linux/retries.json"))
+                .ok()
+                .as_deref(),
+            Some(retries.as_str())
+        );
+        assert_eq!(
+            fs::read_to_string(bundle.join("unix/mac/retries.json"))
+                .ok()
+                .as_deref(),
+            Some(retries.as_str())
+        );
         let manifest: Value =
             serde_json::from_slice(&fs::read(bundle.join("pins.json")).unwrap()).unwrap();
         assert_eq!(manifest["revision"], revision);
@@ -407,6 +452,14 @@ mod tests_planning {
             );
         }
         assert!(stage(&run, options("bundle"), false).is_err());
+        // Exercise the empty parent only after staging the pinned successful
+        // bundle. The existing directory cannot be reserved a second time.
+        let mut current = options("unused");
+        current.output = PathBuf::from(".");
+        assert!(stage(&run, current, false).is_err_and(|e| {
+            e.downcast_ref::<std::io::Error>()
+                .is_some_and(|e| e.kind() == std::io::ErrorKind::AlreadyExists)
+        }));
         fs::write(
             input.join("r1-windows-latest-debug-0-1/mutations/evidence.json"),
             "changed",

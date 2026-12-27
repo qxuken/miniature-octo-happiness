@@ -1,4 +1,20 @@
 #[cfg(all(unix, test))]
+::std::thread_local! {
+    static IN_PLACE: ::std::cell::Cell<bool> = const { ::std::cell::Cell::new(true) };
+}
+
+#[cfg(all(unix, test))]
+fn host_os() -> bool {
+    IN_PLACE.get()
+}
+
+#[cfg(all(unix, test))]
+fn remove_owned(path: PathBuf) -> ::std::io::Result<()> {
+    assert!(path.is_file());
+    fs::remove_file(path)
+}
+
+#[cfg(all(unix, test))]
 mod tests_local {
     use super::*;
     use crate::tests_local::Scratch;
@@ -14,6 +30,64 @@ mod tests_local {
         assert_eq!(partial(dir, "compact"), hidden);
         assert_eq!(partial(dir, "backup"), dir.join("failed-backup.wdb"));
         assert_eq!(partial(dir, "restore"), dir.join("failed-restore.wdb"));
+    }
+
+    #[test]
+    fn copy_only_host_preserves_the_seed_and_reopens_the_retained_value() {
+        let scratch = Scratch::new("copy-only");
+        let dir = &scratch.0;
+        let (source, backup) = pair(&scratch);
+        let original = fs::read(&source).unwrap();
+        for in_place in [false, true] {
+            IN_PLACE.set(in_place);
+            assert!(!replaces_source("restore"));
+            assert_eq!(replaces_source("compact"), in_place);
+        }
+        let copy = dir.join("failed-compact.wdb");
+        let stats = compact_copy(&source, &copy).unwrap();
+        assert_eq!(stats.before_bytes, original.len() as u64);
+        assert_eq!(stats.after_bytes, backup.len() as u64);
+        assert_eq!(fs::read(&copy).unwrap(), backup);
+        assert_eq!(fs::read(&source).unwrap(), original);
+        let db = Database::open_file(&copy, limits(COPY)).unwrap();
+        assert_eq!(db.snapshot().revision(), 6);
+        assert_eq!(
+            db.retained_snapshot(1)
+                .unwrap()
+                .get(db.collection_id(1), b"clock")
+                .unwrap()
+                .unwrap()
+                .as_u64(),
+            Ok(1)
+        );
+    }
+
+    #[test]
+    fn backup_and_restore_choose_different_generations() {
+        let scratch = Scratch::new("generations");
+        let dir = &scratch.0;
+        let source = dir.join("source.wdb");
+        for (path, n) in [(&source, 1), (&dir.join("backup.wdb"), 2)] {
+            let db = Database::create_file(path, limits(CORE)).unwrap();
+            let c = db.create_collection().unwrap();
+            let mut tx = db.begin();
+            tx.put(c, b"key", &db.unsigned(n).unwrap()).unwrap();
+            tx.commit().unwrap();
+        }
+        for (op, n) in [("backup", 1), ("restore", 2)] {
+            let destination = dir.join(format!("new-{op}.wdb"));
+            assert!(operation(dir, &source, op, &destination).is_ok());
+            assert!(destination.is_file());
+            let copy = Database::open_file(&destination, limits(CORE)).unwrap();
+            assert_eq!(
+                copy.snapshot()
+                    .get(copy.collection_id(1), b"key")
+                    .unwrap()
+                    .unwrap()
+                    .as_u64(),
+                Ok(n)
+            );
+        }
     }
 
     #[test]
@@ -135,6 +209,10 @@ mod tests_local {
         interrupted_copy_retry("writeback-replacement-file", true, true);
     }
     #[test]
+    fn cleanup_directory_retry_preserves_the_previous_image_if_present() {
+        interrupted_copy_retry("writeback-cleanup-directory", true, true);
+    }
+    #[test]
     fn retry_keeps_the_unpublished_compact_image() {
         interrupted_copy_retry("writeback-file-metadata", false, true);
     }
@@ -146,6 +224,8 @@ mod tests_local {
         let (source, backup) = pair(&scratch);
         let partial = dir.join("failed-backup.wdb");
         fs::write(&partial, b"failed").unwrap();
+        let retry = dir.join("retry-backup.wdb");
+        fs::write(&retry, b"retry").unwrap();
         super::std::env::KIND.set(Some("quota"));
         let error =
             std::panic::catch_unwind(|| run(dir, &source, "space-delete", &["backup".into()]));
@@ -156,6 +236,7 @@ mod tests_local {
             Some(&"unknown maintenance mode")
         );
         assert_eq!(fs::read(&partial).unwrap(), b"failed");
+        assert_eq!(fs::read(&retry).unwrap(), b"retry");
         assert_eq!(fs::read(dir.join("backup.wdb")).unwrap(), backup);
     }
 
@@ -212,10 +293,13 @@ mod tests_local {
         let (source, _) = pair(&scratch);
         let before = fs::read(&source).unwrap();
         let bad = source.join("invalid");
+        super::fs::TERMINAL.set(Some(bad.clone()));
         let error = std::panic::catch_unwind(|| {
             compact_at_capacity(&source, bad, std::process::id(), false)
         });
         assert!(error.is_err());
+        assert!(super::fs::TERMINAL.take().is_none());
+        assert_eq!(super::fs::RETRY.take(), Some(source.join("invalid")));
         let message = error.unwrap_err();
         assert!(
             message
@@ -611,10 +695,26 @@ mod fs {
     pub use ::std::fs::*;
     use ::std::path::PathBuf;
     ::std::thread_local! {
+        pub(super) static TERMINAL: ::std::cell::Cell<Option<PathBuf>>=const{::std::cell::Cell::new(None)};
+        pub(super) static RETRY: ::std::cell::Cell<Option<PathBuf>>=const{::std::cell::Cell::new(None)};
         pub(super) static OPEN_AFTER_MISS: ::std::cell::Cell<Option<PathBuf>>=const{::std::cell::Cell::new(None)};
     }
     pub(super) fn symlink_metadata(path: &PathBuf) -> ::std::io::Result<Metadata> {
+        // A gate whose parent was invalid may become readable by the next
+        // poll. The first terminal error must still stop the exchange.
+        if let Some(retry) = RETRY.take() {
+            assert_eq!(path, &retry);
+            return ::std::fs::symlink_metadata(path.parent().unwrap().parent().unwrap());
+        }
         let result = ::std::fs::symlink_metadata(path);
+        if let Some(bad) = TERMINAL.take() {
+            assert_eq!(path, &bad);
+            assert_ne!(
+                result.as_ref().unwrap_err().kind(),
+                ::std::io::ErrorKind::NotFound
+            );
+            RETRY.set(Some(bad));
+        }
         if let Some(selected) = OPEN_AFTER_MISS.take() {
             assert_eq!(path, &selected);
             assert_eq!(

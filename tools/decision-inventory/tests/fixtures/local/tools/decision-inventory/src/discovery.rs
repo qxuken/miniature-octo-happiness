@@ -175,6 +175,61 @@ mod tests_local {
         assert_eq!(d.scope["excluded_targets"][1]["name"], "z");
     }
     #[test]
+    fn archive_members_need_both_root_and_nested_manifests() {
+        let (_guard, root) = catalog::sample("bare-archive");
+        let archive = root.join("archive");
+        fs::create_dir_all(archive.join("member")).unwrap();
+        fs::write(archive.join("Cargo.toml"), "").unwrap();
+        fs::write(archive.join("member/Cargo.toml"), "").unwrap();
+        assert_eq!(
+            manifest_scope(&archive).ok(),
+            Some((
+                BTreeSet::from(["Cargo.toml".into(), "member/Cargo.toml".into()]),
+                "filesystem"
+            ))
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn archive_directory_alias_is_rejected_even_as_the_only_entry() {
+        let (_guard, root) = catalog::sample("only-alias");
+        let archive = root.join("only");
+        fs::create_dir(&archive).unwrap();
+        std::os::unix::fs::symlink(root.join("src"), archive.join("alias")).unwrap();
+        let result = manifest_scope(&archive);
+        assert_eq!(
+            result.err().map(|e| e.to_string()).as_deref(),
+            Some("symlink directory cannot establish filesystem manifest scope")
+        );
+    }
+
+    #[test]
+    fn git_scope_must_belong_to_the_expected_worktree() {
+        let (_guard, root) = catalog::sample("mismatched-worktree");
+        assert!(git(&root, &["init", "--quiet"]).unwrap().status.success());
+        assert!(
+            git(&root, &["config", "--local", "core.worktree", "../src"])
+                .unwrap()
+                .status
+                .success()
+        );
+        let top = git(&root, &["rev-parse", "--show-toplevel"]).unwrap();
+        assert!(top.status.success());
+        assert_eq!(
+            Path::new(String::from_utf8(top.stdout).unwrap().trim_end()),
+            root.join("src")
+        );
+        assert_eq!(
+            manifest_scope(&root)
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("git source root mismatch")
+        );
+    }
+
+    #[test]
     fn subdirectory_walker_uses_its_own_scope_and_unreadable_index_is_fatal() {
         let (_guard, root) = catalog::sample("git-scope");
         assert!(git(&root, &["init", "--quiet"]).unwrap().status.success());

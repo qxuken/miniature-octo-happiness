@@ -1,7 +1,7 @@
 // Keep the two real writers, readers, database files and maintenance calls.
-// Only argv, updates per round, run duration clock and output are under fixture control.
+// Fixtures control argv, starting history, update count, clock and output.
 #[cfg(all(test, unix))]
-use soak::{SourceRead, TraceRead, note};
+use soak::{SourceRead, TraceRead, history, note, round as n};
 
 // Report an incomplete seed in the caller, before either reader can
 // encounter a missing key. Keep the seed commit on the original path.
@@ -39,6 +39,63 @@ mod soak {
         pub(super) static ARGS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
         pub(super) static LINES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
         pub(super) static READS: RefCell<Option<Reads>> = const { RefCell::new(None) };
+    }
+    // Replay the first eviction with all 256 slots, the original update
+    // count, both live writers and both live readers. The first eight
+    // bookmarks are prepared in one transaction per round.
+    thread_local! {
+        pub(super) static START:std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+    pub(super) fn history(path: &Path) -> VecDeque<(u64, u64, u64)> {
+        if START.get() == 0 {
+            return VecDeque::new();
+        }
+        let db = Database::open_file(path, limits()).unwrap();
+        let c = db.collection_id(1);
+        assert_eq!(db.snapshot().count(c), Ok(1024));
+        prepare(&db, c, 1, START.get())
+    }
+    pub(super) fn prepare(
+        db: &Database,
+        c: weekend_db::CollectionId,
+        start: u64,
+        last: u64,
+    ) -> VecDeque<(u64, u64, u64)> {
+        let mut retained = VecDeque::new();
+        for round in start..=last {
+            let mut tx = db.begin();
+            let slots = if round == 0 {
+                0..256
+            } else {
+                (round - 1) * WRITES..round * WRITES
+            };
+            for slot in slots {
+                for w in 0..2 {
+                    let item = record(
+                        db,
+                        w,
+                        slot as u8,
+                        if round == 0 { 0 } else { slot + 1 },
+                        true,
+                    );
+                    for side in [0, 1] {
+                        tx.put(c, &[w, side, slot as u8], &item).unwrap();
+                    }
+                }
+            }
+            let rev = tx.commit().unwrap();
+            if round > 0 {
+                let id = db.retain_snapshot(&db.snapshot()).unwrap();
+                retained.push_back((id, round * WRITES, rev))
+            }
+        }
+        retained
+    }
+    pub(super) fn writes() -> u64 {
+        if START.get() == 0 { 2 } else { WRITES }
+    }
+    pub(super) fn round() -> u64 {
+        START.get()
     }
     pub(super) fn args() -> impl Iterator<Item = String> {
         ARGS.take().into_iter()
@@ -185,6 +242,62 @@ mod tests_local {
     fn turnover_after_nine_nested_rounds_releases_only_the_oldest_bookmark() {
         exercise(true, 10, 9);
     }
+    fn full_width(start: u64) {
+        let path = std::env::temp_dir().join(format!("soak-full-{}-{start}", std::process::id()));
+        fs::create_dir(&path).unwrap();
+        let scratch = Scratch(path);
+        let dir = scratch.0.join("new");
+        soak::START.set(start);
+        let round = start + 1;
+        soak::ARGS.set(vec![
+            "soak".into(),
+            dir.to_str().unwrap().into(),
+            "1".into(),
+            round.to_string(),
+            "256".into(),
+            "--nested".into(),
+        ]);
+        main();
+        let lines = soak::LINES.take();
+        assert_eq!(lines.len(), 2);
+        soak::START.set(0);
+        assert!(lines[0].starts_with(&format!("{{\"round\":{round},\"records\":1024,")));
+        assert_eq!(
+            lines[0].contains("\"refused_compaction_bytes\":4325376"),
+            round == 9
+        );
+        assert_eq!(soak::CHECKED.take() > 0, round == 9);
+        assert!(lines[1].contains(&format!("\"rounds\":{round},")));
+        let db = Database::open_file(dir.join("live.db"), limits()).unwrap();
+        assert_eq!(
+            db.retained_ids().unwrap(),
+            (round.saturating_sub(7).max(1)..=round).collect::<Vec<_>>()
+        );
+        assert_eq!(db.snapshot().revision(), if round == 9 { 84 } else { 7 });
+        drop(db);
+        // A refused in-place compaction leaves its private partial output.
+        // Neither copy nor the refusal oracle may leave a named backup.
+        let mut partials = 0;
+        for entry in fs::read_dir(&dir).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_name() == "live.db" {
+                continue;
+            }
+            let name = entry.file_name().into_string().unwrap();
+            assert!(name.starts_with(".wdb-compact-") && name.ends_with(".tmp"));
+            assert!(entry.file_type().unwrap().is_file());
+            partials += 1;
+        }
+        assert_eq!(partials, usize::from(round == 9));
+    }
+    #[test]
+    fn first_full_width_round_does_not_report_refusal() {
+        full_width(0)
+    }
+    #[test]
+    fn turnover_after_nine_nested_rounds_checks_refusal_at_full_width() {
+        full_width(8)
+    }
     // Seed one complete turn of the default writer workload per checkpoint,
     // with each turn's rows published in one transaction. The same retained
     // values must still open under the original 4224 KiB refusal budget.
@@ -196,34 +309,7 @@ mod tests_local {
         let file = scratch.0.join("live.db");
         let db = Database::create_file(&file, limits()).unwrap();
         let c = db.create_collection().unwrap();
-        let mut retained = VecDeque::new();
-        for round in 0..=9u64 {
-            let mut tx = db.begin();
-            let slots = if round == 0 {
-                0..256
-            } else {
-                (round - 1) * 32..round * 32
-            };
-            for slot in slots {
-                for w in 0..2 {
-                    let item = record(
-                        &db,
-                        w,
-                        slot as u8,
-                        if round == 0 { 0 } else { slot + 1 },
-                        true,
-                    );
-                    for side in [0, 1] {
-                        tx.put(c, &[w, side, slot as u8], &item).unwrap();
-                    }
-                }
-            }
-            let rev = tx.commit().unwrap();
-            if round > 0 {
-                let id = db.retain_snapshot(&db.snapshot()).unwrap();
-                retained.push_back((id, round * 32, rev))
-            }
-        }
+        let mut retained = soak::prepare(&db, c, 0, 9);
         db.release_retained(retained.pop_front().unwrap().0)
             .unwrap();
         let revision = db.snapshot().revision();

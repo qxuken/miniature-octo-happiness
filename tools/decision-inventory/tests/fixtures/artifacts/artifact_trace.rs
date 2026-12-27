@@ -1,6 +1,32 @@
 #[cfg(unix)]
 use crate::support::os_is;
 
+// Observe the environment at launch. A system shell may remove loader
+// variables before the scripted client can inspect them.
+#[cfg(unix)]
+fn launch(
+    c: &mut Campaign<'_>,
+    argv: Vec<OsString>,
+    name: &str,
+    expected: Option<&str>,
+    timeout: f64,
+    cwd: &Path,
+) -> Result<String> {
+    let native = matches!(name, "run-consumer-c" | "run-consumer-odin");
+    let mac = os_is("macos");
+    for (key, value, set) in [
+        ("LD_DEBUG", "libs", native && !mac),
+        ("DYLD_PRINT_LIBRARIES", "1", native && mac),
+    ] {
+        assert_eq!(
+            c.env.get(OsStr::new(key)),
+            set.then(|| path(value)).as_ref(),
+            "{name} {key}"
+        );
+    }
+    c.command_at(argv, name, expected, timeout, cwd)
+}
+
 #[cfg(test)]
 mod tests_artifacts {
     fn run_worker(case: &str) -> Result<Value> {
@@ -258,31 +284,30 @@ esac"#,
         for name in ["otool", "readelf"] {
             script(&bin.join(name), r#"test -f "$2"; printf dependencies"#)?;
         }
+        let loader = if crate::support::Platform::host()? == crate::support::Platform::Mac {
+            "dyld"
+        } else {
+            "calling init"
+        };
         script(
             &bin.join("client"),
-            r#"test -f "$1"; test "$3" = "$WEEKEND_DB_SOURCE_ID"
-printf 'calling init: %s/relocated-package/%s\n' "$PWD" "$LIBRARY" >&2
-exec /bin/cat "$FIXTURE/transcript""#,
+            &format!(
+                r#"test -f "$1"; test "$3" = "$WEEKEND_DB_SOURCE_ID"
+printf '{loader}: %s/relocated-package/%s\n' "$PWD" "$LIBRARY" >&2
+exec /bin/cat "$FIXTURE/transcript""#
+            ),
         )?;
         Ok((driver, pkg))
     }
 
     #[test]
     fn alternate_host_relocation_checks_the_loader_message_and_search_path() -> Result<()> {
-        use crate::coverage::tests_artifacts::script;
         use crate::support::with_host;
         let mac = !cfg!(target_os = "macos");
         with_host(if mac { "macos" } else { "linux" }, || {
             let tmp = Scratch::new(&std::env::temp_dir(), "alternate-trace")?;
             let root = tmp.path();
             let (driver, pkg) = trace_package(root)?;
-            if mac {
-                script(
-                    &root.join("bin/client"),
-                    r#"printf 'dyld: %s/relocated-package/%s\n' "$PWD" "$LIBRARY" >&2
-exec /bin/cat "$FIXTURE/transcript""#,
-                )?;
-            }
             let output = root.join("report");
             let opts = Options {
                 package: Some(pkg),
@@ -480,6 +505,16 @@ exec /bin/cat "$FIXTURE/transcript""#,
 
     #[test]
     fn detached_copyback_rechecks_the_seed_and_retires_both_private_names() -> Result<()> {
+        detached_copyback(false)
+    }
+
+    #[test]
+    fn offline_controller_checks_the_worker_transcript_and_cleanup_before_acceptance() -> Result<()>
+    {
+        detached_copyback(true)
+    }
+
+    fn detached_copyback(controller: bool) -> Result<()> {
         use crate::coverage::tests_artifacts::script;
         let tmp = Scratch::new(&std::env::temp_dir(), "trace-seed")?;
         let root = tmp.path();
@@ -509,6 +544,12 @@ printf vendor > "$1/crate""#,
         )?;
         // Replay the copyback protocol with a fixture directory as the
         // worker's only filesystem. A real daemon is never contacted.
+        let mut native = json!({"original_checkout_available":false});
+        if controller {
+            let expected = sha(&root.join("transcript"))?;
+            native["transcript_sha256"] = json!({"rust":expected,"c":expected,"odin":expected});
+        }
+        fs::write(root.join("native"), native.to_string())?;
         script(
             &bin.join("docker"),
             r#"case "$1" in
@@ -528,7 +569,9 @@ cp)
     seed="${3%/*}/seed"
     /bin/cp -R "$seed" "$3"
     /bin/mv "$3/seed-manifest.json" "$FIXTURE/received"
-    printf '{"passed":true,"verified":true,"frozen_inputs_verified":true,"native":{"original_checkout_available":false},"artifact_sha256":' > "$3/evidence.json"
+    printf '{"passed":true,"verified":true,"frozen_inputs_verified":true,"native":' > "$3/evidence.json"
+    /bin/cat "$FIXTURE/native" >> "$3/evidence.json"
+    printf ',"artifact_sha256":' >> "$3/evidence.json"
     /bin/cat "$FIXTURE/received" >> "$3/evidence.json"
     printf '}\n' >> "$3/evidence.json" ;;
 rm) test "$2" = -f; test "$3" = "$(/bin/cat "$FIXTURE/container")"; printf '%s' "$3" > "$FIXTURE/retired-container";;
@@ -536,6 +579,31 @@ ps) printf 'unrelated-container\n';;
 *) exit 1;;
 esac"#,
         )?;
+        let image = format!("sha256:{}", "a1".repeat(32));
+        if controller {
+            let output = root.join("controller");
+            let result = run(
+                &driver,
+                Options {
+                    package: Some(package),
+                    source_package: None,
+                    output: output.clone(),
+                    odin: None,
+                    docker_image: Some(image),
+                    worker: false,
+                },
+            );
+            assert_eq!(result.err().map(|e| format!("{e:#}")), None);
+            let report = delivery::read_json(&output.join("evidence.json"))?;
+            assert_eq!(report["verified"], true);
+            assert_eq!(report["native"], native);
+            assert_eq!(report["docker"]["cleanup_verified"], true);
+            assert_eq!(
+                report["worker_evidence_sha256"],
+                sha(&output.join("linux-result/evidence.json"))?
+            );
+            return Ok(());
+        }
         let redirected = root.join("redirected");
         let invalid = run(
             &driver,
@@ -561,14 +629,13 @@ esac"#,
         for name in ["context.json", "trace.bin", "expected.txt"] {
             fs::write(work.join(name), name)?;
         }
-        let image = format!("sha256:{}", "a1".repeat(32));
         for bad in ["latest", &format!("sha256:{}", "Z".repeat(64))] {
             assert!(docker(&mut c, bad, "source").is_err());
         }
         let response = docker(&mut c, &image, "source");
-        assert!(
-            matches!(&response, Ok(row) if row == &json!({"original_checkout_available":false})),
-            "{response:?}"
+        assert_eq!(
+            response.map_err(|error| format!("{error:#}")),
+            Ok(json!({"original_checkout_available":false}))
         );
         assert_eq!(c.evidence["docker"]["cleanup_verified"], true);
         assert_eq!(c.evidence["docker"]["image"], image);
@@ -654,8 +721,9 @@ esac"#,
             let err = local(&mut campaign, &work, "fixture", None).unwrap_err();
             assert!(err.to_string().contains(reason), "{err}");
             let overlay = work.join("source-overlay");
-            let config: toml::Table =
-                toml::from_str(&fs::read_to_string(overlay.join(".cargo/config.toml"))?)?;
+            let config_path = overlay.join(".cargo/config.toml");
+            assert!(config_path.is_file());
+            let config: toml::Table = toml::from_str(&fs::read_to_string(config_path)?)?;
             assert_eq!(
                 config["source"]["trace-vendor"]["directory"].as_str(),
                 work.join("vendor").to_str()

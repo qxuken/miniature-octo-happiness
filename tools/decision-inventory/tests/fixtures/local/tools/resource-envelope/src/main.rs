@@ -8,6 +8,26 @@ thread_local! {
 #[cfg(test)]
 trait RecordRead {
     fn see(&self, c: weekend_db::CollectionId, key: &[u8]) -> weekend_db::Result<Option<Value>>;
+    fn req(&self, c: weekend_db::CollectionId, key: &[u8]) -> weekend_db::Result<Option<Value>> {
+        let value = self.see(c, key)?;
+        assert!(value.is_some());
+        Ok(value)
+    }
+}
+
+#[cfg(all(test, unix))]
+trait Filler {
+    fn fill(&self, input: &[u8]) -> weekend_db::Result<Value>;
+}
+#[cfg(all(test, unix))]
+impl Filler for Database {
+    fn fill(&self, input: &[u8]) -> weekend_db::Result<Value> {
+        let result = self.bytes(input);
+        if result == Err(Error::Limit) {
+            tests_local::FULL.with_borrow_mut(|widths| widths.push(input.len()));
+        }
+        result
+    }
 }
 
 #[cfg(test)]
@@ -29,6 +49,14 @@ fn item_len() -> usize {
 #[cfg(test)]
 mod tests_local {
     use super::*;
+    thread_local! {
+        pub(super) static FULL: std::cell::RefCell<Vec<usize>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    pub(super) fn required(db: &Database, id: u64) -> Snapshot<'_> {
+        let view = db.retained_snapshot(id);
+        assert!(view.is_ok());
+        view.unwrap()
+    }
     // A skipped list step otherwise reaches a type conversion and
     // leaves the exact shape disagreement implicit.
     pub(super) fn first(value: &Value) -> Value {
@@ -194,6 +222,7 @@ mod tests_local {
     fn nested_pressure_rejects_the_draft_and_compacts_the_other_copy() {
         let scratch = Scratch::new("nested-pressure");
         nested_case(&scratch.0);
+        assert_eq!(FULL.take(), [4096, 512, 64, 1]);
         let rows = REPORT.take();
         assert_eq!(rows.len(), 12);
         assert_row(

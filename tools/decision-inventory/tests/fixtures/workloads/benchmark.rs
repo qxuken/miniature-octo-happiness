@@ -1,18 +1,16 @@
 #[cfg(all(test, unix))]
-mod tests_workloads {
+pub(crate) mod tests_workloads {
     use super::*;
     // Alternate two distinct timings, so dropping either run also changes
     // the expected median. Keep the transcript, digest and image independent
     // of parse(), workload() and summarize().
-    #[test]
-    fn compact_replay_binds_both_samples_and_the_later_history() -> anyhow::Result<()> {
-        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "compact-benchmark")?;
-        let root = tmp.path();
-        let tree = root.join("source");
-        fs::create_dir_all(tree.join("tools"))?;
-        fs::write(tree.join("Cargo.lock"), "locked")?;
-        fs::write(tree.join("tools/benchmark.rs"), "benchmark")?;
-        let files = json!(snapshot(&tree)?);
+    pub(crate) fn compact_receipt(
+        root: &Path,
+        tree: &Path,
+        revision: &str,
+    ) -> anyhow::Result<Value> {
+        fs::create_dir_all(root)?;
+        let files = json!(snapshot(tree)?);
         let mut raw = [format!("{HEADER}\n"), format!("{HEADER}\n")];
         let mut summary = SUMMARY.to_owned();
         for (idx, &(name, count, image)) in BASE.iter().chain(COMPACT).enumerate() {
@@ -79,9 +77,21 @@ mod tests_workloads {
         }
         let path = root.join("summary.csv");
         fs::write(&path, summary)?;
-        let report = json!({"scope":SCOPE,"source":"fixture","git_identity_available":true,"dirty":false,"cancelled":false,"passed":true,
+        let report = json!({"scope":SCOPE,"source":revision,"git_identity_available":true,"dirty":false,"cancelled":false,"passed":true,
             "source_hashes":files,"benchmark_source_sha256":files["tools/benchmark.rs"],"compact":true,"requested_runs":2,
             "summary_sha256":sha(&path)?,"raw_csv_sha256":hashes,"commands":commands});
+        fs::write(root.join("evidence.json"), report.to_string())?;
+        Ok(report)
+    }
+    #[test]
+    fn compact_replay_binds_both_samples_and_the_later_history() -> anyhow::Result<()> {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "compact-benchmark")?;
+        let root = tmp.path();
+        let tree = root.join("source");
+        fs::create_dir_all(tree.join("tools"))?;
+        fs::write(tree.join("Cargo.lock"), "locked")?;
+        fs::write(tree.join("tools/benchmark.rs"), "benchmark")?;
+        let report = compact_receipt(root, &tree, "fixture")?;
         let check = |value: &Value| {
             fs::write(root.join("evidence.json"), value.to_string()).unwrap();
             verify(root, "fixture", &tree)

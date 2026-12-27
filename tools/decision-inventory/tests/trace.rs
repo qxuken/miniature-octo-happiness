@@ -12,6 +12,8 @@ type Fragments = BTreeMap<String, Vec<(Option<&'static str>, String)>>;
 
 #[path = "trace/artifact_inputs.rs"]
 mod artifact_inputs;
+#[path = "trace/native_inputs.rs"]
+mod native_inputs;
 #[path = "trace/peer_inputs.rs"]
 mod peer_inputs;
 #[path = "trace/probe_inputs.rs"]
@@ -88,6 +90,7 @@ fn fingerprint() -> String {
         include_str!("trace/comparison.rs"),
         include_str!("trace/scope.rs"),
         include_str!("trace/peer_inputs.rs"),
+        include_str!("trace/native_inputs.rs"),
         include_str!("trace/probe_inputs.rs"),
         include_str!("trace/artifact_inputs.rs"),
         include_str!("trace/snapshot_inputs.rs"),
@@ -504,6 +507,12 @@ fn maintenance_adapter_requires_the_exact_controller_calls() {
 // Pad at the end so even the final '?' stays at its original offset.
 fn offline_inputs(file: &str, src: &str) -> String {
     let inputs: &[(&str, &str, usize)] = match file {
+        "tools/resource-envelope/build.rs" => &[
+            ("env!(\"CARGO_MANIFEST_DIR\")", "&archived::manifest()", 1),
+            ("println!", "m::out!", 3),
+        ],
+        "examples/native_faults.rs" if cfg!(unix) => return native_inputs::adapt(src),
+        "tools/quota/fixture.rs" if cfg!(unix) => return native_inputs::quota(src),
         "fuzz/src/peer.rs" => &[("protocol::command(", "recorded::command(", 2)],
         "fuzz/src/registers.rs" => &[("reopen(&mut databases", "reload(&mut databases", 3)],
         "fuzz/src/operations.rs" => &[
@@ -535,6 +544,9 @@ fn offline_inputs(file: &str, src: &str) -> String {
         "xtask/src/artifact_trace.rs"
         | "xtask/src/abi.rs"
         | "xtask/src/delivery.rs"
+        | "xtask/src/delivery_matrix.rs"
+        | "xtask/src/r1_plan/qualify/dispatch/capture.rs"
+        | "xtask/src/r1_plan/qualify/worker.rs"
         | "xtask/src/c_sanitizers.rs"
         | "xtask/src/trace_process.rs"
         | "xtask/src/toolchain.rs"
@@ -719,6 +731,7 @@ fn offline_faults_redirect_both_dispatches_and_the_full_volume_path() {
 #[test]
 fn consumer_and_controller_boundaries_reject_stale_inputs() {
     for (file, input) in [
+        ("tools/resource-envelope/build.rs", "println!"),
         ("xtask/src/check.rs", "std::env::current_exe()"),
         ("xtask/src/fuzz.rs", r#"cfg!(target_os = "linux")"#),
         (
@@ -780,6 +793,10 @@ fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
         "tools/decision-inventory/src/discovery.rs" => {
             replace(r#"Command::new("cargo")"#, "tests_local::cargo()")
         }
+        "tools/decision-inventory/src/review.rs" => replace(
+            "name.clone(), read(root, name)?",
+            "name.clone(), late(root, name)?",
+        ),
         "tools/sqlite-baseline/src/main.rs" | "tools/sqlite-baseline/src/sqlite.rs" => {
             if file.ends_with("/main.rs") {
                 replace("std::env::args()", "sim::args()");
@@ -863,18 +880,36 @@ fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
 }
 
 const FUZZ: &str = "weekend-db-fuzz::weekend_db_fuzz";
+const BUILD_DRIVER: &str = "weekend-resource-envelope::build-script-build";
+const DRIVER_TEST: &str = "tools/resource-envelope/tests/archived_engine.rs";
 const DERIVES: &str = "crates/weekend-db-macros/src/";
 const COORD: &str = "apps/write-coordinator/src/native/";
+const PEER_PROTOCOL: &str = "apps/study-peer/src/native/protocol.rs";
 
 // Only modules included directly in the fuzz library can refer to a
 // probe in that crate. Keep the linked engine and other packages intact.
 fn fuzz_include(file: &str) -> bool {
-    file.starts_with(DERIVES) || file.starts_with(COORD) || file == "examples/support/study.rs"
+    file.starts_with(DERIVES)
+        || file.starts_with(COORD)
+        || matches!(file, PEER_PROTOCOL | "examples/support/study.rs")
 }
 
 // The fuzz test target imports the macro sources directly, while another
 // dependency compiles them as a proc macro. Only the former has our probes.
 fn stage(root: &Path, target: &str, file: &str, mut output: String) {
+    // Keep Cargo's real build script intact. Compile only the instrumented
+    // copy as an integration test, even when the same package is built later.
+    if target == BUILD_DRIVER {
+        assert_eq!(file, "tools/resource-envelope/build.rs");
+        let path = root.join(DRIVER_TEST);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        use std::io::Write;
+        fs::File::create_new(path)
+            .unwrap()
+            .write_all(output.as_bytes())
+            .unwrap();
+        return;
+    }
     if target == FUZZ {
         if let Some(name) = file.strip_prefix(DERIVES) {
             fs::write(root.join(format!("fuzz/src/__r1_{name}")), output).unwrap();
@@ -941,7 +976,12 @@ fn instrument(root: &Path, inventory: &Value, target: &str) -> Vec<(String, Stri
         .unwrap()["entry"]
         .as_str()
         .unwrap();
-    let mut text = fs::read_to_string(root.join(entry)).unwrap();
+    let destination = if target == BUILD_DRIVER {
+        DRIVER_TEST
+    } else {
+        entry
+    };
+    let mut text = fs::read_to_string(root.join(destination)).unwrap();
     text.push_str("\n#[allow(dead_code)] mod __r1 {\n");
     text.push_str(&format!(
         "const COUNT: usize = {};\n",
@@ -950,17 +990,38 @@ fn instrument(root: &Path, inventory: &Value, target: &str) -> Vec<(String, Stri
     text.push_str(include_str!("trace/probes.rs"));
     text.push_str("\n}\n");
     assert!(originals.iter().any(|(path, _)| path == entry));
-    fs::write(root.join(entry), text).unwrap();
+    fs::write(root.join(destination), text).unwrap();
     originals
 }
 
 // The serialization experiment's optional counters require a separate
 // patched engine. Exercise its ordinary consumer against this checkout.
-fn features(manifest: &str) -> Option<&'static str> {
-    (manifest != "tools/serialization-scale/Cargo.toml").then_some("--all-features")
+fn features(manifest: &str, args: &[&str]) -> Option<&'static str> {
+    // The native drill checks the feature-free consumer before doing any I/O.
+    (manifest != "tools/serialization-scale/Cargo.toml"
+        && !args.contains(&"native_faults")
+        && !args.contains(&"native_quota"))
+    .then_some("--all-features")
 }
 
 const TARGETS: &[(&str, &str, &[&str])] = &[
+    (
+        BUILD_DRIVER,
+        "tools/resource-envelope/Cargo.toml",
+        &["--test", "archived_engine"],
+    ),
+    #[cfg(unix)]
+    (
+        "weekend-db::native_quota",
+        "Cargo.toml",
+        &["-p", "weekend-db", "--example", "native_quota"],
+    ),
+    #[cfg(unix)]
+    (
+        "weekend-db::native_faults",
+        "Cargo.toml",
+        &["-p", "weekend-db", "--example", "native_faults"],
+    ),
     (
         "weekend-atomic-model::weekend-atomic-model",
         "tools/atomic-model/Cargo.toml",
@@ -1087,6 +1148,31 @@ const TARGETS: &[(&str, &str, &[&str])] = &[
 #[test]
 #[ignore = "builds separate instrumented test binaries"]
 fn observe_tooling() {
+    observe(None);
+}
+
+fn observation_directory(target: Option<&str>) -> &'static str {
+    match target {
+        None => "observed",
+        Some(name) => {
+            assert!(TARGETS.iter().any(|t| t.0 == name), "unknown target {name}");
+            "observed-preview"
+        }
+    }
+}
+
+#[test]
+fn preview_observations_are_separate_and_require_exact_targets() {
+    assert_eq!(observation_directory(None), "observed");
+    assert_eq!(observation_directory(Some(FUZZ)), "observed-preview");
+    for bad in ["", "xtask", "../observed", "all"] {
+        assert!(std::panic::catch_unwind(|| observation_directory(Some(bad))).is_err());
+    }
+}
+
+// A development run can consume one fresh target directly in memory. It
+// never writes a report or invalidates the full campaign's observations.
+fn observe(only: Option<&str>) -> Value {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
@@ -1095,7 +1181,8 @@ fn observe_tooling() {
     let inventory: Value =
         serde_json::from_slice(&fs::read(base.join("inventory.json")).unwrap()).unwrap();
     let scratch = root
-        .join("target/r1/observed")
+        .join("target/r1")
+        .join(observation_directory(only))
         .join(if cfg!(debug_assertions) {
             "debug"
         } else {
@@ -1106,8 +1193,8 @@ fn observe_tooling() {
     fs::create_dir(&copy)
         .expect("use a fresh checkout directory, preserve any interrupted trace before retrying");
     let previous = scratch.join("observations.json");
-    if previous.try_exists().unwrap() {
-        fs::remove_file(previous).unwrap();
+    if only.is_none() && previous.try_exists().unwrap() {
+        fs::remove_file(&previous).unwrap();
     }
     copy_replay_sources(&root, &copy);
     let events = copy.join("events");
@@ -1117,13 +1204,13 @@ fn observe_tooling() {
         assert_eq!(format!("{:x}", Sha256::digest(bytes)), *expected, "{file}");
     }
     let mut suites = BTreeMap::new();
-    let command = |manifest: &str, action: &str| {
+    let command = |manifest: &str, action: &str, args: &[&str]| {
         let mut cmd = Command::new("cargo");
         cmd.current_dir(&copy)
             .env("R1_EVENTS", &events)
             .env("CARGO_TARGET_DIR", scratch.join("build"))
             .arg(action)
-            .args(features(manifest))
+            .args(features(manifest, args))
             .args(["--offline", "--locked", "--manifest-path", manifest]);
         if !cfg!(debug_assertions) {
             cmd.arg("--release");
@@ -1132,10 +1219,13 @@ fn observe_tooling() {
     };
 
     for &(target, manifest, args) in TARGETS {
+        if only.is_some_and(|name| name != target) {
+            continue;
+        }
         let originals = instrument(&copy, &inventory, target);
         // Image construction tests need a fresh OnceLock each, independent of which
         // history or recovery test the parallel harness schedules first.
-        let mut cmd = command(manifest, "test");
+        let mut cmd = command(manifest, "test", args);
         cmd.args(args).args(["--", "--test-threads=3"]);
         let isolated: &[&str] = match target {
             FUZZ => &[
@@ -1150,7 +1240,7 @@ fn observe_tooling() {
             _ => &[],
         };
         for &witness in isolated {
-            let run = command(manifest, "test")
+            let run = command(manifest, "test", args)
                 .args(args)
                 .args(["--", "--exact", witness])
                 .stderr(std::process::Stdio::inherit())
@@ -1191,10 +1281,10 @@ fn observe_tooling() {
             fs::write(copy.join(path), src).unwrap();
         }
     }
-    for &(name, marker) in EXAMPLES {
+    for &(name, marker) in EXAMPLES.iter().filter(|_| only.is_none()) {
         let target = format!("weekend-db::{name}");
         let originals = instrument(&copy, &inventory, &target);
-        let runs = example(&copy, name, marker, || command("Cargo.toml", "run"));
+        let runs = example(&copy, name, marker, || command("Cargo.toml", "run", &[]));
         println!("{target} {runs} passed");
         *suites.entry(target).or_default() += runs;
         for (path, src) in originals {
@@ -1236,10 +1326,14 @@ fn observe_tooling() {
         "suites":suites,
         "rows":rows,"witnesses":witnesses,
     });
-    let output = scratch.join("observations.json");
-    fs::write(copy.join("complete"), serde_json::to_vec(&report).unwrap()).unwrap();
-    fs::rename(copy.join("complete"), output).unwrap();
+    if only.is_none() {
+        fs::write(copy.join("complete"), serde_json::to_vec(&report).unwrap()).unwrap();
+        fs::rename(copy.join("complete"), previous).unwrap();
+    } else {
+        assert_eq!(suites.len(), 1);
+    }
     fs::remove_dir_all(copy).unwrap();
+    report
 }
 
 #[path = "trace/check.rs"]

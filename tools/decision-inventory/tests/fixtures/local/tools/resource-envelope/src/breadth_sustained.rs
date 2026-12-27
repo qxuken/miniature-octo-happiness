@@ -10,9 +10,127 @@ pub(super) fn check_complete_seed(db: &Database, collection: CollectionId) {
     assert_eq!([revision, a, b, c], [133, 0, 0, 0]);
 }
 
+// Private serial scheduler. Every closure runs once on the caller, so a
+// changed gate cannot strand another worker. Record where each lane asked
+// to start relative to its successful writes. The separate native clock
+// and arrival tests still use a real barrier.
+#[cfg(all(test, unix))]
+use crate::tests_local::inline;
+#[cfg(all(test, unix))]
+use series::{BATCH, Observe, tick};
+#[cfg(all(test, unix))]
+mod series {
+    use super::*;
+    use std::cell::RefCell;
+
+    // Bound the per-commit span, retaining all 16 requests per writer.
+    pub(super) const BATCH: u32 = 64;
+    #[derive(Default)]
+    pub(super) struct Record {
+        pub(super) starts: Vec<usize>,
+        pub(super) keys: Vec<u32>,
+    }
+    thread_local! { pub(super) static LOG: RefCell<Record> = RefCell::new(Record::default()); }
+    pub(super) fn tick(start: &Start) -> Instant {
+        LOG.with_borrow_mut(|r| r.starts.push(r.keys.len()));
+        *start.clock.get_or_init(Instant::now)
+    }
+    pub(super) trait Observe {
+        fn log(
+            &mut self,
+            c: CollectionId,
+            k: &[u8],
+            v: &weekend_db::Value,
+        ) -> weekend_db::Result<()>;
+    }
+    impl Observe for weekend_db::Transaction<'_> {
+        fn log(
+            &mut self,
+            c: CollectionId,
+            k: &[u8],
+            v: &weekend_db::Value,
+        ) -> weekend_db::Result<()> {
+            self.put(c, k, v)?;
+            LOG.with_borrow_mut(|r| r.keys.push(u32::from_be_bytes(k.try_into().unwrap())));
+            Ok(())
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests_local {
     use super::*;
+    #[cfg(unix)]
+    #[test]
+    fn serial_observer_records_order_and_forwards_each_value() {
+        let db = Database::new().unwrap();
+        let c = db.create_collection().unwrap();
+        let start = Start {
+            barrier: Barrier::new(1),
+            clock: OnceLock::new(),
+        };
+        let begin = tick(&start);
+        let mut tx = db.begin();
+        tx.log(c, &9u32.to_be_bytes(), &db.unsigned(42).unwrap())
+            .unwrap();
+        assert_eq!(tx.commit(), Ok(2));
+        assert_eq!(tick(&start), begin);
+        let observed = series::LOG.take();
+        assert_eq!(observed.starts, [0, 1]);
+        assert_eq!(observed.keys, [9]);
+        assert_eq!(
+            db.snapshot()
+                .get(c, &9u32.to_be_bytes())
+                .unwrap()
+                .unwrap()
+                .as_u64(),
+            Ok(42)
+        );
+    }
+    #[cfg(unix)]
+    #[test]
+    fn writer_lanes_request_one_start_and_publish_each_sequence_in_both_modes() {
+        for period in [None, Some(1)] {
+            let db = Database::new().unwrap();
+            let c = db.create_collection().unwrap();
+            let result = run_cycle(&db, 1, period, |db, collection, _, first, last| {
+                assert_eq!(collection, c);
+                assert_eq!((first, last), (133, 181));
+                vec![[db.snapshot().revision()]]
+            });
+            assert_eq!(result.readers, vec![vec![[49]]; 4]);
+            assert_eq!(result.writers.len(), 3);
+            let log = series::LOG.take();
+            let shift = if period.is_some() { 0 } else { 64 };
+            assert_eq!(log.starts, [shift, 1024 + shift, 2048 + shift]);
+            assert_eq!(log.keys.len(), 3072);
+            for (lane, samples) in result.writers.iter().enumerate() {
+                let base = lane * 64;
+                assert_eq!(samples.len(), 16);
+                for (index, sample) in samples.iter().enumerate() {
+                    let ordinal = lane * 16 + index;
+                    assert_eq!(sample[0], 2 + ordinal as u64);
+                    let offset = 64 * ordinal;
+                    assert!(
+                        log.keys[offset..offset + 64]
+                            .iter()
+                            .copied()
+                            .eq(base as u32..base as u32 + 64)
+                    );
+                }
+                for key in [base, base + 63] {
+                    assert_eq!(
+                        db.snapshot()
+                            .get(c, &(key as u32).to_be_bytes())
+                            .unwrap()
+                            .unwrap()
+                            .as_u64(),
+                        Ok(0x5355_0000_0000_0010 | (lane as u64) << 32)
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn unstarted_and_outside_lanes_keep_seed_bits() {

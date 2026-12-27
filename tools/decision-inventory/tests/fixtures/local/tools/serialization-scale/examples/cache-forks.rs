@@ -198,25 +198,72 @@ mod tests_local {
     }
 
     #[test]
+    fn unrecognized_shape_must_not_select_a_seed_layout() {
+        assert!(std::panic::catch_unwind(|| shared_shape("same".as_ref())).is_err());
+    }
+
+    // Supply a valid operand for each position so that a misspelled command
+    // can't be rejected just because its input file or shape was invalid.
+    fn reject(file: &Path, words: &[&str]) {
+        let result = std::panic::catch_unwind(|| invoke(file, words));
+        assert!(result.is_err());
+        let error = result.unwrap_err();
+        let text = error
+            .downcast_ref::<&str>()
+            .copied()
+            .or_else(|| error.downcast_ref::<String>().map(String::as_str))
+            .unwrap();
+        assert!(text.starts_with("expected seed "));
+    }
+
+    fn scratch(label: &str) -> Scratch {
+        let dir = std::env::temp_dir().join(format!("cache-{label}-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        Scratch(dir)
+    }
+
+    #[test]
+    fn malformed_seed_cannot_create_a_file() {
+        let dir = scratch("bad-seed");
+        let file = dir.0.join("none");
+        reject(&file, &["bad", "shared"]);
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn malformed_measure_cannot_publish_to_a_valid_seed() {
+        let dir = scratch("bad-measure");
+        let file = dir.0.join("seed");
+        tiny(&file, true);
+        let before = fs::read(&file).unwrap();
+        reject(&file, &["bad", "shared", "metadata"]);
+        assert_eq!(fs::read(&file).unwrap(), before);
+    }
+
+    #[test]
+    fn malformed_verify_cannot_read_a_valid_publication() {
+        let dir = scratch("bad-verify");
+        let file = dir.0.join("metadata");
+        tiny(&file, true);
+        expect_reads(None);
+        measure(&file, true, Publication::Metadata);
+        expect_reads(Some(Publication::Metadata));
+        reject(&file, &["bad", "metadata"]);
+        assert!(READS.take().is_empty());
+    }
+
+    #[test]
     fn unknown_names_and_bad_commands_reject_without_creating_a_file() {
         assert!(std::panic::catch_unwind(|| Publication::parse("copy")).is_err());
-        assert!(std::panic::catch_unwind(|| shared_shape("same".as_ref())).is_err());
-        let dir = std::env::temp_dir().join(format!("cache-cli-{}", std::process::id()));
-        fs::create_dir(&dir).unwrap();
-        let scratch = Scratch(dir);
+
+        let scratch = scratch("cli");
         let file = scratch.0.join("none");
         for words in [
             &["bad", "shared"][..],
             &["bad", "shared", "metadata"],
             &["bad", "metadata"],
         ] {
-            let e = std::panic::catch_unwind(|| invoke(&file, words)).unwrap_err();
-            let text = e
-                .downcast_ref::<&str>()
-                .copied()
-                .or_else(|| e.downcast_ref::<String>().map(String::as_str))
-                .unwrap();
-            assert!(text.starts_with("expected seed "));
+            reject(&file, words);
             assert!(!file.exists());
         }
     }

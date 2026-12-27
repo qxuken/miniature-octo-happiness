@@ -54,6 +54,10 @@ mod tests_workloads {
 use crate::trace_process::Report;
 
 fn stat(dir: &Path) -> Result<Volume> {
+    ensure!(
+        !dir.ends_with("refused-host/apfs-exhaustion"),
+        "fixture host refused"
+    );
     if !dir.ends_with("apfs-exhaustion") && !dir.components().any(|c| c.as_os_str() == "volume") {
         return real(dir);
     }
@@ -155,14 +159,20 @@ fn call(
         }
         "detach" => {
             ensure!(argv[2] == "/dev/disk91");
+            ensure!(
+                !output.ends_with("failed-detach/apfs-exhaustion"),
+                "fixture detach refused"
+            );
             fs::remove_file(active)?;
         }
         _ => anyhow::bail!("unexpected image step"),
     }
-    proof["simulation"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!(label));
+    let history = if proof["simulation"].is_array() {
+        "simulation"
+    } else {
+        "commands"
+    };
+    proof[history].as_array_mut().unwrap().push(json!(label));
     Ok(Report {
         exit: Some(0),
         cleanup_verified: true,

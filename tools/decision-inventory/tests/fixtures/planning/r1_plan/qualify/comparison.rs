@@ -4,6 +4,37 @@ mod tests_planning {
     use crate::support::Scratch;
 
     #[test]
+    fn complete_child_and_tooling_receipts_stay_separate_from_parent_counts() -> Result<()> {
+        let revision = "a".repeat(40);
+        let triple = "aarch64-apple-darwin";
+        let (proof, collector) =
+            crate::coverage_verify::tests_artifacts::native_receipts(&revision, triple);
+        let result = inspect(&revision, triple, &proof, &collector);
+        assert_eq!(result.as_ref().err().map(|e| format!("{e:#}")), None);
+        let report = result?.report;
+        assert_eq!(report["measured"], 3);
+        assert_eq!(report["unqualified"], 3);
+        assert_eq!(report["children"]["study-peer::cli"]["profiles"], 11);
+        assert_eq!(
+            report["children"]["xtask::commands"]["scope"],
+            "tooling only"
+        );
+        assert_eq!(
+            report["tooling"]["targets"]["xtask::xtask"]["covered_regions"],
+            2
+        );
+        for path in [
+            "/child_replay/direct_children/3/profiles",
+            "/tooling_replay/targets/xtask::commands/covered_regions",
+        ] {
+            let mut drift = proof.clone();
+            *drift.pointer_mut(path).unwrap() = json!(99);
+            assert!(inspect(&revision, triple, &drift, &collector).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn parent_results_preserve_shared_and_one_sided_gaps_and_reject_scope_drift() -> Result<()> {
         let rev = "a".repeat(40);
         let sources = json!({"tools/coverage-fixture.rs":"fixture"});

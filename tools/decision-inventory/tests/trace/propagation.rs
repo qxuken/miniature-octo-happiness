@@ -169,8 +169,8 @@ impl<'a> Visit<'a> for Instrument {
                     if matches!(b.block.stmts.last(), Some(syn::Stmt::Expr(syn::Expr::Call(last), None))
                         if matches!(last.func.as_ref(), syn::Expr::Path(p) if p.path.is_ident("test"))));
             self.closure(c, volume || ends_in_ok(c));
-        } else if self.scripted == Some("held_fixture")
-            && matches!(e.func.as_ref(),syn::Expr::Path(p) if p.path.is_ident("held_fixture"))
+        } else if let Some(name @ ("held_fixture" | "proc_stats")) = self.scripted
+            && matches!(e.func.as_ref(),syn::Expr::Path(p) if p.path.is_ident(name))
         {
             self.callbacks(e, e.args.iter());
         } else {
@@ -355,22 +355,11 @@ pub(super) fn prepare(
     review: &Value,
     obs: &Value,
     target: &str,
+    witnesses: &Value,
 ) -> (Vec<Case>, Vec<(PathBuf, String)>) {
     let Some(prefix) = fixture_prefix(target) else {
         return (vec![], vec![]);
     };
-    // Scheduling can select different first witnesses in the two source
-    // observations. Use the same ordered leads and require real activation in each build.
-    let debug = read(
-        &copy
-            .parent()
-            .unwrap()
-            .join("../../observed/debug/observations.json"),
-    );
-    assert_eq!(debug["profile"], "debug");
-    assert_eq!(debug["host"], host());
-    assert_eq!(debug["source"], obs["source"]);
-    assert_eq!(debug["probe"], obs["probe"]);
     let mut pending = BTreeMap::<&str, BTreeMap<usize, usize>>::new();
     let mut cases = vec![];
     let mut tests = BTreeSet::new();
@@ -396,7 +385,7 @@ pub(super) fn prepare(
             assert!(pinned.is_none(), "missing success observation {}", d["id"]);
             continue;
         };
-        let mut selected = leads(&debug, d["id"].as_str().unwrap(), Some("1"))
+        let mut selected = leads(witnesses, d["id"].as_str().unwrap(), Some("1"))
             .into_iter()
             .filter(|t| allowed(target, file, owner, t))
             .take(4)
@@ -406,7 +395,7 @@ pub(super) fn prepare(
             assert!(flow_binding::valid(items[0].0));
             selected = vec![items[0].1.to_owned()];
         } else if selected.is_empty() {
-            let test = debug["rows"][d["id"].as_str().unwrap()]["1"]
+            let test = witnesses["rows"][d["id"].as_str().unwrap()]["1"]
                 .as_str()
                 .unwrap_or(first);
             selected.push(test.to_owned());
@@ -467,6 +456,7 @@ pub(super) fn prepare(
                 "xtask/src/incident_recovery.rs" => Some("service"),
                 "xtask/src/snapshot_upgrade.rs" if cfg!(target_os = "macos") => Some("serve"),
                 "xtask/src/quota_writeback.rs" => Some("held_fixture"),
+                "xtask/src/supervise.rs" => Some("proc_stats"),
                 "xtask/src/windows_volume.rs" | "xtask/src/macos_volume.rs" => Some("with_volume"),
                 _ => None,
             },
@@ -863,6 +853,30 @@ fn detach_replay_only_admits_the_scripted_retry_callback() {
     assert!(check("retry_detach", fixture));
     assert!(!check("detach", fixture));
     assert!(!check("retry_detach", "macos_volume::tests::another"));
+}
+
+#[test]
+fn process_table_callbacks_are_local_to_the_synchronous_reader() {
+    let src = "fn table() -> Result<()> {
+        proc_stats(|pid, bytes| { parse(pid, bytes)?; Ok(()) })?;
+        spawn(|pid, bytes| { parse(pid, bytes)?; Ok(()) });
+        Ok(())
+    }";
+    let mut edit = Instrument {
+        scripted: Some("proc_stats"),
+        sites: src
+            .match_indices('?')
+            .enumerate()
+            .map(|(i, (at, _))| (at, i))
+            .collect(),
+        ..Default::default()
+    };
+    edit.visit_file(&syn::parse_file(src).unwrap());
+    assert_eq!(edit.bound, BTreeSet::from([0, 1]));
+    let output = edit.edits.emit(src);
+    assert_eq!(output.matches("__wdb_pending.retired(").count(), 1);
+    assert_eq!(output.matches("__wdb_frame.callback(").count(), 1);
+    syn::parse_file(&output).unwrap();
 }
 
 #[test]

@@ -1,7 +1,116 @@
 #[cfg(test)]
-mod tests_artifacts {
+pub(crate) mod tests_artifacts {
     use super::*;
     use crate::support::Scratch;
+
+    // All six parent objects, five child partitions and three tooling reports
+    // use one collector. Only the three application parents count as measured.
+    pub(crate) fn native_receipts(revision: &str, triple: &str) -> (Value, Value) {
+        use sha2::{Digest, Sha256};
+        let hash = "b".repeat(64);
+        let profile = "c".repeat(64);
+        let mut sources = json!({"tools/coverage-fixture.rs":"fixture"});
+        let mut artifacts = Vec::new();
+        let mut rows = Vec::new();
+        let mut groups = Vec::new();
+        let mut targets = json!({});
+        let raw = |pid: u64| json!({"pid":pid,"path":format!("{pid}-fixture.profraw"),"name_valid":true,"sha256":profile});
+        let tooling = |entry: &str| {
+            json!({
+                "branches":2,"covered_branches":1,"branch_status":"measured","regions":4,"covered_regions":2,
+                "unmapped_xtask_sources":[],
+                "files":{(entry):{"branches":2,"covered_branches":1,"regions":4,"covered_regions":2}}
+            })
+        };
+        for app in ["study-peer", "weekend-replicate", "xtask"] {
+            artifacts.push(json!({"label":format!("{app}::{app}"),"kind":["bin"],"profile_test":false,
+                "object":format!("/bin/{app}"),"object_sha256":hash,"package_id":app,"selected":false,"eligible":false}));
+        }
+        for (app, name, count) in [
+            ("study-peer", "cli", 11),
+            ("study-peer", "service_diagnostics", 23),
+            ("weekend-replicate", "audit_cli", 12),
+            ("xtask", "commands", 12),
+            ("xtask", "supervise", 15),
+            ("xtask", "xtask", 0),
+        ] {
+            let label = format!("{app}::{name}");
+            let parent = json!({"label":label,"package_id":app,"selected":true,"eligible":true,"profile_test":true,"object_sha256":hash});
+            artifacts.push(parent.clone());
+            let mut row = parent;
+            let tools = app == "xtask";
+            let children = (1..=count).map(raw).collect::<Vec<_>>();
+            let launches = (1..=count)
+                .map(|pid| (pid, format!("/bin/{app}")))
+                .collect::<BTreeMap<_, _>>();
+            let mut all = children.clone();
+            all.push(raw(99));
+            row.as_object_mut().unwrap().extend(json!({
+                "pid":99,"direct_launches":launches,"tests_passed":1,"test_exit":0,"child_profiles_qualified":false,
+                "profile_sha256":profile,"parent_profiles":[raw(99)],"child_profiles_unqualified":children,"all_raw_profiles":all,
+                "status":if tools {"unqualified-empty-production-scope"} else {"measured-parent-object"},
+                "totals_for_this_object_only":{"branches":{"count":if tools {0} else {1},"covered":0,"notcovered":if tools {0} else {1}}}
+            }).as_object().unwrap().clone());
+            rows.push(row);
+            let mut group = json!({"parent":label,"binary":app,"object_sha256":hash,"profile_sha256":profile,"profiles":count});
+            if tools {
+                let entry = if name == "xtask" {
+                    "xtask/src/main.rs".to_owned()
+                } else {
+                    format!("xtask/tests/{name}.rs")
+                };
+                sources[&entry] = json!("source");
+                let mut target = tooling(&entry);
+                target["tests_passed"] = json!(1);
+                target["object_sha256"] = json!(hash);
+                target["profile_sha256"] = json!(profile);
+                targets[&label] = target;
+                group["scope"] = json!("tooling only");
+                group["tooling"] = tooling("xtask/src/main.rs");
+            } else {
+                let entry = format!("apps/{app}/src/main.rs");
+                sources[&entry] = json!("source");
+                group["files"] = json!([entry]);
+                group["branches"] = json!(2);
+                group["covered_branches"] = json!(1);
+            }
+            if count > 0 {
+                groups.push(group);
+            }
+        }
+        let state = "degraded-separated-reports";
+        let collector = json!({"source":revision,"dirty":false,"cancelled":false,"status":state,"passed":false,
+            "flags":["-C","instrument-coverage","-Z","coverage-options=condition"],"compiler":format!("host: {triple}"),
+            "source_hashes":sources,"fixture_sha256":"fixture","artifacts":artifacts,"results":rows});
+        let pin = format!("{:x}", Sha256::digest(collector.to_string().as_bytes()));
+        let proof = json!({"passed":true,"verified":true,"cancelled":false,"dirty":false,"source":revision,"source_hashes":sources,
+            "replay":{"revision":revision,"collector_commit":revision,"selection":[],"toolchain":"nightly-2026-10-09",
+                "attempted":6,"measured":3,"unqualified":3,"all_selected_qualified":false,"status":state,"evidence_sha256":pin},
+            "child_replay":{"revision":revision,"evidence_sha256":pin,"direct_children":groups},
+            "tooling_replay":{"revision":revision,"evidence_sha256":pin,"scope":"xtask parent code including inline tests, separate per executable","targets":targets}});
+        (proof, collector)
+    }
+
+    #[test]
+    fn child_summaries_do_not_mix_parent_and_tooling_counts() -> Result<()> {
+        let (proof, collector) = native_receipts(&"a".repeat(40), "aarch64-apple-darwin");
+        let result = children::receipt(&proof, &collector);
+        assert_eq!(result.as_ref().err().map(|e| e.to_string()), None);
+        let report = result?;
+        assert_eq!(report.as_object().unwrap().len(), 5);
+        let application = &report["study-peer::cli"];
+        let tooling = &report["xtask::commands"];
+        assert_eq!(application["covered_branches"], 1);
+        assert!(application.get("tooling").is_none() && application.get("files").is_none());
+        assert_eq!(tooling["tooling"]["covered_regions"], 2);
+        assert!(tooling.get("covered_branches").is_none());
+        for (i, key) in [(0, "tooling"), (4, "files")] {
+            let mut mixed = proof.clone();
+            mixed["child_replay"]["direct_children"][i][key] = json!([]);
+            assert!(children::receipt(&mixed, &collector).is_err());
+        }
+        Ok(())
+    }
 
     #[test]
     fn archived_llvm_stages_require_both_streams_and_matching_diagnostics() -> Result<()> {
@@ -156,6 +265,15 @@ printf merged > "$2""#,
     #[cfg(unix)]
     #[test]
     fn parent_replay_rechecks_the_execution_profile_and_source() -> Result<()> {
+        parent_replay(false)
+    }
+
+    #[test]
+    fn only_percentages_tolerate_numeric_rounding() -> Result<()> {
+        parent_replay(true)
+    }
+
+    fn parent_replay(rounding: bool) -> Result<()> {
         let temp = Scratch::new(&std::env::temp_dir(), "artifact-coverage")?;
         let dir = temp.path();
         let run = Run::new(dir.to_owned());
@@ -196,8 +314,38 @@ printf merged > "$2""#,
             inputs: &json!({"src/lib.rs":"pin","src/extra.rs":"pin"}),
         };
         let row = json!({"label":"fixture","object":"fixture","cwd":"/repo","pid":13,"status":"measured-parent-object","test_exit":0,"child_profiles_qualified":false,"tests_passed":2,"all_raw_profiles":[profile,extra_profile],"parent_profiles":[profile,extra_profile],"child_profiles_unqualified":[],"totals_for_this_object_only":totals,"measured_files":["/repo/src/lib.rs","/repo/src/extra.rs"],"profile_sha256":sha(&saved)?,"object_sha256":"test-digest"});
-        fs::write(object.join("evidence.json"), row.to_string())?;
         let bin = dir.join("data");
+        if rounding {
+            let mut altered = row.clone();
+            altered["totals_for_this_object_only"]["branches"]["count"] = json!(4.0);
+            fs::write(object.join("evidence.json"), altered.to_string())?;
+            assert_eq!(
+                replay
+                    .object(&mut campaign, 0, &altered, &bin)
+                    .err()
+                    .map(|e| e.to_string())
+                    .as_deref(),
+                Some("branches count drift")
+            );
+            for (label, percent, accepted) in
+                [("ulp", 75.0_f64.next_up(), true), ("wrong", 75.01, false)]
+            {
+                let mut c = Campaign::detached(&run, Path::new(label), "percentage")?;
+                let mut altered = row.clone();
+                altered["totals_for_this_object_only"]["branches"]["percent"] = json!(percent);
+                fs::write(object.join("evidence.json"), altered.to_string())?;
+                assert_eq!(
+                    replay
+                        .object(&mut c, 0, &altered, &bin)
+                        .err()
+                        .map(|e| e.to_string())
+                        .as_deref(),
+                    (!accepted).then_some("percentage drift")
+                );
+            }
+            return Ok(());
+        }
+        fs::write(object.join("evidence.json"), row.to_string())?;
         assert_eq!(
             replay.object(&mut campaign, 0, &row, &bin).ok().as_deref(),
             Some("fixture,measured-parent-object,2,1,2,0,3,4,test-digest\n")
@@ -226,8 +374,9 @@ printf merged > "$2""#,
             let mut bad = row.clone();
             bad[key] = value;
             fs::write(object.join("evidence.json"), bad.to_string())?;
-            assert!(
-                replay.object(&mut campaign, 0, &bad, &bin).is_err(),
+            assert_eq!(
+                replay.object(&mut campaign, 0, &bad, &bin).ok(),
+                None,
                 "{key}"
             );
         }

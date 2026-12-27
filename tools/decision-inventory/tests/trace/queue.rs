@@ -133,16 +133,92 @@ fn witnessed(obs: &Value, id: &str, binding: &str) -> bool {
     })
 }
 
-// A comparison file may be left from another run. Require every
-// proposed operator to have a unique detecting trial on this input.
-fn detected(d: &Value, binding: &str, trials: &[Value]) -> bool {
-    let width = match d["kind"].as_str().unwrap() {
+fn width(d: &Value) -> usize {
+    match d["kind"].as_str().unwrap() {
         "match" => d["alternatives"].as_array().unwrap().len(),
         "short_circuit_and" | "short_circuit_or" | "if" | "while" | "match_guard" => {
             d["conditions"].as_array().unwrap().len()
         }
         _ => 1,
-    };
+    }
+}
+
+// Explain where to look in the raw trials. A shared assertion can still
+// lack a natural witness or use an operator the comparator won't admit.
+fn operand_report(out: &mut String, d: &Value, rows: [&[Value]; 2]) {
+    let id = d["id"].as_str().unwrap();
+    for slot in 0..width(d) {
+        let [debug, release] = rows.map(|trials| {
+            let mut results = BTreeMap::new();
+            for row in trials.iter().filter(|r| r["slot"] == slot) {
+                let op = row["change"].as_str().unwrap();
+                let last = row["trials"].as_array().unwrap().last().unwrap();
+                let name = last[0].as_str().unwrap();
+                let verdict = last[1].as_str().unwrap();
+                assert!(results.insert(op, (name, verdict)).is_none());
+            }
+            results
+        });
+        let assertions = |results: &BTreeMap<_, (&str, &str)>| {
+            results.values().any(|(_, verdict)| *verdict == "assertion")
+        };
+        let reason = if debug.is_empty() || release.is_empty() {
+            "no-trial"
+        } else if !assertions(&debug) || !assertions(&release) {
+            "no-assertion"
+        } else if debug
+            .iter()
+            .any(|(op, pair)| pair.1 == "assertion" && release.get(op) == Some(pair))
+        {
+            "shared-assertion"
+        } else {
+            "different-witnesses"
+        };
+        writeln!(
+            out,
+            "{id}\t{slot}\t{reason}\t{}\t{}",
+            serde_json::to_string(&debug).unwrap(),
+            serde_json::to_string(&release).unwrap()
+        )
+        .unwrap();
+    }
+}
+
+#[test]
+fn operand_report_never_pools_different_slots_tests_or_operators() {
+    let d = json!({"id":"site","kind":"match","alternatives":["a","b","c","d","e"]});
+    let trial = |slot: u32, change: &str, test: &str, verdict: &str| json!({"slot":slot,"change":change,"trials":[["earlier","survived"],[test,verdict]]});
+    let debug = (0..5)
+        .map(|slot| trial(slot, "redirect", "x", "assertion"))
+        .collect::<Vec<_>>();
+    let release = [
+        trial(0, "redirect", "x", "assertion"),
+        trial(1, "redirect", "y", "assertion"),
+        trial(2, "previous", "x", "assertion"),
+        trial(3, "redirect", "x", "unwrap"),
+    ];
+    let mut report = String::new();
+    operand_report(&mut report, &d, [&debug, &release]);
+    assert_eq!(
+        report
+            .lines()
+            .map(|line| line.split('\t').nth(2).unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "shared-assertion",
+            "different-witnesses",
+            "different-witnesses",
+            "no-assertion",
+            "no-trial"
+        ]
+    );
+    assert!(!report.contains("earlier"));
+}
+
+// A comparison file may be left from another run. Require every
+// proposed operator to have a unique detecting trial on this input.
+fn detected(d: &Value, binding: &str, trials: &[Value]) -> bool {
+    let width = width(d);
     width > 0
         && binding.split(", ").count() == width
         && binding.split(", ").enumerate().all(|(slot, field)| {
@@ -293,6 +369,7 @@ fn review_queue() {
         "id\towner\taction\tdebug\trelease\tdebug_missing\trelease_missing\tproposal\n",
     );
     let mut counts = BTreeMap::new();
+    let mut operands = String::from("id\tslot\tcomparison\tdebug\trelease\n");
     let decisions = inv["decisions"].as_array().unwrap();
     let records = review["records"].as_array().unwrap();
     assert_eq!(decisions.len(), records.len());
@@ -323,6 +400,13 @@ fn review_queue() {
             }) && (contract(kind) != "results" || missing.iter().all(String::is_empty))
         });
         let next = action(listed, proposal, observed, &states, &missing);
+        if contract(kind) == "results" && next == "inspect-trial" {
+            operand_report(
+                &mut operands,
+                d,
+                inputs.each_ref().map(|(_, rows)| rows[id].as_slice()),
+            );
+        }
         *counts.entry(next).or_insert(0usize) += 1;
         let owner = d["owner"].as_str().unwrap();
         let proposal = proposal.unwrap_or("");
@@ -343,5 +427,6 @@ fn review_queue() {
     let (drafts, batches) = work.reports();
     fs::write(dir.join("review-drafts.tsv"), drafts).unwrap();
     fs::write(dir.join("review-batches.tsv"), batches).unwrap();
+    fs::write(dir.join("review-operands.tsv"), operands).unwrap();
     fs::write(dir.join("review-queue.tsv"), output).unwrap();
 }

@@ -10,6 +10,7 @@ struct Transcript {
     sleeps: usize,
     status: i32,
     no_spawn: bool,
+    simulated_child: bool,
     cwd: Option<PathBuf>,
     env: BTreeMap<String, String>,
     stream: VecDeque<io::Result<Vec<u8>>>,
@@ -22,6 +23,9 @@ struct Transcript {
     rss_error: bool,
     group_error: Option<i32>,
     signal_error: bool,
+    registration_error: Option<i32>,
+    os_error: Option<i32>,
+    apple: Option<bool>,
     reaped_error: bool,
     wait_error: bool,
     reap_error: bool,
@@ -39,19 +43,25 @@ struct Transcript {
 thread_local! {
     static TAPE: RefCell<Option<Transcript>> = const { RefCell::new(None) };
 }
-// Consume scripted reads in order across both streams. An exhausted
-// transcript resumes normal reads on the private, nonblocking pipes.
+// A simulated launch has no OS child producing output. A concurrent fork
+// can briefly inherit a writer until exec, long enough to exhaust the
+// virtual cleanup clock. Model EOF only for that simulated child. Direct
+// pipe tests and actual children still read the nonblocking descriptor.
 trait DrainRead {
     fn pull(&mut self, buf: &mut [u8]) -> io::Result<usize>;
 }
 impl DrainRead for PipeReader {
     fn pull(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if scripted()
-            && let Some(read) = script(|t| t.stream.pop_front())
-        {
-            let bytes = read?;
-            buf[..bytes.len()].copy_from_slice(&bytes);
-            return Ok(bytes.len());
+        if scripted() {
+            let (next, simulated) = script(|t| (t.stream.pop_front(), t.simulated_child));
+            if let Some(read) = next {
+                let bytes = read?;
+                buf[..bytes.len()].copy_from_slice(&bytes);
+                return Ok(bytes.len());
+            }
+            if simulated {
+                return Ok(0);
+            }
         }
         self.read(buf)
     }
@@ -59,6 +69,58 @@ impl DrainRead for PipeReader {
 
 fn scripted() -> bool {
     TAPE.with_borrow(Option::is_some)
+}
+
+// Hook identities stay local to this test thread. Native observations keep
+// using real registrations. No mock identifier can reach unregister().
+use actions::result as os;
+mod actions {
+    use super::*;
+    pub(super) enum Slot {
+        Native(signal_hook::SigId),
+        Mock(i32),
+    }
+    pub(super) fn register(sig: i32, flag: Arc<AtomicBool>) -> io::Result<Slot> {
+        if !scripted() {
+            return signal_hook::flag::register(sig, flag).map(Slot::Native);
+        }
+        script(|t| {
+            t.events.push((1, sig));
+            if t.registration_error == Some(sig) {
+                return Err(io::ErrorKind::PermissionDenied.into());
+            }
+            if sig == libc::SIGTERM {
+                flag.store(true, Ordering::Relaxed);
+            }
+            Ok(Slot::Mock(sig))
+        })
+    }
+    pub(super) fn remove(id: Slot) {
+        match id {
+            Slot::Native(id) => {
+                signal_hook::low_level::unregister(id);
+            }
+            Slot::Mock(sig) => script(|t| t.events.push((-1, sig))),
+        }
+    }
+    pub(super) fn result(native: impl FnOnce() -> i32) -> i32 {
+        if scripted() {
+            script(|t| if t.os_error.is_none() { 0 } else { -1 })
+        } else {
+            native()
+        }
+    }
+    pub(super) fn error() -> io::Error {
+        if scripted() {
+            io::Error::from_raw_os_error(script(|t| t.os_error.unwrap_or(libc::EIO)))
+        } else {
+            io::Error::last_os_error()
+        }
+    }
+    pub(super) fn apple() -> bool {
+        TAPE.with_borrow(|t| t.as_ref().and_then(|t| t.apple))
+            .unwrap_or(cfg!(target_os = "macos"))
+    }
 }
 fn script<T>(f: impl FnOnce(&mut Transcript) -> T) -> T {
     TAPE.with_borrow_mut(|state| f(state.as_mut().expect("missing supervisor transcript")))
@@ -185,6 +247,7 @@ impl Start for Command {
             return Err(io::Error::other("no worker"));
         }
         script(|t| {
+            t.simulated_child = true;
             t.cwd = self.get_current_dir().map(PathBuf::from);
             t.env = self
                 .get_envs()
@@ -574,6 +637,42 @@ mod tests_local {
         rows.into_iter().map(|r| (r.pid, r)).collect()
     }
     const ROOT: i32 = 80_000_001;
+
+    #[test]
+    fn offline_signal_registration_and_status() {
+        let (_scope, _dir, _request) = setup(Transcript::default());
+        assert!(matches!(exited(ROOT as u32), Ok(false)));
+        assert!(signal(ROOT, 0).is_ok());
+        for code in [libc::ESRCH, libc::EPERM] {
+            script(|t| t.os_error = Some(code));
+            assert_eq!(
+                exited(ROOT as u32)
+                    .err()
+                    .and_then(|e| e.downcast::<io::Error>().ok())
+                    .and_then(|e| e.raw_os_error()),
+                Some(code)
+            );
+            assert_eq!(signal(ROOT, 0).is_ok(), code == libc::ESRCH);
+        }
+        let hooks = Signals::new();
+        assert!(hooks.is_ok_and(|s| s.requested()));
+        let (first, second) = (libc::SIGINT, libc::SIGTERM);
+        assert_eq!(
+            script(|t| std::mem::take(&mut t.events)),
+            [(1, first), (1, second), (-1, first), (-1, second)]
+        );
+        script(|t| t.registration_error = Some(second));
+        assert!(Signals::new().is_err());
+        assert_eq!(
+            script(|t| std::mem::take(&mut t.events)),
+            [(1, first), (1, second), (-1, first)]
+        );
+        let cancellation = super::super::Cancellation::new();
+        assert!(cancellation.is_err());
+        script(|t| t.registration_error = None);
+        let cancellation = super::super::Cancellation::new();
+        assert!(cancellation.is_ok_and(|c| c.requested()));
+    }
     #[test]
     fn descendants_require_ancestry_or_unreused_group() {
         let groups = map([
@@ -662,6 +761,37 @@ mod tests_local {
         assert!(journal(&r, &mut owned, false).is_err());
         r.journal = Some(dir.path().into());
         assert!(journal(&r, &mut owned, true).is_err());
+    }
+    #[test]
+    fn simulated_child_stream_finishes_even_if_a_writer_is_inherited() {
+        let (_scope, _dir, _) = setup(Transcript::default());
+        let (mut pipe, writer) = io::pipe().unwrap();
+        nonblocking(pipe.as_raw_fd()).unwrap();
+        let inherited = writer.try_clone().unwrap();
+        drop(writer);
+        let mut buf = [0; 8];
+        assert_eq!(
+            pipe.pull(&mut buf).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        script(|t| {
+            t.stream = [Err(io::ErrorKind::WouldBlock.into()), Ok(b"tail".to_vec())].into();
+        });
+        let worker = Command::new("scripted").start().unwrap();
+        assert!(worker.0.is_none());
+        assert_eq!(
+            pipe.pull(&mut buf).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        assert_eq!(pipe.pull(&mut buf).unwrap(), 4);
+        assert_eq!(&buf[..4], b"tail");
+        assert_eq!(pipe.pull(&mut buf).unwrap(), 0);
+        // Direct descriptor reads still see the open writer.
+        assert_eq!(
+            pipe.read(&mut buf).unwrap_err().kind(),
+            io::ErrorKind::WouldBlock
+        );
+        drop(inherited);
     }
     #[test]
     fn drain_tracks_partial_buffers_cap_and_eof() {
@@ -860,36 +990,39 @@ mod tests_local {
     }
     #[test]
     fn retire_reports_denied_group_and_observer_failure() {
-        for os_error in [libc::EPERM, libc::EACCES] {
-            for state in [Some("Z+"), Some("R"), None] {
-                let (_scope, _dir, r) = setup(Transcript {
-                    group_error: Some(os_error),
-                    ..Transcript::default()
-                });
-                let table = state.map(|s| {
-                    let mut member = row(ROOT, 1, ROOT);
-                    member.state = s.into();
-                    map([row(5, 1, 5), member])
-                });
-                script(|t| t.tables = [Some(Rows::new()), table].into());
-                let mut report = Report::default();
-                let result = cleanup(&r, &mut report);
-                let pending = cfg!(target_os = "macos") && os_error == libc::EPERM;
-                assert_eq!(report.success(), pending && state == Some("Z+"));
-                assert_eq!(result.is_ok(), report.success());
-                if let Err(e) = result {
-                    let msg = e.to_string();
-                    assert!(msg.contains("retire process group:"));
-                    assert_eq!(
-                        msg.contains("retirement inspection:"),
-                        state.is_none() && pending
-                    );
-                    assert_eq!(
-                        msg.contains("cleanup inspection:"),
-                        state.is_none() && !pending
-                    );
+        for apple in [cfg!(target_os = "macos"), !cfg!(target_os = "macos")] {
+            for os_error in [libc::EPERM, libc::EACCES] {
+                for state in [Some("Z+"), Some("R"), None] {
+                    let (_scope, _dir, r) = setup(Transcript {
+                        group_error: Some(os_error),
+                        apple: Some(apple),
+                        ..Transcript::default()
+                    });
+                    let table = state.map(|s| {
+                        let mut member = row(ROOT, 1, ROOT);
+                        member.state = s.into();
+                        map([row(5, 1, 5), member])
+                    });
+                    script(|t| t.tables = [Some(Rows::new()), table].into());
+                    let mut report = Report::default();
+                    let result = cleanup(&r, &mut report);
+                    let pending = apple && os_error == libc::EPERM;
+                    assert_eq!(report.success(), pending && state == Some("Z+"));
+                    assert_eq!(result.is_ok(), report.success());
+                    if let Err(e) = result {
+                        let msg = e.to_string();
+                        assert!(msg.contains("retire process group:"));
+                        assert_eq!(
+                            msg.contains("retirement inspection:"),
+                            state.is_none() && pending
+                        );
+                        assert_eq!(
+                            msg.contains("cleanup inspection:"),
+                            state.is_none() && !pending
+                        );
+                    }
+                    assert_eq!(script(|t| t.events.clone()), [GROUP, REAP]);
                 }
-                assert_eq!(script(|t| t.events.clone()), [GROUP, REAP]);
             }
         }
     }

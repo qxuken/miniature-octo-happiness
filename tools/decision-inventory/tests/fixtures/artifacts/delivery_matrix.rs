@@ -2,6 +2,53 @@
 mod tests_artifacts {
     use super::*;
     use std::fs;
+    thread_local! {
+        static PRINTED: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    }
+    pub(super) fn pretty(report: &Value) -> serde_json::Result<String> {
+        let output = serde_json::to_string_pretty(report)?;
+        PRINTED.set(output.clone());
+        Ok(output)
+    }
+    #[cfg(unix)]
+    #[test]
+    fn optional_workload_reports_are_bound_to_the_complete_delivery_matrix() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "matrix-receipts")?;
+        let (mut driver, source) = crate::fuzz::tests_artifacts::receipts(tmp.path())?;
+        let matrix = tmp.path().join("matrix");
+        with_candidate(&mut driver, &source, |candidate, tree| {
+            for lane in LANES {
+                write_lane(tree, &matrix.join(lane.name), candidate, lane)?;
+            }
+            Ok(json!({"prepared":true}))
+        })?;
+        let root = tmp.path().join("receipts");
+        for present in [false, true] {
+            PRINTED.take();
+            let result = run(
+                &mut driver,
+                Options {
+                    source: source.clone(),
+                    matrix: matrix.clone(),
+                    benchmark: present.then(|| root.join("benchmark")),
+                    fuzz: present.then(|| root.join("fuzz")),
+                    require_isolated: true,
+                },
+            );
+            assert!(result.is_ok(), "{result:?}");
+            let report: Value = serde_json::from_str(&PRINTED.take())?;
+            for name in ["benchmark", "fuzz"] {
+                assert_eq!(report.get(name).is_some(), present);
+                if present {
+                    assert_eq!(
+                        report[name]["evidence_sha256"],
+                        sha(&root.join(name).join("evidence.json"))?
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
 
     // Controller data for the verifier. No package is loaded and no recorded
     // command is executed. Every file, transcript and digest is reconstructed.
@@ -94,6 +141,9 @@ mod tests_artifacts {
         fs::write(package.join("manifest.json"), manifest.to_string())?;
         let pin = sha(&package.join("manifest.json"))?;
         for name in ["relocated-package", "relocated-source"] {
+            if lane.platform == Platform::Windows && name == "relocated-source" {
+                continue;
+            }
             let copy = trace.join(name);
             fs::create_dir_all(&copy)?;
             for file in ["manifest.json", lib] {
@@ -267,6 +317,12 @@ mod tests_artifacts {
             }
             let controller = path.join("evidence.json");
             let valid = record["volume"].clone();
+            assert!(!path.join("trace/relocated-source").exists());
+            assert!(
+                candidate
+                    .pinned_lane(&path, lane.name, &sha(&controller)?)
+                    .is_ok()
+            );
             for (key, value) in [
                 ("filesystem", json!("ReFS")),
                 ("drive_type", json!(4)),

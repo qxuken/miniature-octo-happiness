@@ -24,16 +24,18 @@ mod tests_local {
         let tmp = Scratch::new(&env::temp_dir(), "fallback").unwrap();
         let mut run = Run::new(tmp.path().to_owned());
         run.log_dir = Some(tmp.path().to_owned());
-        for mode in ["done", "refused", "late"] {
+        for mode in ["done", "refused", "late", "pending"] {
             let (result, events) = shot::capture(&mut run, mode);
-            assert_eq!(result.is_ok(), mode == "done");
+            assert_eq!(result.is_ok(), matches!(mode, "done" | "pending"));
             if mode == "late" {
                 assert_eq!(events, ["start", "poll", "kill", "wait"]);
+            } else if mode == "pending" {
+                assert_eq!(events, ["start", "poll", "poll"]);
             } else {
                 assert_eq!(events, ["start", "poll"]);
             }
         }
-        assert_eq!(run.commands.len(), 3);
+        assert_eq!(run.commands.len(), 4);
         assert_eq!(fs::read(tmp.path().join("checks.log")).ok(), Some(vec![]));
     }
     #[test]
@@ -183,6 +185,8 @@ mod shot {
             });
             assert!(polls <= 3, "unbounded poll");
             Ok(match self.0 {
+                "pending" if polls == 2 => None,
+                "pending" => Some(ExitStatus::from_raw(0)),
                 "late" => None,
                 "refused" => Some(ExitStatus::from_raw(256)),
                 "done" => Some(ExitStatus::from_raw(0)),
@@ -203,7 +207,10 @@ mod shot {
         mode: &'static str,
     ) -> (Result<String>, Vec<&'static str>) {
         assert!(PLAN.replace(Some(mode)).is_none());
-        let result = run.bounded_capture(&cmd(["fixture-tool", mode]), 1.);
+        let result = run.bounded_capture(
+            &cmd(["fixture-tool", mode]),
+            if mode == "pending" { 3. } else { 1. },
+        );
         PLAN.take();
         (result, LOG.take())
     }

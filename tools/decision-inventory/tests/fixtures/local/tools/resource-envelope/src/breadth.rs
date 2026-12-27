@@ -1,11 +1,98 @@
+// Replay just the copy pipeline on a near-capacity file. The original
+// breadth seed and disjoint writes have their own independent tests.
+#[cfg(test)]
+use crate::tests_local::{checked_compact, copy_to, restore};
+#[cfg(test)]
+use tests_local::{bounded, check_copy, done, seen, stamp};
 // Keep the controller's full 1024-row write and all seven fault schedules.
 // Start with one retained row, isolating the simulated publication from the
 // separate near-cap torn-tail retry. Audit that latter call's inputs here.
 #[cfg(test)]
-use tests_local::{Scalar, audit, prove_publication};
+use tests_local::{Scalar, audit, audit_values, prove_publication};
 #[cfg(test)]
 mod tests_local {
     use super::*;
+    pub(super) fn bounded(path: &Path, policy: weekend_db::Limits) -> weekend_db::Result<Database> {
+        let db = Database::create_file(path, policy)?;
+        db.create_collection()?;
+        assert_eq!(stage(&db, 0..1, 0).commit(), Ok(2));
+        assert_eq!(db.retain_snapshot(&db.snapshot()), Ok(1));
+        drop(db);
+        let file = fs::OpenOptions::new().write(true).open(path).unwrap();
+        file.set_len(MAX_IMAGE_BYTES as u64).unwrap();
+        file.sync_all().unwrap();
+        drop(file);
+        Database::open_file(path, policy)
+    }
+    pub(super) fn seen(db: &Database) {
+        assert_eq!(db.snapshot().revision(), 3);
+        let old = db.retained_snapshot(1).unwrap();
+        assert_eq!(old.revision(), 2);
+        let c = db.collection_id(1);
+        for view in [db.snapshot(), old] {
+            assert_eq!(view.count(c), Ok(1));
+            assert_eq!(
+                view.get(c, &0u32.to_be_bytes()).unwrap().unwrap().as_u64(),
+                Ok(0)
+            );
+        }
+    }
+    thread_local! {
+        static PHASES:std::cell::RefCell<Vec<String>>=const { std::cell::RefCell::new(Vec::new()) };
+    }
+    pub(super) fn stamp(
+        phase: &str,
+        db: &Database,
+        updates: Updates,
+        _: Duration,
+        inspected: Option<bool>,
+    ) {
+        assert!(updates == Updates::Seed && inspected.is_none());
+        seen(db);
+        PHASES.with_borrow_mut(|p| p.push(phase.to_owned()));
+    }
+    pub(super) fn check_copy(dir: &Path, compacted: &Path, identity: [u8; 16]) {
+        assert_eq!(compacted, dir.join("compact.wdb"));
+        for name in ["source.wdb", "backup.wdb", "restored.wdb", "compact.wdb"] {
+            let path = dir.join(name);
+            let info = storage::inspect_file(&path, limits(CORE)).unwrap();
+            assert_eq!(info.identity, identity);
+            assert_eq!(info.revision, 3);
+        }
+    }
+    pub(super) fn done(compacted: &Path) {
+        assert!(fs::metadata(compacted).unwrap().len() < MAX_IMAGE_BYTES as u64);
+    }
+    #[test]
+    fn near_limit_copy_phases_preserve_the_retained_value() {
+        let scratch = crate::tests_local::Scratch::new("copy-breadth");
+        run(&scratch.0.join("case"));
+        assert_eq!(
+            PHASES.take(),
+            [
+                "near_cap",
+                "image_limit",
+                "reopen",
+                "backup",
+                "restore",
+                "compact"
+            ]
+        );
+    }
+    // Exercise both updates before the full ordered scan. A wrong rule at
+    // key zero alone would otherwise miss the disjoint range entirely.
+    pub(super) fn audit_values(
+        view: &Snapshot<'_>,
+        collection: CollectionId,
+        digest: &mut u64,
+        expected: impl Fn(u32) -> u64,
+    ) {
+        for key in [0u32, 2048, 3071, 3072] {
+            let value = view.get(collection, &key.to_be_bytes()).unwrap().unwrap();
+            assert_eq!(value.as_u64(), Ok(expected(key)));
+        }
+        verify_values(view, collection, digest, expected);
+    }
     pub(super) trait Scalar {
         fn number(&self) -> weekend_db::Result<u64>;
     }

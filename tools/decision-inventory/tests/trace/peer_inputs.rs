@@ -81,12 +81,33 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
             change("s.get(c, &[writer", "s.see(c, &[writer", 1);
             change("println!(", "note!(", 2);
             change("start.elapsed()", "soak::elapsed()", 3);
-            // A private run uses two updates per writer. Other tests keep
-            // the full production count. The unused stopwatch slot avoids
-            // shifting the source addresses of the nested controls.
-            change("let start = Instant::now();", "const WRITES:u64=2;", 1);
+            // Reuse the stopwatch slot to select the write count. The
+            // full-width eviction starts from eight prepared bookmarks.
+            change(
+                "let start = Instant::now();",
+                "let writes=soak::writes();",
+                1,
+            );
+            change(
+                "let mut retained = VecDeque::new();",
+                "let mut retained=history(&path);",
+                1,
+            );
+            change("let mut rounds = 0;", "let mut rounds=n();", 1);
+            let start = out.find("fn main() {").unwrap();
+            let end = out[start..].find("#[cfg(test)]").unwrap() + start;
+            let body = &out[start..end];
+            assert_eq!(body.matches("WRITES").count(), 8);
+            out.replace_range(start..end, &body.replace("WRITES", "writes"));
         }
         "tools/resource-envelope/src/main.rs" => {
+            change("snapshot.get(c,", "snapshot.req(c,", 3);
+            change(
+                "db.retained_snapshot(id).unwrap()",
+                "tests_local::required(db, id)",
+                3,
+            );
+            change("match db.bytes(&input)", "match db.fill( &input)", 1);
             change(", LARGE_BYTES)", ", item_len())", 2);
             change("LARGE_BYTES as u64", "item_len() as u64", 2);
             change(
@@ -100,11 +121,10 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
                 "tests_local::padded(&path, limits(LARGE_CORE))",
                 1,
             );
-            change(r#".get(c, b"nested")"#, r#".see(c, b"nested")"#, 2);
             change(
                 ".get(c, &key.to_le_bytes())",
                 ".see(c, &key.to_le_bytes())",
-                3,
+                2,
             );
         }
         "tools/resource-envelope/src/breadth_sustained.rs" => {
@@ -122,9 +142,33 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
                 "lane           (db, collection, Instant::now()",
                 2,
             );
+            // The direct writer test observes a serial execution of every lane.
+            // Scope this adjustment to run_cycle, leaving the real Start and
+            // separate native synchronization tests unchanged.
+            let start = out.find("fn run_cycle<").unwrap();
+            let end = out.find("fn completion_paced(").unwrap();
+            let mut body = out[start..end].to_owned();
+            for (from, to, count) in [
+                ("thread::scope(|scope|", "inline(|scope|", 1),
+                ("start.wait()", "tick(start)", 2),
+                ("WRITES", "BATCH", 2),
+                ("draft.put(collection,", "draft.log(collection,", 1),
+            ] {
+                assert_eq!(body.matches(from).count(), count, "{from}");
+                assert!(to.len() <= from.len());
+                body = body.replace(from, &format!("{to:width$}", width = from.len()));
+            }
+            assert!(!body.contains(".wait("));
+            assert!(!body.contains("thread::scope"));
+            out.replace_range(start..end, &body);
         }
 
         "tools/resource-envelope/src/compound.rs" => {
+            change(
+                "tx.put(db.collection_id(3), b\"image-limit\"",
+                "tx.add(db.collection_id(3), b\"image-limit\"",
+                1,
+            );
             change(
                 "let args: Vec<_> = std::env::args_os().collect();",
                 "use cli::*; let args=cli::args();",
@@ -140,6 +184,70 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
                 ".args([\"maintenance-child\", phase])\n            .worker()",
                 1,
             );
+            // No live threads or blocking waits may run under the private
+            // loop controls. Record the calls on a small marker database.
+            let start = out.find("fn contended(").unwrap();
+            let end = out.find("fn reject_large_commit(").unwrap();
+            let mut body = out[start..end].to_owned();
+            for (from, to, count) in [
+                ("thread::scope(|scope|", "inline(|scope|", 1),
+                ("Barrier::new(", "Gate::new(", 3),
+                ("row(db, writer, seq)", "tag(db, writer, seq)", 1),
+                ("check_cell(", "observe(", 2),
+                ("event(", "clock(", 1),
+            ] {
+                assert_eq!(body.matches(from).count(), count, "{from}");
+                assert!(to.len() <= from.len());
+                body = body.replace(from, &format!("{to:width$}", width = from.len()));
+            }
+            assert!(!body.contains("thread::scope"));
+            assert!(!body.contains("Barrier::"));
+            assert_eq!(body.matches(".wait()").count(), 5);
+            out.replace_range(start..end, &body);
+            // Keep native seed, storage admissions and copies. The concurrent
+            // schedule is exercised separately and must not run under mutation.
+            let start = out.find("fn native(dir:").unwrap();
+            let end = out.find("fn verify_file_bytes(").unwrap();
+            let mut body = out[start..end].to_owned();
+            for (from, to, n) in [
+                (
+                    "Database::create_file(&path, limits(CORE))",
+                    "sparse(&path,limits(CORE))",
+                    1,
+                ),
+                ("payload(100 + key, LARGE)", "payload(100 + key, 128)", 1),
+                ("&nested(&db, epoch)", "&marker(&db, epoch)", 1),
+                ("&rejected, limits(CORE)", "&rejected, limits(LOW)", 1),
+                (
+                    r#"100663296,\"error\":\"Limit\"}","#,
+                    r#"4194304,\"error\":\"Limit\"}","#,
+                    1,
+                ),
+                (
+                    "storage::backup_file(&path, destination,",
+                    "copy_to(&path, destination,",
+                    1,
+                ),
+                ("storage::restore_file(&backup,", "restore(&backup,", 1),
+                ("event(", "stage(", 4),
+                ("pressure(&db)", "ready(&db)", 1),
+                ("contended(&db, 0)", "sequential(&db)", 1),
+                (
+                    "reject_large_commit(&db, FINAL, ROUNDS)",
+                    "at_capacity(&db, FINAL, ROUNDS)",
+                    1,
+                ),
+                (
+                    "Database::compact_file(destination,",
+                    "checked_compact(destination,",
+                    1,
+                ),
+            ] {
+                assert!(to.len() <= from.len());
+                assert_eq!(body.matches(from).count(), n, "{from}");
+                body = body.replace(from, &format!("{to:width$}", width = from.len()));
+            }
+            out.replace_range(start..end, &body);
             // Exercise the same fault schedule on a single retained row.
             // Keep the full-size image verification in its separate fixture.
             let start = out.find("fn faults(dir:").unwrap();
@@ -194,6 +302,37 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
 
 #[cfg(unix)]
 #[test]
+fn serial_cycle_records_each_start_without_touching_the_native_clock() {
+    let file = "tools/resource-envelope/src/breadth_sustained.rs";
+    let src = include_str!("../../../../tools/resource-envelope/src/breadth_sustained.rs");
+    let out = adapt(file, src).unwrap();
+    let begin = src.find("fn run_cycle<").unwrap();
+    let end = src.find("fn completion_paced(").unwrap();
+    let clock = src.find("impl Start {").unwrap();
+    assert_eq!(&out[clock..begin], &src[clock..begin]);
+    let body = &out[begin..end];
+    assert_eq!(body.matches("tick(start)").count(), 2);
+    assert_eq!(body.matches("scope.spawn").count(), 2);
+    assert_eq!(body.matches("worker.join()").count(), 2);
+    assert_eq!(body.matches("draft.commit()").count(), 1);
+    assert_eq!(body.matches("draft.log(").count(), 1);
+    assert!(!body.contains(".wait("));
+    assert_eq!(
+        src[end..].matches("start.wait()").count(),
+        out[end..].matches("start.wait()").count()
+    );
+    for token in [
+        "start.wait()",
+        "draft.put(collection,",
+        "thread::scope(|scope|",
+    ] {
+        let changed = src.replacen(token, "changed", 1);
+        assert!(std::panic::catch_unwind(|| adapt(file, &changed)).is_err());
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn compound_faults_keep_the_original_schedule_and_bound_both_channels() {
     let file = "tools/resource-envelope/src/compound.rs";
     let src = include_str!("../../../../tools/resource-envelope/src/compound.rs");
@@ -215,6 +354,13 @@ fn compound_faults_keep_the_original_schedule_and_bound_both_channels() {
         assert!(!detail.contains(method));
     }
     for token in [
+        "Barrier::new(WRITERS + 3)",
+        "prepared.wait()",
+        "pressure(&db)",
+        "contended(&db, 0)",
+        "reject_large_commit(&db, FINAL, ROUNDS)",
+        "payload(100 + key, LARGE)",
+        "&rejected, limits(CORE)",
         "let (send, wait) = mpsc::channel();",
         "wait.recv()",
         "receive.recv()",
@@ -298,7 +444,8 @@ fn peer_transcripts_keep_control_sites_and_reject_changed_boundaries() {
 
 // Observe calls that the model and the implementation could both omit.
 // Keep the arguments, every decision offset and any existing input adapter.
-// All replacements forward the original operation in the private fixture.
+// Real calls are forwarded except for the monthly transport, which uses a
+// preconnected pair to avoid binding or dialing any network address.
 fn model_calls(file: &str) -> &'static [(&'static str, &'static str, usize)] {
     match file {
         "examples/recovery_scale.rs" => {
@@ -315,6 +462,24 @@ fn model_calls(file: &str) -> &'static [(&'static str, &'static str, usize)] {
                 "v();std::thread::scope(|scope|",
                 1,
             ),
+        ],
+        "tools/monthly_workload.rs" if cfg!(unix) => &[
+            (
+                "let mut store = open(path);",
+                "let mut store = load(path);",
+                1,
+            ),
+            (
+                "stream(s: TcpStream) -> TcpStream",
+                "stream(s: Socket) -> Socket      ",
+                1,
+            ),
+            (
+                "TcpStream::connect_timeout(",
+                "link::connect(             ",
+                1,
+            ),
+            ("TcpListener::bind(", "link::bind(       ", 1),
         ],
         "tools/monthly_workload.rs" => &[(
             "let mut store = open(path);",

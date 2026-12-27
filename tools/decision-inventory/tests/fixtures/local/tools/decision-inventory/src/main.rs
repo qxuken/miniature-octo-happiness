@@ -241,6 +241,7 @@ mod cli {
             ])
             .is_ok()
         );
+        assert!(dir.join("moved/relocations.json").is_file());
         let proposal = report(&dir, "moved/relocations.json");
         assert_eq!(
             proposal["offsets"],

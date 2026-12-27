@@ -259,6 +259,56 @@ mod tests_workloads {
         win["artifact_sha256"] = json!(qualification_inventory(copy.path(), &[]).unwrap());
         assert!(steps(copy.path(), &win, true).is_ok());
         assert!(observations(copy.path(), true, &win, &checkpoint).is_ok());
+        // Bind the stream-only checks to the Windows file layout, including
+        // the debug consumer in an otherwise release-mode package.
+        let host = "x86_64-pc-windows-msvc";
+        win["consumer_rustc"] = json!(format!("host: {host}"));
+        let home = copy.path();
+        fs::create_dir(home.join("binaries")).unwrap();
+        for name in [
+            "fixture.logical",
+            "restored.logical",
+            "handoff-checkpoint.json",
+            "handoff-backup-0.wdb",
+            "handoff-backup-1023.wdb",
+            "handoff-backup-server.wdb",
+        ] {
+            fs::copy(dir.join(name), home.join(name)).unwrap();
+        }
+        for role in ["admin", "coordinator", "consumer"] {
+            fs::copy(
+                dir.join("binaries").join(role),
+                home.join(format!("binaries/{role}.exe")),
+            )
+            .unwrap();
+            let original = e[role]["path"].as_str().unwrap();
+            let binary = json!(format!("C:{}.exe", original.replace('/', "\\")));
+            win[role]["path"] = binary.clone();
+            for row in win["commands"].as_array_mut().unwrap() {
+                if row["argv"][0] == original {
+                    row["argv"][0] = binary.clone();
+                }
+            }
+        }
+        let compiler = home.join("consumer-rustc.stdout");
+        fs::write(&compiler, win["consumer_rustc"].as_str().unwrap()).unwrap();
+        for row in win["commands"].as_array_mut().unwrap() {
+            if row["label"] == "consumer-rustc" {
+                row["stdout_sha256"] = json!(sha(&compiler).unwrap());
+            }
+        }
+        win["artifact_sha256"] = json!(qualification_inventory(home, &[]).unwrap());
+        let file = home.join("evidence.json");
+        fs::write(&file, win.to_string()).unwrap();
+        let status = run(Options {
+            input: home.to_owned(),
+            evidence_sha256: sha(&file).unwrap(),
+            revision: source.clone(),
+            artifact_source: artifact.clone(),
+            profile: "release".into(),
+            host: host.into(),
+        });
+        assert!(status.is_ok(), "{status:#?}");
         fs::write(
             dir.join("handoff-final-observer.stdout.log"),
             "coordinator 7 999 journals 2 slots 0 1023",

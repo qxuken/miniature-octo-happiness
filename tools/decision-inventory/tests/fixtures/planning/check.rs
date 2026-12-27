@@ -2,6 +2,33 @@
 mod tests_planning {
     use super::*;
     #[test]
+    fn unsupported_linux_arch_still_runs_memory_and_threads_but_never_file() {
+        let commands = |platform, arch: &str| {
+            profile(
+                Path::new("repo"),
+                Path::new("target"),
+                platform,
+                arch,
+                true,
+                OsStr::new("xtask"),
+                Path::new("scratch"),
+                false,
+            )
+            .into_iter()
+            .filter(|row| row[0] == "cc")
+            .map(|row| row.last().unwrap().clone())
+            .collect::<Vec<_>>()
+        };
+        let all = ["c-memory", "c-threads", "c-file"]
+            .map(|name| path(Path::new("target/debug").join(name)));
+        assert_eq!(commands(Platform::Linux, "riscv64"), all[..2]);
+        assert_eq!(commands(Platform::Mac, "other"), all);
+        for arch in ["aarch64", "x86_64"] {
+            assert_eq!(commands(Platform::Linux, arch), all);
+        }
+    }
+
+    #[test]
     fn dry_run_never_invokes_a_command_or_creates_build_outputs() {
         let tmp = Scratch::new(&std::env::temp_dir(), "dry-run").unwrap();
         let root = tmp.path();

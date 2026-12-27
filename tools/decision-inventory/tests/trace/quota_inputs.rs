@@ -32,6 +32,32 @@ pub(super) fn adapt(file: &str, src: &str) -> String {
             ],
         ),
         "xtask/src/quota_host.rs" => {
+            // Guest selection sees only an ordered table of synthetic replies.
+            // Preserve the loop, lookup status check and vacancy decision.
+            patch(
+                "fn guest_uid()",
+                "fn drop_privileges(",
+                &[
+                    (
+                        "let mut pwd = std::mem::MaybeUninit::<libc::passwd>::uninit();",
+                        "",
+                        1,
+                    ),
+                    ("let mut bytes = [0u8; 65536];", "", 1),
+                    ("let mut result = std::ptr::null_mut();", "", 1),
+                    (
+                        "// SAFETY: getpwuid_r initializes the bounded writable buffers/result.",
+                        "",
+                        1,
+                    ),
+                    ("let status = unsafe {", "let(status,result)={", 1),
+                    ("libc::getpwuid_r(", "accounts::query(", 1),
+                    ("pwd.as_mut_ptr(),", "", 1),
+                    ("bytes.as_mut_ptr().cast(),", "", 1),
+                    ("bytes.len(),", "", 1),
+                    ("&mut result,", "", 1),
+                ],
+            );
             patch(
                 "impl Calls<",
                 "fn mount_state(",
@@ -129,6 +155,15 @@ fn quota_replay_substitutes_bounded_inputs_at_stable_offsets() {
             .unwrap()
             .0;
         if file.ends_with("quota_host.rs") {
+            let selection = out
+                .split_once("fn guest_uid()")
+                .unwrap()
+                .1
+                .split_once("fn drop_privileges(")
+                .unwrap()
+                .0;
+            assert!(!selection.contains("unsafe") && !selection.contains("libc::"));
+            assert!(selection.contains("accounts::query("));
             assert!(out.contains("stopped(&campaign)"));
             assert!(
                 !out.split_once("fn finish_qualification(")

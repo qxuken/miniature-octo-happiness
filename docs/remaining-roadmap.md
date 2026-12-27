@@ -1,5 +1,96 @@
 # Work remaining after the first review checkpoints
 
+## Tier A controller and workload replay on 27 December 2026
+
+Starting at `6e504d1c`, the two queues examined all 705 open decisions
+in 408 fixture groups. **210 closed across 60 files**. This brings the
+branch to 892 closures since #129. [495 remain open](qualification.md)
+in 316 groups. All 13,593 decision IDs and the source set stayed fixed.
+One existing diagnostic changed. The other 13,382 records matched after
+normalizing ledger line numbers.
+
+| New evidence | Decisions | Complete natural outcomes in both builds |
+| --- | ---: | ---: |
+| [Assertion controls](decisions/tooling-observed-tier-a.md) | 146 | 146 |
+| [Bounded iteration](decisions/tooling-loops.md) | 33 | 1 |
+| [Propagation](decisions/tooling-propagation.md) | 31 | 19 |
+| Total | 210 | 166 |
+
+The remaining 44 use bounded iteration or injected errors. The macOS
+partition supplied 208 new bindings and Linux supplied two. New work
+includes the quota and disk-full examples, resource build script,
+monthly peer commands, full-width soak refusal, process supervision and
+Windows controller transcripts. [Offline storage drills](tooling-review.md#offline-storage-drills)
+script native diagnostics. The synchronous workload fixtures check
+operation order and values. Native faults, real worker overlap, Windows
+execution and delivered artifacts retain their separate qualification gates.
+
+### Faster fixture development
+
+The [single-target preview](tooling-review.md#preview-open-decisions-in-a-fixture-group)
+observes fresh tests and tries mutations in a disposable checkout.
+The local Rust probe preview took 4.77 seconds for five tests and two
+controls with a warm cache. The two observation files and six discovery
+reports kept their original hashes. Full propagation runs now load the
+debug witnesses once per campaign. A changed return or loop binding
+reports every mismatch in that target before rejecting it.
+
+Fresh macOS observations reached 88 previously unseen open decisions
+in both profiles and lost none. The [review queue](tooling-review.md#triage-a-whole-replay-partition)
+now lists the last test and verdict by operand. Of 77 slots in the
+remaining assertion trials, 49 lacked a detecting assertion in at least
+one profile, two lacked a trial and 26 shared an assertion. Those shared
+slots still belong to incomplete decisions.
+
+### Failures caught during verification
+
+- A simulated child read from a real pipe after its script ended. An
+  inherited writer could delay EOF beyond the simulated deadline.
+  The regression holds a duplicate writer open and distinguishes
+  scripted EOF from a real nonblocking read. The real drain still
+  requires the last writer to close.
+- Linux correctly refused a macOS-only sanitizer runtime. Its test
+  now requires rejection before workspace execution. The macOS test
+  still changes an inert fixture input and checks the final digest.
+- Shared helpers lost the assertion diagnostic on failure. Exact
+  result comparisons restored detection. Reordering two new negative
+  cases also restored the original Windows path omission and hosted
+  staging controls. The runner still rejects a different invocation.
+- The private Windows volume fixture now runs the controller's create
+  status check. It requires `create private fixed VHD` in place of the
+  adapter's `image denied`. The changed [diagnostic pin](decisions/tooling-propagation.md)
+  was checked against the baseline, propagated error, swallowed error
+  and substituted error. It adds no closure.
+
+### Verification
+
+Rust 1.100.0 on macOS and Docker Linux arm64 passed debug and release.
+The inventories matched byte for byte. Each plan checked 7,092 named
+bindings, replayed 227 tooling pairs and rejected 42,855 altered records
+across 8,571 Tier A models. Each macOS all-feature workspace run passed
+1,635 tests with 21 ignored. Formatting, strict inventory Clippy, Windows
+MSVC inventory test compilation and Linux operational smoke passed.
+
+All 12 pinned campaigns matched discovery. Per profile macOS replayed
+3,370 assertion controls at 2,136 decisions, 588 loops and 3,827
+propagation checks. Linux replayed 264 assertion controls at 155
+decisions, 15 loops and 371 propagation checks. All 210 rows matched
+their drafts. Both final draft queues were empty. Each remaining ID
+appeared once in the two partitions, with 990 profile rows in total.
+
+| Next action | Decisions | Start with |
+| --- | ---: | --- |
+| Add controls | 145 | Foreign operations, safe probe boundaries and candidate validation |
+| Add missing inputs | 143 | Inventory reconciliation, soak and compound faults |
+| Inspect unsuccessful trials | 124 | Incident handoff and mutation receipts |
+| Reach unobserved sites | 83 | Command dispatch, atomic models and process execution |
+
+Before adding inputs, review coupled predicates and unreachable lengths.
+The new duplicate-ledger test confirms that ambiguous rows yield no
+match. The loop at `review.rs:705` still receives at most one item.
+The scope key at `review.rs:594` already constrains target, file and
+owner. Keep these open until the source or the documented proof changes.
+
 ## Tier A fixture and replay checks on 27 December 2026
 
 Starting at `143ec26e`, the macOS and Linux queues examined all **915**

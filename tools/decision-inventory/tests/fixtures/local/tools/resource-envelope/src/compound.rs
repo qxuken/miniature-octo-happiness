@@ -1,8 +1,254 @@
 #[cfg(all(test, unix))]
-use tests_local::Child;
+use tests_local::{
+    Child, Gate, LOW, at_capacity, checked_compact, clock, copy_to, inline, marker, observe, ready,
+    restore, sequential, sparse, stage, tag,
+};
+// Confirm that the rejected draft actually requested four distinct MiB
+// chunks. Even a smaller payload can be large enough to fail the commit.
+#[cfg(all(test, unix))]
+trait CheckDraft {
+    fn add(
+        &mut self,
+        collection: weekend_db::CollectionId,
+        key: &[u8],
+        value: &Value,
+    ) -> weekend_db::Result<()>;
+}
+#[cfg(all(test, unix))]
+impl CheckDraft for weekend_db::Transaction<'_> {
+    fn add(
+        &mut self,
+        collection: weekend_db::CollectionId,
+        key: &[u8],
+        value: &Value,
+    ) -> weekend_db::Result<()> {
+        assert_eq!(value.len(), Ok(4));
+        for i in 0..4 {
+            let chunk = value.list_get(i)?;
+            let bytes = chunk.as_bytes()?;
+            assert_eq!(bytes.len(), 1_048_576);
+            assert_eq!(&bytes[..8], &(9000 + i as u64).to_le_bytes());
+        }
+        self.put(collection, key, value)
+    }
+}
 #[cfg(test)]
 mod tests_local {
     use super::*;
+    // Drive each worker closure on its caller for the small marker fixture,
+    // without synchronization or detached work. The same scheduler is used
+    // for the sustained writer lanes.
+    pub(crate) struct Scope;
+    pub(crate) struct Finished<T>(T);
+    pub(crate) fn inline<T>(run: impl FnOnce(&Scope) -> T) -> T {
+        run(&Scope)
+    }
+    impl Scope {
+        pub(crate) fn spawn<T>(&self, work: impl FnOnce() -> T) -> Finished<T> {
+            Finished(work())
+        }
+    }
+    impl<T> Finished<T> {
+        pub(crate) fn join(self) -> Result<T, ()> {
+            Ok(self.0)
+        }
+    }
+    thread_local! {
+        static GATES:std::cell::RefCell<Vec<(usize,usize)>>=const { std::cell::RefCell::new(Vec::new()) };
+        static READERS:std::cell::RefCell<Vec<(u64,usize,u64)>>=const { std::cell::RefCell::new(Vec::new()) };
+        static EVENTS:std::cell::Cell<usize>=const { std::cell::Cell::new(0) };
+    }
+    pub(super) struct Gate(usize);
+    impl Gate {
+        pub(super) fn new(participants: usize) -> Self {
+            GATES.with_borrow_mut(|g| {
+                g.push((participants, 0));
+                Self(g.len() - 1)
+            })
+        }
+        pub(super) fn wait(&self) {
+            GATES.with_borrow_mut(|g| g[self.0].1 += 1);
+        }
+    }
+    pub(super) fn tag(db: &Database, writer: usize, seq: u64) -> Value {
+        db.unsigned(writer as u64 * 256 + seq).unwrap()
+    }
+    pub(super) fn observe(
+        view: &Snapshot<'_>,
+        db: &Database,
+        writer: usize,
+        expected: Option<u64>,
+    ) -> (u64, Value) {
+        let value = view
+            .get(db.collection_id(3), &[writer as u8])
+            .unwrap()
+            .unwrap();
+        let marker = value.as_u64().unwrap();
+        assert_eq!(marker / 256, writer as u64);
+        let seq = marker % 256;
+        if let Some(old) = expected {
+            assert_eq!(seq, old);
+        }
+        READERS.with_borrow_mut(|log| log.push((view.revision(), writer, seq)));
+        (seq, value)
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn clock(
+        phase: &str,
+        db: &Database,
+        revision: u64,
+        seq: u64,
+        changed: bool,
+        _: u128,
+        detail: &str,
+        catalog: bool,
+    ) {
+        assert_eq!(phase, "contended_commits");
+        assert_eq!((revision, seq), (37, 4));
+        assert_eq!(db.snapshot().revision(), revision);
+        assert!(catalog && !changed);
+        let (writes, reads) = detail.split_once(r#"],"reader_ns":["#).unwrap();
+        assert_eq!(writes.matches(',').count() + 1, 32);
+        assert_eq!(
+            reads.split_once(']').unwrap().0.matches(',').count() + 1,
+            256
+        );
+        EVENTS.set(EVENTS.get() + 1);
+    }
+    #[cfg(unix)]
+    #[test]
+    fn serial_contention_checks_every_rendezvous_request_and_reader_pair() {
+        let db = Database::new().unwrap();
+        for _ in 0..3 {
+            db.create_collection().unwrap();
+        }
+        let c = db.collection_id(3);
+        let mut seed = db.begin();
+        for writer in 0..8 {
+            seed.put(c, &[writer as u8], &tag(&db, writer, 0)).unwrap();
+        }
+        assert_eq!(seed.commit(), Ok(4));
+        assert_eq!(db.retain_snapshot(&db.snapshot()), Ok(1));
+        contended(&db, 0);
+        assert_eq!(EVENTS.take(), 1);
+        assert_eq!(GATES.take(), [(11, 11), (8, 32), (8, 32)]);
+        let reads = READERS.take();
+        assert_eq!(reads.len(), 2 * 128 * 8 * 2);
+        for (n, pair) in reads.chunks_exact(2).enumerate() {
+            assert_eq!(pair, [(37, n % 8, 4), (4, n % 8, 0)]);
+        }
+    }
+    // Preserve the original commit clock and all bookmark IDs. A sparse
+    // prefix and small records keep the real append limit in reach without
+    // paying for 42 MiB of payloads on each invocation. The separate full
+    // pair fixtures retain the original byte counts and payload digests.
+    pub(super) const LOW: usize = 4 * MIB;
+    pub(super) fn sparse(path: &Path, policy: Limits) -> weekend_db::Result<Database> {
+        drop(Database::create_file(path, policy)?);
+        let file = fs::OpenOptions::new().write(true).open(path).unwrap();
+        file.set_len(58 * 1024 * 1024).unwrap();
+        file.sync_all().unwrap();
+        drop(file);
+        Database::open_file(path, policy)
+    }
+    pub(super) fn marker(db: &Database, epoch: u64) -> Value {
+        db.unsigned(epoch).unwrap()
+    }
+    thread_local! {
+        static PHASES: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    pub(super) fn ready(db: &Database) {
+        assert_eq!(db.snapshot().revision(), 180);
+        assert_eq!(db.snapshot().count(db.collection_id(1)), Ok(48));
+        assert_eq!(db.snapshot().count(db.collection_id(3)), Ok(8));
+    }
+    pub(super) fn sequential(db: &Database) {
+        writers(db);
+        assert_eq!(db.snapshot().revision(), 212);
+    }
+    pub(super) fn at_capacity(db: &Database, revision: u64, seq: u64) {
+        assert_eq!((revision, seq), (212, 4));
+        assert!(db.storage_space().unwrap().remaining_append_bytes < 4 * 1024 * 1024);
+    }
+    pub(super) fn copy_to(
+        source: &Path,
+        path: &Path,
+        limits: Limits,
+    ) -> weekend_db::Result<storage::CompactionStats> {
+        assert!(!path.exists());
+        assert_eq!(path.file_name().unwrap(), "backup.wdb");
+        storage::backup_file(source, path, limits)
+    }
+    pub(super) fn restore(
+        source: &Path,
+        path: &Path,
+        limits: Limits,
+    ) -> weekend_db::Result<storage::CompactionStats> {
+        assert_eq!(source.file_name().unwrap(), "backup.wdb");
+        assert!(source.is_file());
+        assert_eq!(path.file_name().unwrap(), "restored.wdb");
+        storage::restore_file(source, path, limits)
+    }
+    pub(super) fn checked_compact(
+        path: &Path,
+        limits: Limits,
+    ) -> weekend_db::Result<storage::CompactionStats> {
+        assert!(path.is_file());
+        Database::compact_file(path, limits)
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn stage(
+        phase: &str,
+        db: &Database,
+        revision: u64,
+        seq: u64,
+        changed: bool,
+        _: u128,
+        _: &str,
+        catalog: bool,
+    ) {
+        assert!(catalog && !changed);
+        assert_eq!(db.snapshot().revision(), revision);
+        assert_eq!(db.retained_ids().unwrap(), (1..=64).collect::<Vec<_>>());
+        assert_eq!(db.snapshot().count(db.collection_id(3)), Ok(8));
+        for writer in 0..8 {
+            check_cell(&db.snapshot(), db, writer, Some(seq));
+        }
+        for id in 1..=64 {
+            let view = db.retained_snapshot(id).unwrap();
+            assert_eq!(view.revision(), 51 + 2 * id);
+            assert_eq!(view.count(db.collection_id(3)), Ok(8));
+            assert_eq!(
+                view.get(db.collection_id(2), b"nested")
+                    .unwrap()
+                    .unwrap()
+                    .as_u64(),
+                Ok(id)
+            );
+        }
+        PHASES.with_borrow_mut(|log| log.push(phase.to_owned()));
+    }
+    #[cfg(unix)]
+    #[test]
+    fn native_copies_preserve_all_writer_rows_and_retained_snapshots() {
+        let scratch = Scratch::new("native-copies");
+        let dir = scratch.0.join("case");
+        native(&dir);
+        assert_eq!(
+            PHASES.take(),
+            [
+                "fixture",
+                "reopen",
+                "backup_budget_rejected",
+                "backup",
+                "restore",
+                "compact"
+            ]
+        );
+        for name in ["restored.wdb", "compact.wdb"] {
+            verify_file_bytes(&dir.join("backup.wdb"), &dir.join(name));
+        }
+    }
     #[cfg(unix)]
     pub(super) fn leaf(value: &Value) -> &[u8] {
         let leaf = value.as_bytes();
@@ -151,6 +397,7 @@ mod tests_local {
                 maintenance_detail(phase, from, to, false),
                 r#"{"copy_budget":268435456}"#
             );
+            assert!(to.is_file());
             let reopened = Database::open_file(to, limits(CORE)).unwrap();
             assert_eq!(reopened.snapshot().revision(), 7);
             assert_eq!(reopened.retained_ids().unwrap(), [1, 2, 3]);
@@ -190,17 +437,32 @@ mod tests_local {
 
     #[cfg(unix)]
     #[test]
+    fn compact_is_in_place_and_never_writes_the_copy_destination() {
+        let scratch = Scratch::new("in-place");
+        let source = scratch.0.join("source.wdb");
+        let output = scratch.0.join("unused.wdb");
+        drop(Database::create_file(&source, limits(CORE)).unwrap());
+        maintenance("cycle_compact", &source, &output);
+        assert!(source.is_file());
+        assert!(!output.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn unknown_cycle_phase_cannot_create_a_destination() {
         let scratch = Scratch::new("unknown-cycle");
         let source = scratch.0.join("source.wdb");
         let output = scratch.0.join("unused.wdb");
+        drop(Database::create_file(&source, limits(CORE)).unwrap());
+        let before = fs::read(&source).unwrap();
         let result = std::panic::catch_unwind(|| maintenance("cycle", &source, &output));
         assert!(result.is_err());
         assert_eq!(
             result.unwrap_err().downcast_ref::<&str>(),
             Some(&"invalid maintenance phase")
         );
-        assert_eq!(fs::read_dir(&scratch.0).unwrap().count(), 0);
+        assert_eq!(fs::read(&source).unwrap(), before);
+        assert_eq!(fs::read_dir(&scratch.0).unwrap().count(), 1);
     }
 
     // Use the production shape and the independent digests frozen in
@@ -378,22 +640,29 @@ mod cli {
                 assert_eq!(CALLS.take(), [expected]);
             }
         }
+        fn reject_breadth(tail: &str) {
+            let fail = std::panic::catch_unwind(|| command(tail));
+            assert!(fail.is_err());
+            assert_eq!(
+                fail.unwrap_err().downcast_ref::<&str>(),
+                Some(&"invalid breadth workload arguments")
+            );
+            assert!(CALLS.take().is_empty());
+        }
         #[test]
         fn dispatch_rejects_unknown_breadth_modes_at_every_arity() {
-            for tail in [
-                "-- unknown",
-                "-- unknown 250",
-                "-- unknown 250 1600",
-                "-- unknown 250 1600 8",
-            ] {
-                let fail = std::panic::catch_unwind(|| command(tail));
-                assert!(fail.is_err());
-                assert_eq!(
-                    fail.unwrap_err().downcast_ref::<&str>(),
-                    Some(&"invalid breadth workload arguments")
-                );
-                assert!(CALLS.take().is_empty());
-            }
+            reject_breadth("-- unknown");
+            reject_breadth("-- unknown 250");
+            reject_breadth("-- unknown 250 1600");
+            reject_breadth("-- unknown 250 1600 8");
+        }
+        #[test]
+        fn invalid_period_command_cannot_start_a_load() {
+            reject_breadth("-- unknown 250");
+        }
+        #[test]
+        fn invalid_reader_writer_command_cannot_start_a_load() {
+            reject_breadth("-- unknown 250 1600");
         }
         #[test]
         fn dispatch_preserves_image_and_all_cut_parameters() {

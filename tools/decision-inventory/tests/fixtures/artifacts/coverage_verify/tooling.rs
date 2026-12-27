@@ -54,6 +54,11 @@ mod tests_artifacts {
     }
 
     #[test]
+    fn production_measurements_cannot_satisfy_a_requested_tooling_report() -> Result<()> {
+        replay(Sample::MissingTooling)
+    }
+
+    #[test]
     fn tooling_and_children_stay_outside_production_results() -> Result<()> {
         replay(Sample::Tooling)
     }
@@ -67,6 +72,7 @@ mod tests_artifacts {
         Condition,
         Empty,
         Measured,
+        MissingTooling,
         Tooling,
     }
 
@@ -77,7 +83,7 @@ mod tests_artifacts {
         let condition = matches!(sample, Sample::Condition);
         let empty = matches!(sample, Sample::Empty | Sample::Condition);
         let tooling = matches!(sample, Sample::Tooling);
-        let measured = matches!(sample, Sample::Measured);
+        let measured = matches!(sample, Sample::Measured | Sample::MissingTooling);
 
         let tmp = Scratch::new(&std::env::temp_dir(), "empty-execution")?;
         let root = tmp.path();
@@ -340,11 +346,18 @@ esac"#,
             toolchain: "fixture".into(),
             select: select.clone(),
             require_children: tooling,
-            xtask_report: tooling,
+            xtask_report: tooling || matches!(sample, Sample::MissingTooling),
         };
         let checked = run(&driver, opts("parent", sha(&pin)?));
-        assert!(checked.is_ok());
-        assert!(checked.is_ok(), "{checked:?}");
+        if matches!(sample, Sample::MissingTooling) {
+            assert_eq!(
+                checked.err().map(|e| e.to_string()).as_deref(),
+                Some("expected all xtask harnesses")
+            );
+            assert!(!root.join("parent/xtask.json").exists());
+            return Ok(());
+        }
+        assert_eq!(checked.err().map(|error| format!("{error:#}")), None);
         if condition {
             let mut bad = evidence.clone();
             bad["calibration"]["branch-complete"]["branches"]["covered"] = json!(5);

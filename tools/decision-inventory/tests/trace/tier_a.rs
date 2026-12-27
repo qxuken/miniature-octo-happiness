@@ -146,11 +146,12 @@ fn witness_search_keeps_one_contract_and_stops_at_the_first_full_result() {
 
 const RESOURCE: &str = "tools/resource-envelope/src/";
 
-// Never omit a worker, change the stop signal or interrupt a barrier.
+// Keep raw memory checks and worker synchronization intact in all families.
 fn protected_region(d: &Value) -> bool {
     let loc = &d["location"];
     let line = loc["line"].as_u64().unwrap();
     match loc["file"].as_str().unwrap() {
+        "probe/rust/src/lib.rs" => protected_probe_site(d),
         "tools/soak/src/main.rs" => (194..=251).contains(&line),
         "tools/resource-envelope/src/compound.rs" => matches!(line,823..=846 | 884..=889),
         _ => false,
@@ -200,6 +201,14 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
         "weekend-replicate::live_month" => {
             file == "apps/weekend-replicate/examples/live_month/native.rs"
                 && test.starts_with("native::tests_local::")
+        }
+        "weekend-db::native_quota" => {
+            file == "tools/quota/fixture.rs" && test.starts_with("p::tests_local::")
+        }
+        "weekend-db::native_faults" => {
+            file == "examples/native_faults.rs"
+                && matches!(owner, "fill" | "run")
+                && test.starts_with("sim::tests_local::")
         }
         "weekend-db::storage_lifecycle" => {
             file == "examples/storage_lifecycle.rs"
@@ -254,9 +263,17 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                 && (test.starts_with("tests_local::") || test.starts_with("users::tests_local::"))
         }
         "weekend-probe::weekend_probe" => {
-            // Only the disposable collection and construction tests.
-            // Buffer length, output pointer, raw slice and destruction
-            // checks must always run without mutation.
+            // The read fixtures may only reject a successful handle or
+            // type binding. The site filter below excludes every other
+            // read operation, including buffer size and pointer checks.
+            if owner == "wp_read_bytes" {
+                return file == "probe/rust/src/lib.rs"
+                    && matches!(
+                        test,
+                        "tests_local::read_sizes_busy_close_and_release_obey_the_handle_contract"
+                            | "tests_local::empty_keys_and_empty_bytes_have_distinct_null_and_length_rules"
+                    );
+            }
             file == "probe/rust/src/lib.rs"
                 && test.starts_with("tests_local::")
                 && matches!(
@@ -286,6 +303,11 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
             ) && owner != "exchange"
                 && test == "tests_local::convergence_scenario"
         }
+        super::BUILD_DRIVER => {
+            file == "tools/resource-envelope/build.rs"
+                && owner == "main"
+                && test == "archived::legacy_hook_only_for_the_archived_source"
+        }
         "weekend-resource-envelope::weekend-compound-resource"
         | "weekend-resource-envelope::weekend-resource-envelope" => {
             file.starts_with(RESOURCE) && test.split("::").any(|part| part == "tests_local")
@@ -295,6 +317,7 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
         }
         "weekend-db-fuzz::weekend_db_fuzz" => {
             (file.starts_with("fuzz/src/") && !file.ends_with("/foreign.rs"))
+                || (file == super::PEER_PROTOCOL && test.starts_with("peer::tests_local::"))
                 || (file.starts_with(super::DERIVES) && test.starts_with("derive::"))
                 || (file.starts_with(super::COORD) && test.starts_with("coordinator::protocol::"))
                 || (file == "apps/write-coordinator/src/native/sequenced.rs"
@@ -391,6 +414,10 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                         .starts_with("maintenance_space::native::tests_local::offline_ballast_");
             }
             if file == "xtask/src/supervise.rs" {
+                if matches!(owner, "exited" | "signal" | "new" | "drop") {
+                    return test
+                        == "supervise::unix::tests_local::offline_signal_registration_and_status";
+                }
                 if test.starts_with("supervise::tests_local::offline_cli_") {
                     return matches!(owner, "cli" | "table_cli" | "write_response");
                 }
@@ -784,7 +811,9 @@ fn fixture_prefix(target: &str) -> Option<&'static str> {
         "weekend-serialization-scale::weekend-serialization-scale" => {
             Some("tools/serialization-scale/src/")
         }
+        "weekend-db::native_quota" => Some("tools/quota/fixture.rs"),
         "private-rust-consumer::private-rust-consumer"
+        | "weekend-db::native_faults"
         | "weekend-db::storage_lifecycle"
         | "weekend-db::recovery_scale"
         | "weekend-db::typed"
@@ -794,6 +823,7 @@ fn fixture_prefix(target: &str) -> Option<&'static str> {
         "xtask::xtask" => Some("xtask/src/"),
         "weekend-resource-envelope::weekend-compound-resource"
         | "weekend-resource-envelope::weekend-resource-envelope" => Some(RESOURCE),
+        super::BUILD_DRIVER => Some("tools/resource-envelope/build.rs"),
         "weekend-decision-inventory::weekend-decision-inventory" => {
             Some("tools/decision-inventory/src/")
         }
@@ -809,6 +839,23 @@ fn fixture_module(target: &str, prefix: &str, file: &str) -> bool {
     file.starts_with(prefix)
         || (target == super::FUZZ && super::fuzz_include(file))
         || (target == "monthly-workload::monthly-workload" && file == "examples/support/study.rs")
+}
+
+fn protected_probe_site(d: &Value) -> bool {
+    let inputs = d["conditions"].as_array().unwrap();
+    if d["owner"] == "wp_read_bytes" {
+        // Only reject a handle or type binding. Any new operation in the
+        // reader, including a new let-else, needs a separate review.
+        return d["kind"] != "let_else"
+            || inputs.len() != 1
+            || !matches!(
+                inputs[0]["source"].as_str(),
+                Some("value.as_ref()" | "&value.node.data")
+            );
+    }
+    inputs
+        .iter()
+        .any(|c| c["source"].as_str().unwrap().contains("is_null"))
 }
 
 fn prepare(
@@ -840,18 +887,6 @@ fn prepare(
             continue;
         }
         let file = d["location"]["file"].as_str().unwrap();
-        // Do not flip a raw pointer check even inside an otherwise
-        // eligible function. Let-else only rejects successful bindings.
-        if file == "probe/rust/src/lib.rs"
-            && d["conditions"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|c| c["source"].as_str().unwrap().contains("is_null"))
-        {
-            assert!(pinned.is_none());
-            continue;
-        }
         // Keep the native status check in front of assume_init intact.
         if (file == "xtask/src/soak.rs" && d["owner"] == "block_size")
             || (file == "xtask/src/faults.rs"
@@ -1044,7 +1079,7 @@ fn build_tests(copy: &Path, build: &Path, manifest: &str, args: &[&str]) -> Path
     cmd.current_dir(copy)
         .env("CARGO_TARGET_DIR", build)
         .arg("test")
-        .args(super::features(manifest))
+        .args(super::features(manifest, args))
         .args([
             "--offline",
             "--locked",
@@ -1091,6 +1126,7 @@ fn replay_reviewed() {
 
 #[derive(Default)]
 struct Preview {
+    fresh: bool,
     target: Option<String>,
     file: Option<String>,
     owner: Option<String>,
@@ -1116,6 +1152,7 @@ impl Preview {
 #[test]
 fn preview_keeps_only_the_requested_open_group() {
     let group = Preview {
+        fresh: false,
         target: Some("a".into()),
         file: Some("f".into()),
         owner: Some("x".into()),
@@ -1157,7 +1194,15 @@ fn preview_keeps_only_the_requested_open_group() {
 #[test]
 #[ignore = "development preview only, never writes campaign evidence"]
 fn preview_open() {
-    preview_group(None);
+    preview_group(None, false);
+}
+
+#[test]
+#[ignore = "observe and preview a single edited target without campaign evidence"]
+fn preview_fixture() {
+    let pinned = std::env::var_os("WDB_PREVIEW_TEST").map(|v| v.into_string().unwrap());
+    assert!(pinned.as_ref().is_none_or(|s| !s.trim().is_empty()));
+    preview_group(pinned, true);
 }
 
 #[test]
@@ -1165,10 +1210,10 @@ fn preview_open() {
 fn preview_pinned() {
     let test = std::env::var("WDB_PREVIEW_TEST").expect("select a pinned test by its exact name");
     assert!(!test.trim().is_empty());
-    preview_group(Some(test));
+    preview_group(Some(test), false);
 }
 
-fn preview_group(pinned_test: Option<String>) {
+fn preview_group(pinned_test: Option<String>, fresh: bool) {
     let read = |name| std::env::var_os(name).map(|s| s.into_string().unwrap());
     let ledger = match read("WDB_PREVIEW_KIND").as_deref() {
         Some("propagation") => propagation::LEDGER,
@@ -1180,6 +1225,7 @@ fn preview_group(pinned_test: Option<String>) {
         false,
         ledger,
         Some(Preview {
+            fresh,
             target: read("WDB_PREVIEW_TARGET"),
             file: read("WDB_PREVIEW_FILE"),
             owner: read("WDB_PREVIEW_OWNER"),
@@ -1202,11 +1248,15 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
     let r1 = root.join("target/r1");
     let inv = read(&r1.join("review/inventory.json"));
     let review = read(&r1.join("review/review.json"));
-    let obs = read(
-        &r1.join("observed")
-            .join(profile())
-            .join("observations.json"),
-    );
+    let fresh = preview.as_ref().filter(|p| p.fresh);
+    let obs = match fresh {
+        Some(p) => super::observe(Some(p.target.as_deref().expect("set WDB_PREVIEW_TARGET"))),
+        None => read(
+            &r1.join("observed")
+                .join(profile())
+                .join("observations.json"),
+        ),
+    };
     assert_eq!(inv["source_set_sha256"], review["source_set_sha256"]);
     assert_eq!(inv["source_set_sha256"], obs["source"]);
     assert_eq!(obs["profile"], profile());
@@ -1216,6 +1266,17 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
         review["records"].as_array().unwrap().len()
     );
     assert_eq!(obs["host"], host());
+    // Both qualification profiles must rank propagation leads from the
+    // same debug observation. A fresh preview has only its local profile.
+    let debug =
+        (ledger == propagation::LEDGER && profile() == "release" && fresh.is_none()).then(|| {
+            let v = read(&r1.join("observed/debug/observations.json"));
+            assert_eq!(v["profile"], "debug");
+            for k in ["source", "probe", "host"] {
+                assert_eq!(v[k], obs[k], "debug observation {k}");
+            }
+            v
+        });
     let directory = scope().directory();
     let base = if preview.is_some() {
         r1.join(format!("{directory}-preview"))
@@ -1283,14 +1344,20 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
         {
             continue;
         }
-        let instrument = if loops {
-            loops::prepare
+        let (mut cases, originals) = if loops {
+            loops::prepare(&copy, &inv, &review, &obs, target)
         } else if flow {
-            propagation::prepare
+            propagation::prepare(
+                &copy,
+                &inv,
+                &review,
+                &obs,
+                target,
+                debug.as_ref().unwrap_or(&obs),
+            )
         } else {
-            prepare
+            prepare(&copy, &inv, &review, &obs, target)
         };
-        let (mut cases, originals) = instrument(&copy, &inv, &review, &obs, target);
         if reviewed_only {
             cases.retain(|c| c.required);
         } else if let Some(p) = &preview {
@@ -1329,19 +1396,26 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
                 .map(|row| (row["id"].as_str().unwrap(), row))
                 .collect::<BTreeMap<_, _>>();
             assert_eq!(by_id.len(), measured.len());
+            // All trials for this target have already run. Report every
+            // changed binding before rejecting the entire target.
+            let mut mismatches = Vec::new();
             for c in cases.iter().filter(|c| c.required) {
                 let r = &review["records"][c.site];
-                let row = by_id[r["id"].as_str().unwrap()];
-                assert_eq!(
-                    bindings(r, ledger).unwrap(),
-                    [(
-                        row["binding"].as_str().unwrap(),
-                        row["test"].as_str().unwrap()
-                    )],
-                    "changed replay binding at {}",
-                    r["id"]
+                let id = r["id"].as_str().unwrap();
+                let row = by_id[id];
+                let expected = bindings(r, ledger).unwrap();
+                let actual = (
+                    row["binding"].as_str().unwrap(),
+                    row["test"].as_str().unwrap(),
                 );
+                if expected != [actual] {
+                    mismatches.push((id, expected, actual));
+                }
             }
+            assert!(
+                mismatches.is_empty(),
+                "changed replay bindings in {target}: {mismatches:#?}"
+            );
         }
         println!("{} measurements for {target}", measured.len());
         rows.extend(measured);
@@ -1494,6 +1568,8 @@ fn disk_heavy(test: &str) -> bool {
         test,
         "snapshot::snapshot_cases_replay"
             | "resource_campaign::tests::copied_proof_requires_the_report_and_original_sample_rows"
+            | "tests_local::native_copies_preserve_all_writer_rows_and_retained_snapshots"
+            | "resilience::offline::tests_local::alternate_loader_and_quota_number_follow_the_scripted_host"
     ) || test.starts_with("tests_local::turnover_after_nine_nested_rounds")
         || test.starts_with("space::tests_local::")
         || test.starts_with("maintenance_space::native::tests_workloads::")
@@ -2013,7 +2089,13 @@ fn supervisor_and_windows_faults_replays_stay_inside_their_transcripts() {
         assert!(!allow(op, "supervise::unix::controls::example"));
         assert!(!allow(op, "supervise::tests_local::example"));
     }
-    assert!(!allow("signal", offline));
+    for op in ["exited", "signal", "new", "drop"] {
+        assert!(!allow(op, offline));
+        assert!(allow(
+            op,
+            "supervise::unix::tests_local::offline_signal_registration_and_status"
+        ));
+    }
     let faults = |name| {
         eligible(
             "xtask::xtask",
@@ -2113,6 +2195,21 @@ fn alternate_match_direction_preserves_every_arm_witness() {
 
 #[test]
 fn packaging_collection_tests_never_select_raw_copy_or_teardown() {
+    let site = |kind, source| {
+        json!({
+            "owner":"wp_read_bytes", "kind":kind, "conditions":[{"source":source}]
+        })
+    };
+    assert!(protected_probe_site(&site("if", "capacity < bytes.len()")));
+    assert!(protected_probe_site(&site("if", "!bytes.is_empty()")));
+    assert!(protected_probe_site(&site(
+        "short_circuit_and",
+        "capacity != 0"
+    )));
+    assert!(!protected_probe_site(&site("let_else", "value.as_ref()")));
+    assert!(!protected_probe_site(&site("let_else", "&value.node.data")));
+    assert!(protected_probe_site(&site("let_else", "new_binding()")));
+    assert!(protected_probe_site(&site("let_else", "input.is_null()")));
     let accepts = |owner| {
         eligible(
             "weekend-probe::weekend_probe",

@@ -3,7 +3,7 @@
 #[cfg(unix)]
 pub(crate) use crate::trace_process::Report;
 #[cfg(unix)]
-use offline::{Job, launch};
+use offline::{Child, Handle, THREADENTRY32, launch};
 #[cfg(unix)]
 mod offline {
     use super::*;
@@ -25,15 +25,75 @@ mod offline {
     pub(super) fn drive(p: &Path) -> u32 {
         if p == Path::new("remote") { 4 } else { 3 }
     }
-    pub(super) struct Job(bool);
-    impl Job {
-        pub(super) fn own_and_resume(child: &Child) -> Result<Self> {
-            ensure!(child.mode != "assign", "assignment refused");
-            Ok(Self(child.mode == "retire"))
+    #[allow(non_snake_case)]
+    #[derive(Default)]
+    pub(super) struct THREADENTRY32 {
+        pub dwSize: u32,
+        pub th32OwnerProcessID: u32,
+        pub th32ThreadID: u32,
+    }
+    #[allow(non_snake_case)]
+    pub(super) struct Info {
+        pub ActiveProcesses: u32,
+    }
+    // A synthetic thread table, followed by a bounded virtual clock. There
+    // are no OS resources or child processes in this transcript.
+    pub(super) struct Handle {
+        mode: String,
+        step: std::cell::Cell<usize>,
+    }
+    impl Handle {
+        pub(super) fn new(child: &Child, kind: &str) -> Result<Self> {
+            ensure!(child.mode != kind, "refused {kind}");
+            Ok(Self {
+                mode: child.mode.clone(),
+                step: Default::default(),
+            })
         }
-        pub(super) fn retire(&self) -> Result<()> {
-            ensure!(!self.0, "job still active");
-            Ok(())
+        pub(super) fn next(&self, entry: &mut THREADENTRY32) -> u32 {
+            assert_eq!(entry.dwSize, std::mem::size_of_val(entry) as u32);
+            let rows: &[(u32, u32)] = match self.mode.as_str() {
+                "no-threads" => &[],
+                "foreign" => &[(88, 7)],
+                "duplicate" => &[(99, 8), (99, 9)],
+                _ => &[(88, 7), (99, 8), (77, 9)],
+            };
+            let i = self.step.get();
+            assert!(i <= rows.len());
+            self.step.set(i + 1);
+            match rows.get(i) {
+                Some(&(pid, tid)) => {
+                    entry.dwSize = 0;
+                    entry.th32OwnerProcessID = pid;
+                    entry.th32ThreadID = tid;
+                    1
+                }
+                None => 0,
+            }
+        }
+        pub(super) fn complete(&self) -> bool {
+            self.mode != "partial"
+        }
+        pub(super) fn resume(&self, tid: u32) -> u32 {
+            assert_eq!(tid, 8);
+            u32::from(self.mode != "resume")
+        }
+        pub(super) fn terminate(&self) -> bool {
+            self.mode != "terminate"
+        }
+        pub(super) fn time(&self) -> usize {
+            self.step.get()
+        }
+        pub(super) fn tick(&self) {
+            assert!(self.time() < 2);
+            self.step.set(self.time() + 1);
+        }
+        pub(super) fn query(&self) -> Info {
+            Info {
+                ActiveProcesses: u32::from(
+                    self.mode == "retire" || (self.mode == "draining" && self.time() < 2),
+                ),
+            }
         }
     }
     #[allow(non_snake_case)]
@@ -59,7 +119,7 @@ mod offline {
         pub stdout: Option<Cursor<Vec<u8>>>,
         pub stderr: Option<Diagnostics>,
         killed: bool,
-        mode: String,
+        pub(super) mode: String,
         polls: usize,
     }
     #[derive(Debug)]
@@ -145,7 +205,22 @@ mod tests_artifacts {
             fs::write(&stderr, [])?;
         }
         let r = run(&request, Some(&AtomicBool::new(stop)))?;
-        if mode != "assign" {
+        if matches!(
+            mode,
+            "assign"
+                | "job"
+                | "snapshot"
+                | "no-threads"
+                | "foreign"
+                | "duplicate"
+                | "partial"
+                | "thread"
+                | "resume"
+        ) {
+            assert_eq!(r.creation_time_100ns, None);
+            assert!(fs::read(stdout)?.is_empty());
+            assert!(fs::read(stderr)?.is_empty());
+        } else {
             assert_eq!(r.creation_time_100ns, Some((1u64 << 32) + 2));
             assert_eq!(fs::read(stdout)?, &b"sample"[..6.min(max as usize)]);
             assert_eq!(fs::read(stderr)?, &b"diag"[..4.min(max as usize)]);
@@ -207,6 +282,15 @@ mod tests_artifacts {
             assert!(r.cleanup_verified && !r.timed_out);
             assert_eq!(r.output_exceeded, mode == "active");
         }
+        // Expiration is reported for each pipe, even after the child exits.
+        let expired = reader::scoped(reader::Mode::Expired, || {
+            observe("ok", "pipe-clock", 6, false)
+        })?;
+        assert_eq!(
+            expired.failure.as_deref(),
+            Some("command pipes remain open; command pipes remain open")
+        );
+        assert!(!expired.cleanup_verified);
         Ok(())
     }
 
@@ -350,6 +434,34 @@ mod tests_artifacts {
         assert!(report.qualifies(false));
         assert_eq!(report.exit, Some(0));
         assert!(!report.stopped && !report.timed_out);
+        Ok(())
+    }
+    #[test]
+    fn offline_job_requires_one_owned_thread_and_eventual_zero_accounting() -> Result<()> {
+        let drained = observe("draining", "normal", 10, false)?;
+        assert!(drained.qualifies(false));
+        for (mode, expected) in [
+            ("job", "refused job"),
+            ("snapshot", "refused snapshot"),
+            ("no-threads", "one suspended primary thread required"),
+            ("foreign", "one suspended primary thread required"),
+            ("duplicate", "one suspended primary thread required"),
+            ("partial", "incomplete primary thread enumeration"),
+            ("thread", "refused thread"),
+            ("resume", "cannot resume owned primary thread"),
+            ("retire", "job children remain active"),
+            ("terminate", "terminate job"),
+        ] {
+            let failed = observe(mode, "failed", 10, false)?;
+            assert!(!failed.cleanup_verified && !failed.qualifies(false));
+            assert!(
+                failed
+                    .failure
+                    .as_deref()
+                    .is_some_and(|s| s.contains(expected)),
+                "{mode}: {failed:?}"
+            );
+        }
         Ok(())
     }
     #[test]

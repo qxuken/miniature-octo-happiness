@@ -4,7 +4,7 @@
 pub(crate) use offline::system_command;
 #[cfg(unix)]
 use offline::{
-    Disk, attach, call, create, detach_disk, disk_path, drives, geometry, query_space,
+    Disk, Disk as OwnedHandle, attach, call, detach_disk, disk_path, drives, geometry, query_space,
     verify_extent,
 };
 #[cfg(unix)]
@@ -18,6 +18,9 @@ mod offline {
     pub(super) fn configure(phase: &'static str) {
         PHASE.set(phase);
         SAMPLE.set(0);
+    }
+    pub(super) fn samples() -> usize {
+        SAMPLE.get()
     }
     pub(super) fn drives() -> Result<u32> {
         let n = SAMPLE.get();
@@ -166,6 +169,14 @@ mod tests_artifacts {
             matches!(phase, "ok" | "lag"),
             "{phase}: {result:?}"
         );
+        // Ignoring the create status would still return the fixture's
+        // missing-handle error. Require the controller's operation context.
+        if phase == "create" {
+            assert_eq!(
+                result.as_ref().err().map(ToString::to_string).as_deref(),
+                Some("create private fixed VHD")
+            );
+        }
         assert_eq!(
             called,
             matches!(phase, "ok" | "lag" | "test" | "detach" | "remove")
@@ -175,6 +186,11 @@ mod tests_artifacts {
                 proof["volume_cleanup"]["verified"],
                 !matches!(phase, "detach" | "remove")
             );
+        }
+        // One initial sample, one after attach and at least one after
+        // detach. The lagging transcript requires a final clear sample.
+        if matches!(phase, "ok" | "lag") {
+            assert_eq!(offline::samples(), if phase == "lag" { 4 } else { 3 });
         }
         let image = tmp.path().join("volume/owned.vhd");
         if phase == "remove" {

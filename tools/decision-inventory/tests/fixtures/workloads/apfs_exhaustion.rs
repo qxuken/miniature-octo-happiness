@@ -25,11 +25,20 @@ fn call(
     _: bool,
 ) -> Result<Report> {
     let output = logs.parent().unwrap();
-    let phase = proof["failure_case"].as_str().unwrap();
+    let (phase, source, library) = if let Some(phase) = proof["failure_case"].as_str() {
+        (phase, "source".to_owned(), output.join("db.dylib"))
+    } else {
+        ensure!(proof["commands"].is_array());
+        (
+            "valid",
+            "a".repeat(40),
+            output.join("relocated-package/libweekend_db.dylib"),
+        )
+    };
     let dir = logs.join("volume/mount/data");
-    ensure!(logs == cwd && args[2] == dir.as_os_str() && args[3] == "source");
+    ensure!(logs == cwd && args[2] == dir.as_os_str() && args[3] == source.as_str());
     let db = dir.join("database.wdb");
-    let mut loader = format!("dyld[2] > {}\n", output.join("db.dylib").display());
+    let mut loader = format!("dyld[2] > {}\n", library.display());
     let (pid, row) = match label {
         "seed" => {
             fs::write(&db, b"old")?;

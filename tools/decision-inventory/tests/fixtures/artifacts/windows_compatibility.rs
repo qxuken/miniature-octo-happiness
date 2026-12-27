@@ -1,3 +1,14 @@
+// A complete first line must transfer control to the action or reject the
+// address. Count observations without changing the parser or its replies.
+#[cfg(unix)]
+fn count_line(output: &Path) -> Result<Option<String>> {
+    let line = ready_line(output)?;
+    if line.is_some() {
+        offline::COMPLETE.set(offline::COMPLETE.get() + 1);
+    }
+    Ok(line)
+}
+
 #[cfg(unix)]
 mod offline {
     use super::*;
@@ -7,6 +18,7 @@ mod offline {
     // Read the controller's actual flag after the scoped worker has joined.
     thread_local! {
         static FINAL_STOP: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+        pub(super) static COMPLETE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     }
     pub(super) struct Stop(AtomicBool);
     impl std::ops::Deref for Stop {
@@ -322,6 +334,7 @@ mod tests_artifacts {
                 },
             );
             assert_eq!(result.ok(), matches!(mode, "done" | "stop").then_some(42));
+            assert_eq!(offline::COMPLETE.take(), 1);
             assert_eq!(offline::final_stop(), Some(mode != "done"));
         }
         let rows = c.evidence["commands"].as_array().unwrap();

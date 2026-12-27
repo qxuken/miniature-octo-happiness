@@ -36,7 +36,8 @@ mod tests_artifacts {
         assert_eq!(plan(root, tracked, false, &executable)?, expected);
         run(root, tracked, false, true, &executable)?;
         assert!(expected.iter().all(|p| p.exists()));
-        run(root, tracked, false, false, &executable)?;
+        let cleanup = run(root, tracked, false, false, &executable);
+        assert_eq!(cleanup.err().map(|e| e.to_string()), None);
         assert!(expected.iter().all(|p| !p.exists()));
         assert!(plan(root, tracked, false, &executable)?.is_empty());
         assert_eq!(

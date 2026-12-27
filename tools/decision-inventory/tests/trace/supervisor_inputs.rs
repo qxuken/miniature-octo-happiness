@@ -42,6 +42,32 @@ pub(super) fn adapt(src: &str) -> String {
         .split_once("    #[cfg(test)]\n    mod controls {")
         .unwrap();
     let mut out = body.to_owned();
+    // The registration test controls OS return values, never receipt of a
+    // real signal. The original calls remain lazy for native observations.
+    let start = out.find("    fn exited(pid:").unwrap();
+    let end = out.find("    // A trusted non-forking OS probe").unwrap();
+    let mut calls = out[start..end].to_owned();
+    for (raw, adapted, count) in [
+        (
+            "let rc = unsafe {\n            libc::waitid(\n                libc::P_PID,\n                pid,\n                &mut info,\n                libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,\n            )\n        };",
+            "let rc = os(|| unsafe {\n            libc::waitid(libc::P_PID, pid, &mut info,\n                libc::WEXITED | libc::WNOHANG | libc::WNOWAIT)\n        });",
+            1,
+        ),
+        (
+            "unsafe { libc::kill(pid, sig) } == 0",
+            "os(||unsafe{libc::kill(pid,sig)})==0",
+            1,
+        ),
+        ("io::Error::last_os_error()", "actions::error()", 2),
+        ("signal_hook::SigId", "actions::Slot", 1),
+        ("signal_hook::flag::register(", "actions::register(", 1),
+        ("signal_hook::low_level::unregister(", "actions::remove(", 1),
+    ] {
+        assert_eq!(calls.matches(raw).count(), count, "{raw}");
+        assert!(adapted.len() <= raw.len(), "{raw}");
+        calls = calls.replace(raw, &format!("{adapted:width$}", width = raw.len()));
+    }
+    out.replace_range(start..end, &calls);
     for (before, after, count) in [
         ("std::io::stdin()", "input_stream()  ", 1),
         ("std::io::stdout().lock()", "fixture_output()        ", 1),
@@ -78,6 +104,11 @@ pub(super) fn adapt(src: &str) -> String {
         ("probe(&[\"-axo\"", "reply(&[\"-axo\"", 2),
         ("match probe(&[\"-o\"", "match reply(&[\"-o\"", 1),
         ("Err(_) if exited(pid)?", "Err(_) if finish(pid)?", 1),
+        (
+            "cfg!(target_os = \"macos\")",
+            "actions::apple(         )",
+            1,
+        ),
     ] {
         assert_eq!(before.len(), after.len(), "{before}");
         assert_eq!(out.matches(before).count(), count, "{before}");
@@ -185,6 +216,10 @@ fn supervisor_transcript_requires_known_boundaries_and_fixed_offsets() {
         "self.pipe.read(",
         ".spawn()?",
         "signal(row.pid,",
+        "libc::waitid(",
+        "signal_hook::flag::register(",
+        "signal_hook::low_level::unregister(",
+        "libc::kill(pid, sig)",
         "match exited(child.id())",
         "group_rss(child.id()",
         "probe(&[\"-axo\"",

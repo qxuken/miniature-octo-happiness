@@ -71,14 +71,15 @@ printf calibration > "${10}""#,
 printf library > "$CARGO_TARGET_DIR/fixture/debug/libweekend_db.$EXT""#,
         )?;
         let out = root.join("receipt");
-        run(
+        let campaign = run(
             &driver,
             Options {
                 output: out.clone(),
                 cc: "clang".into(),
                 toolchain: "fixture".into(),
             },
-        )?;
+        );
+        assert_eq!(campaign.err().map(|e| format!("{e:#}")), None);
         let report: Value = serde_json::from_slice(&fs::read(out.join("evidence.json"))?)?;
         assert_eq!(report["passed"], true);
 

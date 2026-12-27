@@ -1,3 +1,17 @@
+// Change a real scratch file after pin validation, just before the second read.
+thread_local! {
+    static REWRITE: std::cell::Cell<Option<std::path::PathBuf>> = const { std::cell::Cell::new(None) };
+}
+fn late(root: &Path, name: &str) -> Result<Vec<u8>> {
+    if name == "src/main.rs"
+        && let Some(path) = REWRITE.take()
+    {
+        assert_eq!(path, root.join(name));
+        fs::write(path, "fn main() { } // changed")?;
+    }
+    read(root, name)
+}
+
 #[cfg(test)]
 mod tests_local {
     use super::*;
@@ -77,6 +91,45 @@ fn apply(v: Option<u8>) -> Option<bool> {
     }
 
     #[test]
+    fn arm_controls_require_two_distinct_mutations_and_exact_labels() {
+        let (_guard, root) = catalog::sample("arm-pins");
+        let (report, mut manifest) = sample(&root);
+        let control = &mut manifest["controls"][1];
+        control["disposition"] = json!("match_arm_control");
+        control["arms"] = report["decisions"][1]["alternatives"].clone();
+        control["mutations"] = json!(["missing", "value"]);
+        control["tests"] = json!([
+            {"file":"src/lib.rs","name":"empty"},
+            {"file":"src/lib.rs","name":"nonempty"}
+        ]);
+        assert!(reconcile(&root, &report, &manifest).is_ok());
+        manifest["controls"][1]["mutations"] = json!(["value", "value"]);
+        reject(
+            &root,
+            &report,
+            &manifest,
+            "one distinct mutation required for each arm",
+        );
+        manifest["controls"][1]["arms"][1] = json!("unknown");
+        reject(
+            &root,
+            &report,
+            &manifest,
+            "arm labels must match all source alternatives in order",
+        );
+    }
+
+    #[test]
+    fn a_zero_decision_source_still_requires_an_exact_digest() {
+        let (_guard, root) = catalog::sample("stale-cli");
+        let (report, manifest) = sample(&root);
+        assert!(reconcile(&root, &report, &manifest).is_ok());
+        REWRITE.set(Some(root.join("src/main.rs")));
+        reject(&root, &report, &manifest, "source changed during review");
+        assert_eq!(REWRITE.take(), None);
+    }
+
+    #[test]
     fn all_operand_pins_and_secondary_references_are_independently_checked() {
         let (_guard, root) = catalog::sample("review-compound");
         let (mut report, mut manifest) = sample(&root);
@@ -152,6 +205,32 @@ fn apply(v: Option<u8>) -> Option<bool> {
         }
         m["controls"][0]["selector"]["start_byte"] = json!("0");
         reject(&root, &r, &m, "invalid control start byte");
+    }
+
+    #[test]
+    fn ambiguous_rows_disqualify_only_the_affected_reference() {
+        let (_guard, root) = catalog::sample("multiple-lines");
+        let (report, mut manifest) = sample(&root);
+        let path = root.join("reviewed.md");
+        let ledger = fs::read_to_string(&path).unwrap();
+        let extra = ledger.lines().nth(1).unwrap().replace("| E |", "| G |");
+        let updated = format!("{ledger}{extra}\n");
+        fs::write(path, &updated).unwrap();
+        manifest["reference_files"]["reviewed.md"] = json!(hash(updated.as_bytes()));
+        let result = reconcile(&root, &report, &manifest).unwrap();
+        let rows = &result["records"][0]["historical_rows"];
+        assert_eq!(rows.as_array().unwrap().len(), 1);
+        assert_eq!(rows[0]["status"], "G");
+        assert_eq!(rows[0]["reference"], "pending.md");
+        assert_eq!(rows[0]["ledger_line"], 2);
+        assert_eq!(
+            result["records"][1]["historical_rows"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        assert_eq!(result["historical_status_counts"], json!({"E":1,"G":2}));
     }
 
     #[test]

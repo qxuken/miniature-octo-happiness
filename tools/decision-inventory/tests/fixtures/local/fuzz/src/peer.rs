@@ -1,6 +1,74 @@
 #[cfg(test)]
 mod tests_local {
     use super::*;
+
+    #[test]
+    fn both_actors_and_every_command_have_distinct_outcomes() {
+        let id = OsStr::new("11111111111111111111111111111111");
+        for (actor, expected) in [("a", Some([1; 16])), ("b", Some([2; 16])), ("c", None)] {
+            let parsed = protocol::Enrollment::parse(OsStr::new(actor), id);
+            assert_eq!(parsed.ok().map(|p| p.actor), expected);
+        }
+        let e = protocol::Enrollment::new("a", [1; 16]).unwrap();
+        let db = Database::new().unwrap();
+        let r =
+            protocol::StudyReplica::enroll(&db, db.create_collection().unwrap(), e.policy, e.actor)
+                .unwrap();
+        let revision = db.snapshot().revision();
+        let run = |words: &[&str]| protocol::command(words, &db, &r).map_err(|e| e.to_string());
+        assert_eq!(
+            run(&["components"]),
+            Ok(format!("components {revision} a=0 b=0"))
+        );
+        assert_eq!(run(&["show"]), Ok(format!("state {revision} 0 [] [] []")));
+        assert_eq!(
+            run(&["practice", "2"]),
+            Ok(format!("local {}", revision + 1))
+        );
+        assert_eq!(
+            run(&["edit", "3", "5", "12", "9"]),
+            Ok(format!("local {}", revision + 2))
+        );
+        assert_eq!(
+            run(&["unknown"]),
+            Err("unknown command (see study-peer --help)".into())
+        );
+        assert_eq!(
+            run(&["components"]),
+            Ok(format!("components {} a=7 b=0", revision + 2))
+        );
+        assert_eq!(
+            run(&["show"]),
+            Ok(format!("state {} 7 [12] [9] [3]", revision + 2))
+        );
+    }
+
+    #[test]
+    fn only_two_conflicts_allow_a_third_attempt() {
+        use std::cell::Cell;
+        use weekend_db::Error;
+        let e = protocol::Enrollment::new("a", [1; 16]).unwrap();
+        let db = Database::new().unwrap();
+        let r =
+            protocol::StudyReplica::enroll(&db, db.create_collection().unwrap(), e.policy, e.actor)
+                .unwrap();
+        let before = db.snapshot().revision();
+        let calls = Cell::new(0);
+        let conflict = protocol::edit(&r, |_, _| {
+            calls.set(calls.get() + 1);
+            Err(Error::Conflict)
+        });
+        assert_eq!(conflict, Err(Error::Conflict));
+        assert_eq!(calls.get(), 3);
+        calls.set(0);
+        let unknown = protocol::edit(&r, |_, _| {
+            calls.set(calls.get() + 1);
+            Err(Error::OutcomeUnknown)
+        });
+        assert_eq!(unknown, Err(Error::OutcomeUnknown));
+        assert_eq!(calls.get(), 1);
+        assert_eq!(db.snapshot().revision(), before);
+    }
     #[test]
     fn enrollment_identity_and_each_edit_are_verified_separately() {
         // Each 32-byte identity has 7 five-byte protocol chunks. Zero,

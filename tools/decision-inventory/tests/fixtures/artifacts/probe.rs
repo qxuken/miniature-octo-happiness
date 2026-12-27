@@ -131,6 +131,13 @@ mod tests_artifacts {
                     ensure!(Path::new(object).is_file(), "missing compiler output");
                     ensure!(Path::new(dest).starts_with(&self.output));
                     fs::write(dest, "C archive")?;
+                    if self.output.ends_with("changed") {
+                        let archive = self.run.root.join(format!(
+                            "vendor/wgpu/lib/wgpu-macos-{}-release/lib/libwgpu_native.a",
+                            std::env::consts::ARCH
+                        ));
+                        fs::write(archive, "updated fixture")?;
+                    }
                 }
                 [
                     "cargo",
@@ -207,6 +214,17 @@ mod tests_artifacts {
     #[cfg(target_os = "macos")]
     #[test]
     fn archive_bound_matrix_checks_every_odin_and_wgpu_outcome() -> Result<()> {
+        matrix(false)
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn final_archive_check_rejects_drift_after_a_complete_matrix() -> Result<()> {
+        matrix(true)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn matrix(change: bool) -> Result<()> {
         let temp = Scratch::new(&std::env::temp_dir(), "matrix")?;
         let root = temp.path();
         let driver = fixture(root)?;
@@ -231,7 +249,13 @@ mod tests_artifacts {
             fs::write(file, contents)?;
         }
         for skip_wgpu in [false, true] {
-            let output = root.join(if skip_wgpu { "plain" } else { "integrated" });
+            let output = root.join(if change {
+                "changed"
+            } else if skip_wgpu {
+                "plain"
+            } else {
+                "integrated"
+            });
             SCRIPT.set(true);
             let result = run(
                 &driver,
@@ -242,7 +266,18 @@ mod tests_artifacts {
                 },
             );
             SCRIPT.set(false);
-            assert!(result.is_ok(), "{result:?}");
+            if change {
+                assert_eq!(
+                    result.err().map(|e| e.to_string()).as_deref(),
+                    Some("wgpu archive changed")
+                );
+                let proof: serde_json::Value =
+                    serde_json::from_slice(&fs::read(output.join("evidence.json"))?)?;
+                assert_eq!(proof["passed"], false);
+                assert_eq!(proof["results"].as_array().unwrap().len(), 29);
+                return Ok(());
+            }
+            assert_eq!(result.err().map(|error| format!("{error:#}")), None);
             let proof: serde_json::Value =
                 serde_json::from_slice(&fs::read(output.join("evidence.json"))?)?;
             assert_eq!(proof["passed"], true);

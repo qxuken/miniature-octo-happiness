@@ -288,6 +288,24 @@ printf '{"complete":true,"profile":"%s","source_id":@source@,"features":4,"abi":
     }
 
     #[test]
+    fn after_seed_the_worker_rechecks_its_original_build_inputs() -> Result<()> {
+        for name in ["unchanged", "changed-manifest"] {
+            let root = Scratch::new(&std::env::temp_dir(), "maintenance-inputs")?;
+            let mut opts = transcript(root.path(), false)?;
+            opts.output = root.path().join(name);
+            let output = opts.output.clone();
+            let (result, _) = allowance::replay(&Run::new(root.path().into()), opts, false);
+            let proof = delivery::read_json(&output.join("evidence.json"))?;
+            assert_eq!(proof["maintenance_cases"].as_array().unwrap().len(), 3);
+            assert_eq!(proof["verified"], name == "unchanged");
+            let expected = (name == "changed-manifest").then_some("fixture source changed");
+            assert_eq!(result.err().map(|e| e.to_string()).as_deref(), expected);
+            assert_eq!(proof["failure"].as_str(), expected);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn owner_quota_rows_bind_all_three_partial_copies_and_retire_ballast_measurements() -> Result<()>
     {
         for drift in [false, true] {
@@ -604,6 +622,14 @@ mod offline_disk {
         let stdout = cwd.join(format!("{label}.stdout"));
         let mut bytes = Vec::new();
         if label == "near-cap-seed" {
+            if output.ends_with("changed-manifest") {
+                let manifest = output
+                    .parent()
+                    .unwrap()
+                    .join("tools/resource-envelope/Cargo.toml");
+                ensure!(fs::read(&manifest)? == b"Cargo.toml");
+                fs::write(manifest, "different")?;
+            }
             let seed = output.join("seed");
             ensure!(argv[1..] == [path(&seed)]);
             fs::create_dir(&seed)?;
@@ -788,6 +814,15 @@ mod offline_disk {
 
     pub(super) fn fill(data: &Path, path: &Path, new: bool) -> Result<(u64, u64)> {
         ensure!(path == data.join("ballast"));
+        if ntfs(data) {
+            ensure!(new && !data.join("copy-reserve").try_exists()?);
+            let mut file = fs::File::create_new(path)?;
+            file.write_all(&[42; 4096])?;
+            if !data.ends_with("ntfs-short") {
+                file.set_len(HEADROOM + 4096)?;
+            }
+            return Ok((file.metadata()?.len(), 0));
+        }
         if new {
             // Preserve a view of the reserve across unlink for the headroom test.
             RESERVE.set(fs::File::open(data.join("copy-reserve")).ok());
@@ -803,6 +838,10 @@ mod offline_disk {
 
     pub(super) fn space(data: &Path) -> Result<u64> {
         ensure!(data.is_dir());
+        if ntfs(data) {
+            let size = data.join("ballast").metadata()?.len();
+            return Ok(HEADROOM + 4096 - size - u64::from(data.ends_with("ntfs-drift")));
+        }
         if !data.join("ballast").exists() {
             return Ok(96 * oracle::MIB);
         }
@@ -822,6 +861,13 @@ mod offline_disk {
 use offline_disk::{feed, fill as fixture_fill, space as fixture_fs};
 
 #[cfg(all(test, target_os = "macos"))]
+fn ntfs(data: &Path) -> bool {
+    ["ntfs-short", "ntfs-exact", "ntfs-drift"]
+        .iter()
+        .any(|case| data.ends_with(case))
+}
+
+#[cfg(all(test, target_os = "macos"))]
 use tests_local::{Offer, free_bytes};
 
 #[cfg(all(test, target_os = "macos"))]
@@ -829,6 +875,30 @@ mod tests_local {
     use super::*;
     use crate::support::Scratch;
     use std::{cell::RefCell, collections::VecDeque, io};
+
+    #[test]
+    fn offline_truncation_needs_an_exact_copy_allowance() -> Result<()> {
+        let scratch = Scratch::new(&std::env::temp_dir(), "copy-truncate")?;
+        for (case, reason) in [
+            ("ntfs-exact", None),
+            ("ntfs-short", Some("insufficient ballast")),
+            ("ntfs-drift", Some("exact 8 MiB of copy headroom required")),
+        ] {
+            let data = scratch.path().join(case);
+            fs::create_dir(&data)?;
+            let path = data.join("ballast");
+            let result = headroom(&data, &path);
+            if let Some(reason) = reason {
+                assert_eq!(result.unwrap_err().to_string(), reason);
+            } else {
+                assert_eq!(result.unwrap(), (HEADROOM + 4096, 0, HEADROOM));
+            }
+            assert_eq!(path.metadata()?.len(), 4096);
+            assert_eq!(fs::read(path)?, [42; 4096]);
+            assert!(!data.join("copy-reserve").try_exists()?);
+        }
+        Ok(())
+    }
 
     #[test]
     fn copy_reserve_is_fully_written_before_fill_and_released_afterwards() -> Result<()> {

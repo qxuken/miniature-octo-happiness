@@ -408,10 +408,7 @@ mod tests_workloads {
     }
 
     #[cfg(target_os = "macos")]
-    #[test]
-    fn apple_worker_records_five_modes_without_linux_loader_flags() -> Result<()> {
-        let tmp = crate::support::Scratch::new(&env::temp_dir(), "apple-transcript")?;
-        let root = tmp.path();
+    fn apple_seed(root: &Path) -> Result<(PathBuf, PathBuf)> {
         let (package, inputs, _) = seed(root)?;
         fs::rename(
             package.join("libweekend_db.so"),
@@ -423,6 +420,70 @@ mod tests_workloads {
         info["sha256"] = json!(crate::delivery::inventory(&package)?);
         fs::write(manifest, info.to_string())?;
         fs::write(root.join("Cargo.toml"), "source")?;
+        Ok((package, inputs))
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn apple_worker_distinguishes_no_volume_from_unretired_volume() -> Result<()> {
+        let tmp = crate::support::Scratch::new(&env::temp_dir(), "apple-retirement")?;
+        let root = tmp.path();
+        let (package, inputs) = apple_seed(root)?;
+        for (case, failure, retired) in [
+            ("full", None, true),
+            ("failed-detach", Some("fixture detach refused"), false),
+            ("refused-host", Some("fixture host refused"), true),
+            ("apple-disabled-drift", Some("binary changed"), true),
+            (
+                "apple-shim-drift",
+                Some("original fault fixture changed"),
+                true,
+            ),
+        ] {
+            let output = fresh(&root.join(case))?;
+            let mode = if case.starts_with("apple-") {
+                case
+            } else {
+                "apple"
+            };
+            let result = simulated::with(mode, || {
+                exercise_package(
+                    &Run::new(root.into()),
+                    output.clone(),
+                    &package,
+                    &inputs,
+                    true,
+                    true,
+                    None,
+                )
+            });
+            assert_eq!(result.err().map(|e| e.to_string()).as_deref(), failure);
+            let proof = crate::delivery::read_json(&output.join("evidence.json"))?;
+            assert_eq!(proof["verified"], failure.is_none());
+            assert_eq!(proof["owned_resources_absent"], retired);
+            let volume = output.join("apfs-exhaustion/volume");
+            assert_eq!(volume.exists(), case != "refused-host");
+            assert_eq!(volume.join("attached").exists(), !retired);
+            assert_eq!(volume.join("owned.dmg").exists(), !retired);
+            let apfs = &proof["apfs_exhaustion"];
+            if case != "refused-host" {
+                assert_eq!(apfs["volume_cleanup"]["verified"], retired);
+                assert_eq!(apfs["verified"], retired);
+                assert_eq!(apfs["phases"]["full"]["retained_revision"], 2);
+            }
+            if failure.is_none() {
+                assert_eq!(proof["results"].as_array().unwrap().len(), 6);
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn apple_worker_records_five_modes_without_linux_loader_flags() -> Result<()> {
+        let tmp = crate::support::Scratch::new(&env::temp_dir(), "apple-transcript")?;
+        let root = tmp.path();
+        let (package, inputs) = apple_seed(root)?;
         let output = fresh(&root.join("native"))?;
         let result = simulated::with("apple", || {
             exercise_package(
@@ -527,6 +588,8 @@ mod tests_workloads {
         let (package, inputs, _) = seed(root)?;
         for (case, reason) in [
             ("space", "tmpfs still has available space"),
+            ("disabled-drift", "binary changed"),
+            ("shim-drift", "original fault fixture changed"),
             ("binary-drift", "binary changed"),
             ("seed-drift", "original fault fixture changed"),
             ("same", "full-space reopen process or loader mismatch"),
@@ -619,6 +682,19 @@ mod tests_workloads {
             let proof = crate::delivery::read_json(&output.join("evidence.json"))?;
             assert_eq!(proof["verified"], reason.is_none());
             assert_eq!(proof["owned_resources_absent"], true);
+            let expected = if matches!(case, "Odin" | "compiler") {
+                vec!["consumer.odin", "consumer_posix.odin", "faults.c"]
+            } else {
+                vec!["consumer.c", "faults.c"]
+            };
+            let inputs = proof["inputs_sha256"].as_object().unwrap();
+            assert_eq!(inputs.len(), expected.len());
+            for name in expected {
+                assert_eq!(
+                    inputs[name],
+                    sha(&root.join("tools/delivered-faults").join(name))?
+                );
+            }
             assert_eq!(
                 proof["result_evidence_sha256"].is_string(),
                 reason.is_none()
@@ -704,6 +780,7 @@ mod simulated {
         let odin = matches!(case, "Odin" | "compiler");
         let compiler = out.parent().unwrap().join("fixture-compiler");
         let digest = sha(&compiler)?;
+        fs::write(result.join("compiler"), "compiler")?;
         fs::write(
             result.join("receipt"),
             if case == "artifact" {
@@ -715,7 +792,7 @@ mod simulated {
         let proof = json!({"verified":true,"consumer_language":if odin {"Odin"} else {"C"},
             "odin":{"compiler_sha256":if case=="compiler" {"bad"}else{&digest}},
             "package_manifest_sha256":sha(&pkg.join("manifest.json"))?,
-            "artifact_sha256":{"receipt":digest},"inputs_sha256":inventory(&out.join("inputs"))?,
+            "artifact_sha256":{"compiler":digest,"receipt":digest},"inputs_sha256":inventory(&out.join("inputs"))?,
             "tmpfs_exhaustion":{"verified":case!="full"},"results":vec![0;if case=="short" {5}else{6}]});
         fs::write(result.join("evidence.json"), proof.to_string())?;
         Ok(())
@@ -783,6 +860,15 @@ mod simulated {
                     );
                     ensure!(flag("-dynamiclib") == (case.starts_with("apple")));
                     ensure!(flag("-shared") == (!case.starts_with("apple")));
+                } else {
+                    let rpath = if case.starts_with("apple") {
+                        "-Wl,-rpath,@loader_path/relocated-package"
+                    } else if req.argv[0] == "cc" {
+                        "-Wl,-rpath,$ORIGIN/relocated-package"
+                    } else {
+                        "-extra-linker-flags:-Wl,-rpath,$ORIGIN/relocated-package"
+                    };
+                    assert!(flag(rpath), "consumer search path: {case}");
                 }
                 if req.argv[0] == "cc" {
                     ensure!(flag("-ldl") == (!case.starts_with("apple")));
@@ -818,6 +904,16 @@ mod simulated {
             }
             "disabled-injector" => {
                 match case {
+                    "disabled-drift" => fs::write(out.join("faults-disabled.so"), "different")?,
+                    "apple-disabled-drift" => {
+                        fs::write(out.join("faults-disabled.dylib"), "different")?
+                    }
+                    "shim-drift" | "apple-shim-drift" => fs::write(
+                        out.parent()
+                            .unwrap()
+                            .join("tools/delivered-faults/faults.c"),
+                        "different",
+                    )?,
                     "binary-drift" => fs::write(out.join("consumer"), "different")?,
                     "seed-drift" => fs::write(
                         out.parent()

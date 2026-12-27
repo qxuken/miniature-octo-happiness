@@ -27,6 +27,15 @@ pub(super) fn adapt(file: &str, src: &str) -> String {
             (r#"cfg!(target_os = "linux")"#, r#"os_is("linux")"#, 1),
         ],
         "xtask/src/delivery.rs" => &[("cfg!(windows)", "win_host()", 1)],
+        "xtask/src/delivery_matrix.rs" => {
+            &[("serde_json::to_string_pretty", "tests_artifacts::pretty", 1)]
+        }
+        "xtask/src/r1_plan/qualify/dispatch/capture.rs" => {
+            &[("serde_json::to_string_pretty", "super::super::logged", 1)]
+        }
+        "xtask/src/r1_plan/qualify/worker.rs" => {
+            &[("serde_json::to_string_pretty", "super::logged", 1)]
+        }
         "xtask/src/trace_process.rs" => &[
             ("crate::supervise::run(", "trace_report(", 1),
             // Use the real report predicates with the inert Windows child.
@@ -66,6 +75,11 @@ pub(super) fn adapt(file: &str, src: &str) -> String {
         ],
         "xtask/src/artifact_trace.rs" => &[
             (r#"cfg!(target_os = "macos")"#, r#"os_is("macos")"#, 7),
+            (
+                "let execution = c.command_at(",
+                "let execution = launch(c,",
+                1,
+            ),
             (r#"Path::new("/seed")"#, "fixture_seed(run)", 1),
             (
                 "detached delivered trace worker; no Git identity",
@@ -153,6 +167,21 @@ fn disposable_consumers_use_only_recorded_calls_and_private_worker_seeds() {
             "xtask/src/delivery.rs",
             include_str!("../../../../xtask/src/delivery.rs"),
             "cfg!(windows)",
+        ),
+        (
+            "xtask/src/delivery_matrix.rs",
+            include_str!("../../../../xtask/src/delivery_matrix.rs"),
+            "serde_json::to_string_pretty",
+        ),
+        (
+            "xtask/src/r1_plan/qualify/dispatch/capture.rs",
+            include_str!("../../../../xtask/src/r1_plan/qualify/dispatch/capture.rs"),
+            "serde_json::to_string_pretty",
+        ),
+        (
+            "xtask/src/r1_plan/qualify/worker.rs",
+            include_str!("../../../../xtask/src/r1_plan/qualify/worker.rs"),
+            "serde_json::to_string_pretty",
         ),
         (
             "xtask/src/c_sanitizers.rs",

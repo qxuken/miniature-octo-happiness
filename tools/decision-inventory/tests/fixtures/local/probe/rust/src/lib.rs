@@ -24,6 +24,79 @@ mod tests_local {
             }),
         }
     }
+
+    #[test]
+    fn read_sizes_busy_close_and_release_obey_the_handle_contract() {
+        // SAFETY: all non-null inputs and output slots are separate live
+        // objects. Each owned handle is retired once, after its final use.
+        unsafe {
+            let mut db = ptr::null_mut();
+            assert_eq!(wp_open(ptr::null_mut()), INVALID);
+            assert_eq!(wp_close(ptr::null_mut()), INVALID);
+            assert_eq!(wp_open(&mut db), OK);
+            let bytes = b"x\0z";
+            let mut value = ptr::null_mut();
+            assert_eq!(wp_make(db, 1, bytes.as_ptr(), bytes.len(), &mut value), OK);
+            assert_eq!(wp_close(db), BUSY);
+            let mut required = usize::MAX;
+            assert_eq!(
+                wp_read_bytes(value, ptr::null_mut(), 0, ptr::null_mut()),
+                INVALID
+            );
+            for (input, capacity, status, size) in [
+                (ptr::null(), 0, INVALID, 0),
+                (value.cast_const(), 1, INVALID, 0),
+                (value.cast_const(), 0, BUFFER, bytes.len()),
+            ] {
+                required = usize::MAX;
+                assert_eq!(
+                    wp_read_bytes(input, ptr::null_mut(), capacity, &mut required),
+                    status
+                );
+                assert_eq!(required, size);
+            }
+            for capacity in [0, 2, 3, 4] {
+                let mut out = [0xa5; 4];
+                let result = wp_read_bytes(value, out.as_mut_ptr(), capacity, &mut required);
+                assert_eq!(required, bytes.len());
+                if capacity < bytes.len() {
+                    assert_eq!(result, BUFFER);
+                    assert_eq!(out, [0xa5; 4]);
+                } else {
+                    assert_eq!(result, OK);
+                    assert_eq!(out, [b'x', 0, b'z', 0xa5]);
+                }
+            }
+            wp_release(value);
+            wp_release(ptr::null_mut());
+            assert_eq!(wp_close(db), OK);
+        }
+    }
+
+    #[test]
+    fn empty_keys_and_empty_bytes_have_distinct_null_and_length_rules() {
+        let mut db = owner();
+        let map = make(&mut db, 2, b"", OK).unwrap();
+        let too_long = vec![0; MAX_BYTES + 1];
+        make(&mut db, 1, &too_long, LIMIT);
+        // SAFETY: the declarations accept nulls as checked inputs. Every
+        // positive-length, non-null input has its full backing allocation.
+        unsafe {
+            call(INVALID, |out| wp_make(&mut db, 1, ptr::null(), 1, out));
+            let empty = call(OK, |out| wp_make(&mut db, 1, ptr::null(), 0, out)).unwrap();
+            call(INVALID, |out| {
+                wp_map_set(&*map, ptr::null(), 1, &*empty, out)
+            });
+            call(INVALID, |out| wp_map_get(&*map, ptr::null(), 1, out));
+            let next = call(OK, |out| wp_map_set(&*map, ptr::null(), 0, &*empty, out)).unwrap();
+            let got = call(OK, |out| wp_map_get(&*next, ptr::null(), 0, out)).unwrap();
+            let mut len = usize::MAX;
+            assert_eq!(wp_read_bytes(&*got, ptr::null_mut(), 0, &mut len), OK);
+            assert_eq!(len, 0);
+            assert_eq!(wp_read_bytes(&*map, ptr::null_mut(), 0, &mut len), TYPE);
+            assert_eq!(len, 0);
+        }
+    }
     fn make(db: &mut Db, kind: i32, bytes: &[u8], status: i32) -> Option<Box<Value>> {
         call(status, |out| unsafe {
             wp_make(db, kind, bytes.as_ptr(), bytes.len(), out)

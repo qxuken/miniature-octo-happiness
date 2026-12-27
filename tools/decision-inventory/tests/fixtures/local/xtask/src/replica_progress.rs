@@ -278,6 +278,118 @@ mod tests_local {
     }
 }
 
+// Interleave a single filesystem change with the real file reads in the
+// same thread. Opening, hashing, both stat calls and reopening stay intact.
+#[cfg(all(test, unix))]
+use changing_file::{Poll, post_read};
+#[cfg(all(test, unix))]
+mod changing_file {
+    use super::*;
+    use std::cell::RefCell;
+    #[derive(Clone, Copy)]
+    enum Change {
+        Grow,
+        EarlyEof,
+        AfterEof,
+        Replace,
+    }
+    thread_local! {
+        static STEP:RefCell<Option<(PathBuf,Change,usize)>>=const{RefCell::new(None)};
+    }
+    fn fixed_time() -> SystemTime {
+        SystemTime::UNIX_EPOCH + Duration::from_secs(1_600_000_000)
+    }
+    pub(super) fn post_read(file: &File) -> Result<FileSignature> {
+        let captured = file_signature(file)?;
+        // Restore the bytes and timestamp *after* the second stat. With no
+        // permanent change, only the in-flight handle check can reject this row.
+        STEP.with_borrow(|slot| -> io::Result<()> {
+            if let Some((path, Change::AfterEof, _)) = slot {
+                let handle = OpenOptions::new().write(true).open(path)?;
+                handle.set_len(3)?;
+                handle.set_modified(fixed_time())?;
+            }
+            Ok(())
+        })?;
+        Ok(captured)
+    }
+    pub(super) trait Poll {
+        fn poll(&mut self, dst: &mut [u8]) -> io::Result<usize>;
+    }
+    impl Poll for File {
+        fn poll(&mut self, dst: &mut [u8]) -> io::Result<usize> {
+            STEP.with_borrow_mut(|slot| {
+                let Some((path, change, calls)) = slot else {
+                    return self.read(dst);
+                };
+                *calls += 1;
+                if *calls == 1 {
+                    match change {
+                        Change::Grow => OpenOptions::new()
+                            .append(true)
+                            .open(&*path)?
+                            .write_all(b"d")?,
+                        Change::EarlyEof => return Ok(0),
+                        _ => {}
+                    }
+                }
+                let count = self.read(dst)?;
+                if count == 0 {
+                    match change {
+                        Change::AfterEof => OpenOptions::new()
+                            .append(true)
+                            .open(&*path)?
+                            .write_all(b"d")?,
+                        Change::Replace => {
+                            fs::rename(&*path, path.with_extension("old"))?;
+                            fs::write(&*path, b"abc")?;
+                        }
+                        _ => {}
+                    }
+                }
+                Ok(count)
+            })
+        }
+    }
+    mod tests_local {
+        use super::*;
+        #[test]
+        fn digest_rejects_growth_early_eof_changed_handle_and_replaced_path() {
+            let root = Scratch::new(&std::env::temp_dir(), "changing-file").unwrap();
+            let path = root.path().join("payload");
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let invalid = Rejection::CaptureInvalid;
+            for (change, calls, bytes) in [
+                (Change::Grow, 1, "abcd"),
+                (Change::EarlyEof, 1, "abc"),
+                (Change::AfterEof, 2, "abc"),
+                (Change::Replace, 2, "abc"),
+            ] {
+                fs::write(&path, "abc").unwrap();
+                OpenOptions::new()
+                    .write(true)
+                    .open(&path)
+                    .unwrap()
+                    .set_modified(fixed_time())
+                    .unwrap();
+                let before = file_signature(&File::open(&path).unwrap()).unwrap();
+                STEP.set(Some((path.clone(), change, 0)));
+                let result = digest_file(&path, 4, deadline, invalid);
+                let (_, _, observed) = STEP.take().unwrap();
+                assert_eq!(result, Err(invalid));
+                assert_eq!(observed, calls);
+                assert_eq!(fs::read_to_string(&path).unwrap(), bytes);
+                let reopened = file_signature(&File::open(&path).unwrap()).unwrap();
+                assert_eq!(
+                    before == reopened,
+                    matches!(change, Change::EarlyEof | Change::AfterEof)
+                );
+            }
+            assert_eq!(fs::read(path.with_extension("old")).unwrap(), b"abc");
+        }
+    }
+}
+
 #[cfg(all(test, unix))]
 mod transcript {
     use super::*;

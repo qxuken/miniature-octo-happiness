@@ -139,6 +139,17 @@ echo 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out
         assert_eq!(record["package_unchanged"], true);
         assert_eq!(record["commands"].as_array().unwrap().len(), 10);
         for profile in ["debug", "release"] {
+            let build = record["commands"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["name"] == format!("{profile}-build"))
+                .unwrap();
+            let args = build["argv"].as_array().unwrap();
+            assert_eq!(
+                args.iter().filter(|arg| *arg == "--release").count(),
+                usize::from(profile == "release")
+            );
             let evidence = &record["profiles"][profile];
             assert_eq!(evidence["verified"], true);
             assert_eq!(evidence["build_paths_retired"], true);

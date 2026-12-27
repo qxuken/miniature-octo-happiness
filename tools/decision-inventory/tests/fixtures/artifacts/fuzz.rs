@@ -1,5 +1,5 @@
 #[cfg(all(test, unix))]
-mod tests_artifacts {
+pub(crate) mod tests_artifacts {
     use super::*;
     use crate::coverage::tests_artifacts::{fixture, script};
     thread_local! { static SCRIPTED_LINUX: std::cell::Cell<bool> = const {std::cell::Cell::new(false)}; }
@@ -99,6 +99,39 @@ exit 7"#,
             linux_ext4_runtime: None,
         }
     }
+    // Both transcripts are bound to the same input tree. No native benchmark
+    // or diagnostic target is launched by the delivery or bundle fixtures.
+    pub(crate) fn receipts(root: &Path) -> Result<(Run, String)> {
+        let driver = transcript(root)?;
+        fs::write(root.join("Cargo.toml"), "[package]\nrust-version='1.100'\n")?;
+        fs::write(root.join("Cargo.lock"), "locked")?;
+        fs::write(root.join("tools/benchmark.rs"), "benchmark")?;
+        let revision = "a".repeat(40);
+        script(
+            &root.join("bin/git"),
+            r#"case "$1" in
+rev-parse) printf aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ;;
+status) : ;;
+ls-tree) printf '100644 blob fixture' ;;
+-c) test "$7" = --output; printf archive > "$8" ;;
+*) exit 5 ;;
+esac"#,
+        )?;
+        script(
+            &root.join("bin/tar"),
+            r#"test "$1" = -xf; test "$3" = -C
+exec /bin/cp -R "$FIXTURE/src" "$FIXTURE/tools" "$FIXTURE/fuzz" "$FIXTURE/Cargo.toml" "$FIXTURE/Cargo.lock" "$4""#,
+        )?;
+        let receipts = root.join("receipts");
+        run(&driver, options(&receipts.join("fuzz"), &[]))?;
+        crate::benchmark::tests_workloads::compact_receipt(
+            &receipts.join("benchmark"),
+            root,
+            &revision,
+        )?;
+        Ok((driver, revision))
+    }
+
     fn transcript(root: &Path) -> Result<Run> {
         let driver = fixture(root)?;
         fs::create_dir_all(root.join("fuzz/seeds/a"))?;
@@ -154,6 +187,41 @@ test "$1 $2 $3 $4 $5 $6 $7" = '-- -runs=12 -max_total_time=2 -rss_limit_mb=64 -m
                 fs::read_to_string(out.join(name).join("run.log"))?,
                 format!("Done {count} runs in 1 second(s)\n")
             );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn input_drift_invalidates_an_otherwise_successful_target() -> Result<()> {
+        for (file, source, seeds, lock) in [
+            ("src/lib.rs", true, false, false),
+            ("fuzz/seeds/a/seed", false, true, false),
+            // The source inventory includes Cargo.lock independently of the explicit pin.
+            ("fuzz/Cargo.lock", true, false, true),
+        ] {
+            let tmp = Scratch::new(&std::env::temp_dir(), "target-drift")?;
+            let root = tmp.path();
+            let driver = transcript(root)?;
+            script(
+                &root.join("bin/cargo"),
+                &format!(
+                    r#"if [ "$1" = fuzz ]; then printf fixture;exit;fi
+printf changed > "$FIXTURE/{file}"
+printf 'Done 4 runs in 1 second(s)\n'"#
+                ),
+            )?;
+            let out = root.join("receipt");
+            assert!(run(&driver, options(&out, &["a"])).is_err());
+            let report: Value = serde_json::from_slice(&fs::read(out.join("evidence.json"))?)?;
+            let row = &report["targets"][0];
+            assert_eq!(row["status"], 0);
+            assert_eq!(row["completed_runs"], 4);
+            assert_eq!(row["artifacts_empty"], true);
+            assert_eq!(row["source_changed"], source);
+            assert_eq!(row["seeds_changed"], seeds);
+            assert_eq!(row["lockfile_changed"], lock);
+            assert_eq!(row["passed"], false);
+            assert_eq!(report["passed"], false);
         }
         Ok(())
     }

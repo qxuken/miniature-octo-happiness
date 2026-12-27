@@ -6,6 +6,11 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
             src.to_owned(),
             &[
                 (
+                    "#[cfg(windows)]\n    fn prepare_credentials(",
+                    "#[cfg(test)]   \n    fn fixture_credentials(",
+                ),
+                ("c.restrict_directories(", "c.record_directories("),
+                (
                     "c.command(args, label, None, 45.)",
                     "c.shipper(args, label, None, 45.)",
                 ),
@@ -34,6 +39,11 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
         "xtask/src/replica_progress.rs" if cfg!(unix) => (
             src.to_owned(),
             &[
+                ("file.read(&mut buffer)", "file.poll(&mut buffer)"),
+                (
+                    "let after = file_signature(&file)",
+                    "let after = post_read(&file)",
+                ),
                 ("supervise::run(", "transcript::go("),
                 (
                     "#[cfg(windows)]\n    fn run_cli(",
@@ -69,7 +79,12 @@ fn controller_transcripts_require_exact_command_and_readiness_calls() {
         (
             "xtask/src/snapshot_upgrade.rs",
             include_str!("../../../../xtask/src/snapshot_upgrade.rs"),
-            &["c.command(args, label, None, 45.)", "let out = c.command("][..],
+            &[
+                "c.command(args, label, None, 45.)",
+                "let out = c.command(",
+                "c.restrict_directories(",
+                "#[cfg(windows)]\n    fn prepare_credentials(",
+            ][..],
         ),
         (
             "xtask/src/incident_recovery.rs",
@@ -99,7 +114,12 @@ fn offline_reports_require_both_dispatches_and_keep_residual_offsets() {
     let src = include_str!("../../../../xtask/src/replica_progress.rs");
     let file = "xtask/src/replica_progress.rs";
     let adapted = adapt(file, src).unwrap();
-    for from in ["supervise::run(", "trace_process::run("] {
+    for from in [
+        "supervise::run(",
+        "trace_process::run(",
+        "file.read(&mut buffer)",
+        "let after = file_signature(&file)",
+    ] {
         assert!(!adapted.contains(from));
         let changed = src.replacen(from, "moved(", 1);
         assert!(std::panic::catch_unwind(|| adapt(file, &changed)).is_err());

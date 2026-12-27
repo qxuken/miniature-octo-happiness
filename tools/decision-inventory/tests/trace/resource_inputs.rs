@@ -99,6 +99,12 @@ pub(super) fn namespace(src: &str) -> String {
     for (old, new, n) in [
         (".output()", ".answer()", 1),
         (
+            "cfg!(target_os = \"macos\")",
+            "offline::apple(         )",
+            2,
+        ),
+        ("fs::set_permissions", "offline::set_access", 2),
+        (
             "fs::write(&image, &original)",
             "fs::hard_link(source,&image)",
             1,
@@ -137,7 +143,12 @@ pub(super) fn namespace(src: &str) -> String {
     let at = start.len() + "pub(super) fn child(".len();
     let mut fragment = driver.to_owned();
     for (old, new, n) in [
-        ("thread::park()", "cut(e)", 1),
+        ("thread::park()", "cut(e, hits)", 1),
+        (
+            "seen.lock().unwrap()[i] += 1;",
+            "small::record(&seen, i, e);",
+            1,
+        ),
         ("66_154_496", "2_613_248", 1),
         ("63_074_304", "40_960", 1),
         ("fresh_check(", "opened(", 3),
@@ -159,6 +170,16 @@ pub(super) fn namespace(src: &str) -> String {
         assert!(!fragment.contains(native), "{native}");
     }
     patched.replace_range(at..at + driver.len(), &fragment);
+    let expect = "result.expect(\"uninjected namespace compaction\")";
+    assert_eq!(patched.matches(expect).count(), 1);
+    patched = patched.replace(
+        expect,
+        &format!(
+            "{:width$}",
+            "offline::installed(result, image)",
+            width = expect.len()
+        ),
+    );
     patched
 }
 #[test]
@@ -174,6 +195,10 @@ fn namespace_adapter_preserves_the_controller_and_rejects_an_extra_launch() {
         ".output()",
         ".spawn()",
         "thread::park()",
+        "cfg!(target_os = \"macos\")",
+        "fs::set_permissions",
+        "seen.lock().unwrap()[i] += 1;",
+        "result.expect(\"uninjected namespace compaction\")",
         "fresh_check(",
         "limits(if second",
     ] {
@@ -201,12 +226,55 @@ pub(super) fn monitored(file: &str, src: &str) -> Option<String> {
         ],
         "tools/resource-envelope/src/breadth.rs" => &[
             (
+                "Database::create_file(&source, limits(CORE))",
+                "bounded(&source,limits(CORE))",
+                1,
+            ),
+            ("seed(&db);", "seen(&db);", 1),
+            ("state(\"near_cap\"", "stamp(\"near_cap\"", 1),
+            ("state(\"image_limit\"", "stamp(\"image_limit\"", 1),
+            ("state(\"reopen\"", "stamp(\"reopen\"", 1),
+            (
+                "state(phase, &db, Updates::Seed",
+                "stamp(phase, &db, Updates::Seed",
+                1,
+            ),
+            ("storage::backup_file(&source,", "copy_to(&source,", 1),
+            ("storage::restore_file(&backup,", "restore(&backup,", 1),
+            (
+                "Database::compact_file(destination,",
+                "checked_compact(destination,",
+                1,
+            ),
+            (
+                "concurrent(dir, &compacted,",
+                "check_copy(dir, &compacted,",
+                1,
+            ),
+            ("simulate(&compacted);", "done(&compacted);", 1),
+            (
+                "verify_values(view, collection, digest,",
+                "audit_values(view, collection, digest,",
+                1,
+            ),
+            (
                 "state(phase, &db, updates,",
                 "audit(phase, &db, updates,",
                 1,
             ),
             ("retry_torn_append(&image,", "prove_publication(&image,", 1),
             ("value.as_u64()", "value.number()", 1),
+        ],
+        // This helper has no Windows imports. Admit just the copy operation in
+        // the Unix test binary, leaving every native controller gate intact.
+        "tools/resource-envelope/src/space.rs" if cfg!(unix) => &[
+            (
+                "#[cfg(windows)]\npub(super) fn compact_copy",
+                "#[cfg(test)]   \npub(super) fn compact_copy",
+                1,
+            ),
+            ("cfg!(unix)", "host_os( )", 1),
+            ("fs::remove_file(", "remove_owned(", 2),
         ],
         _ => return None,
     };
@@ -250,6 +318,32 @@ fn comparison_and_model_observers_reject_drift() {
         }
         assert!(
             std::panic::catch_unwind(|| monitored(file, &src.replace(token, "changed"))).is_err()
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn space_admits_the_portable_copy_but_preserves_the_token_and_controller_gates() {
+    let file = "tools/resource-envelope/src/space.rs";
+    let src = include_str!("../../../../tools/resource-envelope/src/space.rs");
+    let out = monitored(file, src).unwrap();
+    assert_eq!(out.len(), src.len());
+    for token in ["\n", "?", "if ", "match ", "&&", "||"] {
+        assert!(src.match_indices(token).eq(out.match_indices(token)));
+    }
+    assert_eq!(
+        out.matches("#[cfg(windows)]").count() + 1,
+        src.matches("#[cfg(windows)]").count()
+    );
+    assert!(out.contains("#[cfg(windows)]\n    if kind == \"ntfs-quota\""));
+    for token in [
+        "pub(super) fn compact_copy",
+        "cfg!(unix)",
+        "fs::remove_file(",
+    ] {
+        assert!(
+            std::panic::catch_unwind(|| monitored(file, &src.replace(token, "stale"))).is_err()
         );
     }
 }

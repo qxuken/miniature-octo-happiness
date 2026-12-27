@@ -182,6 +182,9 @@ esac"#,
         driver.env.insert(path("HOME"), path(root));
         driver.env.insert(path("LIBRARY"), path(library));
         driver.env.insert(path("MODE"), path(mode));
+        if mode == "isolated" {
+            crate::rust_source::tests_artifacts::container_transcript(&mut driver)?;
+        }
 
         let header = "uint32_t wdb_demo(void);";
         for name in [
@@ -334,8 +337,8 @@ esac"#,
                 odin,
                 source,
                 dirty: false,
-                isolated: false,
-                image: "unused".into(),
+                isolated: mode == "isolated",
+                image: "fixture-image".into(),
             },
         );
         let record: Value = serde_json::from_slice(&fs::read(output.join("manifest.json"))?)?;
@@ -345,9 +348,25 @@ esac"#,
                 "source or build configuration changed during packaging"
             );
         } else {
-            assert!(result.is_ok(), "{result:#?}");
+            assert_eq!(result.err().map(|e| format!("{e:#}")), None);
         }
         Ok(record)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn isolated_source_request_requires_the_recorded_image_and_retired_container() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "pkg-source-isolated")?;
+        let root = dunce::canonicalize(tmp.path())?;
+        let receipt = package_receipt(&root, "isolated", true, true)?;
+        assert_eq!(receipt["requested_profiles"]["rust_source_isolated"], true);
+        assert_eq!(receipt["rust_source"]["linux_isolation_verified"], true);
+        assert_eq!(receipt["rust_source"]["owned_container_absent"], true);
+        assert_eq!(
+            fs::read(root.join("created"))?,
+            fs::read(root.join("retired"))?
+        );
+        Ok(())
     }
 
     #[cfg(unix)]

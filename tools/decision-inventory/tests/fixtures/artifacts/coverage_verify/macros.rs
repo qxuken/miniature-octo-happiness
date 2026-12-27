@@ -151,6 +151,15 @@ exec /bin/cat "$FIXTURE/${name%.profdata}-mapping""#,
     // bytes before refusing the receipt. No archived executable is run.
     #[test]
     fn replay_rejects_changed_merged_profile_after_exact_diagnostic() -> Result<()> {
+        replay_first_case(true)
+    }
+
+    #[test]
+    fn replay_rechecks_saved_stage_output_even_if_the_merged_profile_matches() -> Result<()> {
+        replay_first_case(false)
+    }
+
+    fn replay_first_case(changed_profile: bool) -> Result<()> {
         let tmp = Scratch::new(&std::env::temp_dir(), "derive-receipt")?;
         let root = tmp.path();
         let driver = fixture(root)?;
@@ -233,7 +242,14 @@ exec /bin/cat "$FIXTURE/${name%.profdata}-mapping""#,
             }
         }
         fs::write(dir.join("ui00/23.profraw"), "compiler bytes")?;
-        fs::write(dir.join("ui00.profdata"), "different")?;
+        fs::write(
+            dir.join("ui00.profdata"),
+            if changed_profile {
+                "different"
+            } else {
+                "merged"
+            },
+        )?;
         let original = json!({"passed":true,"cancelled":false,"dirty":false,"collection":true,"directory":dir,
             "source":"fixture","source_hashes":assurance::snapshot(root)?,"tools":tools,"llvm_diagnostics":[],
             "commands":commands,"report":{"library_sha256":sha(&library(&dir))?}});
@@ -249,8 +265,12 @@ exec /bin/cat "$FIXTURE/${name%.profdata}-mapping""#,
             },
         );
         assert_eq!(
-            result.unwrap_err().to_string(),
-            "changed ui00 merged profile"
+            result.err().map(|e| e.to_string()).as_deref(),
+            Some(if changed_profile {
+                "changed ui00 merged profile"
+            } else {
+                "changed export-ui00 result"
+            })
         );
         assert_eq!(fs::read_to_string(output.join("ui00.profdata"))?, "merged");
         let rejected: Value = serde_json::from_slice(&fs::read(output.join("evidence.json"))?)?;

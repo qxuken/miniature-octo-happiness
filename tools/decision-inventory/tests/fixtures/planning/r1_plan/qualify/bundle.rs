@@ -3,6 +3,87 @@ mod tests_planning {
     use super::*;
     use crate::support::Scratch;
     #[test]
+    fn candidate_replays_the_pinned_soak_before_binding_the_archived_revision() -> Result<()> {
+        use crate::support::sha;
+        let tmp = Scratch::new(&std::env::temp_dir(), "candidate-soak")?;
+        let root = tmp.path();
+        let repo = root.join("repo");
+        std::fs::create_dir(&repo)?;
+        let soak = root.join("soak");
+        crate::soak::tests_local::archived_driver(&repo, &soak, true)?;
+        let evidence = soak.join("evidence.json");
+        let report = delivery::read_json(&evidence)?;
+        let revision = report["engine_revision"].as_str().unwrap();
+        let digest = sha(&evidence)?;
+        let manifest = json!({"base":null,"r1":{"full":true,"windows_publication":{"required":true}},"coverage":{"required":true}});
+        for (rev, pin, expected) in [
+            (revision, digest.as_str(), None),
+            (revision, "wrong", Some("soak evidence pin mismatch")),
+            (
+                "other",
+                digest.as_str(),
+                Some("workload engine or driver differs from the candidate"),
+            ),
+        ] {
+            let mut pins = Pins {
+                revision: rev.to_owned(),
+                plan_sha256: "b".repeat(64),
+                receipts: BTreeMap::from([("soak".to_owned(), pin.to_owned())]),
+            };
+            let mut index = Index::default();
+            candidate::check(&mut index, &mut pins, root, &soak.join("source"), &manifest)?;
+            assert_eq!(index.rejected.get("soak").map(String::as_str), expected);
+            assert_eq!(index.rows.contains_key("soak"), expected.is_none());
+            if expected.is_none() {
+                assert_eq!(index.rows["soak"]["evidence_sha256"], digest);
+                assert_eq!(index.rows["soak"]["summary"]["engine_revision"], revision);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn candidate_receipts_require_both_the_archived_tree_and_their_own_pins() -> Result<()> {
+        use crate::support::sha;
+        let tmp = Scratch::new(&std::env::temp_dir(), "candidate-pins")?;
+        let src = tmp.path();
+        let (_, revision) = crate::fuzz::tests_artifacts::receipts(src)?;
+        let root = src.join("receipts");
+        let manifest = json!({"base":null,"r1":{"full":true,"windows_publication":{"required":true}},"coverage":{"required":true}});
+        let keys = ["benchmark", "fuzz"];
+        let mut pins = Pins {
+            revision,
+            plan_sha256: "b".repeat(64),
+            receipts: BTreeMap::new(),
+        };
+        for valid in [true, false] {
+            let mut index = Index::default();
+            for key in keys {
+                let pin = sha(&root.join(key).join("evidence.json"))?;
+                pins.receipts
+                    .insert(key.into(), if valid { pin } else { "0".repeat(64) });
+            }
+            candidate::check(&mut index, &mut pins, &root, src, &manifest)?;
+            assert!(pins.receipts.is_empty());
+            for key in keys {
+                if valid {
+                    assert!(index.rows.contains_key(key), "{:?}", index.rejected);
+                    assert_eq!(
+                        index.rows[key]["evidence_sha256"],
+                        sha(&root.join(key).join("evidence.json"))?
+                    );
+                } else {
+                    assert_eq!(
+                        index.rejected.get(key).map(String::as_str),
+                        Some("campaign pin mismatch")
+                    );
+                }
+            }
+            assert!(!index.complete());
+        }
+        Ok(())
+    }
+    #[test]
     fn full_candidate_classifies_unsupplied_and_unreadable_evidence() {
         let tmp = Scratch::new(&std::env::temp_dir(), "candidate-gaps").unwrap();
         let src = tmp.path().join("src");

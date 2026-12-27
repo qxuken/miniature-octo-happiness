@@ -2,6 +2,31 @@
 mod tests_artifacts {
     use super::*;
 
+    #[test]
+    fn assertion_contracts_select_the_exact_rng_bytes_and_publication_status() -> Result<()> {
+        // Read the raw registry to keep the very first assertion lookup
+        // visible here. windows_cases() already validates each case.
+        let mut case = parse_inventory(include_str!("../tests/mutations-windows.json"))?
+            .cases
+            .remove(0);
+        let mut bytes = [0u8; 16];
+        bytes[15] = 7;
+        let rng = format!("called `Result::unwrap_err()` on an `Ok` value: {bytes:?}");
+        for (name, expected) in [
+            ("windows-rng-status-negative", rng.as_str()),
+            (
+                "windows-rng-diagnostic-omission",
+                "called `Option::unwrap()` on a `None` value",
+            ),
+            ("windows-logical-canonical-source", "  left: Err(Invalid)"),
+            ("windows-logical-staging-parent", "  left: Err(Io)"),
+        ] {
+            case.name = name.to_owned();
+            assert_eq!(assertion(&case).ok().as_deref(), Some(expected), "{name}");
+        }
+        Ok(())
+    }
+
     #[cfg(unix)]
     #[test]
     fn matching_output_and_exit_cannot_mask_a_stopped_or_limited_worker() -> Result<()> {

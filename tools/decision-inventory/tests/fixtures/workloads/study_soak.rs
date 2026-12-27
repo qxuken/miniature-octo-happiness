@@ -422,7 +422,13 @@ mod sim {
                 let round = t.rounds[i];
                 let answer = match text {
                     "peer" => {
-                        if self.pushed || (self.dirty && t.fault == "early") || t.fault == "busy" {
+                        if self.pushed
+                            || (self.dirty && t.fault == "early")
+                            || t.fault == "busy"
+                            || (t.fault == "late-reply"
+                                && i == 1
+                                && t.clock == Duration::from_millis(200))
+                        {
                             t.counter[i] += 1;
                         }
                         let ack = if t.fault == "stale" {
@@ -482,6 +488,16 @@ mod sim {
                 Ok(answer)
             })
         }
+        pub(super) fn idle(side: usize) -> Self {
+            Self {
+                session: None,
+                side,
+                pushed: false,
+                dirty: false,
+                quit: false,
+                reopened: false,
+            }
+        }
         pub(super) fn send(&mut self, text: &str) -> Result<()> {
             if let Some(s) = &mut self.session {
                 return s.send(text);
@@ -515,6 +531,19 @@ mod sim {
 #[cfg(test)]
 mod tests_artifacts {
     use super::*;
+    #[test]
+    fn an_in_flight_reply_restarts_the_whole_quiet_period() {
+        for (fault, expected) in [("ok", 3500), ("late-reply", 3700)] {
+            let _active = sim::reset(fault);
+            let start = sim::clock();
+            let mut peers = [0, 1].map(|i| Peer {
+                label: format!("peer-{i}"),
+                session: sim::Job::idle(i),
+            });
+            assert!(paused(&mut peers).is_ok());
+            assert_eq!(start.elapsed(), Duration::from_millis(expected));
+        }
+    }
     fn exercise(fault: &'static str) -> Result<(Result<()>, Value, Vec<Value>)> {
         let _active = sim::reset(fault);
         let temp = crate::support::Scratch::new(&std::env::temp_dir(), "study-edits")?;

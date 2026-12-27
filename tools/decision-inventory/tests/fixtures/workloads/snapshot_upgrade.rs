@@ -114,6 +114,12 @@ echo '{row}'"#
                 .is_none()
         );
         assert!(!c.output.join("unconfirmed-export").exists());
+        let shipment = c.evidence["commands"].as_array().unwrap().last().unwrap();
+        assert_eq!(shipment["name"], "ship-3-wrong-pin");
+        assert_eq!(
+            shipment["argv"][4],
+            json!(c.output.join("unconfirmed-export"))
+        );
         let (ack, export) = scenario
             .ship(&mut c, 0, address, 3, false)
             .unwrap()
@@ -418,6 +424,17 @@ esac
 
     #[cfg(target_os = "macos")]
     impl Campaign<'_> {
+        // Record the directory-policy input only. No ACLs or real keys.
+        pub(super) fn record_directories(&mut self, entries: &[(&str, &Path)]) -> Result<()> {
+            assert!(self.evidence["commands"].as_array().unwrap().is_empty());
+            for &(label, dir) in entries {
+                assert_eq!(dir, self.run.root.join(label));
+                assert!(dir.is_dir());
+                self.evidence["directories"][label] = json!(dir);
+            }
+            Ok(())
+        }
+
         pub(super) fn shipper(
             &mut self,
             args: Vec<OsString>,
@@ -494,6 +511,57 @@ esac
     }
 
     #[cfg(target_os = "macos")]
+    #[test]
+    fn offline_credential_setup_stages_all_three_directories_before_generation() -> Result<()> {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "credential-order")?;
+        let root = tmp.path();
+        let context = setup(root, "exit 1");
+        let fixture = root.join("transcripts/keygen");
+        script(
+            &fixture,
+            r#"
+test "$1" = keygen
+test -d "$2"
+printf '%s' "$2" > "$2/request"
+"#,
+        );
+        let endpoint = Endpoint {
+            cli: root.join("unavailable"),
+            fixture,
+            source: root.to_owned(),
+            inventory: Default::default(),
+            cli_hash: String::new(),
+            fixture_hash: String::new(),
+        };
+        let scenario = Scenario {
+            endpoints: [&endpoint, &endpoint],
+            source: root.join("unused"),
+            follower: root.join("follower"),
+            identity: "a".repeat(32),
+            client: root.join("client"),
+            server: root.join("server"),
+            wrong: root.join("wrong"),
+            linux: None,
+        };
+        let mut c =
+            Campaign::detached(&context, &root.join("proof"), "offline directory ordering")?;
+        let result = scenario.fixture_credentials(&mut c);
+        assert!(result.is_ok(), "{result:?}");
+        for name in ["client", "server", "wrong"] {
+            let dir = root.join(name);
+            assert_eq!(c.evidence["directories"][name], json!(dir));
+            assert_eq!(
+                fs::read_to_string(dir.join("request")).ok().as_deref(),
+                dir.to_str()
+            );
+        }
+        assert_eq!(c.evidence["commands"].as_array().unwrap().len(), 3);
+        assert!(scenario.fixture_credentials(&mut c).is_err());
+        assert_eq!(c.evidence["commands"].as_array().unwrap().len(), 3);
+        Ok(())
+    }
+
+    #[cfg(target_os = "macos")]
     // Direct execution keeps repeated mutations independent of archive setup.
     #[test]
     fn offline_finite_follower_requires_reopened_slots_and_stable_retry() -> Result<()> {
@@ -540,6 +608,13 @@ esac
         let result = scenario.execute(&mut c);
         assert!(result.is_ok(), "{result:?}");
         assert_endpoint_logs(&c.output);
+        assert_eq!(
+            c.evidence["offline_config"],
+            json!({
+                "linux-server-credentials":scenario.server,
+                "linux-client-certificate":scenario.client.join("cert.der"),
+            })
+        );
         assert_eq!(c.evidence["offline_servers"], json!([2, 3, 1, 2, 3]));
         assert_eq!(
             c.evidence["wrong_pin"]["follower_durable_before_and_after"],
