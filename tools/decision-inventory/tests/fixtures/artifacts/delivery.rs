@@ -1,7 +1,37 @@
+#[cfg(unix)]
+use crate::support::win_host;
+
 #[cfg(test)]
 mod tests_artifacts {
     use super::*;
 
+    #[cfg(unix)]
+    #[test]
+    fn separator_normalization_must_not_collapse_distinct_declared_entries() {
+        use crate::support::with_host;
+        let scratch =
+            crate::support::Scratch::new(&std::env::temp_dir(), "separator-contract").unwrap();
+        let root = scratch.path();
+        fs::create_dir(root.join("bin")).unwrap();
+        fs::write(root.join("bin/tool"), b"").unwrap();
+        let hash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+        let mut doc = serde_json::json!({"verified":true,"source":"a".repeat(40),"source_id":"a".repeat(40),"sha256":{"bin\\tool":hash}});
+        fs::write(root.join("manifest.json"), doc.to_string()).unwrap();
+        assert_eq!(
+            with_host("windows", || verified(root)).ok(),
+            Some(doc.clone())
+        );
+        assert!(with_host("linux", || verified(root)).is_err());
+        doc["sha256"]["bin/tool"] = Value::String(hash.to_owned());
+        fs::write(root.join("manifest.json"), doc.to_string()).unwrap();
+        assert_eq!(
+            with_host("windows", || verified(root))
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("duplicate payload alias")
+        );
+    }
     #[test]
     fn nested_json_keeps_every_member_and_rejects_duplicate_escaped_keys() {
         let raw = br#"{"one":[1,-2,0.5,null],"two":[{},{"x":true}]}"#;

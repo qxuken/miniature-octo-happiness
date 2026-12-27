@@ -74,4 +74,109 @@ mod tests_local {
         clean.absent("matches!(Database::open_on(");
         clean.absent("disk.trace().unwrap(),trace[..stop]");
     }
+    #[test]
+    fn short_append_retries_before_the_first_barrier_and_publishes_both_records() {
+        // Selectors 0..=2 designate barriers. Wrap past the end of the
+        // calibrated trace to select its first actual append write.
+        let disk = SimulatedDisk::from_image(fixture_image()).unwrap();
+        let db = open(&disk);
+        disk.arm(usize::MAX, Fault::Error);
+        assert_eq!(stage(&db, &[(1, Some(41))]).commit(), Ok(5));
+        let trace = disk.trace().unwrap();
+        assert_eq!(trace[1].kind, IoKind::Write);
+        let at = u8::try_from(trace.len() + 1).unwrap();
+        let c = v::collect(|| commit_crash(&[at, 2, 0, 0, 0, 1, 41]));
+        c.expect("durable[..APPEND_START]==metadata", 1);
+        c.expect("view.revision(),revision", 5);
+    }
+
+    #[test]
+    fn failed_root_and_witness_barriers_check_exact_persisted_metadata() {
+        for (at, power) in [(1, 0), (1, 1), (2, 1)] {
+            let c = v::collect(|| commit_crash(&[at, 0, power, 0, 0, 1, 41]));
+            c.expect("durable[..APPEND_START]==metadata", 1);
+        }
+    }
+
+    #[test]
+    fn cap_applies_only_to_the_requested_recovery_attempt() {
+        // First fault is the first read on both attempts. Its I/O
+        // result alone cannot distinguish which one used the cap.
+        let caps = crate::transcript::collect(|| {
+            commit_crash(&[2, 0, 0, 0, 24, 0, 0, 0, 0, 0, 0, 0, 0, 1, 41])
+        });
+        assert_eq!(
+            caps.iter()
+                .filter(|s| !s.starts_with("arm "))
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            ["capped", "default"]
+        );
+    }
+    #[test]
+    fn a_failed_barrier_can_persist_writes_but_a_rejected_write_cannot() {
+        assert_eq!(
+            persisted_metadata(IoKind::Sync, Fault::Error, Crash::PersistAll),
+            REGION
+        );
+        assert_eq!(
+            persisted_metadata(IoKind::Write, Fault::Error, Crash::PersistAll),
+            0
+        );
+        assert_eq!(
+            persisted_metadata(
+                IoKind::Sync,
+                Fault::SyncError(Crash::PersistAll),
+                Crash::DropAll
+            ),
+            REGION
+        );
+        assert_eq!(
+            persisted_metadata(
+                IoKind::Write,
+                Fault::Tear {
+                    prefix: 64,
+                    durable: true
+                },
+                Crash::DropAll
+            ),
+            64
+        );
+    }
+
+    #[test]
+    fn each_recovery_fault_reaches_the_selected_disk_operation() {
+        // Interrupt witness publication. The three write faults can report
+        // the same error, so inspect the actual fault armed at that write.
+        for (cut, mode, expected) in [
+            (3, 0, "Error"),
+            (3, 1, "Short(0)"),
+            (3, 2, "Tear { prefix: 64, durable: false }"),
+            (4, 1, "SyncError(DropAll)"),
+        ] {
+            let calls = crate::transcript::collect(|| {
+                commit_crash(&[2, 0, 0, 0, 4, cut, mode, 0, 2, 1, 41])
+            });
+            assert_eq!(calls.len(), 3);
+            assert_eq!(calls[1].splitn(3, ' ').nth(2), Some(expected));
+            assert_eq!(calls[2], "default");
+        }
+    }
 }
+
+mod recorder {
+    use super::*;
+    pub(super) fn open_on(disk: SimulatedDisk, limits: Limits) -> weekend_db::Result<Database> {
+        let result = Database::open_on(disk, limits);
+        crate::transcript::record(|| {
+            if limits.max_live_bytes < Limits::default().max_live_bytes {
+                "capped".into()
+            } else {
+                "default".into()
+            }
+        });
+        result
+    }
+}
+
+use crate::transcript::ObservedDisk;

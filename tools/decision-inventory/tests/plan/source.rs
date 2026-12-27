@@ -158,21 +158,16 @@ fn qualified(test: &str) -> bool {
         })
 }
 
+#[path = "../trace/flow_binding.rs"]
+mod flow_binding;
+
 fn propagation(d: &Value, row: &str) -> bool {
     d["kind"] == "try_propagation"
         && row
             .strip_suffix(" |")
             .and_then(|s| s.rsplit_once(" | "))
             .and_then(|(_, field)| field.split_once('='))
-            .is_some_and(|(op, test)| {
-                qualified(test)
-                    && (op == "propagate"
-                        || op.strip_prefix("later-").is_some_and(|s| {
-                            s.len() == 64
-                                && s.bytes()
-                                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-                        }))
-            })
+            .is_some_and(|(op, test)| qualified(test) && flow_binding::valid(op))
 }
 
 #[path = "../trace/loop_binding.rs"]
@@ -327,6 +322,12 @@ fn evidence_needs_each_ordered_operator_and_a_qualified_test() {
     assert!(binding(&site, valid));
     let flow = "| E | propagate=tests::pass |";
     assert!(propagation(&site, flow));
+    assert!(propagation(&site, "| E | exit-propagate=tests::pass |"));
+    assert!(!propagation(
+        &site,
+        "| E | exit-exit-propagate=tests::pass |"
+    ));
+    assert!(!propagation(&site, "| E | exit-later-123=tests::pass |"));
     assert!(!propagation(&site, "| E | later-123=tests::a |"));
     assert!(propagation(
         &site,

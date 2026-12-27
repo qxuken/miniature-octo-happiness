@@ -1,6 +1,67 @@
+#[cfg(all(test, unix))]
+use tests_local::Child;
 #[cfg(test)]
 mod tests_local {
     use super::*;
+    #[cfg(unix)]
+    pub(super) fn leaf(value: &Value) -> &[u8] {
+        let leaf = value.as_bytes();
+        assert!(leaf.is_ok());
+        leaf.unwrap()
+    }
+
+    // Execute the requested copy locally, then return a fixed worker RSS.
+    // No test binary is launched and no process-wide settings are changed.
+    #[cfg(unix)]
+    pub(super) trait Child {
+        fn worker(&self) -> std::io::Result<std::process::Output>;
+    }
+    #[cfg(unix)]
+    impl Child for std::process::Command {
+        fn worker(&self) -> std::io::Result<std::process::Output> {
+            use std::os::unix::process::ExitStatusExt;
+            let args = self.get_args().collect::<Vec<_>>();
+            assert_eq!(args.len(), 4);
+            assert_eq!(args[2], "maintenance-child");
+            maintenance(
+                args[3].to_str().unwrap(),
+                Path::new(args[1]),
+                Path::new(args[0]),
+            );
+            Ok(std::process::Output {
+                status: std::process::ExitStatus::from_raw(0),
+                stdout: b"12345678\n".to_vec(),
+                stderr: Vec::new(),
+            })
+        }
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn isolated_maintenance_includes_worker_rss_and_validates_the_partial_block() {
+        let scratch = Scratch::new("isolated-cycle");
+        let source = scratch.0.join("source");
+        let backup = scratch.0.join("backup");
+        let db = Database::create_file(&source, limits(CORE)).unwrap();
+        let c = db.create_collection().unwrap();
+        let mut tx = db.begin();
+        tx.put(c, b"leaf", &db.bytes(&[42; 66_000]).unwrap())
+            .unwrap();
+        assert_eq!(tx.commit(), Ok(2));
+        drop(tx);
+        drop(db);
+        assert_eq!(
+            maintenance_detail("cycle_backup", &source, &backup, true),
+            r#"{"copy_budget":268435456, "maintenance_peak_rss_bytes":12345678}"#
+        );
+        let bytes = fs::read(&backup).unwrap();
+        assert!(bytes.len() > 65536 && bytes.len() < 131072);
+        Database::compact_file(&source, limits(CORE)).unwrap();
+        assert!(fs::read(&source).unwrap() == bytes);
+        let checked = v::collect(|| verify_file_bytes(&source, &backup));
+        checked.expect("left_block[..size]==right_block[..size]", 2);
+    }
+
     #[test]
     fn byte_oracle_is_incremental_and_order_sensitive() {
         let mut h = OFFSET;
@@ -376,13 +437,67 @@ mod cli {
 // refusal and both reopen operations. Three collections, one writer row,
 // then one retained snapshot give the initial revision 5.
 #[cfg(all(test, unix))]
-use tiny_faults::{Bounded, START, TINY, audit, note};
+use tiny_faults::{Bounded, START, TINY, audit, note, send_on_panic};
 #[cfg(all(test, unix))]
 mod tiny_faults {
     use super::*;
     use std::cell::RefCell;
     pub(super) const TINY: usize = 8 * MIB;
     pub(super) const START: u64 = 5;
+    // All normal sends and receives retain the production behavior. When
+    // a caller assertion unwinds before the release loop, send its pending
+    // permits during cleanup. Otherwise both sleeping workers would also
+    // panic on Disconnected and obscure the original assertion. The scoped
+    // parent still joins them, and workers still check RecoveryRequired.
+    pub(super) struct Permit(Option<mpsc::Sender<()>>);
+    pub(super) fn send_on_panic() -> (Permit, mpsc::Receiver<()>) {
+        let (tx, rx) = mpsc::channel();
+        (Permit(Some(tx)), rx)
+    }
+    impl Permit {
+        pub(super) fn send(mut self, item: ()) -> Result<(), mpsc::SendError<()>> {
+            self.0.take().unwrap().send(item)
+        }
+    }
+    impl Drop for Permit {
+        fn drop(&mut self) {
+            if thread::panicking()
+                && let Some(sender) = self.0.take()
+            {
+                let _ = sender.send(());
+            }
+        }
+    }
+    #[test]
+    fn only_unwind_releases_pending_workers_and_scope_joins_them() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let (sender, rx) = send_on_panic();
+        drop(sender);
+        assert_eq!(rx.pull(), Err(mpsc::RecvTimeoutError::Disconnected));
+
+        let completed = AtomicUsize::new(0);
+        let result = std::panic::catch_unwind(|| {
+            thread::scope(|scope| {
+                let mut release = Vec::new();
+                for _ in 0..2 {
+                    let (tx, rx) = send_on_panic();
+                    release.push(tx);
+                    let finished = &completed;
+                    scope.spawn(move || {
+                        rx.pull().unwrap();
+                        finished.fetch_add(1, Ordering::Relaxed);
+                    });
+                }
+                std::panic::resume_unwind(Box::new("caller interrupted"));
+            })
+        });
+        assert_eq!(
+            result.unwrap_err().downcast_ref::<&str>(),
+            Some(&"caller interrupted")
+        );
+        assert_eq!(completed.load(Ordering::Relaxed), 2);
+    }
+
     pub(super) trait Bounded {
         fn pull(&self) -> Result<(), mpsc::RecvTimeoutError>;
     }

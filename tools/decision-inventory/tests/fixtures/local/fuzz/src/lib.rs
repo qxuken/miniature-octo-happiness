@@ -61,3 +61,32 @@ mod transcript {
         }
     }
 }
+
+// A dropped witness, an appended tail and an unmodified image can all
+// reopen to the same records. Compare the actual reopen input byte for
+// byte, independently of whether the reader recovered those records.
+mod image_oracle {
+    use std::cell::RefCell;
+    thread_local! {static EXPECTED:RefCell<Option<Vec<u8>>>=const{RefCell::new(None)};}
+    pub(super) fn expect(image: Vec<u8>, operation: impl FnOnce()) {
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                EXPECTED.take();
+            }
+        }
+        assert!(EXPECTED.replace(Some(image)).is_none());
+        let _reset = Reset;
+        let calls = super::transcript::collect(operation);
+        assert_eq!(calls, ["open"]);
+    }
+    pub(super) fn observed(input: &[u8]) {
+        EXPECTED.with_borrow(|expected| {
+            if let Some(bytes) = expected {
+                assert_eq!(input.len(), bytes.len());
+                assert!(input == bytes);
+                super::transcript::record(|| "open".into());
+            }
+        });
+    }
+}

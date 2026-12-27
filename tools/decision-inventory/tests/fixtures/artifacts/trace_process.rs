@@ -5,6 +5,57 @@ mod tests_artifacts {
     use std::os::unix::ffi::OsStringExt;
 
     #[test]
+    fn stopped_report_requires_the_reserved_exit_and_verified_cleanup() {
+        let code = i64::from(crate::windows_process::JOB_TERMINATION_EXIT);
+        for (stopped, exit, cleanup_verified, failure, ok) in [
+            (true, Some(code), true, None, true),
+            (false, Some(code), true, None, false),
+            (true, Some(0), true, None, false),
+            (true, Some(code), false, None, false),
+            (true, Some(code), true, Some("leak".to_owned()), false),
+        ] {
+            let report = Report {
+                stopped,
+                exit,
+                cleanup_verified,
+                failure,
+                ..Default::default()
+            };
+            assert_eq!(report.stopped_cleanly(), ok);
+            assert_eq!(report.qualifies(true), !stopped);
+        }
+    }
+
+    #[test]
+    fn stoppable_admission_runs_before_the_simulated_child() -> Result<()> {
+        let temp = Scratch::new(&std::env::temp_dir(), "stoppable")?;
+        let root = temp.path();
+        let mut request = Request {
+            argv: &cmd(["active"]),
+            cwd: root,
+            env: &BTreeMap::new(),
+            stdout: &root.join("stdout"),
+            stderr: &root.join("stderr"),
+            timeout: 1.,
+            maximum: 0,
+        };
+        let stop = std::sync::atomic::AtomicBool::new(true);
+        assert_eq!(
+            run_stoppable(&request, &stop)
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("invalid trace process request")
+        );
+        assert!(!request.stdout.exists() && !request.stderr.exists());
+        request.maximum = 1024;
+        let report = run_stoppable(&request, &stop);
+        assert!(report.is_ok_and(|r| r.stopped_cleanly() && !r.qualifies(true)));
+        assert_eq!(fs::read(request.stdout)?, b"sample");
+        Ok(())
+    }
+
+    #[test]
     fn scripted_outcomes_separate_cleanup_exit_timeout_and_cancellation() -> Result<()> {
         let temp = Scratch::new(&std::env::temp_dir(), "trace-reports")?;
         let root = temp.path();

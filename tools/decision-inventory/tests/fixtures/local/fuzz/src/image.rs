@@ -37,4 +37,40 @@ mod tests_local {
             corrupt.absent("retained.revision()");
         }
     }
+    #[test]
+    fn plain_and_packed_layouts_reach_the_reader_verbatim() {
+        for (mode, bytes) in [
+            (10, fixture_image()),
+            (250, packed_fixture(false)),
+            (251, packed_fixture(true)),
+        ] {
+            crate::image_oracle::expect(bytes.to_vec(), || open_structured_image(&[mode]));
+        }
+    }
+    #[test]
+    fn wiping_the_slot_and_invalidating_its_checksum_have_distinct_images() {
+        let mut wiped = fixture_image().to_vec();
+        wiped[REGION..2 * REGION].fill(0);
+        crate::image_oracle::expect(wiped, || open_structured_image(&[1]));
+        let mut damaged = fixture_image().to_vec();
+        damaged[REGION + 64] ^= 1;
+        crate::image_oracle::expect(damaged, || open_structured_image(&[2]));
+    }
+    #[test]
+    fn rechecksumming_a_clean_slot_or_graph_region_preserves_every_byte() {
+        // A zero XOR leaves the fixture's original checksum valid. Writing
+        // a new checksum anywhere else would change the supplied bytes.
+        for index in [1, 5] {
+            let expected = fixture_image().to_vec();
+            crate::image_oracle::expect(expected, || {
+                open_structured_image(&[10, index, 0, 0, 0, 1])
+            });
+        }
+    }
+}
+
+fn record_image(input: &[u8]) -> Result<Database> {
+    let result = checked_open(input);
+    crate::image_oracle::observed(input);
+    result
 }

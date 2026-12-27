@@ -91,6 +91,7 @@ fn fingerprint() -> String {
         include_str!("trace/probe_inputs.rs"),
         include_str!("trace/artifact_inputs.rs"),
         include_str!("trace/snapshot_inputs.rs"),
+        include_str!("trace/socket_checks.rs"),
         include_str!("trace/resource_inputs.rs"),
         include_str!("trace/quota_inputs.rs"),
         include_str!("trace/supervisor_inputs.rs"),
@@ -532,6 +533,9 @@ fn offline_inputs(file: &str, src: &str) -> String {
             ("sequenced::admit(&db)", "recorder::admit(&db)", 1),
         ],
         "xtask/src/artifact_trace.rs"
+        | "xtask/src/abi.rs"
+        | "xtask/src/delivery.rs"
+        | "xtask/src/c_sanitizers.rs"
         | "xtask/src/trace_process.rs"
         | "xtask/src/toolchain.rs"
         | "xtask/src/coverage.rs"
@@ -587,6 +591,11 @@ fn offline_inputs(file: &str, src: &str) -> String {
         }
         "xtask/src/mutations_windows.rs" if cfg!(unix) => &[
             (
+                "#[cfg(windows)]\n    if report.stopped",
+                "#[cfg(test)]   \n    if report.stopped",
+                1,
+            ),
+            (
                 "#[cfg(windows)]\nfn invoke(",
                 "#[cfg(test)]   \nfn invoke(",
                 1,
@@ -613,7 +622,12 @@ fn offline_inputs(file: &str, src: &str) -> String {
             ),
         ],
         "xtask/src/package.rs" => &[("run.task([", "run.mock([", 1)],
-        "xtask/src/msrv.rs" => &[
+        "xtask/src/msrv.rs" if cfg!(unix) => &[
+            (
+                "#[cfg(windows)]\nfn run_trace(",
+                "#[cfg(test)]   \nfn win_trace(",
+                1,
+            ),
             ("std::env::current_exe()", "fixture_task(&run.root)", 1),
             (
                 "crate::macos_volume::host_volume(runtime.path())",
@@ -670,6 +684,7 @@ fn windows_mutations_route_every_command_and_proof_to_the_transcript() {
     assert_eq!(out.len(), src.len());
     assert_eq!(out.find("let result = "), src.find("let result = "));
     for call in [
+        "#[cfg(windows)]\n    if report.stopped",
         "crate::trace_process::run(",
         "crate::trace_process::write_proof(",
     ] {
@@ -744,6 +759,7 @@ fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
         .unwrap_or_else(|| offline_inputs(file, src));
     if cfg!(target_os = "macos") && file == "xtask/src/maintenance_space.rs" {
         out = resource_inputs::pressure(&maintenance_transcript(src));
+        out = windows_inputs::quota_transcript(&out);
         out.push_str("\n#[cfg(test)] const PRIVATE_TRANSCRIPT: () = ();\n");
     }
     let mut replace = |input: &str, replacement: &str| {
@@ -798,6 +814,8 @@ fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
             | "tools/incident-recovery/src/main.rs"
             | "tools/resource-envelope/src/compound.rs"
             | "tools/resource-envelope/src/breadth.rs"
+            | "tools/resource-envelope/src/resilience.rs"
+            | "tools/resource-envelope/src/space.rs"
             | "fuzz/src/coordinator.rs"
             | "fuzz/src/crash.rs"
             | "fuzz/src/image.rs"
@@ -851,7 +869,7 @@ const COORD: &str = "apps/write-coordinator/src/native/";
 // Only modules included directly in the fuzz library can refer to a
 // probe in that crate. Keep the linked engine and other packages intact.
 fn fuzz_include(file: &str) -> bool {
-    file.starts_with(DERIVES) || file.starts_with(COORD)
+    file.starts_with(DERIVES) || file.starts_with(COORD) || file == "examples/support/study.rs"
 }
 
 // The fuzz test target imports the macro sources directly, while another
@@ -943,6 +961,16 @@ fn features(manifest: &str) -> Option<&'static str> {
 }
 
 const TARGETS: &[(&str, &str, &[&str])] = &[
+    (
+        "weekend-atomic-model::weekend-atomic-model",
+        "tools/atomic-model/Cargo.toml",
+        &["--bin", "weekend-atomic-model"],
+    ),
+    (
+        "weekend-atomic-model::budget",
+        "tools/atomic-model/Cargo.toml",
+        &["--bin", "budget"],
+    ),
     (
         "weekend-probe::weekend_probe",
         "probe/rust/Cargo.toml",
@@ -1109,13 +1137,17 @@ fn observe_tooling() {
         // history or recovery test the parallel harness schedules first.
         let mut cmd = command(manifest, "test");
         cmd.args(args).args(["--", "--test-threads=3"]);
-        let isolated: &[&str] = if target == FUZZ {
-            &[
+        let isolated: &[&str] = match target {
+            FUZZ => &[
                 "namespace::replay_namespace",
                 "tests_local::packed_images_distinguish_capacity_and_history",
-            ]
-        } else {
-            &[]
+            ],
+            // A concurrent fork can temporarily inherit this fixture's
+            // writer until exec, preventing the final read from seeing EOF.
+            "xtask::xtask" => {
+                &["supervise::unix::tests_local::drain_tracks_partial_buffers_cap_and_eof"]
+            }
+            _ => &[],
         };
         for &witness in isolated {
             let run = command(manifest, "test")

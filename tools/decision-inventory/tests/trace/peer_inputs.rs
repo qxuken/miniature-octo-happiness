@@ -1,6 +1,12 @@
 //! Private, bounded inputs for the example and peer controllers. Leave every
 //! inventoried operand, branch and return boundary at its original offset.
 pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
+    if let Some(source) = model_input(file, src) {
+        return Some(source);
+    }
+    if let Some(source) = super::resource_inputs::monitored(file, src) {
+        return Some(source);
+    }
     if !cfg!(unix)
         || !matches!(
             file,
@@ -65,6 +71,8 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
         }
         "tools/soak/src/main.rs" => {
             change("std::env::args()", "soak::args()", 1);
+            change("before.read_exact(", "before.measure(", 1);
+            change("value.as_u64().unwrap()", "soak::counter(value)", 1);
             change(
                 "tx.commit().unwrap();\n    drop(tx);",
                 "end(&mut tx,c,pairs);\n    drop(tx);",
@@ -79,6 +87,19 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
             change("let start = Instant::now();", "const WRITES:u64=2;", 1);
         }
         "tools/resource-envelope/src/main.rs" => {
+            change(", LARGE_BYTES)", ", item_len())", 2);
+            change("LARGE_BYTES as u64", "item_len() as u64", 2);
+            change(
+                "value.list_get(0).unwrap()",
+                "tests_local::first(&value)",
+                2,
+            );
+            change("value.as_bytes().unwrap()", "tests_local::leaf(&value)", 2);
+            change(
+                "Database::create_file(&path, limits(LARGE_CORE))",
+                "tests_local::padded(&path, limits(LARGE_CORE))",
+                1,
+            );
             change(r#".get(c, b"nested")"#, r#".see(c, b"nested")"#, 2);
             change(
                 ".get(c, &key.to_le_bytes())",
@@ -109,6 +130,16 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
                 "use cli::*; let args=cli::args();",
                 1,
             );
+            change(
+                "value.as_bytes().unwrap(),\n            payload(if",
+                "tests_local::leaf(&value),\n            payload(if",
+                1,
+            );
+            change(
+                ".args([\"maintenance-child\", phase])\n            .output()",
+                ".args([\"maintenance-child\", phase])\n            .worker()",
+                1,
+            );
             // Exercise the same fault schedule on a single retained row.
             // Keep the full-size image verification in its separate fixture.
             let start = out.find("fn faults(dir:").unwrap();
@@ -118,6 +149,11 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
                 ("CORE", "TINY", 8),
                 ("FINAL", "START", 4),
                 (".recv()", ".pull()", 2),
+                (
+                    "let (send, wait) = mpsc::channel();",
+                    "let (send, wait) = send_on_panic();",
+                    1,
+                ),
                 ("verify(", "audit (", 1),
                 ("event(", "note (", 1),
             ] {
@@ -167,11 +203,24 @@ fn compound_faults_keep_the_original_schedule_and_bound_both_channels() {
         .find("    for (name, fault, crash, error, survives)")
         .unwrap();
     assert_eq!(src[start..end], out[start..end]);
+    let detail = out
+        .split_once("fn maintenance_detail(")
+        .unwrap()
+        .1
+        .split_once("fn maintenance_child(")
+        .unwrap()
+        .0;
+    assert_eq!(detail.matches(".worker()").count(), 1);
+    for method in [".spawn(", ".output(", ".status("] {
+        assert!(!detail.contains(method));
+    }
     for token in [
+        "let (send, wait) = mpsc::channel();",
         "wait.recv()",
         "receive.recv()",
         "verify(&reopened, revision,",
         "CORE * 9 / 10",
+        "maintenance-child",
     ] {
         let changed = src.replace(token, "changed");
         assert!(std::panic::catch_unwind(|| adapt(file, &changed)).is_err());
@@ -244,5 +293,128 @@ fn peer_transcripts_keep_control_sites_and_reject_changed_boundaries() {
         assert!(syn::parse_file(&out).is_ok());
         let changed = src.replacen(input, "stale", 1);
         assert!(std::panic::catch_unwind(|| adapt(file, &changed)).is_err());
+    }
+}
+
+// Observe calls that the model and the implementation could both omit.
+// Keep the arguments, every decision offset and any existing input adapter.
+// All replacements forward the original operation in the private fixture.
+fn model_calls(file: &str) -> &'static [(&'static str, &'static str, usize)] {
+    match file {
+        "examples/recovery_scale.rs" => {
+            &[("elapsed.sort_unstable()", "elapsed.sort_measured()", 1)]
+        }
+        "examples/study_progress.rs" | "examples/rust_package/src/main.rs" => &[
+            (".set_write_timeout(", ".log_write_timeout(", 1),
+            ("    thread::scope(|scope|", "v();thread::scope(|scope|", 1),
+        ],
+        "examples/crdt_policy_migration.rs" => &[
+            (".set_write_timeout(", ".log_write_timeout(", 1),
+            (
+                "    std::thread::scope(|scope|",
+                "v();std::thread::scope(|scope|",
+                1,
+            ),
+        ],
+        "tools/monthly_workload.rs" => &[(
+            "let mut store = open(path);",
+            "let mut store = load(path);",
+            1,
+        )],
+        "fuzz/src/adversarial.rs" => &[("list.list_set(index,", "list.set_item(index,", 1)],
+        "fuzz/src/crash.rs" => &[
+            ("disk.arm(step, fault)", "disk.set(step, fault)", 2),
+            (
+                "Database::open_on(disk.clone(), limits).err()",
+                "recorder::open_on(disk.clone(), limits).err()",
+                1,
+            ),
+        ],
+        "fuzz/src/crdt.rs" => &[(
+            "verify(&databases[i], i, models[i])",
+            "sample(&databases[i], i, models[i])",
+            1,
+        )],
+        "fuzz/src/history.rs" => &[(
+            "SimulatedDisk::from_image(&image)",
+            "supplied_disk::from_image(&image)",
+            1,
+        )],
+        "fuzz/src/image.rs" => &[("checked_open(&image)", "record_image(&image)", 2)],
+        "fuzz/src/registers.rs" => &[("assert_ne!(", "v::ne    !(", 1)],
+        "fuzz/src/schedule.rs" => &[
+            ("Draft::begin(", "draft::start(", 1),
+            ("tx.put(id, &[key]", "tx.set(id, &[key]", 1),
+        ],
+        "fuzz/src/typed.rs" => &[("Store::open_on(", "audit::open_on(", 1)],
+        "fuzz/src/values.rs" => &[("map.map_set(&name,", "map.put_key(&name,", 1)],
+        _ => &[],
+    }
+}
+
+fn model_input(file: &str, src: &str) -> Option<String> {
+    let calls = model_calls(file);
+    if calls.is_empty() {
+        return None;
+    }
+    let mut out = super::offline_inputs(file, src);
+    for &(original, observer, count) in calls {
+        assert_eq!(original.len(), observer.len(), "{file} {original}");
+        assert_eq!(out.matches(original).count(), count, "{file} {original}");
+        out = out.replace(original, observer);
+    }
+    assert_eq!(out.len(), src.len(), "{file}");
+    if calls
+        .iter()
+        .any(|(original, _, _)| *original == ".set_write_timeout(")
+    {
+        out.push('\n');
+        out.push_str(include_str!("socket_checks.rs"));
+    }
+    Some(out)
+}
+
+#[test]
+fn model_observers_preserve_offsets_and_reject_stale_calls() {
+    macro_rules! sources {
+        ($($path:literal),+) => {
+            [$(($path, include_str!(concat!("../../../../", $path)))),+]
+        };
+    }
+    for (file, src) in sources!(
+        "examples/recovery_scale.rs",
+        "examples/study_progress.rs",
+        "examples/crdt_policy_migration.rs",
+        "examples/rust_package/src/main.rs",
+        "tools/monthly_workload.rs",
+        "fuzz/src/adversarial.rs",
+        "fuzz/src/crash.rs",
+        "fuzz/src/crdt.rs",
+        "fuzz/src/history.rs",
+        "fuzz/src/image.rs",
+        "fuzz/src/registers.rs",
+        "fuzz/src/schedule.rs",
+        "fuzz/src/typed.rs",
+        "fuzz/src/values.rs"
+    ) {
+        let copy = adapt(file, src).unwrap();
+        let prefix = &copy[..src.len()];
+        for marker in ["?", "if ", "for ", "thread::scope("] {
+            assert!(
+                src.match_indices(marker).eq(prefix.match_indices(marker)),
+                "{file} {marker}"
+            );
+        }
+        syn::parse_file(&copy).unwrap();
+        for &(original, observer, _) in model_calls(file) {
+            for (offset, _) in src.match_indices(original) {
+                assert!(copy[offset..].starts_with(observer), "{file} {original}");
+            }
+            let stale = src.replacen(original, "changed", 1);
+            assert!(
+                std::panic::catch_unwind(|| adapt(file, &stale)).is_err(),
+                "{file} {original}"
+            );
+        }
     }
 }

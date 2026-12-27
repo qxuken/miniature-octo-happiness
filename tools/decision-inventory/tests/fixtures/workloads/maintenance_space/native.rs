@@ -288,6 +288,88 @@ printf '{"complete":true,"profile":"%s","source_id":@source@,"features":4,"abi":
     }
 
     #[test]
+    fn owner_quota_rows_bind_all_three_partial_copies_and_retire_ballast_measurements() -> Result<()>
+    {
+        for drift in [false, true] {
+            let root = Scratch::new(&std::env::temp_dir(), "quota-transcript")?;
+            let opts = transcript(root.path(), false)?;
+            let output = opts.output.clone();
+            let (result, files) = allowance::replay(&Run::new(root.path().into()), opts, drift);
+            let proof = delivery::read_json(&output.join("evidence.json"))?;
+            if drift {
+                assert_eq!(
+                    result.err().map(|e| e.to_string()).as_deref(),
+                    Some("fresh opens changed the pressure boundary")
+                );
+                assert_eq!(proof["verified"], false);
+                assert!(proof["maintenance_cases"].as_array().unwrap().is_empty());
+                continue;
+            }
+            assert!(result.is_ok());
+            assert_eq!(proof["verified"], true);
+            assert_eq!(proof["private_volume"]["fixture"], "directory");
+            assert_eq!(
+                proof["scope"],
+                "near-cap copy exhaustion under an owner quota on private fixed NTFS"
+            );
+            assert_eq!(proof["simulated_owner"], true);
+            assert_eq!(
+                files,
+                [
+                    "failed-backup.wdb",
+                    "retry-backup.wdb",
+                    "failed-restore.wdb",
+                    "retry-restore.wdb",
+                    "failed-compact.wdb",
+                    "retry-compact.wdb"
+                ]
+            );
+            let cases = proof["maintenance_cases"].as_array().unwrap();
+            assert_eq!(cases.len(), 3);
+            for (case, op) in cases.iter().zip(["backup", "restore", "compact"]) {
+                assert_eq!(case["operation"], op);
+                assert_eq!(case["failure"]["observation"]["category"], "Quota");
+                assert_eq!(case["failure"]["observation"]["partial_bytes"], 8388608);
+                assert_eq!(case["retry"]["observation"]["existing_rejected"], true);
+                assert_eq!(case["physical_free_before"], 96 * oracle::MIB);
+                assert_eq!(case["physical_free_after_raise"], 88 * oracle::MIB);
+                assert_eq!(case["free_at_fresh_opens"], 88 * oracle::MIB);
+                assert_eq!(case["free_after_fresh_opens"], 88 * oracle::MIB);
+                assert_eq!(case["quota_still_full_after_reopen"], true);
+                assert_eq!(case["quota_headroom"], 8388608);
+                for field in [
+                    "initial_ballast_bytes",
+                    "free_at_calibration",
+                    "copy_headroom",
+                    "free_after_removal",
+                    "ballast_at_reopen_bytes",
+                ] {
+                    assert!(case.get(field).is_none());
+                }
+            }
+            assert_eq!(
+                proof["allowance_steps"],
+                json!([
+                    "quota-cap-backup",
+                    "probe-backup",
+                    "raise-backup",
+                    "quota-cap-restore",
+                    "probe-restore",
+                    "raise-restore",
+                    "quota-cap-compact",
+                    "probe-compact",
+                    "raise-compact"
+                ])
+            );
+            assert_eq!(
+                fs::metadata(output.join("advanced.wdb"))?.len(),
+                SOURCE_BYTES + 1
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn protected_images_survive_all_three_partial_copies_and_retries() -> Result<()> {
         let root = Scratch::new(&std::env::temp_dir(), "retry-receipts")?;
         let opts = transcript(root.path(), false)?;
@@ -557,13 +639,14 @@ mod offline_disk {
             }
             let source_file = data.join("source.wdb");
             let backup = data.join("backup.wdb");
-            let partial = if op == "compact" {
+            let partial = if op == "compact" && !owner_mode() {
                 data.join(".wdb-compact-local")
             } else {
                 data.join(format!("failed-{op}.wdb"))
             };
             let expected = if mode == "space-check" {
                 match op {
+                    "retried-compact" if owner_mode() => "retry-compact.wdb",
                     "initial-source"
                     | "full-source"
                     | "retry-source"
@@ -619,27 +702,32 @@ mod offline_disk {
                     None
                 }
                 ("space-fail", "backup" | "restore" | "compact") => {
-                    ensure!(data.join("ballast").exists());
-                    fs::File::create_new(&partial)?.set_len(oracle::MIB)?;
+                    ensure!(data.join("ballast").exists() != owner_mode());
+                    let (count, category, code) = if owner_mode() {
+                        (8 * oracle::MIB, "Quota", 1295)
+                    } else {
+                        (oracle::MIB, "DiskFull", 28)
+                    };
+                    fs::File::create_new(&partial)?.set_len(count)?;
                     Some(
-                        json!({"stage":"fail","operation":op,"pid":pid,"error":14,"category":"DiskFull","raw":28,"native_operation":"Write","partial_bytes":1048576,"source_unchanged":true,"backup_unchanged":true}),
+                        json!({"stage":"fail","operation":op,"pid":pid,"error":14,"category":category,"raw":code,"native_operation":"Write","partial_bytes":count,"source_unchanged":true,"backup_unchanged":true}),
                     )
                 }
                 ("space-retry", "backup" | "restore" | "compact") => {
                     ensure!(!data.join("ballast").exists() && partial.exists());
-                    let dest = if op == "compact" {
+                    let dest = if op == "compact" && !owner_mode() {
                         source_file
                     } else {
                         data.join(format!("retry-{op}.wdb"))
                     };
                     fs::copy(&backup, &dest)?;
                     Some(
-                        json!({"stage":"retry","operation":op,"pid":pid,"partial_rejected":true,"existing_rejected":op!="compact","partial_preserved":true,"matches_backup":true}),
+                        json!({"stage":"retry","operation":op,"pid":pid,"partial_rejected":true,"existing_rejected":op!="compact" || owner_mode(),"partial_preserved":true,"matches_backup":true}),
                     )
                 }
                 ("space-retire", "backup" | "restore" | "compact") => {
                     fs::remove_file(partial)?;
-                    if op != "compact" {
+                    if op != "compact" || owner_mode() {
                         fs::remove_file(data.join(format!("retry-{op}.wdb")))?;
                     }
                     Some(
@@ -868,5 +956,135 @@ mod tests_local {
         assert_eq!(out.unwrap_err().to_string(), "sync exhausted ballast");
         assert_eq!(sizes, [65536, 4096]);
         assert!(bytes.is_empty());
+    }
+}
+
+// Only controller observations are scripted. No volume is mounted and
+// the state is private to this test thread. All files remain below its root.
+#[cfg(all(test, target_os = "macos"))]
+use allowance::{QuotaInput, owner_mode, style};
+#[cfg(all(test, target_os = "macos"))]
+mod allowance {
+    use super::*;
+    use std::cell::{Cell, RefCell};
+
+    thread_local! {
+        static SAMPLE: Cell<Option<bool>>=const{Cell::new(None)};
+        static FILES: RefCell<Vec<String>>=const{RefCell::new(vec![])};
+    }
+    pub(super) fn replay(run: &Run, opts: Options, drift: bool) -> (Result<()>, Vec<String>) {
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                SAMPLE.set(None);
+            }
+        }
+        assert_eq!(SAMPLE.replace(Some(drift)), None);
+        let _guard = Reset;
+        let result = offline_disk::replay(run, opts);
+        (result, FILES.take())
+    }
+    pub(super) fn owner_mode() -> bool {
+        SAMPLE.get().is_some()
+    }
+    pub(super) fn style() -> Profile {
+        if owner_mode() { Profile::Ntfs } else { PROFILE }
+    }
+    pub(super) struct Owner(PathBuf);
+    impl Owner {
+        pub(super) fn verify(&self, file: &Path) -> Result<()> {
+            ensure!(file.parent() == Some(&self.0) && file.is_file());
+            FILES.with_borrow_mut(|rows| {
+                rows.push(file.file_name().unwrap().to_str().unwrap().to_owned())
+            });
+            Ok(())
+        }
+    }
+    pub(super) struct QuotaInput {
+        pub(super) owner: Owner,
+    }
+    impl QuotaInput {
+        pub(super) fn setup(
+            fixture: &mut Fixture<'_>,
+            proof: &mut Value,
+            data: &Path,
+            source: &Path,
+            backup: &Path,
+        ) -> Result<Self> {
+            ensure!(
+                owner_mode()
+                    && data.parent() == Some(fixture.output)
+                    && source.is_file()
+                    && backup.is_file()
+            );
+            fixture.profile = Profile::NtfsQuota(1295);
+            proof["simulated_owner"] = json!(true);
+            proof["allowance_steps"] = json!([]);
+            Ok(Self {
+                owner: Owner(data.to_owned()),
+            })
+        }
+        pub(super) fn free(data: &Path) -> Result<u64> {
+            let mut free = 96 * oracle::MIB;
+            for op in ["backup", "restore", "compact"] {
+                let path = data.join(format!("failed-{op}.wdb"));
+                if path.exists() {
+                    free -= path.metadata()?.len();
+                }
+            }
+            // Change only the physical reading after the two fresh opens.
+            if SAMPLE.get() == Some(true)
+                && data
+                    .parent()
+                    .unwrap()
+                    .join("runs/space-check-full-backup-backup.stdout")
+                    .is_file()
+            {
+                free += 1;
+            }
+            Ok(free)
+        }
+        pub(super) fn limit(
+            &self,
+            _: &Fixture<'_>,
+            proof: &mut Value,
+            label: &str,
+            bytes: u64,
+        ) -> Result<()> {
+            ensure!(bytes == 8388608);
+            proof["allowance_steps"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!(label));
+            Ok(())
+        }
+        pub(super) fn probe_full(
+            &self,
+            _: &Fixture<'_>,
+            proof: &mut Value,
+            data: &Path,
+            op: &str,
+        ) -> Result<()> {
+            ensure!(Self::free(data)? == 88 * oracle::MIB);
+            proof["allowance_steps"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!(format!("probe-{op}")));
+            Ok(())
+        }
+        pub(super) fn raise(
+            &self,
+            _: &Fixture<'_>,
+            proof: &mut Value,
+            data: &Path,
+            op: &str,
+        ) -> Result<()> {
+            ensure!(data == self.owner.0 && !data.join("ballast").exists());
+            proof["allowance_steps"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!(format!("raise-{op}")));
+            Ok(())
+        }
     }
 }

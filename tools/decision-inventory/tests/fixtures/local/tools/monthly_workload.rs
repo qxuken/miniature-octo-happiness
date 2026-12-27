@@ -1,8 +1,17 @@
 // In the disposable binary only, supply process arguments by value and
 // distinguish the expected exit from all other unwinds.
 use tests_local::{fixture_args, interrupted};
+
+fn load(path: &Path) -> Store {
+    assert!(path.is_file());
+    open(path)
+}
 mod tests_local {
     use super::*;
+    #[test]
+    fn review_checks_the_goal_before_writing() {
+        assert_eq!(study::review_goal(policy()), Ok(()));
+    }
     use std::cell::RefCell;
     thread_local! { static ARGS:RefCell<Vec<String>>=const{ RefCell::new(vec![]) }; }
     pub(super) fn fixture_args() -> std::vec::IntoIter<String> {
@@ -49,8 +58,9 @@ mod tests_local {
         for day in 1..=2 {
             for (role, path) in paths.iter().enumerate() {
                 if role == 0 {
-                    let exit =
-                        std::panic::catch_unwind(|| invoke("day", role, day, true)).unwrap_err();
+                    let outcome = std::panic::catch_unwind(|| invoke("day", role, day, true));
+                    assert!(outcome.is_err());
+                    let exit = outcome.unwrap_err();
                     if !exit.is::<Interrupted>() {
                         std::panic::resume_unwind(exit);
                     }

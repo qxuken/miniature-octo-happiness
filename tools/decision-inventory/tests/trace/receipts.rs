@@ -4,7 +4,10 @@
 use super::super::scope::{host, scope};
 // Receipts are portable even where the subprocess runner isn't built.
 #[cfg(unix)]
-use super::super::tier_a::loop_binding;
+use super::super::tier_a::{flow_binding, loop_binding};
+#[cfg(not(unix))]
+#[path = "flow_binding.rs"]
+mod flow_binding;
 #[cfg(not(unix))]
 #[path = "loop_binding.rs"]
 mod loop_binding;
@@ -66,7 +69,7 @@ fn completed(op: &str, name: &str, row: &Value) -> bool {
         trials.extend(std::iter::repeat_n(pass, n));
         trials.push(fail);
         Value::Array(trials)
-    } else if op == "propagate" || op.starts_with("later-") {
+    } else if flow_binding::valid(op) {
         json!([pass, pass, fail, fail])
     } else {
         return false;
@@ -333,6 +336,7 @@ fn runner_digest() -> String {
         "switches",
         "propagation",
         "flow_probe",
+        "flow_binding",
         "loop_probe",
         "loops",
         "loop_binding",

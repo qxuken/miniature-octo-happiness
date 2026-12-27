@@ -17,4 +17,27 @@ mod tests_local {
         c.expect("r.find(&table", steps.len() * 8);
         c.expect("result,Err(Error::UniqueViolation", 1);
     }
+    #[test]
+    fn reopen_duplicate_migration_and_skipped_insert_have_different_effects() {
+        let commands = [[5, 0, 0, 0], [6, 0, 0, 0], [1, 0, 0, 0]];
+        let calls = crate::transcript::collect(|| {
+            let checks = v::collect(|| schema_index_migration(commands.as_flattened()));
+            checks.expect("before,store.database()", 1);
+            checks.expect("rows.len()", 3);
+            checks.absent("result,Ok(1)");
+        });
+        assert_eq!(calls, ["open"]);
+    }
+}
+
+mod audit {
+    use super::*;
+    pub(super) fn open_on(
+        disk: MemoryStore,
+        limits: engine::Limits,
+    ) -> weekend_db_typed::Result<Store> {
+        let result = Store::open_on(disk, limits);
+        crate::transcript::record(|| "open".to_string());
+        result
+    }
 }

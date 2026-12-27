@@ -23,6 +23,78 @@ mod tests_planning {
     }
 
     #[test]
+    fn collection_rechecks_both_hosted_compilers_and_refuses_drift_in_the_last_stream() -> Result<()>
+    {
+        use crate::r1_plan::qualify::worker::tests_planning::platform_pair;
+        let tmp = Scratch::new(&std::env::temp_dir(), "hosted-commands")?;
+        let src = tmp.path().join("source");
+        let input = tmp.path().join("hosted");
+        let (files, revision, pins) = platform_pair(&src, &input, true)?;
+        let pin_bytes = serde_json::to_vec_pretty(&pins)?;
+        fs::write(input.join("pins.json"), &pin_bytes)?;
+        let opts = Options {
+            dispatch: dispatch::Options {
+                candidate: Candidate {
+                    revision,
+                    base: None,
+                },
+                plan: PathBuf::new(),
+                plan_sha256: digest(&files[MANIFEST]),
+                hosted_plan: PathBuf::new(),
+                jobs: PathBuf::new(),
+                jobs_sha256: "a".repeat(64),
+                run_id: 9,
+                attempt: 1,
+                retries: None,
+                retries_sha256: None,
+            },
+            input: input.clone(),
+            pins_sha256: digest(&pin_bytes),
+            output: tmp.path().join("proof"),
+        };
+        let replay = || {
+            let dispatch = Dispatch {
+                files: files.clone(),
+                passed: [1, 2].into_iter().collect(),
+                pages: vec![json!({"jobs":[{"id":1,"run_attempt":1},{"id":2,"run_attempt":1}]})],
+                jobs: BTreeMap::from([
+                    ("R1 macos-latest debug shard 0".into(), 1),
+                    ("R1 ubuntu-latest debug shard 0".into(), 2),
+                ]),
+            };
+            collect(&src, &opts, dispatch, false, "synthetic", None)
+        };
+        let report = replay();
+        assert!(report.is_ok());
+        let report = report?;
+        assert_eq!(report["complete"], true);
+        for (id, label, host) in [
+            (1, "macos-latest", "apple-darwin"),
+            (2, "ubuntu-latest", "unknown-linux-gnu"),
+        ] {
+            let name = format!("r1-{label}-debug-0-1");
+            let row = &report["verified"][&name];
+            assert_eq!(row["job_id"], id);
+            assert_eq!(row["files_sha256"], pins[&name]);
+            assert_eq!(row["worker"]["commands"], 8);
+            assert_eq!(row["worker"]["cases"], 1);
+            assert!(row["worker"]["rustc"].as_str().unwrap().contains(host));
+        }
+        let name = "r1-ubuntu-latest-debug-0-1";
+        fs::write(
+            input
+                .join(name)
+                .join("mutations/r1-check-restore-clean.stderr.log"),
+            b"changed",
+        )?;
+        let bad = replay()?;
+        assert_eq!(bad["complete"], false);
+        assert_eq!(bad["verified"].as_object().unwrap().len(), 1);
+        assert_eq!(bad["rejected"][name], "artifact inventory mismatch");
+        Ok(())
+    }
+
+    #[test]
     fn first_attempt_stages_two_profiles_without_retry_metadata() {
         dispatch_fixture(false, true)
     }

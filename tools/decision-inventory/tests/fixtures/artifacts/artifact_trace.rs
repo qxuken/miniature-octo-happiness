@@ -1,3 +1,6 @@
+#[cfg(unix)]
+use crate::support::os_is;
+
 #[cfg(test)]
 mod tests_artifacts {
     fn run_worker(case: &str) -> Result<Value> {
@@ -262,6 +265,56 @@ printf 'calling init: %s/relocated-package/%s\n' "$PWD" "$LIBRARY" >&2
 exec /bin/cat "$FIXTURE/transcript""#,
         )?;
         Ok((driver, pkg))
+    }
+
+    #[test]
+    fn alternate_host_relocation_checks_the_loader_message_and_search_path() -> Result<()> {
+        use crate::coverage::tests_artifacts::script;
+        use crate::support::with_host;
+        let mac = !cfg!(target_os = "macos");
+        with_host(if mac { "macos" } else { "linux" }, || {
+            let tmp = Scratch::new(&std::env::temp_dir(), "alternate-trace")?;
+            let root = tmp.path();
+            let (driver, pkg) = trace_package(root)?;
+            if mac {
+                script(
+                    &root.join("bin/client"),
+                    r#"printf 'dyld: %s/relocated-package/%s\n' "$PWD" "$LIBRARY" >&2
+exec /bin/cat "$FIXTURE/transcript""#,
+                )?;
+            }
+            let output = root.join("report");
+            let opts = Options {
+                package: Some(pkg),
+                source_package: None,
+                output: output.clone(),
+                odin: None,
+                docker_image: None,
+                worker: false,
+            };
+            assert!(run(&driver, opts).is_ok());
+            let evidence = delivery::read_json(&output.join("evidence.json"))?;
+            let command = |name: &str| {
+                evidence["commands"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|c| c["name"] == name)
+                    .unwrap()["argv"]
+                    .clone()
+            };
+            let build = command("build-c");
+            let inspect = command("dependencies-c");
+            let (tool, flag, loader) = if mac {
+                ("otool", "-L", "@loader_path")
+            } else {
+                ("readelf", "-d", "$ORIGIN")
+            };
+            assert_eq!(build[11], format!("-Wl,-rpath,{loader}/relocated-package"));
+            assert_eq!(inspect[0], tool);
+            assert_eq!(inspect[1], flag);
+            Ok(())
+        })
     }
 
     #[test]

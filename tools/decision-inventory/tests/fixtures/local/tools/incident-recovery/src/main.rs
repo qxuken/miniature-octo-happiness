@@ -101,6 +101,9 @@ mod tests_local {
                 format!("journal {hex} 0\nreceipt {seq} {expected} {value} {rev}\n"),
             )
             .unwrap();
+            if !continued {
+                std::fs::write(base.join("early.stdout.log"), "stale fallback").unwrap();
+            }
             status(
                 &base,
                 if continued { "later" } else { "early" },
@@ -308,6 +311,11 @@ mod tests_local {
         });
         checks.expect("rows[0].0", 2);
         checks.expect("row.as_bytes().unwrap(),receipt(", 2);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn observer_rejects_unknown_actions_at_each_arity() {
         for invalid in [
             vec!["bad", "dir"],
             vec!["bad", "continued", "server", "a", "b"],

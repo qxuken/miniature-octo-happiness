@@ -3,6 +3,31 @@ mod offline {
     use super::*;
     use windows_process::Report;
 
+    // A server may finish before the controller decides whether to stop it.
+    // Read the controller's actual flag after the scoped worker has joined.
+    thread_local! {
+        static FINAL_STOP: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+    }
+    pub(super) struct Stop(AtomicBool);
+    impl std::ops::Deref for Stop {
+        type Target = AtomicBool;
+        fn deref(&self) -> &AtomicBool {
+            &self.0
+        }
+    }
+    impl Drop for Stop {
+        fn drop(&mut self) {
+            FINAL_STOP.set(Some(self.0.load(Ordering::Relaxed)));
+        }
+    }
+    pub(super) fn stop(initial: bool) -> Stop {
+        FINAL_STOP.set(None);
+        Stop(AtomicBool::new(initial))
+    }
+    pub(super) fn final_stop() -> Option<bool> {
+        FINAL_STOP.take()
+    }
+
     pub(super) fn runner(run: &Run) -> Result<PathBuf> {
         Ok(run.root.join("driver"))
     }
@@ -44,10 +69,17 @@ mod offline {
                 ""
             }
             "launch" => anyhow::bail!("no launcher"),
-            "pass" => "ready\n",
+            "pass" | "nonutf8" => "ready\n",
             _ => anyhow::bail!("unexpected command"),
         };
-        fs::write(request.stdout, output)?;
+        fs::write(
+            request.stdout,
+            if request.argv[0] == "nonutf8" {
+                &[255]
+            } else {
+                output.as_bytes()
+            },
+        )?;
         fs::write(request.stderr, error)?;
         Ok(report)
     }
@@ -58,7 +90,14 @@ mod offline {
         } else {
             "ready 127.0.0.1:8000\n"
         };
-        fs::write(req.stdout, line)?;
+        fs::write(
+            req.stdout,
+            if req.argv[0] == "long" {
+                &[65; 512]
+            } else {
+                line.as_bytes()
+            },
+        )?;
         fs::write(req.stderr, [])?;
         let start = Instant::now();
         while !stop.load(Ordering::Relaxed) && !req.cwd.join("done").is_file() {
@@ -101,6 +140,43 @@ mod tests_artifacts {
         assert!(!output.join("evidence.json").try_exists()?);
         let doc: Value = serde_json::from_slice(&fs::read(output.join("simulation.json"))?)?;
         Ok(doc["simulated"].clone())
+    }
+
+    #[test]
+    fn shutdown_signal_is_reserved_for_unwinding() {
+        let stop = AtomicBool::new(false);
+        drop(StopOnUnwind(&stop));
+        assert!(!stop.load(Ordering::Relaxed));
+        let result = std::panic::catch_unwind(|| {
+            let _guard = StopOnUnwind(&stop);
+            panic!("simulated client failure");
+        });
+        assert!(result.is_err());
+        assert!(stop.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn successful_exit_is_separate_from_output_and_readiness_validation() -> Result<()> {
+        let (_temp, run) = setup()?;
+        let mut c = Campaign::new(&run, Path::new("exit"), "scripted")?;
+        let invocation = c.invocation(cmd(["pass"]), "natural-exit", 1., &run.root)?;
+        let captured = invocation.capture(&c.env, Exit::StoppedOrSuccess, None)?;
+        assert_eq!(captured.record["passed"], true);
+        assert_eq!(captured.output.ok().as_deref(), Some("ready"));
+        let bad = c.command(cmd(["nonutf8"]), "malformed", None, 1.);
+        assert!(bad.is_err_and(|e| e.is::<std::io::Error>()));
+        let too_long = c.loopback(
+            cmd(["long"]),
+            "oversized",
+            (Duration::from_secs(1), 2.),
+            false,
+            |_, _| Ok(()),
+        );
+        assert_eq!(
+            too_long.err().map(|e| e.to_string()).as_deref(),
+            Some("oversized server readiness")
+        );
+        Ok(())
     }
     #[test]
     fn offline_scope_tracks_limits_status_and_input_hashes() -> Result<()> {
@@ -213,6 +289,20 @@ mod tests_artifacts {
         Ok(())
     }
     #[test]
+    fn stop_after_worker_exit_is_still_observable() {
+        let stop = offline::stop(false);
+        thread::scope(|scope| {
+            let worker = scope.spawn(|| stop.load(Ordering::Relaxed));
+            assert!(!worker.join().unwrap());
+            stop.store(true, Ordering::Relaxed);
+        });
+        assert_eq!(offline::final_stop(), None);
+        drop(stop);
+        assert_eq!(offline::final_stop(), Some(true));
+        assert_eq!(offline::final_stop(), None);
+    }
+
+    #[test]
     fn offline_loopback_requires_ready_address_and_clean_retirement() -> Result<()> {
         let (_temp, run) = setup()?;
         let mut c = Campaign::new(&run, Path::new("server"), "scripted")?;
@@ -232,6 +322,7 @@ mod tests_artifacts {
                 },
             );
             assert_eq!(result.ok(), matches!(mode, "done" | "stop").then_some(42));
+            assert_eq!(offline::final_stop(), Some(mode != "done"));
         }
         let rows = c.evidence["commands"].as_array().unwrap();
         assert_eq!(rows.len(), 7);

@@ -1,5 +1,88 @@
 # Work remaining after the first review checkpoints
 
+## Tier A fixture and replay checks on 27 December 2026
+
+Starting at `143ec26e`, the macOS and Linux queues examined all **915**
+open decisions in 516 fixture groups. **210 closed** across 72 files,
+bringing the branch to 682 closures since #129. [705 remain open](qualification.md)
+in 408 groups. The source set and all 13,593 decision IDs stayed fixed.
+The other 13,383 records matched after normalizing ledger line numbers.
+
+| New evidence | Decisions | Complete natural outcomes in both builds |
+| --- | ---: | ---: |
+| [Assertion controls](decisions/tooling-observed-tier-a.md) | 126 | 126 |
+| [Bounded iteration](decisions/tooling-loops.md) | 23 | 3 |
+| [Propagation](decisions/tooling-propagation.md) | 61 | 20 |
+| Total | 210 | 149 |
+
+The other 61 rely on bounded iteration or injected errors. Linux supplied
+two quota checks. The macOS queue supplied 208. Across both queues the
+largest contributions were 119 xtask decisions, 34 from the fuzz model
+tests and 27 from the resource workloads. The seven atomic model checks
+exercise single-threaded fixtures. Multithreaded scheduling, native Windows
+execution and delivered C consumers have separate evidence requirements.
+
+### What changed
+
+Fresh macOS observations reached 59 previously unseen open decisions
+in both profiles and lost none. For a match, discovery now tries both
+directions and requires the same operator, arm and detecting test in
+debug and release. An overflow panic in one build cannot stand in for
+an assertion in the other. For errors with only one diagnostic, 31
+bindings use the new [exit control](tooling-review.md). The original
+`?` must return the expected error before the control substitutes a
+different result at the enclosing return boundary.
+
+The loop planner and comparator now share the same admission rule for
+the two socket setup loops. The offline Windows fixture checks the final
+stop flag after the worker joins. The server could otherwise report
+success before an erroneous late stop. In each profile 30 clean runs
+passed and the same 30 fifth-occurrence controls failed by assertion.
+The Unix drain fixture keeps a duplicate writer open until it has checked
+the partial read, then requires EOF after closing the last writer. It
+runs in isolation to avoid unrelated concurrent forks inheriting a writer.
+
+### Verification
+
+On Rust 1.100.0, macOS and Docker Linux arm64 passed debug and release
+observations, inventory tests, plans and audits. The inventories matched
+byte for byte. Each plan checked 6,882 named bindings, replayed 385 pairs
+for the remaining open contracts and rejected 42,855 altered records
+across 8,571 Tier A models. The macOS all-feature workspace passed 1,635
+tests per profile with 21 ignored. Formatting, strict inventory Clippy,
+MSVC inventory test compilation and Linux operational smoke passed.
+
+All 12 pinned campaigns matched discovery. Per profile, macOS replayed
+3,154 assertion controls at 1,992 decisions, 555 loops and 3,796 propagation
+checks. Linux replayed 262 assertion controls at 153 decisions, 15 loops
+and 371 propagation checks. All 210 new rows matched their drafts.
+Both final draft queues were empty. A 20-second baseline timeout and a
+separate child termination by signal 9 invalidated two macOS attempts.
+Cleanup was verified in both cases. The complete rerun passed with the
+same deadlines. The cause of the signal remains unknown.
+
+### Remaining work
+
+The [review queue](tooling-review.md) accounts for each open decision
+once and records 1,410 profile rows. An omission or rejection alone
+cannot qualify a loop or a propagation site. For example, the loop in
+`helper_controls::regular` and the `?` in `quota_host::run` remain open.
+
+| Next action | Decisions | Start with |
+| --- | ---: | --- |
+| Inspect unsuccessful trials | 203 | Local artifact traces, incident handoff and receipt replay |
+| Add missing inputs | 202 | Soak driver, inventory reconciliation and compound faults |
+| Reach unobserved sites | 147 | xtask dispatch, probe byte reads and native compound workloads |
+| Add controls | 127 | Foreign operations, process group memory and compatibility capture |
+| Review target eligibility | 26 | Quota fixture and native faults |
+
+Two [reconciliation cases](../tools/decision-inventory/src/review.rs)
+need feasibility review. At line 594 the scope lookup already matches
+the target, file and owner for well-formed keys. At line 705 the iterator
+receives zero or one row because the helper discards ambiguous results.
+Keep these decisions open pending a reviewed proof or a fixture that
+demonstrates the missing outcome.
+
 ## Tier A model, workload and controller checks on 26 December 2026
 
 Starting at `4c1973e4`, the macOS and Linux queues examined all **1,186**

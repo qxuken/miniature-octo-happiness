@@ -320,7 +320,14 @@ mod offline {
             let _clean = Writable(&root);
             let seed = tmp.0.join("seed");
             fs::File::create_new(&seed).unwrap().set_len(OLD).unwrap();
-            native_failures(&root, &seed, &tmp.0.join("inert"));
+            let receipts =
+                super::super::v::collect(|| native_failures(&root, &seed, &tmp.0.join("inert")));
+            // Seven failures leave an orphan. Check each name and payload
+            // both before and after retry. Two permission cases inspect mode
+            // at each of the same boundaries.
+            receipts.expect("id.len(),32", 14);
+            receipts.expect("snapshot(path).unwrap(),orphan_bytes.as_slice()", 14);
+            receipts.expect("fs::metadata(&case).unwrap().mode()&0o7777,0o500", 4);
             assert_eq!(fs::metadata(seed).unwrap().len(), OLD);
             assert!(root.join("namespace_control").is_file());
             assert!(root.join("control/store.wdb").is_file());
@@ -512,7 +519,10 @@ mod small {
             fs::write(&source, &image).unwrap();
             for initial in [2, 1, 3, 5] {
                 let dir = scratch.0.join(initial.to_string());
-                recovery(&dir, &source, initial);
+                let checks = super::super::v::collect(|| recovery(&dir, &source, initial));
+                // The eight I/O cuts have a known prefix on both crashes.
+                // The allocation refusal has no I/O cut.
+                checks.expect("disk.trace().unwrap(),trace[..=step]", 16);
                 let log = CHECKS.take();
                 let mut expected = vec![];
                 for second in 0..9 {

@@ -685,9 +685,17 @@ mod tests_local {
             writer.write_all(b"ab").unwrap();
             assert!(stream.drain(cap, exclusive).is_ok());
             assert_eq!(stream.count, 2);
+            // Reproduce a descriptor still held by another process before
+            // exec. An empty pipe with a live writer must not report EOF.
+            let last_writer = writer.try_clone().unwrap();
             writer.write_all(b"cd").unwrap();
             drop(writer);
             assert_eq!(stream.drain(cap, exclusive).is_ok(), valid);
+            assert!(!stream.eof);
+            drop(last_writer);
+            if valid {
+                assert!(stream.drain(cap, exclusive).is_ok());
+            }
             assert_eq!(stream.eof, valid);
             assert_eq!(stream.count, prefix.len() as u64);
             assert_eq!(fs::read(&r.stdout).unwrap(), prefix.as_bytes());

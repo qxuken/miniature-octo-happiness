@@ -1,6 +1,115 @@
+// Keep the controller's full 1024-row write and all seven fault schedules.
+// Start with one retained row, isolating the simulated publication from the
+// separate near-cap torn-tail retry. Audit that latter call's inputs here.
+#[cfg(test)]
+use tests_local::{Scalar, audit, prove_publication};
 #[cfg(test)]
 mod tests_local {
     use super::*;
+    pub(super) trait Scalar {
+        fn number(&self) -> weekend_db::Result<u64>;
+    }
+    impl Scalar for Value {
+        fn number(&self) -> weekend_db::Result<u64> {
+            let bits = self.as_u64();
+            assert!(bits.is_ok());
+            bits
+        }
+    }
+
+    thread_local! {
+        static OBSERVED:std::cell::RefCell<Vec<(String,u64,bool)>>=const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    pub(super) fn audit(
+        phase: &str,
+        db: &Database,
+        updates: Updates,
+        _: Duration,
+        inspected: Option<bool>,
+    ) {
+        let c = db.collection_id(1);
+        let old = db.retained_snapshot(1).unwrap();
+        assert_eq!(old.revision(), 2);
+        assert_eq!(old.count(c), Ok(1));
+        assert_eq!(
+            old.get(c, &0u32.to_be_bytes()).unwrap().unwrap().as_u64(),
+            Ok(17)
+        );
+        let head = db.snapshot();
+        assert_eq!(head.revision(), updates.revision());
+        let changed = updates == Updates::First;
+        assert_eq!(head.count(c), Ok(if changed { 1024 } else { 1 }));
+        for key in 0..if changed { 1024u32 } else { 1 } {
+            let row = head.get(c, &key.to_be_bytes()).unwrap().unwrap();
+            let expected = if changed {
+                (65u64 << 32) + u64::from(key)
+            } else {
+                17
+            };
+            assert_eq!(row.as_u64(), Ok(expected));
+        }
+        OBSERVED
+            .with_borrow_mut(|o| o.push((phase.to_owned(), head.revision(), inspected.unwrap())));
+    }
+
+    pub(super) fn prove_publication(
+        image: &[u8],
+        append: &[u8],
+        events: &[IoEvent],
+        first: usize,
+        last: usize,
+    ) {
+        let flushes = events
+            .iter()
+            .enumerate()
+            .filter_map(|(i, e)| (e.kind == IoKind::Sync).then_some(i))
+            .collect::<Vec<_>>();
+        assert_eq!(flushes.len(), 3);
+        assert_eq!((flushes[0], flushes[2]), (first, last));
+        assert!(!append.is_empty());
+        let data = events[..first]
+            .iter()
+            .filter(|e| e.kind == IoKind::Write)
+            .collect::<Vec<_>>();
+        assert_eq!(data[0].offset, image.len() as u64);
+        assert_eq!(data.iter().map(|e| e.len).sum::<usize>(), append.len());
+    }
+
+    #[test]
+    fn every_publication_cut_rechecks_the_head_bookmark_and_witness() {
+        let scratch = crate::tests_local::Scratch::new("bounded-breadth");
+        let file = scratch.0.join("input");
+        let disk = SimulatedDisk::new().unwrap();
+        let db = Database::create_on(disk.clone(), [43; 16], limits(CORE)).unwrap();
+        let c = db.create_collection().unwrap();
+        let mut tx = db.begin();
+        tx.put(c, &0u32.to_be_bytes(), &db.unsigned(17).unwrap())
+            .unwrap();
+        assert_eq!(tx.commit(), Ok(2));
+        drop(tx);
+        assert_eq!(db.retain_snapshot(&db.snapshot()), Ok(1));
+        for rev in 4..=133 {
+            assert_eq!(db.begin().commit(), Ok(rev));
+        }
+        drop(db);
+        fs::write(&file, disk.durable_image().unwrap()).unwrap();
+        simulate(&file);
+        assert_eq!(
+            OBSERVED.take(),
+            [
+                ("acknowledged", 134, true),
+                ("slot_drop", 133, true),
+                ("witness_drop", 134, false),
+                ("append_torn", 133, true),
+                ("slot_before_checksum", 133, true),
+                ("slot_through_checksum", 134, false),
+                ("witness_before_checksum", 134, false),
+                ("witness_through_checksum", 134, true),
+            ]
+            .map(|(phase, rev, witness)| (phase.to_owned(), rev, witness))
+        );
+    }
 
     #[test]
     fn epoch_boundaries_keep_the_last_full_or_single_write() {

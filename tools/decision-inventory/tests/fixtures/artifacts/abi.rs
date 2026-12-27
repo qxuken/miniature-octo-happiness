@@ -1,3 +1,10 @@
+#[cfg(unix)]
+fn supports_linux_replacement() -> bool {
+    os_is("linux") && cfg!(any(target_arch = "x86_64", target_arch = "aarch64"))
+}
+#[cfg(unix)]
+use crate::support::{os_is, win_host};
+
 #[cfg(all(test, unix, any(target_os = "macos", target_os = "linux")))]
 mod tests_artifacts {
     use super::*;
@@ -59,15 +66,62 @@ int wdb_file_create(const uint8_t *p, size_t n, void **out) {
 }
 int wdb_file_open(const uint8_t *p, size_t n, void **out) {
     *out = NULL;
+#ifdef UNSUPPORTED
+    return 20;
+#else
+    if (n == 1 && p && p[0] == 255) return 1;
     if (!created || !p || !n) return 1;
     if (opened) return 6;
     opened = 1; *out = &file; return 0;
+#endif
 }
 int wdb_file_compact(const uint8_t *p, size_t n, uint64_t *before, uint64_t *after) {
+#if defined(UNSUPPORTED) || defined(WINDOWS_FIXTURE)
+    *before = 0; *after = 0;
+    return 20;
+#else
     *before = 8192; *after = 4096;
     return !p || !n || !created || opened;
+#endif
 }
 "#;
+
+    #[test]
+    fn smoke_distinguishes_unsupported_storage_from_a_nonreplaceable_file() -> Result<()> {
+        use crate::support::with_host;
+        let tmp = Scratch::new(&std::env::temp_dir(), "abi-platform")?;
+        let source = tmp.path().join("provider.c");
+        std::fs::write(&source, PROVIDER)?;
+        assert!(smoke(&source, None, None).is_err());
+        let kind = if cfg!(target_os = "macos") {
+            "-dynamiclib"
+        } else {
+            "-shared"
+        };
+        for (mode, os) in [
+            ("-DUNSUPPORTED", "other"),
+            ("-DWINDOWS_FIXTURE", "windows"),
+            ("-DREPLACE", "macos"),
+            ("-DREPLACE", "linux"),
+            ("-Dwdb_abi_version=missing_abi", "missing"),
+        ] {
+            let library = tmp.path().join(format!("{os}.so"));
+            let compiled = std::process::Command::new("cc")
+                .args(["-std=c11", "-fPIC", kind, mode, "-o"])
+                .arg(&library)
+                .arg(&source)
+                .output()?;
+            assert!(compiled.status.success());
+            let probe = |host| with_host(host, || smoke(&library, None, None));
+            if os == "missing" {
+                assert!(probe("macos").is_err());
+            } else {
+                assert!(probe(os).is_ok());
+                assert!(probe(if os == "other" { "windows" } else { "other" }).is_err());
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn smoke_consumer_checks_binary_keys_leases_and_exact_library_identity() -> Result<()> {

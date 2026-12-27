@@ -20,9 +20,92 @@ impl RecordRead for Snapshot<'_> {
     }
 }
 
+#[cfg(all(test, unix))]
+thread_local! { static ITEM: std::cell::Cell<usize> = const { std::cell::Cell::new(LARGE_BYTES) }; }
+#[cfg(all(test, unix))]
+fn item_len() -> usize {
+    ITEM.get()
+}
 #[cfg(test)]
 mod tests_local {
     use super::*;
+    // A skipped list step otherwise reaches a type conversion and
+    // leaves the exact shape disagreement implicit.
+    pub(super) fn first(value: &Value) -> Value {
+        let child = value.list_get(0);
+        assert!(child.is_ok());
+        child.unwrap()
+    }
+    pub(super) fn leaf(value: &Value) -> &[u8] {
+        let leaf = value.as_bytes();
+        assert!(leaf.is_ok());
+        leaf.unwrap()
+    }
+
+    // A sparse tail bounds the number of physical keys needed to hit the
+    // real append limit. The eight bookmarks, one subsequent key, refusal
+    // and all maintenance operations use 64 KiB records and the real file adapter.
+    pub(super) fn padded(path: &Path, limits: Limits) -> weekend_db::Result<Database> {
+        drop(Database::create_file(path, limits)?);
+        let file = fs::OpenOptions::new().write(true).open(path).unwrap();
+        file.set_len((storage::MAX_IMAGE_BYTES - 744 * 1024) as u64)
+            .unwrap();
+        file.sync_all().unwrap();
+        drop(file);
+        Database::open_file(path, limits)
+    }
+    #[test]
+    #[cfg(unix)]
+    fn sparse_tail_rejects_the_tenth_key_and_preserves_all_eight_bookmarks() {
+        let scratch = Scratch::new("reachable-tail");
+        ITEM.set(64 * 1024);
+        large_case(&scratch.0);
+        ITEM.set(LARGE_BYTES);
+        let rows = REPORT.take();
+        assert_eq!(rows.len(), 7);
+        assert!(rows[0].contains(r#""accepted_keys":9,"#));
+        for (n, phase) in [
+            "natural_image_limit",
+            "reopen",
+            "reopen",
+            "reopen",
+            "backup",
+            "restore",
+            "compact",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert!(rows[n].starts_with(&format!(r#"{{"phase":"reachable_{phase}","#)));
+            assert!(rows[n].contains(r#""retained_count":8,"current_count":9,"revision":18,"oracle_kind":"large","oracle_digest":344542965448506556,"#));
+            if (1..=3).contains(&n) {
+                assert!(rows[n].contains(&format!(r#""sample":{},"#, n - 1)));
+            }
+        }
+        for file in [
+            "reachable.wdb",
+            "reachable.backup.wdb",
+            "reachable.restored.wdb",
+        ] {
+            let db = Database::open_file(scratch.0.join(file), limits(LARGE_CORE)).unwrap();
+            assert_eq!(db.snapshot().revision(), 18);
+            assert_eq!(db.retained_snapshot(8).unwrap().revision(), 16);
+            let c = db.collection_id(1);
+            assert!(
+                db.snapshot()
+                    .get(c, &10u64.to_le_bytes())
+                    .unwrap()
+                    .is_none()
+            );
+            assert!(
+                db.retained_snapshot(8)
+                    .unwrap()
+                    .get(c, &9u64.to_le_bytes())
+                    .unwrap()
+                    .is_none()
+            );
+        }
+    }
 
     #[test]
     fn digest_hashes_every_byte_in_current_then_retained_key_order() {

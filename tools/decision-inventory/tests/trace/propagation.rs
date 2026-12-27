@@ -403,7 +403,7 @@ pub(super) fn prepare(
             .collect::<Vec<_>>();
         if let Some(items) = &pinned {
             assert_eq!(items.len(), 1);
-            assert!(items[0].0 == "propagate" || items[0].0.starts_with("later-"));
+            assert!(flow_binding::valid(items[0].0));
             selected = vec![items[0].1.to_owned()];
         } else if selected.is_empty() {
             let test = debug["rows"][d["id"].as_str().unwrap()]["1"]
@@ -445,9 +445,12 @@ pub(super) fn prepare(
         .as_str()
         .unwrap();
     let mut bound = BTreeSet::new();
-    for file in inv["files"].as_object().unwrap().keys().filter(|f| {
-        f.starts_with(prefix) || (target == super::super::FUZZ && super::super::fuzz_include(f))
-    }) {
+    for file in inv["files"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .filter(|f| fixture_module(target, prefix, f))
+    {
         let path = copy.join(file);
         let src = fs::read_to_string(&path).unwrap();
         let mut edit = Instrument {
@@ -519,6 +522,10 @@ pub(super) fn prepare(
                         let error = <toml::de::Error as serde::de::Error>::custom::<&str>;
                         return pair(error("first TOML trial"), error("second TOML trial"));
                     }
+                    if std::any::TypeId::of::<E>() == std::any::TypeId::of::<libloading::Error>() {
+                        use libloading::Error::{DlOpenUnknown, InteriorZeroElements};
+                        return pair(DlOpenUnknown, InteriorZeroElements);
+                    }
                     let [a,b] = crate::replica_progress::replay_pair();
                     pair(a,b)
                 "#
@@ -549,6 +556,7 @@ pub(super) fn prepare(
                     "#
                 }
                 "weekend-db::crdt_policy_migration"
+                | "weekend-resource-envelope::weekend-compound-resource"
                 | "weekend-db::study_progress"
                 | "weekend-db::storage_lifecycle"
                 | "weekend-db::recovery_scale"
@@ -633,6 +641,17 @@ fn verdict(status: &str, err: &str, site: usize, mode: usize) -> bool {
 // A later failure must be distinguishable from the injected error. Bind
 // the diagnostic in the ledger, without storing arbitrary fixture output.
 fn check_flow(status: &str, err: &str, site: usize, mode: usize, binding: &mut String) -> bool {
+    if mode == 3 {
+        let key = format!("WDB_FLOW {site}/3 substituted-at-return");
+        if err.lines().any(|line| line == key) {
+            let normalized = err.replacen(&key, &format!("WDB_FLOW {site}/3 substituted"), 1);
+            if !verdict(status, &normalized, site, mode) {
+                return false;
+            }
+            binding.insert_str(0, "exit-");
+            return true;
+        }
+    }
     if mode == 0 || mode == 2 {
         let prefix = format!("WDB_FLOW {site}/{mode} later ");
         if let Some(raw) = err.lines().find_map(|l| l.strip_prefix(&prefix)) {
@@ -737,6 +756,24 @@ pub(super) fn exercise(
 // The verdict parser and process supervisor must agree. An assertion from the
 // original test, including an unwrap after an unexpected error, cannot stand in
 // for either mutation control.
+#[test]
+fn return_substitution_is_distinct_from_an_operand_fault() {
+    let err = "WDB_REPLAY_APPLIED 5/3\nWDB_FLOW 5/3 substituted-at-return\nassertion failed: WDB_OWNER_RESIDUAL 5/3\n";
+    let mut binding = "propagate".to_owned();
+    for bad in [
+        err.repeat(2),
+        err.replace("5/3", "5/2"),
+        err.replace("RESIDUAL", "OTHER"),
+    ] {
+        assert!(!check_flow("assertion", &bad, 5, 3, &mut binding));
+    }
+    assert!(!check_flow("survived", err, 5, 3, &mut binding));
+    assert_eq!(binding, "propagate");
+    assert!(check_flow("assertion", err, 5, 3, &mut binding));
+    assert_eq!(binding, "exit-propagate");
+    assert!(flow_binding::valid(&binding));
+}
+
 #[test]
 fn only_the_expected_return_and_named_failure_count() {
     let activation = "WDB_REPLAY_APPLIED 12/2\n";
@@ -1076,7 +1113,27 @@ mod standard_errors {
         assert!(pair::<u8, _>(1u8, 1u8).is_none());
         let f = pair::<u8, _>(1u8, 2u8).unwrap();
         assert_eq!(f.labels, ["1", "2"]);
-        assert_eq!((f.expected, f.substituted), (1, 2));
+        assert_eq!((f.expected, f.substituted), (1, Some(2)));
+    }
+
+    #[test]
+    fn single_label_operands_need_a_distinct_return_control() {
+        fn check<E: std::error::Error + 'static>() {
+            let fault = faults::<E>().unwrap();
+            assert!(fault.substituted.is_none());
+            assert_eq!(fault.labels, [fault.expected.to_string(), OTHER.to_owned()]);
+            assert!(later(&fault.labels[0]));
+        }
+        check::<std::path::StripPrefixError>();
+        check::<std::num::TryFromIntError>();
+        check::<std::fmt::Error>();
+        check::<std::env::JoinPathsError>();
+        check::<std::time::SystemTimeError>();
+        check::<std::string::FromUtf16Error>();
+        check::<std::ffi::FromBytesUntilNulError>();
+        assert!(single::<String, _>("").is_none());
+        assert!(single::<String, _>(String::from(OTHER)).is_none());
+        assert!(single::<u8, _>(12u16).is_none());
     }
 
     #[test]
@@ -1084,7 +1141,7 @@ mod standard_errors {
         fn check<E: std::error::Error + 'static>() {
             let pair = faults::<E>().unwrap();
             let errors: [Box<dyn std::error::Error>; 2] =
-                [Box::new(pair.expected), Box::new(pair.substituted)];
+                [Box::new(pair.expected), Box::new(pair.substituted.unwrap())];
             assert_ne!(pair.labels[0], pair.labels[1]);
             assert_eq!(errors.map(|e| e.to_string()), pair.labels);
         }
@@ -1092,8 +1149,9 @@ mod standard_errors {
         check::<std::str::Utf8Error>();
         check::<std::string::FromUtf8Error>();
         check::<std::ffi::NulError>();
+        check::<std::net::AddrParseError>();
         check::<std::io::Error>();
-        assert!(faults::<std::fmt::Error>().is_none());
+        assert!(faults::<()>().is_none());
     }
 }
 

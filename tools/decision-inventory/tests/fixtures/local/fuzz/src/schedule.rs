@@ -80,4 +80,61 @@ mod tests_local {
         let short = v::collect(|| txn_schedule(&[1, 2]));
         short.absent("setup.commit()");
     }
+    #[test]
+    fn commands_choose_the_validation_mode_and_real_transaction_operation() {
+        for (begin, mode) in [(0, "records"), (8, "whole")] {
+            let commands = [
+                [begin, 0, 0],
+                [0x10, 0, 0],
+                [0x20, 2, 42],
+                [0x30, 1, 0],
+                [0x40, 0, 0],
+                [0x50, 0, 0],
+            ];
+            let calls = crate::transcript::collect(|| {
+                let checks = v::collect(|| txn_schedule(commands.as_flattened()));
+                checks.expect("tx.get(id,&[key]).unwrap()", 1);
+                checks.expect("rows(tx.scan(id)", 1);
+                checks.expect("tx.commit(),expected", 1);
+            });
+            assert_eq!(calls, [mode, "put 2"]);
+        }
+    }
+}
+
+mod draft {
+    use super::*;
+    pub(super) fn start<'a>(
+        db: &'a Database,
+        mode: Validation,
+        head: &Catalog,
+        start: usize,
+    ) -> Draft<'a> {
+        let draft = Draft::begin(db, mode, head, start);
+        crate::transcript::record(|| match draft.mode {
+            Validation::WholeDatabase => "whole".into(),
+            Validation::Records => "records".into(),
+        });
+        draft
+    }
+}
+trait Put {
+    fn set(
+        &mut self,
+        id: CollectionId,
+        key: &[u8],
+        value: &weekend_db::Value,
+    ) -> weekend_db::Result<()>;
+}
+impl Put for Transaction<'_> {
+    fn set(
+        &mut self,
+        id: CollectionId,
+        key: &[u8],
+        value: &weekend_db::Value,
+    ) -> weekend_db::Result<()> {
+        let result = self.put(id, key, value);
+        crate::transcript::record(|| format!("put {}", key[0]));
+        result
+    }
 }

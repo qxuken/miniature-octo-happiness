@@ -67,6 +67,15 @@ mod tests_local {
             ]
         );
     }
+    #[test]
+    fn review_checks_the_goal_before_writing() {
+        let enrollment = protocol::Enrollment::parse(
+            OsStr::new("a"),
+            OsStr::new("11111111111111111111111111111111"),
+        )
+        .unwrap();
+        assert_eq!(study::review_goal(enrollment.policy), Ok(()));
+    }
 }
 
 mod recorded {

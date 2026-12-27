@@ -136,8 +136,8 @@ answers a different question. Which inputs reached the source when
 the existing tests and examples ran?
 
 To reproduce the macOS arm64 observation, fetch the locked dependencies
-for the root workspace, decision inventory, fuzz library, SQLite baseline
-and resource envelope first. Use a Git checkout with Rust 1.100.0.
+for the root workspace, decision inventory, fuzz library, SQLite baseline,
+atomic models and resource envelope first. Use a Git checkout with Rust 1.100.0.
 The commands below use only the local Cargo cache.
 
 ```sh
@@ -171,9 +171,10 @@ probes. Each target gets its own edits. The next target starts with the
 original files. The exact-selector test reads source text, so it runs
 only in the unmodified workspace suite. The instrumented run excludes
 constant functions and the child setup inside `pre_exec`. It leaves
-cross-package includes of the fuzz library alone except for the three
-derive modules. For these the runner points the fuzz harness at private
-copies, leaving the proc-macro dependency untouched. Macro expansions, unsupported expressions,
+cross-package includes of the fuzz library alone except for the coordinator
+modules, shared study record and three derive modules. For the derives the
+runner points the fuzz harness at private copies, leaving the proc-macro
+dependency untouched. Macro expansions, unsupported expressions,
 platform-specific paths and unselected binaries can remain unobserved.
 The probes can affect timing and temporary lifetimes. Use the normal
 suite for acceptance and performance measurements.
@@ -332,7 +333,10 @@ would otherwise satisfy the expectation.
 The namespace and packed-image tests each run in a separate process
 during observation. Each starts with a fresh `OnceLock` independent
 of the parallel suite's execution order. The suite excludes these
-two tests and the summary counts each once.
+two tests and the summary counts each once. The nonblocking pipe fixture
+also gets its own process, so a concurrent fork cannot keep its writer
+open. It deliberately holds a second writer, verifies that draining the
+buffer does not signal EOF and checks EOF after the last writer closes.
 
 The lifecycle fixture supplies three real revisions to the example's
 nested verifier, including two retained snapshots. The test dispatch
@@ -350,6 +354,19 @@ eligible for mutation. Raw slice conversion, output pointer checks,
 null tests, copying and destruction remain outside this campaign.
 These tests do not identify a delivered library or verify a C consumer.
 
+### Atomic models and transport setup
+
+The [Loom fixtures](../tools/decision-inventory/tests/fixtures/local/tools/atomic-model/src)
+exercise reservation, budget admission, peak sampling and final-owner
+release in a single model thread. A recorder forwards unconditional
+stores and checks their values independently of the final counters.
+The multithreaded scheduling campaign remains a separate obligation.
+
+Only the pre-worker socket setup loops in the private Rust consumer and
+CRDT migration example are eligible for the additional loop controls.
+The fixtures read back the timeouts on the real loopback endpoints.
+Worker creation, transport operations and joins are outside these controls.
+
 ### Offline controller inputs
 
 The [adapter](../tools/decision-inventory/tests/trace.rs) checks each
@@ -357,6 +374,11 @@ call site's spelling and multiplicity before replacing it in a disposable
 copy. Padding keeps byte offsets fixed, including a trailing `?`. The
 controller and its error handling run with these inputs in both the
 baseline and the changed binary.
+
+The Windows compatibility fixture records the controller's final stop
+flag after the scoped worker joins. A successful server can exit before
+the controller decides whether to stop it. Checking both the server
+report and the final flag catches a late, unwanted stop in either order.
 
 | Controller | Scripted input | What the test checks |
 | --- | --- | --- |
@@ -549,12 +571,17 @@ and a masked pattern produces no observation. A pattern operand can
 only be gated on success. Boolean operands still require inversion.
 The independent plan checks the operator at each position.
 
-For a [match with independent arm bodies](../tools/decision-inventory/tests/trace/redirect.rs),
-`redirect/i` runs the next arm's original expression once when arm `i`
-is selected. The last arm wraps to the first. With at least three arms,
-discovery can also try `previous/i`, which runs the preceding arm's
-expression and wraps from first to last. The ledger records the exact
-direction detected for each arm. A replay uses only that direction.
+For a [match](../tools/decision-inventory/tests/trace/redirect.rs),
+`redirect/i` runs the next independent arm's original expression once
+when arm `i` is selected. The last arm wraps to the first. With at least
+three arms, discovery can also try `previous/i`, which searches backwards.
+Both searches skip bodies that may use any pattern binding. At least
+two independent destinations are required so every arm can change.
+Discovery tries both directions where available. A redirect may trigger
+an overflow panic in debug and reach a fixture assertion in release.
+Selection first intersects the exact operator, arm and detecting test
+across profiles. Only a shared assertion qualifies. The ledger records
+the exact direction for each arm. A replay uses only that direction.
 The scrutinee still runs once. Each test must have witnessed its own
 arm in both profiles. Any arm without a detected control keeps the
 entire decision open. Guards stay with
@@ -614,8 +641,10 @@ the source, observation and runner fingerprints and writes suggestions to
 failed copy before retrying. Keep raw results local. Each family has
 separate checkout, build, supervisor and report paths. Different families
 can run in parallel after both observations finish. Within a single runner,
-up to four workers on macOS and six on Linux draw cases from one queue. All distinct baselines
-finish before mutation begins. Workers serialize the snapshot replay,
+up to four workers on macOS and six on Linux share the regular cases.
+The first worker drains the disk queue before helping with regular cases.
+Cases with any disk-heavy lead stay together on that worker. All distinct
+baselines finish before mutation begins. Workers serialize the snapshot replay,
 repeated hash checks on copied resource proofs, resource
 space tests and native maintenance workloads. The wait happens before launch. Each
 child keeps the same deadline and cleanup checks. This coordination does
@@ -825,7 +854,8 @@ The debug xtask copy optimizes the SHA-256 dependency for large fixtures.
    Require the continuation, the pinned outcome and rejection by the
    return assertion.
 4. Substitute a second error. Require an early return with the second
-   diagnostic and rejection by the same assertion.
+   diagnostic and rejection by the same assertion. The ledger distinguishes
+   a substitution at the operand from one after conversion.
 
 For `propagate` the pinned outcome is success. A fixture may also
 deliberately reject a later step. In that case `later-<sha256>` binds
@@ -861,6 +891,17 @@ standard library. Their full messages must be distinct and nonempty.
 Only an exact match after conversion identifies either error. A later
 failure with the same message as either injected error disqualifies the
 trial.
+
+Some errors, including a failed path prefix check and a narrowing integer
+conversion, have only one diagnostic. The [return control](../tools/decision-inventory/tests/trace/flow_probe.rs)
+uses the same typed operand failure for trials two and four. In trial
+four it requires a real early return with the full original diagnostic,
+then replaces the actual error in the owner's `Result` before the observer
+reads it. A missing error, unsupported owner type, continuation or
+unexpected diagnostic leaves the trial incomplete. `exit-propagate` and
+`exit-later-<sha256>` pin this control separately. These rows establish
+that the return assertion detects substitution after conversion. They
+cannot distinguish two source errors with identical display text.
 
 For a TOML parse error the sentinel includes its full rendered text,
 including the trailing newline. The typed example can inject an engine

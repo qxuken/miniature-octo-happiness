@@ -168,6 +168,8 @@ The macOS pressure controller uses scripted command receipts and private files. 
 | `xtask/src/delivery.rs` | `6fd257af131db1925e24b1ed44752d824be5e615f5f59e8361b184fb372f0d63` |
 | `xtask/src/r1_plan/qualify/dispatch.rs` | `a82765777a30f97159c2507d35c68137c4ae792541c93e9dfb59eb99b2526a4e` |
 | `xtask/src/r1_plan/qualify/worker/hosts.rs` | `82d87aaa74ba5880da85da85ab5efa2ef1089ee5ed08309bfb023bdd5146b620` |
+| `examples/rust_package/src/main.rs` | `d3cf18dc8a86672f871f72e3102b0791ecfb82e7624cdc5f5b81765edd27e045` |
+| `examples/study_progress.rs` | `955a8a62fe2985ff37788d30e93b679137985e9e93ec228a894c8c10c024b8a0` |
 
 | Status | Target | Source span | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -718,3 +720,26 @@ The macOS pressure controller uses scripted command receipts and private files. 
 | E | xtask::xtask | xtask/src/sqlite_baseline.rs:264:9–264:12 | 9176..9179 | for_iteration | run | prefix-0=sqlite_baseline::tests_workloads::alternating_rounds_pin_the_runtime_and_pool_raw_timings |
 | E | xtask::xtask | xtask/src/study_upgrade.rs:387:5–387:8 | 14039..14042 | for_iteration | verify_copy | calls-0-1-3=study_upgrade::tests_local::native_upgrade_binds_the_copied_report_to_both_archives_and_detects_a_changed_binary |
 | E | xtask::xtask | xtask/src/support.rs:287:9–287:12 | 9453..9456 | for_iteration | new | next-1=support::tests_artifacts::scratch_retries_preserve_collisions_and_stop_at_the_attempt_cap |
+| E | incident-recovery-consumer::incident-recovery-consumer | tools/incident-recovery/src/main.rs:46:5–46:8 | 1551..1554 | for_iteration | server | prefix-3=tests_local::observer_reopens_every_member_of_both_families_and_rejects_damaged_header |
+| E | incident-recovery-consumer::incident-recovery-consumer | tools/incident-recovery/src/main.rs:92:5–92:8 | 3055..3058 | for_iteration | journals | prefix-0=tests_local::observer_reopens_every_member_of_both_families_and_rejects_damaged_header |
+| E | incident-recovery-consumer::incident-recovery-consumer | tools/incident-recovery/src/main.rs:147:5–147:8 | 4951..4954 | for_iteration | reopen | prefix-0=tests_local::observer_reopens_every_member_of_both_families_and_rejects_damaged_header |
+| E | incident-recovery-consumer::incident-recovery-consumer | tools/incident-recovery/src/main.rs:180:5–180:8 | 6117..6120 | for_iteration | reopen | prefix-0=tests_local::observer_reopens_every_member_of_both_families_and_rejects_damaged_header |
+| E | incident-recovery-consumer::incident-recovery-consumer | tools/incident-recovery/src/main.rs:222:5–222:8 | 7192..7195 | for_iteration | reopen | prefix-0=tests_local::observer_reopens_every_member_of_both_families_and_rejects_damaged_header |
+| E | incident-recovery-consumer::incident-recovery-consumer | tools/incident-recovery/src/main.rs:223:9–223:12 | 7257..7260 | for_iteration | reopen | prefix-0=tests_local::observer_reopens_every_member_of_both_families_and_rejects_damaged_header |
+| E | private-rust-consumer::private-rust-consumer | examples/rust_package/src/main.rs:42:5–42:8 | 1270..1273 | for_iteration | sync | prefix-0=tests_local::consumer_round_trip |
+| E | weekend-db-fuzz::weekend_db_fuzz | crates/weekend-db-macros/src/model.rs:43:21–43:24 | 1696..1699 | for_iteration | expand | prefix-0=derive::tests_local::reserved_ids_are_retired_in_the_schema_and_removed_when_patching |
+| E | weekend-db-fuzz::weekend_db_fuzz | crates/weekend-db-macros/src/resolution.rs:46:5–46:8 | 1545..1548 | for_iteration | expand | prefix-0=derive::tests_local::both_resolve_annotations_survive_in_the_generated_trait |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/crash.rs:385:9–385:12 | 13310..13313 | for_iteration | commit_crash | calls-0-1-2=crash::tests_local::failed_root_and_witness_barriers_check_exact_persisted_metadata |
+| E | weekend-db::crdt_policy_migration | examples/crdt_policy_migration.rs:139:5–139:8 | 4448..4451 | for_iteration | exchange | prefix-0=tests_local::convergence_scenario |
+| E | weekend-db::crdt_policy_migration | examples/crdt_policy_migration.rs:159:5–159:8 | 5183..5186 | for_iteration | converge | prefix-0=tests_handoff::unfinished_settlements_exhaust_three_rounds_before_a_retry_converges |
+| E | weekend-db::recovery_scale | examples/recovery_scale.rs:30:9–30:12 | 1088..1091 | for_iteration | main | prefix-0=tests_local::scaling_reopens_each_shape |
+| E | weekend-db::study_progress | examples/study_progress.rs:22:5–22:8 | 741..744 | for_iteration | sync | prefix-0=tests_local::convergence_scenario |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/breadth.rs:450:5–450:8 | 15484..15487 | for_iteration | simulate | prefix-0=breadth::tests_local::every_publication_cut_rechecks_the_head_bookmark_and_witness |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/compound.rs:197:9–197:12 | 6219..6222 | for_iteration | verify | prefix-0=space::tests_local::full_check_rejects_a_large_edit_then_advances_one_row |
+| E | weekend-resource-envelope::weekend-resource-envelope | tools/resource-envelope/src/main.rs:34:5–34:8 | 1109..1112 | for_iteration | check_nested | prefix-0=tests_local::nested_pressure_rejects_the_draft_and_compacts_the_other_copy |
+| E | weekend-resource-envelope::weekend-resource-envelope | tools/resource-envelope/src/main.rs:422:5–422:8 | 14498..14501 | for_iteration | large_case | prefix-0=tests_local::sparse_tail_rejects_the_tenth_key_and_preserves_all_eight_bookmarks |
+| E | weekend-resource-envelope::weekend-resource-envelope | tools/resource-envelope/src/main.rs:110:17–110:20 | 3771..3774 | for_iteration | digest | prefix-0=tests_local::bounded_stack_report_keeps_the_first_leaf |
+| E | weekend-sqlite-baseline::weekend-sqlite-baseline | tools/sqlite-baseline/src/main.rs:149:5–149:8 | 5300..5303 | for_iteration | main | prefix-0=sim::exact_history_and_samples_with_and_without_pacing |
+| E | xtask::xtask | xtask/src/maintenance_space.rs:1243:17–1243:20 | 46088..46091 | for_iteration | qualify | prefix-0=maintenance_space::native::tests_workloads::owner_quota_rows_bind_all_three_partial_copies_and_retire_ballast_measurements |
+| E | xtask::xtask | xtask/src/serialization_scale.rs:285:13–285:16 | 9703..9706 | for_iteration | workload | prefix-0=serialization_scale::tests_workloads::paired_driver_replays_all_six_shapes_from_an_archived_revision |
+| E | xtask::xtask | xtask/src/toolchain.rs:161:13–161:16 | 5379..5382 | for_iteration | which | prefix-0=toolchain::tests_artifacts::windows_paths_search_all_declared_extensions_and_use_the_profile_directory |

@@ -1,39 +1,13 @@
 // The adapted owned() uses in-memory pipes, an inert job and a scripted
 // child with no process handle. Only the controller can observe this report.
 #[cfg(unix)]
-pub(crate) use offline::Report;
+pub(crate) use crate::trace_process::Report;
 #[cfg(unix)]
 use offline::{Job, launch};
 #[cfg(unix)]
 mod offline {
     use super::*;
     use std::io::{self, Cursor};
-    #[derive(Default, Debug, serde::Serialize)]
-    pub(crate) struct Report {
-        pub pid: Option<u32>,
-        pub exit: Option<i64>,
-        pub seconds: f64,
-        pub cleanup_verified: bool,
-        pub failure: Option<String>,
-        pub creation_time_100ns: Option<u64>,
-        pub stopped: bool,
-        pub timed_out: bool,
-        pub output_exceeded: bool,
-    }
-    impl Report {
-        pub(crate) fn qualifies(&self, any: bool) -> bool {
-            !self.stopped
-                && self.exit.is_some_and(|n| any || n == 0)
-                && self.cleanup_verified
-                && self.failure.is_none()
-        }
-        pub(crate) fn stopped_cleanly(&self) -> bool {
-            self.stopped
-                && self.exit == Some(JOB_TERMINATION_EXIT.into())
-                && self.cleanup_verified
-                && self.failure.is_none()
-        }
-    }
     pub(super) fn metadata(p: &Path) -> (Vec<u16>, Vec<u16>, u32, u32, u16, u16) {
         let name = match p.to_str() {
             Some("no-root-end") => vec![88],

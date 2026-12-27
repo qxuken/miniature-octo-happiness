@@ -33,6 +33,13 @@ The digest pins its UTF-8 display text. A changing path or process ID
 cannot qualify. Both forms still require the exact injected diagnostic
 when the selected operand fails.
 
+An `exit-` prefix pins the substitution at the owner's return. This
+covers operands with only one diagnostic. The original `?` must return
+the injected error with that exact text before the negative control
+replaces the typed return error. The observer reads the changed result.
+A successful return, continuation or unexpected conversion fails the
+control. Rows without the prefix substitute at the operand.
+
 The negative trials use a constructed error after the operand succeeds.
 They exercise the local conversion and early return. They cannot prove a
 real operation will fail this way, that earlier side effects roll back, or
@@ -173,6 +180,7 @@ For the example and replica progress rows, the controlled error pair uses distin
 | `tools/monthly_workload.rs` | `693a87afddca4922dea6504ce7df666691c991011db24a6d282c1e0470e36ebf` |
 | `xtask/src/interactive.rs` | `e03936f132d64f1765567efc00598e784aadc4aacb71582a69871f3848319208` |
 | `examples/storage_lifecycle.rs` | `4da7d05f6b531ffa74b348fde35e6a235ab7653e7ea239902a5d3073ccc35eb6` |
+| `tools/resource-envelope/src/breadth.rs` | `d2e74da6de36c084220ec8667cd1217d780c6e9b095346fb4d99ec1016173007` |
 
 | Status | Target | Source span | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -4282,3 +4290,64 @@ For the example and replica progress rows, the controlled error pair uses distin
 | E | xtask::xtask | xtask/src/supervise.rs:301:57–301:58 | 8925..8926 | try_propagation | cli | later-8a1954fcc1065a01ae1a6f3527120ea90e3f4bdf262a4a0a0d41374572bee66e=supervise::tests_local::offline_cli_checks_input_errors_and_serializes_each_response |
 | E | xtask::xtask | xtask/src/supervise.rs:302:34–302:35 | 8961..8962 | try_propagation | cli | propagate=supervise::tests_local::offline_cli_checks_input_errors_and_serializes_each_response |
 | E | xtask::xtask | xtask/src/supervise.rs:307:40–307:41 | 9063..9064 | try_propagation | table_cli | propagate=supervise::tests_local::offline_cli_checks_input_errors_and_serializes_each_response |
+| E | weekend-decision-inventory::weekend-decision-inventory | tools/decision-inventory/src/discovery.rs:139:40–139:41 | 4822..4823 | try_propagation | lock_pins | exit-propagate=discovery::tests_local::duplicate_target_names_require_workspace_and_kind_and_stable_sorting |
+| E | weekend-replicate::live_month | apps/weekend-replicate/examples/live_month/native.rs:32:70–32:71 | 1017..1018 | try_propagation | run | propagate=native::tests_local::retained_days_reopen_after_lost_reply_and_final_catch_up |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/breadth.rs:540:25–540:26 | 18226..18227 | try_propagation | sync | propagate=breadth::tests_local::pause_is_consumed_once_and_only_after_a_successful_sync |
+| E | xtask::xtask | xtask/src/abi.rs:318:18–318:19 | 11279..11280 | try_propagation | smoke | propagate=abi::tests_artifacts::smoke_distinguishes_unsupported_storage_from_a_nonreplaceable_file |
+| E | xtask::xtask | xtask/src/abi.rs:107:51–107:52 | 3619..3620 | try_propagation | smoke | propagate=abi::tests_artifacts::smoke_consumer_checks_binary_keys_leases_and_exact_library_identity |
+| E | xtask::xtask | xtask/src/abi.rs:254:14–254:15 | 8844..8845 | try_propagation | smoke | propagate=abi::tests_artifacts::smoke_distinguishes_unsupported_storage_from_a_nonreplaceable_file |
+| E | xtask::xtask | xtask/src/abi.rs:261:14–261:15 | 9144..9145 | try_propagation | smoke | propagate=abi::tests_artifacts::smoke_distinguishes_unsupported_storage_from_a_nonreplaceable_file |
+| E | xtask::xtask | xtask/src/benchmark.rs:196:10–196:11 | 6819..6820 | try_propagation | summarize | exit-propagate=benchmark::tests_workloads::archived_samples_bind_each_raw_stream_and_the_summary_to_the_driver |
+| E | xtask::xtask | xtask/src/clean.rs:10:47–10:48 | 247..248 | try_propagation | no_symlinks | exit-propagate=clean::tests_artifacts::cleanup_requires_owned_directory_ancestors_even_for_an_empty_plan |
+| E | xtask::xtask | xtask/src/coverage.rs:161:36–161:37 | 5144..5145 | try_propagation | coverage_files | exit-propagate=coverage::tests_artifacts::independent_effects_are_calibrated_before_workspace_reporting |
+| E | xtask::xtask | xtask/src/coverage_executables.rs:407:63–407:64 | 15099..15100 | try_propagation | run | exit-propagate=coverage_executables::tests_artifacts::all_eligible_objects_receive_separate_reports_and_preserve_loader_search_order |
+| E | xtask::xtask | xtask/src/coverage_executables.rs:266:37–266:38 | 9528..9529 | try_propagation | execute | exit-propagate=coverage_executables::tests_artifacts::all_eligible_objects_receive_separate_reports_and_preserve_loader_search_order |
+| E | xtask::xtask | xtask/src/coverage_verify.rs:434:32–434:33 | 14929..14930 | try_propagation | target_set | exit-propagate=coverage_verify::tests_artifacts::artifact_selection_requires_the_recorded_file_and_matching_manifest |
+| E | xtask::xtask | xtask/src/coverage_verify.rs:235:46–235:47 | 7924..7925 | try_propagation | inventory | exit-propagate=coverage_verify::tests_artifacts::archived_test_selection_preserves_every_object_but_executes_only_matching_harnesses |
+| E | xtask::xtask | xtask/src/delivery.rs:148:40–148:41 | 5705..5706 | try_propagation | inventory::visit | exit-propagate=delivery::tests_artifacts::inventory_and_verified_package_include_every_payload_at_every_depth |
+| E | xtask::xtask | xtask/src/faults.rs:713:59–713:60 | 24505..24506 | try_propagation | macos_filesystem | exit-propagate=faults::tests_workloads::apple_worker_records_five_modes_without_linux_loader_flags |
+| E | xtask::xtask | xtask/src/maintenance_space.rs:1106:75–1106:76 | 40580..40581 | try_propagation | qualify | propagate=maintenance_space::native::tests_workloads::owner_quota_rows_bind_all_three_partial_copies_and_retire_ballast_measurements |
+| E | xtask::xtask | xtask/src/maintenance_space.rs:1130:18–1130:19 | 41358..41359 | try_propagation | qualify | propagate=maintenance_space::native::tests_workloads::owner_quota_rows_bind_all_three_partial_copies_and_retire_ballast_measurements |
+| E | xtask::xtask | xtask/src/maintenance_space.rs:1131:45–1131:46 | 41405..41406 | try_propagation | qualify | propagate=maintenance_space::native::tests_workloads::owner_quota_rows_bind_all_three_partial_copies_and_retire_ballast_measurements |
+| E | xtask::xtask | xtask/src/maintenance_space.rs:1146:45–1146:46 | 42085..42086 | try_propagation | qualify | propagate=maintenance_space::native::tests_workloads::owner_quota_rows_bind_all_three_partial_copies_and_retire_ballast_measurements |
+| E | xtask::xtask | xtask/src/maintenance_space.rs:1173:57–1173:58 | 42993..42994 | try_propagation | qualify | propagate=maintenance_space::native::tests_workloads::owner_quota_rows_bind_all_three_partial_copies_and_retire_ballast_measurements |
+| E | xtask::xtask | xtask/src/maintenance_space.rs:1194:63–1194:64 | 43839..43840 | try_propagation | qualify | propagate=maintenance_space::native::tests_workloads::owner_quota_rows_bind_all_three_partial_copies_and_retire_ballast_measurements |
+| E | xtask::xtask | xtask/src/maintenance_space.rs:1195:58–1195:59 | 43899..43900 | try_propagation | qualify | propagate=maintenance_space::native::tests_workloads::owner_quota_rows_bind_all_three_partial_copies_and_retire_ballast_measurements |
+| E | xtask::xtask | xtask/src/maintenance_space.rs:1221:45–1221:46 | 44966..44967 | try_propagation | qualify | propagate=maintenance_space::native::tests_workloads::owner_quota_rows_bind_all_three_partial_copies_and_retire_ballast_measurements |
+| E | xtask::xtask | xtask/src/monthly_workload.rs:103:70–103:71 | 3303..3304 | try_propagation | child_max_rss_bytes | exit-propagate=monthly_workload::offline_calendar::tests_local::offline_month_binds_a_prebuilt_binary_and_explicit_server |
+| E | xtask::xtask | xtask/src/msrv.rs:222:6–222:7 | 7095..7096 | try_propagation | run_trace | propagate=msrv::tests_artifacts::windows_trace_binds_the_imported_dll_and_the_optional_odin_identity |
+| E | xtask::xtask | xtask/src/msrv.rs:224:49–224:50 | 7196..7197 | try_propagation | run_trace | propagate=msrv::tests_artifacts::windows_trace_binds_the_imported_dll_and_the_optional_odin_identity |
+| E | xtask::xtask | xtask/src/msrv.rs:225:51–225:52 | 7249..7250 | try_propagation | run_trace | propagate=msrv::tests_artifacts::windows_trace_binds_the_imported_dll_and_the_optional_odin_identity |
+| E | xtask::xtask | xtask/src/notices.rs:93:36–93:37 | 3023..3024 | try_propagation | candidates::walk | exit-propagate=notices::tests_artifacts::aliases_preserve_file_notices_without_following_directory_links |
+| E | xtask::xtask | xtask/src/probe.rs:207:76–207:77 | 6199..6200 | try_propagation | odin | exit-propagate=probe::tests_artifacts::archive_bound_matrix_checks_every_odin_and_wgpu_outcome |
+| E | xtask::xtask | xtask/src/qualification_net.rs:35:17–35:18 | 1057..1058 | try_propagation | loopback_address | propagate=assurance::tests::loopback_ready_exit_stop_and_rejection_record_terminal_state |
+| E | xtask::xtask | xtask/src/quota_writeback.rs:653:28–653:29 | 21201..21202 | try_propagation | qualify_case | exit-propagate=quota_host::tests_local::offline_mapped_append_preserves_revision_three_until_retry_or_witness_repair |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/dispatch/unix.rs:195:50–195:51 | 6150..6151 | try_propagation | collect | propagate=r1_plan::qualify::dispatch::unix::tests_planning::collection_rechecks_both_hosted_compilers_and_refuses_drift_in_the_last_stream |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/dispatch/unix.rs:197:22–197:23 | 6220..6221 | try_propagation | collect | propagate=r1_plan::qualify::dispatch::unix::tests_planning::collection_rechecks_both_hosted_compilers_and_refuses_drift_in_the_last_stream |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/dispatch/unix.rs:198:83–198:84 | 6305..6306 | try_propagation | collect | propagate=r1_plan::qualify::dispatch::unix::tests_planning::collection_rechecks_both_hosted_compilers_and_refuses_drift_in_the_last_stream |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/worker.rs:249:38–249:39 | 7621..7622 | try_propagation | dispatch | later-a42160780f52db694655f631727c85122531e64a814a7f362a4335602032eb35=r1_plan::qualify::worker::tests_planning::new_dispatch_owns_its_attempt_directory_before_admitting_any_worker |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/worker/hosts.rs:197:73–197:74 | 7526..7527 | try_propagation | replay | propagate=r1_plan::qualify::worker::hosts::tests_planning::replay_separates_unix_audits_from_outside_scope_jobs |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/worker/hosts.rs:198:80–198:81 | 7608..7609 | try_propagation | replay | propagate=r1_plan::qualify::worker::hosts::tests_planning::replay_separates_unix_audits_from_outside_scope_jobs |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/worker/hosts.rs:199:70–199:71 | 7680..7681 | try_propagation | replay | propagate=r1_plan::qualify::worker::hosts::tests_planning::replay_separates_unix_audits_from_outside_scope_jobs |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/worker/hosts.rs:202:27–202:28 | 7771..7772 | try_propagation | replay | propagate=r1_plan::qualify::worker::hosts::tests_planning::replay_separates_unix_audits_from_outside_scope_jobs |
+| E | xtask::xtask | xtask/src/replica_progress.rs:418:59–418:60 | 12890..12891 | try_propagation | timestamp | exit-propagate=replica_progress::tests_local::accepted_receipts_need_verified_local_state_and_file_even_without_revisions |
+| E | xtask::xtask | xtask/src/replica_progress.rs:419:56–419:57 | 12948..12949 | try_propagation | timestamp | exit-propagate=replica_progress::tests_local::accepted_receipts_need_verified_local_state_and_file_even_without_revisions |
+| E | xtask::xtask | xtask/src/resource_campaign.rs:268:81–268:82 | 9475..9476 | try_propagation | observe_with | exit-propagate=resource_campaign::reply::tests_local::offline_breadth_files_and_envelope_are_bound_to_their_profile |
+| E | xtask::xtask | xtask/src/resource_probe.rs:179:10–179:11 | 6122..6123 | try_propagation | cache_text | exit-propagate=resource_probe::tests_local::cache_report_emits_every_counter_and_all_four_index_measurements |
+| E | xtask::xtask | xtask/src/resource_probe.rs:190:6–190:7 | 6456..6457 | try_propagation | cache_text | exit-propagate=resource_probe::tests_local::cache_report_emits_every_counter_and_all_four_index_measurements |
+| E | xtask::xtask | xtask/src/rust_source.rs:97:50–97:51 | 3563..3564 | try_propagation | validate_metadata | exit-propagate=rust_source::tests_artifacts::all_registry_roots_are_allowed_without_admitting_the_checkout |
+| E | xtask::xtask | xtask/src/rust_source.rs:258:53–258:54 | 9091..9092 | try_propagation | qualify | exit-propagate=rust_source::tests_artifacts::all_registry_roots_are_allowed_without_admitting_the_checkout |
+| E | xtask::xtask | xtask/src/serialization_scale.rs:293:53–293:54 | 9984..9985 | try_propagation | workload | propagate=serialization_scale::tests_workloads::paired_driver_replays_all_six_shapes_from_an_archived_revision |
+| E | xtask::xtask | xtask/src/source_inventory.rs:92:40–92:41 | 2872..2873 | try_propagation | walk | exit-propagate=source_inventory::tests_local::a_nonregular_entry_with_a_source_extension_is_never_hashed |
+| E | xtask::xtask | xtask/src/study_soak.rs:333:21–333:22 | 10228..10229 | try_propagation | peers | later-ff0f12a0e64f5508f427766569f99e3ae0861f3ae7b26a113984fa0fb65ce5e0=study_soak::tests_artifacts::offline_malformed_addresses_abort_before_the_first_local_edit |
+| E | xtask::xtask | xtask/src/study_soak.rs:129:21–129:22 | 3902..3903 | try_propagation | start | propagate=study_soak::tests_artifacts::offline_restart_keeps_acknowledged_revisions_and_the_full_lesson_set |
+| E | xtask::xtask | xtask/src/supervise.rs:642:85–642:86 | 21400..21401 | try_propagation | group_rss | exit-propagate=supervise::unix::tests_local::linux_rows_account_for_disappearing_processes_and_live_group_pages |
+| E | xtask::xtask | xtask/src/support.rs:340:41–340:42 | 11187..11188 | try_propagation | hash_tree::visit | exit-propagate=support::tests_artifacts::inventories_distinguish_nested_manifests_nonfiles_and_pruned_builds |
+| E | xtask::xtask | xtask/src/support.rs:378:36–378:37 | 12358..12359 | try_propagation | qualification_inventory::walk | exit-later-7f150dbdaf094b6378cc2ef2faff1ecce74ee20348ddc3c742addc571ff7021e=support::tests_artifacts::inventories_distinguish_nested_manifests_nonfiles_and_pruned_builds |
+| E | xtask::xtask | xtask/src/support.rs:286:64–286:65 | 9431..9432 | try_propagation | new | exit-propagate=support::tests_artifacts::bounded_capture_accepts_utf8_values_without_recording_them |
+| E | xtask::xtask | xtask/src/toolchain.rs:222:42–222:43 | 7302..7303 | try_propagation | parse_environment | exit-propagate=toolchain::tests_artifacts::discovery_parses_private_utf16_and_only_plans_packaged_consumers |
+| E | xtask::xtask | xtask/src/trace_process.rs:81:19–81:20 | 2367..2368 | try_propagation | run_stoppable | propagate=trace_process::tests_artifacts::stoppable_admission_runs_before_the_simulated_child |
+| E | xtask::xtask | xtask/src/windows_process.rs:530:6–530:7 | 18901..18902 | try_propagation | volume | exit-later-e5918253d2b712eba71bee2174a1d8b6a89f716b2c06d1df904aa04423005c06=windows_process::tests_artifacts::offline_drive_name_and_sid_validation |
+| E | xtask::xtask | xtask/src/windows_process.rs:536:6–536:7 | 19087..19088 | try_propagation | volume | exit-later-5367d3f56f10865347a58dfdb5b65df9d9657b32b3dfb658d584e0f79b866767=windows_process::tests_artifacts::offline_drive_name_and_sid_validation |
+| E | xtask::xtask | xtask/src/windows_trace.rs:869:68–869:69 | 30106..30107 | try_propagation | native | exit-propagate=windows_trace::tests_artifacts::offline_account_for_staged_sources_and_build_profiles |
+| E | xtask::xtask | xtask/src/windows_volume.rs:136:53–136:54 | 4303..4304 | try_propagation | physical_disk | exit-propagate=windows_volume::tests_artifacts::offline_existing_inputs_and_failed_retirement_are_never_accepted |

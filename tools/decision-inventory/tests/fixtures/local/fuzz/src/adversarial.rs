@@ -31,4 +31,21 @@ mod tests_local {
         let checks = v::collect(|| tree_adversarial_keys(commands.as_flattened()));
         checks.expect("list.list_get(i)", 32 + 32 + 32 + 31 + 31 + 31 + 32);
     }
+    #[test]
+    fn replacing_a_float_hits_the_selected_list_position() {
+        // Selector 2 seeds 33 items. An index argument of 7 addresses item 28.
+        let calls = crate::transcript::collect(|| tree_adversarial_keys(&[2, 0, 3, 7]));
+        assert_eq!(calls, ["replace 28"]);
+    }
+}
+
+trait Replacement {
+    fn set_item(&self, index: usize, value: &Value) -> weekend_db::Result<Value>;
+}
+impl Replacement for Value {
+    fn set_item(&self, index: usize, value: &Value) -> weekend_db::Result<Value> {
+        let result = self.list_set(index, value);
+        crate::transcript::record(|| format!("replace {index}"));
+        result
+    }
 }

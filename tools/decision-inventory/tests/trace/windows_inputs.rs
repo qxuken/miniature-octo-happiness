@@ -54,6 +54,7 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
                 ("trace_process::write_proof(", "offline::save(", 1),
                 ("trace_process::run_stoppable(", "offline::server(", 1),
                 ("trace_process::run(", "offline::invoke(", 1),
+                ("AtomicBool::new(false)", "offline::stop(false)", 1),
             ],
         ),
         PROCESS => (
@@ -360,5 +361,75 @@ fn reader_inputs_only_change_thread_and_deadline_boundaries() {
     ] {
         let stale = source.replacen(token, "changed", 1);
         assert!(std::panic::catch_unwind(|| adapt(PROCESS, &stale)).is_err());
+    }
+}
+
+// A second scripted input for the macOS maintenance transcript. Keep
+// the native quota provider, account tools and volume entry points gated.
+// Only the existing controller sees an inert per-owner space allowance.
+pub(super) fn quota_transcript(src: &str) -> String {
+    let (head, rest) = src.split_once("    fn qualify(").unwrap();
+    let (controller, tail) = rest.split_once("    pub fn run(run:").unwrap();
+    let mut body = controller.to_owned();
+    for (old, new, count) in [
+        (
+            "#[cfg(windows)]\n            let after_reopen = {",
+            "let after_reopen = if owner_mode(){",
+            1,
+        ),
+        (
+            "};\n            #[cfg(target_os = \"macos\")]\n            let after_reopen = {",
+            "} else {",
+            1,
+        ),
+        (
+            "#[cfg(target_os = \"macos\")]\n        let quota_active = false;",
+            "#[cfg(any())] let quota_active = false;",
+            1,
+        ),
+        ("#[cfg(windows)]", "#[cfg(test)]", 7),
+        ("fixture.owner_quota", "owner_mode()", 1),
+        ("OwnerQuota::", "QuotaInput::", 2),
+    ] {
+        assert_eq!(body.matches(old).count(), count, "{old}");
+        assert!(new.len() <= old.len());
+        body = body.replace(old, &format!("{new:width$}", width = old.len()));
+    }
+    let mut out = format!("{head}    fn qualify({body}    pub fn run(run:{tail}");
+    for (old, new, count) in [
+        ("PROFILE.replaces_source(", "style().replaces_source(", 2),
+        ("profile: PROFILE,", "profile: style(),", 1),
+        ("match PROFILE {", "match style() {", 1),
+        (
+            "#[cfg(windows)]\n        let scope = if opts.owner_quota {",
+            "#[cfg(test)]   \n        let scope = if owner_mode()    {",
+            1,
+        ),
+    ] {
+        assert_eq!(out.matches(old).count(), count, "{old}");
+        assert!(new.len() <= old.len());
+        out = out.replace(old, &format!("{new:width$}", width = old.len()));
+    }
+    assert_eq!(out.len(), src.len());
+    assert!(out.match_indices('?').eq(src.match_indices('?')));
+    out
+}
+
+#[test]
+fn simulated_allowance_only_enters_the_maintenance_controller() {
+    let original = include_str!("../../../../xtask/src/maintenance_space.rs");
+    let src = super::maintenance_transcript(original);
+    let out = quota_transcript(&src);
+    assert!(syn::parse_file(&out).is_ok());
+    assert!(out.contains("#[cfg(windows)]\n    impl OwnerQuota"));
+    assert!(out.contains("#[cfg(windows)]\n            windows_volume::with_volume("));
+    assert!(out.contains("QuotaInput::setup("));
+    for name in [
+        "fixture.owner_quota",
+        "OwnerQuota::setup(",
+        "PROFILE.replaces_source(",
+    ] {
+        let drift = src.replacen(name, "changed", 1);
+        assert!(std::panic::catch_unwind(|| quota_transcript(&drift)).is_err());
     }
 }

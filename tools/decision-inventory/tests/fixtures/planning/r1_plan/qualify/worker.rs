@@ -1,5 +1,5 @@
 #[cfg(test)]
-mod tests_planning {
+pub(super) mod tests_planning {
     use super::super::MANIFEST;
     use super::*;
     use crate::{assurance, support::Scratch};
@@ -69,7 +69,7 @@ mod tests_planning {
         write(
             "rustc-version",
             json!(["rustc", "+1.100.0", "-vV"]),
-            COMPILER,
+            evidence["rustc"].as_str().unwrap(),
             false,
         );
         write(
@@ -108,9 +108,171 @@ mod tests_planning {
         evidence["cancelled"] = json!(false);
         evidence["git_identity_available"] = json!(true);
         evidence["profile"] = json!("debug");
-        evidence["selection"] = json!({"host_os":"linux","prefixes":[],"shard_index":0,"shard_count":1,
+        let os = if evidence["rustc"].as_str().unwrap().contains("apple-darwin") {
+            "macos"
+        } else {
+            "linux"
+        };
+        evidence["selection"] = json!({"host_os":os,"prefixes":[],"shard_index":0,"shard_count":1,
             "matching_cases":["r1-check"],"selected_cases":["r1-check"]});
         fs::write(dir.join("evidence.json"), evidence.to_string()).unwrap();
+    }
+
+    // Shared input for both archive and hosted replay. Only local runs
+    // have an attempt seal. The hosted collection has its own inventory pins.
+    pub(in crate::r1_plan::qualify) fn platform_pair(
+        src: &Path,
+        input: &Path,
+        hosted: bool,
+    ) -> Result<(Files, String, BTreeMap<String, String>)> {
+        use crate::r1_plan::git;
+        let case = json!({"name":"r1-check","file":"src/lib.rs","old":"true","new":"false",
+            "test":"verify","exact_test":"verify","target":"--lib","occurrence":1,
+            "matches":null,"package":"weekend-db","manifest":null});
+        let registry =
+            json!({"source_commit":"b".repeat(40),"source_sha256":"c".repeat(64),"cases":[case]})
+                .to_string();
+        fs::create_dir_all(src.join("xtask/tests"))?;
+        fs::write(src.join("xtask/tests/mutations.json"), &registry)?;
+        let revision = if hosted {
+            "d".repeat(40)
+        } else {
+            git(src, &["init", "-q"])?;
+            git(src, &["add", "-f", "."])?;
+            git(
+                src,
+                &[
+                    "-c",
+                    "user.email=t@localhost",
+                    "-c",
+                    "user.name=Fixture",
+                    "-c",
+                    "commit.gpgSign=false",
+                    "commit",
+                    "-qm",
+                    "receipt input",
+                ],
+            )?;
+            git(src, &["rev-parse", "HEAD"])?.trim().to_owned()
+        };
+        let manifest = json!({"r1":{"registry_sha256":digest(registry.as_bytes()),"windows_publication":{"required":true}},"coverage":{"required":false}});
+        let mut files = Files::from([(MANIFEST.to_owned(), manifest.to_string().into_bytes())]);
+        let plan = digest(&files[MANIFEST]);
+        let mut matrix = vec![];
+        let mut pins = BTreeMap::new();
+        for (name, os, label) in [
+            ("mac", "macos", "macos-latest"),
+            ("linux", "linux", "ubuntu-latest"),
+        ] {
+            let compiler = if name == "mac" {
+                COMPILER.replace("unknown-linux-gnu", "apple-darwin")
+            } else {
+                COMPILER.to_owned()
+            };
+            let identity = json!({"source":revision,"copied_source_sha256":{"xtask/tests/mutations.json":digest(registry.as_bytes())},
+                "source_hashes":assurance::snapshot(src)?,"rustc":compiler,"runner_sha256":digest(name.as_bytes())});
+            let list = format!("{label}-0.txt");
+            files.insert(list.clone(), LIST.as_bytes().to_vec());
+            matrix.push(json!({"os":label,"profile":"debug","shard":0,"list":list}));
+            if hosted {
+                let artifact = format!("r1-{label}-debug-0-1");
+                let parent = input.join(&artifact);
+                let worker = parent.join("mutations");
+                fs::create_dir_all(&worker)?;
+                fs::write(parent.join("selected.txt"), LIST)?;
+                emit(&worker, identity, case.clone(), true);
+                let hashes = qualification_inventory(&parent, &[])?;
+                let lines = hashes
+                    .iter()
+                    .map(|(file, hash)| format!("{hash}  {file}\n"))
+                    .collect::<String>();
+                pins.insert(artifact, digest(lines.as_bytes()));
+            } else {
+                let name_job = format!("{label}-0-debug");
+                let host = input.join(name);
+                let dir = host.join("receipts").join(&name_job).join("1");
+                let worker = dir.join("worker");
+                fs::create_dir_all(&worker)?;
+                fs::write(input.join(format!("{name}-runner")), name)?;
+                let key = json!({"job":name_job,"plan_sha256":plan,"number":1,"device":input.metadata()?.dev(),"case_sha256":digest(LIST.as_bytes())});
+                fs::write(
+                    dir.join("attempt.json"),
+                    json!({"identity":key}).to_string(),
+                )?;
+                fs::write(dir.join("cases.txt"), LIST)?;
+                emit(&worker, identity.clone(), case.clone(), false);
+                let job = Job {
+                    name: name_job.clone(),
+                    list: LIST,
+                    release: false,
+                };
+                let local = receipt::Replay {
+                    source: identity,
+                    host: os,
+                    registry: &registry,
+                    hosted: false,
+                };
+                let bytes = seal(&dir, &key, &job, &local)?;
+                fs::write(dir.join("complete.json"), &bytes)?;
+                let report = json!({"scope":"selected local R1 jobs only","host":label,"revision":revision,"planned":1,
+                    "job_filter":null,"complete":true,"plan_sha256":plan,"rejected":{},"verified":{(name_job):{"attempt":1,"sha256":digest(&bytes)}}});
+                let audited = format!("{report:#}\n");
+                fs::write(host.join("audited.json"), &audited)?;
+                pins.insert(name.to_owned(), digest(audited.as_bytes()));
+            }
+        }
+        matrix.push(json!({"os":"windows-latest","profile":"release","shard":1}));
+        files.insert(
+            "matrix.json".into(),
+            json!({"include":matrix}).to_string().into_bytes(),
+        );
+        Ok((files, revision, pins))
+    }
+
+    #[test]
+    fn new_dispatch_owns_its_attempt_directory_before_admitting_any_worker() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "dispatch-admission")?;
+        let root = tmp.path().join("tree");
+        let revision = super::super::tests_planning::tree(&root, true);
+        let plan = tmp.path().join("plan");
+        let candidate = || Candidate {
+            revision: revision.clone(),
+            base: None,
+        };
+        let files = schedule(&root, &candidate())?;
+        super::super::save(&plan, &files)?;
+        let runs = tmp.path().join("runs");
+        // A changed checkout rejects before any worker can start.
+        fs::write(root.join("xtask/tests/mutations.json"), r#"{"cases":[]}"#)?;
+        let run = Run::new(root);
+        let start = || {
+            execute(
+                &run,
+                Execute {
+                    options: Options {
+                        candidate: candidate(),
+                        plan: plan.clone(),
+                        plan_sha256: digest(&files[MANIFEST]),
+                        runs: runs.clone(),
+                        job: None,
+                    },
+                    resume: false,
+                    retry_reason: None,
+                },
+            )
+        };
+        assert_eq!(
+            start().err().map(|e| e.to_string()).as_deref(),
+            Some("run from a clean checkout of the planned commit")
+        );
+        assert_eq!(fs::read_dir(&runs)?.count(), 0);
+        fs::write(runs.join("existing"), "reserved")?;
+        assert!(start().is_err_and(|e| {
+            e.downcast_ref::<std::io::Error>()
+                .is_some_and(|e| e.kind() == std::io::ErrorKind::AlreadyExists)
+        }));
+        assert_eq!(fs::read_to_string(runs.join("existing"))?, "reserved");
+        Ok(())
     }
 
     #[test]

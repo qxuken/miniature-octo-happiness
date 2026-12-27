@@ -257,7 +257,13 @@ mod tests_local {
         }
         let args = [std::ffi::OsString::from(op)];
         super::std::env::KIND.set(Some(kind));
-        run(dir, &source, "space-retry", &args);
+        let checks = super::v::collect(|| run(dir, &source, "space-retry", &args));
+        let slot = "inspection,Err(Error::Corrupt)";
+        if kind == "writeback-slot" {
+            checks.expect(slot, 1);
+        } else {
+            checks.absent(slot);
+        }
         if let Some(file) = &partial {
             assert_eq!(fs::read(file).unwrap(), [0u8; 4096]);
         }
@@ -322,6 +328,12 @@ mod tests_local {
     fn ready_directory_allows_exchange_and_cleanup_without_capacity_pressure() {
         for mode in ["space-exchange", "space-cleanup"] {
             let scratch = Scratch::new("space-ready");
+            let (phase, stage) = if mode == "space-cleanup" {
+                ("cleanup", "cleanup")
+            } else {
+                ("exchange", "exchange-completed")
+            };
+            let pid = std::process::id();
             let (source, compacted) = pair(&scratch);
             super::std::env::KIND.set(Some("enospc"));
             run(
@@ -331,6 +343,12 @@ mod tests_local {
                 &["compact".into(), scratch.0.clone().into_os_string()],
             );
             super::std::env::KIND.set(None);
+            let lines = super::STAGES.take();
+            assert_eq!(lines.len(), 2);
+            assert_eq!(lines[0], format!("ready {phase} {pid}"));
+            assert!(lines[1].starts_with(&format!(
+                r#"{{"stage":"{stage}","operation":"compact","pid":{pid},"#
+            )));
             assert_eq!(fs::read(&source).unwrap(), compacted);
             assert_eq!(
                 names(&scratch.0),
@@ -608,3 +626,18 @@ mod fs {
         result
     }
 }
+
+// Capture the controller's own ready and completion records. A successful
+// compacted file by itself does not distinguish the two wait points.
+#[cfg(all(test, target_os = "macos"))]
+::std::thread_local! {
+    static STAGES: ::std::cell::RefCell<Vec<String>> = const { ::std::cell::RefCell::new(Vec::new()) };
+}
+#[cfg(all(test, target_os = "macos"))]
+macro_rules! emit_stage {
+    ($($arg:tt)*) => {
+        STAGES.with_borrow_mut(|log| log.push(format!($($arg)*)))
+    };
+}
+#[cfg(all(test, target_os = "macos"))]
+use emit_stage as println;

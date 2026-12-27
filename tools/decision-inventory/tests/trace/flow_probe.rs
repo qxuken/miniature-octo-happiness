@@ -42,7 +42,9 @@ fn error<E: 'static>(text: &'static str) -> Option<E> {
 // after the owner's conversion, and reject collisions with a later failure.
 struct Faults<E> {
     expected: E,
-    substituted: E,
+    // None means the operand has a single diagnostic. In this case only
+    // the already converted error of the owner can be substituted.
+    substituted: Option<E>,
     labels: [String; 2],
 }
 
@@ -59,10 +61,23 @@ fn pair<E: 'static, T: Display + 'static>(expected: T, substituted: T) -> Option
     };
     Some(Faults {
         expected: convert(expected)?,
-        substituted: convert(substituted)?,
+        substituted: Some(convert(substituted)?),
         labels,
     })
 }
+
+fn single<E: 'static, T: Display + 'static>(fault: T) -> Option<Faults<E>> {
+    let label = fault.to_string();
+    if !later(&label) {
+        return None;
+    }
+    Some(Faults {
+        expected: *(Box::new(fault) as Box<dyn Any>).downcast::<E>().ok()?,
+        substituted: None,
+        labels: [label, OTHER.into()],
+    })
+}
+
 fn faults<E: 'static>() -> Option<Faults<E>> {
     use std::any::TypeId;
     let ty = TypeId::of::<E>();
@@ -96,9 +111,45 @@ fn faults<E: 'static>() -> Option<Faults<E>> {
         };
         return pair(invalid(13), invalid(23));
     }
+    if ty == TypeId::of::<std::net::AddrParseError>() {
+        return pair(
+            "x".parse::<std::net::SocketAddrV4>().unwrap_err(),
+            "x".parse::<std::net::SocketAddrV6>().unwrap_err(),
+        );
+    }
+    if ty == TypeId::of::<std::path::StripPrefixError>() {
+        return single(
+            std::path::Path::new("child")
+                .strip_prefix("parent")
+                .unwrap_err(),
+        );
+    }
+    if ty == TypeId::of::<std::num::TryFromIntError>() {
+        return single(u8::try_from(256u16).unwrap_err());
+    }
+    if ty == TypeId::of::<std::fmt::Error>() {
+        return single(std::fmt::Error);
+    }
+    if ty == TypeId::of::<std::env::JoinPathsError>() {
+        return single(std::env::join_paths(["a:\"b"]).unwrap_err());
+    }
+    if ty == TypeId::of::<std::time::SystemTimeError>() {
+        let epoch = std::time::UNIX_EPOCH;
+        return single(
+            epoch
+                .duration_since(epoch + std::time::Duration::from_secs(1))
+                .unwrap_err(),
+        );
+    }
+    if ty == TypeId::of::<std::string::FromUtf16Error>() {
+        return single(String::from_utf16(&[0xD800]).unwrap_err());
+    }
+    if ty == TypeId::of::<std::ffi::FromBytesUntilNulError>() {
+        return single(std::ffi::CStr::from_bytes_until_nul(b"x").unwrap_err());
+    }
     Some(Faults {
         expected: error(EXPECTED)?,
-        substituted: error(OTHER)?,
+        substituted: Some(error(OTHER)?),
         labels: [EXPECTED.into(), OTHER.into()],
     })
 }
@@ -118,6 +169,7 @@ pub struct Frame {
     selected: Cell<Option<(usize, usize)>>,
     continued: Cell<bool>,
     labels: Cell<Option<[String; 2]>>,
+    substitute_return: Cell<bool>,
 }
 impl<T, E: 'static> Operand for Result<T, E> {
     fn inject(self, frame: &Frame, site: usize) -> Self {
@@ -142,7 +194,13 @@ impl<T, E: 'static> Operand for Result<T, E> {
             0 => self,
             1 => failed,
             2 => failed.or(self),
-            3 => failed.map_err(|_| fault.substituted),
+            3 => match fault.substituted {
+                Some(other) => Err(other),
+                None => {
+                    frame.substitute_return.set(true);
+                    failed
+                }
+            },
             _ => unreachable!(),
         }
     }
@@ -156,10 +214,21 @@ impl<T> Operand for Option<T> {
 
 pub trait Outcome {
     fn message(&self) -> Option<String>;
+    fn substitute(&mut self) -> bool {
+        false
+    }
 }
-impl<T, E: Display> Outcome for Result<T, E> {
+impl<T, E: Display + 'static> Outcome for Result<T, E> {
     fn message(&self) -> Option<String> {
         self.as_ref().err().map(ToString::to_string)
+    }
+    fn substitute(&mut self) -> bool {
+        let Err(actual) = self else { return false };
+        let Some(other) = error(OTHER) else {
+            return false;
+        };
+        *actual = other;
+        true
     }
 }
 impl<T> Outcome for Option<T> {
@@ -172,7 +241,7 @@ fn later(message: &str) -> bool {
     !message.trim().is_empty() && !message.contains(EXPECTED) && !message.contains(OTHER)
 }
 
-struct Returned(usize, usize, bool, Option<String>);
+struct Returned(usize, usize, bool, Option<String>, bool);
 
 // Preserve the callback verdict at its own return, but let its controller
 // retire any helper before delivering the verdict to the fixture.
@@ -200,11 +269,20 @@ impl Frame {
     pub fn callback<T: Outcome>(&self, pending: &Pending, result: T) -> T {
         self.record(result, Some(pending))
     }
-    fn record<T: Outcome>(&self, result: T, pending: Option<&Pending>) -> T {
+    fn record<T: Outcome>(&self, mut result: T, pending: Option<&Pending>) -> T {
         if let Some((site, mode)) = self.selected.get() {
             let continued = self.continued.get();
             let [expected, substituted] = self.labels.take().unwrap();
-            let message = result.message().map(|s| {
+            // For a single-label error, first require the real early
+            // return through ?. Change the typed result, never its log.
+            let at_return = self.substitute_return.get();
+            let valid = !at_return
+                || (!continued
+                    && result.message().as_ref() == Some(&expected)
+                    && result.substitute());
+            // Unsupported conversions must still stop at this boundary,
+            // with no diagnostic that could be credited as a substitution.
+            let message = result.message().filter(|_| valid).map(|s| {
                 if s == expected {
                     EXPECTED.to_owned()
                 } else if s == substituted {
@@ -214,7 +292,7 @@ impl Frame {
                 }
             });
             if mode != 0 {
-                let event = Returned(site, mode, continued, message);
+                let event = Returned(site, mode, continued, message, at_return);
                 if let Some(pending) = pending {
                     assert!(pending.0.replace(Some(event)).is_none());
                     return result;
@@ -253,13 +331,14 @@ pub fn fixture<T: Completion>(body: impl FnOnce() -> T + std::panic::UnwindSafe)
         Ok(v) => return v,
         Err(e) => e,
     };
-    let Returned(site, mode, continued, message) = *failure
+    let Returned(site, mode, continued, message, at_return) = *failure
         .downcast::<Returned>()
         .unwrap_or_else(|other| resume_unwind(other));
     let observed = match (continued, message.as_deref()) {
         (true, None) => "continued".to_owned(),
         (true, Some(m)) if later(m) => format!("later {m:?}"),
         (false, Some(EXPECTED)) => "propagated".to_owned(),
+        (false, Some(OTHER)) if at_return => "substituted-at-return".to_owned(),
         (false, Some(OTHER)) => "substituted".to_owned(),
         _ => "other".to_owned(),
     };

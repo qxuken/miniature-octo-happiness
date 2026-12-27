@@ -39,6 +39,26 @@ mod tests_local {
         let calls = crate::transcript::collect(|| register_causality(commands.as_flattened()));
         assert_eq!(calls, ["reopen 1", "reopen 0", "reopen 0", "reopen 1"]);
     }
+    #[test]
+    fn two_unrelated_events_compare_actors_before_either_is_superseded() {
+        let events = [0, 1].map(|actor| Event {
+            field: 0,
+            actor,
+            sequence: 1,
+            value: 7,
+            observed: BTreeSet::new(),
+        });
+        let mut knowledge = Knowledge::default();
+        knowledge.0[0].extend([0, 1]);
+        let c = v::collect(|| assert_eq!(knowledge.visible(0, &events), [0, 1]));
+        c.expect("events[live[0]].actor", 1);
+    }
+
+    #[test]
+    fn resolving_fields_does_not_reopen_either_peer_until_final_recovery() {
+        let calls = crate::transcript::collect(|| register_causality(&[12, 0, 0]));
+        assert_eq!(calls, ["reopen 0", "reopen 1"]);
+    }
 }
 
 fn reload(databases: &mut [Database; 2], disks: &[SimulatedDisk; 2], actor: usize) {

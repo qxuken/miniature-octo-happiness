@@ -303,7 +303,12 @@ cp "$FIXTURES/emit" "$2/release/weekend-serialization-scale"
                     .success()
             );
         };
-        git(&["add", "src/storage"]);
+        // A successful full run must report the archived Cargo input.
+        // Its digest should not depend on the temporary checkout path.
+        let config = root.join(".cargo/config.toml");
+        fs::create_dir_all(config.parent().unwrap()).unwrap();
+        fs::write(&config, "[net]\noffline=true\n").unwrap();
+        git(&["add", "src/storage", ".cargo/config.toml"]);
         git(&[
             "-c",
             "user.name=fixture",
@@ -389,6 +394,12 @@ exec /bin/sleep 0.15
         assert_eq!(
             proof["run_evidence_sha256"],
             sha(&output.join("run/evidence.json")).unwrap()
+        );
+        let worker = delivery::read_json(&output.join("run/evidence.json")).unwrap();
+        let archived = output.join("source/.cargo/config.toml");
+        assert_eq!(
+            worker["cargo_configuration_sha256"][archived.to_str().unwrap()],
+            sha(&config).unwrap()
         );
         let runs = proof["workload"]["runs"].as_array().unwrap();
         assert_eq!(runs.len(), 12);

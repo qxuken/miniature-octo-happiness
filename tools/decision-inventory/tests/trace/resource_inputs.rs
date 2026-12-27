@@ -184,3 +184,72 @@ fn namespace_adapter_preserves_the_controller_and_rejects_an_extra_launch() {
         );
     }
 }
+
+// These private observers forward the original operation and verify the
+// result at the call site. A missing element can otherwise be overwritten
+// by a later write or first noticed by an unrelated unwrap.
+pub(super) fn monitored(file: &str, src: &str) -> Option<String> {
+    let edits: &[(&str, &str, usize)] = match file {
+        "tools/atomic-model/src/budget.rs" | "tools/atomic-model/src/ffi.rs" => &[(
+            ".store(next, Ordering::Relaxed)",
+            ".write(next, Ordering::Relaxed)",
+            1,
+        )],
+        "tools/sqlite-baseline/src/main.rs" => &[
+            ("observed.remove(&key)", "observed.claim(&key)", 1),
+            ("seed.commit().unwrap()", "seed.submit(&db,work)", 1),
+        ],
+        "tools/resource-envelope/src/breadth.rs" => &[
+            (
+                "state(phase, &db, updates,",
+                "audit(phase, &db, updates,",
+                1,
+            ),
+            ("retry_torn_append(&image,", "prove_publication(&image,", 1),
+            ("value.as_u64()", "value.number()", 1),
+        ],
+        _ => return None,
+    };
+    let mut out = src.to_owned();
+    for &(from, to, n) in edits {
+        assert_eq!(out.matches(from).count(), n, "{file} {from}");
+        assert!(to.len() <= from.len());
+        out = out.replace(from, &format!("{to:width$}", width = from.len()));
+    }
+    Some(out)
+}
+
+#[test]
+fn comparison_and_model_observers_reject_drift() {
+    for (file, src, token) in [
+        (
+            "tools/resource-envelope/src/breadth.rs",
+            include_str!("../../../../tools/resource-envelope/src/breadth.rs"),
+            "retry_torn_append(&image,",
+        ),
+        (
+            "tools/atomic-model/src/budget.rs",
+            include_str!("../../../../tools/atomic-model/src/budget.rs"),
+            ".store(next,",
+        ),
+        (
+            "tools/atomic-model/src/ffi.rs",
+            include_str!("../../../../tools/atomic-model/src/ffi.rs"),
+            ".store(next,",
+        ),
+        (
+            "tools/sqlite-baseline/src/main.rs",
+            include_str!("../../../../tools/sqlite-baseline/src/main.rs"),
+            "observed.remove(",
+        ),
+    ] {
+        let out = monitored(file, src).unwrap();
+        assert_eq!(src.len(), out.len());
+        for token in ["\n", "if ", "let ", "for ", "?"] {
+            assert!(src.match_indices(token).eq(out.match_indices(token)));
+        }
+        assert!(
+            std::panic::catch_unwind(|| monitored(file, &src.replace(token, "changed"))).is_err()
+        );
+    }
+}

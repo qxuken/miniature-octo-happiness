@@ -15,6 +15,8 @@ use syn::visit::Visit;
 
 #[path = "diagnostics.rs"]
 mod diagnostics;
+#[path = "flow_binding.rs"]
+pub(super) mod flow_binding;
 #[path = "loop_binding.rs"]
 pub(super) mod loop_binding;
 #[path = "loops.rs"]
@@ -182,6 +184,19 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
         }
     }
     match target {
+        "weekend-atomic-model::weekend-atomic-model" => {
+            test.split("::").any(|part| part == "tests_local")
+                && matches!(
+                    (file, owner),
+                    ("tools/atomic-model/src/main.rs", "drop_owner")
+                        | ("tools/atomic-model/src/ffi.rs", "reserve")
+                )
+        }
+        "weekend-atomic-model::budget" => {
+            test.starts_with("tests_local::")
+                && file == "tools/atomic-model/src/budget.rs"
+                && matches!(owner, "admit" | "usage")
+        }
         "weekend-replicate::live_month" => {
             file == "apps/weekend-replicate/examples/live_month/native.rs"
                 && test.starts_with("native::tests_local::")
@@ -201,7 +216,10 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                 && test == "tests_local::consumer_round_trip"
         }
         "monthly-workload::monthly-workload" => {
-            file == "tools/monthly_workload.rs" && test.starts_with("tests_local::")
+            (file == "tools/monthly_workload.rs" && test.starts_with("tests_local::"))
+                || (file == "examples/support/study.rs"
+                    && owner == "resolve_goal"
+                    && test == "tests_local::review_checks_the_goal_before_writing")
         }
         "weekend-serialization-scale::cache-forks" => {
             file == "tools/serialization-scale/examples/cache-forks.rs"
@@ -212,7 +230,13 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                 return file == "tools/soak/src/main.rs"
                     && matches!(
                         owner,
-                        "payload" | "read_record" | "record" | "verify" | "verify_rows" | "main"
+                        "payload"
+                            | "read_record"
+                            | "record"
+                            | "verify"
+                            | "verify_rows"
+                            | "main"
+                            | "check_refusal"
                     );
             }
             file == "tools/soak/src/main.rs"
@@ -273,6 +297,12 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
             (file.starts_with("fuzz/src/") && !file.ends_with("/foreign.rs"))
                 || (file.starts_with(super::DERIVES) && test.starts_with("derive::"))
                 || (file.starts_with(super::COORD) && test.starts_with("coordinator::protocol::"))
+                || (file == "apps/write-coordinator/src/native/sequenced.rs"
+                    && test
+                        == "coordinator::tests_local::an_older_command_retires_after_two_distinct_receipts")
+                || (file == "examples/support/study.rs"
+                    && owner == "resolve_goal"
+                    && test == "peer::tests_local::review_checks_the_goal_before_writing")
         }
         "typed-renamed-consumer::typed-renamed-consumer" => {
             file == "crates/weekend-db-typed/tests/renamed/src/main.rs"
@@ -748,6 +778,9 @@ fn fixture_prefix(target: &str) -> Option<&'static str> {
         "monthly-workload::monthly-workload" => Some("tools/monthly_workload.rs"),
         "weekend-serialization-scale::cache-forks" => Some("tools/serialization-scale/examples/"),
         "weekend-native-soak::weekend-native-soak" => Some("tools/soak/src/"),
+        "weekend-atomic-model::weekend-atomic-model" | "weekend-atomic-model::budget" => {
+            Some("tools/atomic-model/src/")
+        }
         "weekend-serialization-scale::weekend-serialization-scale" => {
             Some("tools/serialization-scale/src/")
         }
@@ -769,6 +802,13 @@ fn fixture_prefix(target: &str) -> Option<&'static str> {
         super::FUZZ => Some("fuzz/src/"),
         _ => None,
     }
+}
+
+// The same included helper must be available in all three replay families.
+fn fixture_module(target: &str, prefix: &str, file: &str) -> bool {
+    file.starts_with(prefix)
+        || (target == super::FUZZ && super::fuzz_include(file))
+        || (target == "monthly-workload::monthly-workload" && file == "examples/support/study.rs")
 }
 
 fn prepare(
@@ -952,9 +992,12 @@ fn prepare(
                 assert!(inventory["files"][f].is_string(), "untracked module {f}");
             }
             // A test may live in a different module from the operand it exercises.
-            for f in inventory["files"].as_object().unwrap().keys().filter(|p| {
-                p.starts_with(prefix) || (target == super::FUZZ && super::fuzz_include(p))
-            }) {
+            for f in inventory["files"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .filter(|p| fixture_module(target, prefix, p))
+            {
                 changes.entry(f).or_default();
             }
         }
@@ -1456,6 +1499,44 @@ fn disk_heavy(test: &str) -> bool {
         || test.starts_with("maintenance_space::native::tests_workloads::")
 }
 
+// Keep the disk lock as the final guard, but avoid parking the whole pool
+// behind it. Lane zero takes serial work first, then helps the other lanes.
+fn queue<T>(
+    items: impl Iterator<Item = T>,
+    serial: impl Fn(&T) -> bool,
+) -> impl Fn(usize) -> Option<T> {
+    let (disk, shared): (Vec<_>, Vec<_>) = items.partition(serial);
+    let pending = std::sync::Mutex::new((disk.into_iter(), shared.into_iter()));
+    move |lane| {
+        let mut pending = pending.lock().unwrap();
+        if lane == 0
+            && let Some(item) = pending.0.next()
+        {
+            return Some(item);
+        }
+        pending.1.next()
+    }
+}
+
+#[test]
+fn serial_work_never_starves_independent_trials_or_strands_a_single_worker() {
+    let next = queue(0..6, |n| *n < 3);
+    assert_eq!(next(0), Some(0));
+    assert_eq!(next(1), Some(3));
+    assert_eq!(next(2), Some(4));
+    assert_eq!(next(1), Some(5));
+    assert_eq!(next(1), None);
+    assert_eq!(next(0), Some(1));
+    assert_eq!(next(0), Some(2));
+    assert_eq!(next(0), None);
+
+    let one = queue(0..5, |n| n % 2 == 1);
+    assert_eq!(
+        std::iter::from_fn(|| one(0)).collect::<Vec<_>>(),
+        [1, 3, 0, 2, 4]
+    );
+}
+
 #[test]
 fn repeated_envelope_hashing_shares_the_maintenance_queue() {
     for test in [
@@ -1542,33 +1623,28 @@ impl Runner<'_> {
         let lanes = std::thread::available_parallelism()
             .map_or(4, usize::from)
             .clamp(1, limit);
-        let names = names.into_iter().collect::<Vec<_>>();
-        let pending = std::sync::Mutex::new(names.iter().enumerate());
+        let count = names.len();
+        let baseline = queue(names.into_iter().enumerate(), |(_, test)| disk_heavy(test));
         std::thread::scope(|s| {
-            for _ in 0..lanes.min(names.len()) {
-                s.spawn(|| {
-                    loop {
-                        let Some((n, name)) = pending.lock().unwrap().next() else {
-                            break;
-                        };
+            for lane in 0..lanes.min(count) {
+                let baseline = &baseline;
+                s.spawn(move || {
+                    while let Some((n, name)) = baseline(lane) {
                         assert_eq!(self.run(name, None, &format!("base{n}")), "baseline");
                     }
                 });
             }
         });
-        println!("{} exact baselines passed", names.len());
+        println!("{count} exact baselines passed");
         let mut results = vec![];
-        let pending = std::sync::Mutex::new(cases.iter());
+        let pending = queue(cases.iter(), |c| c.tests.iter().any(|t| disk_heavy(t)));
         std::thread::scope(|scope| {
             let mut workers = vec![];
             for lane in 0..lanes.min(cases.len()) {
                 let pending = &pending;
                 let worker = scope.spawn(move || {
                     let mut rows = vec![];
-                    loop {
-                        let Some(c) = pending.lock().unwrap().next() else {
-                            break;
-                        };
+                    while let Some(c) = pending(lane) {
                         if c.change == "loop" {
                             rows.push(witness(c, loops::complete, |test| {
                                 loops::exercise(self, c, inv, lane, test)
@@ -1615,7 +1691,13 @@ impl Runner<'_> {
                                 "id":inv["decisions"][c.site]["id"],
                                 "slot":c.slot,"change":change,"trials":trials
                             }));
-                            if detected || inactive.len() == c.tests.len() {
+                            // Overflow checks can make a forward redirect
+                            // panic in debug but reach an assertion in release.
+                            // Explore both directions before choosing a common
+                            // control. A reviewed replay still runs one.
+                            if (detected && (c.required || c.change != "redirect"))
+                                || inactive.len() == c.tests.len()
+                            {
                                 break;
                             }
                         }
@@ -1704,6 +1786,7 @@ fn runner_hash() -> String {
     hash.update(include_bytes!("switches.rs"));
     hash.update(include_bytes!("propagation.rs"));
     hash.update(include_bytes!("flow_probe.rs"));
+    hash.update(include_bytes!("flow_binding.rs"));
     hash.update(include_bytes!("loop_probe.rs"));
     hash.update(include_bytes!("loops.rs"));
     hash.update(include_bytes!("loop_binding.rs"));
@@ -1712,8 +1795,9 @@ fn runner_hash() -> String {
     format!("{:x}", hash.finalize())
 }
 
-// Draft review material only. Do not promote a row from the test runner.
-fn candidates(inv: &Value, obs: &Value, rows: &[Value]) -> BTreeMap<String, String> {
+type Detections<'a> = BTreeMap<(&'a str, &'a str, usize), &'a str>;
+
+fn detections(rows: &[Value]) -> Detections<'_> {
     let mut detected = BTreeMap::new();
     let mut totals = BTreeMap::<_, usize>::new();
     for row in rows {
@@ -1730,6 +1814,25 @@ fn candidates(inv: &Value, obs: &Value, rows: &[Value]) -> BTreeMap<String, Stri
         }
     }
     println!("Last trial per change {totals:?}");
+    detected
+}
+
+// Select a control only after intersecting on the exact site, operator,
+// operand and detecting fixture. Natural coverage is still profile-local.
+fn common_candidates(inv: &Value, runs: [(&Value, &[Value]); 2]) -> BTreeMap<String, String> {
+    let [mut common, release] = runs.map(|(_, rows)| detections(rows));
+    common.retain(|key, name| release.get(key) == Some(name));
+    let [mut result, other] = runs.map(|(obs, _)| bindings_for(inv, obs, &common));
+    result.retain(|id, binding| other.get(id) == Some(binding));
+    result
+}
+
+fn candidates(inv: &Value, obs: &Value, rows: &[Value]) -> BTreeMap<String, String> {
+    bindings_for(inv, obs, &detections(rows))
+}
+
+// Draft review material only. Do not promote a row from the test runner.
+fn bindings_for(inv: &Value, obs: &Value, detected: &Detections<'_>) -> BTreeMap<String, String> {
     let mut result = BTreeMap::new();
     for d in inv["decisions"].as_array().unwrap() {
         let id = d["id"].as_str().unwrap();
@@ -1803,7 +1906,7 @@ fn compare_campaigns() {
     let inv = read(&root.join("review/inventory.json"));
     let review = read(&root.join("review/review.json"));
     assert_eq!(inv["source_set_sha256"], review["source_set_sha256"]);
-    let [mut common, release] = ["debug", "release"].map(|mode| {
+    let runs = ["debug", "release"].map(|mode| {
         let run = read(
             &root
                 .join(scope().directory())
@@ -1821,9 +1924,13 @@ fn compare_campaigns() {
         assert_eq!(run["runner"], runner_hash());
         assert_eq!(run["observations"], digest(&obs));
         println!("{mode}");
-        candidates(&inv, &obs, run["cases"].as_array().unwrap())
+        (obs, run)
     });
-    common.retain(|id, v| release.get(id) == Some(v));
+    let mut common = common_candidates(
+        &inv,
+        runs.each_ref()
+            .map(|(obs, run)| (obs, run["cases"].as_array().unwrap().as_slice())),
+    );
     let mut checked = 0;
     for row in review["records"].as_array().unwrap() {
         if let Some(bindings) = required(row) {
@@ -1987,6 +2094,17 @@ fn alternate_match_direction_preserves_every_arm_witness() {
         candidates(&inv, &obs, &rows)["m"],
         "redirect/0=t::x, previous/1=t::y, redirect/2=t::z"
     );
+    let mut release = rows.clone();
+    release[1] = trial(1, "redirect", "t::y", "assertion");
+    let both = |other: &[Value]| common_candidates(&inv, [(&obs, &rows), (&obs, other)]);
+    assert_eq!(
+        both(&release)["m"],
+        "redirect/0=t::x, previous/1=t::y, redirect/2=t::z"
+    );
+    release[2] = trial(1, "previous", "t::x", "assertion");
+    assert!(both(&release).is_empty());
+    release[2] = trial(1, "previous", "t::y", "unwrap");
+    assert!(both(&release).is_empty());
     rows[2] = trial(1, "previous", "t::x", "assertion");
     assert!(candidates(&inv, &obs, &rows).is_empty());
     assert_eq!(operators("redirect", 2).collect::<Vec<_>>(), ["redirect"]);

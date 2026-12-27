@@ -65,4 +65,20 @@ mod tests_local {
         checks.expect("Model::read(&list)", commands.len());
         checks.expect("Model::read(&value),expected", commands.len() * 2);
     }
+    #[test]
+    fn empty_short_and_long_keys_reach_the_map_unchanged() {
+        let calls = crate::transcript::collect(|| value_ops(&[0, 0, 0, 0, 33, 0, 0, 159, 0]));
+        assert_eq!(calls, ["key 0 None", "key 1 Some(1)", "key 129 Some(31)"]);
+    }
+}
+
+trait KeyWriter {
+    fn put_key(&self, key: &[u8], value: &Value) -> weekend_db::Result<Value>;
+}
+impl KeyWriter for Value {
+    fn put_key(&self, key: &[u8], value: &Value) -> weekend_db::Result<Value> {
+        let result = self.map_set(key, value);
+        crate::transcript::record(|| format!("key {} {:?}", key.len(), key.last()));
+        result
+    }
 }

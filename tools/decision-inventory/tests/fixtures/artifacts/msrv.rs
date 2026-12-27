@@ -4,6 +4,70 @@ mod tests_artifacts {
     use crate::coverage::tests_artifacts::{fixture, script};
 
     #[test]
+    fn windows_trace_binds_the_imported_dll_and_the_optional_odin_identity() -> Result<()> {
+        for odin in [false, true] {
+            let tmp = Scratch::new(&std::env::temp_dir(), "minimum-receipt")?;
+            let root = tmp.path();
+            let driver = fixture(root)?;
+            let xtask = root.join("bin/xtask");
+            script(
+                &xtask,
+                r#"
+test "$1" = windows-trace
+test "$2" = --package
+test "$3" = "$FIXTURE/report/package"
+test "$4" = --manifest-sha256
+test "$6" = --output
+case "$7" in "$FIXTURE/report/trace"|"$FIXTURE/bad/trace") ;; *) exit 8 ;; esac
+test "$#" = 7
+"#,
+            )?;
+            let mut c = Campaign::detached(&driver, Path::new("report"), "offline trace receipt")?;
+            let package = c.output.join("package");
+            let trace = c.output.join("trace");
+            fs::create_dir(&package)?;
+            fs::create_dir(&trace)?;
+            let pin = "f".repeat(64);
+            let compiler = "b".repeat(64);
+            let manifest = json!({"odin":{"compiler_sha256":compiler}});
+            let library = package.join("weekend_db.dll");
+            fs::write(&library, b"")?;
+            let hash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+            let count = if odin { 30 } else { 20 };
+            let mut proof = json!({"native_windows_verified":true,"manifest_sha256":pin,"trace_cells":134,
+                "outcomes":vec![0;count],"c":{"dll_sha256":hash},"cpp":{"dll_sha256":hash}});
+            if odin {
+                proof["odin"] = json!({"compiler_sha256":compiler,"dll_sha256":hash});
+            }
+            let receipt = trace.join("evidence.json");
+            fs::write(&receipt, proof.to_string())?;
+            let check =
+                |c: &mut Campaign<'_>| win_trace(c, &xtask, &package, &pin, &manifest, odin);
+            assert!(check(&mut c).is_ok());
+            assert_eq!(
+                c.evidence["delivery"],
+                json!({"package_manifest_sha256":pin,"trace_evidence_sha256":sha(&receipt)?,"dll_sha256":hash,"trace_cells":134,"trace_cases":count,"rust_source_verified":true,"odin_verified":odin})
+            );
+            // A new campaign is required for each command label.
+            let mut bad = Campaign::detached(&driver, Path::new("bad"), "offline trace receipt")?;
+            fs::create_dir(bad.output.join("trace"))?;
+            let mut changed = proof;
+            if odin {
+                changed["odin"]["compiler_sha256"] = json!("other");
+            } else {
+                changed["cpp"]["dll_sha256"] = json!("other");
+            }
+            fs::write(bad.output.join("trace/evidence.json"), changed.to_string())?;
+            assert_eq!(
+                check(&mut bad).err().map(|e| e.to_string()).as_deref(),
+                Some("minimum-compiler delivered trace mismatch")
+            );
+            assert!(bad.evidence["delivery"].is_null());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn offline_minimum_and_lock_set_require_clean_matching_inputs() -> Result<()> {
         let tmp = Scratch::new(&std::env::temp_dir(), "compiler-inputs")?;
         let root = tmp.path();

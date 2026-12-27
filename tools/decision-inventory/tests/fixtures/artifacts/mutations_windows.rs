@@ -2,6 +2,32 @@
 mod tests_artifacts {
     use super::*;
 
+    #[cfg(unix)]
+    #[test]
+    fn matching_output_and_exit_cannot_mask_a_stopped_or_limited_worker() -> Result<()> {
+        let case = windows_cases()?.cases.remove(0);
+        let stdout = format!(
+            "running 1 test\ntest {} ... ok\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+            case.test
+        );
+        for (stopped, timed_out, output_exceeded, pass) in [
+            (false, false, false, true),
+            (true, false, false, false),
+            (false, true, false, false),
+            (false, false, true, false),
+        ] {
+            let report = Report {
+                exit: Some(0),
+                cleanup_verified: true,
+                stopped,
+                timed_out,
+                output_exceeded,
+                ..Default::default()
+            };
+            assert_eq!(qualifies(&report, &stdout, "", &case, false), pass);
+        }
+        Ok(())
+    }
     #[test]
     fn cargo_diagnostics_after_first_line_still_veto_the_result() -> Result<()> {
         let case = windows_cases()?.cases.remove(0);

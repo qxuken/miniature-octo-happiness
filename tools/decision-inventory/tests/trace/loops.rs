@@ -69,6 +69,59 @@ impl<'a> Visit<'a> for Instrument {
     }
 }
 
+// Only the socket configuration loop before the worker starts. These
+// witnesses do not admit mutations of the thread or the transport.
+fn loop_eligible(d: &Value, test: &str) -> bool {
+    let target = d["target"].as_str().unwrap();
+    let file = d["location"]["file"].as_str().unwrap();
+    let owner = d["owner"].as_str().unwrap();
+    if eligible(target, file, owner, test) {
+        return true;
+    }
+    matches!(
+        (target, file, owner, d["location"]["line"].as_u64(), test),
+        (
+            "private-rust-consumer::private-rust-consumer",
+            "examples/rust_package/src/main.rs",
+            "sync",
+            Some(42),
+            "tests_local::consumer_round_trip"
+        ) | (
+            "weekend-db::crdt_policy_migration",
+            "examples/crdt_policy_migration.rs",
+            "exchange",
+            Some(139),
+            "tests_local::convergence_scenario"
+        )
+    )
+}
+
+#[test]
+fn socket_admission_is_scoped_to_the_setup_call_and_fixture() {
+    let allowed = |line, test| {
+        loop_eligible(
+            &json!({
+                "target":"private-rust-consumer::private-rust-consumer",
+                "location":{"file":"examples/rust_package/src/main.rs","line":line},
+                "owner":"sync"
+            }),
+            test,
+        )
+    };
+    assert!(allowed(42, "tests_local::consumer_round_trip"));
+    assert!(!allowed(53, "tests_local::consumer_round_trip"));
+    assert!(!allowed(42, "tests_local::different"));
+    let mut exchange = json!({
+        "target":"weekend-db::crdt_policy_migration",
+        "location":{"file":"examples/crdt_policy_migration.rs","line":139},
+        "owner":"exchange"
+    });
+    let fixture = "tests_local::convergence_scenario";
+    assert!(loop_eligible(&exchange, fixture));
+    exchange["location"]["line"] = json!(140);
+    assert!(!loop_eligible(&exchange, fixture));
+}
+
 pub(super) fn prepare(
     copy: &Path,
     inv: &Value,
@@ -97,8 +150,8 @@ pub(super) fn prepare(
         }
         let id = d["id"].as_str().unwrap();
         let file = d["location"]["file"].as_str().unwrap();
-        let owner = d["owner"].as_str().unwrap();
         let names = leads(obs, id, Some("5"));
+        let allowed = |test: &str| loop_eligible(d, test);
         let test = if let Some(p) = &pinned {
             assert_eq!(p.len(), 1);
             assert!(
@@ -115,20 +168,20 @@ pub(super) fn prepare(
                 .map(|p| format!("{}::tests_", p.replace('/', "::")));
             let Some(name) = names
                 .iter()
-                .filter(|n| eligible(target, file, owner, n))
+                .filter(|n| allowed(n))
                 .min_by_key(|n| !direct.as_ref().is_some_and(|prefix| n.starts_with(prefix)))
             else {
                 continue;
             };
             name
         };
-        assert!(eligible(target, file, owner, test));
+        assert!(allowed(test));
         let mut selected = vec![test.to_owned()];
         if pinned.is_none() {
             selected.extend(
                 names
                     .iter()
-                    .filter(|n| n.as_str() != test && eligible(target, file, owner, n))
+                    .filter(|n| n.as_str() != test && allowed(n))
                     .take(3)
                     .cloned(),
             );
@@ -165,9 +218,8 @@ pub(super) fn prepare(
     let mut originals = vec![];
     let mut bound = BTreeSet::new();
     for file in inv["files"].as_object().unwrap().keys().filter(|f| {
-        f.starts_with(prefix)
+        fixture_module(target, prefix, f)
             || (target == "xtask::xtask" && f.as_str() == "tools/sqlite-baseline/src/workload.rs")
-            || (target == super::super::FUZZ && super::super::fuzz_include(f))
     }) {
         let path = copy.join(file);
         let src = fs::read_to_string(&path).unwrap();
@@ -433,12 +485,7 @@ fn compare() {
         if let Some(row) = found {
             let op = row["binding"].as_str().unwrap();
             let test = row["test"].as_str().unwrap();
-            assert!(eligible(
-                d["target"].as_str().unwrap(),
-                d["location"]["file"].as_str().unwrap(),
-                d["owner"].as_str().unwrap(),
-                test
-            ));
+            assert!(loop_eligible(d, test), "ineligible loop {id} for {test}");
             if let Some(entries) = pin {
                 assert_eq!(entries, [(op, test)]);
                 checked += 1

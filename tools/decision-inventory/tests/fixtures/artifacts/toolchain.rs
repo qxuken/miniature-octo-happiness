@@ -1,3 +1,6 @@
+#[cfg(unix)]
+use crate::support::win_host;
+
 #[cfg(all(test, unix))]
 mod tests_artifacts {
     fn recorded_consumers(fail: usize) -> Result<()> {
@@ -44,6 +47,48 @@ mod tests_artifacts {
                 );
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn windows_paths_search_all_declared_extensions_and_use_the_profile_directory() -> Result<()> {
+        use crate::support::with_host;
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = Scratch::new(&std::env::temp_dir(), "which-contract")?;
+        let root = tmp.path();
+        for name in ["app.CMD", "explicit.exe.CMD"] {
+            fs::write(root.join(name), [])?;
+            fs::set_permissions(root.join(name), fs::Permissions::from_mode(0o700))?;
+        }
+        let mut config = BTreeMap::from([
+            (path("Home"), path(root.join("unix"))),
+            (path("HOME"), path(root.join("unix"))),
+            (path("userprofile"), path(root.join("profile"))),
+            (path("Path"), path(root)),
+            (path("PathExt"), path(".EXE;.CMD")),
+        ]);
+        let search = |os, name: &str, values: &_| with_host(os, || which(OsStr::new(name), values));
+        assert_eq!(
+            search("windows", "app", &config),
+            Some(root.join("app.CMD"))
+        );
+        assert_eq!(search("windows", "explicit.exe", &config), None);
+        assert_eq!(search("linux", "app", &config), None);
+        assert_eq!(
+            with_host("windows", || cargo_home(root, &config)).ok(),
+            Some(root.join("profile/.cargo"))
+        );
+        config.insert(path("cargo_home"), path("~/cache"));
+        assert_eq!(
+            with_host("windows", || cargo_home(root, &config)).ok(),
+            Some(root.join("profile/cache"))
+        );
+        assert_eq!(
+            with_host("linux", || cargo_home(root, &config)).ok(),
+            Some(root.join("unix/.cargo"))
+        );
+        config.insert(path("PathExt"), path(".EXE"));
+        assert_eq!(search("windows", "app", &config), None);
         Ok(())
     }
     #[test]

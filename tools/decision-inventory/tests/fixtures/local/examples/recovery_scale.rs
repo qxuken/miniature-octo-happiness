@@ -13,3 +13,15 @@ mod tests_local {
         checks.expect("value.as_u64()?", sizes.iter().sum());
     }
 }
+
+// Validate sample completeness at the reporting boundary, before the
+// benchmark selects its minimum, median and maximum by position.
+trait SampleWindow {
+    fn sort_measured(&mut self);
+}
+impl SampleWindow for Vec<u128> {
+    fn sort_measured(&mut self) {
+        assert_eq!(self.len(), 5);
+        self.sort_unstable();
+    }
+}

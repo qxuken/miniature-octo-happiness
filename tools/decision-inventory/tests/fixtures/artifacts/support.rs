@@ -1,3 +1,30 @@
+// Only the disposable controller compilation sees this selector. Scope a
+// different OS to one test thread and restore even after a failed assertion.
+// Host commands and native API imports retain their original compile gates.
+#[cfg(unix)]
+thread_local! {
+    static TRANSCRIPT_OS:std::cell::Cell<&'static str>=const{std::cell::Cell::new(std::env::consts::OS)};
+}
+#[cfg(unix)]
+pub(crate) fn with_host<T>(os: &'static str, run: impl FnOnce() -> T) -> T {
+    struct Restore(&'static str);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            TRANSCRIPT_OS.set(self.0);
+        }
+    }
+    let _restore = Restore(TRANSCRIPT_OS.replace(os));
+    run()
+}
+#[cfg(unix)]
+pub(crate) fn os_is(os: &str) -> bool {
+    TRANSCRIPT_OS.get() == os
+}
+#[cfg(unix)]
+pub(crate) fn win_host() -> bool {
+    os_is("windows")
+}
+
 #[cfg(unix)]
 thread_local! {
     static FIXED_TICK: std::cell::Cell<Option<SystemTime>> = const { std::cell::Cell::new(None) };
@@ -12,6 +39,33 @@ mod tests_artifacts {
     use super::*;
     use std::os::unix::ffi::OsStringExt;
 
+    #[test]
+    fn host_rules_preserve_the_build_environment_with_case_sensitive_names_only_on_unix() {
+        let native = Platform::host().unwrap();
+        let values = BTreeMap::from([
+            (path("RustFlags"), path("flag")),
+            (path("RUSTFLAGS"), path("flag")),
+            (path("rustup_home"), path("keep")),
+        ]);
+        for (os, platform) in [
+            ("linux", Platform::Linux),
+            ("macos", Platform::Mac),
+            ("windows", Platform::Windows),
+            ("other", Platform::Other),
+        ] {
+            with_host(os, || {
+                assert_eq!(Platform::host().ok(), Some(platform));
+                let clean = cargo_build_env(&values);
+                assert_eq!(
+                    clean.contains_key(&path("RustFlags")),
+                    platform != Platform::Windows
+                );
+                assert!(!clean.contains_key(&path("RUSTFLAGS")));
+                assert_eq!(clean[&path("rustup_home")], path("keep"));
+            });
+            assert_eq!(Platform::host().ok(), Some(native));
+        }
+    }
     #[test]
     fn scratch_retries_preserve_collisions_and_stop_at_the_attempt_cap() -> Result<()> {
         let root = Scratch::new(&env::temp_dir(), "scratch-collisions")?;

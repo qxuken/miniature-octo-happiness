@@ -119,5 +119,44 @@ mod tests_local {
             );
         }
     }
+    #[test]
+    fn each_history_reopen_receives_the_exact_edit() {
+        let base = fixture_image();
+        let mut missing_witness = base.to_vec();
+        missing_witness[3 * REGION..4 * REGION].fill(0);
+        let mut damaged = base.to_vec();
+        damaged[base.len() - REGION + 64] ^= 1;
+        for (mode, expected) in [
+            (0, base.to_vec()),
+            (1, [base, &[1]].concat()),
+            (2, missing_witness),
+            (3, base[..base.len() - 1].to_vec()),
+            (4, damaged),
+        ] {
+            crate::image_oracle::expect(expected, || image_and_ops(&[mode]));
+        }
+    }
+    #[test]
+    fn compaction_input_distinguishes_short_reads_from_read_errors() {
+        let disk = SimulatedDisk::from_image(fixture_image()).unwrap();
+        let mut db = open(&disk);
+        let clean = SimulatedDisk::new().unwrap();
+        db.compact_to(clean.clone()).unwrap();
+        let trace = clean.trace().unwrap();
+        let at = u8::try_from(trace.iter().position(|e| e.kind == IoKind::Read).unwrap()).unwrap();
+        for (mode, fault) in [(0, "Error"), (1, "Short(1)")] {
+            let calls = crate::transcript::collect(|| retention_compact_crash(&[at, mode, 0]));
+            assert_eq!(calls, [format!("arm {at} {fault}"), "crash DropAll".into()]);
+        }
+    }
 }
 use crate::transcript::ObservedDisk;
+
+mod supplied_disk {
+    use super::*;
+    pub(super) fn from_image(input: &[u8]) -> weekend_db::Result<SimulatedDisk> {
+        let result = SimulatedDisk::from_image(input);
+        crate::image_oracle::observed(input);
+        result
+    }
+}

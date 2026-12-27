@@ -1,4 +1,4 @@
-//! Route the selected arm to one adjacent, uninstrumented body once.
+//! Route the selected arm to the nearest independent body in one direction.
 //! The original scrutinee and patterns still select the arm. Only a
 //! failure in the named fixture can detect a wrong result or side effect.
 use super::*;
@@ -7,12 +7,15 @@ use syn::{Pat, spanned::Spanned, visit};
 
 fn independent(pat: &Pat, names: &mut BTreeSet<String>) -> bool {
     match pat {
-        Pat::Lit(_) | Pat::Wild(_) | Pat::Path(_) | Pat::Range(_) => true,
+        Pat::Lit(_) | Pat::Wild(_) | Pat::Path(_) | Pat::Range(_) | Pat::Rest(_) => true,
         Pat::Ident(p) if p.subpat.is_none() => {
             names.insert(syn::ext::IdentExt::unraw(&p.ident).to_string());
             true
         }
         Pat::TupleStruct(t) => t.elems.iter().all(|p| independent(p, names)),
+        Pat::Struct(t) => t.fields.iter().all(|f| independent(&f.pat, names)),
+        Pat::Slice(t) => t.elems.iter().all(|p| independent(p, names)),
+        Pat::Reference(p) => independent(&p.pat, names),
         Pat::Tuple(t) => t.elems.iter().all(|p| independent(p, names)),
         Pat::Or(o) => o.cases.iter().all(|p| independent(p, names)),
         Pat::Paren(p) => independent(&p.pat, names),
@@ -20,9 +23,14 @@ fn independent(pat: &Pat, names: &mut BTreeSet<String>) -> bool {
     }
 }
 
+struct Arm {
+    body: Range<usize>,
+    movable: bool,
+}
+
 pub(super) struct Index {
     source: String,
-    bodies: BTreeMap<usize, Vec<Range<usize>>>,
+    bodies: BTreeMap<usize, Vec<Arm>>,
     fallbacks: BTreeMap<usize, (Range<usize>, Range<usize>)>,
 }
 
@@ -58,8 +66,8 @@ impl<'a> Visit<'a> for Index {
         }
     }
     fn visit_expr_match(&mut self, e: &'a syn::ExprMatch) {
-        // Guards stay on their own patterns. A body must be independent of
-        // *all* arm bindings, including names shadowing a value in the caller.
+        // Guards stay on their own patterns. Only a copied body must be
+        // independent of all bindings, including shadowed outer names.
         let mut names = BTreeSet::new();
         if e.arms.len() >= 2
             && e.arms.iter().all(|a| {
@@ -71,16 +79,24 @@ impl<'a> Visit<'a> for Index {
                             .any(|w| w == "let")
                     })
             })
-            && (names.is_empty()
-                || e.arms.iter().all(|a| {
-                    self.source[a.body.span().byte_range()]
-                        .split(|c: char| !c.is_alphanumeric() && c != '_')
-                        .all(|word| !names.contains(word))
-                }))
         {
-            let start = e.match_token.span.byte_range().start;
-            let ranges = e.arms.iter().map(|a| a.body.span().byte_range()).collect();
-            assert!(self.bodies.insert(start, ranges).is_none());
+            let arms: Vec<_> = e
+                .arms
+                .iter()
+                .map(|a| {
+                    let body = a.body.span().byte_range();
+                    let movable = names.is_empty()
+                        || self.source[body.clone()]
+                            .split(|c: char| !c.is_alphanumeric() && c != '_')
+                            .all(|word| !names.contains(word));
+                    Arm { body, movable }
+                })
+                .collect();
+            // Even the first independent arm needs a different destination.
+            if arms.iter().filter(|arm| arm.movable).count() >= 2 {
+                let start = e.match_token.span.byte_range().start;
+                assert!(self.bodies.insert(start, arms).is_none());
+            }
         }
         visit::visit_expr_match(self, e)
     }
@@ -118,17 +134,20 @@ impl Index {
         }
         let arms = self.bodies.get(&start)?;
         assert_eq!(d["alternatives"].as_array().unwrap().len(), arms.len());
-        for (i, body) in arms.iter().enumerate() {
-            let replacement = &self.source[arms[(i + 1) % arms.len()].clone()];
+        for (i, arm) in arms.iter().enumerate() {
+            let mut destinations = arms[i + 1..].iter().chain(&arms[..i]).filter(|a| a.movable);
+            let replacement = &self.source[destinations.next().unwrap().body.clone()];
             let previous = if arms.len() > 2 {
-                let alt = &self.source[arms[(i + arms.len() - 1) % arms.len()].clone()];
+                let alt = destinations
+                    .next_back()
+                    .map_or(replacement, |a| &self.source[a.body.clone()]);
                 let tag = selector("previous", i);
                 format!("if crate::__changes::selected({site},{tag}) {{ {alt} }} else ")
             } else {
                 String::new()
             };
             edits.surround(
-                body.clone(),
+                arm.body.clone(),
                 format!("{{{previous}if crate::__changes::selected({site},{i}) {{ {replacement} }} else {{ "),
                 " } }",
             );
@@ -175,6 +194,31 @@ fn redirected_bodies_wrap_around_without_repeating_the_scrutinee() {
         assert!(out.contains(&format!(
             "selected(37,{slot}) {{ {next}() }} else {{ {original}()"
         )));
+    }
+}
+
+#[test]
+fn only_independent_destinations_can_replace_a_binding_dependent_body() {
+    let src = "fn eval() { match read() { [0] => first(), [x, ..] => use_it(x), [] => empty() } }";
+    let at = src.find("match").unwrap();
+    let d =
+        json!({"location":{"start_byte":at,"end_byte":at+5},"alternatives":["[0]","[x, ..]","[]"]});
+    let mut edits = Edits::default();
+    assert_eq!(
+        Index::parse(src.into()).edit(8, &d, &mut edits),
+        Some(("redirect", 3))
+    );
+    let text = edits.emit(src);
+    syn::parse_file(&text).unwrap();
+    assert_eq!(text.matches("read()").count(), 1);
+    assert_eq!(text.matches("use_it(x)").count(), 1);
+    for (slot, next, prev) in [
+        (0, "empty", "empty"),
+        (1, "empty", "first"),
+        (2, "first", "first"),
+    ] {
+        let tag = selector("previous", slot);
+        assert!(text.contains(&format!("selected(8,{tag}) {{ {prev}() }} else if crate::__changes::selected(8,{slot}) {{ {next}()")));
     }
 }
 

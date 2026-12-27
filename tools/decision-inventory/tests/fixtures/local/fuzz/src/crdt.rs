@@ -52,4 +52,23 @@ mod tests_local {
         empty.absent("actual.count.total()");
         empty.absent("result,iflost");
     }
+    #[test]
+    fn empty_raw_frame_has_no_offer_or_acknowledgment() {
+        let c = v::collect(|| crdt_frames(&[0]));
+        c.expect("channel.output.is_empty()", 1);
+        c.absent("ack.actor");
+    }
+    #[test]
+    fn the_first_command_increments_only_the_left_counter() {
+        let calls = crate::transcript::collect(|| crdt_schedule(&[0, 4]));
+        assert_eq!(calls, ["peer 0 total 5", "peer 1 total 0"]);
+    }
+}
+
+fn sample(db: &Database, index: usize, model: Model) {
+    verify(db, index, model);
+    crate::transcript::record(|| {
+        let total = read(db, index).read().unwrap().count.total();
+        format!("peer {index} total {total}")
+    });
 }

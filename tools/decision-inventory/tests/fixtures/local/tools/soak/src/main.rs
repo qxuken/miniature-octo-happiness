@@ -1,7 +1,7 @@
 // Keep the two real writers, readers, database files and maintenance calls.
 // Only argv, updates per round, run duration clock and output are under fixture control.
 #[cfg(all(test, unix))]
-use soak::{TraceRead, note};
+use soak::{SourceRead, TraceRead, note};
 
 // Report an incomplete seed in the caller, before either reader can
 // encounter a missing key. Keep the seed commit on the original path.
@@ -14,6 +14,25 @@ fn end(tx: &mut weekend_db::Transaction<'_>, c: weekend_db::CollectionId, pairs:
 #[cfg(all(test, unix))]
 mod soak {
     use super::*;
+    thread_local! {
+        pub(super) static CHECKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+    pub(super) trait SourceRead {
+        fn measure(&mut self, bytes: &mut [u8]) -> std::io::Result<()>;
+    }
+    impl SourceRead for std::fs::File {
+        fn measure(&mut self, bytes: &mut [u8]) -> std::io::Result<()> {
+            std::io::Read::read_exact(self, bytes)?;
+            CHECKED.set(CHECKED.get() + bytes.len());
+            Ok(())
+        }
+    }
+    pub(super) fn counter(value: &Value) -> u64 {
+        let count = value.as_u64();
+        assert!(count.is_ok());
+        count.unwrap()
+    }
+
     use std::cell::RefCell;
     type Reads = Vec<(u64, [u8; 3])>;
     thread_local! {
@@ -70,6 +89,7 @@ mod tests_local {
         assert_eq!(record(&db, 1, 3, 400, false).as_u64(), Ok(400));
         let nested = record(&db, 1, 3, 400, true);
         assert_eq!(nested.len(), Ok(2));
+        assert_eq!(read_record(&nested, 1, 3, true), 400);
         let mut expected = (400_u64..416)
             .flat_map(u64::to_le_bytes)
             .collect::<Vec<_>>();
@@ -164,5 +184,54 @@ mod tests_local {
     #[test]
     fn turnover_after_nine_nested_rounds_releases_only_the_oldest_bookmark() {
         exercise(true, 10, 9);
+    }
+    // Seed one complete turn of the default writer workload per checkpoint,
+    // with each turn's rows published in one transaction. The same retained
+    // values must still open under the original 4224 KiB refusal budget.
+    #[test]
+    fn refusal_rechecks_the_entire_file_and_all_retained_values() {
+        let path = std::env::temp_dir().join(format!("soak-refusal-{}", std::process::id()));
+        fs::create_dir(&path).unwrap();
+        let scratch = Scratch(path);
+        let file = scratch.0.join("live.db");
+        let db = Database::create_file(&file, limits()).unwrap();
+        let c = db.create_collection().unwrap();
+        let mut retained = VecDeque::new();
+        for round in 0..=9u64 {
+            let mut tx = db.begin();
+            let slots = if round == 0 {
+                0..256
+            } else {
+                (round - 1) * 32..round * 32
+            };
+            for slot in slots {
+                for w in 0..2 {
+                    let item = record(
+                        &db,
+                        w,
+                        slot as u8,
+                        if round == 0 { 0 } else { slot + 1 },
+                        true,
+                    );
+                    for side in [0, 1] {
+                        tx.put(c, &[w, side, slot as u8], &item).unwrap();
+                    }
+                }
+            }
+            let rev = tx.commit().unwrap();
+            if round > 0 {
+                let id = db.retain_snapshot(&db.snapshot()).unwrap();
+                retained.push_back((id, round * 32, rev))
+            }
+        }
+        db.release_retained(retained.pop_front().unwrap().0)
+            .unwrap();
+        let revision = db.snapshot().revision();
+        drop(db);
+        let before = fs::read(&file).unwrap();
+        check_refusal(&file, 9 * 32, &retained, revision);
+        assert!(fs::read(&file).unwrap() == before);
+        assert_eq!(soak::CHECKED.take(), before.len());
+        assert!(!file.with_extension("before").exists());
     }
 }

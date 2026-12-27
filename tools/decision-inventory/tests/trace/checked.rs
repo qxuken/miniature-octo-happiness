@@ -57,11 +57,28 @@ mod v {
     }
     #[allow(unused_macros)]
     macro_rules! ok {
+        // As in diagnostics.rs, preserve the assertion prefix when a
+        // custom message would otherwise replace the entire diagnostic.
+        ($condition:expr, $message:literal $(, $($args:tt)*)?) => {{
+            ::std::assert!(
+                $condition,
+                "assertion failed: {}",
+                ::std::format_args!($message $(, $($args)*)?)
+            );
+            v::passed(stringify!($condition, $message $(, $($args)*)?));
+        }};
         ($($args:tt)*) => {{
             ::std::assert!($($args)*);
             v::passed(stringify!($($args)*));
         }}
     }
+    #[allow(unused_macros)]
+    macro_rules! ne {
+        ($($args:tt)*) => {{
+            ::std::assert_ne!($($args)*);
+            v::passed(stringify!($($args)*));
+        }}
+    }
     #[allow(unused_imports)]
-    pub(super) use {eq, ok};
+    pub(super) use {eq, ne, ok};
 }

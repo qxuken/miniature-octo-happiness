@@ -2,6 +2,70 @@
 mod tests_artifacts {
     use super::*;
     use crate::{coverage::tests_artifacts::fixture, support::Scratch};
+
+    #[test]
+    fn apple_loader_leaves_ld_library_path_unchanged_and_rejects_a_malformed_search_path()
+    -> Result<()> {
+        use crate::coverage::tests_artifacts::script;
+        for malformed in [false, true] {
+            let tmp = Scratch::new(&std::env::temp_dir(), "apple-coverage")?;
+            let root = tmp.path();
+            let mut driver = fixture(root)?;
+            driver
+                .env
+                .insert(path("LD_LIBRARY_PATH"), path(root.join("inherited")));
+            let host = if malformed {
+                "aarch64-apple-darwin:bad"
+            } else {
+                "aarch64-apple-darwin"
+            };
+            let bin = root.join("bin");
+            let rustc = bin.join("rustc");
+            let original = fs::read_to_string(&rustc)?;
+            assert!(original.contains("host: fixture"));
+            fs::write(
+                &rustc,
+                original.replace("host: fixture", &format!("host: {host}")),
+            )?;
+            fs::rename(
+                root.join("lib/rustlib/fixture"),
+                root.join("lib/rustlib").join(host),
+            )?;
+            let launcher = bin.join("inspect");
+            script(
+                &launcher,
+                r#"printf '%s' "$LD_LIBRARY_PATH" > "$FIXTURE/loader"
+exec "$FIXTURE/bin/driver""#,
+            )?;
+            let object = json!({"reason":"compiler-artifact","executable":launcher,"profile":{"test":true},"target":{"name":"inspect","kind":["bin"]},"package_id":"example"});
+            fs::write(
+                root.join("build"),
+                format!("{object}\n{{\"reason\":\"build-finished\",\"success\":true}}"),
+            )?;
+            let result = run(
+                &driver,
+                Options {
+                    output: "proof".into(),
+                    toolchain: "fixture".into(),
+                    mode: BranchMode::Branch,
+                    select: vec![],
+                    timeout: 5,
+                },
+            );
+            if malformed {
+                assert!(result.is_err());
+                assert!(!root.join("proof/build-profiles").exists());
+            } else {
+                assert!(result.is_ok());
+                assert_eq!(
+                    PathBuf::from(fs::read_to_string(root.join("loader"))?),
+                    root.join("inherited")
+                );
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn all_eligible_objects_receive_separate_reports_and_preserve_loader_search_order() -> Result<()>
     {

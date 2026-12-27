@@ -111,6 +111,23 @@ mod tests_local {
             ]
         );
     }
+    #[test]
+    fn an_older_command_retires_after_two_distinct_receipts() {
+        use protocol::sequenced;
+        let disk = MemoryStore::new().unwrap();
+        let mut db = Database::create_on(disk, [62; 16], Limits::default()).unwrap();
+        sequenced::initialize(&db).unwrap();
+        for (command, expected) in [
+            ("set-seq 1 1 3 9", "committed 4"),
+            ("set-seq 1 2 4 7", "committed 5"),
+            ("set-seq 1 1 3 9", "retired 1"),
+            ("set-seq 1 2 4 7", "committed 5"),
+            ("get", "value 5 7"),
+        ] {
+            assert_eq!(sequenced::handle(&mut db, command), Ok(expected.into()));
+        }
+        assert_eq!(db.snapshot().revision(), 5);
+    }
 }
 // Observe the actual requests sent by the model. Different requests can
 // have identical replies (e.g. two invalid commands). Always forward once.

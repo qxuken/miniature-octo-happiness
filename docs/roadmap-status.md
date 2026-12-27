@@ -32,7 +32,12 @@ The [application batching comparison](compound-resource-envelope.md#application-
 
 The [R3 writer rate sweep](compound-resource-envelope.md#writer-queue-and-flush-attribution-at-22f8911) verified 22 runs and all 64 retained views per final image. At 187.5 offered writes/s, the median macOS run reached 286.201 ms response p99. File syncs dominated serialized publication in the separate timing build. The production engine retains all three barriers.
 
-The R1 source ledger has **zero open runtime and driver records** across 4,036 runtime and 333 driver decisions. The remaining [7,760 open records](remaining-roadmap.md#downstream-compiler-diagnostics-at-e67d738) concern tooling, including 5,732 in the xtask binary target. [Mutation verdict evidence](remaining-roadmap.md#mutation-verdict-streams-at-0afecc9) · [Final driver evidence](remaining-roadmap.md#worker-errors-and-receipts-at-3a4c97c). Compiler-wide MC/DC remains unmeasured. [Native Windows evidence](decisions/native-logical-publication.md#windows-publication-mutation-qualification) · [Deferred prefix decision pairs](remaining-roadmap.md#deferred-prefix-selection-at-e528b40) · [Fuzz campaign verdict checks](remaining-roadmap.md#consistent-live-and-restored-fuzz-verdicts-at-5435075)
+The R1 source ledger has **zero open runtime and driver records**. The
+[current ledger](qualification.md) tracks the remaining tooling decisions.
+The [earlier count of 7,760](remaining-roadmap.md#downstream-compiler-diagnostics-at-e67d738)
+predates the Tier A campaigns. Compiler-wide MC/DC remains unmeasured.
+
+[Mutation verdict evidence](remaining-roadmap.md#mutation-verdict-streams-at-0afecc9) · [Final driver evidence](remaining-roadmap.md#worker-errors-and-receipts-at-3a4c97c) · [Native Windows evidence](decisions/native-logical-publication.md#windows-publication-mutation-qualification) · [Deferred prefix decision pairs](remaining-roadmap.md#deferred-prefix-selection-at-e528b40) · [Fuzz campaign verdict checks](remaining-roadmap.md#consistent-live-and-restored-fuzz-verdicts-at-5435075)
 
 The [immutable `e2d2268` qualification](candidate-qualification-e2d2268.md) records package, CI/sanitizer, fuzz and benchmark evidence at that source. The [`7ec2cb5` rehearsal](candidate-qualification-7ec2cb5.md) records its own recovery and distributed workloads.
 The project name is provisional. Baseline `1e883c8` checkpoints the prior

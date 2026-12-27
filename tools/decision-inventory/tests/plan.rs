@@ -366,7 +366,7 @@ mod flow {
                     let text = match mode {
                         1 => pair.expected.to_string(),
                         2 => format!("context: {}", pair.expected),
-                        _ => pair.substituted.to_string(),
+                        _ => pair.substituted.unwrap().to_string(),
                     };
                     frame.finish(Err::<(), _>(text))
                 })
@@ -378,6 +378,43 @@ mod flow {
                 assert!(message.contains(&format!("WDB_OWNER_RESIDUAL 8/{mode}")));
             }
         }
+    }
+
+    #[test]
+    fn single_label_control_changes_the_returned_error_before_observation() {
+        let original = faults::<std::path::StripPrefixError>()
+            .unwrap()
+            .expected
+            .to_string();
+        for (continued, text, should_change) in [
+            (false, original.as_str(), true),
+            (true, original.as_str(), false),
+            (false, "unrelated", false),
+        ] {
+            let pending = Pending::default();
+            let frame = Frame::default();
+            let failure = faults::<std::path::StripPrefixError>().unwrap();
+            assert!(failure.substituted.is_none());
+            frame.selected.set(Some((9, 3)));
+            frame.continued.set(continued);
+            frame.labels.set(Some(failure.labels));
+            frame.substitute_return.set(true);
+            let out = frame.callback(&pending, Err::<(), _>(text.to_owned()));
+            if should_change {
+                assert_eq!(out.unwrap_err(), OTHER);
+                let Returned(site, mode, continued, message, at_return) = pending.0.take().unwrap();
+                assert_eq!((site, mode, continued, at_return), (9, 3, false, true));
+                assert_eq!(message.unwrap(), OTHER);
+            } else {
+                assert_eq!(out.unwrap_err(), text);
+                assert!(matches!(
+                    pending.0.take(),
+                    Some(Returned(9, 3, _, None, true))
+                ));
+            }
+        }
+        assert!(!Ok::<(), String>(()).substitute());
+        assert!(!Err::<(), _>(std::fmt::Error).substitute());
     }
 
     #[test]

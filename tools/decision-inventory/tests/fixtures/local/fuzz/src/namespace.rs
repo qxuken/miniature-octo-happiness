@@ -12,4 +12,19 @@ mod tests_local {
         c.expect("snapshot.scan(c)", images * 2);
         c.expect("snapshot.get(c,", images * 2 * 2);
     }
+    #[test]
+    fn after_exchange_only_the_volatile_layer_has_changed() {
+        let c = v::collect(|| replacement_namespace(&[1, 2]));
+        c.expect("actual,&expected", 3);
+    }
+    #[test]
+    fn after_directory_sync_the_durable_layer_still_has_the_old_name() {
+        let c = v::collect(|| replacement_namespace(&[3, 1]));
+        c.expect("actual,&expected", 3);
+    }
+    #[test]
+    fn replacement_sync_is_the_first_durable_change() {
+        let c = v::collect(|| replacement_namespace(&[5, 0]));
+        c.expect("actual,&expected", 3);
+    }
 }

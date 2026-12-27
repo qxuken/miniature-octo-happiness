@@ -95,4 +95,66 @@ mod tests_handoff {
         }
         Ok(())
     }
+
+    // Each pass settles at most one disputed entry. Set union remains
+    // associative and idempotent, so a receiver that adds a settlement
+    // must send it back before the replicas can compare equal.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Record)]
+    #[record(
+        key = b"review",
+        format = b"REVIEWS1",
+        fields(yes, no, settled),
+        resolve = true
+    )]
+    struct Disputes {
+        yes: GrowSet,
+        no: GrowSet,
+        settled: GrowSet,
+    }
+    impl Resolution for Disputes {
+        fn resolve_fields(&mut self, _: weekend_db::crdt::Actor) -> Result<()> {
+            for id in self.yes.iter() {
+                if self.no.contains(id) && !self.settled.contains(id) {
+                    self.settled.insert(id)?;
+                    break;
+                }
+            }
+            Ok(())
+        }
+    }
+    #[test]
+    fn unfinished_settlements_exhaust_three_rounds_before_a_retry_converges() -> Result<()> {
+        let a = Database::new()?;
+        let b = Database::new()?;
+        let left = Replica::<Disputes>::enroll(&a, a.create_collection()?, NEW, NEW.actors[0])?;
+        let right = Replica::<Disputes>::enroll(&b, b.create_collection()?, NEW, NEW.actors[1])?;
+        left.update(|s, _| {
+            for id in 0..7 {
+                s.yes.insert(id)?;
+            }
+            Ok(())
+        })?;
+        right.update(|s, _| {
+            for id in 0..7 {
+                s.no.insert(id)?;
+            }
+            Ok(())
+        })?;
+        assert_eq!(converge(&left, &right), Err(Error::Conflict));
+        assert_eq!(
+            left.read()?.settled.iter().collect::<Vec<_>>(),
+            [0, 1, 2, 3, 4, 5]
+        );
+        assert_eq!(
+            right.read()?.settled.iter().collect::<Vec<_>>(),
+            [0, 1, 2, 3, 4]
+        );
+        assert_eq!(converge(&left, &right), Ok(()));
+        assert_eq!(left.read()?, right.read()?);
+        assert_eq!(
+            left.read()?.settled.iter().collect::<Vec<_>>(),
+            [0, 1, 2, 3, 4, 5, 6]
+        );
+        Ok(())
+    }
 }
