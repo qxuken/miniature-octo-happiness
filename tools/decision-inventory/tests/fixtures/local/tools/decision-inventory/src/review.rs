@@ -91,6 +91,44 @@ fn apply(v: Option<u8>) -> Option<bool> {
     }
 
     #[test]
+    fn missing_selector_fields_do_not_match_empty_scope_labels() {
+        let (_guard, root) = catalog::sample("review-scope-index");
+        let (report, manifest) = sample(&root);
+        // The candidate index normalizes absent and empty labels to the
+        // same key. Exact selection must still distinguish them.
+        for field in ["owner", "target"] {
+            let (mut r, mut m) = (report.clone(), manifest.clone());
+            if field == "target" {
+                // Legacy inputs have no Cargo catalog to enforce target names.
+                r["cargo_scope"] = Value::Null;
+                m["schema_version"] = json!(1);
+                m["target_records"] = json!({"":1,"witness::lib":1});
+            }
+            r["decisions"][0][field] = json!("");
+            m["controls"][0]["selector"]
+                .as_object_mut()
+                .unwrap()
+                .remove(field);
+            reject(&root, &r, &m, "ambiguous or missing decision: absence");
+        }
+    }
+
+    #[test]
+    fn cached_test_names_still_require_the_expected_ignore_state_for_each_control() {
+        let (_guard, root) = catalog::sample("review-test-cache");
+        let (report, mut manifest) = sample(&root);
+        // Both controls refer to the same source file. The second lookup
+        // must check the named test against its own declared ignore state.
+        manifest["controls"][1]["tests"][0]["ignored"] = json!(true);
+        reject(
+            &root,
+            &report,
+            &manifest,
+            "missing/ambiguous #[test] for dispatch",
+        );
+    }
+
+    #[test]
     fn arm_controls_require_two_distinct_mutations_and_exact_labels() {
         let (_guard, root) = catalog::sample("arm-pins");
         let (report, mut manifest) = sample(&root);

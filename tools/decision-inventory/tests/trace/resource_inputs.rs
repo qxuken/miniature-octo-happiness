@@ -290,6 +290,20 @@ pub(super) fn monitored(file: &str, src: &str) -> Option<String> {
                 1,
             ),
             ("retry_torn_append(&image,", "prove_publication(&image,", 1),
+            // The independent torn-append fixture uses a padded seed.
+            // Check the selected write before arming the original tear,
+            // then compare compacted bytes against its pristine twin.
+            ("state(old_phase,", "audit(old_phase,", 2),
+            (
+                "compact.durable_image().unwrap() == image",
+                "same_copy(&compact, image)",
+                1,
+            ),
+            (
+                ".unwrap();\n        disk.arm(\n            cut,",
+                ".chosen();\n        disk.arm(\n            cut,",
+                1,
+            ),
             ("value.as_u64()", "value.number()", 1),
         ],
         // This helper has no Windows imports. Admit just the copy operation in
@@ -312,6 +326,34 @@ pub(super) fn monitored(file: &str, src: &str) -> Option<String> {
         out = out.replace(from, &format!("{to:width$}", width = from.len()));
     }
     Some(out)
+}
+
+#[test]
+fn torn_tail_keeps_both_operands_and_the_real_publish_and_retry_calls() {
+    let file = "tools/resource-envelope/src/breadth.rs";
+    let src = include_str!("../../../../tools/resource-envelope/src/breadth.rs");
+    let out = monitored(file, src).unwrap();
+    for token in [
+        "io.kind == IoKind::Write",
+        ".contains(&physical)",
+        "if prefix > last_fit",
+        "disk.arm(",
+        "Fault::Tear",
+        "retry.commit()",
+        "db.compact_to(",
+        "recover(recovered_phase,",
+    ] {
+        assert!(src.contains(token));
+        assert!(src.match_indices(token).eq(out.match_indices(token)));
+    }
+    for token in [
+        "state(old_phase,",
+        "compact.durable_image().unwrap() == image",
+        ".unwrap();\n        disk.arm(\n            cut,",
+    ] {
+        let changed = src.replacen(token, "drift", 1);
+        assert!(std::panic::catch_unwind(|| monitored(file, &changed)).is_err());
+    }
 }
 
 #[test]

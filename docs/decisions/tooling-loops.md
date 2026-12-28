@@ -18,10 +18,17 @@ In three fresh processes the original iterator is limited to zero, one
 and two items. A probe records pulls, body entries and the first delivered
 position. It must see exhaustion and fall through the loop. An early
 return or break earns no credit. Two more runs pull two items and suppress
-delivery of the first or second item. Each must fail the probe assertion
+delivery of the first or second item. Normally both fail the probe assertion
 with the expected counts and position. For these five bounded runs only,
 the fixture unwinds on completion and checks the private observation at
 the test boundary.
+
+For `ordered-N-HASH` the first omission instead triggers an original
+assertion after item two enters the body first. A separate unbounded
+first omission must do the same before another pull or loop exit.
+The hash pins the assertion location and header. The natural exhaustion,
+three ordinary prefixes and both second omissions remain mandatory.
+See the [eight trials](../tooling-review.md#bounded-loop-replay).
 
 A final run omits the second item from the original iterator, leaves the
 remaining input intact and executes the original fixture without an
@@ -861,3 +868,24 @@ The macOS pressure controller uses scripted command receipts and private files. 
 | E | xtask::xtask | xtask/src/r1_plan/qualify/dispatch/unix/stage.rs:88:5–88:8 | 2859..2862 | for_iteration | select | next-0=r1_plan::qualify::dispatch::unix::tests_planning::first_attempt_stages_two_profiles_without_retry_metadata |
 | E | xtask::xtask | xtask/src/study_soak.rs:412:9–412:12 | 12757..12760 | for_iteration | workload | prefix-0=study_soak::tests_artifacts::offline_restart_keeps_acknowledged_revisions_and_the_full_lesson_set |
 | E | xtask::xtask | xtask/src/study_upgrade.rs:348:9–348:12 | 12493..12496 | for_iteration | worker | next-0=study_upgrade::tests_local::runtime_retirement_failure_preserves_any_prior_worker_failure |
+| E | weekend-replicate::live_month | apps/weekend-replicate/examples/live_month/native.rs:147:5–147:8 | 5039..5042 | for_iteration | send | ordered-0-5bf36bd9ebf17f43dfbb74ff5f0a974c347c8c909b2efcd5c01e11d0b0394348=native::tests_local::retained_days_reopen_after_lost_reply_and_final_catch_up |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/breadth.rs:630:5–630:8 | 21991..21994 | for_iteration | concurrent | prefix-0=breadth::tests_local::concurrent_retry_publishes_the_complete_disjoint_range_after_reopening |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/breadth.rs:704:5–704:8 | 24621..24624 | for_iteration | run | ordered-0-987d4ae6fffab50d1a1fc5710536ace75086c89b6986a7200db5a44ed9337a01=breadth::tests_local::near_limit_copy_phases_preserve_the_retained_value |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/breadth.rs:127:5–127:8 | 3506..3509 | for_iteration | seed | ordered-0-ddc9ab3573f73a4a38b9fc7b6bd45627e1bc506f567c334fed60b1e49d437056=breadth::tests_local::seed_and_two_disjoint_writes_leave_the_early_views_intact |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/breadth.rs:146:5–146:8 | 4193..4196 | for_iteration | seed | ordered-0-f2b20ca672e9ab4c5b2ffae2afa9a5a7ca1fe0fff2161f80be3d8b938aef04d7=breadth::tests_local::seed_and_two_disjoint_writes_leave_the_early_views_intact |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/breadth.rs:314:5–314:8 | 9564..9567 | for_iteration | retry_torn_append | prefix-0=breadth::tests_local::torn_tail_retries_before_at_and_after_the_last_aligned_fit |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/compound.rs:460:5–460:8 | 15042..15045 | for_iteration | native | ordered-0-c0950e69ec6eff5c52ffd7d9df774ae88a89b12276e99f8f382f30fe8c18e47b=tests_local::native_copies_preserve_all_writer_rows_and_retained_snapshots |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/compound.rs:480:5–480:8 | 15604..15607 | for_iteration | native | ordered-0-1f8bc7ff64bb3add773668ebb18be8292e9d0c0db95e122f6dd3d30916f78281=tests_local::native_copies_preserve_all_writer_rows_and_retained_snapshots |
+| E | weekend-resource-envelope::weekend-compound-resource | tools/resource-envelope/src/compound.rs:530:5–530:8 | 17352..17355 | for_iteration | native | ordered-0-987d4ae6fffab50d1a1fc5710536ace75086c89b6986a7200db5a44ed9337a01=tests_local::native_copies_preserve_all_writer_rows_and_retained_snapshots |
+| E | weekend-resource-envelope::weekend-resource-envelope | tools/resource-envelope/src/main.rs:163:5–163:8 | 5579..5582 | for_iteration | nested_case | ordered-0-e041a877296a4364b580244d944e6b72a2e817c1d108ebff38b2a95e3fcb5986=tests_local::nested_pressure_rejects_the_draft_and_compacts_the_other_copy |
+| E | weekend-serialization-scale::weekend-serialization-scale | tools/serialization-scale/src/main.rs:76:5–76:8 | 2685..2688 | for_iteration | main | ordered-0-5f7b5a649b57da4dd04b5d2449e72a7763ee5ddb30377a0fe6bf8ed01338a260=tests_local::both_width_modes_check_every_epoch_and_copy |
+| E | xtask::xtask | xtask/src/coordinator_recovery.rs:143:9–143:12 | 4792..4795 | for_iteration | validate | ordered-0-887dfb621e0c429b893b1d52a6fef733cee36a32756a80aeb95f1e73e29a2ac2=coordinator_recovery::tests_workloads::replay_moves_both_products_out_of_each_build_and_refuses_incomplete_schedules |
+| E | xtask::xtask | xtask/src/incident_recovery.rs:572:17–572:20 | 20645..20648 | for_iteration | handoff | ordered-0-c708ff7c0eae06edbfc741cd6906da56698e4c389d87012568edebd561c00f06=incident_recovery::tests_local::offline_combined_drill_keeps_receipts_and_retires_temporary_files |
+| E | xtask::xtask | xtask/src/mutations/receipt.rs:204:5–204:8 | 7275..7278 | for_iteration | replay | ordered-0-461eacf323a1497ce60621a1fce304cd1874765d89e619f2177ca7803c2e98e2=mutations::receipt::tests_artifacts::worker_replay_requires_both_clean_steps_and_the_named_test |
+| E | xtask::xtask | xtask/src/mutations/receipt.rs:241:5–241:8 | 8447..8450 | for_iteration | replay | ordered-0-791d758f7e94f14ed0aff13c53ded760a93c5d58ab6d4ed62a957a694118d186=r1_plan::qualify::worker::tests_planning::worker_receipt_rechecks_repeated_commands_and_manifests |
+| E | xtask::xtask | xtask/src/mutations/receipt.rs:249:5–249:8 | 8760..8763 | for_iteration | replay | ordered-0-c9c1dbf0d98a0f09ea808bda4016deaabfa784e7de2e4b50a45a43f57d75eba8=r1_plan::qualify::worker::tests_planning::worker_receipt_rechecks_repeated_commands_and_manifests |
+| E | xtask::xtask | xtask/src/mutations/windows_receipt.rs:398:9–398:12 | 13817..13820 | for_iteration | receipt | ordered-0-c0070ca9d12b85693ca199a135cc6a1769dfdb606ca529ea15851bd65d28cb4c=mutations::windows_receipt::tests_artifacts::coordinator_replays_both_profiles_and_rejects_a_missing_cleanup_or_mismatched_list |
+| E | xtask::xtask | xtask/src/mutations/windows_receipt.rs:409:9–409:12 | 14269..14272 | for_iteration | receipt | ordered-0-c354872671c216aedf06c4af09b4bdffde6c2cfb2cc5a49f68d58999b7f5a21e=mutations::windows_receipt::tests_artifacts::coordinator_replays_both_profiles_and_rejects_a_missing_cleanup_or_mismatched_list |
+| E | xtask::xtask | xtask/src/mutations/windows_receipt.rs:429:9–429:12 | 15032..15035 | for_iteration | receipt | ordered-0-c12c5cd5b6fcc520fed55042032afba99bdafa2c5bf305f117b6a694faec39e6=mutations::windows_receipt::tests_artifacts::coordinator_replays_both_profiles_and_rejects_a_missing_cleanup_or_mismatched_list |
+| E | xtask::xtask | xtask/src/mutations/windows_receipt.rs:441:13–441:16 | 15633..15636 | for_iteration | receipt | ordered-0-43e6fddb6d6ff4dcca6b51404d8f397937fc3b59a93f1366767bec466ac5e5f5=mutations::windows_receipt::tests_artifacts::publication_rechecks_patches_streams_and_binary_digests_across_profiles |
+| E | xtask::xtask | xtask/src/mutations_windows.rs:120:5–120:8 | 4634..4637 | for_iteration | windows_cases | next-0=mutations::windows::tests_artifacts::both_rng_cases_require_the_first_source_occurrence |

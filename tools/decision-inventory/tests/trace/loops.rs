@@ -128,7 +128,7 @@ pub(super) fn prepare(
     review: &Value,
     obs: &Value,
     target: &str,
-    open_only: bool,
+    focus: Focus<'_>,
 ) -> (Vec<Case>, Vec<(PathBuf, String)>) {
     let Some(prefix) = fixture_prefix(target) else {
         return (vec![], vec![]);
@@ -145,7 +145,7 @@ pub(super) fn prepare(
         if d["target"] != target || d["kind"] != "for_iteration" || r["tooling_tier"] != "A" {
             continue;
         }
-        if open_only && r["disposition"] != "G" {
+        if focus.open_only && r["disposition"] != "G" {
             continue;
         }
         let pinned = bindings(r, LEDGER);
@@ -154,7 +154,7 @@ pub(super) fn prepare(
         }
         let id = d["id"].as_str().unwrap();
         let file = d["location"]["file"].as_str().unwrap();
-        let names = leads(obs, id, Some("5"));
+        let names = focus.prioritize(leads(obs, id, Some("5")));
         let allowed = |test: &str| loop_eligible(d, test);
         let test = if let Some(p) = &pinned {
             assert_eq!(p.len(), 1);
@@ -268,6 +268,9 @@ fn outcome(status: &str, err: &str, key: &str, mode: usize) -> Option<usize> {
             && !err.contains("WDB_ITERATION"))
         .then_some(0);
     }
+    if mode == 4 && events.next()? != format!("WDB_ENTRY {key} 2/1/2") {
+        return None;
+    }
     let detail = events.next()?.strip_prefix(&format!("WDB_LOOP {key} "))?;
     if events.next().is_some() {
         return None;
@@ -293,8 +296,7 @@ fn outcome(status: &str, err: &str, key: &str, mode: usize) -> Option<usize> {
 
 #[test]
 fn a_break_wrong_item_or_unrelated_failure_cannot_verify_a_loop() {
-    let real =
-        "WDB_REPLAY_APPLIED 31/4\nWDB_LOOP 31/4 2/1/2\nassertion failed: WDB_ITERATION 31/4\n";
+    let real = "WDB_REPLAY_APPLIED 31/4\nWDB_ENTRY 31/4 2/1/2\nWDB_LOOP 31/4 2/1/2\nassertion failed: WDB_ITERATION 31/4\n";
     assert_eq!(outcome("assertion", real, "31/4", 4), Some(0));
     for bad in [
         real.replace("2/1/2", "2/1/1"),
@@ -312,6 +314,75 @@ fn a_break_wrong_item_or_unrelated_failure_cannot_verify_a_loop() {
     assert_eq!(outcome("assertion", omission, "31/6", 6), Some(0));
 }
 
+// A validator can reject item two before requesting another item. In
+// that case require the original assertion at the very same location in
+// a second child with no prefix bound. Neither trial proves exhaustion.
+fn rejection<'a>(status: &str, err: &'a str, key: &str) -> Option<(&'a str, &'a str)> {
+    if status != "assertion" || err.contains("WDB_ITERATION") {
+        return None;
+    }
+    let (before, after) = err.split_once("panicked at ")?;
+    if !before.lines().filter(|l| l.starts_with("WDB_")).eq([
+        format!("WDB_REPLAY_APPLIED {key}"),
+        format!("WDB_ENTRY {key} 2/1/2"),
+    ]) || after.contains("panicked at ")
+        || after.lines().any(|l| l.starts_with("WDB_"))
+    {
+        return None;
+    }
+    let mut lines = after.lines();
+    let location = lines.next()?;
+    let assertion = lines.next()?;
+    (location.ends_with(':') && assertion.starts_with("assertion "))
+        .then_some((location, assertion))
+}
+
+fn ordered(nth: usize, (location, assertion): (&str, &str)) -> String {
+    // The first line of assert_eq! alone is shared by unrelated failures.
+    let hash = Sha256::digest(format!("{location}\n{assertion}"));
+    format!("ordered-{nth}-{hash:x}")
+}
+
+#[test]
+fn ordered_rejection_needs_entry_and_a_second_original_failure() {
+    let first = "WDB_REPLAY_APPLIED 31/4\nWDB_ENTRY 31/4 2/1/2\nthread 'case' panicked at src/test.rs:41:3:\nassertion failed: in_order\n";
+    let repeat = first.replace("31/4", "31/8");
+    let expected = Some(("src/test.rs:41:3:", "assertion failed: in_order"));
+    assert_ne!(
+        ordered(0, ("src/test.rs:41:3:", "assertion failed: in_order")),
+        ordered(0, ("src/test.rs:42:3:", "assertion failed: in_order")),
+    );
+    assert_eq!(rejection("assertion", first, "31/4"), expected);
+    assert_eq!(rejection("assertion", &repeat, "31/8"), expected);
+    assert_ne!(
+        rejection("assertion", &repeat.replace(":41:", ":42:"), "31/8"),
+        expected
+    );
+    assert!(rejection("unwrap", first, "31/4").is_none());
+    for bad in [
+        repeat.replace("2/1/2", "2/1/1"),
+        repeat.replace("WDB_ENTRY", "WDB_LOOP"),
+        repeat.replace("in_order", "WDB_ITERATION 31/8"),
+        repeat.replace("thread", "WDB_CONTINUED 31/8\nthread"),
+        repeat.replace("thread", "WDB_BREAK 31/8\nthread"),
+        repeat.replace("31/8", "31/4"),
+        repeat.repeat(2),
+    ] {
+        assert!(rejection("assertion", &bad, "31/8").is_none());
+    }
+    let mut row = json!({"binding":format!("ordered-0-{}", "a".repeat(64)), "outcomes":[
+        ["survived",true],["survived",true],["survived",true],["survived",true],
+        ["assertion",true],["assertion",true],["assertion",true],["assertion",true]]});
+    assert!(complete(&row));
+    for i in 0..8 {
+        row["outcomes"][i][1] = json!(false);
+        assert!(!complete(&row));
+        row["outcomes"][i][1] = json!(true);
+    }
+    row["outcomes"].as_array_mut().unwrap().pop();
+    assert!(!complete(&row));
+}
+
 pub(super) fn exercise(
     runner: &Runner<'_>,
     c: &Case,
@@ -326,7 +397,25 @@ pub(super) fn exercise(
     for mode in 0..=6 {
         let key = format!("{site}/{}", nth * 10 + mode);
         let (status, err) = runner.trial(test, Some(&key), &format!("loop{lane}"));
-        if mode == 6 && status == "survived" && clean_omission(&err, &key) {
+        if mode == 4
+            && let Some(cause) = rejection(status, &err, &key)
+        {
+            trials.push(json!([status, true]));
+            let repeat = format!("{site}/{}", nth * 10 + 8);
+            let (status, detail) = runner.trial(test, Some(&repeat), &format!("loop{lane}"));
+            let same = rejection(status, &detail, &repeat) == Some(cause);
+            trials.push(json!([status, same]));
+            if !same {
+                break;
+            }
+            binding = ordered(nth, cause);
+            continue;
+        }
+        if mode == 6
+            && status == "survived"
+            && !binding.starts_with("ordered-")
+            && clean_omission(&err, &key)
+        {
             trials.push(json!([status, true]));
             binding = later_calls(nth, &mut trials, |start| {
                 let key = format!("{site}/{}", start * 10 + 7);
@@ -413,6 +502,9 @@ pub(super) fn complete(row: &Value) -> bool {
     };
     let mut expected = vec![json!(["survived", true]); 4];
     expected.extend(vec![json!(["assertion", true]); 2]);
+    if row["binding"].as_str().unwrap().starts_with("ordered-") {
+        expected.push(json!(["assertion", true]));
+    }
     expected.extend(vec![json!(["survived", true]); n]);
     expected.push(json!(["assertion", true]));
     row["outcomes"] == Value::Array(expected)

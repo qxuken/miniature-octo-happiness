@@ -1161,6 +1161,10 @@ mod tests_local {
         let full = libc::ENOSPC;
         for errno in [0, full] {
             let (result, sizes, bytes) = trial(&[4096, -full, 4096, -full, -full], errno);
+            assert!(
+                result.is_ok(),
+                "confirmed ballast refusal failed: {result:?}"
+            );
             assert_eq!(result.unwrap(), (8192, 4096));
             let mut expected = vec![65536, 65536, 4096, 4096];
             if errno == full {
@@ -1176,6 +1180,7 @@ mod tests_local {
         let full = libc::ENOSPC;
         for reply in [0, -libc::EIO] {
             let (out, sizes, bytes) = trial(&[reply], 0);
+            assert!(out.is_err(), "unexpected ballast response accepted");
             assert!(
                 out.unwrap_err()
                     .to_string()

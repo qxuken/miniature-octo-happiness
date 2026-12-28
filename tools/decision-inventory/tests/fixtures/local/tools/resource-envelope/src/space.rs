@@ -313,12 +313,49 @@ mod tests_local {
     fn missing_capacity_gate_is_polled_again_before_exchange() {
         let scratch = Scratch::new("deferred-gate");
         let (source, compacted) = pair(&scratch);
+        let before = fs::metadata(&source).unwrap().len();
+        let after = compacted.len();
+        let pid = std::process::id();
         let gate = scratch.0.join("deferred");
         super::fs::OPEN_AFTER_MISS.set(Some(gate.clone()));
-        compact_at_capacity(&source, gate.clone(), std::process::id(), false);
+        compact_at_capacity(&source, gate.clone(), pid, false);
         assert!(gate.is_dir());
         assert!(super::fs::OPEN_AFTER_MISS.take().is_none());
+        assert_eq!(super::fs::POLL_COUNT.take(), 2);
+        assert_eq!(
+            super::STAGES.take(),
+            [
+                format!("ready exchange {pid}"),
+                format!(
+                    r#"{{"stage":"exchange-completed","operation":"compact","pid":{pid},"before_bytes":{before},"after_bytes":{after}}}"#
+                ),
+            ]
+        );
         assert_eq!(fs::read(source).unwrap(), compacted);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_regular_gate_file_cannot_authorize_exchange() {
+        let scratch = Scratch::new("regular-gate");
+        let (source, _) = pair(&scratch);
+        let before = fs::read(&source).unwrap();
+        let gate = scratch.0.join("gate");
+        fs::write(&gate, b"closed").unwrap();
+        let pid = std::process::id();
+        let failure =
+            std::panic::catch_unwind(|| compact_at_capacity(&source, gate.clone(), pid, false))
+                .err();
+        assert_eq!(
+            failure
+                .as_deref()
+                .and_then(|p| p.downcast_ref::<&str>())
+                .copied(),
+            Some("assertion failed: info.is_dir()")
+        );
+        assert_eq!(super::STAGES.take(), [format!("ready exchange {pid}")]);
+        assert_eq!(fs::read(&source).unwrap(), before);
+        assert_eq!(fs::read(gate).unwrap(), b"closed");
     }
 
     #[cfg(target_os = "macos")]
@@ -618,6 +655,13 @@ mod tests_local {
         let scratch = Scratch::new("exchange-report");
         exchange_report(&scratch, false);
         assert!(super::storage::consumed());
+        let pid = std::process::id();
+        assert_eq!(
+            super::STAGES.take(),
+            [format!(
+                r#"{{"stage":"exchange","operation":"compact","pid":{pid},"error":15,"native_operation":"Exchange","category":"DiskFull","raw":28}}"#
+            )]
+        );
         assert_eq!(fs::read(scratch.0.join("source.wdb")).unwrap(), b"old");
     }
 
@@ -733,11 +777,13 @@ mod fs {
     pub use ::std::fs::*;
     use ::std::path::PathBuf;
     ::std::thread_local! {
+        pub(super) static POLL_COUNT: ::std::cell::Cell<usize> = const { ::std::cell::Cell::new(0) };
         pub(super) static TERMINAL: ::std::cell::Cell<Option<PathBuf>>=const{::std::cell::Cell::new(None)};
         pub(super) static RETRY: ::std::cell::Cell<Option<PathBuf>>=const{::std::cell::Cell::new(None)};
         pub(super) static OPEN_AFTER_MISS: ::std::cell::Cell<Option<PathBuf>>=const{::std::cell::Cell::new(None)};
     }
     pub(super) fn symlink_metadata(path: &PathBuf) -> ::std::io::Result<Metadata> {
+        POLL_COUNT.set(POLL_COUNT.get() + 1);
         // A gate whose parent was invalid may become readable by the next
         // poll. The first terminal error must still stop the exchange.
         if let Some(retry) = RETRY.take() {

@@ -66,6 +66,9 @@ fn completed(op: &str, name: &str, row: &Value) -> bool {
     let trials = if let Some(n) = loop_binding::survivors(op) {
         let mut trials = vec![pass.clone(); 4];
         trials.extend([fail.clone(), fail.clone()]);
+        if op.starts_with("ordered-") {
+            trials.push(fail.clone());
+        }
         trials.extend(std::iter::repeat_n(pass, n));
         trials.push(fail);
         Value::Array(trials)
@@ -348,6 +351,7 @@ fn runner_digest() -> String {
         "loop_binding",
         "diagnostics",
         "arm_value",
+        "changed",
         "redirect",
     ] {
         runner.update(
@@ -378,4 +382,21 @@ fn calls_need_every_activated_survivor_and_the_same_invocations() {
         incomplete[0]["outcomes"].as_array_mut().unwrap().remove(i);
         assert!(!agrees(&pin, &incomplete, &incomplete));
     }
+}
+
+#[test]
+fn ordered_rejection_requires_both_first_omissions_and_a_second_omission() {
+    let op = format!("ordered-0-{}", "f".repeat(64));
+    let mut row = json!({"binding":op,"test":"x","outcomes":[
+        ["survived",true],["survived",true],["survived",true],["survived",true],
+        ["assertion",true],["assertion",true],["assertion",true],["assertion",true]]});
+    assert!(completed(&op, "x", &row));
+    assert!(!completed("prefix-0", "x", &row));
+    for i in 4..8 {
+        row["outcomes"][i][0] = json!("survived");
+        assert!(!completed(&op, "x", &row));
+        row["outcomes"][i][0] = json!("assertion");
+    }
+    row["outcomes"].as_array_mut().unwrap().pop();
+    assert!(!completed(&op, "x", &row));
 }

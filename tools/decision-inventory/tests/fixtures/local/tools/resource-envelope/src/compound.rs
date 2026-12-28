@@ -194,6 +194,9 @@ mod tests_local {
         limits: Limits,
     ) -> weekend_db::Result<storage::CompactionStats> {
         assert!(path.is_file());
+        // Both copy schedules must publish a restored image before
+        // starting in-place compaction of the third destination.
+        assert!(path.with_file_name("restored.wdb").is_file());
         Database::compact_file(path, limits)
     }
     #[allow(clippy::too_many_arguments)]

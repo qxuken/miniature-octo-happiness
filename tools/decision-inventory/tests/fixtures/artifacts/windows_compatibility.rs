@@ -201,6 +201,36 @@ mod tests_artifacts {
     }
 
     #[test]
+    fn offline_capture_stoppable_server_reports_the_termination_status() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "compatibility-server")?;
+        let invocation = Invocation {
+            args: cmd(["pass"]),
+            name: "server",
+            cwd: tmp.path().to_owned(),
+            stdout: tmp.path().join("server.stdout"),
+            stderr: tmp.path().join("server.stderr"),
+            timeout: 1.,
+            maximum: 1024,
+        };
+        // Request shutdown before entering the scripted server. A plain
+        // invocation would return exit zero and a different stdout.
+        let stop = AtomicBool::new(true);
+        let captured = invocation.capture(&BTreeMap::new(), Exit::StoppedOrSuccess, Some(&stop))?;
+        assert_eq!(captured.record["passed"], true);
+        assert_eq!(
+            captured.output.ok().as_deref(),
+            Some("ready 127.0.0.1:8000")
+        );
+        assert_eq!(captured.record["report"]["stopped"], true);
+        assert_eq!(
+            captured.record["exit_code"],
+            windows_process::JOB_TERMINATION_EXIT
+        );
+        assert_eq!(captured.record["cleanup_verified"], true);
+        Ok(())
+    }
+
+    #[test]
     fn successful_exit_is_separate_from_output_and_readiness_validation() -> Result<()> {
         let (_temp, run) = setup()?;
         let mut c = Campaign::new(&run, Path::new("exit"), "scripted")?;

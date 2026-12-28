@@ -31,6 +31,21 @@ mod supervisor_inputs;
 #[path = "trace/windows_inputs.rs"]
 mod windows_inputs;
 
+fn fixture_module(key: &str) -> (String, Option<&'static str>) {
+    let (family, relative) = key.split_once('/').unwrap();
+    let (relative, nested) = match (family, relative) {
+        ("workloads", "supervise/unix.rs") => ("supervise.rs", Some("unix")),
+        ("workloads", "maintenance_space/native.rs") => ("maintenance_space.rs", Some("native")),
+        _ => (relative, None),
+    };
+    let file = match family {
+        "artifacts" | "planning" | "workloads" => format!("xtask/src/{relative}"),
+        "local" => relative.to_owned(),
+        _ => panic!("unexpected fixture directory {family}"),
+    };
+    (file, nested)
+}
+
 // Discover only test fragments stored alongside the runner. Map a fragment
 // to its original module without modifying the checkout or its source spans.
 fn fixtures() -> &'static Fragments {
@@ -54,19 +69,7 @@ fn fixtures() -> &'static Fragments {
                     && path.extension().is_some_and(|s| s == "rs"),
                 "unexpected fixture {path:?}"
             );
-            let (family, relative) = key.split_once('/').unwrap();
-            let (relative, nested) = match (family, relative) {
-                ("workloads", "supervise/unix.rs") => ("supervise.rs", Some("unix")),
-                ("workloads", "maintenance_space/native.rs") => {
-                    ("maintenance_space.rs", Some("native"))
-                }
-                _ => (relative, None),
-            };
-            let file = match family {
-                "artifacts" | "planning" | "workloads" => format!("xtask/src/{relative}"),
-                "local" => relative.to_owned(),
-                _ => panic!("unexpected fixture directory {family}"),
-            };
+            let (file, nested) = fixture_module(key);
             assert!(
                 Path::new(env!("CARGO_MANIFEST_DIR"))
                     .join("../..")
@@ -196,6 +199,84 @@ impl Edits {
             _ => {}
         }
     }
+    fn collect<'a>(node: &'a syn::Expr, leaves: &mut Vec<&'a syn::Expr>) {
+        match node {
+            syn::Expr::Binary(x) if matches!(x.op, syn::BinOp::And(_) | syn::BinOp::Or(_)) => {
+                Self::collect(&x.left, leaves);
+                Self::collect(&x.right, leaves);
+            }
+            syn::Expr::Paren(p) => Self::collect(&p.expr, leaves),
+            syn::Expr::Group(p) => Self::collect(&p.expr, leaves),
+            _ => leaves.push(node),
+        }
+    }
+
+    // With a single binding and a parenthesized Boolean RHS, the number
+    // of successful operands cannot describe the skipped OR branches.
+    // Preserve the let and evaluate the original leaves in place. Only
+    // record completed decisions, including failed pattern matches.
+    fn guarded_binding(
+        &mut self,
+        branch: &syn::ExprIf,
+        id: usize,
+        binding: &syn::ExprLet,
+        rhs: &syn::Expr,
+    ) {
+        let mut leaves = vec![];
+        Self::collect(rhs, &mut leaves);
+        if !(1..=14).contains(&leaves.len())
+            || leaves.iter().any(|x| matches!(x, syn::Expr::Let(_)))
+        {
+            return;
+        }
+        // Atom zero starts false (2) and becomes true (4) only after
+        // a successful binding. The Boolean RHS fills the higher bits.
+        let row = format!("__r1_guard_{id}");
+        self.surround(
+            branch.span().byte_range(),
+            format!("{{let {row}=::std::cell::Cell::new(2u32);"),
+            "}",
+        );
+        self.surround(
+            binding.span().byte_range(),
+            String::new(),
+            &format!(" && {{{row}.set(4);true}}"),
+        );
+        for (n, leaf) in leaves.into_iter().enumerate() {
+            self.surround(
+                leaf.span().byte_range(),
+                format!("crate::__r1::atom(&{row},{},", n + 1),
+                ")",
+            );
+        }
+        let pos = branch.cond.span().byte_range();
+        let hits = |outcome: bool| {
+            let mut hits = format!("crate::__r1::verdict({id},{row}.get(),{outcome});");
+            if let Some(site) = self.binary.get(&(pos.start, pos.end)) {
+                hits.push_str(&format!(
+                    "crate::__r1::verdict({site},{row}.get(),{outcome});"
+                ));
+            }
+            if let Some(site) = self.at("pattern_test", binding.let_token.span.byte_range().start) {
+                hits.push_str(&format!(
+                    "crate::__r1::hit({site},u32::from({row}.get() & 4 != 0));"
+                ));
+            }
+            hits
+        };
+        let then = format!("{{{}", hits(true));
+        let otherwise = format!("{{{}", hits(false));
+        if let Some((_, other)) = &branch.else_branch {
+            self.surround(branch.then_branch.span().byte_range(), then, "}");
+            self.surround(other.span().byte_range(), otherwise, "}");
+        } else {
+            self.surround(
+                branch.then_branch.span().byte_range(),
+                then,
+                &format!("}}else{otherwise}}}"),
+            );
+        }
+    }
     // In an && chain the number of successful operands identifies the
     // first false operand. Record it only on branch entry: a ? or return
     // in the condition never enters either branch. Keep bindings in place.
@@ -215,6 +296,9 @@ impl Edits {
         let mut parts = vec![];
         let mut prefixes = vec![];
         flatten(&branch.cond, &mut parts, &mut prefixes);
+        if let [Expr::Let(binding), rhs @ Expr::Paren(_)] = parts.as_slice() {
+            return self.guarded_binding(branch, id, binding, rhs);
+        }
         if !(2..=15).contains(&parts.len())
             || !parts.iter().any(|p| matches!(p, Expr::Let(_)))
             // Parenthesized Boolean subtrees have a different mask.
@@ -264,18 +348,7 @@ impl Edits {
     fn compound(&mut self, site: Option<usize>, expr: &syn::Expr) {
         let Some(id) = site else { return };
         let mut leaves = vec![];
-        fn collect<'a>(node: &'a syn::Expr, leaves: &mut Vec<&'a syn::Expr>) {
-            match node {
-                syn::Expr::Binary(x) if matches!(x.op, syn::BinOp::And(_) | syn::BinOp::Or(_)) => {
-                    collect(&x.left, leaves);
-                    collect(&x.right, leaves);
-                }
-                syn::Expr::Paren(p) => collect(&p.expr, leaves),
-                syn::Expr::Group(p) => collect(&p.expr, leaves),
-                _ => leaves.push(node),
-            }
-        }
-        collect(expr, &mut leaves);
+        Self::collect(expr, &mut leaves);
         if !(2..=15).contains(&leaves.len())
             || leaves.iter().any(|a| matches!(a, syn::Expr::Let(_)))
         {
@@ -871,6 +944,7 @@ fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
             replace("std::env::args()", "fixture_args()")
         }
         "tools/decision-inventory/src/discovery.rs" => {
+            replace("fs::symlink_metadata(&lock)", "tests_local::probe(&lock)");
             replace(r#"Command::new("cargo")"#, "tests_local::cargo()")
         }
         "tools/decision-inventory/src/review.rs" => replace(
@@ -1287,7 +1361,14 @@ fn preview_observations_are_separate_and_require_exact_targets() {
 // A development run can consume one fresh target directly in memory. It
 // never writes a report or invalidates the full campaign's observations.
 fn observe(only: Option<&str>, inputs: &[&str]) -> Value {
-    assert!(inputs.is_empty() || only.is_some());
+    observe_with(only, inputs, None)
+}
+
+type SelectTests<'a> = &'a mut dyn FnMut(&str) -> Vec<String>;
+
+fn observe_with(only: Option<&str>, inputs: &[&str], mut select: Option<SelectTests<'_>>) -> Value {
+    assert!(only.is_some() || (inputs.is_empty() && select.is_none()));
+    assert!(inputs.is_empty() || select.is_none());
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
@@ -1338,6 +1419,22 @@ fn observe(only: Option<&str>, inputs: &[&str]) -> Value {
             continue;
         }
         let originals = instrument(&copy, &inventory, target);
+        let selected;
+        let refs;
+        let inputs = if let Some(choose) = select.take() {
+            let list = command(manifest, "test", args)
+                .args(args)
+                .args(["--", "--list"])
+                .stderr(std::process::Stdio::inherit())
+                .output()
+                .unwrap();
+            assert!(list.status.success(), "could not list {target}");
+            selected = choose(&String::from_utf8(list.stdout).unwrap());
+            refs = selected.iter().map(String::as_str).collect::<Vec<_>>();
+            refs.as_slice()
+        } else {
+            inputs
+        };
         // Image construction tests need a fresh OnceLock each, independent of which
         // history or recovery test the parallel harness schedules first.
         let mut cmd = command(manifest, "test", args);
@@ -1578,6 +1675,34 @@ fn while_binding_observes_one_pull_and_never_infers_exit_from_break() {
         assert_eq!(out.matches("stack.pop()").count(), 1);
         assert_eq!(out.matches("__r1::residual").count(), expected);
         assert!(out.ends_with("{ break; } }"));
+    }
+}
+
+#[test]
+fn guarded_binding_preserves_short_circuits_and_waits_for_branch_entry() {
+    for otherwise in ["", " else { miss() }"] {
+        let src = format!(
+            "fn f(){{ if let Some(i) = first()? && (valid(i)? || fallback(i)) {{ use_it(i) }}{otherwise} }}"
+        );
+        let at = |part: &str| src.find(part).unwrap();
+        let mut e = Edits::default();
+        e.sites.insert(("if".into(), at("if")), 1);
+        e.sites.insert(("pattern_test".into(), at("let Some")), 2);
+        e.binary.insert((at("let Some"), at(" { use_it")), 3);
+        e.visit_file(&syn::parse_file(&src).unwrap());
+        let out = e.emit(&src);
+        syn::parse_file(&out).unwrap();
+        for call in ["first()?", "valid(i)?", "fallback(i)", "use_it(i)"] {
+            assert_eq!(out.matches(call).count(), 1);
+        }
+        let prefix = &out[..out.find("fallback(i)").unwrap()];
+        assert!(!prefix.contains("__r1::hit") && !prefix.contains("__r1::verdict"));
+        assert!(out.contains(
+            "atom(&__r1_guard_1,1,valid(i)?) || crate::__r1::atom(&__r1_guard_1,2,fallback(i))"
+        ));
+        for marker in ["verdict(1,", "hit(2,", "verdict(3,"] {
+            assert_eq!(out.matches(marker).count(), 2, "{out}");
+        }
     }
 }
 

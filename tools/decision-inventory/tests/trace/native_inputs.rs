@@ -86,6 +86,11 @@ pub(super) fn quota(src: &str) -> String {
         ),
         ("    fn rows_json(", "pub fn rows_json(", 1),
         (
+            "    fn await_writeback_fault(",
+            "pub fn await_writeback_fault(",
+            1,
+        ),
+        (
             "#[cfg(windows)]\n        assert!(!writeback);",
             "if p::ntfs(){assert!(!writeback);}",
             1,

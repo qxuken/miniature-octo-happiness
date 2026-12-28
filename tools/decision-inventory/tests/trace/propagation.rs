@@ -614,7 +614,7 @@ pub(super) fn prepare(
     obs: &Value,
     target: &str,
     witnesses: &Value,
-    open_only: bool,
+    focus: Focus<'_>,
 ) -> (Vec<Case>, Vec<(PathBuf, String)>) {
     let Some(prefix) = fixture_prefix(target) else {
         return (vec![], vec![]);
@@ -631,7 +631,7 @@ pub(super) fn prepare(
         if d["target"] != target || r["tooling_tier"] != "A" || d["kind"] != "try_propagation" {
             continue;
         }
-        if open_only && r["disposition"] != "G" {
+        if focus.open_only && r["disposition"] != "G" {
             continue;
         }
         let pinned = bindings(r, LEDGER);
@@ -650,7 +650,8 @@ pub(super) fn prepare(
             assert!(pinned.is_none(), "missing success observation {}", d["id"]);
             continue;
         };
-        let mut selected = leads(witnesses, d["id"].as_str().unwrap(), Some("1"))
+        let mut selected = focus
+            .prioritize(leads(witnesses, d["id"].as_str().unwrap(), Some("1")))
             .into_iter()
             .filter(|t| allowed(target, file, owner, t))
             .take(4)

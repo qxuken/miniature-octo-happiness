@@ -639,6 +639,12 @@ and a masked pattern produces no observation. A pattern operand can
 only be gated on success. Boolean operands still require inversion.
 The independent plan checks the operator at each position.
 
+For a single binding followed by a parenthesized Boolean expression,
+the probe records the binding and each evaluated leaf separately.
+For example, in `if let Some(i) = next()? && (valid(i)? || fallback(i))`
+the right side is skipped for a missing binding. A successful `valid`
+skips `fallback`. The probe emits the final row only at branch entry.
+
 For a [match](../tools/decision-inventory/tests/trace/redirect.rs),
 `redirect/i` runs the next independent arm's original expression once
 when arm `i` is selected. The last arm wraps to the first. With at least
@@ -753,6 +759,33 @@ sequentially so the snapshot and resource fixtures do not contend for
 the same disk. Keep the deadline unchanged on retries.
 
 ### Preview open decisions in a fixture group
+
+For changes to tracked test fragments, start with a current inventory
+and review, then select one target. Stage new fixture files first.
+
+```sh
+WDB_PREVIEW_TARGET=xtask::xtask \
+cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml \
+  --test trace tier_a::changed::preview_changed -- --exact --ignored --nocapture
+```
+
+The [selector](../tools/decision-inventory/tests/trace/changed.rs)
+compares the current fixtures with `HEAD`, including staged changes.
+It resolves test names against the instrumented target's libtest list.
+For edits limited to unpinned tests, it observes those inputs first.
+If they yield no eligible trial, it observes the target to find
+complementary inputs. A failed control stops the preview.
+For edits to pinned tests it observes the whole target once and
+checks all their bindings, including those for other source files.
+New files, helper edits, removed tests and ambiguous names widen the
+preview to the entire target. A missing tracked fixture is an error.
+
+The three contracts share the fresh observation and a supervisor build.
+Each trial still has its own child process. The preview prints the
+selection, pin counts and open trials. It cannot qualify an entry or
+certify changes to the runner or production code. Repeat for each
+affected target and partition. For quota controllers select
+`WDB_R1_REPLAY=linux-quota` on Linux.
 
 While changing a fixture, use `preview_fixture` to observe just one
 libtest target and try the selected controls against those fresh results.
@@ -916,10 +949,21 @@ checks first so the review matches the current checkout.
 The [loop ledger](decisions/tooling-loops.md) requires a natural multiple-item
 exhaustion, bounded prefix trials and a full run where the original test
 detects the omitted second item. The five prefix trials check the original
-body's entry counts and positions. They stop at loop completion. The final
+body's entry counts and positions. They normally stop at loop completion. The final
 omission trial runs without this stop. A probe assertion alone cannot
 qualify a loop. Review empty and singleton reachability, malformed inputs
 and other effects independently.
+
+Some loops validate an ordered sequence. Omitting item one can make the
+body reject item two before the iterator gets another request.
+`ordered-N-HASH` requires a second independent run without the prefix
+bound. Both runs must deliver item two to the first body entry and
+then fail the named fixture assertion at the same source location
+with the same assertion header. The hash binds both fields. A break,
+another pull, a probe assertion or an unwrap cannot establish this
+pair. Neither rejection counts as exhaustion. The natural run,
+zero-, one- and two-item prefixes, bounded second omission and final
+unbounded second omission must all still pass their own checks.
 
 Some validation loops return early only for invalid input. For these,
 put a valid multiple-item input immediately before the invalid input

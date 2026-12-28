@@ -1,5 +1,66 @@
 # Work remaining after the first review checkpoints
 
+## Tier A ordered loops and fixture previews on 28 December 2026
+
+Starting at `34f5cd4c`, **50 of 204 decisions closed** across 20 files
+and seven targets. Together with the preceding 122 this closes 172 of
+326 in one push to #130. Since #129 the total is 1,233 of 1,387.
+[154 remain](qualification.md) in 98 fixture groups.
+
+- [29 assertion decisions](decisions/tooling-observed-tier-a.md) had
+  complete natural outcomes in both profiles. These include 22 match
+  expressions, three inverted predicates, three gates and one third
+  alternative. Fixtures check exact supervisor failures, quota access
+  errors, scanner results and storage recovery after a torn append.
+- [21 iteration decisions](decisions/tooling-loops.md) still lack some
+  natural lengths. In 18 ordered loops the fixture detects omission of
+  item one before the ordinary probe can finish. Both bounded and
+  unbounded trials must hit the same original assertion at the same
+  position. The independent second omission, natural exhaustion and
+  prefix checks remain mandatory.
+
+### Development feedback
+
+The [changed fixture preview](tooling-review.md#preview-open-decisions-in-a-fixture-group)
+uses the diff against `HEAD` to select tests and their bindings across
+all three ledgers. On macOS arm64 the warm quota preview selected three
+baselines and six open controls in 8.91 s debug and 5.20 s release.
+After review, the same edit selected five pinned controls in 10.44 s
+and 4.53 s. Each pair agreed and left all 14 full reports unchanged.
+Shared helpers can still require the whole target. During development
+one such xtask preview took 87 min 4 s alongside other work. A narrow
+preview can miss complementary inputs. Only the full runs count below.
+
+### Verification
+
+Repeat the [discovery and pinned checks](tooling-review.md) with Rust
+1.100.0 in both profiles on macOS arm64 and Docker Linux arm64.
+The inventories matched byte for byte. All 50 new records matched
+their drafts. The other 13,543 matched after normalizing ledger lines.
+
+- All 12 campaigns matched discovery. Per profile macOS replayed
+  3,842 assertion controls at 2,322 decisions, 680 loops and 3,881
+  propagation checks. Linux replayed 270 assertion controls at 158
+  decisions, 16 loops and 376 propagation checks. A maintenance
+  discovery run hit its 20 s deadline under load. Cleanup was verified
+  and the retry passed with the same deadline.
+- Each host and profile checked 7,433 named bindings, replayed 116
+  tooling pairs and rejected 42,855 altered records. Inventory tests
+  passed in each profile (210 macOS, 208 Linux). The macOS all-feature
+  workspace passed 1,635 tests per profile with 21 ignored. Formatting,
+  strict inventory Clippy, MSVC inventory test compilation and Linux
+  operational smoke passed. Native device and compiler MC/DC evidence
+  remain separate.
+
+### Next work
+
+Both draft queues were empty. The final queues covered 154 unique
+decisions and 308 profile rows. Prioritize 75 new inputs, 51 new
+controls and 25 first observations. Inspect the three inconclusive
+trials in native fault filling, coordinator recovery validation and
+serialization scaling. The remaining decisions comprise 21 propagation
+sites, 20 loops, 63 predicates and 50 other branches.
+
 ## Tier A match, iteration and return checks on 28 December 2026
 
 Starting at `a0173803`, the two [review queues](tooling-review.md#triage-a-whole-replay-partition)

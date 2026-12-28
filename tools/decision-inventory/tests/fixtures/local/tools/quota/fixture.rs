@@ -265,12 +265,64 @@ mod p {
         }
 
         #[test]
+        fn access_error_does_not_announce_a_successful_writeback_gate() {
+            let dir = Scratch::new("denied-gate");
+            ARGS.set(vec![
+                "controller".into(),
+                "fail-sync".into(),
+                dir.0.join("test.wdb").into(),
+                dir.0.clone().into(),
+            ]);
+            DENY_GATE.set(true);
+            let failure = std::panic::catch_unwind(|| {
+                crate::native::await_writeback_fault("fail-sync", &dir.0)
+            });
+            let message = failure.err().and_then(|err| err.downcast::<String>().ok());
+            assert_eq!(
+                message.as_deref().map(String::as_str),
+                Some("writeback gate: access refused")
+            );
+            assert_eq!(GATES.take(), [dir.0.as_path()]);
+        }
+
+        #[test]
+        fn writeback_needs_a_directory_after_the_first_missing_gate() {
+            let dir = Scratch::new("wrong-gate");
+            let path = dir.0.join("test.wdb");
+            let before = fs::read(&path).unwrap();
+            ARGS.set(vec![
+                "controller".into(),
+                "fail-sync".into(),
+                path.clone().into(),
+                path.clone().into(),
+            ]);
+            let failure = std::panic::catch_unwind(|| {
+                crate::native::await_writeback_fault("fail-sync", &path)
+            });
+            let message = failure.err().and_then(|err| err.downcast::<&str>().ok());
+            assert_eq!(
+                message.as_deref().copied(),
+                Some("assertion failed: info.is_dir()")
+            );
+            assert_eq!(GATES.take(), [path.as_path(), path.as_path()]);
+            assert_eq!(fs::read(path).unwrap(), before);
+        }
+
+        #[test]
         fn unsupported_later_row_cannot_be_serialized_as_an_integer() {
             let db = Database::new().unwrap();
-            let mut rows = vec![(vec![0x12], db.integer(9).unwrap())];
+            let rows = vec![(vec![0x12], db.integer(9).unwrap())];
             assert_eq!(
                 crate::native::rows_json(&rows),
                 r#"[{"key_hex":"12","kind":"integer","integer":9}]"#
+            );
+            let mut rows = vec![
+                (vec![0], db.bytes(&[0, 0xff]).unwrap()),
+                (vec![0x12], db.integer(-2).unwrap()),
+            ];
+            assert_eq!(
+                crate::native::rows_json(&rows),
+                r#"[{"key_hex":"00","kind":"bytes","bytes_hex":"00ff"},{"key_hex":"12","kind":"integer","integer":-2}]"#
             );
             rows.push((vec![0xff], db.boolean(true).unwrap()));
             let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

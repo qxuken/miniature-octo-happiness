@@ -12,7 +12,77 @@ pub fn replacements(d: &Value) -> Option<&'static [&'static str]> {
     const REJECT: &str = r#"Err(anyhow::anyhow!("unexpected rejection"))"#;
     const STOP: &str = r#"return Err(anyhow::anyhow!("unexpected rejection"))"#;
     const MISSING: &str = r#"Some(String::from("missing-module.rs"))"#;
+    // Verbatim has no attribute storage. The isolated mutant child owns
+    // this synthetic marker until exit. No production AST is changed.
+    const ATTR: &str = "Box::leak(Box::new([syn::parse_quote!(#[cfg(test)])])) as &[Attribute]";
+    const fn attrs<const N: usize>() -> [&'static str; N] {
+        let mut arms = ["&[]"; N];
+        arms[N - 1] = ATTR;
+        arms
+    }
+    const ITEMS: [&str; 16] = attrs();
+    const EXPRS: [&str; 40] = attrs();
     let values: &[&str] = match (file, owner, input) {
+        ("tools/quota/fixture.rs", "rows_json", "value.kind()") => &["()"; 3],
+        ("tools/quota/fixture.rs", "await_writeback_fault", "std::fs::symlink_metadata(gate)") => {
+            &["return"; 3]
+        }
+        ("xtask/src/supervise.rs", "journal", "File::open(path)") => {
+            &["return Ok(())", STOP, "return Ok(())"]
+        }
+        ("xtask/src/supervise.rs", "journal", "serde_json::from_slice::<Identity>(line)")
+        | ("xtask/src/supervise.rs", "retire", "child.wait()") => OMIT,
+        (
+            "xtask/src/supervise.rs",
+            "rss",
+            r#"fs::read_to_string(format!("/proc/{pid}/status"))"#,
+        ) => &[REJECT, REJECT, "Ok(None)"],
+        ("xtask/src/supervise.rs", "retire", "inspect.table()") if d["location"]["line"] == 806 => {
+            OMIT
+        }
+        ("xtask/src/supervise.rs", "retire", "inspect.table()") if d["location"]["line"] == 896 => {
+            &["BTreeMap::new()", "break"]
+        }
+        (
+            "xtask/src/maintenance_space.rs",
+            "bounded_fill_with_sync",
+            "file.write(&block[..request])",
+        ) => &[STOP, STOP, "break"],
+        ("xtask/src/maintenance_space.rs", "bounded_fill_with_sync", "sync_result") => &[STOP; 2],
+        ("xtask/src/maintenance_space.rs", "replaces_source", "self") => &["true", "false"],
+        ("xtask/src/maintenance_space.rs", "verify_phase", "mode") => {
+            &[STOP, STOP, STOP, STOP, STOP, STOP, "return Ok(())"]
+        }
+        ("tools/decision-inventory/src/main.rs", "item_attrs", "item") => &ITEMS,
+        ("tools/decision-inventory/src/main.rs", "expr_attrs", "expr") => &EXPRS,
+        ("tools/decision-inventory/src/main.rs", "visit_expr", "node") => &[
+            "()",
+            "()",
+            "()",
+            "()",
+            "()",
+            "()",
+            "()",
+            "()",
+            r#"self.blind("verbatim_expression", node.span(), "unparsed token expression")"#,
+        ],
+        ("tools/decision-inventory/src/review.rs", "reconcile", "tests_by_file.entry(file)") => {
+            &[r#"return Err("missing cached tests".into())"#; 2]
+        }
+        ("tools/resource-envelope/src/main.rs", "large_case", "tx.commit()")
+        | ("tools/resource-envelope/src/main.rs", "nested_case", "result" | "db.bytes(&input)") => {
+            &["return"; 2]
+        }
+        (
+            "tools/resource-envelope/src/space.rs",
+            "compact_at_capacity",
+            "fs::symlink_metadata(&gate)",
+        ) => &["break"; 3],
+        ("tools/resource-envelope/src/space.rs", "compact_at_capacity", "result") => &["return"; 3],
+        ("xtask/src/windows_compatibility.rs", "capture", "stop") => &[REJECT; 2],
+        ("xtask/src/windows_process.rs", "owned", "job.retire()") => OMIT,
+        ("xtask/src/windows_process.rs", "owned", "child.try_wait()") => &["break"; 3],
+        ("xtask/src/windows_quota.rs", "exhaust", "file.write(&block[..count])") => &[STOP; 3],
         (
             "tools/incident-recovery/src/main.rs"
             | "tools/serialization-scale/examples/cache-forks.rs",

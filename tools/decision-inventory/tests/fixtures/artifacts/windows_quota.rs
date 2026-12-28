@@ -227,6 +227,26 @@ mod tests_artifacts {
         Ok(row.clone())
     }
     #[test]
+    fn offline_ballast_counts_only_successful_bytes_and_rejects_zero_progress() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "quota-ballast")?;
+        let file = tmp.path().join("ballast");
+        fs::write(&file, [])?;
+        offline::mode("quota");
+        let result = exhaust(&file, MIB);
+        assert!(matches!(result, Ok((1295, 4096))), "{result:?}");
+        assert_eq!(offline::offers(), [65536, 65536, CLUSTER]);
+        assert_eq!(fs::read(&file)?, vec![0x5a; CLUSTER]);
+        offline::mode("zero");
+        assert_eq!(
+            exhaust(&file, MIB).err().map(|e| e.to_string()).as_deref(),
+            Some("unexpected native ballast result Ok(0)")
+        );
+        assert_eq!(offline::offers(), [65536]);
+        assert_eq!(fs::read(&file)?, vec![0x5a; CLUSTER]);
+        Ok(())
+    }
+
+    #[test]
     fn offline_query_propagates_missing_tokens_and_users() {
         offline::mode("quota");
         assert!(Owner::current_user().is_ok_and(|u| u.sid == [3; 17]));

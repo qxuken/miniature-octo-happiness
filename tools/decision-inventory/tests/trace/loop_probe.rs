@@ -45,10 +45,10 @@ impl Frame {
     }
     pub fn items<I: IntoIterator>(&self, source: I) -> impl Iterator<Item = I::Item> {
         let mut iter = source.into_iter();
-        // Mark selection before the body can return early. Only finish() can
-        // report exhaustion, so early exits cannot qualify.
+        // Only finish() can establish exhaustion. Ordered rejection trials
+        // report entry separately, before the real body can return early.
         if let Some((site, slot, _)) = self.selected
-            && (1..=5).contains(&(slot % 10))
+            && matches!(slot % 10, 1..=5 | 8)
         {
             eprintln!("WDB_REPLAY_APPLIED {site}/{slot}");
         }
@@ -57,6 +57,19 @@ impl Frame {
                 return iter.next();
             };
             let mode = slot % 10;
+            // Repeat first-item omission without the prefix limit. Reject
+            // this control if execution ever requests another item.
+            if mode == 8 {
+                if self.pulled.get() == 0 {
+                    iter.next()?;
+                    self.pulled.set(1);
+                } else {
+                    eprintln!("WDB_CONTINUED {site}/{slot}");
+                }
+                let item = iter.next()?;
+                self.pulled.set(self.pulled.get() + 1);
+                return Some(item);
+            }
             // The final trial runs the entire fixture. No prefix bound,
             // synthetic return or assertion in the probe can kill it.
             if mode == 6 || mode == 7 {
@@ -93,17 +106,28 @@ impl Frame {
         })
     }
     pub fn enter(&self) {
-        if self.selected.is_some() {
+        if let Some((site, slot, _)) = self.selected {
             if self.visited.get() == 0 {
                 self.first.set(self.pulled.get())
             }
             self.visited.set(self.visited.get() + 1);
+            if matches!(slot % 10, 4 | 8) {
+                eprintln!(
+                    "WDB_ENTRY {site}/{slot} {}/{}/{}",
+                    self.pulled.get(),
+                    self.visited.get(),
+                    self.first.get()
+                );
+            }
         }
     }
     pub fn finish(&self) {
         let Some((site, slot, n)) = self.selected else {
             return;
         };
+        if matches!(slot % 10, 4 | 8) && !self.exhausted.get() {
+            eprintln!("WDB_BREAK {site}/{slot}");
+        }
         if DONE.get() || !self.exhausted.get() {
             return;
         }

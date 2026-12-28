@@ -7,6 +7,42 @@ mod tests_local {
     use std::cell::Cell;
     use std::process::{ExitStatus, Output};
 
+    thread_local! {
+        static LOCK_PATHS: std::cell::RefCell<Option<Vec<PathBuf>>> = const { std::cell::RefCell::new(None) };
+    }
+    pub(super) fn probe(path: &Path) -> std::io::Result<fs::Metadata> {
+        LOCK_PATHS.with_borrow_mut(|paths| {
+            let Some(paths) = paths else {
+                return fs::symlink_metadata(path);
+            };
+            paths.push(path.to_owned());
+            Err(std::io::ErrorKind::NotFound.into())
+        })
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn lock_search_stops_at_the_checkout_or_the_last_parent() {
+        // Discovery validates manifest names first. Exercise the helper's
+        // defensive stop separately, with all metadata lookups scripted.
+        for (manifest, expected) in [
+            (
+                "nested/Cargo.toml",
+                ["/repo/nested/Cargo.lock", "/repo/Cargo.lock"],
+            ),
+            (
+                "/detached/Cargo.toml",
+                ["/detached/Cargo.lock", "/Cargo.lock"],
+            ),
+        ] {
+            LOCK_PATHS.replace(Some(Vec::new()));
+            let pins = lock_pins(Path::new("/repo"), &BTreeSet::from([manifest.to_owned()]));
+            let paths = LOCK_PATHS.take();
+            assert_eq!(pins.ok(), Some(BTreeMap::new()));
+            assert_eq!(paths.unwrap(), expected.map(PathBuf::from));
+        }
+    }
+
     struct Response {
         root: PathBuf,
         metadata: Value,

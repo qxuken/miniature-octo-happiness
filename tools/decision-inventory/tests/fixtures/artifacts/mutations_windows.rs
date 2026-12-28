@@ -53,6 +53,23 @@ mod tests_artifacts {
         }
         Ok(())
     }
+    #[cfg(unix)]
+    #[test]
+    fn both_rng_cases_require_the_first_source_occurrence() -> Result<()> {
+        let data = windows_cases()?;
+        assert_eq!(data.cases.len(), 2);
+        assert_eq!(data.cases[1].name, "windows-rng-diagnostic-omission");
+        assert_eq!(data.cases[1].occurrence, 1);
+        // A positive occurrence passes general registry validation. Only
+        // the RNG controller requires the first match for both cases.
+        SECOND_FIELD.set(Some(("occurrence", json!(2))));
+        assert_eq!(
+            windows_cases().err().map(|e| e.to_string()).as_deref(),
+            Some("Windows RNG mutation scope changed")
+        );
+        Ok(())
+    }
+
     #[test]
     fn cargo_diagnostics_after_first_line_still_veto_the_result() -> Result<()> {
         let case = windows_cases()?.cases.remove(0);
@@ -72,6 +89,14 @@ mod tests_artifacts {
                 &case,
                 false
             ));
+        }
+        // Only the corresponding Cargo event gives either field meaning.
+        for line in [
+            r#"{"reason":"compiler-artifact","success":false,"message":{"level":"error"}}"#,
+            r#"{"reason":"build-finished","success":true,"message":{"level":"error"}}"#,
+            r#"{"reason":"compiler-message","success":false,"message":{"level":"warning"}}"#,
+        ] {
+            assert!(verdict(&ok, line, &case, false), "{line}");
         }
         Ok(())
     }
@@ -180,7 +205,7 @@ use offline::{Options, Profile};
 #[cfg(unix)]
 thread_local! {
     static LISTED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
-    static WRONG_PACKAGE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static SECOND_FIELD: std::cell::Cell<Option<(&'static str, Value)>> = const { std::cell::Cell::new(None) };
 }
 
 #[cfg(unix)]
@@ -190,10 +215,10 @@ fn list_case(name: &str) {
 
 #[cfg(unix)]
 fn parse_local_set(text: &str) -> Result<Inventory> {
-    if !WRONG_PACKAGE.take() {
+    let Some((field, value)) = SECOND_FIELD.take() else {
         return parse_inventory(text);
-    }
-    // The shared parser accepts this package. Only the registry-specific
+    };
+    // The shared parser accepts either variation. Only the registry-specific
     // scope check can reject it for the second qualifying case.
     let mut data: Value = serde_json::from_str(text)?;
     let case = data["cases"]
@@ -212,7 +237,7 @@ fn parse_local_set(text: &str) -> Result<Inventory> {
         })
         .nth(1)
         .unwrap();
-    case["package"] = json!("weekend-db-typed");
+    case[field] = value;
     parse_inventory(&data.to_string())
 }
 
@@ -661,7 +686,7 @@ mod tests_local {
     fn offline_second_case_must_belong_to_the_same_package() -> Result<()> {
         let rng = windows_cases()?;
         assert_eq!(rng.cases.len(), 2);
-        WRONG_PACKAGE.set(true);
+        SECOND_FIELD.set(Some(("package", json!("weekend-db-typed"))));
         assert_eq!(
             windows_cases().err().map(|e| e.to_string()).as_deref(),
             Some("Windows RNG mutation scope changed")
@@ -671,7 +696,7 @@ mod tests_local {
             "coordinator mutation scope changed: {}",
             coordinator.cases[1].name
         );
-        WRONG_PACKAGE.set(true);
+        SECOND_FIELD.set(Some(("package", json!("weekend-db-typed"))));
         assert_eq!(
             coordinator_cases().err().map(|e| e.to_string()),
             Some(expected)

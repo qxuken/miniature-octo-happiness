@@ -4,11 +4,10 @@
 use crate::tests_local::{checked_compact, copy_to, restore};
 #[cfg(test)]
 use tests_local::{bounded, check_copy, done, seen, stamp};
-// Keep the controller's full 1024-row write and all seven fault schedules.
-// Start with one retained row, isolating the simulated publication from the
-// separate near-cap torn-tail retry. Audit that latter call's inputs here.
+// Keep the full 1024-row write and all seven simulated fault schedules.
+// The torn-tail fixture separately starts from a padded retained image.
 #[cfg(test)]
-use tests_local::{Scalar, audit, audit_values, prove_publication};
+use tests_local::{Cut, Scalar, audit, audit_values, prove_publication, same_copy};
 #[cfg(test)]
 mod tests_local {
     use super::*;
@@ -87,6 +86,21 @@ mod tests_local {
         digest: &mut u64,
         expected: impl Fn(u32) -> u64,
     ) {
+        if SMALL_HISTORY.get() {
+            // The winner fills the first range. The retry replaces
+            // all the independent rows with one shared scalar.
+            let first = if view.revision() >= 134 { 1024 } else { 1 };
+            let rows = view.scan(collection).unwrap();
+            assert_eq!(rows.len(), first as usize + 1024);
+            hash(digest, &view.revision().to_le_bytes());
+            for (index, (key, value)) in (0u32..first).chain(2048..3072).zip(rows) {
+                assert_eq!(key, index.to_be_bytes());
+                let bits = value.as_u64().unwrap();
+                assert_eq!(bits, expected(index));
+                hash(digest, &bits.to_le_bytes());
+            }
+            return;
+        }
         for key in [0u32, 2048, 3071, 3072] {
             let value = view.get(collection, &key.to_be_bytes()).unwrap().unwrap();
             assert_eq!(value.as_u64(), Ok(expected(key)));
@@ -106,6 +120,7 @@ mod tests_local {
 
     thread_local! {
         static OBSERVED:std::cell::RefCell<Vec<(String,u64,bool)>>=const { std::cell::RefCell::new(Vec::new()) };
+        static SMALL_HISTORY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
 
     pub(super) fn audit(
@@ -163,12 +178,27 @@ mod tests_local {
         assert_eq!(data.iter().map(|e| e.len).sum::<usize>(), append.len());
     }
 
-    #[test]
-    fn every_publication_cut_rechecks_the_head_bookmark_and_witness() {
-        let scratch = crate::tests_local::Scratch::new("bounded-breadth");
-        let file = scratch.0.join("input");
-        let disk = SimulatedDisk::new().unwrap();
-        let db = Database::create_on(disk.clone(), [43; 16], limits(CORE)).unwrap();
+    pub(super) trait Cut<T> {
+        fn chosen(self) -> T;
+    }
+    impl<'a> Cut<(usize, &'a IoEvent)> for Option<(usize, &'a IoEvent)> {
+        fn chosen(self) -> (usize, &'a IoEvent) {
+            assert!(matches!(self, Some((_, io)) if io.kind == IoKind::Write));
+            self.unwrap()
+        }
+    }
+
+    // The padding is unreachable after compaction. Compare the exact bytes
+    // with a separate compaction of the untouched seed.
+    pub(super) fn same_copy(recovered: &SimulatedDisk, seed: &[u8]) -> bool {
+        let disk = SimulatedDisk::from_image(seed).unwrap();
+        let mut db = Database::open_on(disk, limits(256 * MIB)).unwrap();
+        let pristine = SimulatedDisk::new().unwrap();
+        db.compact_to(pristine.clone()).unwrap();
+        recovered.durable_image().unwrap() == pristine.durable_image().unwrap()
+    }
+
+    fn bookmarked(db: &Database) {
         let c = db.create_collection().unwrap();
         let mut tx = db.begin();
         tx.put(c, &0u32.to_be_bytes(), &db.unsigned(17).unwrap())
@@ -176,9 +206,86 @@ mod tests_local {
         assert_eq!(tx.commit(), Ok(2));
         drop(tx);
         assert_eq!(db.retain_snapshot(&db.snapshot()), Ok(1));
-        for rev in 4..=133 {
+        for rev in 4..=132 {
             assert_eq!(db.begin().commit(), Ok(rev));
         }
+    }
+
+    // Measure the physical growth on a private copy. Leave one full write
+    // and one further region free, so the tear falls inside a later write.
+    fn padding(seed: &[u8]) -> u64 {
+        let disk = SimulatedDisk::from_image(seed).unwrap();
+        let db = Database::open_on(disk.clone(), limits(CORE)).unwrap();
+        assert_eq!(db.begin().commit(), Ok(133));
+        disk.arm(usize::MAX, Fault::Error);
+        assert_eq!(stage(&db, 0..1024, 65).commit(), Ok(134));
+        let events = disk.trace().unwrap();
+        let first = events.iter().find(|io| io.kind == IoKind::Write).unwrap();
+        let spare = first.len + storage::REGION;
+        (MAX_IMAGE_BYTES - disk.durable_image().unwrap().len() - spare) as u64
+    }
+
+    fn reopen_padded(file: &Path, length: u64) -> Database {
+        let handle = fs::OpenOptions::new().write(true).open(file).unwrap();
+        assert!(length > handle.metadata().unwrap().len());
+        handle.set_len(length).unwrap();
+        handle.sync_all().unwrap();
+        drop(handle);
+        Database::open_file(file, limits(CORE)).unwrap()
+    }
+
+    #[test]
+    fn torn_tail_retries_before_at_and_after_the_last_aligned_fit() {
+        let scratch = crate::tests_local::Scratch::new("tail-breadth");
+        let file = scratch.0.join("seed.wdb");
+        let db = Database::create_file(&file, limits(CORE)).unwrap();
+        bookmarked(&db);
+        drop(db);
+        // Publish the last revision beyond a sparse prefix, leaving room
+        // for one full 1024-key append but not two.
+        let seed = fs::read(&file).unwrap();
+        let db = reopen_padded(&file, seed.len() as u64 + padding(&seed));
+        assert_eq!(db.begin().commit(), Ok(133));
+        drop(db);
+        let image = fs::read(&file).unwrap();
+        let disk = SimulatedDisk::from_image(&image).unwrap();
+        let db = Database::open_on(disk.clone(), limits(CORE)).unwrap();
+        disk.arm(usize::MAX, Fault::Error);
+        assert_eq!(stage(&db, 0..1024, 65).commit(), Ok(134));
+        let trace = disk.trace().unwrap();
+        let flushes = trace
+            .iter()
+            .enumerate()
+            .filter_map(|(n, e)| (e.kind == IoKind::Sync).then_some(n))
+            .collect::<Vec<_>>();
+        assert_eq!(flushes.len(), 3);
+        let append = disk.durable_image().unwrap()[image.len()..].to_vec();
+        drop(db);
+        drop(disk);
+        prove_publication(&image, &append, &trace, flushes[0], flushes[2]);
+        retry_torn_append(&image, &append, &trace, flushes[0], flushes[2]);
+        assert_eq!(
+            OBSERVED.take(),
+            [
+                ("tail_before_fit", 133, true),
+                ("tail_before_recovered", 134, false),
+                ("tail_exact_fit", 133, true),
+                ("tail_exact_recovered", 134, false),
+                ("tail_limit_rejected", 133, true),
+                ("tail_compact_retry", 134, true),
+            ]
+            .map(|(phase, rev, witness)| (phase.to_owned(), rev, witness))
+        );
+    }
+
+    #[test]
+    fn every_publication_cut_rechecks_the_head_bookmark_and_witness() {
+        let scratch = crate::tests_local::Scratch::new("bounded-breadth");
+        let file = scratch.0.join("input");
+        let disk = SimulatedDisk::new().unwrap();
+        let db = Database::create_on(disk.clone(), [43; 16], limits(CORE)).unwrap();
+        bookmarked(&db);
+        assert_eq!(db.begin().commit(), Ok(133));
         drop(db);
         fs::write(&file, disk.durable_image().unwrap()).unwrap();
         simulate(&file);
@@ -268,6 +375,51 @@ mod tests_local {
             0x0301_95b2_ea21_4667
         );
     }
+    #[test]
+    fn concurrent_retry_publishes_the_complete_disjoint_range_after_reopening() {
+        let scratch = crate::tests_local::Scratch::new("concurrent-breadth");
+        let file = scratch.0.join("seed.wdb");
+        let db = Database::create_file(&file, limits(CORE)).unwrap();
+        let identity = db.storage_identity().unwrap();
+        db.create_collection().unwrap();
+        // Existing keys give the third draft independent observations.
+        // Missing keys would share the winner's collection dependency.
+        assert_eq!(stage(&db, 2048..3072, 0).commit(), Ok(2));
+        for revision in 3..=5 {
+            assert_eq!(db.begin().commit(), Ok(revision));
+        }
+        for epoch in 1..=63 {
+            assert_eq!(stage(&db, 0..1, epoch.min(9)).commit(), Ok(4 + 2 * epoch));
+            assert_eq!(db.retain_snapshot(&db.snapshot()), Ok(epoch));
+        }
+        drop(db);
+        let db = reopen_padded(&file, (MAX_IMAGE_BYTES - 6 * MIB) as u64);
+        assert_eq!(stage(&db, 0..1, 9).commit(), Ok(132));
+        assert_eq!(db.retain_snapshot(&db.snapshot()), Ok(64));
+        drop(db);
+
+        SMALL_HISTORY.set(true);
+        concurrent(&scratch.0, &file, identity);
+        SMALL_HISTORY.set(false);
+        let db = Database::open_file(scratch.0.join("concurrent.wdb"), limits(CORE)).unwrap();
+        let c = db.collection_id(1);
+        let head = db.snapshot();
+        assert_eq!(head.revision(), 135);
+        assert_eq!(head.count(c), Ok(2048));
+        let old = db.retained_snapshot(64).unwrap();
+        assert_eq!(old.count(c), Ok(1025));
+        for key in 2048u32..3072 {
+            assert_eq!(
+                head.get(c, &key.to_be_bytes()).unwrap().unwrap().as_u64(),
+                Ok(0x5348_4152_4544)
+            );
+            assert_eq!(
+                old.get(c, &key.to_be_bytes()).unwrap().unwrap().as_u64(),
+                Ok(u64::from(key))
+            );
+        }
+    }
+
     #[test]
     fn pause_is_consumed_once_and_only_after_a_successful_sync() {
         let scratch = crate::tests_local::Scratch::new("pause");

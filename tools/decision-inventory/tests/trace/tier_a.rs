@@ -15,6 +15,8 @@ use syn::visit::Visit;
 
 #[path = "arm_value.rs"]
 mod arm_value;
+#[path = "changed.rs"]
+mod changed;
 #[path = "diagnostics.rs"]
 mod diagnostics;
 #[path = "flow_binding.rs"]
@@ -932,13 +934,27 @@ fn protected_probe_site(d: &Value) -> bool {
         .any(|c| c["source"].as_str().unwrap().contains("is_null"))
 }
 
+#[derive(Clone, Copy)]
+struct Focus<'a> {
+    open_only: bool,
+    names: Option<&'a BTreeSet<String>>,
+}
+impl Focus<'_> {
+    fn prioritize(self, mut tests: Vec<String>) -> Vec<String> {
+        if let Some(changes) = self.names {
+            tests.sort_by_key(|name| !changes.contains(name));
+        }
+        tests
+    }
+}
+
 fn prepare(
     copy: &Path,
     inventory: &Value,
     review: &Value,
     observations: &Value,
     target: &str,
-    open_only: bool,
+    focus: Focus<'_>,
 ) -> (Vec<Case>, Vec<(PathBuf, String)>) {
     let mut changes = BTreeMap::<&str, Edits>::new();
     let mut arms = BTreeMap::new();
@@ -957,7 +973,7 @@ fn prepare(
         if d["target"] != target || r["tooling_tier"] != "A" {
             continue;
         }
-        if open_only && r["disposition"] != "G" {
+        if focus.open_only && r["disposition"] != "G" {
             continue;
         }
         let pinned = required(r);
@@ -999,7 +1015,8 @@ fn prepare(
                 continue;
             }
         }
-        let tests = leads(observations, id, None)
+        let tests = focus
+            .prioritize(leads(observations, id, None))
             .into_iter()
             .filter(|t| allowed(t))
             .take(ASSERTION_WITNESSES)
@@ -1041,10 +1058,16 @@ fn prepare(
                         .unwrap_or_else(|| panic!("unknown operator for {id} slot {slot}"))
                 });
                 let witnesses = if matches!(change, "redirect" | "previous" | "arm-value") {
-                    leads(observations, id, Some(&slot.to_string()))
+                    let mut names = leads(observations, id, Some(&slot.to_string()))
                         .into_iter()
                         .filter(|t| allowed(t))
-                        .collect::<Vec<_>>()
+                        .collect::<Vec<_>>();
+                    // Nested ledger tests also visit common syntax. Try the
+                    // scanner's own fixtures before truncating that list.
+                    if file == "tools/decision-inventory/src/main.rs" {
+                        names.sort_by_key(|t| !t.starts_with("tests_local::"));
+                    }
+                    focus.prioritize(names)
                 } else {
                     vec![]
                 };
@@ -1213,7 +1236,8 @@ fn replay_reviewed() {
 }
 
 #[derive(Default)]
-struct Preview {
+struct Preview<'a> {
+    changed: Option<&'a changed::Plan>,
     fresh: bool,
     target: Option<String>,
     file: Option<String>,
@@ -1221,7 +1245,7 @@ struct Preview {
     pinned_test: Option<String>,
 }
 
-impl Preview {
+impl Preview<'_> {
     fn matches(&self, case: &Case, decision: &Value) -> bool {
         self.pinned_test.as_ref().map_or(!case.required, |test| {
             case.required && case.tests.len() == 1 && case.tests[0] == *test
@@ -1240,6 +1264,7 @@ impl Preview {
 #[test]
 fn preview_keeps_only_the_requested_open_group() {
     let group = Preview {
+        changed: None,
         fresh: false,
         target: Some("a".into()),
         file: Some("f".into()),
@@ -1313,6 +1338,7 @@ fn preview_group(pinned_test: Option<String>, fresh: bool) {
         false,
         ledger,
         Some(Preview {
+            changed: None,
             fresh,
             target: read("WDB_PREVIEW_TARGET"),
             file: read("WDB_PREVIEW_FILE"),
@@ -1349,7 +1375,7 @@ fn preview_input_names_cannot_change_the_test_command() {
     }
 }
 
-fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
+fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview<'_>>) -> usize {
     let loops = ledger == loops::LEDGER;
     let flow = ledger == propagation::LEDGER || loops;
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1360,6 +1386,7 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
     let inv = read(&r1.join("review/inventory.json"));
     let review = read(&r1.join("review/review.json"));
     let fresh = preview.as_ref().filter(|p| p.fresh);
+    let changed = preview.as_ref().and_then(|p| p.changed);
     let selected = fresh.and_then(|p| {
         let value = std::env::var_os("WDB_PREVIEW_INPUTS")?;
         assert!(
@@ -1368,13 +1395,18 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
         );
         Some(value.into_string().unwrap())
     });
-    let open_only = selected.is_some();
-    let obs = match fresh {
-        Some(p) => super::observe(
+    let open_only = selected.is_some() || changed.is_some_and(|p| p.open_only);
+    let focus = Focus {
+        open_only,
+        names: changed.and_then(|p| p.names.as_ref()),
+    };
+    let obs = match (fresh, changed) {
+        (_, Some(plan)) => plan.observation.clone(),
+        (Some(p), None) => super::observe(
             Some(p.target.as_deref().expect("set WDB_PREVIEW_TARGET")),
             &selected.as_deref().map(preview_inputs).unwrap_or_default(),
         ),
-        None => read(
+        (None, None) => read(
             &r1.join("observed")
                 .join(profile())
                 .join("observations.json"),
@@ -1439,24 +1471,36 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
             "{name}"
         );
     }
-    let build = dir.join(format!("supervisor{suffix}"));
-    assert!(
-        Command::new("cargo")
-            .current_dir(&copy)
-            .args([
-                "build",
-                "--locked",
-                "--offline",
-                "-p",
-                "xtask",
-                "--target-dir"
-            ])
-            .arg(&build)
-            .status()
-            .unwrap()
-            .success()
-    );
-    let supervisor = build.join("debug/xtask");
+    // The three changed-fixture passes run sequentially. Reuse their
+    // supervisor build only inside this profile's preview directory.
+    let build_supervisor = || {
+        let build = dir.join(if changed.is_some() {
+            "supervisor-changed".to_owned()
+        } else {
+            format!("supervisor{suffix}")
+        });
+        assert!(
+            Command::new("cargo")
+                .current_dir(&copy)
+                .args([
+                    "build",
+                    "--locked",
+                    "--offline",
+                    "-p",
+                    "xtask",
+                    "--target-dir"
+                ])
+                .arg(&build)
+                .status()
+                .unwrap()
+                .success()
+        );
+        build.join("debug/xtask")
+    };
+    let supervisor = match changed {
+        Some(plan) => plan.supervisor.get_or_init(build_supervisor).clone(),
+        None => build_supervisor(),
+    };
     let mut binaries = BTreeMap::new();
     let mut suites = vec![];
     for &(target, manifest, args) in TARGETS {
@@ -1468,7 +1512,7 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
             continue;
         }
         let (mut cases, originals) = if loops {
-            loops::prepare(&copy, &inv, &review, &obs, target, open_only)
+            loops::prepare(&copy, &inv, &review, &obs, target, focus)
         } else if flow {
             propagation::prepare(
                 &copy,
@@ -1477,13 +1521,15 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
                 &obs,
                 target,
                 debug.as_ref().unwrap_or(&obs),
-                open_only,
+                focus,
             )
         } else {
-            prepare(&copy, &inv, &review, &obs, target, open_only)
+            prepare(&copy, &inv, &review, &obs, target, focus)
         };
         if reviewed_only {
             cases.retain(|c| c.required);
+        } else if let Some(plan) = changed {
+            plan.select(&mut cases, &review, ledger, target);
         } else if let Some(p) = &preview {
             cases.retain(|c| p.matches(c, &inv["decisions"][c.site]));
         }
@@ -1550,10 +1596,10 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
         }
         fs::remove_dir_all(copy).unwrap();
         assert!(
-            !rows.is_empty(),
+            changed.is_some() || !rows.is_empty(),
             "no eligible trial matched these preview inputs"
         );
-        return;
+        return rows.len();
     }
     assert!(!rows.is_empty());
     let seen = rows
@@ -1592,6 +1638,7 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview>) {
     )
     .unwrap();
     fs::rename(dir.join(format!("complete{suffix}")), report).unwrap();
+    rows.len()
 }
 
 fn classify(
@@ -1699,6 +1746,8 @@ fn disk_heavy(test: &str) -> bool {
             | "resource_campaign::tests::copied_proof_requires_the_report_and_original_sample_rows"
             | "tests_local::native_copies_preserve_all_writer_rows_and_retained_snapshots"
             | "resilience::small::tests_local::interrupted_compaction_checks_each_exchange_side_and_retries_exact_bytes"
+            | "breadth::tests_local::torn_tail_retries_before_at_and_after_the_last_aligned_fit"
+            | "breadth::tests_local::concurrent_retry_publishes_the_complete_disjoint_range_after_reopening"
             | "resilience::offline::tests_local::alternate_loader_and_quota_number_follow_the_scripted_host"
     ) || test.starts_with("tests_local::turnover_after_nine_nested_rounds")
         || test.starts_with("space::tests_local::")
@@ -1750,6 +1799,8 @@ fn repeated_envelope_hashing_shares_the_maintenance_queue() {
         "r1_plan::qualify::bundle::tests_planning::resource_receipt_binds_the_controller_pin_and_worker_identity",
         "resource_campaign::tests::copied_proof_requires_the_report_and_original_sample_rows",
         "resilience::small::tests_local::interrupted_compaction_checks_each_exchange_side_and_retries_exact_bytes",
+        "breadth::tests_local::torn_tail_retries_before_at_and_after_the_last_aligned_fit",
+        "breadth::tests_local::concurrent_retry_publishes_the_complete_disjoint_range_after_reopening",
         "space::tests_local::images",
         "tests_local::turnover_after_nine_nested_rounds",
         "maintenance_space::native::tests_workloads::protected_images_survive_all_three_partial_copies_and_retries",
@@ -2018,6 +2069,7 @@ pub(super) fn runner_hash() -> String {
     hash.update(include_bytes!("loop_binding.rs"));
     hash.update(include_bytes!("diagnostics.rs"));
     hash.update(include_bytes!("arm_value.rs"));
+    hash.update(include_bytes!("changed.rs"));
     hash.update(include_bytes!("redirect.rs"));
     format!("{:x}", hash.finalize())
 }

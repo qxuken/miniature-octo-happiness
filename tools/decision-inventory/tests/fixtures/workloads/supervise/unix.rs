@@ -744,8 +744,8 @@ mod tests_local {
             let mut actual = Rows::new();
             let result = journal(&r, &mut actual, true);
             assert_eq!(
-                result.unwrap_err().to_string(),
-                "unverifiable process journal"
+                result.err().map(|e| e.to_string()).as_deref(),
+                Some("unverifiable process journal")
             );
             assert_eq!(actual.keys().copied().collect::<Vec<_>>(), [ROOT, ROOT + 1]);
         }
@@ -946,6 +946,60 @@ mod tests_local {
             &mut Observer,
         )
     }
+
+    #[test]
+    fn cleanup_reports_the_failed_stage_without_skipping_group_retirement_or_wait() {
+        // With just one fault, another failure cannot conceal a missing
+        // diagnostic. Both observations still bracket the scripted wait.
+        for ((before, waited, after), expected) in [
+            (
+                (true, false, true),
+                "wait after observed exit: unavailable status",
+            ),
+            (
+                (false, true, true),
+                "ownership inspection: unavailable inventory",
+            ),
+            (
+                (true, true, false),
+                "cleanup inspection: unavailable inventory",
+            ),
+        ] {
+            let member = ROOT + 1;
+            let (_scope, _dir, r) = setup(Transcript {
+                tables: [
+                    before.then(|| map([row(member, ROOT, ROOT)])),
+                    after.then(|| map([row(member, 1, ROOT)])),
+                ]
+                .into(),
+                wait_error: !waited,
+                status: 7 << 8,
+                ..Transcript::default()
+            });
+            let mut report = Report::default();
+            let result = cleanup(&r, &mut report);
+            assert_eq!(
+                result.err().map(|e| e.to_string()).as_deref(),
+                Some(expected)
+            );
+            assert_eq!(report.returncode, waited.then_some(7));
+            assert!(!report.cleanup_verified);
+            assert_eq!(report.owned_descendants.len(), usize::from(before));
+            assert_eq!(
+                report.owned_descendants.first().map(|r| r.pid),
+                before.then_some(member)
+            );
+            // A reparented child needs both an original ownership record
+            // and a current match. A wait error must not prevent its cleanup.
+            let mut events = vec![GROUP, REAP];
+            if before && after {
+                events.push((member, libc::SIGKILL));
+            }
+            assert_eq!(script(|t| t.table_reads), 2 + usize::from(before && after));
+            assert_eq!(script(|t| t.events.clone()), events);
+        }
+    }
+
     #[test]
     fn retire_attests_identity_before_signalling_survivors() {
         let (_scope, dir, mut r) = setup(Transcript {

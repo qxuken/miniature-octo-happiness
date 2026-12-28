@@ -2,6 +2,36 @@
 mod tests_workloads {
     use super::*;
     #[test]
+    fn namespace_receipts_distinguish_completed_exchange_refusal_and_cleanup() {
+        for (mode, stage) in [
+            ("space-exchange", "exchange-completed"),
+            ("space-exchange", "exchange"),
+            ("space-cleanup", "cleanup"),
+        ] {
+            let row = if stage == "exchange" {
+                json!({"stage":stage, "operation":"compact", "pid":42, "error":15,
+                    "native_operation":"Exchange", "category":"DiskFull", "raw":28})
+            } else {
+                json!({"stage":stage, "operation":"compact", "pid":42,
+                    "before_bytes":66_154_496, "after_bytes":63_074_304})
+            };
+            let verify = |label, profile| {
+                verify_phase(
+                    &[row.clone(), oracle::completion(label, "source")],
+                    "source",
+                    label,
+                    "compact",
+                    42,
+                    profile,
+                )
+            };
+            assert!(verify(mode, Profile::Apfs).is_ok());
+            assert!(verify(mode, Profile::Ntfs).is_err());
+            assert!(verify("unknown", Profile::Apfs).is_err());
+        }
+    }
+
+    #[test]
     fn retry_retirement_and_fresh_reopen_bind_the_right_image_and_process() {
         let fixture: Value =
             serde_json::from_str(include_str!("../tests/resource-oracles.json")).unwrap();

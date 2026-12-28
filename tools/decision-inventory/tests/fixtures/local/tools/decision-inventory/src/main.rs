@@ -363,6 +363,156 @@ mod cli {
 mod tests_local {
     use super::*;
 
+    fn check_attributes(attrs: &[Attribute]) {
+        assert_eq!(attrs.len(), 2);
+        assert!(attrs[0].path().is_ident("doc"));
+        assert!(attrs[1].path().is_ident("cfg"));
+    }
+
+    #[test]
+    fn item_attributes_preserve_declaration_order_and_skip_verbatim_tokens() {
+        for raw in [
+            "const N: usize = 2;",
+            "enum Kind { A }",
+            "extern crate core;",
+            "fn f() {}",
+            "extern \"C\" { fn imported(); }",
+            "impl Data {}",
+            "declare!();",
+            "mod inner {}",
+            "static LIMIT: usize = 1;",
+            "struct Data;",
+            "trait View {}",
+            "trait Shared = Send + Sync;",
+            "type Alias = Data;",
+            "union Storage { bits: u32 }",
+            "use core::fmt;",
+        ] {
+            let item: Item =
+                syn::parse_str(&format!("#[doc = \"name\"] #[cfg(test)] {raw}")).unwrap();
+            check_attributes(item_attrs(&item));
+        }
+        let raw = Item::Verbatim(quote::quote!(
+            #[cfg(test)]
+            unknown
+        ));
+        assert!(item_attrs(&raw).is_empty());
+    }
+
+    #[test]
+    fn expression_attributes_belong_to_the_outer_node_only() {
+        let attrs = || {
+            vec![
+                syn::parse_quote!(#[doc = "name"]),
+                syn::parse_quote!(#[cfg(test)]),
+            ]
+        };
+        // A leading attribute on a composite expression can attach to the
+        // left operand. Set it on the intended node after parsing instead.
+        macro_rules! check {
+            ($kind:ident, $raw:literal) => {{
+                let mut expr: Expr = syn::parse_str($raw).unwrap();
+                let Expr::$kind(node) = &mut expr else {
+                    panic!("unexpected expression {}", $raw)
+                };
+                node.attrs = attrs();
+                check_attributes(expr_attrs(&expr));
+            }};
+        }
+        check!(Array, "[a, b]");
+        check!(Assign, "a = b");
+        check!(Async, "async { f() }");
+        check!(Await, "a.await");
+        check!(Binary, "a && b");
+        check!(Block, "{ a }");
+        check!(Break, "break");
+        check!(Call, "f(a)");
+        check!(Cast, "n as u8");
+        check!(Closure, "|x| x");
+        check!(Const, "const { 2 }");
+        check!(Continue, "continue");
+        check!(Field, "a.b");
+        check!(ForLoop, "for x in xs {}");
+        let group = Expr::Group(syn::ExprGroup {
+            attrs: attrs(),
+            group_token: Default::default(),
+            expr: Box::new(syn::parse_quote!(x)),
+        });
+        check_attributes(expr_attrs(&group));
+        check!(If, "if a {}");
+        check!(Index, "xs[0]");
+        check!(Infer, "_");
+        check!(Let, "let Some(x) = a");
+        check!(Lit, "1");
+        check!(Loop, "loop {}");
+        check!(Macro, "f!()");
+        check!(Match, "match a { _ => b }");
+        check!(MethodCall, "a.f()");
+        check!(Paren, "(a)");
+        check!(Path, "a");
+        check!(Range, "a..b");
+        check!(RawAddr, "&raw const a");
+        check!(Reference, "&a");
+        check!(Repeat, "[a; 2]");
+        check!(Return, "return a");
+        check!(Struct, "Data { a }");
+        check!(Try, "a?");
+        check!(TryBlock, "try { f()? }");
+        check!(Tuple, "(a, b)");
+        check!(Unary, "!a");
+        check!(Unsafe, "unsafe { f() }");
+        check!(While, "while a {}");
+        check!(Yield, "yield a");
+        let raw = Expr::Verbatim(quote::quote!(
+            #[cfg(test)]
+            unknown
+        ));
+        assert!(expr_attrs(&raw).is_empty());
+    }
+
+    #[test]
+    fn scanner_classifies_nested_decisions_without_treating_paths_as_blind_spots() {
+        let source = r#"{
+            if let Some(x) = input { while x && ready {} }
+            for value in items { match value { _ => send(value)? } }
+        }"#;
+        let mut audit = Audit {
+            root: "fixture".into(),
+            ..Default::default()
+        };
+        let mut scanner = Scanner {
+            audit: &mut audit,
+            source,
+            path: Path::new("fixture/src/lib.rs"),
+            module_dir: "fixture/src".into(),
+            cfg: vec![],
+            target: "fixture",
+            owner: vec!["dispatch".into()],
+        };
+        let expr: Expr = syn::parse_str(source).unwrap();
+        scanner.visit_expr(&expr);
+        scanner.visit_expr(&Expr::Verbatim(expr.to_token_stream()));
+        let kinds: Vec<_> = audit
+            .decisions
+            .iter()
+            .map(|d| d["kind"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                "if",
+                "pattern_test",
+                "while",
+                "short_circuit_and",
+                "for_iteration",
+                "match",
+                "try_propagation"
+            ]
+        );
+        assert_eq!(audit.blind_spots.len(), 1);
+        assert_eq!(audit.blind_spots[0]["kind"], "verbatim_expression");
+    }
+
     #[test]
     fn scanner_does_not_reuse_a_previous_formula_for_a_missing_condition() {
         // Exercise the scanner's optional input directly. Current parser

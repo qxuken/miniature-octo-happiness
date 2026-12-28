@@ -14,6 +14,15 @@ pub fn survivors(binding: &str) -> Option<usize> {
     let first = ordinal(args.next()?)?;
     match op {
         "prefix" if args.next().is_none() => Some(0),
+        "ordered" => {
+            let hash = args.next()?;
+            (hash.len() == 64
+                && hash
+                    .bytes()
+                    .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+                && args.next().is_none())
+            .then_some(0)
+        }
         "next" if args.next().is_none() => Some(1),
         "calls" => {
             let mut previous = first;
@@ -36,8 +45,13 @@ pub fn survivors(binding: &str) -> Option<usize> {
 #[test]
 fn reject_aliases_and_unreplayable_call_sequences() {
     assert_eq!(survivors("calls-0-2"), Some(1));
+    assert_eq!(survivors(&format!("ordered-0-{}", "a".repeat(64))), Some(0));
     assert_eq!(survivors("calls-1-2-4-5-6-7-8"), Some(EXTRA));
     for s in [
+        "ordered-0",
+        "ordered-0-0",
+        &format!("ordered-0-{}-1", "a".repeat(64)),
+        &format!("ordered-0-{}", "A".repeat(64)),
         "calls-2",
         "calls-2-3",
         "calls-2-02",

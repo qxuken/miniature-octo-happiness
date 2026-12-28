@@ -147,6 +147,8 @@ mod offline {
             }
             match self.mode.as_str() {
                 "pending" if self.polls == 1 || self.polls == 3 => Ok(None),
+                "stopping" if !self.killed || self.polls == 2 => Ok(None),
+                "stopping" => Ok(Some(Exit(JOB_TERMINATION_EXIT as i32))),
                 "active" | "active-error" if !self.killed => Ok(None),
                 "active" | "active-error" => Ok(Some(Exit(JOB_TERMINATION_EXIT as i32))),
                 "wait" => Err(io::Error::other("poll error")),
@@ -428,6 +430,30 @@ mod tests_artifacts {
         assert!(create_private_directory(&file, "S-1-5-21").is_err());
         Ok(())
     }
+    #[test]
+    fn offline_child_exit_after_stop_requires_the_final_poll_and_retirement() -> Result<()> {
+        // No exit status is available during execution or on the first
+        // poll after kill. Only the second retirement poll can supply it.
+        let stopped = observe("stopping", "stop", 10, true)?;
+        assert_eq!(stopped.exit, Some(i64::from(JOB_TERMINATION_EXIT)));
+        assert!(stopped.stopped && stopped.cleanup_verified);
+        assert_eq!(stopped.failure, None);
+        let failed = observe("retire", "failed", 10, false)?;
+        assert_eq!(failed.exit, Some(0));
+        assert!(!failed.cleanup_verified);
+        assert_eq!(
+            failed.failure.as_deref(),
+            Some("job retirement: job children remain active")
+        );
+        let poll = observe("wait", "failed", 10, false)?;
+        assert!(!poll.cleanup_verified);
+        assert_eq!(poll.exit, None);
+        assert!(poll.failure.as_deref().is_some_and(
+            |s| s.contains("child retirement failed: Err(") && s.contains("poll error")
+        ));
+        Ok(())
+    }
+
     #[test]
     fn offline_delayed_exit_is_observed_before_and_after_retirement() -> Result<()> {
         let report = observe("pending", "pending", 6, false)?;
