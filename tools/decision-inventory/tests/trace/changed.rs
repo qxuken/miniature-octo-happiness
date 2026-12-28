@@ -2,6 +2,8 @@
 use super::*;
 use quote::ToTokens;
 type Names = BTreeSet<String>;
+#[path = "incremental.rs"]
+mod incremental;
 
 // A change to the code surrounding the tests can affect the whole target.
 fn split(source: &str) -> Option<(String, BTreeMap<String, String>)> {
@@ -153,6 +155,7 @@ fn resolve(tests: &Names, names: &Names) -> Option<Names> {
 pub(super) struct Plan {
     pub(super) observation: Value,
     pub(super) open_only: bool,
+    pub(super) incremental: bool,
     pub(super) names: Option<Names>,
     pub(super) supervisor: std::sync::OnceLock<PathBuf>,
 }
@@ -220,6 +223,11 @@ impl Plan {
                 return true;
             }
             let id = review["records"][case.site]["id"].as_str().unwrap();
+            // Keep *all* open controls on a fresh target observation. A
+            // changed witness can supply just one alternative of a match.
+            if self.incremental {
+                return true;
+            }
             if self.names.is_some() && !leads(&self.observation, id, None).iter().any(|n| wanted(n))
             {
                 return false;
@@ -235,16 +243,28 @@ impl Plan {
 #[test]
 #[ignore = "local fixture edits against HEAD, never writes campaign evidence"]
 fn preview_changed() {
-    preview_target(false);
+    preview_target(Mode::Changed);
 }
 
 #[test]
 #[ignore = "development search for open decisions only, never checks pins"]
 fn preview_gaps() {
-    preview_target(true);
+    preview_target(Mode::Gaps);
 }
 
-fn preview_target(gaps_only: bool) {
+#[test]
+#[ignore = "local incremental fixture verification, never supplies qualification evidence"]
+fn preview_incremental() {
+    preview_target(Mode::Incremental);
+}
+
+enum Mode {
+    Changed,
+    Gaps,
+    Incremental,
+}
+
+fn preview_target(mode: Mode) {
     let target = std::env::var("WDB_PREVIEW_TARGET").expect("set WDB_PREVIEW_TARGET");
     for key in [
         "WDB_PREVIEW_KIND",
@@ -263,20 +283,33 @@ fn preview_target(gaps_only: bool) {
         .canonicalize()
         .unwrap();
     require_tracked_fixtures(&root);
-    let edits = if gaps_only {
-        println!("open decisions only, skipping all reviewed controls for {target}");
-        None
-    } else {
-        changed(
+    let incremental = matches!(mode, Mode::Incremental);
+    // Parse the same immutable input pair once for all three ledgers.
+    let [(inventory, inv_hash), (review, review_hash)] =
+        ["inventory.json", "review.json"].map(|name| {
+            let bytes = fs::read(root.join("target/r1/review").join(name)).unwrap();
+            let hash = incremental.then(|| format!("{:x}", Sha256::digest(&bytes)));
+            (serde_json::from_slice::<Value>(&bytes).unwrap(), hash)
+        });
+    let baseline = incremental.then(|| {
+        incremental::Baseline::capture(
             &root,
             &target,
-            &read(&root.join("target/r1/review/inventory.json")),
+            &inventory,
+            [inv_hash.unwrap(), review_hash.unwrap()],
         )
+    });
+    let edits = match mode {
+        Mode::Gaps => {
+            println!("open decisions only, skipping all reviewed controls for {target}");
+            None
+        }
+        Mode::Incremental => baseline.as_ref().unwrap().selection(),
+        Mode::Changed => changed(&root, &target, &inventory),
     };
-    let review = read(&root.join("target/r1/review/review.json"));
     check_ledgers(&root, &review);
     let mut names = None;
-    let mut open_only = gaps_only;
+    let mut open_only = matches!(mode, Mode::Gaps);
     let observation = if let Some(edits) = edits {
         super::super::observe_with(
             Some(&target),
@@ -287,6 +320,11 @@ fn preview_target(gaps_only: bool) {
                     .filter_map(|l| l.strip_suffix(": test").map(str::to_owned))
                     .collect();
                 names = resolve(&tests, &edits);
+                // Always observe every input in incremental mode. Reuse
+                // only the selection of reviewed trials, never observations.
+                if incremental {
+                    return vec![];
+                }
                 // Pinned decisions can rely on natural outcomes from other
                 // fixtures. Only narrow observation if no ledger uses these tests.
                 if let Some(changes) = &names
@@ -312,6 +350,7 @@ fn preview_target(gaps_only: bool) {
         observation,
         names,
         open_only,
+        incremental,
         supervisor: Default::default(),
     };
     let run = |plan: &Plan| {
@@ -324,7 +363,7 @@ fn preview_target(gaps_only: bool) {
                     Some(Preview {
                         fresh: true,
                         target: Some(target.clone()),
-                        changed: Some(plan),
+                        changed: Some((plan, &inventory, &review)),
                         ..Default::default()
                     }),
                 )
@@ -334,7 +373,11 @@ fn preview_target(gaps_only: bool) {
     let mut count = run(&plan);
     // A new test can supply just one arm of an otherwise observed match.
     // Only widen an empty selection. Never retry a failed control.
-    if count == 0 && plan.open_only && plan.names.is_some() {
+    if count == 0 && incremental && plan.names.is_some() {
+        println!("no applicable controls, replaying all of {target}");
+        plan.names = None;
+        count = run(&plan);
+    } else if count == 0 && plan.open_only && plan.names.is_some() {
         println!("no eligible trials from exact inputs, observing all of {target}");
         plan.observation = super::super::observe(Some(&target), &[]);
         plan.open_only = false;
@@ -342,6 +385,9 @@ fn preview_target(gaps_only: bool) {
     }
     assert!(count > 0, "no eligible preview trials for {target}");
     check_ledgers(&root, &review);
+    if let Some(baseline) = baseline {
+        baseline.finish(&root, &target, &inventory, plan.names.is_none());
+    }
 }
 
 #[test]
@@ -349,6 +395,7 @@ fn target_gap_search_rejects_reviewed_or_unrelated_trials() {
     let plan = Plan {
         observation: json!({}),
         open_only: true,
+        incremental: false,
         names: None,
         supervisor: Default::default(),
     };
@@ -428,6 +475,7 @@ fn one_name_can_pin_multiple_files_and_operators() {
     let plan = Plan {
         observation: json!({}),
         open_only: false,
+        incremental: false,
         supervisor: Default::default(),
         names: Some(Names::from(["y::test".into()])),
     };
@@ -490,5 +538,45 @@ fn prioritize_changed_inputs_before_the_witness_cap() {
         }
         .prioritize(names)[0],
         last
+    );
+}
+
+#[test]
+fn incremental_keeps_complementary_open_witnesses_alongside_selected_pins() {
+    let target = "xtask::xtask";
+    let file = if scope() == Scope::LinuxQuota {
+        "quota_host"
+    } else {
+        "cli"
+    };
+    let review = json!({"records":[
+        {"target":target,"id":format!("{target}:xtask/src/{file}.rs:1:2:if"),"historical_rows":[{
+            "reference":LEDGER, "status":"E","row":"| E | invert/0=t::edited, invert/1=t::other |"
+        }]},
+        {"target":target,"id":format!("{target}:xtask/src/{file}.rs:4:5:match"),"historical_rows":[]}
+    ]});
+    let plan = Plan {
+        observation: json!({}),
+        open_only: false,
+        incremental: true,
+        names: Some(Names::from(["t::edited".into()])),
+        supervisor: Default::default(),
+    };
+    let mut cases = vec![];
+    for site in 0..=1 {
+        for (slot, name) in ["t::edited", "t::other"].into_iter().enumerate() {
+            cases.push(Case {
+                site,
+                slot,
+                tests: vec![name.into()],
+                change: if site == 0 { "invert" } else { "arm-value" },
+                required: site == 0,
+            });
+        }
+    }
+    plan.select(&mut cases, &review, LEDGER, target);
+    assert_eq!(
+        cases.iter().map(|c| (c.site, c.slot)).collect::<Vec<_>>(),
+        [(0, 0), (1, 0), (1, 1)]
     );
 }

@@ -17,6 +17,8 @@ use syn::visit::Visit;
 mod arm_value;
 #[path = "changed.rs"]
 mod changed;
+#[path = "costs.rs"]
+mod costs;
 #[path = "diagnostics.rs"]
 mod diagnostics;
 #[path = "flow_binding.rs"]
@@ -29,6 +31,8 @@ mod loops;
 mod propagation;
 #[path = "redirect.rs"]
 mod redirect;
+#[path = "supervisor_clock.rs"]
+mod supervisor_clock;
 
 fn profile() -> &'static str {
     if cfg!(debug_assertions) {
@@ -1267,7 +1271,7 @@ fn replay_reviewed() {
 
 #[derive(Default)]
 struct Preview<'a> {
-    changed: Option<&'a changed::Plan>,
+    changed: Option<(&'a changed::Plan, &'a Value, &'a Value)>,
     fresh: bool,
     target: Option<String>,
     file: Option<String>,
@@ -1448,10 +1452,19 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview<'_>>)
         .canonicalize()
         .unwrap();
     let r1 = root.join("target/r1");
-    let inv = read(&r1.join("review/inventory.json"));
-    let review = read(&r1.join("review/review.json"));
     let fresh = preview.as_ref().filter(|p| p.fresh);
-    let changed = preview.as_ref().and_then(|p| p.changed);
+    let inputs;
+    let (changed, inv, review) =
+        if let Some((plan, inv, review)) = preview.as_ref().and_then(|p| p.changed) {
+            (Some(plan), inv, review)
+        } else {
+            inputs = (
+                read(&r1.join("review/inventory.json")),
+                read(&r1.join("review/review.json")),
+            );
+            (None, &inputs.0, &inputs.1)
+        };
+    let timing = preview.is_some() && std::env::var("WDB_PREVIEW_TIMINGS").as_deref() == Ok("1");
     let selected = fresh.and_then(|p| {
         let value = std::env::var_os("WDB_PREVIEW_INPUTS")?;
         assert!(
@@ -1463,7 +1476,9 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview<'_>>)
     let open_only = selected.is_some() || changed.is_some_and(|p| p.open_only);
     let focus = Focus {
         open_only,
-        names: changed.and_then(|p| p.names.as_ref()),
+        names: changed
+            .filter(|p| !p.incremental)
+            .and_then(|p| p.names.as_ref()),
     };
     let obs = match (fresh, changed) {
         (_, Some(plan)) => plan.observation.clone(),
@@ -1539,6 +1554,16 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview<'_>>)
     // The three changed-fixture passes run sequentially. Reuse their
     // supervisor build only inside this profile's preview directory.
     let build_supervisor = || {
+        // The measurement binary has a private build directory. Restore
+        // the original source before instrumenting any candidate tests.
+        let mut build = build.clone();
+        let source = copy.join("xtask/src/supervise.rs");
+        let original = (timing && cfg!(unix)).then(|| {
+            build = build.with_extension("timed");
+            let src = fs::read_to_string(&source).unwrap();
+            fs::write(&source, supervisor_clock::instrument(&src)).unwrap();
+            src
+        });
         assert!(
             Command::new("cargo")
                 .current_dir(&copy)
@@ -1555,6 +1580,9 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview<'_>>)
                 .unwrap()
                 .success()
         );
+        if let Some(src) = original {
+            fs::write(source, src).unwrap();
+        }
         build.join("debug/xtask")
     };
     let supervisor = match changed {
@@ -1572,24 +1600,24 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview<'_>>)
             continue;
         }
         let (mut cases, originals) = if loops {
-            loops::prepare(&copy, &inv, &review, &obs, target, focus)
+            loops::prepare(&copy, inv, review, &obs, target, focus)
         } else if flow {
             propagation::prepare(
                 &copy,
-                &inv,
-                &review,
+                inv,
+                review,
                 &obs,
                 target,
                 debug.as_ref().unwrap_or(&obs),
                 focus,
             )
         } else {
-            prepare(&copy, &inv, &review, &obs, target, focus)
+            prepare(&copy, inv, review, &obs, target, focus)
         };
         if reviewed_only {
             cases.retain(|c| c.required);
         } else if let Some(plan) = changed {
-            plan.select(&mut cases, &review, ledger, target);
+            plan.select(&mut cases, review, ledger, target);
         } else if let Some(p) = &preview {
             cases.retain(|c| p.matches(c, &inv["decisions"][c.site]));
         }
@@ -1611,13 +1639,32 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview<'_>>)
             format!("{:x}", Sha256::digest(fs::read(&exe).unwrap())),
             binaries[target]
         );
+        let costs = timing.then(|| {
+            let contract = suffix.trim_start_matches('-');
+            static RUN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+            let run = RUN.get_or_init(|| {
+                let time = std::time::UNIX_EPOCH
+                    .elapsed()
+                    .unwrap_or_default()
+                    .as_nanos();
+                format!("{time}-{}", std::process::id())
+            });
+            let output = dir
+                .join("timings")
+                .join(run)
+                .join(target.replace("::", "--"))
+                .join(contract);
+            println!("trial timings {}", output.display());
+            costs::Costs::create(&output, target, contract, profile(), directory)
+        });
         let runner = Runner {
+            costs: costs.as_ref(),
             supervisor: &supervisor,
             exe: &exe,
             cwd: &copy,
             scratch: &copy,
         };
-        let measured = runner.exercise(&cases, &inv, flow);
+        let measured = runner.exercise(&cases, inv, flow);
         if flow {
             // Check return and iteration witnesses as soon as this target
             // completes, including when previewing only one pinned fixture.
@@ -1646,6 +1693,9 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview<'_>>)
                 mismatches.is_empty(),
                 "changed replay bindings in {target}: {mismatches:#?}"
             );
+        }
+        if let Some(costs) = costs {
+            costs.finish();
         }
         println!("{} measurements for {target}", measured.len());
         rows.extend(measured);
@@ -1873,11 +1923,25 @@ fn repeated_envelope_hashing_shares_the_maintenance_queue() {
 }
 
 struct Runner<'a> {
+    costs: Option<&'a costs::Costs>,
     supervisor: &'a Path,
     exe: &'a Path,
     cwd: &'a Path,
     scratch: &'a Path,
 }
+
+use std::time::Instant;
+
+// Queue time belongs to the first attempt, even for multi-trial cases.
+// Each worker consumes its own timestamp before launching the child.
+thread_local! {
+    static QUEUED: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+}
+
+fn ns(d: std::time::Duration) -> u64 {
+    u64::try_from(d.as_nanos()).unwrap_or(u64::MAX)
+}
+
 impl Runner<'_> {
     fn run(&self, test: &str, choice: Option<&str>, name: &str) -> &'static str {
         self.trial(test, choice, name).0
@@ -1886,7 +1950,12 @@ impl Runner<'_> {
         // Multiple lanes can select the same disk-heavy witness. Queue before
         // starting the supervised child so each still has its own deadline.
         static DISK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let queued = self
+            .costs
+            .and_then(|_| QUEUED.take())
+            .unwrap_or_else(Instant::now);
         let _disk = disk_heavy(test).then(|| DISK.lock().unwrap());
+        let begin = Instant::now();
         let out = self.scratch.join(format!("{name}.stdout"));
         let err = self.scratch.join(format!("{name}.stderr"));
         let req = json!({"argv":[self.exe,"--exact",test,"--nocapture","--test-threads=2","--color=never","--format=pretty"],
@@ -1910,6 +1979,12 @@ impl Runner<'_> {
         if let Some(raw) = choice {
             command.env("WDB_REPLAY_SITE", raw);
         }
+        if self.costs.is_some() {
+            command
+                .stderr(Stdio::piped())
+                .env_remove("WDB_PREVIEW_TIMINGS");
+        }
+        let launched = Instant::now();
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -1922,21 +1997,51 @@ impl Runner<'_> {
             .write_all(req.to_string().as_bytes())
             .unwrap();
         let result = child.wait_with_output().unwrap();
+        let supervisor_ns = ns(launched.elapsed());
+        if !result.status.success() && self.costs.is_some() {
+            eprintln!("{}", String::from_utf8_lossy(&result.stderr));
+        }
         assert!(result.status.success(), "{test} {name} supervisor failed");
         let report: Value = serde_json::from_slice(&result.stdout).unwrap();
         let stdout = fs::read_to_string(&out).unwrap();
         let stderr = fs::read_to_string(&err).unwrap();
         let status = classify(&report, &stdout, &stderr, test, choice);
+        let record = |retirement_ns| {
+            if let Some(costs) = self.costs {
+                let inner = supervisor_clock::split(&result.stderr);
+                let reported_ns = report["elapsed_seconds"]
+                    .as_f64()
+                    .and_then(|s| std::time::Duration::try_from_secs_f64(s).ok())
+                    .map(ns);
+                costs.record(
+                    test,
+                    choice,
+                    status,
+                    costs::Spans {
+                        queue_ns: ns(begin.saturating_duration_since(queued)),
+                        wall_ns: ns(begin.elapsed()),
+                        supervisor_ns,
+                        reported_ns,
+                        child_ns: inner.map(|t| t.0),
+                        cleanup_ns: inner.map(|t| t.1),
+                        retirement_ns,
+                    },
+                );
+            }
+        };
         if status == "invalid" {
+            record(0);
             panic!(
                 "invalid result {name} {test} {report} {} {}",
                 stdout.chars().take(600).collect::<String>(),
                 stderr.chars().take(300).collect::<String>()
             );
         }
+        let retiring = Instant::now();
         fs::remove_dir_all(temp).unwrap();
         fs::remove_file(out).unwrap();
         fs::remove_file(err).unwrap();
+        record(ns(retiring.elapsed()));
         (status, stderr)
     }
     fn exercise(&self, cases: &[Case], inv: &Value, flow: bool) -> Vec<Value> {
@@ -1950,11 +2055,13 @@ impl Runner<'_> {
             .clamp(1, limit);
         let count = names.len();
         let baseline = queue(names.into_iter().enumerate(), |(_, test)| disk_heavy(test));
+        let ready = self.costs.map(|_| Instant::now());
         std::thread::scope(|s| {
             for lane in 0..lanes.min(count) {
                 let baseline = &baseline;
                 s.spawn(move || {
                     while let Some((n, name)) = baseline(lane) {
+                        QUEUED.set(ready);
                         assert_eq!(self.run(name, None, &format!("base{n}")), "baseline");
                     }
                 });
@@ -1964,6 +2071,7 @@ impl Runner<'_> {
         let mut results = vec![];
         let mut lost = vec![];
         let pending = queue(cases.iter(), |c| c.tests.iter().any(|t| disk_heavy(t)));
+        let ready = self.costs.map(|_| Instant::now());
         std::thread::scope(|scope| {
             let mut workers = vec![];
             for lane in 0..lanes.min(cases.len()) {
@@ -1972,6 +2080,7 @@ impl Runner<'_> {
                     let mut rows = vec![];
                     let mut failures = vec![];
                     while let Some(c) = pending(lane) {
+                        QUEUED.set(ready);
                         if c.change == "loop" {
                             rows.push(witness(c, loops::complete, |test| {
                                 loops::exercise(self, c, inv, lane, test)
@@ -2130,6 +2239,9 @@ pub(super) fn runner_hash() -> String {
     hash.update(include_bytes!("diagnostics.rs"));
     hash.update(include_bytes!("arm_value.rs"));
     hash.update(include_bytes!("changed.rs"));
+    hash.update(include_bytes!("incremental.rs"));
+    hash.update(include_bytes!("supervisor_clock.rs"));
+    hash.update(include_bytes!("costs.rs"));
     hash.update(include_bytes!("redirect.rs"));
     format!("{:x}", hash.finalize())
 }

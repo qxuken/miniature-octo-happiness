@@ -1,5 +1,76 @@
 # Work remaining after the first review checkpoints
 
+## Incremental development verification on 29 December 2026
+
+The [incremental preview](tooling-review.md#incremental-development-checks)
+selects reviewed controls for edited tests while retaining fresh natural
+observations and every eligible open trial. It shares the parsed inventory
+and review across all three ledgers. **No qualification credit** comes
+from selection, timings or previous success. The 126 open decisions
+and all 13,593 review records are unchanged from `b09cb62b`.
+
+### Measured feedback time
+
+Rust 1.100.0, macOS arm64, four lanes, warm builds, test and dev debug
+info disabled. Times in seconds include setup inside the preview test.
+Each row is one paired run under variable host load. The full column
+uses the same edited source with the selection baseline moved aside.
+
+| Target | Profile | Selected / full rows | Selected / full trials | Selected | Full | Speedup |
+|---|---|---:|---:|---:|---:|---:|
+| native_quota | debug | 3 / 22 | 4 / 42 | 11.10 | 13.54 | 1.22× |
+| native_quota | release | 3 / 22 | 4 / 42 | 7.26 | 10.33 | 1.42× |
+| weekend-decision-inventory | debug | 8 / 597 | 13 / 1,462 | 17.66 | 87.24 | 4.94× |
+| weekend-decision-inventory | release | 8 / 597 | 13 / 1,462 | 31.68 | 115.61 | 3.65× |
+
+Reproduce in a disposable checkout with `WDB_PREVIEW_TIMINGS=1`. Seed
+each target and profile with an unedited run. In
+`tools/decision-inventory/tests/fixtures/local/tools/` make one edit
+at a time, repeating the command before and after moving the baseline.
+
+- For `weekend-db::native_quota`, change `denied-gate` to `denied-test`
+  in `quota/fixture.rs`.
+- For `weekend-decision-inventory::weekend-decision-inventory`, change
+  `any(not(test),windows)` to `any(not(test),unknown)` in
+  `decision-inventory/src/main.rs`.
+
+Every selected JSON row matched its full counterpart. The exact fixture,
+contract, choice and status counts matched for each selected trial,
+including both open inventory controls. Partial runs preserved the
+baseline byte for byte. With the quota edit in place, separately changing
+the shared `rows` helper, changing `WEEKEND_DB_SOURCE_ID` or truncating
+the baseline each forced all 22 rows. The small target remains sensitive
+to build cost. An earlier debug run before sharing parsed inputs took
+23.11 s selected and 20.37 s full.
+
+The full inventory preview spent 269.49 s debug and 266.83 s release
+in cumulative trial time. Child observation took 113.67 / 125.14 s,
+cleanup 143.77 / 120.71 s and startup plus protocol 10.67 / 9.50 s.
+Propagation alone took 131.67 / 114.93 s. The costliest fixture was
+`cli::review_writes_both_scopes_and_relocation_does_not_copy_controls`
+at 61.34 / 54.24 s across contracts. Investigate repeated cleanup
+inspection there first. Keep independent children and verified cleanup.
+See [trial costs](tooling-review.md#reading-trial-costs) for boundaries.
+
+### Fresh qualification checks
+
+Both profiles reran full discovery and independent pinned replay on
+macOS arm64 and Docker Linux arm64. All 12 reviewed case arrays matched
+the saved pre-change arrays exactly with a new runner digest. Discovery
+now goes straight to the pinned witness for four assertion rows that
+previously tried other inputs first. No draft rows remained. The queue
+still has 252 profile rows in 78 groups. Both platforms checked 7,461
+named bindings, replayed 113 tooling pairs and rejected 42,855 altered
+records. The inventories matched byte for byte. Formatting, strict
+Clippy, MSVC test compilation, Linux operations smoke and all 1,635
+macOS workspace tests per profile passed with 21 ignored.
+
+Ten macOS campaign attempts were discarded under load. Eight hit
+command deadlines with verified cleanup. Two loop attempts included
+process inspection failures. No reported process or group remained
+when checked separately. Fresh runs passed with the original deadlines
+and cleanup checks. Host contention remains a source of retries.
+
 ## Tier A fixture search and replay on 28 December 2026
 
 From `2f953267`, **28 of 154 decisions closed**. This brings #130 to

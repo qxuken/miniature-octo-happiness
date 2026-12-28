@@ -352,6 +352,9 @@ fn runner_digest() -> String {
         "diagnostics",
         "arm_value",
         "changed",
+        "incremental",
+        "supervisor_clock",
+        "costs",
         "redirect",
     ] {
         runner.update(

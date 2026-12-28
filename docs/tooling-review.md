@@ -795,7 +795,67 @@ checks all their bindings, including those for other source files.
 New files, helper edits, removed tests and ambiguous names widen the
 preview to the entire target. A missing tracked fixture is an error.
 
-Both commands share a fresh observation and a supervisor build across
+### Incremental development checks
+
+To keep checking every open control while editing an existing fixture,
+start with a whole-target run. Edit the fixture, then repeat the same
+command. Use a current `cargo r1-review` inventory and stage new files.
+
+```sh
+WDB_PREVIEW_TARGET=weekend-db::native_quota WDB_PREVIEW_TIMINGS=1 \
+  cargo test --locked --offline --manifest-path tools/decision-inventory/Cargo.toml \
+  --test trace tier_a::changed::preview_incremental -- --exact --ignored --nocapture
+```
+
+The [incremental selector](../tools/decision-inventory/tests/trace/incremental.rs)
+always observes the entire target afresh. Every eligible open trial
+remains in scope, including complementary witnesses from other tests.
+Only the replay of previously reviewed controls can narrow. For a change
+confined to a private test body with stable line layout and a unique
+libtest name, it reruns all controls bound to that test in all three
+ledgers. The unit of selection is one target in one partition and
+profile. Use `--release` before `--test` for a separate optimized preview.
+
+A successful whole-target preview stores input digests under
+`target/r1/<partition>-preview/<profile>/incremental/`. Partial previews
+never advance that baseline. No observation, binary or passing verdict
+is restored from it. A missing or damaged baseline, no isolated edits,
+new or removed tests, unknown macro expansions, helper edits, ambiguous
+names or an empty selection trigger the whole target. The digest includes
+tracked source and modes, fixture scaffolding, manifests, instrumentation,
+operators, supervisor, expected ledger and inventory inputs, Cargo and
+rustc versions, build environment and Cargo configuration. A changed
+dependency broadens the preview. Missing required files, stale ledger
+bindings, mid-run input drift or a failing trial stop it. The selector
+does not track every external input to arbitrary test code. Run the
+whole campaign for qualification.
+
+### Reading trial costs
+
+Set `WDB_PREVIEW_TIMINGS=1` on a preview to print the path for each
+contract. Each directory contains `trials.jsonl` and a `summary.json`
+with totals and exact fixture names ranked by cumulative trial time.
+The target, contract, profile and partition identify each group. A
+null choice denotes an unmodified baseline. Compare sample counts
+before comparing sums. Missing phases are null.
+
+- `queue_ns` includes waiting for a worker on the first trial of a
+  case and any wait for the disk-intensive fixture lock.
+- `wall_ns` starts after that wait. It includes `supervisor_ns`, the
+  outer process round trip, and `retirement_ns`, removal of trial files.
+- `reported_ns` is the supervisor's own elapsed interval. Its difference
+  from the outer interval estimates startup **and** protocol overhead.
+  On Unix a disposable instrumented supervisor also measures `child_ns`
+  from spawn through observation, including polling, and `cleanup_ns`
+  through retirement and output collection.
+
+Intervals overlap. Sums across parallel lanes are cumulative costs.
+Use the harness elapsed time for end-to-end comparisons including
+observation, compilation and checkout setup. Telemetry never determines
+a verdict or enters a campaign fingerprint. Full discovery and independent
+replay ignore the preview selector and timing option.
+
+All three automatic previews share a fresh observation and a supervisor build across
 three sequential passes. Each pass recreates a clean checkout at the
 same path because the supervisor resolves its build-time workspace.
 Run only one of these previews per partition and profile at a time.

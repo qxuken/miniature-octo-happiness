@@ -602,7 +602,7 @@
     "docs/decisions/tooling-operations.md": "4542de1287ae3a6e06e96dc7cabbae76fb5a2617e6dd565846cd7e068d67ee8f",
     "tools/decision-inventory/tests/trace/operations.rs": "4b754a6bd8b8d769ea8da52b253e853f61f8469198a29aa5207baeab5b6f7599",
     "tools/decision-inventory/tests/plan/source.rs": "ec336920620df29096d9025453c38708673c057ed6919cc2c2d1d33b3faaabd7",
-    "tools/decision-inventory/tests/trace/tier_a.rs": "bce914a8d5818be19cb5ac5d7ccd51169414adc92cb43753acc701bca54491f0",
+    "tools/decision-inventory/tests/trace/tier_a.rs": "3c82fd00ef28101f84251e1ecea6788172544c733f99d9e33ad6a71c6429c8ee",
     "tools/decision-inventory/tests/trace/switches.rs": "76d1b45ffba0c383192c38799b599bacfd325e865ac374caa790dc91d5b1a525",
     "docs/decisions/tooling-observed-tier-a.md": "5dab72cd6f6fcc98d9fea093f6dad86c38423c9dcc4aaa295c50a52a2b6d54ef",
     "tools/decision-inventory/tests/trace/propagation.rs": "47a2327adbae7d8264fdfcac91b932efbb3232276457dbd8fb3c13c5e444c752",
@@ -667,7 +667,7 @@
     "tools/decision-inventory/tests/fixtures/workloads/benchmark.rs": "af830977aecd7be033baa7b0d327bd8263d5c4d06c07facbbdb5b72b07117847",
     "tools/decision-inventory/tests/fixtures/workloads/replica_progress.rs": "86b4a1dad5b6c6bccd47f6b0cdfd4bc42018784c582c5b06c788c43921c81709",
     "tools/decision-inventory/tests/fixtures/workloads/source_archive.rs": "6a78c743a107279c4b67d479fdcb6c7718239aa7b853748ebd578bd52c0b1905",
-    "tools/decision-inventory/tests/trace/receipts.rs": "37725844d05e9ea753d1735246d1ae991c88342448758a9045db8a4a654a7abf",
+    "tools/decision-inventory/tests/trace/receipts.rs": "aec5f2ecd61d4ee7ab0d12945b10080ac3eecfb0536612beb63af4dee47af110",
     "tools/decision-inventory/tests/trace/redirect.rs": "11ed42e1c95fdec3bc0cf07863ff4ba202e2e71ecb63d3c828e239b0f25dcd48",
     "tools/decision-inventory/tests/trace/reuse.rs": "2f583a4774ab949e892cb3b30522dff472e90cd23b402fc97d482c4758a7444b",
     "tools/decision-inventory/tests/catalog/impact.rs": "24dc776efc7d558ac3fc006f9c6859dbf494f36586463dd4badf5957df203694",
@@ -815,8 +815,11 @@
     "tools/decision-inventory/tests/fixtures/local/tests/support/allocator.rs": "1aadead16fc5a63d52f00f32f933b58669d7b9ada0ff638488ce3cfafcad429a",
     "tools/decision-inventory/tests/trace/arm_value.rs": "7065c8844f12ed9a781a263fbdee515fffb196c78ea4cc8dfa9ca2d906246660",
     "tools/decision-inventory/tests/trace/predicate_inputs.rs": "b3d93874579675c863da6a248bc4dc8ec35ec4ee57d2ec1186bfbce75c5ebf08",
-    "tools/decision-inventory/tests/trace/changed.rs": "df67222622f6fda6072c9273bec12d0a02835c7edfc7094bd4878b3dfeea98ea",
-    "tools/decision-inventory/tests/fixtures/local/tests/support/mod.rs": "d33e25c4accd5853aaa3d1abcd9e44dfae4f15426b8fd787ebbece96d635bf5b"
+    "tools/decision-inventory/tests/trace/changed.rs": "dfc936aa34bcd2d5a1900ca376e3b5d3d8a13a100bab75eeaae78253b379af6d",
+    "tools/decision-inventory/tests/fixtures/local/tests/support/mod.rs": "d33e25c4accd5853aaa3d1abcd9e44dfae4f15426b8fd787ebbece96d635bf5b",
+    "tools/decision-inventory/tests/trace/costs.rs": "186a61bfd6717f9dfb903b63eedd179d2d6d0019cfce7a55acd236c265a61c50",
+    "tools/decision-inventory/tests/trace/incremental.rs": "8292c8fd45891242276b35c8a4b7bbb9f7baa9ac04ab82005e5eb2581e70264c",
+    "tools/decision-inventory/tests/trace/supervisor_clock.rs": "04efc1af53d468a0d48c1bff0f95c16cd154a6ff758fd4a9c6b8bfef2ef0ba7a"
   },
   "target_records": {
     "incident-recovery-consumer::incident-recovery-consumer": 15,
