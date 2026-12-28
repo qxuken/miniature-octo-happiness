@@ -15,6 +15,36 @@ mod tests_local {
         static PAYLOADS: RefCell<Vec<u64>> = const {RefCell::new(Vec::new())};
     }
 
+    thread_local! {
+        static ABORT_FIRST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+        pub(super) static STOP_BEFORE_REOPEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    pub(super) trait Submission {
+        fn submit(&mut self) -> weekend_db::Result<u64>;
+    }
+    impl Submission for weekend_db::Transaction<'_> {
+        fn submit(&mut self) -> weekend_db::Result<u64> {
+            if ABORT_FIRST.take() {
+                self.abort()?;
+            }
+            self.commit()
+        }
+    }
+
+    // One fixture exercises the full-width limit and its verification, then
+    // stops before the separate reopen/backup/restore/compact campaign. The
+    // ordinary width and history fixtures still run all post-commit phases.
+    macro_rules! resume {
+        ($phase:literal, $operation:expr) => {{
+            if tests_local::STOP_BEFORE_REOPEN.take() {
+                return;
+            }
+            measured($phase, $operation)
+        }};
+    }
+    pub(super) use resume;
+
     pub(super) trait RecordScan {
         fn rows(&self, id: weekend_db::CollectionId) -> weekend_db::Result<weekend_db::Rows>;
     }
@@ -37,6 +67,61 @@ mod tests_local {
             });
             Ok(result)
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn distinct_limit_rechecks_all_seven_bookmarks_before_reopen() {
+        let scratch = std::env::temp_dir().join(format!("scale-limit-{}", std::process::id()));
+        fs::create_dir(&scratch).unwrap();
+        let tmp = Scratch(scratch);
+        let path = tmp.0.join("distinct");
+        INPUT.set(vec![
+            "scale".into(),
+            "distinct".into(),
+            "2048".into(),
+            path.to_str().unwrap().into(),
+        ]);
+        STOP_BEFORE_REOPEN.set(true);
+        super::main();
+        assert!(!STOP_BEFORE_REOPEN.take());
+        let mut scans = vec![];
+        for epoch in (1..=7).chain([7]) {
+            scans.push(2 * epoch + 1);
+            scans.extend((1..=epoch).map(|id| 2 * id));
+        }
+        assert_eq!(SCANS.take(), scans);
+        assert_eq!(PAYLOADS.take().len(), 8 * 2049);
+        assert!(!path.join("backup.wdb").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_closed_transaction_is_not_reported_as_an_image_limit() {
+        let scratch = std::env::temp_dir().join(format!("scale-closed-{}", std::process::id()));
+        fs::create_dir(&scratch).unwrap();
+        let tmp = Scratch(scratch);
+        let path = tmp.0.join("closed");
+        INPUT.set(vec![
+            "scale".into(),
+            "shared".into(),
+            "128".into(),
+            path.to_str().unwrap().into(),
+        ]);
+        ABORT_FIRST.set(true);
+        let failure = std::panic::catch_unwind(super::main).err();
+        assert_eq!(
+            failure
+                .as_ref()
+                .and_then(|e| e.downcast_ref::<String>())
+                .map(String::as_str),
+            Some("unexpected commit error: Closed")
+        );
+        assert_eq!(PAYLOADS.take(), [1]);
+        assert!(SCANS.take().is_empty());
+        let current = Database::open_file(path.join("source.wdb"), limits()).unwrap();
+        assert_eq!(current.snapshot().revision(), 1);
+        assert!(current.retained_ids().unwrap().is_empty());
     }
 
     #[cfg(unix)]
@@ -130,4 +215,4 @@ mod tests_local {
         }
     }
 }
-use tests_local::{RecordScan, RecordValue, fixture_args};
+use tests_local::{RecordScan, RecordValue, Submission, fixture_args, resume};

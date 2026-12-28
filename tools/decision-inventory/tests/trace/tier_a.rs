@@ -150,6 +150,18 @@ fn witness_search_keeps_one_contract_and_stops_at_the_first_full_result() {
 
 const RESOURCE: &str = "tools/resource-envelope/src/";
 
+// After writer.join() and stop.store(), the original error is either
+// resumed or suppressed. No control changes a join, stop or barrier.
+fn writer_error(d: &Value) -> bool {
+    d["location"]["file"] == "tools/soak/src/main.rs"
+        && d["location"]["line"] == 244
+        && d["owner"] == "main"
+        && matches!(
+            (d["kind"].as_str(), d["conditions"][0]["source"].as_str()),
+            (Some("if"), Some("let Err(panic) = result")) | (Some("pattern_test"), Some("result"))
+        )
+}
+
 // Keep raw memory checks and worker synchronization intact in all families.
 fn protected_region(d: &Value) -> bool {
     let loc = &d["location"];
@@ -158,7 +170,7 @@ fn protected_region(d: &Value) -> bool {
         "probe/rust/src/lib.rs" => protected_probe_site(d),
         // Exercise the CLI switches without omitting a worker join.
         "tools/atomic-model/src/main.rs" => d["kind"] == "for_iteration",
-        "tools/soak/src/main.rs" => (194..=251).contains(&line),
+        "tools/soak/src/main.rs" => (194..=251).contains(&line) && !writer_error(d),
         "tools/resource-envelope/src/compound.rs" => matches!(line,823..=846 | 884..=889),
         _ => false,
     }
@@ -182,6 +194,12 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                 "snapshot::tests_local::only_a_name_collision_allows_a_retry"
                     | "snapshot::tests_local::denied_creation_returns_no_directory_to_retire"
             );
+    }
+    if file == "tests/support/mod.rs" {
+        return target == super::FUZZ
+            && owner == "read"
+            && test
+                == "values::support::tests_local::logical_reader_returns_all_eight_exact_variants";
     }
     if file == super::REPLACEMENT {
         return target == super::FUZZ
@@ -230,7 +248,12 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                 return file == "tools/atomic-model/src/main.rs"
                     && matches!(
                         test,
-                        "tests_local::shared_release" | "tests_local::dispatch_rollback_control"
+                        "tests_local::shared_release"
+                            | "tests_local::dispatch_rollback_control"
+                            | "tests_local::dispatch_handle_mode"
+                            | "tests_local::dispatch_reservation_control"
+                            | "tests_local::dispatch_unknown_mode"
+                            | "tests_local::relaxed_release_fails_visibility_check"
                     );
             }
             if owner == "check" {
@@ -997,7 +1020,12 @@ fn prepare(
             assert!(pinned.is_none());
             continue;
         }
-        let allowed = |t: &str| eligible(target, file, d["owner"].as_str().unwrap(), t);
+        let allowed = |t: &str| {
+            if writer_error(d) {
+                return t == "tests_local::second_writer_failure_resumes_after_both_commits";
+            }
+            eligible(target, file, d["owner"].as_str().unwrap(), t)
+        };
         let Some(hits) = observations["rows"][d["id"].as_str().unwrap()].as_object() else {
             assert!(pinned.is_none(), "lost observed site {}", d["id"]);
             continue;
@@ -1126,7 +1154,9 @@ fn prepare(
             .unwrap();
         changes.entry(entry).or_default();
         if target == super::FUZZ {
-            changes.entry("fuzz/src/derive.rs").or_default();
+            for &(parent, _) in super::PRIVATE_IMPORTS {
+                changes.entry(parent).or_default();
+            }
         }
         let tests = cases
             .iter()
@@ -1159,7 +1189,7 @@ fn prepare(
             edits.visit_file(&tree);
             diagnostics::mark(&tree, &tests, &mut edits);
             if file != entry
-                && !matches!(file, "fuzz/src/derive.rs" | "fuzz/src/namespace.rs")
+                && !super::private_importer(file)
                 && edits.wraps.is_empty()
                 && instrumented == src
             {
@@ -1375,6 +1405,41 @@ fn preview_input_names_cannot_change_the_test_command() {
     }
 }
 
+// xtask resolves its compile-time manifest parent even for "supervise".
+// Each sequential pass recreates a clean copy at that same path. A shared
+// supervisor cannot point at a checkout removed by the preceding pass.
+fn workspaces(dir: &Path, suffix: &str, shared: bool) -> (PathBuf, PathBuf) {
+    let key = if shared { "-preview" } else { suffix };
+    (
+        dir.join(format!("checkout{key}")),
+        dir.join(format!("supervisor{key}")),
+    )
+}
+
+#[test]
+fn supervisor_manifest_parent_survives_fresh_preview_checkouts() {
+    let scratch = std::env::temp_dir().join(format!("r1-contracts-{}", std::process::id()));
+    fs::create_dir(&scratch).unwrap();
+    let built = std::sync::OnceLock::new();
+    let mut independent = BTreeSet::new();
+    for suffix in ["-assertions", "-loops", "-flow"] {
+        let (copy, build) = workspaces(&scratch, suffix, true);
+        fs::create_dir(&copy).unwrap();
+        let (manifest, supervisor) = built.get_or_init(|| (copy.join("xtask"), build.clone()));
+        assert_eq!(
+            manifest.parent().unwrap().canonicalize().unwrap(),
+            copy.canonicalize().unwrap()
+        );
+        assert_eq!(supervisor, &build);
+        let (own_copy, own_build) = workspaces(&scratch, suffix, false);
+        assert_ne!(copy, own_copy);
+        assert_ne!(build, own_build);
+        assert!(independent.insert(own_copy) && independent.insert(own_build));
+        fs::remove_dir(copy).unwrap();
+    }
+    fs::remove_dir(scratch).unwrap();
+}
+
 fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview<'_>>) -> usize {
     let loops = ledger == loops::LEDGER;
     let flow = ledger == propagation::LEDGER || loops;
@@ -1449,7 +1514,7 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview<'_>>)
     } else {
         "-assertions"
     };
-    let copy = dir.join(format!("checkout{suffix}"));
+    let (copy, build) = workspaces(&dir, suffix, changed.is_some());
     fs::create_dir(&copy).unwrap();
     copy_replay_sources(&root, &copy);
     let report = dir.join(match (flow, reviewed_only) {
@@ -1474,11 +1539,6 @@ fn run_campaign(reviewed_only: bool, ledger: &str, preview: Option<Preview<'_>>)
     // The three changed-fixture passes run sequentially. Reuse their
     // supervisor build only inside this profile's preview directory.
     let build_supervisor = || {
-        let build = dir.join(if changed.is_some() {
-            "supervisor-changed".to_owned()
-        } else {
-            format!("supervisor{suffix}")
-        });
         assert!(
             Command::new("cargo")
                 .current_dir(&copy)
@@ -2330,6 +2390,18 @@ fn soak_controls_stop_at_the_concurrent_section() {
     ] {
         let site = serde_json::json!({"location":{"file":"tools/soak/src/main.rs","line":line}});
         assert_eq!(protected_region(&site), expected);
+    }
+    for (kind, input, blocked) in [
+        ("if", "let Err(panic) = result", false),
+        ("pattern_test", "result", false),
+        ("if", "stop.load(Ordering::Acquire)", true),
+        ("for_iteration", "readers", true),
+    ] {
+        let mut site = json!({"kind":kind, "owner":"main", "conditions":[{"source":input}],
+            "location":{"file":"tools/soak/src/main.rs","line":244}});
+        assert_eq!(protected_region(&site), blocked);
+        site["location"]["line"] = json!(243);
+        assert!(protected_region(&site));
     }
 }
 

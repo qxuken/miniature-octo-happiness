@@ -294,7 +294,10 @@ test "$1" = build
 while test "$1" != --target-dir; do shift; done
 mkdir -p "$2/release"
 case $2 in
-*/instrumented/cargo-target) test "$#" = 4 && test "$3" = --features && test "$4" = probe || exit 1 ;;
+*/instrumented/cargo-target)
+  # Pair only with an already archived clean build of this same workload.
+  test -f "$2/../../clean/weekend-serialization-scale"
+  test "$#" = 4 && test "$3" = --features && test "$4" = probe || exit 1 ;;
 */clean/cargo-target) test "$#" = 2 || exit 1 ;;
 *) exit 1 ;;
 esac
@@ -405,7 +408,10 @@ exec /bin/sleep 0.15
                 docker_image: None,
             },
         );
-        assert!(result.is_ok(), "{result:?}");
+        assert!(
+            result.is_ok(),
+            "both clean and instrumented workloads must finish\n{result:?}"
+        );
         let proof = delivery::read_json(&output.join("evidence.json")).unwrap();
         assert_eq!(proof["verified"], true);
         assert_eq!(

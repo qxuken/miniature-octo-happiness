@@ -1,5 +1,37 @@
 # Work remaining after the first review checkpoints
 
+## Tier A fixture search and replay on 28 December 2026
+
+From `2f953267`, **28 of 154 decisions closed**. This brings #130 to
+1,261 of 1,387. The [126 remaining](qualification.md) span 78 fixture
+groups. Of these, 67 need an input, 35 need a control and 24 still
+need to reach the site. None remain in the trial inspection queue.
+
+- [25 assertion decisions](decisions/tooling-observed-tier-a.md) have
+  complete natural outcomes in both profiles. They cover 21 match
+  expressions, two writer failure gates and two SQLite predicates.
+  Scripted controller inputs exercise the verifier, without conferring
+  device qualification.
+- [Three iteration decisions](decisions/tooling-loops.md) use injected
+  controls. Two verify order across coordinator recovery and serialization
+  workloads. The third distinguishes the deliberate fault sink panic
+  from an omitted write using both diagnostics and the exact block count.
+- The [open-only preview](tooling-review.md#preview-open-decisions-in-a-fixture-group)
+  tried 30 exact baselines and returned 24 identical xtask rows per
+  profile before admission. It took 332.36 s debug and 460.50 s release
+  on macOS arm64. No full campaign report changed.
+
+Fresh discovery and independent replay with Rust 1.100.0 matched in
+debug and release. Per profile, macOS matched 3,895 assertion controls
+at 2,342 decisions, 683 loops and 3,881 propagation decisions. Docker
+Linux arm64 matched 280 controls at 163 decisions, 16 loops and 376
+propagation decisions. Five pinned maintenance or space attempts hit
+the 20 s deadline under load with verified cleanup. Separate retries
+passed at the same deadline. Both inventories agreed. The other
+13,565 review records matched after normalizing ledger line numbers.
+The macOS workspace passed 1,635 tests with 21 ignored per profile.
+These controls do not establish compiler MC/DC.
+
 ## Tier A ordered loops and fixture previews on 28 December 2026
 
 Starting at `34f5cd4c`, **50 of 204 decisions closed** across 20 files

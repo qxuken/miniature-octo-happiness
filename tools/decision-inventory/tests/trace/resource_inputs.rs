@@ -225,12 +225,14 @@ fn namespace_adapter_preserves_the_controller_and_rejects_an_extra_launch() {
 // by a later write or first noticed by an unrelated unwrap.
 pub(super) fn monitored(file: &str, src: &str) -> Option<String> {
     let edits: &[(&str, &str, usize)] = match file {
+        "tools/atomic-model/src/main.rs" => &[("ffi::run(control)", "handles(control)", 1)],
         "tools/atomic-model/src/budget.rs" | "tools/atomic-model/src/ffi.rs" => &[(
             ".store(next, Ordering::Relaxed)",
             ".write(next, Ordering::Relaxed)",
             1,
         )],
         "xtask/src/sqlite_baseline.rs" => &[
+            (r#"cfg!(target_os = "macos")"#, "DARWIN.get()", 2),
             (r#"&binaries["sqlite"].0"#, "sqlite(&binaries)", 1),
             ("sha(&binary)? == hash", "sum(&binary)? == hash", 1),
         ],
@@ -368,6 +370,11 @@ fn comparison_and_model_observers_reject_drift() {
             "tools/atomic-model/src/budget.rs",
             include_str!("../../../../tools/atomic-model/src/budget.rs"),
             ".store(next,",
+        ),
+        (
+            "tools/atomic-model/src/main.rs",
+            include_str!("../../../../tools/atomic-model/src/main.rs"),
+            "ffi::run(control)",
         ),
         (
             "tools/atomic-model/src/ffi.rs",

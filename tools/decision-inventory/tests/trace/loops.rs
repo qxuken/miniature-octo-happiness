@@ -235,10 +235,7 @@ pub(super) fn prepare(
         edit.visit_file(&ast);
         bound.extend(edit.bound);
         if file != entry
-            && !matches!(
-                file.as_str(),
-                "fuzz/src/derive.rs" | "fuzz/src/namespace.rs"
-            )
+            && !super::super::private_importer(file)
             && edit.edits.wraps.is_empty()
             && text == src
         {
@@ -343,6 +340,84 @@ fn ordered(nth: usize, (location, assertion): (&str, &str)) -> String {
     format!("ordered-{nth}-{hash:x}")
 }
 
+// The unsaturated sink reaches a mandatory safety panic after the loop.
+// The fixture catches it and checks both the exact payload and write count.
+// Require the entire stderr, including both original diagnostics on omission.
+// The OS thread number is the only variable field.
+const DRILL_ID: &str = "weekend-db::native_faults:examples/native_faults.rs:828:831:for_iteration";
+const DRILL_TEST: &str =
+    "sim::tests_local::the_drill_refuses_an_unsaturated_sink_after_exactly_256_blocks";
+const LIMIT: &str = concat!(
+    "examples/native_faults.rs:31:9:\n",
+    "private tmpfs must fill within 16 MiB bound\n",
+    "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+);
+const COUNT: &str = concat!(
+    "examples/native_faults.rs:369:13:\n",
+    "assertion `left == right` failed\n",
+    "  left: Some(255)\n",
+    " right: Some(256)\n",
+);
+
+fn drill_binding() -> String {
+    let hash = Sha256::digest(format!("{LIMIT}{COUNT}"));
+    format!("caught-0-{hash:x}")
+}
+
+fn drill_stderr(stderr: &str, markers: &str, omitted: bool) -> bool {
+    let header = format!("\nthread '{DRILL_TEST}' (");
+    let Some(id) = stderr
+        .strip_prefix(markers)
+        .and_then(|s| s.strip_prefix(&header))
+        .and_then(|s| s.split_once(')'))
+        .and_then(|(n, _)| n.parse::<u64>().ok())
+    else {
+        return false;
+    };
+    let thread = format!("{header}{id}) panicked at ");
+    let mut expected = format!("{markers}{thread}{LIMIT}");
+    if omitted {
+        expected.push_str(&format!("{thread}{COUNT}"));
+    }
+    stderr == expected
+}
+
+#[test]
+fn caught_safety_panic_requires_the_original_guard_then_exact_count() {
+    let head = format!("\nthread '{DRILL_TEST}' (42) panicked at ");
+    let guard = format!("{head}{LIMIT}");
+    let count = format!("{head}{COUNT}");
+    let markers = "WDB_REPLAY_APPLIED 31/6\n";
+    let omitted = format!("{markers}{guard}{count}");
+    assert!(drill_stderr(&guard, "", false));
+    assert!(drill_stderr(&omitted, markers, true));
+    assert!(!drill_stderr(&omitted, markers, false));
+    assert!(!drill_stderr(&omitted, "WDB_REPLAY_APPLIED 31/5\n", true));
+    for bad in [
+        format!("{markers}{guard}"),
+        format!("{markers}{count}"),
+        format!("{markers}{count}{guard}"),
+        format!("{omitted}{count}"),
+        omitted.replacen("(42)", "(43)", 1),
+        omitted.replace("31:9:", "32:9:"),
+        omitted.replace("Some(255)", "Some(254)"),
+        omitted.replace("Some(256)", "Some(255)"),
+        omitted.replace("16 MiB", "8 MiB"),
+    ] {
+        assert!(!drill_stderr(&bad, markers, true));
+    }
+    let mut row = json!({"binding":drill_binding(),"id":DRILL_ID,"test":DRILL_TEST,
+        "outcomes":[["survived",true],["survived",true],["survived",true],["survived",true],
+            ["assertion",true],["assertion",true],["assertion",true]]});
+    assert!(complete(&row));
+    for field in ["test", "id", "binding"] {
+        let saved = row[field].take();
+        row[field] = json!(format!("caught-0-{}", "a".repeat(64)));
+        assert!(!complete(&row));
+        row[field] = saved;
+    }
+}
+
 #[test]
 fn ordered_rejection_needs_entry_and_a_second_original_failure() {
     let first = "WDB_REPLAY_APPLIED 31/4\nWDB_ENTRY 31/4 2/1/2\nthread 'case' panicked at src/test.rs:41:3:\nassertion failed: in_order\n";
@@ -374,6 +449,19 @@ fn ordered_rejection_needs_entry_and_a_second_original_failure() {
         ["survived",true],["survived",true],["survived",true],["survived",true],
         ["assertion",true],["assertion",true],["assertion",true],["assertion",true]]});
     assert!(complete(&row));
+    let mut later = row.clone();
+    let mut trials = vec![];
+    let binding = later_calls(0, row["binding"].as_str(), &mut trials, |n| {
+        (if n == 1 { "survived" } else { "assertion" }, Some(n))
+    });
+    assert_eq!(binding, format!("ordered-0-{}-calls-1-2", "a".repeat(64)));
+    later["binding"] = json!(binding);
+    let outcomes = later["outcomes"].as_array_mut().unwrap();
+    outcomes[7] = json!(["survived", true]);
+    outcomes.extend(trials);
+    assert!(complete(&later));
+    later["outcomes"].as_array_mut().unwrap().remove(7);
+    assert!(!complete(&later));
     for i in 0..8 {
         row["outcomes"][i][1] = json!(false);
         assert!(!complete(&row));
@@ -391,13 +479,38 @@ pub(super) fn exercise(
     test: &str,
 ) -> Value {
     let site = c.site;
+    let drill = inv["decisions"][site]["id"] == DRILL_ID && test == DRILL_TEST;
     let mut trials = vec![];
     let mut nth = 0;
     let mut binding = String::from("prefix-0");
     for mode in 0..=6 {
         let key = format!("{site}/{}", nth * 10 + mode);
         let (status, err) = runner.trial(test, Some(&key), &format!("loop{lane}"));
+        if drill && mode == 0 {
+            let (baseline, stderr) = runner.trial(test, None, &format!("loop{lane}"));
+            let markers = format!("WDB_REPLAY_APPLIED {key}\nWDB_LOOP {key} 0\n");
+            let valid = baseline == "baseline"
+                && drill_stderr(&stderr, "", false)
+                && status == "survived"
+                && drill_stderr(&err, &markers, false);
+            trials.push(json!([status, valid]));
+            if !valid {
+                break;
+            }
+            binding = drill_binding();
+            continue;
+        }
+        if drill && mode == 6 {
+            // The ordinary classifier refuses multiple panics. Here the
+            // safety guard alone earns no credit: require the independent
+            // count assertion after it, in the same failing test thread.
+            let markers = format!("WDB_REPLAY_APPLIED {key}\n");
+            let valid = status == "other-failure" && drill_stderr(&err, &markers, true);
+            trials.push(json!([if valid { "assertion" } else { status }, valid]));
+            break;
+        }
         if mode == 4
+            && !drill
             && let Some(cause) = rejection(status, &err, &key)
         {
             trials.push(json!([status, true]));
@@ -411,13 +524,10 @@ pub(super) fn exercise(
             binding = ordered(nth, cause);
             continue;
         }
-        if mode == 6
-            && status == "survived"
-            && !binding.starts_with("ordered-")
-            && clean_omission(&err, &key)
-        {
+        if mode == 6 && status == "survived" && clean_omission(&err, &key) {
             trials.push(json!([status, true]));
-            binding = later_calls(nth, &mut trials, |start| {
+            let ordered = binding.starts_with("ordered-").then_some(binding.as_str());
+            binding = later_calls(nth, ordered, &mut trials, |start| {
                 let key = format!("{site}/{}", start * 10 + 7);
                 let (status, err) = runner.trial(test, Some(&key), &format!("loop{lane}"));
                 (status, later_ordinal(status, &err, &key, start))
@@ -449,11 +559,15 @@ pub(super) fn exercise(
 // item. Record absolute call indices, including every surviving attempt.
 fn later_calls(
     first: usize,
+    ordered: Option<&str>,
     trials: &mut Vec<Value>,
     mut attempt: impl FnMut(usize) -> (&'static str, Option<usize>),
 ) -> String {
     let mut last = first;
-    let mut binding = format!("calls-{first}");
+    let mut binding = match ordered {
+        Some(rejection) => format!("{rejection}-calls"),
+        None => format!("calls-{first}"),
+    };
     for i in 0..loop_binding::EXTRA {
         let (status, hit) = attempt(last + 1);
         let detected = hit.is_some() && status == "assertion";
@@ -500,6 +614,11 @@ pub(super) fn complete(row: &Value) -> bool {
     let Some(n) = row["binding"].as_str().and_then(loop_binding::survivors) else {
         return false;
     };
+    if row["binding"].as_str().unwrap().starts_with("caught-")
+        && (row["id"] != DRILL_ID || row["test"] != DRILL_TEST || row["binding"] != drill_binding())
+    {
+        return false;
+    }
     let mut expected = vec![json!(["survived", true]); 4];
     expected.extend(vec![json!(["assertion", true]); 2]);
     if row["binding"].as_str().unwrap().starts_with("ordered-") {
@@ -652,7 +771,7 @@ fn omit_exactly_once_after_short_calls() {
 #[test]
 fn later_search_is_bounded_and_stops_at_first_inconclusive_result() {
     let mut trials = vec![];
-    let binding = later_calls(1, &mut trials, |start| match start {
+    let binding = later_calls(1, None, &mut trials, |start| match start {
         2 => ("survived", Some(4)),
         5 => ("assertion", Some(5)),
         _ => unreachable!(),
@@ -664,14 +783,14 @@ fn later_search_is_bounded_and_stops_at_first_inconclusive_result() {
     );
     trials.clear();
     assert_eq!(
-        later_calls(1, &mut trials, |_| ("assertion", Some(2))),
+        later_calls(1, None, &mut trials, |_| ("assertion", Some(2))),
         "next-1"
     );
     trials.clear();
-    later_calls(0, &mut trials, |_| ("inactive", None));
+    later_calls(0, None, &mut trials, |_| ("inactive", None));
     assert_eq!(trials, [json!(["inactive", false])]);
     trials.clear();
-    later_calls(0, &mut trials, |n| ("survived", Some(n)));
+    later_calls(0, None, &mut trials, |n| ("survived", Some(n)));
     assert_eq!(trials.len(), loop_binding::EXTRA);
     assert_eq!(trials.last().unwrap(), &json!(["survived", false]));
 }

@@ -9,6 +9,7 @@ fn sqlite<'a>(binaries: &'a BTreeMap<&str, (PathBuf, String)>) -> &'a PathBuf {
 }
 #[cfg(all(test, unix))]
 thread_local! {
+    static DARWIN:std::cell::Cell<bool> = const { std::cell::Cell::new(cfg!(target_os = "macos")) };
     static CHECKED:std::cell::RefCell<Vec<PathBuf>>=const{std::cell::RefCell::new(Vec::new())};
 }
 #[cfg(all(test, unix))]
@@ -95,11 +96,13 @@ mod tests_workloads {
     }
     #[test]
     fn alternating_rounds_pin_the_runtime_and_pool_raw_timings() {
+        DARWIN.set(false);
         verify_rounds(false);
     }
 
     #[test]
     fn offline_packed_rounds_bind_arrivals_to_all_three_images() {
+        DARWIN.set(true);
         verify_rounds(true);
     }
 
@@ -142,9 +145,11 @@ cp "$FIXTURES/$name" "$2/release/$name"
             },
         )
         .unwrap();
-        for name in ["ldd", "otool"] {
-            script(&bin.join(name), "echo fixture-linkage");
-        }
+        script(&bin.join("ldd"), "test \"$#\" = 1 && echo linux-linkage");
+        script(
+            &bin.join("otool"),
+            "test \"$#\" = 2 && test \"$1\" = -L && echo darwin-linkage",
+        );
         let mut row = json!({
             "oracle_digest":14_964_336_404_429_242_912_u64, "history_count":4,
             "commit_ns":vec![1_u64;64],"transaction_ns":vec![2_u64;64],
@@ -211,6 +216,15 @@ done
         );
         let report = delivery::read_json(&output.join("evidence.json")).unwrap();
         assert_eq!(report["verified"], true);
+        let (linkage, sync) = if DARWIN.get() {
+            ("darwin-linkage", "F_FULLFSYNC")
+        } else {
+            ("linux-linkage", "fsync")
+        };
+        assert_eq!(report["sqlite_linkage"], linkage);
+        for round in report["rounds"].as_array().unwrap() {
+            assert_eq!(round["weekend"]["settings"]["native_sync"], sync);
+        }
         assert_eq!(report["harness_overlay"].as_object().unwrap().len(), 6);
         for file in [
             "Cargo.toml",

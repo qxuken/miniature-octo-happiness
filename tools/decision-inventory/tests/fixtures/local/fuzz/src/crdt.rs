@@ -28,6 +28,8 @@ mod tests_local {
         let ack = v::collect(|| crdt_frames(&[1, 65, 5]));
         ack.expect("ack.actor", 1);
         ack.expect("ack.policy", 1);
+        ack.expect("replica.read().unwrap().total(),5+incoming", 1);
+        ack.expect("db.snapshot().revision(),revision", 1);
         // Undo a temporary change to the actor field. Either edit by
         // itself would make this a local offer and prevent acceptance.
         let c = v::collect(|| crdt_frames(&[1, 64, 1, 64, 1]));
@@ -55,6 +57,8 @@ mod tests_local {
     #[test]
     fn empty_raw_frame_has_no_offer_or_acknowledgment() {
         let c = v::collect(|| crdt_frames(&[0]));
+        // Both push and serve must classify the missing frame as a rejection.
+        c.expect("matches!(error,Error::Io", 2);
         c.expect("channel.output.is_empty()", 1);
         c.absent("ack.actor");
     }

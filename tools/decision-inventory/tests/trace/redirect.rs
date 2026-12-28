@@ -45,6 +45,7 @@ fn uses_name(tokens: proc_macro2::TokenStream, names: &BTreeSet<String>) -> bool
 struct Arm {
     body: Range<usize>,
     movable: bool,
+    conditional: bool,
 }
 
 pub(super) struct Index {
@@ -84,8 +85,14 @@ impl<'a> Visit<'a> for Index {
         let mut names = BTreeSet::new();
         if e.arms.len() >= 2
             && e.arms.iter().all(|a| {
-                a.attrs.is_empty()
-                    && independent(&a.pat, &mut names)
+                a.attrs.iter().all(|attr| {
+                    matches!(
+                        &self.source[attr.span().byte_range()],
+                        "#[cfg(any(windows, test))]"
+                            | "#[cfg(any(target_os = \"macos\", test))]"
+                            | "#[cfg(target_os = \"macos\")]"
+                    )
+                }) && independent(&a.pat, &mut names)
                     && a.guard.as_ref().is_none_or(|(_, g)| {
                         !self.source[g.span().byte_range()]
                             .split(|c: char| !c.is_alphanumeric() && c != '_')
@@ -102,7 +109,11 @@ impl<'a> Visit<'a> for Index {
                         || self.source[body.clone()]
                             .split(|c: char| !c.is_alphanumeric() && c != '_')
                             .all(|word| !names.contains(word));
-                    Arm { body, movable }
+                    Arm {
+                        body,
+                        movable,
+                        conditional: !a.attrs.is_empty(),
+                    }
                 })
                 .collect();
             let start = e.match_token.span.byte_range().start;
@@ -143,6 +154,19 @@ impl Index {
             return Some(("gate", 1));
         }
         let arms = self.bodies.get(&start)?;
+        // On the macOS test host these three matches have all their
+        // arms. Only substitute in place, never copy across cfg scopes.
+        let conditional = arms.iter().any(|a| a.conditional);
+        if conditional
+            && !(cfg!(target_os = "macos")
+                && d["location"]["file"] == "xtask/src/maintenance_space.rs"
+                && matches!(
+                    d["owner"].as_str(),
+                    Some("bounded_fill_with_sync" | "replaces_source" | "verify_phase")
+                ))
+        {
+            return None;
+        }
         if let Some(values) = arm_value::replacements(d) {
             assert_eq!(values.len(), arms.len());
             for (slot, (arm, value)) in arms.iter().zip(values).enumerate() {
@@ -157,7 +181,7 @@ impl Index {
             return Some(("arm-value", arms.len()));
         }
         // Even the first independent arm needs a different destination.
-        if arms.iter().filter(|a| a.movable).count() < 2 {
+        if conditional || arms.iter().filter(|a| a.movable).count() < 2 {
             return None;
         }
         assert_eq!(d["alternatives"].as_array().unwrap().len(), arms.len());
@@ -321,6 +345,34 @@ fn let_else_only_excludes_names_that_the_fallback_can_read() {
             format!("fn f() {{let [prefix @ .., target] = xs else {{ fail!({message}) }};}}");
         assert_eq!(Index::parse(text).fallbacks.len(), usize::from(admitted));
     }
+}
+
+#[test]
+fn conditional_arms_keep_their_configuration_and_cannot_be_redirected() {
+    let source = r#"fn f(){match self {#[cfg(any(windows, test))] A => false, #[cfg(any(target_os = "macos", test))] B => true}}"#;
+    let at = source.find("match").unwrap();
+    let mut d = json!({"kind":"match","owner":"replaces_source","alternatives":["A","B"],
+        "location":{"file":"xtask/src/maintenance_space.rs","start_byte":at,"end_byte":at+5},
+        "conditions":[{"source":"self"}]});
+    let index = Index::parse(source.into());
+    let mut edits = Edits::default();
+    let result = index.edit(3, &d, &mut edits);
+    if cfg!(target_os = "macos") {
+        assert_eq!(result, Some(("arm-value", 2)));
+        let out = edits.emit(source);
+        assert!(
+            out.contains("#[cfg(any(windows, test))] A => { if crate::__changes::selected(3,0)")
+        );
+        assert!(out.contains(
+            r#"#[cfg(any(target_os = "macos", test))] B => { if crate::__changes::selected(3,1)"#
+        ));
+    } else {
+        assert_eq!(result, None);
+    }
+    d["conditions"][0]["source"] = json!("other");
+    assert_eq!(index.edit(3, &d, &mut Edits::default()), None);
+    d["owner"] = json!("elsewhere");
+    assert_eq!(index.edit(3, &d, &mut Edits::default()), None);
 }
 
 #[test]

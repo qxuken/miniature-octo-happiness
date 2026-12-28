@@ -760,6 +760,21 @@ the same disk. Keep the deadline unchanged on retries.
 
 ### Preview open decisions in a fixture group
 
+For quick feedback after editing a shared helper, run a fresh search
+for open decisions in one target. It works before or after a commit.
+
+```sh
+WDB_PREVIEW_TARGET=xtask::xtask \
+cargo +1.100.0 test --offline --locked --manifest-path tools/decision-inventory/Cargo.toml \
+  --test trace tier_a::changed::preview_gaps -- --exact --ignored --nocapture
+```
+
+This observes the whole target once and runs eligible open assertion,
+iteration and propagation trials. It skips every reviewed binding.
+Success means the search finished and found trials. Inspect the printed
+rows for inactive controls, survivors and failures. No preview grants
+review credit. Use the full campaigns for verification.
+
 For changes to tracked test fragments, start with a current inventory
 and review, then select one target. Stage new fixture files first.
 
@@ -780,7 +795,10 @@ checks all their bindings, including those for other source files.
 New files, helper edits, removed tests and ambiguous names widen the
 preview to the entire target. A missing tracked fixture is an error.
 
-The three contracts share the fresh observation and a supervisor build.
+Both commands share a fresh observation and a supervisor build across
+three sequential passes. Each pass recreates a clean checkout at the
+same path because the supervisor resolves its build-time workspace.
+Run only one of these previews per partition and profile at a time.
 Each trial still has its own child process. The preview prints the
 selection, pin counts and open trials. It cannot qualify an entry or
 certify changes to the runner or production code. Repeat for each
@@ -964,6 +982,20 @@ another pull, a probe assertion or an unwrap cannot establish this
 pair. Neither rejection counts as exhaustion. The natural run,
 zero-, one- and two-item prefixes, bounded second omission and final
 unbounded second omission must all still pass their own checks.
+If a second omission survives, `ordered-N-HASH-calls-A-B` records the
+later invocations using the same rules below. The first omission pair
+is still mandatory. All intermediate omissions must activate and survive.
+
+The unsaturated native fault sink deliberately panics at its write
+ceiling. Only that exact test and loop can use `caught-0-HASH`.
+An extra unmodified baseline and the natural run must both emit only
+the expected ceiling panic, apart from the natural activation markers.
+Omitting item two must produce the same panic and then the original
+count assertion on the same thread (255 instead of 256). The verifier
+compares the complete diagnostics, including source locations, allowing
+the numeric thread ID to differ between processes. It rejects extra
+output. The hash pins the two expected diagnostics. This exception
+does not apply to any other panic or omission.
 
 Some validation loops return early only for invalid input. For these,
 put a valid multiple-item input immediately before the invalid input

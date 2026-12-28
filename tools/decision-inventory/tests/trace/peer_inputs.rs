@@ -42,6 +42,8 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
             change("std::env::args()", "fixture_args()", 1);
             change("view.scan(", "view.rows(", 1);
             change("db.bytes(", "db.value(", 2);
+            change("tx.commit()", "tx.submit()", 1);
+            change("measured(\"reopen\",", "resume! (\"reopen\",", 1);
         }
         "tools/serialization-scale/examples/cache-forks.rs" => {
             // Preserve the native seed threshold. This replay only runs the
@@ -76,6 +78,11 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
             change(
                 "tx.commit().unwrap();\n    drop(tx);",
                 "end(&mut tx,c,pairs);\n    drop(tx);",
+                1,
+            );
+            change(
+                "                                tx.commit().unwrap();",
+                "                                put(tx, w, writes);",
                 1,
             );
             change("s.get(c, &[writer", "s.see(c, &[writer", 1);
@@ -413,6 +420,16 @@ fn peer_transcripts_keep_control_sites_and_reject_changed_boundaries() {
             "view.scan(",
         ),
         (
+            "tools/serialization-scale/src/main.rs",
+            include_str!("../../../../tools/serialization-scale/src/main.rs"),
+            "tx.commit()",
+        ),
+        (
+            "tools/serialization-scale/src/main.rs",
+            include_str!("../../../../tools/serialization-scale/src/main.rs"),
+            "measured(\"reopen\",",
+        ),
+        (
             "tools/serialization-scale/examples/cache-forks.rs",
             include_str!("../../../../tools/serialization-scale/examples/cache-forks.rs"),
             "env::args_os()",
@@ -421,6 +438,11 @@ fn peer_transcripts_keep_control_sites_and_reject_changed_boundaries() {
             "tools/soak/src/main.rs",
             include_str!("../../../../tools/soak/src/main.rs"),
             "std::env::args()",
+        ),
+        (
+            "tools/soak/src/main.rs",
+            include_str!("../../../../tools/soak/src/main.rs"),
+            "                                tx.commit().unwrap();",
         ),
         (
             "tools/resource-envelope/src/main.rs",

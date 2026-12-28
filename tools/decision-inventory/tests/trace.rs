@@ -1052,6 +1052,7 @@ const PRIVATE_IMPORTS: &[(&str, &str)] = &[
         "crates/weekend-db-macros/src/resolution.rs",
     ),
     ("fuzz/src/namespace.rs", REPLACEMENT),
+    ("fuzz/src/values.rs", "tests/support/mod.rs"),
 ];
 const COORD: &str = "apps/write-coordinator/src/native/";
 const PEER_PROTOCOL: &str = "apps/study-peer/src/native/protocol.rs";
@@ -1064,6 +1065,11 @@ fn fuzz_include(file: &str) -> bool {
         .any(|&(_, included)| included == file)
         || file.starts_with(COORD)
         || matches!(file, PEER_PROTOCOL | "examples/support/study.rs")
+}
+
+// Importers need staging even when only their imported module has probes.
+fn private_importer(file: &str) -> bool {
+    PRIVATE_IMPORTS.iter().any(|(parent, _)| *parent == file)
 }
 
 // Only the direct import can refer to the probes. The engine and proc

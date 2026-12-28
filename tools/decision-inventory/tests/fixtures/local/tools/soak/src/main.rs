@@ -1,7 +1,7 @@
 // Keep the two real writers, readers, database files and maintenance calls.
 // Fixtures control argv, starting history, update count, clock and output.
 #[cfg(all(test, unix))]
-use soak::{SourceRead, TraceRead, history, note, round as n};
+use soak::{SourceRead, TraceRead, history, note, put, round as n};
 
 // Report an incomplete seed in the caller, before either reader can
 // encounter a missing key. Keep the seed commit on the original path.
@@ -45,6 +45,7 @@ mod soak {
     // bookmarks are prepared in one transaction per round.
     thread_local! {
         pub(super) static START:std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+        pub(super) static FAIL_SECOND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
     pub(super) fn history(path: &Path) -> VecDeque<(u64, u64, u64)> {
         if START.get() == 0 {
@@ -92,7 +93,22 @@ mod soak {
         retained
     }
     pub(super) fn writes() -> u64 {
-        if START.get() == 0 { 2 } else { WRITES }
+        if FAIL_SECOND.take() {
+            1
+        } else if START.get() == 0 {
+            2
+        } else {
+            WRITES
+        }
+    }
+    pub(super) struct WriterFailure;
+    pub(super) fn put(mut tx: weekend_db::Transaction<'_>, writer: u8, writes: u64) {
+        tx.commit().unwrap();
+        // Only the failure fixture selects one write. Both writers pass the
+        // real barrier, commit their paired keys and reach their last write.
+        if writes == 1 && writer == 1 {
+            std::panic::resume_unwind(Box::new(WriterFailure));
+        }
     }
     pub(super) fn round() -> u64 {
         START.get()
@@ -157,6 +173,29 @@ mod tests_local {
                 expected
             );
         }
+    }
+
+    #[test]
+    fn second_writer_failure_resumes_after_both_commits() {
+        let path = std::env::temp_dir().join(format!("soak-failure-{}", std::process::id()));
+        fs::create_dir(&path).unwrap();
+        let scratch = Scratch(path);
+        let dir = scratch.0.join("new");
+        soak::ARGS.set(vec![
+            "soak".into(),
+            dir.to_str().unwrap().into(),
+            "1".into(),
+            "1".into(),
+            "3".into(),
+        ]);
+        soak::FAIL_SECOND.set(true);
+        let failure = std::panic::catch_unwind(main);
+        assert!(matches!(failure, Err(ref payload) if payload.is::<soak::WriterFailure>()));
+        assert!(soak::LINES.take().is_empty());
+        assert!(!dir.join("backup.db").try_exists().unwrap());
+        assert!(!dir.join("restore.db").try_exists().unwrap());
+        let db = Database::open_file(&dir.join("live.db"), limits()).unwrap();
+        verify(&db, 1, &VecDeque::new(), 4, 3, false);
     }
 
     fn exercise(nested: bool, seconds: u64, maximum: u64) {

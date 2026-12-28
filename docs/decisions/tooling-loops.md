@@ -29,6 +29,11 @@ first omission must do the same before another pull or loop exit.
 The hash pins the assertion location and header. The natural exhaustion,
 three ordinary prefixes and both second omissions remain mandatory.
 See the [eight trials](../tooling-review.md#bounded-loop-replay).
+An ordered binding with a `-calls-` suffix also requires the recorded
+surviving omissions before the later call detects the missing item.
+Only the unsaturated native fault sink admits `caught-0-HASH`. A second
+baseline checks its expected ceiling panic. The final omission must add
+the exact same-thread count mismatch described in the replay protocol.
 
 A final run omits the second item from the original iterator, leaves the
 remaining input intact and executes the original fixture without an
@@ -889,3 +894,6 @@ The macOS pressure controller uses scripted command receipts and private files. 
 | E | xtask::xtask | xtask/src/mutations/windows_receipt.rs:429:9–429:12 | 15032..15035 | for_iteration | receipt | ordered-0-c12c5cd5b6fcc520fed55042032afba99bdafa2c5bf305f117b6a694faec39e6=mutations::windows_receipt::tests_artifacts::coordinator_replays_both_profiles_and_rejects_a_missing_cleanup_or_mismatched_list |
 | E | xtask::xtask | xtask/src/mutations/windows_receipt.rs:441:13–441:16 | 15633..15636 | for_iteration | receipt | ordered-0-43e6fddb6d6ff4dcca6b51404d8f397937fc3b59a93f1366767bec466ac5e5f5=mutations::windows_receipt::tests_artifacts::publication_rechecks_patches_streams_and_binary_digests_across_profiles |
 | E | xtask::xtask | xtask/src/mutations_windows.rs:120:5–120:8 | 4634..4637 | for_iteration | windows_cases | next-0=mutations::windows::tests_artifacts::both_rng_cases_require_the_first_source_occurrence |
+| E | weekend-db::native_faults | examples/native_faults.rs:26:9–26:12 | 828..831 | for_iteration | fill | caught-0-e758ae3c2b15c26a384ca75f8bd0ef8f6e112b990a2ea861f4fcdc9c79e3656d=sim::tests_local::the_drill_refuses_an_unsaturated_sink_after_exactly_256_blocks |
+| E | xtask::xtask | xtask/src/coordinator_recovery.rs:142:5–142:8 | 4761..4764 | for_iteration | validate | ordered-0-887dfb621e0c429b893b1d52a6fef733cee36a32756a80aeb95f1e73e29a2ac2-calls-1-2=coordinator_recovery::tests_workloads::replay_moves_both_products_out_of_each_build_and_refuses_incomplete_schedules |
+| E | xtask::xtask | xtask/src/serialization_scale.rs:301:5–301:8 | 10163..10166 | for_iteration | workload | ordered-0-fc5ddd01d077095d5b4b0fe384a6a3496b6ca5cc656f6a5c7a2b9c5cbd342f5e=serialization_scale::tests_workloads::paired_driver_replays_all_six_shapes_from_an_archived_revision |

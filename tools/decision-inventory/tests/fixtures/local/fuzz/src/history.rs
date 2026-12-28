@@ -59,11 +59,18 @@ mod tests_local {
         let progress = v::collect(|| retention_compact_crash(&[write, 1, 0]));
         progress.expect("result.is_ok()", 1);
         progress.expect("!db.requires_recovery()", 1);
+        // Check the current and retained roots on the source and copy.
+        // Reopening the source also checks the newly retained root.
+        progress.expect("rows,self.rows", 2 + 2 + 3);
         for at in [write, sync] {
             let failed = v::collect(|| retention_compact_crash(&[at, 0, 0]));
             failed.expect("matches!(result,Err(Error::Io", 1);
             failed.expect("disk.durable_image().unwrap(),source", 1);
             failed.expect("retained,model.next_id", 1);
+            if at == write {
+                failed.expect("result.is_err()", 1);
+                failed.expect("matches!(error,Error::Corrupt|Error::UnsupportedFormat)", 1);
+            }
         }
         let sync_error = v::collect(|| retention_compact_crash(&[sync, 1, 0]));
         sync_error.expect("matches!(result,Err(Error::Io", 1);

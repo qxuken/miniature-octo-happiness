@@ -196,5 +196,21 @@ echo 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out
                 "delivered recovery fixture differs from compiled oracle: {changed}"
             ))
         );
+        // Keep the row count, earlier prefix and completion intact. The last
+        // schedule must independently attest the revision after recovery.
+        let transcript = fs::read_to_string(result.join("debug-recover.stdout.log")).unwrap();
+        let wrong = transcript.replacen(
+            "prefix=1 forwarded=1 revision=6",
+            "prefix=1 forwarded=1 revision=5",
+            1,
+        );
+        assert_ne!(wrong, transcript);
+        assert_eq!(
+            validate(&wrong, b"")
+                .err()
+                .map(|e| e.to_string())
+                .as_deref(),
+            Some("missing, reordered or incorrect recovery schedule")
+        );
     }
 }

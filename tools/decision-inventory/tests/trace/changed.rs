@@ -72,8 +72,9 @@ fn git(root: &Path, args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
-fn changed(root: &Path, target: &str, inv: &Value) -> Option<Names> {
-    const BASE: &str = "tools/decision-inventory/tests/fixtures";
+const BASE: &str = "tools/decision-inventory/tests/fixtures";
+
+fn require_tracked_fixtures(root: &Path) {
     let untracked = git(
         root,
         &[
@@ -89,6 +90,9 @@ fn changed(root: &Path, target: &str, inv: &Value) -> Option<Names> {
         untracked.is_empty(),
         "stage new fixtures first: {untracked:?}"
     );
+}
+
+fn changed(root: &Path, target: &str, inv: &Value) -> Option<Names> {
     let files = git(
         root,
         &[
@@ -178,6 +182,18 @@ fn pinned(review: &Value, target: &str, names: &Names) -> bool {
 
 impl Plan {
     pub(super) fn select(&self, cases: &mut Vec<Case>, review: &Value, ledger: &str, target: &str) {
+        // A target-wide gap search deliberately has no edited test filter.
+        // Preparation already excluded pins before instrumenting the copy.
+        if self.open_only && self.names.is_none() {
+            for case in cases.iter() {
+                let r = &review["records"][case.site];
+                assert!(!case.required);
+                assert_eq!(r["target"], target);
+                assert_eq!(r["disposition"], "G");
+            }
+            println!("{ledger} {} open trials, pins excluded", cases.len());
+            return;
+        }
         let wanted = |name: &str| self.names.as_ref().is_none_or(|s| s.contains(name));
         let mut expected = BTreeMap::new();
         for (site, r) in review["records"].as_array().unwrap().iter().enumerate() {
@@ -219,6 +235,16 @@ impl Plan {
 #[test]
 #[ignore = "local fixture edits against HEAD, never writes campaign evidence"]
 fn preview_changed() {
+    preview_target(false);
+}
+
+#[test]
+#[ignore = "development search for open decisions only, never checks pins"]
+fn preview_gaps() {
+    preview_target(true);
+}
+
+fn preview_target(gaps_only: bool) {
     let target = std::env::var("WDB_PREVIEW_TARGET").expect("set WDB_PREVIEW_TARGET");
     for key in [
         "WDB_PREVIEW_KIND",
@@ -236,15 +262,21 @@ fn preview_changed() {
         .join("../..")
         .canonicalize()
         .unwrap();
-    let edits = changed(
-        &root,
-        &target,
-        &read(&root.join("target/r1/review/inventory.json")),
-    );
+    require_tracked_fixtures(&root);
+    let edits = if gaps_only {
+        println!("open decisions only, skipping all reviewed controls for {target}");
+        None
+    } else {
+        changed(
+            &root,
+            &target,
+            &read(&root.join("target/r1/review/inventory.json")),
+        )
+    };
     let review = read(&root.join("target/r1/review/review.json"));
     check_ledgers(&root, &review);
     let mut names = None;
-    let mut open_only = false;
+    let mut open_only = gaps_only;
     let observation = if let Some(edits) = edits {
         super::super::observe_with(
             Some(&target),
@@ -302,7 +334,7 @@ fn preview_changed() {
     let mut count = run(&plan);
     // A new test can supply just one arm of an otherwise observed match.
     // Only widen an empty selection. Never retry a failed control.
-    if count == 0 && plan.open_only {
+    if count == 0 && plan.open_only && plan.names.is_some() {
         println!("no eligible trials from exact inputs, observing all of {target}");
         plan.observation = super::super::observe(Some(&target), &[]);
         plan.open_only = false;
@@ -310,6 +342,41 @@ fn preview_changed() {
     }
     assert!(count > 0, "no eligible preview trials for {target}");
     check_ledgers(&root, &review);
+}
+
+#[test]
+fn target_gap_search_rejects_reviewed_or_unrelated_trials() {
+    let plan = Plan {
+        observation: json!({}),
+        open_only: true,
+        names: None,
+        supervisor: Default::default(),
+    };
+    let review = json!({"records":[
+        {"target":"t","disposition":"G"},
+        {"target":"t","disposition":"historical_scoped_disposition"},
+        {"target":"other","disposition":"G"}
+    ]});
+    for ledger in LEDGERS {
+        for (site, required) in [(0, false), (0, true), (1, false), (2, false)] {
+            let result = std::panic::catch_unwind(|| {
+                let mut cases = vec![Case {
+                    site,
+                    slot: 0,
+                    tests: vec!["input".into()],
+                    change: "invert",
+                    required,
+                }];
+                plan.select(&mut cases, &review, ledger, "t");
+                cases.len()
+            });
+            if site == 0 && !required {
+                assert_eq!(result.unwrap(), 1);
+            } else {
+                assert!(result.is_err());
+            }
+        }
+    }
 }
 
 #[test]

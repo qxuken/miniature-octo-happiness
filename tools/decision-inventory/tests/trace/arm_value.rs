@@ -23,6 +23,48 @@ pub fn replacements(d: &Value) -> Option<&'static [&'static str]> {
     const ITEMS: [&str; 16] = attrs();
     const EXPRS: [&str; 40] = attrs();
     let values: &[&str] = match (file, owner, input) {
+        // Stop before starting an ownership model, or leave the private
+        // socket pair to close. The monthly caller still joins the peer.
+        ("tools/atomic-model/src/main.rs", "main", "mode.as_deref()") => &["return"; 5],
+        ("tools/monthly_workload.rs", "main", "listener.accept()") => &["return"; 3],
+        ("tools/serialization-scale/src/main.rs", "main", "committed") => {
+            &["break", "break", "return"]
+        }
+        ("tests/support/mod.rs", "read", "v.kind()")
+            if d["target"] == "weekend-db-fuzz::weekend_db_fuzz" =>
+        {
+            &[
+                "Self::Bool(false)",
+                "Self::None",
+                "Self::None",
+                "Self::None",
+                "Self::None",
+                "Self::None",
+                "Self::None",
+                "Self::None",
+            ]
+        }
+        // The fuzz fixtures count the original successful checks. Omit
+        // validation without changing how the input is generated.
+        (
+            "fuzz/src/crdt.rs",
+            "crdt_frames",
+            "replica.push_authenticated(&mut reply)" | "replica.serve_authenticated(&mut channel)",
+        )
+        | ("fuzz/src/schedule.rs", "check_snapshot", "&model[i]")
+        | (
+            "fuzz/src/history.rs",
+            "retention_compact_crash",
+            "Database::open_on(target, Limits::default())",
+        ) => OMIT,
+        (
+            "fuzz/src/image.rs",
+            "checked_open",
+            "Database::open_on(disk.clone(), Limits::default())",
+        ) => &["return Err(Error::Io)"; 2],
+        ("fuzz/src/schedule.rs", "commit", "view[c].as_ref().unwrap().get(&key)") => {
+            &["current.insert(key, !value);", "current.insert(key, 0);"]
+        }
         ("tools/quota/fixture.rs", "rows_json", "value.kind()") => &["()"; 3],
         ("tools/quota/fixture.rs", "await_writeback_fault", "std::fs::symlink_metadata(gate)") => {
             &["return"; 3]
@@ -49,6 +91,12 @@ pub fn replacements(d: &Value) -> Option<&'static [&'static str]> {
             "file.write(&block[..request])",
         ) => &[STOP, STOP, "break"],
         ("xtask/src/maintenance_space.rs", "bounded_fill_with_sync", "sync_result") => &[STOP; 2],
+        // Retire the child with the original outcome before changing the
+        // controller's return. The error branch still requires a failure.
+        ("xtask/src/maintenance_space.rs", "namespace_pressure", "result") => &[
+            r#"child.finish(Ok(()))?; return Err(anyhow::anyhow!("unexpected rejection"))"#,
+            r#"let _ = child.finish(Err(error)).unwrap_err(); return Err(anyhow::anyhow!("unexpected rejection"))"#,
+        ],
         ("xtask/src/maintenance_space.rs", "replaces_source", "self") => &["true", "false"],
         ("xtask/src/maintenance_space.rs", "verify_phase", "mode") => {
             &[STOP, STOP, STOP, STOP, STOP, STOP, "return Ok(())"]
@@ -160,7 +208,6 @@ pub fn replacements(d: &Value) -> Option<&'static [&'static str]> {
             "verify(supplied.each_ref().map(|s| s.as_deref().unwrap()))",
         )
         | ("xtask/src/r1_plan/qualify/dispatch/unix.rs", "collect", "result")
-        | ("xtask/src/r1_plan/qualify/worker.rs", "dispatch", "session.job(&job)")
         | ("xtask/src/resource_campaign.rs", "worker", r#"label.strip_prefix("recovery-")"#)
         | ("xtask/src/windows_compatibility.rs", "capture", "&result")
         | ("xtask/src/windows_trace.rs", "native", "inventory") => OMIT,
@@ -177,6 +224,18 @@ pub fn replacements(d: &Value) -> Option<&'static [&'static str]> {
             &["return Ok(None)", STOP, "return Ok(None)"]
         }
         ("xtask/src/r1_plan/qualify.rs", "plan_for", "ancestor.as_deref()") => &["false", "true"],
+        ("xtask/src/r1_plan/qualify/worker.rs", "dispatch", "std::env::consts::OS") => &[
+            r#""unexpected-os""#,
+            r#""unexpected-os""#,
+            r#""ubuntu-latest""#,
+        ],
+        // Change the diagnostic without admitting any extra worker after
+        // the first failed execution. Audits still visit every job.
+        ("xtask/src/r1_plan/qualify/worker.rs", "dispatch", "session.job(&job)") => &[
+            "()",
+            r#"rejected.insert(job.name, String::from("unexpected rejection"));
+               if !audit { break; }"#,
+        ],
         (
             "xtask/src/r1_plan/qualify/worker.rs",
             "job",
@@ -203,6 +262,31 @@ pub fn replacements(d: &Value) -> Option<&'static [&'static str]> {
             &["Err(std::io::Error::other(\"missing image\"))", "Ok(())"]
         }
         ("xtask/src/quota_host.rs", "run", "cleanup_result") => &["false", "false", "true"],
+        // The two exclusive-create controls preserve both closing the
+        // unexpected file and deleting its original name before rejection.
+        ("xtask/src/quota_guest.rs", "run", "output(&candidate)") => &[
+            r#"std::io::Error::other("unexpected denial")"#,
+            r#"drop(extra); fs::remove_file(candidate)?; return Err(anyhow::anyhow!("unexpected rejection"))"#,
+        ],
+        ("xtask/src/quota_guest.rs", "run", "output(&denied)") => &[
+            r#"std::io::Error::other("unexpected denial")"#,
+            r#"drop(extra); fs::remove_file(denied)?; return Err(anyhow::anyhow!("unexpected rejection"))"#,
+        ],
+        ("xtask/src/quota_guest.rs", "run", r#"output(&dir.join("calibration-inode"))"#) => {
+            &["None", STOP]
+        }
+        // Only change the error list. The original absence observations
+        // still decide whether scratch ownership can be released.
+        ("xtask/src/quota_host.rs", "cleanup_with", "(mount, loop_devices)") => &[
+            r#"errors.push(String::from("unexpected query failure"));
+               mount_absent = mount.is_none();
+               loops_absent = devs.is_empty();
+               if mount_absent && loops_absent { verified = true; break; }"#,
+            "break",
+        ],
+        // Reject dispatch inside the work closure, before fault setup.
+        // The outer controller retains its mapped-device retirement path.
+        ("xtask/src/quota_host.rs", "run", "(&mut mapping, space)") => &[STOP; 2],
         // Several destinations would execute the exact same continue,
         // empty body or absence report. Distinguish them by a wrong outcome
         // after the filesystem operation or the scripted process observation.
@@ -233,4 +317,56 @@ pub fn replacements(d: &Value) -> Option<&'static [&'static str]> {
         "{file}::{owner}"
     );
     Some(values)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn pair(file: &str, owner: &str, input: &str) -> &'static [&'static str] {
+        let d = json!({"owner":owner,"location":{"file":file},
+            "conditions":[{"source":input}],"alternatives":[0,1]});
+        let arms = replacements(&d).unwrap();
+        for arm in arms {
+            syn::parse_str::<syn::Block>(&format!("{{{arm}}}")).unwrap();
+        }
+        arms
+    }
+
+    #[test]
+    fn rejection_preserves_candidate_removal_and_child_retirement() {
+        for name in ["candidate", "denied"] {
+            let arms = pair(
+                "xtask/src/quota_guest.rs",
+                "run",
+                &format!("output(&{name})"),
+            );
+            assert!(arms[1].starts_with(&format!(
+                "drop(extra); fs::remove_file({name})?; return Err("
+            )));
+        }
+        let arms = pair(
+            "xtask/src/maintenance_space.rs",
+            "namespace_pressure",
+            "result",
+        );
+        assert!(arms[0].starts_with("child.finish(Ok(()))?; return Err("));
+        assert!(arms[1].starts_with("let _ = child.finish(Err(error)).unwrap_err(); return Err("));
+    }
+
+    #[test]
+    fn query_diagnostic_changes_preserve_the_retirement_predicate() {
+        let arms = pair(
+            "xtask/src/quota_host.rs",
+            "cleanup_with",
+            "(mount, loop_devices)",
+        );
+        let (_, decision) = arms[0].split_once(';').unwrap();
+        let source = include_str!("../../../../xtask/src/quota_host.rs");
+        let compact = |s: &str| s.split_whitespace().collect::<String>();
+        let original = format!("(Ok(mount), Ok(devs)) => {{{decision}}}");
+        assert!(compact(source).contains(&compact(&original)));
+        assert_eq!(arms[1], "break");
+    }
 }

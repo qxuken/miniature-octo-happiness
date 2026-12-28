@@ -62,9 +62,11 @@ pub(super) fn adapt(file: &str, src: &str) -> String {
         "xtask/src/r1_plan/qualify/dispatch/capture.rs" => {
             &[("serde_json::to_string_pretty", "super::super::logged", 1)]
         }
-        "xtask/src/r1_plan/qualify/worker.rs" => {
-            &[("serde_json::to_string_pretty", "super::logged", 1)]
-        }
+        "xtask/src/r1_plan/qualify/worker.rs" => &[
+            ("serde_json::to_string_pretty", "super::logged", 1),
+            ("std::env::consts::OS", "dispatch_host()", 1),
+            ("session.job(&job)", "session.one(&job)", 1),
+        ],
         "xtask/src/trace_process.rs" => &[
             ("crate::supervise::run(", "trace_report(", 1),
             // Use the real report predicates with the inert Windows child.

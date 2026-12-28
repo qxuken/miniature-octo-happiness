@@ -742,4 +742,82 @@ pub(super) mod tests_planning {
         assert!(session.job(&job).is_err());
         assert!(!store.join(name).join("3").exists());
     }
+
+    #[test]
+    fn audit_routes_one_record_to_the_requested_host_and_job() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "worker-routing")?;
+        let root = tmp.path().join("repo");
+        let revision = super::super::tests_planning::tree(&root, true);
+        let run = Run::new(root);
+        let plan = tmp.path().join("plan");
+        let runs = tmp.path().join("runs");
+        fs::create_dir(&runs)?;
+        let candidate = || Candidate {
+            revision: revision.clone(),
+            base: None,
+        };
+        let files = schedule(&run.root, &candidate())?;
+        super::super::save(&plan, &files)?;
+        for (host, os) in [
+            ("macos", "macos-latest"),
+            ("linux", "ubuntu-latest"),
+            ("unsupported", "ubuntu-latest"),
+        ] {
+            let job = format!("{os}-0-debug");
+            let record = json!({"attempt":3,"sha256":digest(job.as_bytes())});
+            DISPATCH.set(Some((host, job.clone(), record.clone())));
+            super::super::PRINTED.take();
+            let result = audit(
+                &run,
+                Options {
+                    candidate: candidate(),
+                    plan: plan.clone(),
+                    plan_sha256: digest(&files[MANIFEST]),
+                    runs: runs.clone(),
+                    job: Some(job.clone()),
+                },
+            );
+            let unused = DISPATCH.take().is_some();
+            let output = super::super::PRINTED.take();
+            if host == "unsupported" {
+                assert_eq!(
+                    result.err().map(|e| e.to_string()).as_deref(),
+                    Some("unsupported worker host")
+                );
+                assert!(unused && output.is_empty());
+            } else {
+                assert!(result.is_ok() && !unused, "{result:?}");
+                let report: Value = serde_json::from_str(&output)?;
+                assert_eq!(report["host"], os);
+                assert_eq!(report["planned"], 1);
+                assert_eq!(report["complete"], true);
+                assert_eq!(report["verified"], json!({(job): record}));
+                assert_eq!(report["rejected"], json!({}));
+            }
+        }
+        assert_eq!(fs::read_dir(runs)?.count(), 0);
+        Ok(())
+    }
+}
+
+// Only this fixture supplies a completed job. Normal invocations in this
+// disposable binary still execute Session::job and verify its receipts.
+#[cfg(test)]
+thread_local! {
+    static DISPATCH: std::cell::RefCell<Option<(&'static str, String, Value)>> =
+        const { std::cell::RefCell::new(None) };
+}
+#[cfg(test)]
+fn dispatch_host() -> &'static str {
+    DISPATCH.with_borrow(|script| script.as_ref().map_or(std::env::consts::OS, |s| s.0))
+}
+#[cfg(test)]
+impl Session<'_> {
+    fn one(&self, job: &Job<'_>) -> Result<Value> {
+        let Some((_, name, record)) = DISPATCH.take() else {
+            return self.job(job);
+        };
+        ensure!(self.audit && job.name == name, "unexpected fixture job");
+        Ok(record)
+    }
 }
