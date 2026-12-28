@@ -1,0 +1,166 @@
+//! Reviewed alternatives for matches with bound or equivalent arm bodies.
+//! Keep the scrutinee, guards and patterns. On the selected arm only, omit
+//! a unit effect or supply a typed wrong result. No cross-arm name capture.
+//! The compiler still checks the replacement in that arm's scope.
+use serde_json::Value;
+
+pub fn replacements(d: &Value) -> Option<&'static [&'static str]> {
+    let file = d["location"]["file"].as_str()?;
+    let owner = d["owner"].as_str()?;
+    let input = d["conditions"].as_array()?.first()?["source"].as_str()?;
+    const OMIT: &[&str] = &["()", "()"];
+    const REJECT: &str = r#"Err(anyhow::anyhow!("unexpected rejection"))"#;
+    const STOP: &str = r#"return Err(anyhow::anyhow!("unexpected rejection"))"#;
+    const MISSING: &str = r#"Some(String::from("missing-module.rs"))"#;
+    let values: &[&str] = match (file, owner, input) {
+        (
+            "tools/incident-recovery/src/main.rs"
+            | "tools/serialization-scale/examples/cache-forks.rs",
+            "main",
+            "args.as_slice()",
+        ) => &["()"; 4],
+        ("apps/write-coordinator/src/native/protocol.rs", "handle", "words.as_slice()") => &[
+            "Err(Error::Invalid)",
+            "Err(Error::Invalid)",
+            "Err(Error::Invalid)",
+            "Ok(String::new())",
+        ],
+        ("apps/weekend-replicate/examples/live_month/native.rs", "run", "args.as_slice()") => &[
+            r#"Err("rejected seed".into())"#,
+            r#"Err("rejected transfer".into())"#,
+            r#"Err("rejected verification".into())"#,
+            "Ok(())",
+        ],
+        ("crates/weekend-db-macros/src/model.rs", "expand", "input.data" | "s.fields")
+        | (
+            "crates/weekend-db-macros/src/record.rs" | "crates/weekend-db-macros/src/resolution.rs",
+            "expand",
+            "&input.data" | "&data.fields",
+        ) => &[
+            r#"return Err(syn::Error::new(proc_macro2::Span::call_site(), "invalid declaration"))"#,
+            "return Ok(Default::default())",
+        ],
+        (
+            "tools/decision-inventory/src/main.rs",
+            "visit_item_mod",
+            "&attr.meta" | "&value.value" | "&lit.lit",
+        ) => &["None", MISSING],
+        (
+            "tools/decision-inventory/src/main.rs",
+            "file",
+            "path.canonicalize()" | "fs::read_to_string(&path)" | "syn::parse_file(&source)",
+        ) => &["return", "return"],
+        (
+            "tools/resource-envelope/src/breadth_sustained.rs",
+            "expected",
+            "sequences.get(writer)",
+        ) => &["0", "0"],
+        ("tools/sqlite-baseline/src/arrivals.rs", "begin", "due.checked_sub(elapsed)") => {
+            &["return nanos(elapsed)", "return 0"]
+        }
+        ("tools/sqlite-baseline/src/sqlite.rs", "sizes", "fs::metadata(entry)") => {
+            &["0", "1", "return Ok(json!(null))"]
+        }
+
+        // These controllers record reports or combine outcomes after work and
+        // retirement. Never replace the cleanup calls that produce the inputs.
+        ("xtask/src/artifact_trace.rs", "docker_retire", "result")
+        | ("xtask/src/mutations_windows.rs", "invoke", "&result") => {
+            &["json!(null)", "json!(null)"]
+        }
+        ("xtask/src/assurance.rs", "ready_process", "(outcome, observed)")
+        | ("xtask/src/windows_compatibility.rs", "loopback", "(outcome, observed)") => &[REJECT; 3],
+        ("xtask/src/assurance.rs", "record", "report") => {
+            &["(None, Some(String::new()))", "(None, None)"]
+        }
+        ("xtask/src/clean.rs", "no_symlinks", "fs::symlink_metadata(&p)") => {
+            &["return Ok(false)", "()", "return Ok(false)"]
+        }
+        ("xtask/src/coverage.rs", "calibrate", "old")
+        | ("xtask/src/coverage_executables.rs", "execute", "old" | "profiles(&raw)")
+        | ("xtask/src/maintenance_space.rs", "run", "&inventory")
+        | (
+            "xtask/src/quota_host.rs",
+            "finish_qualification",
+            r#"inventory(&campaign.output, &["evidence.json", "frozen-source"])"#,
+        )
+        | (
+            "xtask/src/r1_plan/qualify/bundle.rs",
+            "check",
+            "verify(supplied.each_ref().map(|s| s.as_deref().unwrap()))",
+        )
+        | ("xtask/src/r1_plan/qualify/dispatch/unix.rs", "collect", "result")
+        | ("xtask/src/r1_plan/qualify/worker.rs", "dispatch", "session.job(&job)")
+        | ("xtask/src/resource_campaign.rs", "worker", r#"label.strip_prefix("recovery-")"#)
+        | ("xtask/src/windows_compatibility.rs", "capture", "&result")
+        | ("xtask/src/windows_trace.rs", "native", "inventory") => OMIT,
+        ("xtask/src/faults.rs", "cleanup_with", "(volume, volumes)") => &["false", "false"],
+        ("xtask/src/faults.rs", "run", "task") => &[REJECT; 2],
+        ("xtask/src/mutations.rs", "copy_source", "fs::symlink_metadata(&file)") => {
+            &["continue", STOP, "continue"]
+        }
+        ("xtask/src/mutations/windows_receipt.rs", "receipt", "&coordinator_profile") => {
+            &["&PROFILES[..]", "&PROFILES[..1]"]
+        }
+        ("xtask/src/proof_set.rs", "run", "options.action") => &[STOP; 2],
+        ("xtask/src/qualification_net.rs", "ready_line", "fs::File::open(output)") => {
+            &["return Ok(None)", STOP, "return Ok(None)"]
+        }
+        ("xtask/src/r1_plan/qualify.rs", "plan_for", "ancestor.as_deref()") => &["false", "true"],
+        (
+            "xtask/src/r1_plan/qualify/worker.rs",
+            "job",
+            "checked(&dir, &identity(previous), job, &self.source)",
+        ) => &[STOP, "return Ok(json!(null))"],
+        ("xtask/src/replica_progress.rs", "check", "prior_record(path)") => &["None", "None"],
+        ("xtask/src/snapshot_month.rs", "run", "(work, cleanup)")
+        | ("xtask/src/snapshot_upgrade.rs", "run", "(qualification, cleanup)") => {
+            &[STOP, "()", "()"]
+        }
+        ("xtask/src/snapshot_proof.rs", "finish_with_key_cleanup", "(result, scrubbed)") => {
+            &[REJECT, "Ok(())", "Ok(())"]
+        }
+        ("xtask/src/soak.rs", "workload", r#"evidence.get("nested")"#) => &["true", "false"],
+        ("xtask/src/study_upgrade.rs", "worker", "(result, cleanup)") => {
+            &[REJECT, "Ok(())", "Ok(())", "Ok(())"]
+        }
+        ("xtask/src/study_upgrade.rs", "run", "options.docker_image") => &[STOP; 2],
+        ("xtask/src/toolchain.rs", "cargo_home", r#"cargo_env(values, "CARGO_HOME")"#) => {
+            &["std::path::PathBuf::new()"; 2]
+        }
+        ("xtask/src/windows_compatibility.rs", "capture", "expected") => &["false"; 3],
+        ("xtask/src/windows_volume.rs", "with_volume", "fs::remove_file(&image)") => {
+            &["Err(std::io::Error::other(\"missing image\"))", "Ok(())"]
+        }
+        ("xtask/src/quota_host.rs", "run", "cleanup_result") => &["false", "false", "true"],
+        // Several destinations would execute the exact same continue,
+        // empty body or absence report. Distinguish them by a wrong outcome
+        // after the filesystem operation or the scripted process observation.
+        ("xtask/src/macos_volume.rs", "with_volume", "fs::remove_file(&image)")
+        | ("xtask/src/mutations.rs", "finish_output", "fs::remove_dir_all(&dir)") => {
+            &[STOP, STOP, "()"]
+        }
+        (
+            "xtask/src/mutations/preview.rs",
+            "fresh_build",
+            r#"(&mut built, row["fresh"].as_bool())"#,
+        ) => &[
+            "return false",
+            "return false",
+            "return false",
+            "return false",
+            "return true",
+        ],
+        ("xtask/src/supervise.rs", "proc_stats", "read") => &[STOP, STOP, "continue"],
+        ("xtask/src/supervise.rs", "rss", r#"probe(&["-o", "rss=", "-p", &pid.to_string()])"#) => {
+            &["Ok(None)", "Ok(Some(0))", "Ok(Some(0))", "Ok(None)"]
+        }
+        _ => return None,
+    };
+    assert_eq!(
+        values.len(),
+        d["alternatives"].as_array()?.len(),
+        "{file}::{owner}"
+    );
+    Some(values)
+}

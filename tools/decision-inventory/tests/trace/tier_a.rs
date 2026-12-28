@@ -13,6 +13,8 @@ use std::{
 };
 use syn::visit::Visit;
 
+#[path = "arm_value.rs"]
+mod arm_value;
 #[path = "diagnostics.rs"]
 mod diagnostics;
 #[path = "flow_binding.rs"]
@@ -169,6 +171,27 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
     if !test.contains("::") {
         return false;
     }
+    // A redirected collision arm can produce a guard without a directory.
+    // Only fixtures that virtualize *both* acquisition and drop may run it.
+    if file == "fuzz/src/snapshot.rs" && owner == "new" {
+        return target == super::FUZZ
+            && matches!(
+                test,
+                "snapshot::tests_local::only_a_name_collision_allows_a_retry"
+                    | "snapshot::tests_local::denied_creation_returns_no_directory_to_retire"
+            );
+    }
+    if file == super::REPLACEMENT {
+        return target == super::FUZZ
+            && owner == "publish"
+            && test
+                == "namespace::replacement::tests::namespace_publication_stops_at_each_failed_barrier";
+    }
+    if file == "tests/support/allocator.rs" {
+        return target == "weekend-resource-envelope::weekend-compound-resource"
+            && owner == "check"
+            && test == "allocator::tests_local::safe_request_table";
+    }
     if file == "tools/quota/windows_identity.rs" {
         return cfg!(unix)
             && matches!(
@@ -226,8 +249,11 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
                     || (owner == "main" && test == "tests_local::competing_reservations"))
         }
         "weekend-replicate::live_month" => {
-            file == "apps/weekend-replicate/examples/live_month/native.rs"
-                && test.starts_with("native::tests_local::")
+            (file == "apps/weekend-replicate/examples/live_month.rs"
+                && owner == "main"
+                && test == "tests_local::entry_records_the_native_error_and_only_then_exits")
+                || file == "apps/weekend-replicate/examples/live_month/native.rs"
+                    && test.starts_with("native::tests_local::")
         }
         "weekend-db::native_quota" => {
             file == "tools/quota/fixture.rs" && test.starts_with("p::tests_local::")
@@ -617,6 +643,10 @@ fn operators(first: &str, width: usize) -> impl Iterator<Item = &str> {
             "sixth",
             "seventh",
             "eighth",
+            "ninth",
+            "tenth",
+            "eleventh",
+            "twelfth",
         ],
         "gate" => &[
             "second-gate",
@@ -646,6 +676,10 @@ fn selector(change: &str, slot: usize) -> usize {
         "sixth" | "sixth-gate" => 2,
         "seventh" | "seventh-gate" => 3,
         "eighth" | "eighth-gate" => 7,
+        "ninth" => 10,
+        "tenth" => 11,
+        "eleventh" => 12,
+        "twelfth" => 13,
         _ => 0,
     };
     slot | (tag << shift)
@@ -869,6 +903,8 @@ fn fixture_prefix(target: &str) -> Option<&'static str> {
 // The same included helper must be available in all three replay families.
 fn fixture_module(target: &str, prefix: &str, file: &str) -> bool {
     file.starts_with(prefix)
+        || (target == "weekend-resource-envelope::weekend-compound-resource"
+            && file == "tests/support/allocator.rs")
         || (cfg!(unix)
             && file == "tools/quota/windows_identity.rs"
             && matches!(
@@ -934,6 +970,12 @@ fn prepare(
             || (file == "xtask/src/faults.rs"
                 && d["owner"] == "macos_filesystem"
                 && d["kind"] == "if")
+            || (file == "xtask/src/monthly_workload.rs"
+                && matches!(
+                    d["owner"].as_str(),
+                    Some("physical_space" | "child_max_rss_bytes")
+                )
+                && d["kind"] == "if")
             || (file == "xtask/src/macos_volume.rs" && d["owner"] == "stat" && d["kind"] == "if")
         {
             assert!(pinned.is_none());
@@ -998,7 +1040,7 @@ fn prepare(
                         .find(|op| entries[slot].0 == format!("{op}/{slot}"))
                         .unwrap_or_else(|| panic!("unknown operator for {id} slot {slot}"))
                 });
-                let witnesses = if matches!(change, "redirect" | "previous") {
+                let witnesses = if matches!(change, "redirect" | "previous" | "arm-value") {
                     leads(observations, id, Some(&slot.to_string()))
                         .into_iter()
                         .filter(|t| allowed(t))
@@ -1006,7 +1048,10 @@ fn prepare(
                 } else {
                     vec![]
                 };
-                if change == "redirect" && pinned.is_none() && witnesses.is_empty() {
+                if matches!(change, "redirect" | "arm-value")
+                    && pinned.is_none()
+                    && witnesses.is_empty()
+                {
                     continue;
                 }
                 cases.push(Case {
@@ -1018,14 +1063,14 @@ fn prepare(
                         let (operator, test) = entries[slot];
                         assert_eq!(operator, format!("{change}/{slot}"));
                         assert!(allowed(test));
-                        if matches!(change, "redirect" | "previous") {
+                        if matches!(change, "redirect" | "previous" | "arm-value") {
                             assert!(
                                 witnesses.iter().any(|w| w == test),
                                 "lost arm witness {test}"
                             );
                         }
                         vec![test.to_owned()]
-                    } else if change == "redirect" {
+                    } else if matches!(change, "redirect" | "arm-value") {
                         witnesses.into_iter().take(ASSERTION_WITNESSES).collect()
                     } else if change == "invert" || (change == "gate" && d["kind"] != "let_else") {
                         operand_tests(
@@ -1091,7 +1136,7 @@ fn prepare(
             edits.visit_file(&tree);
             diagnostics::mark(&tree, &tests, &mut edits);
             if file != entry
-                && file != "fuzz/src/derive.rs"
+                && !matches!(file, "fuzz/src/derive.rs" | "fuzz/src/namespace.rs")
                 && edits.wraps.is_empty()
                 && instrumented == src
             {
@@ -1650,8 +1695,10 @@ fn disk_heavy(test: &str) -> bool {
     matches!(
         test,
         "snapshot::snapshot_cases_replay"
+            | "r1_plan::qualify::bundle::tests_planning::resource_receipt_binds_the_controller_pin_and_worker_identity"
             | "resource_campaign::tests::copied_proof_requires_the_report_and_original_sample_rows"
             | "tests_local::native_copies_preserve_all_writer_rows_and_retained_snapshots"
+            | "resilience::small::tests_local::interrupted_compaction_checks_each_exchange_side_and_retries_exact_bytes"
             | "resilience::offline::tests_local::alternate_loader_and_quota_number_follow_the_scripted_host"
     ) || test.starts_with("tests_local::turnover_after_nine_nested_rounds")
         || test.starts_with("space::tests_local::")
@@ -1700,7 +1747,9 @@ fn serial_work_never_starves_independent_trials_or_strands_a_single_worker() {
 fn repeated_envelope_hashing_shares_the_maintenance_queue() {
     for test in [
         "snapshot::snapshot_cases_replay",
+        "r1_plan::qualify::bundle::tests_planning::resource_receipt_binds_the_controller_pin_and_worker_identity",
         "resource_campaign::tests::copied_proof_requires_the_report_and_original_sample_rows",
+        "resilience::small::tests_local::interrupted_compaction_checks_each_exchange_side_and_retries_exact_bytes",
         "space::tests_local::images",
         "tests_local::turnover_after_nine_nested_rounds",
         "maintenance_space::native::tests_workloads::protected_images_survive_all_three_partial_copies_and_retries",
@@ -1957,7 +2006,7 @@ fn verdict_needs_a_clean_single_test_and_an_activated_assertion() {
     }
 }
 
-fn runner_hash() -> String {
+pub(super) fn runner_hash() -> String {
     let mut hash = Sha256::new();
     hash.update(include_bytes!("tier_a.rs"));
     hash.update(include_bytes!("switches.rs"));
@@ -1968,6 +2017,7 @@ fn runner_hash() -> String {
     hash.update(include_bytes!("loops.rs"));
     hash.update(include_bytes!("loop_binding.rs"));
     hash.update(include_bytes!("diagnostics.rs"));
+    hash.update(include_bytes!("arm_value.rs"));
     hash.update(include_bytes!("redirect.rs"));
     format!("{:x}", hash.finalize())
 }
@@ -2017,7 +2067,14 @@ fn bindings_for(inv: &Value, obs: &Value, detected: &Detections<'_>) -> BTreeMap
             continue;
         };
         let ops = match d["kind"].as_str().unwrap() {
-            "match" => vec!["redirect"; d["alternatives"].as_array().unwrap().len()],
+            "match" => vec![
+                if arm_value::replacements(d).is_some() {
+                    "arm-value"
+                } else {
+                    "redirect"
+                };
+                d["alternatives"].as_array().unwrap().len()
+            ],
             "try_propagation" => vec!["reject", "accept"],
             "for_iteration" => vec!["omit"],
             "if" | "while" if single_binding(d) => vec!["gate"],
@@ -2039,7 +2096,7 @@ fn bindings_for(inv: &Value, obs: &Value, detected: &Detections<'_>) -> BTreeMap
                 let op =
                     operators(op, ops.len()).find(|&op| detected.contains_key(&(id, op, slot)))?;
                 let test = detected.get(&(id, op, slot))?;
-                if matches!(op, "redirect" | "previous")
+                if matches!(op, "redirect" | "previous" | "arm-value")
                     && !leads(obs, id, Some(&slot.to_string()))
                         .iter()
                         .any(|w| w == test)
@@ -2330,4 +2387,39 @@ fn packaging_collection_tests_never_select_raw_copy_or_teardown() {
     ] {
         assert!(!accepts(name));
     }
+}
+
+#[test]
+fn arm_values_require_the_same_reachable_arm_and_assertion_in_both_profiles() {
+    let inv = json!({"decisions":[{"id":"m","kind":"match","location":{"file":"xtask/src/coverage.rs"},
+        "conditions":[{"source":"old"}],"owner":"calibrate","alternatives":["Some (v)","None"]}]});
+    let obs =
+        json!({"rows":{"m":{"0":"t::x","1":"t::y"}},"witnesses":{"m":{"0":["t::x"],"1":["t::y"]}}});
+    let trial = |slot, op: &str, name: &str, outcome: &str| json!({"id":"m","slot":slot,"change":op,"trials":[[name,outcome]]});
+    let rows = [
+        trial(0, "arm-value", "t::x", "assertion"),
+        trial(1, "arm-value", "t::y", "assertion"),
+    ];
+    let both = |release: &[Value]| common_candidates(&inv, [(&obs, &rows), (&obs, release)]);
+    assert_eq!(both(&rows)["m"], "arm-value/0=t::x, arm-value/1=t::y");
+    assert!(both(&rows[..1]).is_empty());
+    for wrong in [
+        trial(1, "arm-value", "t::y", "survived"),
+        trial(1, "arm-value", "t::x", "assertion"),
+        trial(1, "redirect", "t::y", "assertion"),
+    ] {
+        let bad = [rows[0].clone(), wrong];
+        assert!(both(&bad).is_empty());
+        assert!(candidates(&inv, &obs, &bad).is_empty());
+    }
+}
+
+#[test]
+fn boolean_occurrence_selectors_are_distinct_from_operand_and_arm_tags() {
+    let mut tags = BTreeSet::from([selector("previous", 3)]);
+    for name in operators("invert", 1) {
+        assert!(tags.insert(selector(name, 3)));
+        assert_ne!(selector(name, 3), selector(name, 2));
+    }
+    assert_eq!(tags.len(), 14);
 }

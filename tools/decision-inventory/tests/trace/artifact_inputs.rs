@@ -17,6 +17,11 @@ pub(super) fn adapt(file: &str, src: &str) -> String {
             ("cfg!(windows)", "win_host()", 1),
         ],
         "xtask/src/abi.rs" => &[
+            (
+                r#"eprintln!("xtask ABI cleanup: {e:#}")"#,
+                r#"cleanup!("xtask ABI cleanup: {e:#}")"#,
+                1,
+            ),
             (r#"cfg!(target_os = "macos")"#, r#"os_is("macos")"#, 1),
             (
                 r#"cfg!(all(
@@ -33,6 +38,24 @@ pub(super) fn adapt(file: &str, src: &str) -> String {
             (r#"cfg!(target_os = "linux")"#, r#"os_is("linux")"#, 1),
         ],
         "xtask/src/delivery.rs" => &[("cfg!(windows)", "win_host()", 1)],
+        "xtask/src/study_upgrade.rs" => &[(
+            "fs::remove_dir_all(&runtime)",
+            "retire_runtime(&runtime)",
+            1,
+        )],
+        "xtask/src/delivered_faults.rs" => &[
+            (
+                "validate(&row, mode as u32)",
+                "observed(&row, mode as u32)",
+                1,
+            ),
+            (
+                "validate(&bad, mode as u32)",
+                "observed(&bad, mode as u32)",
+                2,
+            ),
+            ("combine(&a, &b, 1)", "checked(&a, &b, 1)", 1),
+        ],
         "xtask/src/delivery_matrix.rs" => {
             &[("serde_json::to_string_pretty", "tests_artifacts::pretty", 1)]
         }

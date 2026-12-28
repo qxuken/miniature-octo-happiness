@@ -403,6 +403,15 @@ CRDT migration example are eligible for the additional loop controls.
 The fixtures read back the timeouts on the real loopback endpoints.
 Worker creation, transport operations and joins are outside these controls.
 
+The fuzz library imports both the derive implementations and the
+replacement publisher directly. The [staging helper](../tools/decision-inventory/tests/trace.rs)
+redirects those imports to separate copies inside the disposable
+fuzz crate. The linked database and proc macro compile the original
+files. Only the named six-step publication test may exercise the
+replacement probes. The scripted directory collision and refusal tests
+virtualize both acquisition and retirement, including unwinding. The
+allocator fixture calls only the safe request check before delegation.
+
 ### Offline controller inputs
 
 The CLI fixture supplies dry-run arguments, checks the tracked-file
@@ -651,6 +660,25 @@ with `let`, and unsupported patterns stay out. An alias such as
 `mode @ 0..=1` contributes both its own name and the names inside
 its pattern to the exclusion set.
 
+For dependent bodies or equivalent destinations, a separate
+[arm substitution table](../tools/decision-inventory/tests/trace/arm_value.rs)
+lists reviewed alternatives by source file, owner and scrutinee.
+For example, the SQLite arrival clock can return elapsed time before
+waiting, or report zero after the deadline. Each `arm-value/i` control
+replaces only the selected body with a typed wrong result, early
+return or omitted unit effect. The original patterns and guards still
+run in order. The selected payload stays in its original scope. This
+does not construct a payload for another variant or duplicate a read.
+
+The table fixes one expression per arm. A row needs the operator for
+every arm, an exact natural witness for that arm in each build and a
+named assertion detecting the same change in both builds. A redirect
+cannot stand in for a substitution. Unsupported arms and attributed
+patterns still need separate review. Check changes to the table with
+the corresponding source and fixtures, especially any cleanup effects.
+The simulated removal failure in `finish_output` can stop before the
+second subdirectory. The enclosing scratch owner removes the test tree.
+
 For `while`, the condition needs both a body entry and a false evaluation.
 The `while let Some` loops over CLI arguments, the ancestry stack and
 JSON sequence and map inputs record each pull once. A `break` or a
@@ -669,11 +697,14 @@ the first change broke fixture setup. The report retains all attempts.
 A reviewed row pins just the detecting operator, operand and test.
 
 Discovery can also try `third` through `eighth` and their
-`-gate` forms. Each counts only its selected site and operand. A
+`-gate` forms. For Boolean operands alone the search extends through
+`twelfth`, covering late soak rounds and the final benchmark image.
+Each counts only its selected site and operand. A
 `let … else` gate runs the original diverging fallback immediately after
 a successful binding. A mismatch still takes the original path. The
-initializer runs once. Skip the edit if the fallback shares a name
-with the pattern, since the binding could change what that name means.
+initializer runs once. The fallback cannot refer to a name bound by
+the pattern. The check includes implicit format captures and ignores
+ordinary words in messages with no formatting braces.
 
 A custom message on `assert!` replaces the standard panic text. In
 disposable builds the [diagnostic pass](../tools/decision-inventory/tests/trace/diagnostics.rs)
@@ -692,13 +723,18 @@ the same detecting test per slot, every input of a predicate, both directions
 of a fallible unit check and the independent observation rule in each
 profile. Review the actual expected effects before adding an E row. The
 runner never edits a ledger. Unobserved paths, unsupported error types,
-ambiguous return types, borrowed SQLite statement chains, unsupported bindings,
+ambiguous return types, unmodeled SQLite borrows, unsupported bindings,
 live operations and process lifecycle code need separate fixtures.
 
 Reports live in `target/r1/tier-a/{debug,release}`. The short replay writes
 `reviewed.json`. The full replay writes `results.json`. The comparison checks
 the source, observation and runner fingerprints and writes suggestions to
-`target/r1/tier-a/candidates.json`. A failed run may leave a disposable
+`target/r1/tier-a/candidates.json`. The receipt verifier reads the runner
+inputs from disk independently. The Unix test
+`receipt_inputs_match_the_compiled_campaign_runner` compares that digest
+with the compiled runner before the long campaigns.
+
+A failed run may leave a disposable
 `checkout-assertions` there for diagnosis. Inspect and remove only the
 failed copy before retrying. Keep raw results local. Each family has
 separate checkout, build, supervisor and report paths. Different families
@@ -707,8 +743,9 @@ up to four workers on macOS and six on Linux share the regular cases.
 The first worker drains the disk queue before helping with regular cases.
 Cases with any disk-heavy lead stay together on that worker. All distinct
 baselines finish before mutation begins. Workers serialize the snapshot replay,
-repeated hash checks on copied resource proofs, resource
-space tests and native maintenance workloads. The wait happens before launch. Each
+repeated hash checks on copied resource proofs, resource space tests,
+interrupted compaction retries and native maintenance workloads.
+The wait happens before launch. Each
 child keeps the same deadline and cleanup checks. This coordination does
 not extend across processes. Run one invocation per family and profile
 at a time. On a busy machine run debug and release
@@ -1027,7 +1064,8 @@ Synchronous block closures with an explicit
 invoked zero-argument closures ending in `Ok(...)` get their own return
 probe. An error inside one of these callbacks qualifies
 only at its own boundary. The outer call needs a separate trial.
-The calendar driver's synchronous `write` and `update` callbacks and
+The calendar driver's synchronous `write`, `update` and expression-bodied
+`read` callbacks and
 the SQLite comparator's `query_row` callbacks record their own returns
 and let the enclosing operation finish before reporting the result.
 For a synchronous `map` directly followed by
@@ -1060,6 +1098,16 @@ The same deferred check covers candidate receipt callbacks, the typed
 model's read callback, offline Windows result handling, APFS detach
 retries and the quota cleanup transcript. APFS phase reads have their
 own synchronous return boundary.
+
+The StudyProgress native upgrade, client readiness and live-month
+shipment fixtures defer their callback verdict until controller return.
+In the private Rust consumer and CRDT example the two adjacent
+`?` operators after `join` have separate trials. One handles a failed
+join and the other handles the returned worker result. No probe enters
+the spawned closure. In the SQLite comparator, the `items` fixture
+keeps the prepared statement, borrowed rows and collection in the same
+expression. Each operation needs its own trial.
+
 These results describe local transcripts and private test processes.
 They cannot certify hardware, administrative commands or a deployment.
 The probe skips absence, unsupported conversions, other closures,

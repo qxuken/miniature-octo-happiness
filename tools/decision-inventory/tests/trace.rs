@@ -16,6 +16,8 @@ mod artifact_inputs;
 mod native_inputs;
 #[path = "trace/peer_inputs.rs"]
 mod peer_inputs;
+#[path = "trace/predicate_inputs.rs"]
+mod predicate_inputs;
 #[path = "trace/probe_inputs.rs"]
 mod probe_inputs;
 #[path = "trace/quota_inputs.rs"]
@@ -91,6 +93,7 @@ fn fingerprint() -> String {
         include_str!("trace/scope.rs"),
         include_str!("trace/peer_inputs.rs"),
         include_str!("trace/native_inputs.rs"),
+        include_str!("trace/predicate_inputs.rs"),
         include_str!("trace/probe_inputs.rs"),
         include_str!("trace/artifact_inputs.rs"),
         include_str!("trace/snapshot_inputs.rs"),
@@ -546,6 +549,8 @@ fn offline_inputs(file: &str, src: &str) -> String {
         ],
         "xtask/src/artifact_trace.rs"
         | "xtask/src/abi.rs"
+        | "xtask/src/delivered_faults.rs"
+        | "xtask/src/study_upgrade.rs"
         | "xtask/src/delivery.rs"
         | "xtask/src/delivery_matrix.rs"
         | "xtask/src/r1_plan/qualify/dispatch/capture.rs"
@@ -606,6 +611,17 @@ fn offline_inputs(file: &str, src: &str) -> String {
             return quota_inputs::adapt(file, src);
         }
         "xtask/src/mutations_windows.rs" if cfg!(unix) => &[
+            (
+                "parse_inventory(COORDINATOR_CASES)",
+                "parse_local_set(COORDINATOR_CASES)",
+                1,
+            ),
+            (
+                "parse_inventory(include_str!",
+                "parse_local_set(include_str!",
+                1,
+            ),
+            (r#"println!("{}", case.name);"#, "list_case(&case.name);", 1),
             (
                 "#[cfg(windows)]\n    if report.stopped",
                 "#[cfg(test)]   \n    if report.stopped",
@@ -757,6 +773,28 @@ fn consumer_and_controller_boundaries_reject_stale_inputs() {
         ("xtask/src/check.rs", "std::env::current_exe()"),
         ("xtask/src/check.rs", "println!(\n            \"{}\","),
         ("xtask/src/mutations.rs", "println!(\"{}\", c.name);"),
+        (
+            "xtask/src/mutations_windows.rs",
+            "parse_inventory(COORDINATOR_CASES)",
+        ),
+        (
+            "xtask/src/mutations_windows.rs",
+            "parse_inventory(include_str!",
+        ),
+        (
+            "xtask/src/mutations_windows.rs",
+            r#"println!("{}", case.name);"#,
+        ),
+        (
+            "xtask/src/delivered_faults.rs",
+            "validate(&row, mode as u32)",
+        ),
+        (
+            "xtask/src/delivered_faults.rs",
+            "validate(&bad, mode as u32)",
+        ),
+        ("xtask/src/delivered_faults.rs", "combine(&a, &b, 1)"),
+        ("xtask/src/study_upgrade.rs", "fs::remove_dir_all(&runtime)"),
         ("xtask/src/main.rs", "Cli::parse()"),
         ("xtask/src/main.rs", "std::process::exit(1)"),
         ("xtask/src/main.rs", "run.capture("),
@@ -798,6 +836,7 @@ fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
     let mut out = windows_inputs::adapt(file, src)
         .or_else(|| peer_inputs::adapt(file, src))
         .or_else(|| snapshot_inputs::adapt(file, src))
+        .or_else(|| predicate_inputs::adapt(file, src))
         .unwrap_or_else(|| offline_inputs(file, src));
     if cfg!(target_os = "macos") && file == "xtask/src/maintenance_space.rs" {
         out = resource_inputs::pressure(&maintenance_transcript(src));
@@ -924,19 +963,37 @@ const FUZZ: &str = "weekend-db-fuzz::weekend_db_fuzz";
 const BUILD_DRIVER: &str = "weekend-resource-envelope::build-script-build";
 const DRIVER_TEST: &str = "tools/resource-envelope/tests/archived_engine.rs";
 const DERIVES: &str = "crates/weekend-db-macros/src/";
+const REPLACEMENT: &str = "src/storage/replacement.rs";
+const PRIVATE_IMPORTS: &[(&str, &str)] = &[
+    (
+        "fuzz/src/derive.rs",
+        "crates/weekend-db-macros/src/model.rs",
+    ),
+    (
+        "fuzz/src/derive.rs",
+        "crates/weekend-db-macros/src/record.rs",
+    ),
+    (
+        "fuzz/src/derive.rs",
+        "crates/weekend-db-macros/src/resolution.rs",
+    ),
+    ("fuzz/src/namespace.rs", REPLACEMENT),
+];
 const COORD: &str = "apps/write-coordinator/src/native/";
 const PEER_PROTOCOL: &str = "apps/study-peer/src/native/protocol.rs";
 
 // Only modules included directly in the fuzz library can refer to a
 // probe in that crate. Keep the linked engine and other packages intact.
 fn fuzz_include(file: &str) -> bool {
-    file.starts_with(DERIVES)
+    PRIVATE_IMPORTS
+        .iter()
+        .any(|&(_, included)| included == file)
         || file.starts_with(COORD)
         || matches!(file, PEER_PROTOCOL | "examples/support/study.rs")
 }
 
-// The fuzz test target imports the macro sources directly, while another
-// dependency compiles them as a proc macro. Only the former has our probes.
+// Only the direct import can refer to the probes. The engine and proc
+// macro dependencies compile the original files in the same Cargo run.
 fn stage(root: &Path, target: &str, file: &str, mut output: String) {
     // Keep Cargo's real build script intact. Compile only the instrumented
     // copy as an integration test, even when the same package is built later.
@@ -952,19 +1009,20 @@ fn stage(root: &Path, target: &str, file: &str, mut output: String) {
         return;
     }
     if target == FUZZ {
-        if let Some(name) = file.strip_prefix(DERIVES) {
-            fs::write(root.join(format!("fuzz/src/__r1_{name}")), output).unwrap();
-            return;
-        }
-        if file == "fuzz/src/derive.rs" {
-            for name in ["model.rs", "record.rs", "resolution.rs"] {
-                let from = format!("../../{DERIVES}{name}");
-                assert_eq!(output.matches(&from).count(), 1);
-                output = output.replace(&from, &format!("__r1_{name}"));
-                let path = root.join(format!("fuzz/src/__r1_{name}"));
-                // The order of the input modules must not matter.
-                if !path.exists() {
-                    fs::copy(root.join(DERIVES).join(name), path).unwrap();
+        for &(parent, module) in PRIVATE_IMPORTS {
+            let name = module.rsplit('/').next().unwrap();
+            let shadow = root.join(format!("fuzz/src/__r1_{name}"));
+            if file == module {
+                fs::write(shadow, output).unwrap();
+                return;
+            }
+            if file == parent {
+                let from = format!(r#"#[path = "../../{module}"]"#);
+                assert_eq!(output.matches(&from).count(), 1, "{file}");
+                output = output.replace(&from, &format!(r#"#[path = "__r1_{name}"]"#));
+                // Either side of the import can be staged first.
+                if !shadow.exists() {
+                    fs::copy(root.join(module), shadow).unwrap();
                 }
             }
         }
@@ -1655,4 +1713,57 @@ fn lifecycle_test_dispatch_preserves_the_verifier_and_native_call_sites() {
     assert!(copy.contains("#[cfg(test)] return tests_local::run(verify);"));
     let stale = src.replacen("provide a new output directory", "stale", 1);
     assert!(std::panic::catch_unwind(|| offline_inputs(file, &stale)).is_err());
+}
+
+#[test]
+fn direct_imports_leave_the_linked_source_intact_in_either_order() {
+    let root = std::env::temp_dir().join(format!("weekend-direct-import-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    struct Scratch(std::path::PathBuf);
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    let _scratch = Scratch(root.clone());
+    let names = PRIVATE_IMPORTS
+        .iter()
+        .map(|(_, p)| p.rsplit('/').next().unwrap())
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(names.len(), PRIVATE_IMPORTS.len());
+    for before in [true, false] {
+        let copy = root.join(before.to_string());
+        fs::create_dir_all(copy.join("fuzz/src")).unwrap();
+        for &(_, module) in PRIVATE_IMPORTS {
+            fs::create_dir_all(copy.join(module).parent().unwrap()).unwrap();
+            fs::write(copy.join(module), "original").unwrap();
+        }
+        for &(parent, module) in PRIVATE_IMPORTS {
+            let import = fs::read_to_string(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../..")
+                    .join(parent),
+            )
+            .unwrap();
+            if before {
+                stage(&copy, FUZZ, module, "probe".into());
+            }
+            stage(&copy, FUZZ, parent, import);
+            if !before {
+                stage(&copy, FUZZ, module, "probe".into());
+            }
+            let name = module.rsplit('/').next().unwrap();
+            let private = format!("__r1_{name}");
+            assert!(
+                fs::read_to_string(copy.join(parent))
+                    .unwrap()
+                    .contains(&private)
+            );
+            assert_eq!(
+                fs::read_to_string(copy.join("fuzz/src").join(private)).unwrap(),
+                "probe"
+            );
+            assert_eq!(fs::read_to_string(copy.join(module)).unwrap(), "original");
+        }
+    }
 }

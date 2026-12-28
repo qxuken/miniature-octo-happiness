@@ -201,7 +201,8 @@ mod tests_local {
     #[test]
     fn retained_days_reopen_after_lost_reply_and_final_catch_up() -> AppResult<()> {
         let d = Private::new("history")?;
-        d.invoke("seed", &["@source"])?;
+        let seeded = d.invoke("seed", &["@source"]);
+        assert!(seeded.is_ok(), "{seeded:?}");
         let enrollment = {
             let db = Database::open_file(d.0.join("source"), Limits::default())?;
             Primary::new(&db, STREAM)?.enrollment()
@@ -296,21 +297,22 @@ mod tests_local {
     fn cli_requires_exact_identity_and_address_before_shipping() -> AppResult<()> {
         let d = Private::new("bad")?;
         for id in ["", "abcd", "xxxx0000000000000000000000000000"] {
-            let err = d.invoke("verify-follower", &["@absent", id]).unwrap_err();
-            assert_eq!(err.to_string(), "expected 32 hexadecimal digits");
+            let err = d
+                .invoke("verify-follower", &["@absent", id])
+                .err()
+                .map(|e| e.to_string());
+            assert_eq!(err.as_deref(), Some("expected 32 hexadecimal digits"));
         }
         assert!(
             d.invoke(
                 "send",
                 &["@missing", "@stage", "not-an-address", "@absent", "@pin"]
             )
-            .is_err()
+            .is_err_and(|error| error.is::<std::net::AddrParseError>())
         );
         assert!(
             d.invoke("unknown", &[])
-                .unwrap_err()
-                .to_string()
-                .starts_with("usage:")
+                .is_err_and(|e| e.to_string().starts_with("usage:"))
         );
         assert!(!d.0.join("stage").exists());
         Ok(())
@@ -334,4 +336,9 @@ mod exchange_inputs {
             reply_after_upload_us: None,
         }
     }
+}
+
+#[cfg(all(test, unix))]
+pub(super) fn example_args(args: Vec<std::ffi::OsString>) {
+    sim::ARGS.replace(args);
 }

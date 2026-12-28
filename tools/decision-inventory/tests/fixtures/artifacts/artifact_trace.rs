@@ -703,6 +703,10 @@ esac"#,
         );
         assert_eq!(c.evidence["docker"]["cleanup_verified"], true);
         assert_eq!(c.evidence["docker"]["image"], image);
+        let received = delivery::read_json(&root.join("received"))?;
+        for name in ["context.json", "trace.bin", "expected.txt"] {
+            assert_eq!(received[name], sha(&work.join(name))?, "{name}");
+        }
         assert_eq!(
             c.evidence["docker"]["seed_sha256"],
             sha(&root.join("received"))?

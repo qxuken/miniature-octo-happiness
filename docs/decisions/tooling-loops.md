@@ -181,6 +181,8 @@ The macOS pressure controller uses scripted command receipts and private files. 
 | `xtask/src/follower_backup.rs` | `27635ce94ecaebc27c6ba86dc3ec6d7ef63761bcaa260300522b734c4dfbc713` |
 | `xtask/src/r1_plan/qualify/dispatch/retry.rs` | `effaa47a37a8758cf2976a9cf2e1c8be079673142113275f84e22143dca85e63` |
 | `xtask/src/replica_progress/monitor.rs` | `53081b155fe4a54391d4cee507f711013dcbac79cfb2c181963f05b26066061c` |
+| `src/storage/replacement.rs` | `758de2d4ff064a05b11d046097206602d2f2504f9748d2d0e99ec3693b12ebdf` |
+| `xtask/src/delivered_faults.rs` | `adb0c3f9e44844324ba67e6550123424b4b6fd2231605c3c39dd23d01c795861` |
 
 | Status | Target | Source span | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -845,3 +847,17 @@ The macOS pressure controller uses scripted command receipts and private files. 
 | E | xtask::xtask | xtask/src/trace_model.rs:41:9–41:12 | 1367..1370 | for_iteration | validate | next-2=trace_model::tests_local::a_late_invalid_mode_rejects_the_trace_before_reopen_or_formatting |
 | E | xtask::xtask | xtask/src/trace_model.rs:107:9–107:12 | 3541..3544 | for_iteration | expected | prefix-2=trace_model::tests_local::a_late_invalid_mode_rejects_the_trace_before_reopen_or_formatting |
 | E | xtask::xtask | xtask/src/windows_trace.rs:1025:21–1025:24 | 36557..36560 | for_iteration | native | calls-1-2-3-4-5-6-7=windows_trace::tests_artifacts::offline_after_phase_and_rejection_before_phase_are_independent |
+| E | weekend-db-fuzz::weekend_db_fuzz | src/storage/replacement.rs:14:5–14:8 | 419..422 | for_iteration | publish | prefix-6=namespace::replacement::tests::namespace_publication_stops_at_each_failed_barrier |
+| E | xtask::xtask | xtask/src/abi.rs:112:9–112:12 | 3814..3817 | for_iteration | smoke | next-0=abi::tests_artifacts::smoke_rejects_changed_format_before_accepting_a_provider |
+| E | xtask::xtask | xtask/src/artifact_trace.rs:528:5–528:8 | 18382..18385 | for_iteration | docker | prefix-0=artifact_trace::tests_artifacts::detached_copyback_rechecks_the_seed_and_retires_both_private_names |
+| E | xtask::xtask | xtask/src/compatibility.rs:378:9–378:12 | 12783..12786 | for_iteration | snapshot_cases | prefix-0=compatibility::tests_workloads::archived_snapshot_pair_requires_replication_and_both_receipts |
+| E | xtask::xtask | xtask/src/compatibility.rs:523:9–523:12 | 18441..18444 | for_iteration | run | next-0=compatibility::tests_workloads::archived_snapshot_pair_requires_replication_and_both_receipts |
+| E | xtask::xtask | xtask/src/delivered_faults.rs:72:5–72:8 | 2950..2953 | for_iteration | self_check | prefix-0=delivered_faults::tests_workloads::self_check_exercises_every_field_and_both_phase_identities |
+| E | xtask::xtask | xtask/src/delivered_faults.rs:97:9–97:12 | 3703..3706 | for_iteration | self_check | prefix-0=delivered_faults::tests_workloads::self_check_exercises_every_field_and_both_phase_identities |
+| E | xtask::xtask | xtask/src/delivered_faults.rs:140:5–140:8 | 5111..5114 | for_iteration | phase_controls | prefix-0=delivered_faults::tests_workloads::self_check_exercises_every_field_and_both_phase_identities |
+| E | xtask::xtask | xtask/src/helper_controls.rs:228:5–228:8 | 7158..7161 | for_iteration | validate_with_filtered | next-0=helper_controls::tests_workloads::empty_helper_report_cannot_substitute_for_a_completed_test |
+| E | xtask::xtask | xtask/src/mutations_windows.rs:326:9–326:12 | 11298..11301 | for_iteration | run | prefix-0=mutations::windows::tests_local::offline_windows_selection_lists_all_and_rejects_unknown_contracts |
+| E | xtask::xtask | xtask/src/mutations_windows.rs:40:5–40:8 | 1507..1510 | for_iteration | coordinator_cases | next-0=mutations::windows::tests_local::offline_second_case_must_belong_to_the_same_package |
+| E | xtask::xtask | xtask/src/r1_plan/qualify/dispatch/unix/stage.rs:88:5–88:8 | 2859..2862 | for_iteration | select | next-0=r1_plan::qualify::dispatch::unix::tests_planning::first_attempt_stages_two_profiles_without_retry_metadata |
+| E | xtask::xtask | xtask/src/study_soak.rs:412:9–412:12 | 12757..12760 | for_iteration | workload | prefix-0=study_soak::tests_artifacts::offline_restart_keeps_acknowledged_revisions_and_the_full_lesson_set |
+| E | xtask::xtask | xtask/src/study_upgrade.rs:348:9–348:12 | 12493..12496 | for_iteration | worker | next-0=study_upgrade::tests_local::runtime_retirement_failure_preserves_any_prior_worker_failure |

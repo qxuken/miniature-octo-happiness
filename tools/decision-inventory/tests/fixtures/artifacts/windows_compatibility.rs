@@ -168,6 +168,39 @@ mod tests_artifacts {
     }
 
     #[test]
+    fn offline_capture_accepts_the_specified_exit_and_records_the_report() -> Result<()> {
+        // Exercise capture directly. Campaign initialization would consume
+        // the first exit-code check while reading its source identity.
+        let tmp = Scratch::new(&std::env::temp_dir(), "compatibility-exit")?;
+        let invocation = Invocation {
+            args: cmd(["custom"]),
+            name: "stage",
+            cwd: tmp.path().to_owned(),
+            stdout: tmp.path().join("stage.stdout"),
+            stderr: tmp.path().join("stage.stderr"),
+            timeout: 1.,
+            maximum: 1024,
+        };
+        let captured = invocation.capture(&BTreeMap::new(), Exit::Code(12), None)?;
+        assert_eq!(captured.record["passed"], true);
+        assert_eq!(captured.output.ok().as_deref(), Some("stage"));
+        assert_eq!(captured.record["expected_exit_code"], 12);
+        assert_eq!(captured.record["pid"], 91);
+        assert_eq!(captured.record["exit_code"], 12);
+        assert_eq!(captured.record["cleanup_verified"], true);
+        assert_eq!(
+            captured.record["report"],
+            json!(windows_process::Report {
+                pid: Some(91),
+                exit: Some(12),
+                cleanup_verified: true,
+                ..Default::default()
+            })
+        );
+        Ok(())
+    }
+
+    #[test]
     fn successful_exit_is_separate_from_output_and_readiness_validation() -> Result<()> {
         let (_temp, run) = setup()?;
         let mut c = Campaign::new(&run, Path::new("exit"), "scripted")?;

@@ -647,4 +647,14 @@ printf merged > "$2""#,
         let key = checkout_key(Path::new(""), Path::new("./src/lib.rs"));
         assert_eq!(key.ok(), Some(PathBuf::from("src/lib.rs")));
     }
+
+    #[test]
+    fn lexical_parent_cannot_escape_before_a_production_path() {
+        let root = Path::new("/old");
+        let key = checkout_key(root, &root.join("../src/lib.rs"));
+        assert_eq!(
+            key.err().map(|error| error.to_string()).as_deref(),
+            Some("source outside checkout")
+        );
+    }
 }

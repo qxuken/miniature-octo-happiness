@@ -243,7 +243,11 @@ exec "$FIXTURE/bin/driver""#,
         assert_eq!(row["child_profiles_unqualified"][0]["pid"], 1);
         assert_eq!(row["child_profiles_qualified"], false);
         assert_eq!(row["parent_profiles"].as_array().unwrap().len(), 1);
-        assert_eq!(row["all_raw_profiles"].as_array().unwrap().len(), 2);
+        let profiles = row["all_raw_profiles"].as_array();
+        assert_eq!(profiles.map(Vec::len), Some(2));
+        for scope in ["parent_profiles", "child_profiles_unqualified"] {
+            assert!(profiles.is_some_and(|raw| raw.contains(&row[scope][0])));
+        }
         let report = fs::read_to_string(c.output.join("object-000/report.txt"))?;
         assert!(report.contains("--show-branch-summary"));
         assert_eq!(c.env.get(&path(child_coverage::ENV)), Some(&path("saved")));

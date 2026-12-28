@@ -1,6 +1,27 @@
 #[cfg(test)]
 mod tests_workloads {
     use super::*;
+
+    #[test]
+    fn empty_helper_report_cannot_substitute_for_a_completed_test() {
+        let empty = "running 0 tests\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+        assert_eq!(
+            validate_with_filtered(empty, &BTreeSet::new(), &[], 0)
+                .err()
+                .map(|error| error.to_string())
+                .as_deref(),
+            Some("no helper test passed")
+        );
+        let complete = "running 1 test\ntest smoke ... ok\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+        let observed =
+            validate_with_filtered(complete, &BTreeSet::from(["smoke".to_owned()]), &[], 0);
+        assert_eq!(
+            observed.ok(),
+            Some(json!({"discovered":["smoke"],"observed":{"smoke":false},
+                "tests":1,"passed":1,"skipped":[]}))
+        );
+    }
+
     #[test]
     fn optimized_helper_artifacts_require_a_release_selection() -> Result<()> {
         let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "helper-optimized")?;

@@ -32,14 +32,14 @@ mod tests_workloads {
         assert!(private.exists());
         fs::create_dir(&blocked).unwrap();
         let mut report = json!({});
-        let err = finish_with_key_cleanup(
+        let outcome = finish_with_key_cleanup(
             &mut report,
             root,
             Err(anyhow::anyhow!("shipment failed")),
             &[&server, &client],
-        )
-        .unwrap_err();
-        let text = err.to_string();
+        );
+        assert!(outcome.is_err());
+        let text = outcome.unwrap_err().to_string();
         assert!(
             text.contains("shipment failed") && text.contains("private key cleanup failed"),
             "{text}"
@@ -51,7 +51,7 @@ mod tests_workloads {
         assert!(report.get("artifacts").is_none());
         fs::remove_dir(&blocked).unwrap();
         fs::write(&private, "discard").unwrap();
-        finish_with_key_cleanup(&mut report, root, Ok(()), &[&server, &client]).unwrap();
+        assert!(finish_with_key_cleanup(&mut report, root, Ok(()), &[&server, &client]).is_ok());
         assert_eq!(report["verified"], true);
         assert_eq!(report["private_credentials_retained"], false);
         assert_eq!(fs::read(&public).unwrap(), b"preserve");
@@ -61,6 +61,28 @@ mod tests_workloads {
             report["artifacts"]["client/cert.der"],
             crate::support::sha(&public).unwrap()
         );
+    }
+    #[test]
+    fn failed_shipment_scrubs_credentials_without_publishing_artifacts() {
+        let temp = Scratch::new(&std::env::temp_dir(), "shipment-cleanup").unwrap();
+        let root = temp.path();
+        let key = root.join("key.der");
+        fs::write(&key, b"discard").unwrap();
+        let mut report = json!({});
+        let outcome = finish_with_key_cleanup(
+            &mut report,
+            root,
+            Err(anyhow::anyhow!("shipment rejected")),
+            &[root],
+        );
+        assert_eq!(
+            outcome.err().map(|e| e.to_string()).as_deref(),
+            Some("shipment rejected")
+        );
+        assert!(!key.exists());
+        assert_eq!(report["verified"], false);
+        assert_eq!(report["private_credentials_retained"], false);
+        assert!(report.get("artifacts").is_none());
     }
     #[test]
     fn selection_names_exactly_one_of_the_two_replica_slots() {

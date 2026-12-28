@@ -5,6 +5,24 @@ fn supports_linux_replacement() -> bool {
 #[cfg(unix)]
 use crate::support::{os_is, win_host};
 
+#[cfg(all(test, unix))]
+thread_local! {
+    static RELEASE_ERRORS:std::cell::RefCell<Vec<String>>=const{std::cell::RefCell::new(Vec::new())};
+}
+#[cfg(all(test, unix))]
+mod release_log {
+    macro_rules! cleanup {
+        ($($arg:tt)*) => {{
+            let text = format!($($arg)*);
+            eprintln!("{text}");
+            RELEASE_ERRORS.with_borrow_mut(|lines| lines.push(text));
+        }};
+    }
+    pub(super) use cleanup;
+}
+#[cfg(all(test, unix))]
+use release_log::cleanup;
+
 #[cfg(all(test, unix, any(target_os = "macos", target_os = "linux")))]
 mod tests_artifacts {
     use super::*;
@@ -162,6 +180,42 @@ int wdb_file_compact(const uint8_t *p, size_t n, uint64_t *before, uint64_t *aft
     }
 
     #[test]
+    fn only_failed_cleanup_emits_a_release_diagnostic() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "abi-release")?;
+        let source = tmp.path().join("provider.c");
+        let library = tmp.path().join("release.so");
+        // The transaction handle points into static provider storage. The
+        // explicit release and its Drop retry both fail without freeing it.
+        let provider = PROVIDER.replace(
+            "wdb_tx_release(void *t) { return t != &tx;",
+            "wdb_tx_release(void *t) { return t == &tx ? 15 : 1;",
+        );
+        assert_ne!(provider, PROVIDER);
+        std::fs::write(&source, provider)?;
+        let kind = if cfg!(target_os = "macos") {
+            "-dynamiclib"
+        } else {
+            "-shared"
+        };
+        let compiled = std::process::Command::new("cc")
+            .args(["-std=c11", "-fPIC", kind, "-o"])
+            .arg(&library)
+            .arg(&source)
+            .output()?;
+        assert!(compiled.status.success());
+        let result = smoke(&library, None, None);
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            "release: ABI status 15, expected 0"
+        );
+        assert_eq!(
+            RELEASE_ERRORS.take(),
+            ["xtask ABI cleanup: release: ABI status 15, expected 0"]
+        );
+        Ok(())
+    }
+
+    #[test]
     fn smoke_rejects_changed_format_before_accepting_a_provider() -> Result<()> {
         let tmp = Scratch::new(&std::env::temp_dir(), "abi-mismatch")?;
         let source = tmp.path().join("provider.c");
@@ -170,19 +224,25 @@ int wdb_file_compact(const uint8_t *p, size_t n, uint64_t *before, uint64_t *aft
         } else {
             "-shared"
         };
-        let other = tmp.path().join("changed.so");
+        let compile = |name: &str, contents: &str| -> Result<std::path::PathBuf> {
+            let library = tmp.path().join(name);
+            std::fs::write(&source, contents)?;
+            let compiled = std::process::Command::new("cc")
+                .args(["-std=c11", "-fPIC", kind, "-o"])
+                .arg(&library)
+                .arg(&source)
+                .output()?;
+            assert!(compiled.status.success());
+            Ok(library)
+        };
+        let original = compile("original.so", PROVIDER)?;
+        assert!(smoke(&original, None, None).is_ok());
         let mismatched = PROVIDER.replace(
             "wdb_format_version(void) { return 2;",
             "wdb_format_version(void) { return 3;",
         );
         assert_ne!(mismatched, PROVIDER);
-        std::fs::write(&source, mismatched)?;
-        let compiled = std::process::Command::new("cc")
-            .args(["-std=c11", "-fPIC", kind, "-o"])
-            .arg(&other)
-            .arg(&source)
-            .output()?;
-        assert!(compiled.status.success());
+        let other = compile("changed.so", &mismatched)?;
         assert_eq!(
             smoke(&other, None, None)
                 .err()

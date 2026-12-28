@@ -2,6 +2,53 @@
 mod tests_planning {
     use super::*;
     use crate::support::Scratch;
+
+    #[test]
+    fn resource_receipt_binds_the_controller_pin_and_worker_identity() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "candidate-resource")?;
+        let root = tmp.path();
+        let src = root.join("source");
+        std::fs::create_dir(&src)?;
+        std::fs::write(src.join("Cargo.toml"), "[package]\nrust-version='1.100'\n")?;
+        let revision = "a".repeat(40);
+        let digest =
+            crate::resource_campaign::envelope_receipt(&root.join("resource"), &revision, &src)?;
+        let manifest = json!({"base":null,"r1":{"full":true,"windows_publication":{"required":true}},"coverage":{"required":true}});
+        let check = |pin: &str| -> Result<Index> {
+            let mut pins = Pins {
+                revision: revision.clone(),
+                plan_sha256: "b".repeat(64),
+                receipts: BTreeMap::from([("resource".to_owned(), pin.to_owned())]),
+            };
+            let mut index = Index::default();
+            candidate::check(&mut index, &mut pins, root, &src, &manifest)?;
+            assert!(pins.receipts.is_empty());
+            Ok(index)
+        };
+        let verified = check(&digest)?;
+        assert!(verified.rejected.is_empty(), "{:?}", verified.rejected);
+        assert_eq!(
+            verified.rows["resource"],
+            json!({
+                "evidence_sha256":digest,"engine_revision":revision,"profile":"envelope"
+            })
+        );
+        let stale = check(&"0".repeat(64))?;
+        assert!(!stale.rows.contains_key("resource"));
+        assert_eq!(
+            stale.rejected["resource"],
+            "controller evidence digest mismatch"
+        );
+        std::fs::write(root.join("resource/run/evidence.json"), b"{}")?;
+        let drift = check(&digest)?;
+        assert!(!drift.rows.contains_key("resource"));
+        assert_eq!(
+            drift.rejected["resource"],
+            "worker receipt differs from controller"
+        );
+        Ok(())
+    }
+
     #[test]
     fn candidate_replays_the_pinned_soak_before_binding_the_archived_revision() -> Result<()> {
         use crate::support::sha;
@@ -108,6 +155,60 @@ mod tests_planning {
     }
 
     #[test]
+    fn complete_diff_prints_the_verified_audits_and_bad_pins_print_nothing() -> Result<()> {
+        use super::super::{
+            PRINTED, digest, save,
+            worker::tests_planning::{Pair, platform_pair},
+        };
+        let tmp = Scratch::new(&std::env::temp_dir(), "bundle-diff")?;
+        let src = tmp.path().join("tree");
+        let input = tmp.path().join("inputs");
+        let plan = tmp.path().join("plan");
+        let (files, revision, pins) = platform_pair(&src, &input.join("unix"), Pair::Diff)?;
+        save(&plan, &files)?;
+        let manifest: Value = serde_json::from_slice(&files[MANIFEST])?;
+        let plan_sha256 = digest(&files[MANIFEST]);
+        let bundle =
+            json!({"revision":revision,"plan_sha256":plan_sha256,"receipts":pins}).to_string();
+        std::fs::write(input.join("pins.json"), &bundle)?;
+        let opts = |name: &str, pins_sha256| Options {
+            candidate: Candidate {
+                revision: revision.clone(),
+                base: Some(manifest["base"].as_str().unwrap().to_owned()),
+            },
+            plan: plan.clone(),
+            plan_sha256: plan_sha256.clone(),
+            input: input.clone(),
+            output: tmp.path().join(name),
+            pins_sha256,
+            candidate_evidence: false,
+        };
+        let driver = Run::new(src);
+        let valid = opts("verified", digest(bundle.as_bytes()));
+        let output = valid.output.clone();
+        let result = run(&driver, valid);
+        let evidence = delivery::read_json(&output.join("evidence.json"))?;
+        let report = &evidence["replay"];
+        assert!(result.is_ok(), "{result:?} {report}");
+        assert_eq!(report["complete"], true);
+        assert_eq!(PRINTED.take(), serde_json::to_string_pretty(report)?);
+        for name in ["linux", "mac"] {
+            assert_eq!(report["receipts"][name]["audit_sha256"], pins[name]);
+            assert_eq!(
+                report["receipts"][name]["verified"]
+                    .as_object()
+                    .unwrap()
+                    .len(),
+                2
+            );
+        }
+        let early = run(&driver, opts("early", "0".repeat(64)));
+        assert_eq!(early.unwrap_err().to_string(), "bundle digest mismatch");
+        assert!(PRINTED.take().is_empty());
+        Ok(())
+    }
+
+    #[test]
     fn delivery_requirements_follow_the_archived_plan_and_hosted_pins() -> Result<()> {
         use std::fs;
         let tmp = Scratch::new(&std::env::temp_dir(), "candidate-review")?;
@@ -173,6 +274,10 @@ mod tests_planning {
             );
             let evidence = delivery::read_json(&output.join("evidence.json"))?;
             let replay = &evidence["replay"];
+            assert_eq!(
+                super::super::PRINTED.take(),
+                serde_json::to_string_pretty(replay)?
+            );
             assert_eq!(evidence["passed"], false);
             assert_eq!(replay["complete"], false);
             assert_eq!(replay["coverage_required"], full);

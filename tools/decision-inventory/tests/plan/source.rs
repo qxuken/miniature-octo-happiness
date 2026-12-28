@@ -1,5 +1,7 @@
 //! Check the inventory against the actual Rust syntax, including sites
 //! without a test witness. This never issues a behavioral disposition.
+#[path = "../trace/arm_value.rs"]
+mod arm_value;
 use super::contract;
 use quote::ToTokens;
 use serde_json::Value;
@@ -200,7 +202,14 @@ fn binding(d: &Value, row: &str) -> bool {
             let Some(arms) = d["alternatives"].as_array().filter(|a| a.len() >= 2) else {
                 return false;
             };
-            vec!["redirect"; arms.len()]
+            vec![
+                if arm_value::replacements(d).is_some() {
+                    "arm-value"
+                } else {
+                    "redirect"
+                };
+                arms.len()
+            ]
         }
         "try_propagation" => vec!["reject", "accept"],
         "for_iteration" => vec!["omit"],
@@ -241,6 +250,10 @@ fn binding(d: &Value, row: &str) -> bool {
                 "sixth",
                 "seventh",
                 "eighth",
+                "ninth",
+                "tenth",
+                "eleventh",
+                "twelfth",
             ]
             .iter()
             .any(|name| op == format!("{name}/{slot}")),
@@ -297,6 +310,14 @@ fn evidence_needs_each_ordered_operator_and_a_qualified_test() {
     assert!(binding(&pattern, "| E | gate/0=tests::matched |"));
     assert!(binding(&guard, "| E | second-gate/0=tests::matched |"));
     assert!(binding(&pattern, "| E | second-gate/0=tests::matched |"));
+    for name in ["ninth", "tenth", "eleventh", "twelfth"] {
+        assert!(binding(&boolean, &format!("| E | {name}/0=tests::later |")));
+        assert!(!binding(
+            &pattern,
+            &format!("| E | {name}-gate/0=tests::later |")
+        ));
+    }
+    assert!(!binding(&boolean, "| E | thirteenth/0=tests::later |"));
     let fallback = serde_json::json!({"kind":"let_else"});
     for name in ["third", "fourth", "fifth", "sixth", "seventh", "eighth"] {
         assert!(binding(&boolean, &format!("| E | {name}/0=tests::later |")));
@@ -457,4 +478,16 @@ fn tier_a_source_bindings() {
         files.len(),
         ids.len() * 5
     );
+}
+
+#[test]
+fn arm_values_are_restricted_to_the_reviewed_operation() {
+    let mut d = serde_json::json!({"kind":"match","owner":"calibrate","location":{"file":"xtask/src/coverage.rs"},
+        "conditions":[{"source":"old"}],"alternatives":["Some (v)","None"]});
+    let row = "| E | arm-value/0=tests::some, arm-value/1=tests::none |";
+    assert!(binding(&d, row));
+    assert!(!binding(&d, &row.replace("arm-value/1", "redirect/1")));
+    assert!(!binding(&d, &row.replace("arm-value/1", "arm-value/0")));
+    d["conditions"][0]["source"] = Value::from("different");
+    assert!(!binding(&d, row));
 }

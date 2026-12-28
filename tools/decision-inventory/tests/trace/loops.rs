@@ -235,7 +235,10 @@ pub(super) fn prepare(
         edit.visit_file(&ast);
         bound.extend(edit.bound);
         if file != entry
-            && file != "fuzz/src/derive.rs"
+            && !matches!(
+                file.as_str(),
+                "fuzz/src/derive.rs" | "fuzz/src/namespace.rs"
+            )
             && edit.edits.wraps.is_empty()
             && text == src
         {

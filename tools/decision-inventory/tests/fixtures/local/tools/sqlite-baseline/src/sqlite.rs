@@ -16,6 +16,21 @@ impl PageSize for Connection {
         Ok(())
     }
 }
+// Replace only the macOS-specific status and errno in the disposable
+// comparator. File and parent directory sync_all calls still run.
+#[cfg(all(test, target_os = "macos"))]
+thread_local! {
+    static SYNC_STATUS: std::cell::Cell<Option<i32>>=const{std::cell::Cell::new(None)};
+}
+#[cfg(all(test, target_os = "macos"))]
+fn sync_status(fd: i32) -> i32 {
+    assert!(fd >= 0);
+    SYNC_STATUS.take().unwrap_or(0)
+}
+#[cfg(all(test, target_os = "macos"))]
+fn sync_error() -> std::io::Error {
+    std::io::Error::from_raw_os_error(libc::EIO)
+}
 #[cfg(test)]
 mod tests_local {
     use super::*;
@@ -31,6 +46,28 @@ mod tests_local {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn sqlite_full_sync_failure_preserves_the_reported_errno() -> Result<()> {
+        let tmp = Scratch::new("sync")?;
+        let path = tmp.0.join("file");
+        fs::write(&path, b"fixture")?;
+        SYNC_STATUS.set(Some(-1));
+        let result = sync_output(&path);
+        assert_eq!(SYNC_STATUS.take(), None);
+        assert_eq!(
+            result
+                .as_ref()
+                .err()
+                .and_then(|error| error.downcast_ref::<std::io::Error>())
+                .and_then(std::io::Error::raw_os_error),
+            Some(libc::EIO)
+        );
+        SYNC_STATUS.set(Some(0));
+        assert!(sync_output(&path).is_ok());
+        assert_eq!(SYNC_STATUS.take(), None);
+        Ok(())
     }
     #[test]
     fn sqlite_settings_and_reopen_do_not_recreate_missing_files() -> Result<()> {

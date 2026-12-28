@@ -1,6 +1,44 @@
 #[cfg(all(test, unix))]
 thread_local! {
+    static HINTS: std::cell::RefCell<Vec<String>> = const {std::cell::RefCell::new(Vec::new())};
+    static SUMMARIES: std::cell::RefCell<Vec<String>> = const {std::cell::RefCell::new(Vec::new())};
+    static CLEANUP: std::cell::Cell<Option<(bool,bool)>> = const {std::cell::Cell::new(None)};
     static LISTED: std::cell::RefCell<Vec<String>> = const {std::cell::RefCell::new(Vec::new())};
+}
+
+#[cfg(all(test, unix))]
+fn hint(output: &Path, case: &Case) {
+    HINTS.with_borrow_mut(|hints| hints.push(case.name.clone()));
+    preview::explain(output, case);
+}
+
+#[cfg(all(test, unix))]
+mod capture {
+    macro_rules! summary {
+        ($($arg:tt)*) => {{
+            let text = format!($($arg)*);
+            eprintln!("{text}");
+            SUMMARIES.with_borrow_mut(|lines| lines.push(text));
+        }};
+    }
+    pub(super) use summary;
+}
+#[cfg(all(test, unix))]
+use capture::summary;
+
+// Inject just one bad report into the final lease decision. All later rows
+// remain clean, so bypassing the first rejection would release the lease.
+// The supervisor and its actual process cleanup run unmodified.
+#[cfg(all(test, unix))]
+fn lease_report(row: &Value) -> Value {
+    let mut report = row["supervision"].clone();
+    if let Some((verified, failed)) = CLEANUP.take() {
+        report["cleanup_verified"] = json!(verified);
+        if failed {
+            report["cleanup_failure"] = json!("simulated");
+        }
+    }
+    report
 }
 
 #[cfg(all(test, unix))]
@@ -25,7 +63,9 @@ pub(crate) mod tests_planning {
             fs::write(src.join(file), file).unwrap();
         }
         let names = "src/a.rs\0src\0missing\0output/old\0src/b.rs\0";
-        let hashes = copy_source(&root, &output, names).unwrap();
+        let copied = copy_source(&root, &output, names);
+        assert!(copied.is_ok(), "{copied:?}");
+        let hashes = copied.unwrap();
         assert_eq!(hashes.as_object().unwrap().len(), 2);
         for name in ["src/a.rs", "src/b.rs"] {
             assert_eq!(hashes[name], sha(&root.join(name)).unwrap());
@@ -174,6 +214,19 @@ publish=false
         assert!(output.join("source").is_dir());
         Ok(())
     }
+    #[test]
+    fn qualification_removal_accepts_a_missing_second_directory() -> Result<()> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "retired-source")?;
+        let root = tmp.path();
+        fs::create_dir(root.join("build"))?;
+        fs::write(root.join("receipt"), b"keep")?;
+        let removed = finish_output(Mode::Qualification, root, Ok(()));
+        assert!(removed.is_ok(), "{removed:?}");
+        assert!(!root.join("build").try_exists()?);
+        assert!(!root.join("source").try_exists()?);
+        assert_eq!(fs::read(root.join("receipt"))?, b"keep");
+        Ok(())
+    }
     // A command transcript, independent of the real Cargo smoke test below.
     // Keep every file, tool and receipt inside this disposable workspace.
     fn grouped_campaign(root: &Path, scenario: &str) -> Result<(Result<()>, PathBuf)> {
@@ -218,6 +271,9 @@ alpha/beta) result=ok ;;
 alpha/changed|changed/beta|other/beta) result=FAILED ;;
 *) exit 8 ;;
 esac
+case "$SCENARIO" in
+miss|preview-miss) result=ok ;;
+esac
 case "$*" in
 *--message-format=*)
     fresh=false
@@ -240,7 +296,11 @@ printf 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered o
         ]}).to_string())?;
         let output = root.join("simulated");
         let args = Options {
-            prefixes: vec![],
+            prefixes: if matches!(scenario, "lease" | "preview-miss" | "miss") {
+                vec!["first".into()]
+            } else {
+                vec![]
+            },
             list: false,
             cases_file: None,
             output: Some(output.clone()),
@@ -251,6 +311,8 @@ printf 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered o
         };
         let mode = if scenario == "stale" {
             Mode::Preview { cold: true }
+        } else if matches!(scenario, "lease" | "preview-miss") {
+            Mode::Preview { cold: false }
         } else {
             Mode::Qualification
         };
@@ -265,6 +327,68 @@ printf 'test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered o
             }
         );
         Ok((result, output))
+    }
+
+    #[test]
+    fn only_preview_explains_misses_and_prints_the_summary() -> Result<()> {
+        for scenario in ["preview-miss", "miss"] {
+            let tmp = Scratch::new(&std::env::temp_dir(), "mutation-miss")?;
+            let (result, output) = grouped_campaign(tmp.path(), scenario)?;
+            assert_eq!(
+                result.unwrap_err().to_string(),
+                "one or more mutants were not detected by a genuine test failure"
+            );
+            if scenario == "preview-miss" {
+                assert_eq!(HINTS.take(), ["first"]);
+                assert_eq!(
+                    SUMMARIES.take(),
+                    [format!("Preview caught 0/1. Logs in {}", output.display())]
+                );
+            } else {
+                assert!(HINTS.take().is_empty());
+                assert!(SUMMARIES.take().is_empty());
+            }
+        }
+        Ok(())
+    }
+
+    // Run each lease state separately. All cases are complete campaigns
+    // with their own cache directory and command transcripts.
+    fn cache_state(injected: Option<(bool, bool)>) -> Result<Option<Vec<u8>>> {
+        let tmp = Scratch::new(&std::env::temp_dir(), "mutation-lease")?;
+        let active = tmp.path().join("target/debug/xtask-preview-v1/active");
+        CLEANUP.set(injected);
+        let (result, _) = grouped_campaign(tmp.path(), "lease")?;
+        CLEANUP.take();
+        result?;
+        if active.try_exists()? {
+            return Ok(Some(fs::read(active.join("source/one.rs"))?));
+        }
+        Ok(None)
+    }
+
+    #[test]
+    fn unverified_cleanup_keeps_the_preview_cache() -> Result<()> {
+        assert_eq!(
+            cache_state(Some((false, false)))?.as_deref(),
+            Some(&b"alpha"[..])
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_cleanup_failure_keeps_the_preview_cache() -> Result<()> {
+        assert_eq!(
+            cache_state(Some((true, true)))?.as_deref(),
+            Some(&b"alpha"[..])
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn only_verified_cleanup_releases_the_preview_cache() -> Result<()> {
+        assert_eq!(cache_state(None)?, None);
+        Ok(())
     }
 
     #[test]

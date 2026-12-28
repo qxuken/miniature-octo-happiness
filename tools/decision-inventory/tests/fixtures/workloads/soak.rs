@@ -5,9 +5,16 @@ pub(crate) mod tests_local {
 
     #[test]
     fn refusal_record_is_exclusive_to_the_ninth_full_nested_round() {
-        for (nested, pairs, expected_round) in
-            [(false, 256, None), (true, 255, None), (true, 256, Some(9))]
-        {
+        check_refusals(&[(false, 256, None), (true, 255, None), (true, 256, Some(9))]);
+    }
+
+    #[test]
+    fn refusal_at_full_width_is_required_exactly_once() {
+        check_refusals(&[(true, 256, Some(9))]);
+    }
+
+    fn check_refusals(cases: &[(bool, u64, Option<u64>)]) {
+        for &(nested, pairs, expected_round) in cases {
             let profile = Some(Workload {
                 pairs,
                 nested,

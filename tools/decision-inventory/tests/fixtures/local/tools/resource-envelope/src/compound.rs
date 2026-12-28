@@ -709,6 +709,19 @@ mod cli {
             }
         }
         #[test]
+        fn unknown_image_mode_with_valid_check_arguments_cannot_dispatch_a_worker() {
+            let failure =
+                std::panic::catch_unwind(|| command("not-an-image unknown backup 54 false")).err();
+            assert!(
+                failure
+                    .as_ref()
+                    .and_then(|value| value.downcast_ref::<String>())
+                    .is_some_and(|diagnostic| diagnostic.contains("unknown")
+                        && diagnostic.contains("inspect"))
+            );
+            assert!(CALLS.take().is_empty());
+        }
+        #[test]
         fn unknown_image_mode_rejects_before_opening_the_supplied_path() {
             let failure = std::panic::catch_unwind(|| command("not-an-image unknown")).err();
             assert!(

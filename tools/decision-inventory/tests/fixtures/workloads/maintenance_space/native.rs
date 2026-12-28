@@ -176,6 +176,12 @@ printf '%s\n' '{advanced}' '{completion}'
         assert_eq!(proof["verified"], false);
         assert_eq!(proof["source_id"], source);
         assert_eq!(proof["fixture_sha256"], sha(&binary).unwrap());
+        let artifacts = &proof["artifact_sha256"];
+        assert_eq!(artifacts["fixture"], sha(&binary).unwrap());
+        for log in ["runs/near-cap-seed.stdout", "runs/near-cap-seed.stderr"] {
+            assert_eq!(artifacts[log], sha(&output.join(log)).unwrap());
+        }
+        assert!(artifacts.get("evidence.json").is_none());
         assert_eq!(proof["fixture_inputs_sha256"].as_object().unwrap().len(), 4);
         assert_eq!(proof["commands"].as_array().unwrap().len(), 1);
         assert!(proof["failure"].is_string());
@@ -277,6 +283,8 @@ printf '{"complete":true,"profile":"%s","source_id":@source@,"features":4,"abi":
         assert_eq!(proof["verified"], false);
         assert_eq!(proof["commands"], json!([]));
         assert!(proof["failure"].as_str().unwrap().contains("compound.rs"));
+        // Admission copied the fixture, but no command produced a log.
+        assert_eq!(proof["artifact_sha256"], json!({"fixture":sha(&fixture)?}));
         assert!(!output.join("volume").exists());
         Ok(())
     }

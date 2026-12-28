@@ -132,6 +132,7 @@ pub(super) mod tests_planning {
         Hosted,
         Local,
         Archived,
+        Diff,
     }
 
     // Shared input for both archive and hosted replay. Only local runs
@@ -142,8 +143,12 @@ pub(super) mod tests_planning {
         mode: Pair,
     ) -> Result<(Files, String, BTreeMap<String, String>)> {
         use crate::r1_plan::git;
-        if mode == Pair::Archived {
-            super::super::tests_planning::tree(src, false);
+        let archived = matches!(mode, Pair::Archived | Pair::Diff);
+        let original = archived.then(|| super::super::tests_planning::tree(src, false));
+        if mode == Pair::Diff {
+            // A shared planner change schedules both Unix hosts without
+            // requiring Windows publication or the full coverage campaign.
+            fs::write(src.join("xtask/src/r1_plan.rs"), "changed selection")?;
         }
         let hosted = mode == Pair::Hosted;
         let case = json!({"name":"r1-check","file":"src/lib.rs","old":"true","new":"false",
@@ -176,12 +181,12 @@ pub(super) mod tests_planning {
             git(src, &["rev-parse", "HEAD"])?.trim().to_owned()
         };
         let manifest = json!({"r1":{"registry_sha256":digest(registry.as_bytes()),"windows_publication":{"required":true}},"coverage":{"required":false}});
-        let mut files = if mode == Pair::Archived {
+        let mut files = if archived {
             super::super::plan_for(
                 src,
                 &Candidate {
                     revision: revision.clone(),
-                    base: None,
+                    base: original.filter(|_| mode == Pair::Diff),
                 },
                 true,
             )?
@@ -203,7 +208,7 @@ pub(super) mod tests_planning {
             let identity = json!({"source":revision,"copied_source_sha256":qualification_inventory(src,&[".git"])? ,
                 "source_hashes":assurance::snapshot(src)?,"rustc":compiler,"runner_sha256":digest(name.as_bytes())});
             let list = format!("{label}-0.txt");
-            if mode != Pair::Archived {
+            if !archived {
                 files.insert(list.clone(), LIST.as_bytes().to_vec());
             }
             matrix.push(json!({"os":label,"profile":"debug","shard":0,"list":list}));
@@ -231,7 +236,7 @@ pub(super) mod tests_planning {
                     hosted: false,
                 };
                 let mut verified = BTreeMap::new();
-                let profiles = if mode == Pair::Archived {
+                let profiles = if archived {
                     &["debug", "release"][..]
                 } else {
                     &["debug"][..]
@@ -267,7 +272,7 @@ pub(super) mod tests_planning {
             }
         }
         matrix.push(json!({"os":"windows-latest","profile":"release","shard":1}));
-        if mode != Pair::Archived {
+        if !archived {
             files.insert(
                 "matrix.json".into(),
                 json!({"include":matrix}).to_string().into_bytes(),

@@ -245,14 +245,31 @@ mod tests_planning {
             );
             let summary: Value =
                 serde_json::from_slice(&fs::read(unix.join("evidence.json")).unwrap()).unwrap();
+            let printed = &crate::r1_plan::qualify::PRINTED;
+            assert_eq!(
+                printed.take(),
+                serde_json::to_string_pretty(&summary["replay"]).unwrap()
+            );
             assert_eq!(summary["replay"]["scope"], "Hosted Unix R1 jobs only");
             assert_eq!(summary["replay"]["missing"].as_array().unwrap().len(), 2);
             assert_eq!(summary["replay"]["rejected"].as_object().unwrap().len(), 2);
+            let early = super::run(
+                &run,
+                Options {
+                    dispatch: dispatch(),
+                    input: input.clone(),
+                    pins_sha256: "0".repeat(64),
+                    output: root.join("early"),
+                },
+                false,
+            );
+            assert_eq!(early.unwrap_err().to_string(), "hosted pins mismatch");
+            assert!(printed.take().is_empty());
             let output = root.join("initial-output");
             let opts = Options {
                 dispatch: dispatch(),
-                input,
-                pins_sha256: pin,
+                input: input.clone(),
+                pins_sha256: pin.clone(),
                 output: output.clone(),
             };
             assert!(stage(&run, opts, false).is_ok());
@@ -263,6 +280,29 @@ mod tests_planning {
                 let saved = fs::read(staged.join(name)).ok();
                 assert_eq!(saved.as_ref(), (name != MANIFEST).then_some(data));
             }
+            // A good debug worker cannot qualify the release receipt.
+            let mut failed: Value = serde_json::from_str(&pages).unwrap();
+            failed[0]["jobs"][3]["conclusion"] = json!("failure");
+            let failure = serde_json::to_vec(&failed).unwrap();
+            let mut rejected = dispatch();
+            rejected.jobs = root.join("failed-release.json");
+            fs::write(&rejected.jobs, &failure).unwrap();
+            rejected.jobs_sha256 = digest(&failure);
+            let output = root.join("rejected-output");
+            let opts = Options {
+                dispatch: rejected,
+                input,
+                pins_sha256: pin,
+                output: output.clone(),
+            };
+            assert_eq!(
+                stage(&run, opts, false)
+                    .err()
+                    .map(|e| e.to_string())
+                    .as_deref(),
+                Some("job did not pass: r1-ubuntu-latest-release-0-1")
+            );
+            assert!(!output.exists());
             return;
         }
         let checked = load(&run, &dispatch()).unwrap();

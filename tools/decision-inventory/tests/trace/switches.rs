@@ -39,6 +39,7 @@ pub fn gate(site: usize, slot: usize) -> bool {
         6 => 3,
         1..=3 => (key >> SHIFT) + 3,
         7 => 7,
+        10..=13 => (key >> SHIFT) - 2,
         _ => return false,
     };
     static SEEN: AtomicUsize = AtomicUsize::new(0);
@@ -46,7 +47,7 @@ pub fn gate(site: usize, slot: usize) -> bool {
 }
 
 pub fn flip(site: usize, slot: usize, b: bool) -> bool {
-    // The upper half of the selector space is reserved for the first
+    // The high bit alone selects the first
     // opposite outcome at this operand. Unrelated calls cannot seed it.
     let transition = slot | (1 << (usize::BITS - 1));
     if choice() == Some((site, transition)) {

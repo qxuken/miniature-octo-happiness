@@ -178,6 +178,45 @@ mod tests_artifacts {
 use offline::{Options, Profile};
 
 #[cfg(unix)]
+thread_local! {
+    static LISTED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    static WRONG_PACKAGE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(unix)]
+fn list_case(name: &str) {
+    LISTED.with_borrow_mut(|names| names.push(name.to_owned()));
+}
+
+#[cfg(unix)]
+fn parse_local_set(text: &str) -> Result<Inventory> {
+    if !WRONG_PACKAGE.take() {
+        return parse_inventory(text);
+    }
+    // The shared parser accepts this package. Only the registry-specific
+    // scope check can reject it for the second qualifying case.
+    let mut data: Value = serde_json::from_str(text)?;
+    let case = data["cases"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .filter(|row| {
+            row["name"]
+                .as_str()
+                .unwrap()
+                .starts_with(if text == COORDINATOR_CASES {
+                    "r1-coordinator-"
+                } else {
+                    "windows-rng-"
+                })
+        })
+        .nth(1)
+        .unwrap();
+    case["package"] = json!("weekend-db-typed");
+    parse_inventory(&data.to_string())
+}
+
+#[cfg(unix)]
 mod offline {
     use super::*;
     use crate::trace_process::Request;
@@ -466,6 +505,27 @@ mod tests_local {
     fn offline_windows_batch_checks_every_selection_and_invocation() -> Result<()> {
         let (result, proof) = replay(RNG, Some(Profile::Debug), "batch")?;
         assert!(result.is_ok(), "{result:?}");
+        let first = &proof["commands"][0];
+        assert_eq!(
+            first["argv"],
+            json!(crate::support::cmd(["git", "rev-parse", "HEAD"]))
+        );
+        assert_eq!(
+            first["report"],
+            json!(Report {
+                exit: Some(0),
+                cleanup_verified: true,
+                ..Default::default()
+            })
+        );
+        assert_eq!(
+            first["stdout_sha256"],
+            format!("{:x}", sha2::Sha256::digest([b'a'; 40]))
+        );
+        assert_eq!(
+            first["stderr_sha256"],
+            format!("{:x}", sha2::Sha256::digest(b""))
+        );
         assert_eq!(
             proof["selected"],
             json!(["windows-rng-status-negative", RNG])
@@ -583,6 +643,7 @@ mod tests_local {
         all.list = true;
         all.prefixes.clear();
         assert!(run(&driver, all).is_ok());
+        assert_eq!(LISTED.take(), ["windows-rng-status-negative", RNG]);
         let mut case = windows_cases()?.cases.remove(0);
         case.name = "unregistered".into();
         assert!(
@@ -592,6 +653,28 @@ mod tests_local {
         assert!(
             artifact_path("", &case)
                 .is_err_and(|e| e.to_string() == "unsupported Windows test target")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn offline_second_case_must_belong_to_the_same_package() -> Result<()> {
+        let rng = windows_cases()?;
+        assert_eq!(rng.cases.len(), 2);
+        WRONG_PACKAGE.set(true);
+        assert_eq!(
+            windows_cases().err().map(|e| e.to_string()).as_deref(),
+            Some("Windows RNG mutation scope changed")
+        );
+        let coordinator = coordinator_cases()?;
+        let expected = format!(
+            "coordinator mutation scope changed: {}",
+            coordinator.cases[1].name
+        );
+        WRONG_PACKAGE.set(true);
+        assert_eq!(
+            coordinator_cases().err().map(|e| e.to_string()),
+            Some(expected)
         );
         Ok(())
     }

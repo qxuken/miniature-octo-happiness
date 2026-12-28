@@ -308,7 +308,8 @@ mod tests_local {
         checks.expect("rows[0].0", 10);
         checks.expect("text.trim_end()", 3);
         checks.expect("ReadOnlyDatabase::open_file(", 1);
-        invoke(&[&original]);
+        let checks = v::collect(|| invoke(&[&original]));
+        checks.expect("retained.revision()", 1);
         let checks = v::collect(|| {
             invoke(&[
                 Path::new("journals"),

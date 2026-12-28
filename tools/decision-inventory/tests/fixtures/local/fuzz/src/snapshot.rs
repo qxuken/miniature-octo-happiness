@@ -1,6 +1,80 @@
+// Model both creation and retirement for the scripted attempts. A changed
+// match arm may return a guard for a directory it never acquired. No scripted
+// path may reach the filesystem, including during unwinding.
+#[cfg(all(test, unix))]
+#[derive(Default)]
+struct DirectoryScript {
+    failure: Option<io::ErrorKind>,
+    attempts: Vec<PathBuf>,
+    retired: Vec<PathBuf>,
+}
+#[cfg(all(test, unix))]
+thread_local! {
+    static SCRIPT:std::cell::RefCell<Option<DirectoryScript>> = const {std::cell::RefCell::new(None)};
+}
+#[cfg(all(test, unix))]
+fn mkdir(path: &std::path::Path) -> io::Result<()> {
+    SCRIPT.with_borrow_mut(|script| {
+        let Some(script) = script else {
+            return fs::create_dir(path);
+        };
+        script.attempts.push(path.to_owned());
+        if let Some(kind) = script.failure.take() {
+            return Err(io::Error::new(kind, "scripted mkdir failure"));
+        }
+        Ok(())
+    })
+}
+#[cfg(all(test, unix))]
+fn retire_dir(path: &std::path::Path) -> io::Result<()> {
+    SCRIPT.with_borrow_mut(|script| {
+        let Some(script) = script else {
+            return fs::remove_dir_all(path);
+        };
+        script.retired.push(path.to_owned());
+        Ok(())
+    })
+}
 #[cfg(test)]
 mod tests_local {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn denied_creation_returns_no_directory_to_retire() {
+        SCRIPT.set(Some(DirectoryScript {
+            failure: Some(io::ErrorKind::PermissionDenied),
+            ..Default::default()
+        }));
+        let refused = std::panic::catch_unwind(Directory::new);
+        assert!(refused.is_err());
+        let message = refused.err().unwrap();
+        assert_eq!(
+            message.downcast_ref::<String>().map(String::as_str),
+            Some("scripted mkdir failure")
+        );
+        let script = SCRIPT.take().unwrap();
+        assert_eq!(script.attempts.len(), 1);
+        assert!(script.retired.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_a_name_collision_allows_a_retry() {
+        SCRIPT.set(Some(DirectoryScript {
+            failure: Some(io::ErrorKind::AlreadyExists),
+            ..Default::default()
+        }));
+        let dir = Directory::new();
+        let selected = dir.0.clone();
+        drop(dir);
+        let script = SCRIPT.take().unwrap();
+        assert_eq!(script.attempts.len(), 2);
+        assert_ne!(script.attempts[0], selected);
+        assert_eq!(script.attempts[1], selected);
+        assert_eq!(script.retired, [selected]);
+    }
+
     #[test]
     fn bounded_poll_frames_preserve_the_last_accepted_receipt() {
         let prior = DurableAck {

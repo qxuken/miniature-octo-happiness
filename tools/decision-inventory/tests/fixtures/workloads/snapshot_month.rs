@@ -3,6 +3,32 @@ mod tests_workloads {
     use super::*;
     use crate::serialization_scale::offline_tools::{script, setup};
 
+    fn month_csv(digest: &str) -> String {
+        let mut csv = HEADER.to_owned();
+        for day in 1..=31 {
+            let rev = if day == 31 { 93 } else { day * 3 + 2 };
+            let lost = matches!(day, 7 | 14 | 21 | 28);
+            let shipped = if lost { String::new() } else { rev.to_string() };
+            let gap = i32::from(day != 31);
+            csv.push_str(&format!(
+                "\n{day},{},{rev},{shipped},{rev},{gap},4096,0,0,1,0,1,1,1,{digest}",
+                rev + gap
+            ));
+        }
+        csv
+    }
+
+    #[test]
+    fn only_the_final_export_must_be_read_only() {
+        let csv = month_csv(&"a".repeat(64)).replacen(",4096,0,0,1,0,", ",4096,7,0,1,0,", 1);
+        assert!(observations(&csv).is_ok());
+        let written = csv.replace("31,93,93,93,93,0,4096,0,", "31,93,93,93,93,0,4096,7,");
+        assert_eq!(
+            observations(&written).unwrap_err().to_string(),
+            "final shipment unexpectedly wrote the primary"
+        );
+    }
+
     #[test]
     fn changed_copy_blocks_the_month_after_seed_and_retires_local_state() {
         changed_copy(false);
@@ -65,13 +91,14 @@ esac
                 source: "HEAD".into(),
             },
         )
-        .unwrap_err();
+        .err()
+        .map(|e| e.to_string());
         let message = if still_present {
             "Linux retained executable mismatch; private Docker resource still exists"
         } else {
             "Linux retained executable mismatch"
         };
-        assert_eq!(err.to_string(), message);
+        assert_eq!(err.as_deref(), Some(message));
         let report = crate::delivery::read_json(&output.join("evidence.json")).unwrap();
         assert_eq!(report["verified"], false);
         assert_eq!(report["docker"]["cleanup_verified"], !still_present);
@@ -118,17 +145,7 @@ cp "$FIXTURES/app" "$2/release/examples/live_month"
         fs::write(bin.join("snapshot"), [b'x'; 4096])?;
         let digest = sha(&bin.join("snapshot"))?;
         fs::write(bin.join("hash"), &digest)?;
-        let mut csv = HEADER.to_owned();
-        for day in 1..=31 {
-            let rev = if day == 31 { 93 } else { day * 3 + 2 };
-            let lost = matches!(day, 7 | 14 | 21 | 28);
-            let shipped = if lost { String::new() } else { rev.to_string() };
-            let gap = i32::from(day != 31);
-            csv.push_str(&format!(
-                "\n{day},{},{rev},{shipped},{rev},{gap},4096,0,0,1,0,1,1,1,{digest}",
-                rev + gap
-            ));
-        }
+        let csv = month_csv(&digest);
         fs::write(bin.join("month"), &csv)?;
         script(
             &bin.join("app"),

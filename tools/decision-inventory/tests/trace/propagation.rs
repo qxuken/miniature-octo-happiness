@@ -17,6 +17,20 @@ fn replay_reviewed() {
     exercise_campaign(true, LEDGER)
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Controller {
+    NativeUpgrade,
+    Readiness,
+    Joined,
+    Shipment,
+}
+
+enum Boundary {
+    Return,
+    Callback,
+    Controller,
+}
+
 #[derive(Default)]
 struct Instrument {
     sites: BTreeMap<usize, usize>,
@@ -30,6 +44,8 @@ struct Instrument {
     visitor: bool,
     // Only in the adapted controller files with offline fixture witnesses.
     scripted: Option<&'static str>,
+    controller: Option<(&'static str, Controller)>,
+    active: Option<Controller>,
     result_tail: Option<usize>,
 }
 
@@ -43,7 +59,16 @@ impl Instrument {
             return;
         }
         if result_type(&sig.output) {
-            self.frame(block)
+            let outer = self.active;
+            self.active = self
+                .controller
+                .and_then(|(owner, kind)| (sig.ident == owner).then_some(kind));
+            if self.active.is_some() {
+                self.instrument_frame(block, Boundary::Controller);
+            } else {
+                self.instrument_frame(block, Boundary::Return);
+            }
+            self.active = outer;
         } else if (self.calendar && (sig.ident == "main" || sig.ident == "verify"))
             || (self.inline_reader && sig.ident == "drain")
             || (self.scripted == Some("read") && sig.ident == "schema_index_migration")
@@ -52,10 +77,7 @@ impl Instrument {
         }
     }
 
-    fn frame(&mut self, block: &syn::Block) {
-        self.instrument_frame(block, false)
-    }
-    fn instrument_frame(&mut self, block: &syn::Block, callback: bool) {
+    fn instrument_frame(&mut self, block: &syn::Block, boundary: Boundary) {
         let count = self.bound.len();
         // A direct tail expression inherits this frame's Result type.
         // Do not infer the type of other collect() calls in the same body.
@@ -68,17 +90,33 @@ impl Instrument {
         };
         self.visit_block(block);
         self.result_tail = outer;
-        if self.bound.len() != count && self.visitor {
-            assert!(!callback);
+        if self.bound.len() != count {
+            self.wrap_frame(block, boundary);
+        }
+    }
+    fn wrap_frame(&mut self, block: &syn::Block, boundary: Boundary) {
+        // A synchronous callback can return while its controller still
+        // owns a worker or transport. Keep the callback's own verdict but
+        // don't unwind until the controller has returned and dropped locals.
+        if matches!(boundary, Boundary::Controller) {
+            self.edits.surround(
+                block.span().byte_range(),
+                "{let __wdb_pending=crate::__flow::Pending::default();__wdb_pending.retired("
+                    .into(),
+                ")}",
+            );
+        }
+        if self.visitor {
+            assert!(matches!(boundary, Boundary::Return));
             self.edits.surround(
                 block.span().byte_range(),
                 "{let __wdb_frame=crate::__flow::Frame::default();__wdb_frame.finish(crate::__flow::Visitor((||".into(),
                 ")())).0}",
             );
-        } else if self.bound.len() != count {
+        } else {
             self.edits.surround(
                 block.span().byte_range(),
-                if callback {
+                if matches!(boundary, Boundary::Callback) {
                     "{let __wdb_frame=crate::__flow::Frame::default();__wdb_frame.callback(&__wdb_pending,(||".into()
                 } else {
                     "{let __wdb_frame=crate::__flow::Frame::default();__wdb_frame.finish((||".into()
@@ -95,18 +133,22 @@ impl Instrument {
                 if c.asyncness.is_none()
                     && let syn::Expr::Block(body) = c.body.as_ref()
                 {
-                    self.instrument_frame(&body.block, true);
-                } else if self.scripted == Some("cleanup_with")
-                    && c.asyncness.is_none()
-                    && let syn::Expr::Match(dispatch) = c.body.as_ref()
+                    self.instrument_frame(&body.block, Boundary::Callback);
+                } else if c.asyncness.is_none()
+                    && match c.body.as_ref() {
+                        syn::Expr::Match(_) => self.scripted == Some("cleanup_with"),
+                        syn::Expr::Call(call) if self.calendar => matches!(call.func.as_ref(),
+                            syn::Expr::Path(p) if p.path.is_ident("Ok")),
+                        _ => false,
+                    }
                 {
-                    // The quota transcript returns Result directly from
-                    // a match. Deliver the verdict only after cleanup.
+                    // Quota cleanup and the calendar reader also have
+                    // expression bodies. Keep their original return types.
                     let count = self.bound.len();
                     self.visit_expr(&c.body);
                     if self.bound.len() != count {
                         self.edits.surround(
-                            dispatch.span().byte_range(),
+                            c.body.span().byte_range(),
                             "{let __wdb_frame=crate::__flow::Frame::default();__wdb_frame.callback(&__wdb_pending,(||{".into(),
                             "})())}",
                         );
@@ -130,8 +172,67 @@ impl Instrument {
             && (known_result || result_type(&c.output))
             && let syn::Expr::Block(body) = c.body.as_ref()
         {
-            self.frame(&body.block);
+            self.instrument_frame(&body.block, Boundary::Return);
         }
+    }
+
+    // Only inspect the caller thread. In particular, never walk a spawn
+    // argument or turn a supervisor's return into a client verdict.
+    fn scoped_callback(&mut self, block: &syn::Block) {
+        for stmt in &block.stmts {
+            match (self.active, stmt) {
+                (Some(Controller::Joined), syn::Stmt::Expr(syn::Expr::Try(outer), _))
+                    if let syn::Expr::Try(inner) = outer.expr.as_ref()
+                        && let syn::Expr::MethodCall(map) = inner.expr.as_ref()
+                        && map.method == "map_err"
+                        && matches!(map.receiver.as_ref(), syn::Expr::MethodCall(join) if join.method == "join") =>
+                {
+                    // Both ? operators run after join. Keep the mapped
+                    // join error distinct from the worker's own Result.
+                    let before = self.bound.len();
+                    self.instrument_try(outer);
+                    self.instrument_try(inner);
+                    if self.bound.len() != before {
+                        self.wrap_frame(block, Boundary::Callback);
+                    }
+                    return;
+                }
+                (Some(Controller::Readiness), syn::Stmt::Local(local))
+                    if matches!(&local.pat, syn::Pat::Ident(p) if p.ident == "outcome")
+                        && let Some(init) = &local.init
+                        && let syn::Expr::Call(call) = init.expr.as_ref()
+                        && let Some(c) = immediate_closure(call)
+                        && let Some(body) = callback_body(c, "action") =>
+                {
+                    self.instrument_frame(body, Boundary::Callback);
+                    return;
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+fn immediate_closure(call: &syn::ExprCall) -> Option<&syn::ExprClosure> {
+    if call.args.is_empty()
+        && let syn::Expr::Paren(f) = call.func.as_ref()
+        && let syn::Expr::Closure(c) = f.expr.as_ref()
+        && c.inputs.is_empty()
+    {
+        Some(c)
+    } else {
+        None
+    }
+}
+
+fn callback_body<'a>(c: &'a syn::ExprClosure, tail: &str) -> Option<&'a syn::Block> {
+    if c.asyncness.is_none()
+        && tail_call(c).is_some_and(|p| p.is_ident(tail))
+        && let syn::Expr::Block(body) = c.body.as_ref()
+    {
+        Some(&body.block)
+    } else {
+        None
     }
 }
 
@@ -154,6 +255,35 @@ fn result_type(output: &syn::ReturnType) -> bool {
 }
 
 impl<'a> Visit<'a> for Instrument {
+    fn visit_field_value(&mut self, field: &'a syn::FieldValue) {
+        if self.active == Some(Controller::Shipment)
+            && matches!(&field.member, syn::Member::Named(name) if name == "before_first_reply")
+            && let syn::Expr::Call(some) = &field.expr
+            && matches!(some.func.as_ref(), syn::Expr::Path(p) if p.path.is_ident("Some"))
+            && some.args.len() == 1
+            && let syn::Expr::Closure(c) = &some.args[0]
+            && c.inputs.is_empty()
+            && let Some(body) = callback_body(c, "Ok")
+        {
+            self.instrument_frame(body, Boundary::Callback);
+        } else {
+            visit::visit_field_value(self, field)
+        }
+    }
+
+    fn visit_local(&mut self, l: &'a syn::Local) {
+        if self.active == Some(Controller::NativeUpgrade)
+            && matches!(&l.pat, syn::Pat::Ident(p) if p.ident == "native")
+            && let Some(init) = &l.init
+            && let syn::Expr::Closure(c) = init.expr.as_ref()
+            && let Some(body) = callback_body(c, "copy_tree")
+        {
+            self.instrument_frame(body, Boundary::Callback);
+        } else {
+            visit::visit_local(self, l)
+        }
+    }
+
     fn visit_item_fn(&mut self, f: &'a syn::ItemFn) {
         let attr = |name: &str| f.attrs.iter().any(|a| a.path().is_ident(name));
         if attr("test") {
@@ -193,6 +323,25 @@ impl<'a> Visit<'a> for Instrument {
         }
     }
     fn visit_expr_call(&mut self, e: &'a syn::ExprCall) {
+        if matches!(
+            self.active,
+            Some(Controller::Joined | Controller::Readiness)
+        ) && let syn::Expr::Path(p) = e.func.as_ref()
+            && p.path
+                .segments
+                .iter()
+                .rev()
+                .take(2)
+                .map(|s| &s.ident)
+                .eq(["scope", "thread"])
+            && e.args.len() == 1
+            && let syn::Expr::Closure(c) = &e.args[0]
+            && c.asyncness.is_none()
+            && let syn::Expr::Block(body) = c.body.as_ref()
+        {
+            self.scoped_callback(&body.block);
+            return;
+        }
         // The transcript reader runs the drain inline. Only descend to
         // its nested Result frame, never into a thread::spawn callback.
         if self.inline_reader
@@ -204,11 +353,7 @@ impl<'a> Visit<'a> for Instrument {
             return;
         }
         // Immediate closures finish before the caller starts cleanup.
-        if e.args.is_empty()
-            && let syn::Expr::Paren(f) = e.func.as_ref()
-            && let syn::Expr::Closure(c) = f.expr.as_ref()
-            && c.inputs.is_empty()
-        {
+        if let Some(c) = immediate_closure(e) {
             let result = tail_call(c).is_some_and(|p| {
                 p.is_ident("Ok") || (self.scripted == Some("with_volume") && p.is_ident("test"))
             });
@@ -245,8 +390,15 @@ impl<'a> Visit<'a> for Instrument {
     fn visit_expr_method_call(&mut self, e: &'a syn::ExprMethodCall) {
         // These private adapters accept synchronous Result callbacks.
         // A failing callback exits at its own frame, never at the caller.
+        // The existing block reader in verify already has its own Result
+        // boundary. Only add the missing expression-bodied read here.
+        let read = self.calendar
+            && e.method == "read"
+            && e.args.len() == 1
+            && matches!(&e.args[0], syn::Expr::Closure(c) if matches!(c.body.as_ref(), syn::Expr::Call(_)));
         if self.scripted.is_some_and(|name| e.method == name)
             || (self.calendar && (e.method == "write" || e.method == "update"))
+            || read
             || (self.scripted == Some("cleanup_with")
                 && e.method == "map"
                 && matches!(e.receiver.as_ref(), syn::Expr::MethodCall(call)
@@ -298,6 +450,13 @@ impl<'a> Visit<'a> for Instrument {
         }
     }
     fn visit_expr_try(&mut self, t: &'a syn::ExprTry) {
+        self.instrument_try(t);
+        visit::visit_expr_try(self, t)
+    }
+}
+
+impl Instrument {
+    fn instrument_try(&mut self, t: &syn::ExprTry) {
         if let Some(&n) = self.sites.get(&t.question_token.span.byte_range().start) {
             self.bound.insert(n);
             self.edits.surround(
@@ -316,13 +475,20 @@ impl<'a> Visit<'a> for Instrument {
                 &format!(",&__wdb_frame,{n}{factory})"),
             );
         }
-        visit::visit_expr_try(self, t)
     }
 }
 
 // Extra call sites are confined to local unit fixtures. Never unwind across a
 // running process, FFI boundary, pre-exec hook or native maintenance driver.
 fn allowed(target: &str, file: &str, owner: &str, test: &str) -> bool {
+    // The Result probe wraps each operand inline. Keep query_map's borrow
+    // of the prepared statement alive through collect in one expression.
+    if target == "weekend-sqlite-baseline::sqlite-comparator"
+        && file == "tools/sqlite-baseline/src/sqlite.rs"
+        && owner == "items"
+    {
+        return test == "tests_local::sqlite_versions_retain_untouched_keys_and_the_final_batch";
+    }
     if file == "xtask/src/delivery.rs"
         && matches!(
             owner,
@@ -341,8 +507,23 @@ fn allowed(target: &str, file: &str, owner: &str, test: &str) -> bool {
     {
         return false;
     }
-    // The private consumer owns both loopback endpoints. Restrict the
-    // sync helper to Result propagation before thread::scope starts.
+    // Readiness callbacks can have a live supervisor. Only admit the
+    // offline transcripts which check both stop and worker retirement.
+    if target == "xtask::xtask" {
+        match (file, owner) {
+            ("xtask/src/assurance.rs", "ready_process") => {
+                return test
+                    == "assurance::tests_local::readiness_keeps_client_result_and_retires_the_worker";
+            }
+            ("xtask/src/windows_compatibility.rs", "loopback") => {
+                return test
+                    == "windows_compatibility::tests_artifacts::offline_loopback_requires_ready_address_and_clean_retirement";
+            }
+            _ => {}
+        }
+    }
+    // The private consumer owns both loopback endpoints. Within the
+    // scope admit only the two ? operations after serving.join().
     if target == "private-rust-consumer::private-rust-consumer"
         && file == "examples/rust_package/src/main.rs"
         && owner == "sync"
@@ -531,6 +712,18 @@ pub(super) fn prepare(
             calendar: file == "tools/monthly_workload.rs",
             delivery: file == "xtask/src/delivery.rs",
             inline_reader: file == "xtask/src/windows_process.rs",
+            controller: match file.as_str() {
+                "xtask/src/study_upgrade.rs" => Some(("run", Controller::NativeUpgrade)),
+                "xtask/src/assurance.rs" => Some(("ready_process", Controller::Readiness)),
+                "xtask/src/windows_compatibility.rs" => Some(("loopback", Controller::Readiness)),
+                "examples/study_progress.rs" | "examples/rust_package/src/main.rs" => {
+                    Some(("sync", Controller::Joined))
+                }
+                "apps/weekend-replicate/examples/live_month/native.rs" => {
+                    Some(("send", Controller::Shipment))
+                }
+                _ => None,
+            },
             scripted: match file.as_str() {
                 "xtask/src/maintenance_space.rs" if cfg!(target_os = "macos") => {
                     Some("ready_process")
@@ -1133,6 +1326,107 @@ fn inferred_callbacks_and_observed_alias_have_separate_return_frames() {
 }
 
 #[test]
+fn only_the_selected_callback_can_defer_to_its_controller() {
+    for (kind, source, expected) in [
+        (
+            Controller::Joined,
+            r#"
+            thread::scope(|scope| {
+                let server = scope.spawn(|| -> Result<()> { worker()?; Ok(()) });
+                unrelated()?;
+                server.join().map_err(|_| Error::Panic)??;
+                result.map(|_| ())
+            })
+        "#,
+            vec![2, 3],
+        ),
+        (
+            Controller::Readiness,
+            r#"
+            std::thread::scope(|scope| {
+                let worker = scope.spawn(|| supervisor()?);
+                let ignored = (|| { other()?; action() })();
+                let outcome = (|| { let line = ready_line()?; action(parse(line)?) })();
+                stop();
+                (outcome, worker.join())
+            })
+        "#,
+            vec![2, 3],
+        ),
+        (
+            Controller::NativeUpgrade,
+            r#"
+            let other = |c| { worker(c)?; copy_tree(c) };
+            let native = |c| { worker(c)?; copy_tree(c) };
+            native(c)
+        "#,
+            vec![1],
+        ),
+        (
+            Controller::Shipment,
+            r#"
+            let pipe = Pipe {
+                other: Some(|| { skip()?; Ok(()) }),
+                before_first_reply: Some(|| { joined_writer()?; Ok(()) }),
+            };
+            ship(pipe)
+        "#,
+            vec![1],
+        ),
+    ] {
+        let src = format!("fn run()->Result<()> {{ {source} }}");
+        for owner in ["run", "other"] {
+            let mut edit = Instrument {
+                controller: Some((owner, kind)),
+                sites: src
+                    .match_indices('?')
+                    .enumerate()
+                    .map(|(i, (at, _))| (at, i))
+                    .collect(),
+                ..Default::default()
+            };
+            edit.visit_file(&syn::parse_file(&src).unwrap());
+            let out = edit.edits.emit(&src);
+            if owner == "run" {
+                assert_eq!(edit.bound, expected.iter().copied().collect());
+                assert_eq!(out.matches("__wdb_frame.callback(").count(), 1);
+                assert_eq!(out.matches("__wdb_pending.retired(").count(), 1);
+                syn::parse_file(&out).unwrap();
+            } else {
+                assert_eq!(out, src);
+            }
+        }
+    }
+}
+
+#[test]
+fn propagation_admits_only_the_reviewed_sqlite_and_supervisor_inputs() {
+    for (target, file, owner, expected) in [
+        (
+            "weekend-sqlite-baseline::sqlite-comparator",
+            "tools/sqlite-baseline/src/sqlite.rs",
+            "items",
+            "tests_local::sqlite_versions_retain_untouched_keys_and_the_final_batch",
+        ),
+        (
+            "xtask::xtask",
+            "xtask/src/assurance.rs",
+            "ready_process",
+            "assurance::tests_local::readiness_keeps_client_result_and_retires_the_worker",
+        ),
+        (
+            "xtask::xtask",
+            "xtask/src/windows_compatibility.rs",
+            "loopback",
+            "windows_compatibility::tests_artifacts::offline_loopback_requires_ready_address_and_clean_retirement",
+        ),
+    ] {
+        assert!(allowed(target, file, owner, expected));
+        assert!(!allowed(target, file, owner, &format!("{expected}_other")));
+    }
+}
+
+#[test]
 fn nested_try_sites_belong_to_their_own_return_boundary() {
     let src = "fn f() -> Result<()> { outer(inner()?)?; let _ = || other()?; let _ = async { later()? }; cmd.pre_exec(unsafe_call()?); let _ = || -> Result<()> { typed()?; Ok(()) }; attr.parse_nested_meta(|meta| { meta.value()?; Ok(()) })?; Ok(()) }";
     let sites = src
@@ -1288,6 +1582,29 @@ mod standard_errors {
     }
 
     #[test]
+    fn retirement_delivers_the_callback_error_even_when_cleanup_fails() {
+        use std::panic::AssertUnwindSafe;
+        let pending = Pending::default();
+        let frame = Frame::default();
+        frame.selected.set(Some((7, 1)));
+        frame
+            .labels
+            .set(Some(["callback".into(), "substitute".into()]));
+        assert_eq!(
+            frame.callback(&pending, Err::<(), _>("callback")),
+            Err("callback")
+        );
+        let failure = catch_unwind(AssertUnwindSafe(|| {
+            pending.retired(Err::<(), _>("cleanup"))
+        }))
+        .unwrap_err();
+        let Returned(site, mode, continued, message, _) = *failure.downcast::<Returned>().unwrap();
+        assert_eq!((site, mode, continued), (7, 1, false));
+        assert_eq!(message.as_deref(), Some(EXPECTED));
+        assert_eq!(pending.retired(42), 42);
+    }
+
+    #[test]
     fn concrete_pairs_require_the_exact_type_and_distinct_labels() {
         assert!(pair::<u16, _>(1u8, 2u8).is_none());
         assert!(pair::<u8, _>(1u8, 1u8).is_none());
@@ -1337,7 +1654,7 @@ mod standard_errors {
 
 #[test]
 fn calendar_callbacks_keep_their_own_return_and_leave_unrelated_calls_alone() {
-    let src = "fn main(){ db.write(|w|{ w.put()?; w.done() }); peer.update(|v|{ v.add()?; v.done() }); other.spawn(|v|{ v.skip()?; v.done() }); }";
+    let src = "fn main(){ db.write(|w|{ w.put()?; w.done() }); peer.update(|v|{ v.add()?; v.done() }); other.spawn(|v|{ v.skip()?; v.done() }); db.read(|r| Ok(r.get()?)); db.read(|r| Some(r.skip()?)); }";
     for calendar in [false, true] {
         let mut edit = Instrument {
             calendar,
@@ -1350,7 +1667,7 @@ fn calendar_callbacks_keep_their_own_return_and_leave_unrelated_calls_alone() {
         };
         edit.visit_file(&syn::parse_file(src).unwrap());
         let expected = if calendar {
-            BTreeSet::from([0, 1])
+            BTreeSet::from([0, 1, 3])
         } else {
             BTreeSet::new()
         };

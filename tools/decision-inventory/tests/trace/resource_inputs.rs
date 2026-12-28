@@ -234,11 +234,19 @@ pub(super) fn monitored(file: &str, src: &str) -> Option<String> {
             (r#"&binaries["sqlite"].0"#, "sqlite(&binaries)", 1),
             ("sha(&binary)? == hash", "sum(&binary)? == hash", 1),
         ],
-        "tools/sqlite-baseline/src/sqlite.rs" => &[(
-            r#"db.pragma_update(None, "page_size","#,
-            r#"db.set_page(None, "page_size","#,
-            1,
-        )],
+        "tools/sqlite-baseline/src/sqlite.rs" => &[
+            (
+                "unsafe { libc::fcntl(file.as_raw_fd(), libc::F_FULLFSYNC) }",
+                "sync_status(file.as_raw_fd())",
+                1,
+            ),
+            ("std::io::Error::last_os_error()", "sync_error()", 1),
+            (
+                r#"db.pragma_update(None, "page_size","#,
+                r#"db.set_page(None, "page_size","#,
+                1,
+            ),
+        ],
         "tools/sqlite-baseline/src/main.rs" => &[
             ("observed.remove(&key)", "observed.claim(&key)", 1),
             ("seed.commit().unwrap()", "seed.submit(&db,work)", 1),

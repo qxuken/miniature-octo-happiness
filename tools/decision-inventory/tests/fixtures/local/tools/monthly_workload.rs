@@ -165,6 +165,39 @@ mod tests_local {
     }
     #[cfg(unix)]
     #[test]
+    fn day_with_a_peer_address_only_commits_locally() {
+        let root = std::env::temp_dir().join(format!("calendar-local-{}", std::process::id()));
+        std::fs::create_dir(&root).unwrap();
+        let dir = Dir(root);
+        let path = dir.0.join("local.db");
+        let invoke = |phase: &str, day: &str| {
+            ARGS.replace(vec![
+                "calendar".into(),
+                phase.into(),
+                path.to_str().unwrap().into(),
+                "0".into(),
+                day.into(),
+                link::ADDR.into(),
+            ]);
+            main();
+        };
+        invoke("init", "0");
+        // The next listener poll is reserved for a future serve command.
+        let (local, _peer) = Socket::pair().unwrap();
+        link::arm(local, Some(std::io::ErrorKind::WouldBlock));
+        invoke("day", "1");
+        assert!(!link::clear());
+        let mut store = open(&path);
+        let receipt = store.table::<Receipt>("receipt").unwrap();
+        assert_eq!(
+            store
+                .read(|r| Ok(r.get(&receipt, 1)?.unwrap().day))
+                .unwrap(),
+            1
+        );
+    }
+    #[cfg(unix)]
+    #[test]
     fn unknown_phase_does_not_advance_the_durable_day() {
         let (_dir, paths) = prepared("unknown");
         let revision = || open(&paths[0]).database().snapshot().revision();

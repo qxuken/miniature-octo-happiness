@@ -328,6 +328,12 @@ fn check_replays() {
     fs::write(root.join(dir).join("gap-trials.tsv"), gaps).unwrap();
 }
 
+#[cfg(unix)]
+#[test]
+fn receipt_inputs_match_the_compiled_campaign_runner() {
+    assert_eq!(runner_digest(), super::super::tier_a::runner_hash());
+}
+
 fn runner_digest() -> String {
     // Independently pin the runner inputs so two equally stale reports fail.
     let mut runner = Sha256::new();
@@ -341,6 +347,7 @@ fn runner_digest() -> String {
         "loops",
         "loop_binding",
         "diagnostics",
+        "arm_value",
         "redirect",
     ] {
         runner.update(

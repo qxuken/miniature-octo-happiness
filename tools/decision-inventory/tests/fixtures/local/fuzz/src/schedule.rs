@@ -21,6 +21,13 @@ mod tests_local {
         c.expect("tx.commit(),expected", 3);
     }
     #[test]
+    fn a_second_begin_keeps_the_pending_draft_and_its_validation_mode() {
+        let steps = [[0, 0, 0], [8, 0, 0], [0x70, 0, 0], [8, 0, 0]];
+        let calls = crate::transcript::collect(|| txn_schedule(steps.as_flattened()));
+        assert_eq!(calls, ["records", "whole"]);
+    }
+
+    #[test]
     fn duplicate_begin_abort_and_dropped_collections_are_visible() {
         let steps = [
             [0, 0, 0],

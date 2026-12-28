@@ -25,6 +25,23 @@ fn independent(pat: &Pat, names: &mut BTreeSet<String>) -> bool {
     }
 }
 
+// Ignore ordinary words in an error message, but keep implicit
+// formatting captures, including braces written as string escapes.
+fn uses_name(tokens: proc_macro2::TokenStream, names: &BTreeSet<String>) -> bool {
+    use proc_macro2::TokenTree;
+    tokens.into_iter().any(|t| match t {
+        TokenTree::Group(g) => uses_name(g.stream(), names),
+        TokenTree::Ident(i) => names.contains(&syn::ext::IdentExt::unraw(&i).to_string()),
+        TokenTree::Literal(l) => syn::parse_str::<syn::LitStr>(&l.to_string()).is_ok_and(|lit| {
+            let raw = lit.value();
+            raw.contains('{')
+                && raw
+                    .split(|c: char| !c.is_alphanumeric() && c != '_')
+                    .any(|word| names.contains(word))
+        }),
+        _ => false,
+    })
+}
 struct Arm {
     body: Range<usize>,
     movable: bool,
@@ -44,15 +61,9 @@ impl<'a> Visit<'a> for Index {
             let body = fallback.span().byte_range();
             // After a successful binding the pattern names are in scope.
             // Never copy a fallback that could refer to a shadowed name.
-            let pat = &self.source[local.pat.span().byte_range()];
-            let words = |c: char| !c.is_alphanumeric() && c != '_';
-            let names = pat
-                .split(words)
-                .filter(|w| !w.is_empty())
-                .collect::<BTreeSet<_>>();
-            if !self.source[body.clone()]
-                .split(words)
-                .any(|w| names.contains(w))
+            let mut names = BTreeSet::new();
+            if independent(&local.pat, &mut names)
+                && !uses_name(quote::ToTokens::to_token_stream(fallback), &names)
             {
                 self.fallbacks.insert(
                     local.let_token.span.byte_range().start,
@@ -94,11 +105,8 @@ impl<'a> Visit<'a> for Index {
                     Arm { body, movable }
                 })
                 .collect();
-            // Even the first independent arm needs a different destination.
-            if arms.iter().filter(|arm| arm.movable).count() >= 2 {
-                let start = e.match_token.span.byte_range().start;
-                assert!(self.bodies.insert(start, arms).is_none());
-            }
+            let start = e.match_token.span.byte_range().start;
+            assert!(self.bodies.insert(start, arms).is_none());
         }
         visit::visit_expr_match(self, e)
     }
@@ -135,6 +143,23 @@ impl Index {
             return Some(("gate", 1));
         }
         let arms = self.bodies.get(&start)?;
+        if let Some(values) = arm_value::replacements(d) {
+            assert_eq!(values.len(), arms.len());
+            for (slot, (arm, value)) in arms.iter().zip(values).enumerate() {
+                edits.surround(
+                    arm.body.clone(),
+                    format!(
+                        "{{ if crate::__changes::selected({site},{slot}) {{ {value} }} else {{ "
+                    ),
+                    " } }",
+                );
+            }
+            return Some(("arm-value", arms.len()));
+        }
+        // Even the first independent arm needs a different destination.
+        if arms.iter().filter(|a| a.movable).count() < 2 {
+            return None;
+        }
         assert_eq!(d["alternatives"].as_array().unwrap().len(), arms.len());
         for (i, arm) in arms.iter().enumerate() {
             let mut destinations = arms[i + 1..].iter().chain(&arms[..i]).filter(|a| a.movable);
@@ -239,7 +264,9 @@ fn dependent_bodies_shadowed_names_and_conditional_arms_need_separate_fixtures()
         "_=>0",
     ] {
         let i = Index::parse(format!("fn eval(){{match read(){{{arms}}}}}"));
-        assert!(i.bodies.is_empty());
+        let at = i.source.find("match").unwrap();
+        let d = json!({"kind":"match","location":{"start_byte":at,"end_byte":at+5}});
+        assert!(i.edit(4, &d, &mut Edits::default()).is_none());
     }
 }
 
@@ -280,4 +307,43 @@ fn guard_only_bindings_do_not_move_or_repeat_the_guard() {
 fn ignored_tuple_payloads_can_be_redirected() {
     let i = Index::parse("fn eval() {match read() { Space::Writeback(_) => 1, _ => 0 }}".into());
     assert_eq!(i.bodies.len(), 1);
+}
+
+#[test]
+fn let_else_only_excludes_names_that_the_fallback_can_read() {
+    for (message, admitted) in [
+        (r#""missing target""#, true),
+        (r#""{target}""#, false),
+        (r#""\u{7b}target}""#, false),
+        (r#""{other}", other = target"#, false),
+    ] {
+        let text =
+            format!("fn f() {{let [prefix @ .., target] = xs else {{ fail!({message}) }};}}");
+        assert_eq!(Index::parse(text).fallbacks.len(), usize::from(admitted));
+    }
+}
+
+#[test]
+fn replacement_preserves_scrutinee_guard_and_local_bindings() {
+    let source = "fn begin(){match due.checked_sub(elapsed){Some(delay) if !delay.is_zero()=>sleep(delay),_=>return nanos(elapsed)}}";
+    let at = source.find("match").unwrap();
+    let mut d = json!({"kind":"match","owner":"begin","alternatives":["Some (delay)","_"],
+        "location":{"file":"tools/sqlite-baseline/src/arrivals.rs","start_byte":at,"end_byte":at+5},
+        "conditions":[{"source":"due.checked_sub(elapsed)"}]});
+    let index = Index::parse(source.into());
+    let mut edits = Edits::default();
+    assert_eq!(index.edit(3, &d, &mut edits), Some(("arm-value", 2)));
+    let out = edits.emit(source);
+    syn::parse_file(&out).unwrap();
+    for expr in [
+        "due.checked_sub(elapsed)",
+        "!delay.is_zero()",
+        "sleep(delay)",
+        "selected(3,0) { return nanos(elapsed) }",
+        "selected(3,1) { return 0 }",
+    ] {
+        assert_eq!(out.matches(expr).count(), 1, "{out}");
+    }
+    d["owner"] = json!("unrelated");
+    assert!(index.edit(3, &d, &mut Edits::default()).is_none());
 }

@@ -254,13 +254,18 @@ use sim::Reply;
 mod sim {
     use super::*;
     use std::cell::RefCell;
+    // Each row pairs the two peers' [lesson, increment, goal, limit] commands.
+    const EDITS: [[[u64; 4]; 2]; 2] = [
+        [[2, 1, 101, 21], [3, 2, 201, 11]],
+        [[4, 2, 102, 22], [5, 4, 202, 12]],
+    ];
     #[derive(Default)]
     pub(super) struct Tape {
         pub fault: &'static str,
         clock: Duration,
         ports: u16,
         counter: [u64; 2],
-        rounds: [usize; 2],
+        edits: [Vec<usize>; 2],
         pub labels: Vec<String>,
     }
     thread_local! {static TAPE:RefCell<Tape>=RefCell::default();}
@@ -396,7 +401,7 @@ mod sim {
                 pushed: false,
                 dirty: false,
                 quit: false,
-                reopened: TAPE.with_borrow(|t| t.rounds[side] != 0),
+                reopened: TAPE.with_borrow(|t| !t.edits[side].is_empty()),
             })
         }
         pub(super) fn line(&mut self) -> Result<String> {
@@ -419,7 +424,7 @@ mod sim {
             }
             let i = self.side;
             TAPE.with_borrow_mut(|t| {
-                let round = t.rounds[i];
+                let round = t.edits[i].len();
                 let answer = match text {
                     "peer" => {
                         if self.pushed
@@ -431,31 +436,45 @@ mod sim {
                         {
                             t.counter[i] += 1;
                         }
-                        let ack = if t.fault == "stale" {
+                        let ack: u64 = if t.fault == "stale" {
                             0
                         } else {
-                            [0, 3, 9][round]
+                            t.edits[i]
+                                .iter()
+                                .flat_map(|&j| EDITS[j])
+                                .map(|e| e[1])
+                                .sum()
                         };
                         format!("peer {} ack {ack}", t.counter[i])
                     }
                     "show" => {
-                        let state = match (round, self.dirty, i) {
-                            (0, _, _) => "1 0 [] [] []",
-                            (1, true, 0) => "2 1 [101] [21] [2]",
-                            (1, true, 1) => "2 2 [201] [11] [3]",
-                            (1, false, _) => "3 3 [201] [11] [2, 3]",
-                            (2, true, 0) => "4 5 [102] [22] [2, 3, 4]",
-                            (2, true, 1) => "4 7 [202] [12] [2, 3, 5]",
-                            (2, false, _) if self.reopened && t.fault == "rollback" => {
-                                "3 3 [201] [11] [2, 3]"
+                        // Before push, the last edit on the other side is still private.
+                        let rolled_back = self.reopened && t.fault == "rollback";
+                        let n = round.saturating_sub(usize::from(rolled_back));
+                        if n == 0 {
+                            return Ok("state 1 0 [] [] []".to_owned());
+                        }
+                        let mut lessons = Vec::new();
+                        let mut total = 0;
+                        for (pos, &j) in t.edits[i][..n].iter().enumerate() {
+                            for (side, [lesson, amount, _, _]) in EDITS[j].into_iter().enumerate() {
+                                if self.dirty && pos + 1 == n && side != i {
+                                    continue;
+                                }
+                                total += amount;
+                                lessons.push(lesson);
                             }
-                            (2, false, _) => "5 9 [202] [12] [2, 3, 4, 5]",
-                            _ => anyhow::bail!("unexpected state request"),
-                        };
-                        format!("state {state}")
+                        }
+                        let [_, _, goal, limit] =
+                            EDITS[t.edits[i][n - 1]][if self.dirty { i } else { 1 }];
+                        let rev = lessons.len() + 1;
+                        format!("state {rev} {total} [{goal}] [{limit}] {lessons:?}")
                     }
                     "push on" => {
-                        ensure!(self.dirty && !self.pushed, "unexpected push");
+                        ensure!(
+                            self.dirty && !self.pushed && t.edits[0] == t.edits[1],
+                            "unexpected push"
+                        );
                         self.pushed = true;
                         self.dirty = false;
                         text.into()
@@ -465,16 +484,23 @@ mod sim {
                         text.into()
                     }
                     _ => {
-                        let edits = [
-                            ["edit 2 1 101 21", "edit 3 2 201 11"],
-                            ["edit 4 2 102 22", "edit 5 4 202 12"],
-                        ];
+                        // A peer validates the edit itself. The controller's event
+                        // assertions separately verify which lessons were issued.
+                        let edit = EDITS
+                            .iter()
+                            .position(|pair| {
+                                let [lesson, amount, goal, limit] = pair[i];
+                                text == format!("edit {lesson} {amount} {goal} {limit}")
+                            })
+                            .context("unexpected edit")?;
                         ensure!(
-                            !self.pushed && !self.dirty && text == edits[round][i],
+                            !self.pushed
+                                && !self.dirty
+                                && t.edits[i].last().is_none_or(|&old| old < edit),
                             "unexpected edit"
                         );
                         self.dirty = true;
-                        t.rounds[i] += 1;
+                        t.edits[i].push(edit);
                         format!(
                             "local {}",
                             if t.fault == "revision" {

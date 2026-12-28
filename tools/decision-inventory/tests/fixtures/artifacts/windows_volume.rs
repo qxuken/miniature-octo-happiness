@@ -197,6 +197,14 @@ mod tests_artifacts {
             assert!(image.is_dir());
             assert!(proof["volume_cleanup"]["remove_error"].is_string());
             assert!(proof["volume_cleanup"]["verify_error"].is_string());
+            assert_eq!(
+                proof["volume_cleanup"]["verify_error"],
+                "VHD image still present"
+            );
+            assert_eq!(
+                result.as_ref().err().map(ToString::to_string).as_deref(),
+                proof["volume_cleanup"]["remove_error"].as_str()
+            );
         } else {
             assert!(!image.try_exists()?);
         }
@@ -214,6 +222,13 @@ mod tests_artifacts {
         }
         Ok(())
     }
+    #[test]
+    fn offline_failed_removal_preserves_the_first_cleanup_error() -> Result<()> {
+        // The inert image is a directory. Removal and verification both
+        // fail, and the original removal error must reach the caller.
+        trial("remove", Capacity::Append)
+    }
+
     #[test]
     fn offline_volume_lifecycle() -> Result<()> {
         for cap in [Capacity::Append, Capacity::Maintenance] {

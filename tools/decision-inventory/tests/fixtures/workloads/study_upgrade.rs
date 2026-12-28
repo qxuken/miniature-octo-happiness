@@ -99,6 +99,23 @@ fn persistent_study_progress_survives_interrupted_credential_cutover() {}
 }
 
 #[cfg(all(test, unix))]
+thread_local! {
+    static DENY_RETIREMENT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(all(test, unix))]
+fn retire_runtime(runtime: &Path) -> std::io::Result<()> {
+    if DENY_RETIREMENT.take() {
+        assert_eq!(runtime.file_name().unwrap(), "runtime");
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "private runtime still in use",
+        ));
+    }
+    fs::remove_dir_all(runtime)
+}
+
+#[cfg(all(test, unix))]
 mod tests_local {
     use super::*;
     fn setup_worker(root: &Path) -> Run {
@@ -148,6 +165,37 @@ esac
         .unwrap();
     }
     #[test]
+    fn runtime_retirement_failure_preserves_any_prior_worker_failure() {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "study-retire").unwrap();
+        let root = tmp.path();
+        let context = setup_worker(root);
+        prepare_seed(root);
+        for drift in [false, true] {
+            let work = root.join(if drift { "changed" } else { "clean" });
+            if drift {
+                fs::write(root.join("transcripts/drift"), "").unwrap();
+            }
+            DENY_RETIREMENT.set(true);
+            let outcome = worker(&context, &root.join("seed"), &work);
+            let expected = if drift {
+                "study sources or binary changed during execution\nprivate runtime cleanup failed: private runtime still in use"
+            } else {
+                "private runtime still in use"
+            };
+            assert_eq!(
+                outcome.err().map(|e| e.to_string()).as_deref(),
+                Some(expected)
+            );
+            let receipt = delivery::read_json(&work.join("result/evidence.json")).unwrap();
+            assert_eq!(receipt["verified"], false);
+            assert_eq!(receipt["runtime_removed"], false);
+            assert_eq!(receipt["error"], expected);
+            assert!(receipt.get("artifacts").is_none());
+            assert!(work.join("runtime").is_dir());
+        }
+    }
+
+    #[test]
     fn worker_keeps_distinct_endpoint_receipts_and_retires_generated_inputs() {
         let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "study-mixed").unwrap();
         let root = tmp.path();
@@ -195,6 +243,14 @@ esac
         let root = tmp.path();
         let context = setup_worker(root);
         prepare_seed(root);
+        // Exercise both checks against the same seed, including a full
+        // successful inventory before the old endpoint drifts.
+        let pristine = root.join("pristine");
+        let initial = worker(&context, &root.join("seed"), &pristine);
+        assert!(initial.is_ok(), "{initial:?}");
+        let proof = delivery::read_json(&pristine.join("result/evidence.json")).unwrap();
+        assert_eq!(proof["verified"], true);
+        assert_eq!(proof["runtime_removed"], true);
         // The old endpoint sorts last in the post-run inventory.
         fs::write(root.join("transcripts/drift"), "").unwrap();
         let changed = root.join("changed");

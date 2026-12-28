@@ -1,6 +1,35 @@
 #[cfg(all(test, unix))]
 pub(crate) mod tests_workloads {
     use super::*;
+    #[test]
+    fn retained_history_size_supersedes_the_memory_sample() -> anyhow::Result<()> {
+        let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "benchmark-last")?;
+        let history = tmp.path().join("history.db");
+        let rows: Vec<_> = BASE
+            .iter()
+            .map(|&(name, operations, _)| Row {
+                name: name.into(),
+                operations,
+                elapsed: 1,
+                bytes: match name {
+                    "codec_memory_image" => 8,
+                    "file_retained_history_image" => 12,
+                    _ => 0,
+                },
+            })
+            .collect();
+        fs::write(&history, [0; 12])?;
+        assert!(workload(&rows, false, tmp.path(), 1.0).is_ok());
+        fs::write(&history, [0; 8])?;
+        assert_eq!(
+            workload(&rows, false, tmp.path(), 1.0)
+                .unwrap_err()
+                .to_string(),
+            "benchmark final history image size mismatch"
+        );
+        Ok(())
+    }
+
     // Alternate two distinct timings, so dropping either run also changes
     // the expected median. Keep the transcript, digest and image independent
     // of parse(), workload() and summarize().

@@ -1,3 +1,65 @@
+// Supply the candidate verifier with a pinned synthetic controller and
+// worker. The retained files are sparse. No resource driver runs here.
+#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
+pub(crate) fn envelope_receipt(dir: &Path, revision: &str, tree: &Path) -> Result<String> {
+    let source = crate::support::qualification_inventory(tree, &[])?;
+    let worker = dir.join("run");
+    let data = worker.join("data");
+    fs::create_dir_all(data.join("stack-worker"))?;
+    let rows: Vec<Value> =
+        serde_json::from_str(include_str!("../tests/resource-envelope-rows.json"))?;
+    for (index, name) in ENVELOPE_IMAGES {
+        fs::File::create(data.join(name))?.set_len(rows[index]["file_bytes"].as_u64().unwrap())?;
+    }
+    let mut raw = vec![];
+    for row in &rows {
+        serde_json::to_writer(&mut raw, row)?;
+        raw.push(b'\n');
+    }
+    fs::write(worker.join("run.jsonl"), &raw)?;
+    fs::write(worker.join("run.stderr"), [])?;
+    let mut run = json!({"passed":true,"rows":rows});
+    process_evidence(
+        &mut run,
+        &Report {
+            pid: Some(22),
+            elapsed_seconds: 1.,
+            returncode: Some(0),
+            stdout_bytes: raw.len() as u64,
+            rss_samples_kib: vec![100, 400, 200],
+            cleanup_verified: true,
+            ..Report::default()
+        },
+    )?;
+    write_json(&worker.join("run.json"), &run)?;
+    let binary = worker.join("driver");
+    fs::write(&binary, b"inert fixture")?;
+    let proof = worker.join("evidence.json");
+    write_json(
+        &proof,
+        &json!({
+            "offline_fixture":true,"verified":true,"passed":true,
+            "revision":revision,"profile":"envelope","source_hashes":source,
+            "binary_sha256":sha(&binary)?,"run":run,
+            "rustc":"host: aarch64-apple-darwin","filesystem":"APFS",
+            "artifacts":inventory(&worker, &[])?,
+        }),
+    )?;
+    let archive = dir.join("source.tar");
+    fs::write(&archive, b"synthetic archive")?;
+    let receipt = dir.join("evidence.json");
+    write_json(
+        &receipt,
+        &json!({
+            "offline_fixture":true,"scope":"frozen resource qualification",
+            "verified":true,"passed":true,"dirty":false,"cancelled":false,
+            "archive_sha256":sha(&archive)?,"engine_revision":revision,
+            "worker_sha256":sha(&proof)?,"filesystem":"APFS","source_sha256":source,
+        }),
+    )?;
+    sha(&receipt)
+}
+
 #[cfg(test)]
 mod tests_planning {
     use super::*;

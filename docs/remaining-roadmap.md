@@ -1,5 +1,78 @@
 # Work remaining after the first review checkpoints
 
+## Tier A match, iteration and return checks on 28 December 2026
+
+Starting at `a0173803`, the two [review queues](tooling-review.md#triage-a-whole-replay-partition)
+covered all 326 open decisions in 216 fixture groups. **122 closed across
+60 files**, including two Linux quota matches. Since #129 the branch
+has closed 1,183 of 1,387. [204 remain](qualification.md) in 127 groups.
+
+| New evidence | Decisions | Complete natural outcomes in both builds |
+| --- | ---: | ---: |
+| [Assertion controls](decisions/tooling-observed-tier-a.md) | 92 | 92 |
+| [Bounded iteration](decisions/tooling-loops.md) | 14 | 0 |
+| [Propagation](decisions/tooling-propagation.md) | 16 | 7 |
+| Total | 122 | 99 |
+
+- For 61 matches the runner changes one selected arm's effect after
+  pattern binding and guard evaluation. Examples include invalid derive
+  shapes, dispatch and cleanup reports. Every arm needs its own natural
+  witness and detecting assertion in both builds. Two assertion
+  suggestions for `?` sites counted only under the propagation contract.
+- The six-step replacement fixture runs a private copy of the publication
+  code. It tests both omission and a later barrier failure. The 14 loop
+  controls and nine injected return checks still lack some natural
+  outcomes. A deferred verdict lets retirement run but does not prove
+  that cleanup succeeded. SQLite full-sync results and device transcripts
+  are scripted. Native durability remains a separate gate.
+- Linux rejected the first queue because the receipt verifier omitted
+  the new arm replacement file from its digest. A regression reproduced
+  the disagreement and now compares the independently read files with
+  the compiled runner. Concurrent compaction retries also hit the
+  20-second deadline with verified cleanup. The runner now schedules
+  that fixture on its existing serial disk queue. Both platforms reran
+  from the corrected inputs with the original deadline.
+
+### Reproduction and results
+
+Use Rust 1.100.0 and the [observation, discovery and pinned replay commands](tooling-review.md)
+in debug and release on macOS arm64 and Docker Linux arm64. Run
+`cargo r1-review` and compare the inventories, reviewed rows and final
+queues. The inventories matched byte for byte. All 122 entries matched
+the generated drafts. The other 13,471 records matched after accounting
+for line numbers in the extended ledgers.
+
+- Both profiles on each host checked 7,383 named bindings, replayed
+  133 tooling pairs and rejected 42,855 altered records. Inventory
+  tests passed in each profile (203 macOS, 201 Linux). Formatting,
+  strict inventory Clippy, Windows MSVC inventory test compilation
+  and Linux operational smoke passed. The all-feature macOS workspace
+  passed 1,635 tests per profile with 21 ignored.
+- All 12 pinned campaigns matched discovery. Per profile macOS replayed
+  3,712 assertion controls at 2,293 decisions, 659 loops and 3,881
+  propagation checks. Linux replayed 270 assertion controls at 158
+  decisions, 16 loops and 376 propagation checks. Both draft queues
+  were empty. The remaining queues contained 204 unique decisions and
+  408 profile rows.
+
+### Next work
+
+The planner calls for 79 additional inputs, 71 new controls, 32 first
+observations and 22 trial inspections. Start with reconciliation and
+soak inputs, then compound workload and Windows receipt trials.
+Of 21 remaining propagation sites, 15 need platform-specific paths.
+Six require support for absence, ABI or allocator boundaries. Keep
+[compiler and release evidence](production-acceptance-audit.md) separate.
+
+On this host an open `xtask` preview took 357 seconds for 196 baselines
+and 231 measurements. An [exact input preview](tooling-review.md#preview-open-decisions-in-a-fixture-group)
+took 34 seconds for 11 baselines and 18 measurements. These are different
+workloads. Full macOS debug discovery took 776 seconds for assertions,
+1,092 for loops and 3,458 for propagation. Prioritize automatic grouping
+of changed tests by target, sharing fresh observations across contracts.
+Include all affected pins across files and widen ambiguous helper edits
+to the whole target. Preview results must stay outside the ledgers.
+
 ## Tier A replay and remaining controls on 27 December 2026
 
 The [review queues](tooling-review.md#triage-a-whole-replay-partition)
