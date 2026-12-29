@@ -195,6 +195,7 @@ The macOS pressure controller uses scripted command receipts and private files. 
 | `xtask/src/replica_progress/monitor.rs` | `53081b155fe4a54391d4cee507f711013dcbac79cfb2c181963f05b26066061c` |
 | `src/storage/replacement.rs` | `758de2d4ff064a05b11d046097206602d2f2504f9748d2d0e99ec3693b12ebdf` |
 | `xtask/src/delivered_faults.rs` | `adb0c3f9e44844324ba67e6550123424b4b6fd2231605c3c39dd23d01c795861` |
+| `fuzz/src/foreign.rs` | `f905795854b2abf39ed250b5931a879bd4b6afbdada9498188a4cd96fad648f9` |
 
 | Status | Target | Source span | Bytes | Kind | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -897,3 +898,7 @@ The macOS pressure controller uses scripted command receipts and private files. 
 | E | weekend-db::native_faults | examples/native_faults.rs:26:9–26:12 | 828..831 | for_iteration | fill | caught-0-e758ae3c2b15c26a384ca75f8bd0ef8f6e112b990a2ea861f4fcdc9c79e3656d=sim::tests_local::the_drill_refuses_an_unsaturated_sink_after_exactly_256_blocks |
 | E | xtask::xtask | xtask/src/coordinator_recovery.rs:142:5–142:8 | 4761..4764 | for_iteration | validate | ordered-0-887dfb621e0c429b893b1d52a6fef733cee36a32756a80aeb95f1e73e29a2ac2-calls-1-2=coordinator_recovery::tests_workloads::replay_moves_both_products_out_of_each_build_and_refuses_incomplete_schedules |
 | E | xtask::xtask | xtask/src/serialization_scale.rs:301:5–301:8 | 10163..10166 | for_iteration | workload | ordered-0-fc5ddd01d077095d5b4b0fe384a6a3496b6ca5cc656f6a5c7a2b9c5cbd342f5e=serialization_scale::tests_workloads::paired_driver_replays_all_six_shapes_from_an_archived_revision |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/foreign.rs:44:9–44:12 | 1507..1510 | for_iteration | ffi_ops | prefix-0=foreign::tests_local::owner_lifecycle_and_exact_operation_trace |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/foreign.rs:51:9–51:12 | 1730..1733 | for_iteration | ffi_ops | prefix-0=foreign::tests_local::owner_lifecycle_and_exact_operation_trace |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/foreign.rs:149:9–149:12 | 6434..6437 | for_iteration | ffi_ops | prefix-0=foreign::tests_local::owner_lifecycle_and_exact_operation_trace |
+| E | weekend-db-fuzz::weekend_db_fuzz | fuzz/src/foreign.rs:152:9–152:12 | 6551..6554 | for_iteration | ffi_ops | prefix-0=foreign::tests_local::owner_lifecycle_and_exact_operation_trace |

@@ -322,3 +322,10 @@ mod tests_local {
         Ok(())
     }
 }
+
+#[test]
+fn host_statistics_require_a_successful_query() {
+    let tmp = Scratch::new(&std::env::temp_dir(), "backing-query").unwrap();
+    assert!(stat(&tmp.path().join("absent")).is_err());
+    assert!(stat(tmp.path()).is_ok_and(|v| v.block > 0 && v.capacity >= v.available));
+}

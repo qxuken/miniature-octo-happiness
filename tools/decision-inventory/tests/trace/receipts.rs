@@ -351,6 +351,8 @@ fn runner_digest() -> String {
         "loop_binding",
         "diagnostics",
         "arm_value",
+        "probe_guards",
+        "allocator_inputs",
         "changed",
         "incremental",
         "supervisor_clock",

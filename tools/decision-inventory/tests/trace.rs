@@ -10,8 +10,12 @@ use syn::{
 
 type Fragments = BTreeMap<String, Vec<(Option<&'static str>, String)>>;
 
+#[path = "trace/allocator_inputs.rs"]
+mod allocator_inputs;
 #[path = "trace/artifact_inputs.rs"]
 mod artifact_inputs;
+#[path = "trace/foreign_inputs.rs"]
+mod foreign_inputs;
 #[path = "trace/native_inputs.rs"]
 mod native_inputs;
 #[path = "trace/peer_inputs.rs"]
@@ -95,6 +99,8 @@ fn fingerprint() -> String {
         include_str!("trace/comparison.rs"),
         include_str!("trace/scope.rs"),
         include_str!("trace/peer_inputs.rs"),
+        include_str!("trace/allocator_inputs.rs"),
+        include_str!("trace/foreign_inputs.rs"),
         include_str!("trace/native_inputs.rs"),
         include_str!("trace/predicate_inputs.rs"),
         include_str!("trace/probe_inputs.rs"),
@@ -586,6 +592,8 @@ fn maintenance_adapter_requires_the_exact_controller_calls() {
 // Pad at the end so even the final '?' stays at its original offset.
 fn offline_inputs(file: &str, src: &str) -> String {
     let inputs: &[(&str, &str, usize)] = match file {
+        "tests/support/allocator.rs" => return allocator_inputs::adapt(src),
+        "fuzz/src/foreign.rs" => return foreign_inputs::adapt(src),
         "tools/resource-envelope/build.rs" => &[
             ("env!(\"CARGO_MANIFEST_DIR\")", "&archived::manifest()", 1),
             ("println!", "m::out!", 3),
@@ -941,7 +949,37 @@ fn fixture_source(file: &str, src: &str, inv: &Value) -> String {
             replace(r#"cfg!(target_os = "linux")"#, "tests_artifacts::linux()")
         }
         "tools/replica-progress-fixture/src/main.rs" => {
-            replace("std::env::args()", "fixture_args()")
+            replace("std::env::args()", "fixture_args()");
+            replace(
+                "#[cfg(windows)]\n        \"keygen\"",
+                "#[cfg(test)]   \n        \"keygen\"",
+            );
+            replace("credentials::keygen(", "tests_local::record(");
+        }
+        // Only these two constant methods are called exclusively at runtime.
+        // Permit instrumentation inside the unchanged match in private copies.
+        "xtask/src/maintenance_space.rs" => {
+            replace("const fn errno(self)", "      fn errno(self)");
+        }
+        "xtask/src/windows_volume.rs" => {
+            replace("const fn bytes(self)", "      fn bytes(self)");
+        }
+        "xtask/src/monthly_workload.rs" if cfg!(unix) => {
+            replace("libc::RUSAGE_CHILDREN", "rss_selector()");
+            replace(r#"if cfg!(target_os = "macos")"#, "if rss_in_bytes()");
+        }
+        "xtask/src/serialization_scale.rs" | "xtask/src/study_upgrade.rs" if cfg!(unix) => {
+            replace(r#"if cfg!(target_os = "linux")"#, "if crate::linux_args()");
+        }
+        "xtask/src/resource_campaign.rs" if cfg!(unix) => {
+            // Vary only command construction inputs, never the OS
+            // assumptions of the namespace oracle or real build tools.
+            replace(
+                r#"let filesystem = if cfg!(target_os = "linux")"#,
+                "let filesystem = if crate::linux_args()",
+            );
+            replace(r#"if cfg!(target_os = "macos")"#, "if !crate::linux_args()");
+            replace(r#"if cfg!(target_os = "linux")"#, "if crate::linux_args()");
         }
         "tools/decision-inventory/src/discovery.rs" => {
             replace("fs::symlink_metadata(&lock)", "tests_local::probe(&lock)");

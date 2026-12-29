@@ -68,3 +68,44 @@ mod tests_local {
         }
     }
 }
+
+// Vary only worker argument construction. Each fixture uses a transcript
+// for the selected command. The rest of the process keeps its native OS.
+thread_local! {
+    static LINUX_ARGS: std::cell::Cell<bool> = const { std::cell::Cell::new(cfg!(target_os="linux")) };
+}
+fn linux_args() -> bool {
+    LINUX_ARGS.get()
+}
+
+fn expect_filesystem_args(args: &[OsString], output: &std::path::Path) {
+    let expected = if linux_args() {
+        let mut cmd = cmd(["findmnt", "-T"]);
+        cmd.push(output.as_os_str().into());
+        cmd.extend(crate::support::cmd(["-n", "-o", "FSTYPE,SOURCE,TARGET"]));
+        cmd
+    } else {
+        let mut cmd = cmd(["df", "-P"]);
+        cmd.push(output.as_os_str().into());
+        cmd
+    };
+    assert_eq!(args, expected);
+}
+
+#[cfg(unix)]
+fn expect_filesystem_receipt(proof: &serde_json::Value, path: &std::path::Path) {
+    let rows: Vec<_> = proof["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|v| v["name"] == "filesystem")
+        .collect();
+    assert_eq!(rows.len(), 1);
+    let argv: Vec<_> = rows[0]["argv"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| OsString::from(v.as_str().unwrap()))
+        .collect();
+    expect_filesystem_args(&argv, path);
+}

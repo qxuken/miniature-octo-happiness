@@ -976,6 +976,18 @@ mod tiny_faults {
         assert!(detail.contains(&format!(r#""reopened_revision":{},"#, revision - 1)));
         check(db, revision, true);
         STEPS.with_borrow_mut(|steps| steps.push((name, revision)));
+        // Both workers have joined. Neither allocation refusal nor a
+        // successful commit requires recovery. Every I/O fault does.
+        let expected = match name {
+            "allocation" | "acknowledged" => 0,
+            "append_drop" | "append_persist" | "root_drop" | "root_persist" | "witness_drop"
+            | "witness_persist" => 2,
+            _ => panic!("unexpected fault label"),
+        };
+        assert_eq!(
+            REFUSALS.swap(0, std::sync::atomic::Ordering::Relaxed),
+            expected
+        );
     }
     mod tests_local {
         use super::*;
@@ -1016,5 +1028,48 @@ mod tiny_faults {
             checks.expect("result,error.map_or(", 8);
             checks.expect("tx.commit(),Err(Error::Closed)", 7);
         }
+    }
+
+    // A thread-local assertion trace in the caller cannot observe the
+    // pending worker transactions. Report their actual outcomes across
+    // the existing join boundary, leaving the original assertion in place.
+    static REFUSALS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    pub(super) trait CommitReceipt {
+        fn record(&mut self) -> weekend_db::Result<u64>;
+    }
+    impl CommitReceipt for weekend_db::Transaction<'_> {
+        fn record(&mut self) -> weekend_db::Result<u64> {
+            let result = self.commit();
+            if result == Err(Error::RecoveryRequired) {
+                REFUSALS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+            result
+        }
+    }
+}
+
+#[cfg(all(test, unix))]
+use tiny_faults::CommitReceipt;
+
+// Attribute natural events from each worker to its actual calling test.
+// The scope, captured state, wait, release and join handles remain real.
+#[cfg(all(test, unix))]
+trait Named<'scope> {
+    fn named(
+        &'scope self,
+        task: impl FnOnce() + Send + 'scope,
+    ) -> thread::ScopedJoinHandle<'scope, ()>;
+}
+#[cfg(all(test, unix))]
+impl<'scope, 'env> Named<'scope> for thread::Scope<'scope, 'env> {
+    fn named(
+        &'scope self,
+        task: impl FnOnce() + Send + 'scope,
+    ) -> thread::ScopedJoinHandle<'scope, ()> {
+        let name = thread::current().name().expect("named caller").to_owned();
+        thread::Builder::new()
+            .name(name)
+            .spawn_scoped(self, task)
+            .unwrap()
     }
 }

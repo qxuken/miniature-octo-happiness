@@ -184,3 +184,44 @@ if test "$1" = serve; then exec /bin/sleep 0.35;fi
         assert!(child_max_rss_bytes().is_ok());
     }
 }
+
+#[test]
+fn free_space_requires_a_successful_query() {
+    let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "month-space").unwrap();
+    assert!(physical_space(&tmp.path().join("absent")).is_err());
+    assert!(physical_space(tmp.path()).is_ok_and(|space| space > 0));
+}
+
+// Only the selector and reported unit convention vary. getrusage writes
+// to the original output, whose initialization is checked before use.
+thread_local! {
+    static RSS_MODE: std::cell::Cell<(i32, bool)> = const {
+        std::cell::Cell::new((libc::RUSAGE_CHILDREN, cfg!(target_os = "macos")))
+    };
+}
+fn rss_selector() -> i32 {
+    RSS_MODE.get().0
+}
+fn rss_in_bytes() -> bool {
+    RSS_MODE.get().1
+}
+
+#[test]
+fn child_usage_requires_a_successful_query_and_scales_once() {
+    RSS_MODE.set((i32::MAX, true));
+    assert!(child_max_rss_bytes().is_err());
+    // Sample the same nonzero high-water mark twice with no intervening child.
+    assert!(
+        std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--list", "--exact", "no_test"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    RSS_MODE.set((libc::RUSAGE_CHILDREN, true));
+    let raw = child_max_rss_bytes();
+    assert!(raw.as_ref().is_ok_and(|&n| n > 0));
+    RSS_MODE.set((libc::RUSAGE_CHILDREN, false));
+    assert_eq!(child_max_rss_bytes().ok(), Some(raw.unwrap() * 1024));
+}

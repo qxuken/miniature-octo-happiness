@@ -678,4 +678,57 @@ mod tests_local {
         assert_eq!(audit.failures.len(), 1);
         assert_eq!(audit.files.len(), 5);
     }
+
+    type Args = Punctuated<Meta, Token![,]>;
+
+    // The acceptance mutant reuses this test's previous valid parse on
+    // a real parser error. Never invent an AST or share one across threads.
+    pub(crate) fn previous_args(
+        activate: impl FnOnce() -> bool,
+        value: Option<Args>,
+    ) -> Option<Args> {
+        thread_local! {
+            static LAST: std::cell::Cell<Option<Args>> = const { std::cell::Cell::new(None) };
+        }
+        if let Some(args) = &value {
+            LAST.set(Some(args.clone()));
+        } else if let Some(previous) = LAST.take()
+            && activate()
+        {
+            return Some(previous);
+        }
+        value
+    }
+
+    #[test]
+    fn a_malformed_cfg_list_cannot_reuse_prior_arguments() {
+        // Both inputs are Meta lists. Only the first has valid Meta arguments.
+        let valid = syn::parse_str("all(test)").unwrap();
+        let malformed = syn::parse_str("all(1)").unwrap();
+        assert_eq!(cfg_value(&valid, false), Some(false));
+        assert_eq!(cfg_value(&malformed, false), None);
+    }
+
+    #[test]
+    fn stale_cfg_parse_requires_an_unused_success_and_a_real_error() {
+        assert!(previous_args(|| unreachable!(), None).is_none());
+        let valid = || {
+            let mut args = Args::new();
+            args.push(syn::parse_str("test").unwrap());
+            args
+        };
+        assert_eq!(
+            previous_args(|| unreachable!(), Some(valid()))
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(previous_args(|| false, None).is_none());
+        assert!(previous_args(|| unreachable!(), None).is_none());
+        assert!(previous_args(|| unreachable!(), Some(valid())).is_some());
+        let saved = previous_args(|| true, None).unwrap();
+        assert_eq!(saved.len(), 1);
+        assert!(saved[0].path().is_ident("test"));
+        assert!(previous_args(|| unreachable!(), None).is_none());
+    }
 }

@@ -387,7 +387,10 @@ mod reply {
             self.evidence["offline_fixture"] = json!(true);
             match label {
                 "rustc" => Ok("transcript".into()),
-                "filesystem" => Ok("private fixture".into()),
+                "filesystem" => {
+                    crate::expect_filesystem_args(&args, &self.output);
+                    Ok("private fixture".into())
+                }
                 _ => anyhow::bail!("unexpected command {label}"),
             }
         }
@@ -426,6 +429,18 @@ mod reply {
                 }
                 "namespace-build" => {
                     let shim = self.output.join("namespace-shim");
+                    for (flag, present) in [
+                        ("-dynamiclib", !crate::linux_args()),
+                        ("-shared", crate::linux_args()),
+                        ("-fPIC", crate::linux_args()),
+                        ("-ldl", crate::linux_args()),
+                    ] {
+                        assert_eq!(
+                            args.iter().filter(|x| *x == flag).count(),
+                            usize::from(present),
+                            "{flag}: {args:?}"
+                        );
+                    }
                     ensure!(arg("-o")? == shim.as_os_str(), "wrong linker output");
                     fs::write(shim, b"inert shim")?;
                 }
@@ -837,6 +852,19 @@ mod reply {
                 )?;
                 assert_eq!(proof["runs"].as_object().unwrap().len(), 3);
                 assert!(proof["runs"].get("cycles").is_none());
+            }
+            Ok(())
+        }
+        #[test]
+        fn offline_worker_selects_filesystem_and_linker_flags() -> Result<()> {
+            for linux in [true, false] {
+                crate::LINUX_ARGS.set(linux);
+                replay(
+                    "namespace",
+                    Profile::NamespaceFailures,
+                    &"a".repeat(40),
+                    None,
+                )?;
             }
             Ok(())
         }

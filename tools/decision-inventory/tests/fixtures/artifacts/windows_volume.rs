@@ -278,3 +278,9 @@ mod tests_artifacts {
         Ok(())
     }
 }
+
+#[test]
+fn capacity_selects_exact_append_and_maintenance_image_sizes() {
+    assert_eq!(Capacity::Append.bytes(), 67_108_864);
+    assert_eq!(Capacity::Maintenance.bytes(), 268_435_456);
+}

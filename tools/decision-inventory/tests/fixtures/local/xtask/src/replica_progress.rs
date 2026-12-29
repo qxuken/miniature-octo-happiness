@@ -907,3 +907,15 @@ mod inert {
         Ok(())
     }
 }
+
+// A failed poll before the CLI identity is known can report the failure.
+// It cannot claim a valid observation or fabricate a capture relationship.
+#[test]
+fn early_poll_failure_requires_an_error_and_an_unknown_relation() {
+    let mut record = Record::new(&"12".repeat(16), Action::Poll).unwrap();
+    assert!(!record.valid());
+    record.error = Some(Rejection::CliFailure);
+    assert!(record.valid());
+    record.relation = Relation::ExactCapture;
+    assert!(!record.valid());
+}

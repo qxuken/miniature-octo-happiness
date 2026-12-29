@@ -414,4 +414,19 @@ esac
             "copied artifact inventory differs"
         );
     }
+    #[test]
+    fn offline_worker_selects_the_filesystem_command() {
+        for linux in [true, false] {
+            crate::LINUX_ARGS.set(linux);
+            let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "study-command").unwrap();
+            let root = tmp.path();
+            let context = setup_worker(root);
+            prepare_seed(root);
+            let work = root.join("work");
+            let result = worker(&context, &root.join("seed"), &work);
+            assert!(result.is_ok(), "{result:?}");
+            let proof = delivery::read_json(&work.join("result/evidence.json")).unwrap();
+            crate::expect_filesystem_receipt(&proof, &dunce::canonicalize(work).unwrap());
+        }
+    }
 }

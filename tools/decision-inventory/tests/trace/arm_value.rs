@@ -23,6 +23,19 @@ pub fn replacements(d: &Value) -> Option<&'static [&'static str]> {
     const ITEMS: [&str; 16] = attrs();
     const EXPRS: [&str; 40] = attrs();
     let values: &[&str] = match (file, owner, input) {
+        (
+            "fuzz/src/crash.rs",
+            "interrupt_recovery",
+            "Database::open_on(calibration.clone(), limits)",
+        ) => &[
+            "break (Limits::default(), 0)",
+            "break (Limits::default(), 0)",
+            "break (Limits::default(), usize::MAX)",
+        ],
+        ("fuzz/src/foreign.rs", "ffi_ops", "op % 5") => &["()", "()", "()", "()", "()", "continue"],
+        ("tools/replica-progress-fixture/src/main.rs", "main", "args[1].as_str()") => &["()"; 5],
+        ("xtask/src/maintenance_space.rs", "errno", "self") => &["0"; 3],
+        ("xtask/src/windows_volume.rs", "bytes", "self") => &["0"; 2],
         // Stop before starting an ownership model, or leave the private
         // socket pair to close. The monthly caller still joins the peer.
         ("tools/atomic-model/src/main.rs", "main", "mode.as_deref()") => &["return"; 5],

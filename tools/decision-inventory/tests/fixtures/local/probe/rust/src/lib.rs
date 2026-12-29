@@ -224,4 +224,106 @@ mod tests_local {
         node.depth = 2;
         push(&full, &item, LIMIT);
     }
+
+    #[test]
+    fn valid_slots_and_saturated_handle_count() {
+        let mut db = owner();
+        let payload = b"slot";
+        let mut slot = 1u8;
+        let mut out = &mut slot as *mut u8;
+        // SAFETY: output clears a separate writable pointer slot. The
+        // nonempty slice is live. The null error path cannot form a slice.
+        unsafe {
+            assert_eq!(output(&mut out), Ok(()));
+            assert!(out.is_null());
+            assert_eq!(input(payload.as_ptr(), payload.len()), Ok(&payload[..]));
+            assert_eq!(input(ptr::null(), 1), Err(INVALID));
+        }
+        let first = make(&mut db, 1, payload, OK).unwrap();
+        assert_eq!(db.owner.handles.get(), 1);
+        drop(first);
+        assert_eq!(db.owner.handles.get(), 0);
+        // Seed the private counter directly to exercise checked_add overflow.
+        db.owner.handles.set(usize::MAX);
+        make(&mut db, 1, payload, LIMIT);
+        assert_eq!(db.owner.handles.get(), usize::MAX);
+    }
+
+    #[test]
+    fn last_release_and_close_each_retire_one_owner() {
+        let mut db = owner();
+        let value = make(&mut db, 1, b"one", OK).unwrap();
+        assert_eq!(Rc::strong_count(&value.node), 1);
+        let node = Rc::downgrade(&value.node);
+        let raw = Box::into_raw(value);
+        // SAFETY: the box holds the sole strong reference to this node.
+        // Release either consumes the box or is suppressed before the drop.
+        // In the latter case alone the node remains live and we own the box.
+        unsafe { wp_release(raw) };
+        let retired = node.strong_count() == 0;
+        if !retired {
+            unsafe { drop(Box::from_raw(raw)) };
+        }
+        assert!(retired);
+        assert_eq!(db.owner.handles.get(), 0);
+
+        assert_eq!(Rc::strong_count(&db.owner), 1);
+        let owner = Rc::downgrade(&db.owner);
+        let raw = Box::into_raw(Box::new(db));
+        // SAFETY: this is the only Db box. Both rejection exits precede
+        // destruction. Observe the sole strong reference before cleanup.
+        let status = unsafe { wp_close(raw) };
+        let retired = owner.strong_count() == 0;
+        if !retired {
+            unsafe { drop(Box::from_raw(raw)) };
+        }
+        assert_eq!(status, OK);
+        assert!(retired);
+    }
+
+    #[test]
+    fn live_and_empty_inputs_round_trip_in_the_same_map() {
+        let mut db = owner();
+        // The first operation has a live pointer and a nonzero length.
+        // A null pointer paired with zero reaches the other operand.
+        let item = make(&mut db, 1, b"payload", OK).unwrap();
+        let map = make(&mut db, 2, b"", OK).unwrap();
+        let first = set(&map, b"key", &item, OK).unwrap();
+        let got = get(&first, b"key", OK).unwrap();
+        assert!(Rc::ptr_eq(&got.node, &item.node));
+        // SAFETY: zero-length nulls are legal. Each non-null input is
+        // live for the call, with a fresh output slot in call().
+        unsafe {
+            let empty = call(OK, |out| wp_make(&mut db, 1, ptr::null(), 0, out)).unwrap();
+            let both = call(OK, |out| wp_map_set(&*first, ptr::null(), 0, &*empty, out)).unwrap();
+            let got = call(OK, |out| wp_map_get(&*both, ptr::null(), 0, out)).unwrap();
+            assert!(Rc::ptr_eq(&got.node, &empty.node));
+            assert!(Rc::ptr_eq(
+                &get(&both, b"key", OK).unwrap().node,
+                &item.node
+            ));
+        }
+    }
+
+    #[test]
+    fn exact_read_and_size_query_keep_their_distinct_results() {
+        let item = make(&mut owner(), 1, b"abc", OK).unwrap();
+        let mut required = usize::MAX;
+        let mut bytes = [0xa5; 4];
+        // SAFETY: separate writable outputs with room for every byte.
+        // The size query always exits before the copy, even under replay.
+        unsafe {
+            assert_eq!(
+                wp_read_bytes(&*item, bytes.as_mut_ptr(), 3, &mut required),
+                OK
+            );
+            assert_eq!((required, bytes), (3, [b'a', b'b', b'c', 0xa5]));
+            required = usize::MAX;
+            assert_eq!(
+                wp_read_bytes(&*item, ptr::null_mut(), 0, &mut required),
+                BUFFER
+            );
+            assert_eq!(required, 3);
+        }
+    }
 }

@@ -113,6 +113,23 @@ mod tests_local {
             ["capped", "default"]
         );
     }
+
+    #[test]
+    fn a_calibration_io_failure_must_not_choose_a_budget() {
+        // Only the scratch copy used for cap discovery fails. The
+        // scheduled first read on the recovery disk would otherwise
+        // return Io as expected even if the cap were silently discarded.
+        assert!(!FAIL_CALIBRATION.replace(true));
+        let failure = std::panic::catch_unwind(|| {
+            commit_crash(&[2, 0, 0, 0, 20, 0, 0, 0, 0, 1, 41]);
+        });
+        assert!(!FAIL_CALIBRATION.take());
+        let message = failure.err().and_then(|e| e.downcast::<String>().ok());
+        assert_eq!(
+            message.as_deref().map(String::as_str),
+            Some("unexpected budget calibration error: Io")
+        );
+    }
     #[test]
     fn a_failed_barrier_can_persist_writes_but_a_rejected_write_cannot() {
         assert_eq!(
@@ -180,3 +197,16 @@ mod recorder {
 }
 
 use crate::transcript::ObservedDisk;
+
+thread_local! {
+    static FAIL_CALIBRATION: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+trait Calibration {
+    fn via(&self, step: usize, fault: Fault);
+}
+impl Calibration for SimulatedDisk {
+    fn via(&self, step: usize, fault: Fault) {
+        self.arm(if FAIL_CALIBRATION.take() { 0 } else { step }, fault);
+    }
+}

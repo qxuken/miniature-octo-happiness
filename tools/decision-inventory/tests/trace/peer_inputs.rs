@@ -290,6 +290,8 @@ pub(super) fn adapt(file: &str, src: &str) -> Option<String> {
             for (from, to, n) in [
                 ("CORE", "TINY", 8),
                 ("FINAL", "START", 4),
+                ("scope.spawn(", "scope.named(", 1),
+                ("pending.commit()", "pending.record()", 1),
                 (".recv()", ".pull()", 2),
                 (
                     "let (send, wait) = mpsc::channel();",
@@ -400,6 +402,8 @@ fn compound_faults_keep_the_original_schedule_and_bound_both_channels() {
         "&rejected, limits(CORE)",
         "let (send, wait) = mpsc::channel();",
         "wait.recv()",
+        "pending.commit()",
+        "scope.spawn(",
         "receive.recv()",
         "verify(&reopened, revision,",
         "CORE * 9 / 10",
@@ -548,6 +552,11 @@ fn model_calls(file: &str) -> &'static [(&'static str, &'static str, usize)] {
         )],
         "fuzz/src/adversarial.rs" => &[("list.list_set(index,", "list.set_item(index,", 1)],
         "fuzz/src/crash.rs" => &[
+            (
+                "calibration.arm(usize::MAX, Fault::Error)",
+                "calibration.via(usize::MAX, Fault::Error)",
+                1,
+            ),
             ("disk.arm(step, fault)", "disk.set(step, fault)", 2),
             (
                 "Database::open_on(disk.clone(), limits).err()",

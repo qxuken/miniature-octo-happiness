@@ -1057,3 +1057,11 @@ mod simulated {
         Ok(format!("{log}{observation}\n"))
     }
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn only_an_existing_local_apfs_path_is_admitted() {
+    let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "fault-volume").unwrap();
+    assert!(macos_filesystem(&tmp.path().join("absent")).is_err());
+    assert_eq!(macos_filesystem(tmp.path()).ok().as_deref(), Some("apfs"));
+}

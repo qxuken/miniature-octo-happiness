@@ -108,3 +108,10 @@ mod tests_workloads {
         }
     }
 }
+
+#[test]
+fn error_codes_distinguish_capacity_and_individual_quota() {
+    assert_eq!(Profile::Ntfs.errno(), 112);
+    assert_eq!(Profile::NtfsQuota(1295).errno(), 1295);
+    assert_eq!(Profile::Apfs.errno(), 28);
+}

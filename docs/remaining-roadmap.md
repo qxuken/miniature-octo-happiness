@@ -1,5 +1,64 @@
 # Work remaining after the first review checkpoints
 
+## Guard, allocator and controller replay on 29 December 2026
+
+Starting at `67d6073c`, **54 of 126 open decisions closed** across 16
+files and six targets. This brings #130 to 1,315 of 1,387. The
+[72 remaining decisions](qualification.md) fall into 49 groups.
+
+- [50 assertions](decisions/tooling-observed-tier-a.md) have complete
+  natural outcomes in both profiles. The 83 new controls include
+  one-way native status checks and pointer guards, command transcripts,
+  a worker commit count and five paired error checks. The review queue
+  checks the named success and residual separately for each pair.
+- [Four loops](decisions/tooling-loops.md) check the FFI operation
+  sequence and ownership. One has complete natural outcomes. Three rely
+  on bounded omission controls. Across #130, 927 decisions have complete
+  natural outcomes in both profiles and 388 use bounded or injected
+  evidence.
+- Targeted Miri runs on disposable fixtures passed four probe and four
+  allocator baselines. All 35 probe and eight allocator controls reached
+  the expected assertions without reported undefined behavior or leaks.
+  These fixtures simulate an owned block and a saturated handle count.
+  They cannot establish system OOM behavior or delivered ABI safety.
+
+### Reproduction and results
+
+Run the [full discovery and independent pinned campaigns](tooling-review.md)
+with Rust 1.100.0, debug and release, on macOS arm64 and Docker Linux
+arm64. Both inventories matched byte for byte. Each platform checked
+7,515 named bindings, replayed 61 tooling pairs and rejected 42,855
+altered records per profile. All 54 admitted rows matched their drafts.
+The other 13,539 records matched after normalizing ledger line numbers.
+No draft remained. Each profile matched the following reviewed counts.
+
+| Partition | Assertion controls | Iterations | Propagations |
+|---|---:|---:|---:|
+| macOS standard | 3,978 at 2,392 decisions | 687 | 3,881 |
+| Linux quota | 280 at 163 decisions | 16 | 376 |
+
+All 12 macOS campaign stages completed on the first attempt with the
+two profiles run serially. The macOS workspace passed 1,635 tests per
+profile with 21 ignored. Formatting, strict inventory Clippy, MSVC
+inventory test compilation and Linux operations smoke passed.
+No preview supplied a verdict. Compiler MC/DC remains a separate gate.
+
+### Next decisions
+
+The queues agree on 47 additional inputs, 22 first observations and
+three missing controls. These groups need different approaches.
+
+| Group | Next check |
+|---|---|
+| Supervisor, soak and writer synchronization | Observe stop, join and retirement through independent counters. Preserve worker cleanup and keep child setup outside ordinary mutation. |
+| Platform-specific paths | Check native execution before crediting platform branches. Command transcripts only establish dispatch. The archived allocation hook in `compound.rs` requires a different engine build. |
+| Resource limits | A successful pressure test breaks before exhaustion. Define an early-exit contract for `resource-envelope/src/main.rs` lines 214 and 379. |
+| Constrained inputs | Review unreachable alternatives after version and command validation, modulo arithmetic and exact chunk splits. The historical lookup in `review.rs` returns at most one row per reference. |
+| Coupled conditions | In `xtask/src/replica_progress.rs` line 684, enumerate the four operands with the zero and nonzero tests complementary. At line 292, enumerate the eleven operands with both reads of `file` equal. Both profiles observed all four and fourteen feasible short-circuit rows respectively. Independent variation of the repeated condition remains unavailable. |
+
+These source arguments leave the decisions open. Review the invariant
+or simplify the source before changing their disposition.
+
 ## Incremental development verification on 29 December 2026
 
 The [incremental preview](tooling-review.md#incremental-development-checks)

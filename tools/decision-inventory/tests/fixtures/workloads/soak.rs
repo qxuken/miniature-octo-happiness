@@ -205,3 +205,11 @@ cat "$FIXTURES/records"
         Ok(())
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn only_an_existing_path_supplies_a_positive_block_size() {
+    let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "allocation-size").unwrap();
+    assert!(block_size(&tmp.path().join("absent")).is_err());
+    assert!(block_size(tmp.path()).is_ok_and(|size| size > 0));
+}

@@ -434,6 +434,29 @@ exec /bin/sleep 0.15
             assert_eq!(end["limited_at"], if index % 6 == 4 { 8 } else { 0 });
         }
     }
+    #[cfg(unix)]
+    #[test]
+    fn offline_worker_selects_the_filesystem_command() -> Result<()> {
+        for linux in [true, false] {
+            crate::LINUX_ARGS.set(linux);
+            let tmp = crate::support::Scratch::new(&std::env::temp_dir(), "scale-command")?;
+            let root = tmp.path();
+            let checkout = root.join("checkout");
+            fs::create_dir(&checkout)?;
+            let context = setup(
+                &checkout,
+                r#"if test "$1" = -V; then echo fixture;else exit 1;fi"#,
+            );
+            let source = root.join("archive");
+            fs::create_dir(&source)?;
+            fs::write(source.join("lib.rs"), "fn f(){}")?;
+            let output = root.join("report");
+            assert!(worker(&context, &source, &output, Axis::History).is_err());
+            let proof = delivery::read_json(&output.join("evidence.json"))?;
+            crate::expect_filesystem_receipt(&proof, &output);
+        }
+        Ok(())
+    }
 }
 
 // The worker under test really archives files and supervises commands. Replace

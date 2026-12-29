@@ -356,8 +356,12 @@ manifest has its own workspace so Cargo cannot enroll the copy in an
 outer checkout. In addition to construction, clone and collection
 operations, two read fixtures can suppress a successful handle or
 type binding in `wp_read_bytes`. They check exact, short and empty
-reads, busy close and release. Raw slice conversion, output pointer
-checks, null tests, copying and destruction remain outside mutation.
+reads, busy close and release. Four additional fixtures exercise 21
+[guard sites](../tools/decision-inventory/tests/trace/probe_guards.rs).
+The adapter pins the probe source digest and restricts each site to a
+named fixture. A control can reject a valid request or suppress a valid
+copy or drop. It cannot allow an invalid pointer through a guard.
+The handle overflow test supplies a synthetic saturated count.
 These tests do not identify a delivered library or verify a C consumer.
 
 ### Offline storage drills
@@ -410,7 +414,21 @@ fuzz crate. The linked database and proc macro compile the original
 files. Only the named six-step publication test may exercise the
 replacement probes. The scripted directory collision and refusal tests
 virtualize both acquisition and retirement, including unwinding. The
-allocator fixture calls only the safe request check before delegation.
+FFI fixture records all 17 call sites in a digest-checked copy and
+checks ownership and the operation sequence across all six dispatch
+arms. Pointer conventions belong to this fixture. Crash calibration
+uses a scripted bound to reach its cap.
+
+The allocator fixture delegates to one owned, aligned 16-byte block.
+It checks request counts, refusal, successful retry, the preserved
+prefix after growing from 8 to 16 bytes and final retirement. It
+simulates failure without exhausting the system allocator. For these
+four sites and malformed configuration arguments, the review queue
+can propose a paired assertion when no propagation binding exists.
+Both builds must witness success for `reject/0` and failure for
+`accept/1`, detect each corresponding control and have complete
+natural outcomes. A single rejection cannot replace a propagation
+contract. The configuration fixture reuses previously parsed arguments.
 
 ### Offline controller inputs
 
@@ -513,8 +531,13 @@ performance or establish the provenance of a delivered package.
 The controller fixtures also check archived coverage, tooling and child
 reports, command plans, upgrades and soak results. Scripted success here
 cannot qualify LLVM coverage, a compiler, a filesystem or a remote peer.
-Mutation eligibility excludes the native `statvfs` status guard in
-`soak::block_size`. Reading the output requires a successful system call.
+Five native status controls can reject a successful query. Real failures
+still short-circuit before any output is read. A separate RSS control
+checks bytes versus KiB. Private copies use runtime versions of two
+constant functions. Platform command transcripts, including replica
+key generation arguments, verify dispatch only. The compound writer
+fixture checks the commit count after joining the worker. Its control
+can suppress a recovery rejection without changing synchronization.
 
 Loop and propagation discovery can try up to four eligible witnesses
 for each open site. Each attempt starts with a fresh contract. The first

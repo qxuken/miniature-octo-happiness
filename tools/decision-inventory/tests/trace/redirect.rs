@@ -89,6 +89,7 @@ impl<'a> Visit<'a> for Index {
                     matches!(
                         &self.source[attr.span().byte_range()],
                         "#[cfg(any(windows, test))]"
+                            | "#[cfg(test)]"
                             | "#[cfg(any(target_os = \"macos\", test))]"
                             | "#[cfg(target_os = \"macos\")]"
                     )
@@ -154,15 +155,17 @@ impl Index {
             return Some(("gate", 1));
         }
         let arms = self.bodies.get(&start)?;
-        // On the macOS test host these three matches have all their
+        // On the macOS test host these matches have all their
         // arms. Only substitute in place, never copy across cfg scopes.
         let conditional = arms.iter().any(|a| a.conditional);
         if conditional
+            && !(d["location"]["file"] == "tools/replica-progress-fixture/src/main.rs"
+                && d["owner"] == "main")
             && !(cfg!(target_os = "macos")
                 && d["location"]["file"] == "xtask/src/maintenance_space.rs"
                 && matches!(
                     d["owner"].as_str(),
-                    Some("bounded_fill_with_sync" | "replaces_source" | "verify_phase")
+                    Some("bounded_fill_with_sync" | "replaces_source" | "verify_phase" | "errno")
                 ))
         {
             return None;

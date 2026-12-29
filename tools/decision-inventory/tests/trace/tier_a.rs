@@ -27,6 +27,8 @@ pub(super) mod flow_binding;
 pub(super) mod loop_binding;
 #[path = "loops.rs"]
 mod loops;
+#[path = "probe_guards.rs"]
+mod probe_guards;
 #[path = "propagation.rs"]
 mod propagation;
 #[path = "redirect.rs"]
@@ -188,6 +190,11 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
     }
     if !test.contains("::") {
         return false;
+    }
+    if file == "fuzz/src/foreign.rs" {
+        return target == super::FUZZ
+            && owner == "ffi_ops"
+            && test == "foreign::tests_local::owner_lifecycle_and_exact_operation_trace";
     }
     // A redirected collision arm can produce a guard without a directory.
     // Only fixtures that virtualize *both* acquisition and drop may run it.
@@ -418,7 +425,11 @@ fn eligible(target: &str, file: &str, owner: &str, test: &str) -> bool {
         }
         "replica-progress-fixture::replica-progress-fixture" => {
             file == "tools/replica-progress-fixture/src/main.rs"
-                && test == "tests_local::current_and_retained_rows"
+                && matches!(
+                    test,
+                    "tests_local::current_and_retained_rows"
+                        | "tests_local::all_commands_have_distinct_effects"
+                )
         }
         "weekend-sqlite-baseline::weekend-sqlite-baseline" => {
             file == "tools/sqlite-baseline/src/main.rs"
@@ -792,9 +803,117 @@ fn single_binding(d: &Value) -> bool {
     })
 }
 
+fn platform_witness(d: &Value) -> Option<&'static str> {
+    if d["target"] != "xtask::xtask"
+        || d["kind"] != "if"
+        || !matches!(
+            d["conditions"][0]["source"].as_str()?,
+            r#"cfg!(target_os = "linux")"# | r#"cfg!(target_os = "macos")"#
+        )
+    {
+        return None;
+    }
+    match (d["location"]["file"].as_str()?, d["owner"].as_str()?) {
+        ("xtask/src/resource_campaign.rs", "worker") => Some(
+            "resource_campaign::reply::tests_local::offline_worker_selects_filesystem_and_linker_flags",
+        ),
+        ("xtask/src/study_upgrade.rs", "worker") => {
+            Some("study_upgrade::tests_local::offline_worker_selects_the_filesystem_command")
+        }
+        ("xtask/src/serialization_scale.rs", "workload") => Some(
+            "serialization_scale::tests_workloads::offline_worker_selects_the_filesystem_command",
+        ),
+        _ => None,
+    }
+}
+
+fn native_witness(d: &Value) -> Option<&'static str> {
+    if d["target"] != "xtask::xtask" {
+        return None;
+    }
+    let file = d["location"]["file"].as_str()?;
+    let owner = d["owner"].as_str()?;
+    match (file, owner, d["kind"].as_str()?) {
+        ("xtask/src/maintenance_space.rs", "errno", "match") => {
+            Some("maintenance_space::error_codes_distinguish_capacity_and_individual_quota")
+        }
+        ("xtask/src/windows_volume.rs", "bytes", "match") => {
+            Some("windows_volume::capacity_selects_exact_append_and_maintenance_image_sizes")
+        }
+        ("xtask/src/soak.rs", "block_size", "if") => {
+            Some("soak::only_an_existing_path_supplies_a_positive_block_size")
+        }
+        ("xtask/src/faults.rs", "macos_filesystem", "if") => {
+            Some("faults::only_an_existing_local_apfs_path_is_admitted")
+        }
+        ("xtask/src/macos_volume.rs", "stat", "if") => {
+            Some("macos_volume::host_statistics_require_a_successful_query")
+        }
+        ("xtask/src/monthly_workload.rs", "physical_space", "if") => {
+            Some("monthly_workload::free_space_requires_a_successful_query")
+        }
+        ("xtask/src/monthly_workload.rs", "child_max_rss_bytes", "if") => {
+            Some("monthly_workload::child_usage_requires_a_successful_query_and_scales_once")
+        }
+        _ => None,
+    }
+}
+
+fn pending_writer(d: &Value) -> bool {
+    d["target"] == "weekend-resource-envelope::weekend-compound-resource"
+        && d["location"]["file"] == "tools/resource-envelope/src/compound.rs"
+        && d["location"]["line"] == 839
+        && d["owner"] == "faults"
+        && d["kind"] == "if"
+        && d["conditions"][0]["source"] == "db.requires_recovery()"
+}
+
+fn cfg_list(d: &Value) -> bool {
+    d["location"]["file"] == "tools/decision-inventory/src/main.rs"
+        && d["owner"] == "cfg_value"
+        && d["kind"] == "try_propagation"
+        && d["conditions"][0]["source"]
+            == "list\n                .parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)\n                .ok()"
+}
+
 fn edit(site: usize, d: &Value, e: &mut Edits, has_error: bool) -> Option<(&'static str, usize)> {
+    if let Some(op) = super::allocator_inputs::edit(site, d, e) {
+        return Some(op);
+    }
+    if probe_guards::fixture(d).is_some() {
+        return Some(probe_guards::edit(site, d, e));
+    }
     let inputs = d["conditions"].as_array().unwrap();
     let first = span(&inputs[0]);
+    if pending_writer(d) {
+        // After the release message only suppress a rejected commit.
+        // Never initiate one, change the channels or omit a join.
+        e.surround(
+            first,
+            "(".into(),
+            &format!(" && !crate::__changes::selected({site},0))"),
+        );
+        return Some(("invert", 1));
+    }
+    if native_witness(d).is_some() {
+        assert_eq!(inputs.len(), 1);
+        let condition = inputs[0]["source"].as_str().unwrap();
+        if condition != r#"cfg!(target_os = "macos")"# {
+            assert!(matches!(
+                condition,
+                "status != 0"
+                    | "unsafe { libc::statfs(name.as_ptr(), result.as_mut_ptr()) } != 0"
+                    | "unsafe { libc::statfs(path.as_ptr(), stat.as_mut_ptr()) } != 0"
+            ));
+            // Short circuit real failures. Only reject a successful call.
+            e.surround(
+                first,
+                "((".into(),
+                &format!(") || crate::__changes::selected({site},0))"),
+            );
+            return Some(("invert", 1));
+        }
+    }
     // A visitor's error can borrow from the input. Boolean controls and
     // binding gates operate after decoding and need no 'static error type.
     if d["kind"] == "try_propagation"
@@ -808,7 +927,15 @@ fn edit(site: usize, d: &Value, e: &mut Edits, has_error: bool) -> Option<(&'sta
     }
     match d["kind"].as_str().unwrap() {
         "try_propagation" => {
-            if has_error {
+            if has_error && cfg_list(d) {
+                e.surround(
+                    first.clone(),
+                    format!(
+                        "crate::tests_local::previous_args(|| crate::__changes::selected({site},1),"
+                    ),
+                    ")",
+                );
+            } else if has_error {
                 e.surround(
                     first.clone(),
                     "{use crate::__changes::Accept as _; (&mut crate::__changes::Check(Some("
@@ -994,7 +1121,10 @@ fn prepare(
     {
         let r = &review["records"][site];
         assert_eq!(r["id"], d["id"]);
-        if !scope().includes(r) || protected_region(d) {
+        let probe_test = probe_guards::fixture(d);
+        if !scope().includes(r)
+            || (protected_region(d) && probe_test.is_none() && !pending_writer(d))
+        {
             continue;
         }
         if d["target"] != target || r["tooling_tier"] != "A" {
@@ -1008,23 +1138,24 @@ fn prepare(
             continue;
         }
         let file = d["location"]["file"].as_str().unwrap();
-        // Keep the native status check in front of assume_init intact.
-        if (file == "xtask/src/soak.rs" && d["owner"] == "block_size")
-            || (file == "xtask/src/faults.rs"
-                && d["owner"] == "macos_filesystem"
-                && d["kind"] == "if")
-            || (file == "xtask/src/monthly_workload.rs"
-                && matches!(
-                    d["owner"].as_str(),
-                    Some("physical_space" | "child_max_rss_bytes")
-                )
-                && d["kind"] == "if")
-            || (file == "xtask/src/macos_volume.rs" && d["owner"] == "stat" && d["kind"] == "if")
-        {
-            assert!(pinned.is_none());
-            continue;
-        }
+        let native = native_witness(d).or_else(|| platform_witness(d));
         let allowed = |t: &str| {
+            if let Some(expected) = super::allocator_inputs::fixture(d) {
+                return t == expected;
+            }
+            if let Some(expected) = native {
+                return t == expected;
+            }
+            if pending_writer(d) {
+                return t
+                    == "tiny_faults::tests_local::faults_recover_one_writer_and_keep_the_bookmark_across_all_eight_outcomes";
+            }
+            if cfg_list(d) {
+                return t == "tests_local::a_malformed_cfg_list_cannot_reuse_prior_arguments";
+            }
+            if let Some(expected) = probe_test {
+                return t == expected;
+            }
             if writer_error(d) {
                 return t == "tests_local::second_writer_failure_resumes_after_both_commits";
             }
@@ -2238,6 +2369,8 @@ pub(super) fn runner_hash() -> String {
     hash.update(include_bytes!("loop_binding.rs"));
     hash.update(include_bytes!("diagnostics.rs"));
     hash.update(include_bytes!("arm_value.rs"));
+    hash.update(include_bytes!("probe_guards.rs"));
+    hash.update(include_bytes!("allocator_inputs.rs"));
     hash.update(include_bytes!("changed.rs"));
     hash.update(include_bytes!("incremental.rs"));
     hash.update(include_bytes!("supervisor_clock.rs"));
@@ -2514,6 +2647,124 @@ fn soak_controls_stop_at_the_concurrent_section() {
         assert_eq!(protected_region(&site), blocked);
         site["location"]["line"] = json!(243);
         assert!(protected_region(&site));
+    }
+}
+
+#[test]
+fn private_witnesses_restrict_native_and_worker_edits_to_the_safe_direction() {
+    let decision = |file: &str, owner: &str, operand: &str| {
+        json!({"target":"xtask::xtask","kind":"if","owner":owner,
+            "location":{"file":format!("xtask/src/{file}.rs")},
+            "conditions":[{"source":operand,"start_byte":3,"end_byte":3+operand.len()}]})
+    };
+    let render = |d: &Value| {
+        let mut changes = Edits::default();
+        assert_eq!(edit(17, d, &mut changes, false), Some(("invert", 1)));
+        changes.emit(&format!(
+            "if {} {{ work() }}",
+            d["conditions"][0]["source"].as_str().unwrap()
+        ))
+    };
+    let reject_neighbors = |d: &Value| {
+        for field in ["/target", "/location/file", "/owner", "/kind"] {
+            let mut other = d.clone();
+            *other.pointer_mut(field).unwrap() = json!("unrelated");
+            assert_eq!(native_witness(&other), None);
+            assert_eq!(platform_witness(&other), None);
+            assert!(!pending_writer(&other));
+        }
+    };
+    for (file, owner, arg) in [
+        ("soak", "block_size", "status != 0"),
+        ("monthly_workload", "physical_space", "status != 0"),
+        ("monthly_workload", "child_max_rss_bytes", "status != 0"),
+        (
+            "faults",
+            "macos_filesystem",
+            "unsafe { libc::statfs(path.as_ptr(), stat.as_mut_ptr()) } != 0",
+        ),
+        (
+            "macos_volume",
+            "stat",
+            "unsafe { libc::statfs(name.as_ptr(), result.as_mut_ptr()) } != 0",
+        ),
+    ] {
+        let d = decision(file, owner, arg);
+        assert!(
+            native_witness(&d)
+                .unwrap()
+                .starts_with(&format!("{file}::"))
+        );
+        reject_neighbors(&d);
+        // The real status is evaluated once. A failed call must still
+        // short circuit before the selector or any subsequent read.
+        assert_eq!(
+            render(&d),
+            format!("if (({arg}) || crate::__changes::selected(17,0)) {{ work() }}")
+        );
+        let changed = decision(file, owner, "status == 0");
+        assert!(std::panic::catch_unwind(|| render(&changed)).is_err());
+    }
+    for (file, owner) in [("maintenance_space", "errno"), ("windows_volume", "bytes")] {
+        let mut d = decision(file, owner, "self");
+        assert!(native_witness(&d).is_none());
+        d["kind"] = json!("match");
+        assert!(
+            native_witness(&d)
+                .unwrap()
+                .starts_with(&format!("{file}::"))
+        );
+        reject_neighbors(&d);
+    }
+    for (file, owner) in [
+        ("resource_campaign", "worker"),
+        ("study_upgrade", "worker"),
+        ("serialization_scale", "workload"),
+    ] {
+        for arg in [
+            r#"cfg!(target_os = "linux")"#,
+            r#"cfg!(target_os = "macos")"#,
+        ] {
+            let d = decision(file, owner, arg);
+            assert!(
+                platform_witness(&d)
+                    .unwrap()
+                    .starts_with(&format!("{file}::"))
+            );
+            assert_eq!(native_witness(&d), None);
+            reject_neighbors(&d);
+            assert_eq!(
+                render(&d),
+                format!("if crate::__changes::flip(17,0,{arg}) {{ work() }}")
+            );
+        }
+        assert_eq!(platform_witness(&decision(file, owner, "sustained")), None);
+    }
+    let scale = decision(
+        "monthly_workload",
+        "child_max_rss_bytes",
+        r#"cfg!(target_os = "macos")"#,
+    );
+    assert!(render(&scale).starts_with("if crate::__changes::flip("));
+
+    let mut writer = decision("compound", "faults", "db.requires_recovery()");
+    writer["target"] = json!("weekend-resource-envelope::weekend-compound-resource");
+    writer["location"] = json!({"file":"tools/resource-envelope/src/compound.rs","line":839});
+    assert!(protected_region(&writer));
+    assert!(pending_writer(&writer));
+    reject_neighbors(&writer);
+    assert_eq!(
+        render(&writer),
+        "if (db.requires_recovery() && !crate::__changes::selected(17,0)) { work() }"
+    );
+    for (field, bad) in [
+        ("/location/line", json!(840)),
+        ("/conditions/0/source", json!("wait.recv()")),
+    ] {
+        let mut other = writer.clone();
+        *other.pointer_mut(field).unwrap() = bad;
+        assert!(!pending_writer(&other));
+        assert!(protected_region(&other));
     }
 }
 
